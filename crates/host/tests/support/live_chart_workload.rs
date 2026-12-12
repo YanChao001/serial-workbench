@@ -138,18 +138,26 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         std::env::var("SWB_LIVE_CHART_ABSOLUTE_PACING").is_ok_and(|value| value == "1");
     let clock = Instant::now();
     let before = metrics(host).await;
+    let evidence = ObservationEvidence {
+        output,
+        before: &before,
+        recording_operation_id: &recording.operation_id,
+        fill: None,
+    };
     let initial_write = send_frames(&mut peer, 1, frames, clock, absolute_pacing);
     let initial_chart = browser.receive("paused", WAIT);
-    let (initial_send, paused, filling) = observe(host, &capture, clock, async {
-        let (write_ms, paused) = tokio::join!(initial_write, initial_chart);
-        (write_ms, paused)
+    let (initial_send, paused, filling) = observe(host, &capture, clock, &evidence, async {
+        tokio::join!(initial_write, initial_chart)
     })
     .await;
+    let evidence = ObservationEvidence {
+        fill: Some((&initial_send, &filling)),
+        ..evidence
+    };
     let tail_write = send_frames(&mut peer, frames, frames + TAIL, clock, absolute_pacing);
     let tail_chart = browser.receive("resumed", WAIT);
-    let (tail_send, resumed, rolling) = observe(host, &capture, clock, async {
-        let (tail_ms, resumed) = tokio::join!(tail_write, tail_chart);
-        (tail_ms, resumed)
+    let (tail_send, resumed, rolling) = observe(host, &capture, clock, &evidence, async {
+        tokio::join!(tail_write, tail_chart)
     })
     .await;
     let after = metrics(host).await;
@@ -200,14 +208,7 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         "recording":sealed, "metricsBefore":before, "metricsAfter":after,
         "metricsWhileFilling":filling, "metricsWhileRolling":rolling,
     });
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(output.join("host-receipt.json"))
-        .and_then(|file| {
-            serde_json::to_writer_pretty(file, &receipt).map_err(std::io::Error::other)
-        })
-        .unwrap();
+    write_receipt(output, "host-receipt.json", &receipt).unwrap();
     eprintln!(
         "live chart: {} real Host frames across four channels recorded and verified",
         frames + TAIL
@@ -307,10 +308,26 @@ fn written(sample: &Value) -> u64 {
         .unwrap()
 }
 
+struct ObservationEvidence<'a> {
+    output: &'a Path,
+    before: &'a HostMetrics,
+    recording_operation_id: &'a Id,
+    fill: Option<(&'a SendTiming, &'a [Value])>,
+}
+
+fn write_receipt(output: &Path, filename: &str, receipt: &Value) -> std::io::Result<()> {
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output.join(filename))?;
+    serde_json::to_writer_pretty(file, receipt).map_err(std::io::Error::other)
+}
+
 async fn observe(
     host: &Fixture,
     capture: &ObjectRef,
     clock: Instant,
+    evidence: &ObservationEvidence<'_>,
     job: impl std::future::Future<Output = (SendTiming, Value)>,
 ) -> (SendTiming, Value, Vec<Value>) {
     tokio::pin!(job);
@@ -332,15 +349,52 @@ async fn observe(
                     panic!("Expected live recording watermarks");
                 };
                 if current.summary.state != CaptureState::Recording {
-                    let owner = current
-                        .owner_operation_id
-                        .as_ref()
-                        .and_then(|id| host.store.get(&host.operator, id).ok());
+                    let observed_ms = clock.elapsed().as_millis() as u64;
+                    // The capture summary becomes terminal before its owner operation settles.
+                    let owner_deadline = TokioInstant::now() + Duration::from_secs(1);
+                    let owner = loop {
+                        let owner = host.store.get(&host.operator, evidence.recording_operation_id).ok();
+                        if owner.as_ref().is_none_or(|op| op.state.is_terminal())
+                            || TokioInstant::now() >= owner_deadline
+                        {
+                            break owner;
+                        }
+                        sleep(Duration::from_millis(10)).await;
+                    };
+                    let error_code = owner.as_ref()
+                        .and_then(|op| op.error.as_ref())
+                        .map(|error| error.code.as_str());
+                    let (phase, filling, rolling) = match evidence.fill {
+                        Some((_, filling)) => ("rolling", filling, samples.as_slice()),
+                        None => ("filling", samples.as_slice(), &[][..]),
+                    };
+                    let completed_send = evidence.fill.map(|(send, _)| send);
+                    let receipt = json!({
+                        "phase":phase,
+                        "terminalObservationMs":observed_ms,
+                        "recording": {
+                            "state":current.summary.state,
+                            "watermarks":current.summary.watermarks,
+                            "sourceContinuous":current.summary.source_continuous,
+                            "containerComplete":current.summary.container_complete,
+                        },
+                        "ownerOperationState":owner.as_ref().map(|op| op.state),
+                        "ownerErrorCode":error_code,
+                        "metricsBefore":evidence.before,
+                        "metricsAfter":snapshot,
+                        "metricsWhileFilling":filling,
+                        "metricsWhileRolling":rolling,
+                        "initialProducerMs":completed_send.map(|send| send.elapsed_ms),
+                        "producerBatches":{ "fill":completed_send.map(|send| &send.batches) },
+                    });
+                    if let Err(error) = write_receipt(evidence.output, "host-failure-receipt.json", &receipt) {
+                        eprintln!("Could not write the live chart failure receipt: {error}");
+                    }
                     panic!(
-                        "Expected an active recording, got {:?} at {:?}; owner error: {:?}",
+                        "Expected an active recording, got {:?} at {:?}; owner error code: {:?}",
                         current.summary.state,
                         current.summary.watermarks,
-                        owner.and_then(|op| op.error),
+                        error_code,
                     );
                 }
                 samples.push(json!({
