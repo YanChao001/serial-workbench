@@ -1,31 +1,43 @@
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 import { chromium, expect } from "@playwright/test";
-import { readHostStartupHandoff } from "./host-startup-handoff.mjs";
+import {
+  readHostStartupHandoff,
+  spawnHostWithHandoff,
+} from "./host-startup-handoff.mjs";
 import { startMcpFixture } from "./mcp-fixture.mjs";
 import { checkManualRecording } from "./paired-manual-recording.mjs";
 import { checkMultiportBroadcast } from "./paired-multiport-broadcast.mjs";
 import { checkRuleCommand } from "./paired-rule-evidence.mjs";
 import { sessionScopes } from "./session-scopes.mjs";
 
-const [hostPath, cliPath, assetsPath, outputPath, mcpPath] =
-  process.argv.slice(2);
+const fut08Only = process.argv.at(-1) === "--fut-08";
+const [hostPath, cliPath, assetsPath, outputPath, mcpPath] = process.argv.slice(
+  2,
+  fut08Only ? -1 : undefined,
+);
 assert.ok(
   hostPath && cliPath && assetsPath && outputPath,
-  "Usage: node e2e/paired-browser.mjs <Host> <CLI> <workbench assets> <evidence> [MCP]",
+  "Usage: node e2e/paired-browser.mjs <Host> <CLI> <workbench assets> <evidence> [MCP] [--fut-08]",
 );
 const hostExecutable = resolve(hostPath);
 const output = resolve(outputPath);
 await mkdir(output, { recursive: true });
-const temporary = resolve(tmpdir());
+const temporary = await realpath(tmpdir());
 const root = await mkdtemp(join(temporary, "swb-browser-"));
 const profile = join(root, "profile");
 const cli = async (...args) => {
@@ -42,23 +54,35 @@ const cli = async (...args) => {
   assert.notEqual(value.ok, false, value.error?.code);
   return value;
 };
+async function requireSucceeded(operation) {
+  if (operation.state === "succeeded") return;
+  await expect
+    .poll(async () => {
+      const current = (await cli("operation", "get", operation.operationId))
+        .result.operation;
+      return current.state;
+    })
+    .toBe("succeeded");
+}
 
-const hostLog = createWriteStream(join(output, "host.log"), { flags: "wx" });
-const host = spawn(
-  hostExecutable,
-  ["--profile", profile, "--browser-pair-stdio", resolve(assetsPath)],
-  {
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
-  },
-);
-host.stderr.pipe(hostLog);
-const completed = once(host, "exit");
-void completed.catch(() => {});
+let startup;
+let startupStderr = "";
 let browser;
 let page;
 let result;
+let pairingCode;
+let stage = "host-start";
 const assistants = [];
+const publicStartupErrors = new Set([
+  "INVALID_ARGUMENT",
+  "STORAGE_UNAVAILABLE",
+  "PERMISSION_DENIED",
+  "UNAUTHENTICATED",
+  "LIMIT_EXCEEDED",
+  "HOST_BUSY",
+  "HOST_START_FAILED",
+  "NODE_RUNTIME_UNAVAILABLE",
+]);
 
 async function startAssistant(clientId) {
   const assistant = await startMcpFixture({
@@ -73,6 +97,7 @@ async function startAssistant(clientId) {
 
 const frames = [];
 const rawBatches = [];
+const observedSockets = new Set();
 let collectingRawEvidence = false;
 
 async function checkSelectionDownloads(page, first, second) {
@@ -247,10 +272,44 @@ async function checkSelectionDownloads(page, first, second) {
   };
 }
 
-function recordWire(socket, direction) {
+function recordWire(socket, direction, observed) {
   socket.on(direction, ({ payload }) => {
     if (typeof payload !== "string") return;
     const { channel, requestId, body } = JSON.parse(payload);
+    if (
+      direction === "framesent" &&
+      channel === "control" &&
+      (body.type === "authenticate" || body.type === "browserPair")
+    ) {
+      observed.authentication = body.type;
+    }
+    if (direction === "framesent" && body.request?.method === "host.attach")
+      observed.attachRequest = requestId;
+    if (
+      direction === "framesent" &&
+      channel === "control" &&
+      body.request?.method === "action.query" &&
+      body.request.params.actionId === "settings.read"
+    ) {
+      observed.readsSharedSettings = true;
+    }
+    if (direction === "framereceived" && body.type === "rawAttached")
+      observed.rawAttached = true;
+    const attachment = body.reply?.result;
+    if (
+      direction === "framereceived" &&
+      channel === "control" &&
+      requestId === observed.attachRequest &&
+      attachment?.requestContext &&
+      attachment?.clientId
+    ) {
+      observed.attachment = {
+        hostId: attachment.hostId,
+        instanceEpoch: attachment.instanceEpoch,
+        actorId: attachment.actorId,
+        clientId: attachment.clientId,
+      };
+    }
     if (
       collectingRawEvidence &&
       direction === "framereceived" &&
@@ -280,16 +339,29 @@ function recordWire(socket, direction) {
   });
 }
 try {
+  startup = await spawnHostWithHandoff(
+    hostExecutable,
+    ["--profile", profile, "--browser-pair-stdio", resolve(assetsPath)],
+    root,
+  );
+  const { host, stdout, completed } = startup;
+  const hostLog = createWriteStream(join(output, "host.log"), { flags: "wx" });
+  host.stderr.pipe(hostLog);
+  host.stderr.on("data", (chunk) => {
+    if (stage === "host-start")
+      startupStderr = (startupStderr + chunk.toString("utf8")).slice(-512);
+  });
   const entry = await Promise.race([
-    readHostStartupHandoff(host.stdout, "browser handoff"),
-    completed.then(([code]) => {
-      throw new Error(`Host exited before pairing (${code})`);
+    readHostStartupHandoff(stdout, "browser handoff"),
+    completed.then(([code, signal]) => {
+      throw new Error(`Host exited before pairing (${code ?? signal})`);
     }),
     setTimeout(15_000, undefined, { ref: false }).then(() => {
       throw new Error("Host browser handoff timed out");
     }),
   ]);
   assert.ok(entry.url.startsWith("http://127.0.0.1:"));
+  pairingCode = entry.pairingCode;
   const context = await cli("context", "--out", join(root, "cli-context.json"));
   const hostTarget = {
     hostId: context.hostId,
@@ -312,12 +384,43 @@ try {
   );
   const authorized = await cli("authorize", "--params-json", grants);
   assert.equal(authorized.result.operation.actionId, "auth.authorize");
+  await requireSucceeded(authorized.result.operation);
 
+  stage = "pairing";
   browser = await chromium.launch({ headless: true });
   page = await browser.newPage({ viewport: { width: 1240, height: 800 } });
+  // Fault injection keeps Chromium's real sockets, Origin and frames intact.
+  await page.addInitScript(() => {
+    const sockets = new Set();
+    const NativeWebSocket = globalThis.WebSocket;
+    globalThis.WebSocket = class extends NativeWebSocket {
+      constructor(...args) {
+        super(...args);
+        const url = new URL(this.url);
+        if (url.host !== location.host || url.pathname !== "/api/ws") return;
+        sockets.add(this);
+        this.addEventListener("close", () => sockets.delete(this), {
+          once: true,
+        });
+      }
+    };
+    globalThis.dropPairedHostSocketsForTest = () => {
+      const active = [...sockets].filter(
+        (socket) => socket.readyState === NativeWebSocket.OPEN,
+      );
+      for (const socket of active) socket.close(4001);
+      return active.length;
+    };
+  });
   page.on("websocket", (socket) => {
-    recordWire(socket, "framesent");
-    recordWire(socket, "framereceived");
+    const url = new URL(socket.url());
+    if (url.host !== new URL(entry.url).host || url.pathname !== "/api/ws")
+      return;
+    const observed = {};
+    observedSockets.add(observed);
+    socket.on("close", () => observedSockets.delete(observed));
+    recordWire(socket, "framesent", observed);
+    recordWire(socket, "framereceived", observed);
   });
   await page.goto(entry.url);
   const code = page.getByLabel(/配对码|Pairing code/);
@@ -337,6 +440,7 @@ try {
   } finally {
     await unpaired.close();
   }
+  stage = "browser-state-and-raw-parity";
   const device = page.locator(".workbench-device-select");
   await device.click();
   await page.getByRole("option", { name: "virtual:echo", exact: true }).click();
@@ -413,6 +517,8 @@ try {
       );
     })
     .toBe(true);
+  // Navigation retires the prior document even if no WebSocket close event is reported.
+  observedSockets.clear();
   await page.reload();
   await expect(code).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "virtual:echo" })).toBeVisible();
@@ -517,200 +623,212 @@ try {
     assert.deepEqual(local, event, "WebSocket and IPC Raw events differ");
   }
 
-  collectingRawEvidence = true;
-  const downloadSamples = [await echo("EXPORT<&"), await echo('>"EXPORT')].map(
-    (events) => events.find(({ event }) => event.kind === "rx").event,
-  );
-  collectingRawEvidence = false;
-  rawBatches.length = 0;
-  const exportRead = await readParams(
-    "raw-export",
-    downloadSamples[0].eventSeq,
-    "100",
-  );
-  const exportEvents = (await query("stream.read", rawTargetPath, exportRead))
-    .result.value.events;
-  const [firstExport, secondExport] = downloadSamples.map((event) => {
-    const actual = exportEvents.find(
-      ({ eventSeq }) => eventSeq === event.eventSeq,
-    );
-    assert.deepEqual(actual, event);
-    return actual;
-  });
-  const selectionDownloads = await checkSelectionDownloads(
-    page,
-    firstExport,
-    secondExport,
-  );
   async function readRaw(label, start = "1") {
     const params = await readParams(label, start, "100");
     const { result } = await query("stream.read", rawTargetPath, params);
     assert.equal(result.value.hasMore, false);
     return result.value;
   }
-  const ruleCommand = await checkRuleCommand({
-    page,
-    session: original,
-    ruleInvocationCount: () =>
-      frames.filter(
-        ({ direction, method, action }) =>
-          direction === "framesent" &&
-          method === "action.invoke" &&
-          action === "swb.builtin.automation.rule",
-      ).length,
-    screenshotPath: join(output, "rule-incompatible-effect.png"),
-    async readWorkspace() {
-      return (await query("workspace.read", workspacePath)).result.value
-        .document;
-    },
-    readRaw,
-    async getOperation(id) {
-      const { result } = await cli("operation", "get", id);
-      return result.operation;
-    },
-    async readResult(label, fileRef) {
-      const fileTarget = join(root, label + "-target.json");
-      const params = join(root, label + "-params.json");
-      await writeFile(
-        fileTarget,
-        JSON.stringify({
-          hostId: fileRef.hostId,
-          kind: fileRef.kind,
-          id: fileRef.id,
-        }),
+  async function checkAdditionalWorkflows() {
+    collectingRawEvidence = true;
+    const downloadSamples = [
+      await echo("EXPORT<&"),
+      await echo('>"EXPORT'),
+    ].map((events) => events.find(({ event }) => event.kind === "rx").event);
+    collectingRawEvidence = false;
+    rawBatches.length = 0;
+    const exportRead = await readParams(
+      "raw-export",
+      downloadSamples[0].eventSeq,
+      "100",
+    );
+    const exportEvents = (await query("stream.read", rawTargetPath, exportRead))
+      .result.value.events;
+    const [firstExport, secondExport] = downloadSamples.map((event) => {
+      const actual = exportEvents.find(
+        ({ eventSeq }) => eventSeq === event.eventSeq,
       );
-      await writeFile(
-        params,
-        JSON.stringify({ fileRef, offset: "0", maxBytes: "65536" }),
-      );
-      const { result } = await query("file.read", fileTarget, params);
-      assert.equal(result.value.atEnd, true);
-      return JSON.parse(
-        Buffer.from(result.value.bytesBase64, "base64").toString("utf8"),
-      );
-    },
-  });
-  const manualRecording = await checkManualRecording({
-    page,
-    readRaw,
-    source: firstExport,
-    output,
-    handoffs: () => frames.filter(({ handoff }) => handoff !== undefined),
-  });
-  await writeFile(
-    join(output, "manual-recording-receipt.json"),
-    JSON.stringify(manualRecording, null, 2) + "\n",
-    { flag: "wx" },
-  );
-  await expect
-    .poll(async () => {
-      const { result } = await query("device.refresh", hostTargetPath);
-      return result.value.devices.some(
-        ({ systemName, driver }) =>
-          systemName === "swb.builtin.tcp.transport" &&
-          driver === "swb.builtin.tcp",
-      );
-    })
-    .toBe(true);
-  const multiportBroadcast = await checkMultiportBroadcast({
-    page,
-    output,
-    original,
-    readEcho: readRaw,
-    async listSessions() {
-      const { result } = await query("state.scopes", hostTargetPath);
-      return sessionScopes(result.value.scopes).map(({ target }) => target);
-    },
-    async prepareTcpRaw(target) {
-      const path = join(root, "broadcast-tcp-target.json");
-      const grant = join(root, "broadcast-tcp-grant.json");
-      await writeFile(path, JSON.stringify(target), { flag: "wx" });
-      await writeFile(
-        grant,
-        JSON.stringify({
-          clientId: context.clientId,
-          permissions: ["content.read", "device.modify"],
-          targets: [target],
-        }),
-        { flag: "wx" },
-      );
-      await cli("authorize", "--params-json", grant);
-      return async (label, start = "1") => {
-        const params = await readParams(label, start, "100", target);
-        const { result } = await query("stream.read", path, params);
-        assert.equal(result.value.hasMore, false);
-        return result.value;
-      };
-    },
-    async holdTcpLease() {
-      async function leaseCall(action, params) {
-        const path = join(root, action + "-broadcast.json");
-        await writeFile(path, JSON.stringify(params), { flag: "wx" });
-        const { result } = await cli(
-          "invoke",
-          action,
-          "--target-json",
-          join(root, "broadcast-tcp-target.json"),
-          "--params-json",
-          path,
-          "--request-id",
-          randomUUID(),
-          "--request-context-json",
-          join(root, "cli-context.json"),
-          "--execution-mode",
-          "independent",
-        );
+      assert.deepEqual(actual, event);
+      return actual;
+    });
+    const selectionDownloads = await checkSelectionDownloads(
+      page,
+      firstExport,
+      secondExport,
+    );
+    stage = "rule-recording-and-broadcast";
+    const ruleCommand = await checkRuleCommand({
+      page,
+      session: original,
+      ruleInvocationCount: () =>
+        frames.filter(
+          ({ direction, method, action }) =>
+            direction === "framesent" &&
+            method === "action.invoke" &&
+            action === "swb.builtin.automation.rule",
+        ).length,
+      screenshotPath: join(output, "rule-incompatible-effect.png"),
+      async readWorkspace() {
+        return (await query("workspace.read", workspacePath)).result.value
+          .document;
+      },
+      readRaw,
+      async getOperation(id) {
+        const { result } = await cli("operation", "get", id);
         return result.operation;
-      }
-      const acquired = await leaseCall("lease.acquire", {
-        kind: "transaction",
-        ttlMs: "30000",
-      });
-      let leaseId;
-      await expect
-        .poll(async () => {
+      },
+      async readResult(label, fileRef) {
+        const fileTarget = join(root, label + "-target.json");
+        const params = join(root, label + "-params.json");
+        await writeFile(
+          fileTarget,
+          JSON.stringify({
+            hostId: fileRef.hostId,
+            kind: fileRef.kind,
+            id: fileRef.id,
+          }),
+        );
+        await writeFile(
+          params,
+          JSON.stringify({ fileRef, offset: "0", maxBytes: "65536" }),
+        );
+        const { result } = await query("file.read", fileTarget, params);
+        assert.equal(result.value.atEnd, true);
+        return JSON.parse(
+          Buffer.from(result.value.bytesBase64, "base64").toString("utf8"),
+        );
+      },
+    });
+    const manualRecording = await checkManualRecording({
+      page,
+      readRaw,
+      source: firstExport,
+      output,
+      handoffs: () => frames.filter(({ handoff }) => handoff !== undefined),
+    });
+    await writeFile(
+      join(output, "manual-recording-receipt.json"),
+      JSON.stringify(manualRecording, null, 2) + "\n",
+      { flag: "wx" },
+    );
+    await expect
+      .poll(async () => {
+        const { result } = await query("device.refresh", hostTargetPath);
+        return result.value.devices.some(
+          ({ systemName, driver }) =>
+            systemName === "swb.builtin.tcp.transport" &&
+            driver === "swb.builtin.tcp",
+        );
+      })
+      .toBe(true);
+    const multiportBroadcast = await checkMultiportBroadcast({
+      page,
+      output,
+      original,
+      readEcho: readRaw,
+      async listSessions() {
+        const { result } = await query("state.scopes", hostTargetPath);
+        return sessionScopes(result.value.scopes).map(({ target }) => target);
+      },
+      async prepareTcpRaw(target) {
+        const path = join(root, "broadcast-tcp-target.json");
+        const grant = join(root, "broadcast-tcp-grant.json");
+        await writeFile(path, JSON.stringify(target), { flag: "wx" });
+        await writeFile(
+          grant,
+          JSON.stringify({
+            clientId: context.clientId,
+            permissions: ["content.read", "device.modify"],
+            targets: [target],
+          }),
+          { flag: "wx" },
+        );
+        await cli("authorize", "--params-json", grant);
+        return async (label, start = "1") => {
+          const params = await readParams(label, start, "100", target);
+          const { result } = await query("stream.read", path, params);
+          assert.equal(result.value.hasMore, false);
+          return result.value;
+        };
+      },
+      async holdTcpLease() {
+        async function leaseCall(action, params) {
+          const path = join(root, action + "-broadcast.json");
+          await writeFile(path, JSON.stringify(params), { flag: "wx" });
           const { result } = await cli(
-            "operation",
-            "get",
-            acquired.operationId,
+            "invoke",
+            action,
+            "--target-json",
+            join(root, "broadcast-tcp-target.json"),
+            "--params-json",
+            path,
+            "--request-id",
+            randomUUID(),
+            "--request-context-json",
+            join(root, "cli-context.json"),
+            "--execution-mode",
+            "independent",
           );
-          const lease = result.operation.result;
-          if (lease?.kind !== "lease" || lease.value.state !== "active")
-            return undefined;
-          leaseId = lease.value.leaseId;
-          return result.operation.state;
-        })
-        .toBe("running");
-      assert.ok(leaseId);
-      return {
-        operationId: acquired.operationId,
-        async release() {
-          const released = await leaseCall("lease.release", { leaseId });
-          await expect
-            .poll(async () => {
-              const { result } = await cli(
-                "operation",
-                "get",
-                released.operationId,
-              );
-              return result.operation.state;
-            })
-            .toBe("succeeded");
-        },
-      };
-    },
-    async operation(id) {
-      return (await cli("operation", "get", id)).result.operation;
-    },
-    submittedTx() {
-      return frames.filter(
-        ({ direction, action }) =>
-          direction === "framesent" && action === "session.tx",
-      ).length;
-    },
-  });
+          return result.operation;
+        }
+        const acquired = await leaseCall("lease.acquire", {
+          kind: "transaction",
+          ttlMs: "30000",
+        });
+        let leaseId;
+        await expect
+          .poll(async () => {
+            const { result } = await cli(
+              "operation",
+              "get",
+              acquired.operationId,
+            );
+            const lease = result.operation.result;
+            if (lease?.kind !== "lease" || lease.value.state !== "active")
+              return undefined;
+            leaseId = lease.value.leaseId;
+            return result.operation.state;
+          })
+          .toBe("running");
+        assert.ok(leaseId);
+        return {
+          operationId: acquired.operationId,
+          async release() {
+            const released = await leaseCall("lease.release", { leaseId });
+            await expect
+              .poll(async () => {
+                const { result } = await cli(
+                  "operation",
+                  "get",
+                  released.operationId,
+                );
+                return result.operation.state;
+              })
+              .toBe("succeeded");
+          },
+        };
+      },
+      async operation(id) {
+        return (await cli("operation", "get", id)).result.operation;
+      },
+      submittedTx() {
+        return frames.filter(
+          ({ direction, action }) =>
+            direction === "framesent" && action === "session.tx",
+        ).length;
+      },
+    });
+    return {
+      selectionDownloads,
+      ruleCommand,
+      manualRecording,
+      multiportBroadcast,
+    };
+  }
+  const additional = fut08Only ? {} : await checkAdditionalWorkflows();
   const priorWorkspace = (await query("workspace.read", workspacePath)).result
     .value.document;
+  stage = "live-shared-state";
   await page
     .getByRole("button", { name: /保存当前布局|Save current layout/ })
     .click();
@@ -723,21 +841,147 @@ try {
     })
     .toBe(true);
   const settingsPath = join(root, "settings.json");
-  await writeFile(
-    settingsPath,
-    JSON.stringify({ hostId: context.hostId, kind: "settings", id: "shared" }),
-  );
+  const sharedTarget = {
+    hostId: context.hostId,
+    kind: "settings",
+    id: "shared",
+  };
+  await writeFile(settingsPath, JSON.stringify(sharedTarget));
+  const sharedSettings = async () =>
+    (await query("settings.read", settingsPath)).result.value.document;
   await page.getByRole("link", { name: /^(设置|Settings)$/ }).click();
   await page.getByRole("combobox", { name: /^(语言|Language)$/ }).click();
   await page.getByRole("option", { name: "English", exact: true }).click();
   await expect
-    .poll(async () => {
-      const settings = await query("settings.read", settingsPath);
-      return settings.result.value.document.value.language;
-    })
+    .poll(async () => (await sharedSettings()).value.language)
     .toBe("en");
+  const settingsGrant = join(root, "cli-settings-grant.json");
+  await writeFile(
+    settingsGrant,
+    JSON.stringify({
+      clientId: context.clientId,
+      permissions: ["settings.modify"],
+      targets: [sharedTarget],
+    }),
+    { flag: "wx" },
+  );
+  const settingsAuthorized = await cli(
+    "authorize",
+    "--params-json",
+    settingsGrant,
+  );
+  await requireSucceeded(settingsAuthorized.result.operation);
+  async function setLanguageFromCli(language) {
+    const before = await sharedSettings();
+    assert.notEqual(before.value.language, language);
+    const path = join(root, `cli-language-${language}.json`);
+    await writeFile(
+      path,
+      JSON.stringify({ value: { ...before.value, language } }),
+      { flag: "wx" },
+    );
+    const { result } = await cli(
+      "invoke",
+      "settings.save",
+      "--target-json",
+      settingsPath,
+      "--params-json",
+      path,
+      "--expected-revision",
+      before.revision,
+      "--request-id",
+      randomUUID(),
+      "--request-context-json",
+      join(root, "cli-context.json"),
+      "--execution-mode",
+      "independent",
+    );
+    await requireSucceeded(result.operation);
+    const saved = await sharedSettings();
+    assert.equal(BigInt(saved.revision), BigInt(before.revision) + 1n);
+    assert.equal(saved.value.language, language);
+    return saved.revision;
+  }
+
+  const documentBeforeRecovery = await page.evaluateHandle(() => document);
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("lang", "en");
+  const connectedRevision = await setLanguageFromCli("zh");
+  await expect(html).toHaveAttribute("lang", "zh-CN");
+  await page
+    .getByRole("link", { name: /^(Serial Workbench|串口工作台)$/ })
+    .click();
+  stage = "transport-disconnect";
+  const settingsSocket = () =>
+    [...observedSockets].find(
+      ({ attachment, readsSharedSettings }) =>
+        readsSharedSettings && attachment?.clientId === entry.clientId,
+    );
+  const beforeDisconnect = settingsSocket();
+  assert.ok(beforeDisconnect);
+  assert.equal(beforeDisconnect.attachment.hostId, original.hostId);
+  assert.equal(
+    beforeDisconnect.attachment.instanceEpoch,
+    context.instanceEpoch,
+  );
+  assert.ok(beforeDisconnect.attachment.actorId);
+  const beforeSockets = [...observedSockets];
+  assert.ok(beforeSockets.some(({ rawAttached }) => rawAttached));
+  const closedSockets = await page.evaluate(() =>
+    globalThis.dropPairedHostSocketsForTest(),
+  );
+  assert.ok(closedSockets >= 2, "Expected real Control and Raw sockets");
+  const retryHost = page.getByRole("button", {
+    name: /^(Retry local service connection|重试连接本机服务)$/,
+  });
+  await expect(retryHost).toBeEnabled();
+  await expect
+    .poll(() => beforeSockets.every((socket) => !observedSockets.has(socket)))
+    .toBe(true);
+  assert.deepEqual(await liveSession(), original);
+  const missedRevision = await setLanguageFromCli("en");
+  await expect(html).toHaveAttribute("lang", "zh-CN");
+  stage = "transport-reconnect";
+  await retryHost.click();
+  await expect.poll(() => Boolean(settingsSocket())).toBe(true);
+  const afterRecovery = settingsSocket();
+  assert.ok(afterRecovery);
+  assert.equal(afterRecovery.authentication, "authenticate");
+  assert.deepEqual(afterRecovery.attachment, beforeDisconnect.attachment);
+  await expect(html).toHaveAttribute("lang", "en");
+  await expect(code).toHaveCount(0);
+  assert.equal(
+    await page.evaluate(
+      (previous) => document === previous,
+      documentBeforeRecovery,
+    ),
+    true,
+  );
+  await documentBeforeRecovery.dispose();
+  await expect(page.getByRole("tab", { name: "virtual:echo" })).toBeVisible();
+  if (!(await closed.isVisible())) await openMonitor.click();
+  await expect(closed).toBeEnabled();
+  assert.deepEqual(await liveSession(), original);
+
+  collectingRawEvidence = true;
+  const recoveryEcho = await echo("paired browser after transport recovery");
+  collectingRawEvidence = false;
+  rawBatches.length = 0;
+  const recovered = await readRaw(
+    "raw-after-reconnect",
+    recoveryEcho[0].event.eventSeq,
+  );
+  for (const { event } of recoveryEcho) {
+    const matching = recovered.events.filter(
+      ({ eventSeq }) => eventSeq === event.eventSeq,
+    );
+    assert.deepEqual(matching, [event]);
+  }
+  const observedAfterRecoveryRevision = (await sharedSettings()).revision;
+  assert.equal(observedAfterRecoveryRevision, missedRevision);
   let followedNamedMcp = false;
   if (mcpPath) {
+    stage = "mcp-follow";
     const first = await startAssistant("bench-primary");
     const other = await startAssistant("bench-secondary");
     const firstRead = { requestId: randomUUID() };
@@ -919,14 +1163,27 @@ try {
     rejectedInvalidTicket: true,
     consumedTicketRejectedInAnotherBrowser: true,
     browserAttachedToCliHost: true,
+    temporaryDirectoryHadAlias: temporary !== resolve(tmpdir()),
     cliObservedWorkspaceSavedByBrowser: true,
     cliObservedSettingsSavedByBrowser: true,
     virtualEchoRxBeforeAndAfterReload: true,
     sessionEpochPreserved: true,
-    selectionDownloads,
-    ruleCommand,
-    manualRecording,
-    multiportBroadcast,
+    liveSharedSettings: {
+      observedBeforeDisconnect: true,
+      observedAfterReconnect: true,
+      connectedRevision,
+      missedRevision,
+      observedAfterRecoveryRevision,
+    },
+    transportRecovery: {
+      closedSockets,
+      sameHost: true,
+      sameActor: true,
+      sameSession: true,
+      restoredRawEcho: true,
+      retainedDocument: true,
+    },
+    ...additional,
     rawParity: {
       hostId: original.hostId,
       instanceEpoch: context.instanceEpoch,
@@ -961,30 +1218,98 @@ try {
       : {}),
   };
 } catch (error) {
-  if (page && !page.isClosed())
-    await page.screenshot({ path: join(output, "failure.png") });
+  const stack = error instanceof Error ? error.stack : undefined;
+  const locations = (stack ?? "")
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line))
+    .flatMap((line) => {
+      const location =
+        /\be2e\/(paired-(?:browser|rule-evidence|manual-recording|multiport-broadcast)\.mjs):(\d+):(\d+)/.exec(
+          line.replaceAll("\\", "/"),
+        );
+      return location
+        ? [`e2e/${location[1]}:${location[2]}:${location[3]}`]
+        : [];
+    })
+    .slice(0, 6);
+  let hostStartupFailure;
+  if (stage === "host-start") {
+    const exit = startup
+      ? await Promise.race([
+          startup.completed.catch(() => null),
+          setTimeout(250, null, { ref: false }),
+        ])
+      : null;
+    const hostErrorCode = startupStderr
+      .split("\n")
+      .map((line) => line.split(":", 1)[0])
+      .find((code) => publicStartupErrors.has(code));
+    hostStartupFailure = {
+      hostExit: exit?.[0] ?? startup?.host.exitCode ?? null,
+      hostSignal: exit?.[1] ?? startup?.host.signalCode ?? null,
+      ...(hostErrorCode && { hostErrorCode }),
+    };
+  }
+  await writeFile(
+    join(output, "failure-receipt.json"),
+    JSON.stringify(
+      {
+        stage,
+        locations,
+        ...hostStartupFailure,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  if (page && !page.isClosed()) {
+    const url = new URL(page.url());
+    const pairingInputs = await page
+      .locator("#browser-pairing-code")
+      .count()
+      .catch(() => 1);
+    if (
+      !url.search &&
+      ["", "#/", "#/settings"].includes(url.hash) &&
+      !pairingInputs
+    )
+      await page
+        .screenshot({ path: join(output, "failure.png") })
+        .catch(() => {});
+  }
   await writeFile(
     join(output, "wire-metadata.json"),
     JSON.stringify(frames, null, 2),
   );
+  if (pairingCode && error instanceof Error) {
+    error.message = error.message.replaceAll(pairingCode, "[pairing code]");
+    if (error.stack)
+      error.stack = error.stack.replaceAll(pairingCode, "[pairing code]");
+  }
   throw error;
 } finally {
   await browser?.close();
   for (const assistant of assistants) await assistant.stop();
-  let stopped = host.exitCode !== null;
-  if (!stopped) {
-    try {
-      const receipt = await cli("host", "stop");
-      stopped = receipt.stopped === true;
-    } catch (error) {
-      process.stderr.write(
-        `Could not stop the fixture Host through IPC: ${error.message}\n`,
-      );
-    } finally {
-      if (!stopped) host.kill();
+  let stopped = false;
+  let code;
+  if (startup) {
+    const { host, stdout, completed } = startup;
+    stopped = host.exitCode !== null;
+    if (!stopped && host.pid && host.signalCode === null) {
+      try {
+        const receipt = await cli("host", "stop");
+        stopped = receipt.stopped === true;
+      } catch (error) {
+        process.stderr.write(
+          `Could not stop the fixture Host through IPC: ${error.message}\n`,
+        );
+      } finally {
+        if (!stopped) host.kill();
+      }
     }
+    [code] = await completed.catch(() => []);
+    stdout.destroy();
   }
-  const [code] = await completed;
   assert.equal(dirname(root), temporary);
   await rm(root, { recursive: true });
   if (result) {

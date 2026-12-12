@@ -156,6 +156,24 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle 
 
 Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless shell 后运行 `pnpm test:e2e --interactive --skip-build --browser-takeover`。本机只在独立环境或约定的前台时段运行。原生设置页选「查看与操作」并生成配对码，无头 Chromium 使用该入口及实际资源加入。原生确认后检查浏览器收到终态、所选 MCP 失去写入权及另一客户端仍可发送。关闭浏览器访问后核对连接退出和原会话的真实回显。`artifacts/e2e/browser-takeover-*` 保留同源构建收据、原生确认截图、权限与会话结果及日志，截图隐藏配对码。
 
+#### 四目标浏览器工作台验收（FUT-08）
+
+在 `ci.yml` 的手动运行中选择 `paired_workbench=true`，一次提交覆盖 Windows x64、Ubuntu x64 和两种架构的 macOS。各作业先执行现有 Host 配对与授权测试，再构建本平台实际使用的桌面和组件。
+
+首轮 Ubuntu 和 Apple Silicon 在 Host 交接前退出。Unix 上 Node 启动子进程时的默认流基于 socketpair，而 Host 只通过实际继承管道交接凭据。夹具在自己的私有目录创建 FIFO，打开读写句柄后移除路径，再启动 Host。`node --test e2e/host-startup-handoff.test.mjs` 核对 stdout 的实际类型、完整帧交付和提前退出。
+
+浏览器与 HTTP 验收先解析系统临时目录的真实路径再建隔离 profile，沿用原生桌面验收的做法。macOS 的 `/var` 别名由此在启动前解析，与 Host 逐级检查私有目录的规则一致。启动失败收据保留阶段、退出状态和允许公开的错误码。
+
+用 `node e2e/paired-workbench-acceptance.mjs <当前 Rust 目标> <新证据目录>` 验证同源 E2E 构建。验收绑定 Git 提交、原生目标、Host、CLI、MCP、固定 Node 和实际服务的浏览器资源。无头浏览器保持工作台页面打开，由 CLI 更新共享设置。分别核对在线更新和断开期间更新，恢复 Control 和 Raw 后核对原 Host、原授权身份、会话代次及 Virtual Echo。专项要求 MCP 跟随、暂停、编辑保护与接管断开清理都有成功回执。
+
+Windows 原生作业在同一份构建上运行桌面配对及撤权，再用相同命令附加 `--verify-native` 复核原生收据。取证归档保留摘要、明确的断言结果和脱敏诊断。一次性码、重连凭据与测试配置目录只用于隔离运行。
+
+候选 `6cc3d0155e030e65ed665b6b11e6f6b3e132b3d1` 的 Ubuntu x64 和 Apple Silicon 原生运行时验收通过。实际 Host 通过继承 FIFO 启动。Apple Silicon 的系统临时路径存在别名，Ubuntu 的路径已经规范。浏览器验证了在线设置修订 2，实际断开两条连接后由 CLI 保存修订 3，在原文档中重试并同步至修订 3。Host、授权身份和会话代次一致，恢复后的 Raw 收发与独立 CLI 读数一致。只有绑定窗口跟随指定 MCP，暂停时仍可收发，接管请求窗口断开时清除待确认项。 [Ubuntu 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16606727712) · [Apple Silicon 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16606584311)
+
+同候选的 Windows x64 通过完整无头流程和 Tauri 原生设置页验证。桌面只撤销选定 MCP 的当前写入权。停用浏览器访问后，浏览器连接全部退出，另一 MCP 仍可在原会话发送并收到回显。原生和无头收据核对了同一桌面、Host、CLI 和 MCP。权限进程证据与脱敏字段均已独立校验。 [Windows 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16607321421)
+
+同候选的 Intel macOS 通过实际 FIFO 交接和完整无头流程。临时目录的别名在创建 profile 前已解析。浏览器在原页面恢复两条连接，读取断开期间保存的设置，沿用原身份和会话。独立 Raw 读回、指定 MCP 跟随、草稿保护、暂停和接管请求清理均通过。 [Intel macOS 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16607935078)
+
 ### 真实配对工作台专项
 
 在独立环境从仓库根运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm build:web`。这些用例用 `dist-web/` 启动隔离 Host，再从无头 Chromium 实际配对。按所验场景把表中的输出变量指向新的绝对目录。字符映射和 MicroPython 设备文件需按签名运行时专项准备固定 Node，并设置 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 MicroPython 用例前还需构建其独立签名入口。 [签名运行时与 SDK](#签名运行时与-sdk) · [设备文件配对准备](#micropython-设备文件真实配对xfer-06)

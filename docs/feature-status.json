@@ -4293,8 +4293,11 @@
       "scope": "included",
       "scopeNote": "本轮浏览器作为独立 Host 的共享 GUI 客户端；零安装 Web Serial 为后续专项。见[范围边界](./requirements.md#范围边界)。",
       "software": {
-        "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/57"]
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/57",
+          "https://github.com/YanChao001/serial-workbench/pull/372"
+        ]
       },
       "hardware": {
         "status": "not-started",

@@ -18,6 +18,77 @@ const job = (name, source = ci) => {
 
 // These assertions lock repository policy; actionlint and an actual manual run
 // validate GitHub syntax, runner availability and the commands themselves.
+test("paired workbench uses four native targets and a Windows-only companion from the same candidate", () => {
+  assert.match(ci, /^ {6}paired_workbench:\n[\s\S]+?default: false/m);
+  assert.match(job("paired-workbench"), /^ {4}if: inputs\.paired_workbench$/m);
+  assert.match(
+    job("paired-workbench"),
+    /uses: \.\/\.github\/workflows\/paired-workbench\.yml\n {4}with:\n {6}conflicting_preflight: \$\{\{ inputs\.native_preflight \|\| inputs\.runtime_preflight \}\}/,
+  );
+  for (const name of [
+    "frontend",
+    "browser-smoke",
+    "rust",
+    "linux-node-backend",
+    "bindings",
+    "runtime-preflight",
+    "native-preflight",
+    "macos-input-preflight",
+    "wayland-global-send-preflight",
+    "desktop-e2e",
+    "matlab-mdf4",
+    "quality-gate",
+  ]) {
+    assert.match(job(name), /^ {4}if: .*&& !inputs\.paired_workbench/m, name);
+  }
+
+  const workflow = read(".github/workflows/paired-workbench.yml");
+  const conflict = job("reject-conflicting-mode", workflow);
+  assert.match(conflict, /if: inputs\.conflicting_preflight/);
+  assert.match(conflict, /exit 1/);
+  const acceptance = job("acceptance", workflow);
+  assert.match(acceptance, /if: \$\{\{ !inputs\.conflicting_preflight \}\}/);
+  assert.match(acceptance, /fail-fast: false/);
+  assert.deepEqual(
+    [...acceptance.matchAll(/- platform: (\S+)\n +target: (\S+)/g)].map(
+      ([, platform, target]) => [platform, target],
+    ),
+    [
+      ["windows-2022", "x86_64-pc-windows-msvc"],
+      ["ubuntu-22.04", "x86_64-unknown-linux-gnu"],
+      ["macos-15", "aarch64-apple-darwin"],
+      ["macos-15-intel", "x86_64-apple-darwin"],
+    ],
+  );
+  assert.match(
+    acceptance,
+    /pnpm exec playwright install --with-deps --only-shell chromium/,
+  );
+  assert.match(
+    acceptance,
+    /pnpm exec playwright install --only-shell chromium/,
+  );
+  assert.match(
+    acceptance,
+    /cargo test[^\n]+--test browser_pairing[^\n]+\n[\s\S]+?run: pnpm e2e:build --with-node-runtime\n[\s\S]+?run: node e2e\/paired-workbench-acceptance\.mjs "\$FUT08_TARGET" "\$FUT08_OUTPUT"\n/,
+  );
+  assert.match(
+    acceptance,
+    /if: runner\.os == 'Windows'\n {8}run: pnpm test:e2e --interactive --skip-build --browser-takeover\n[\s\S]+?if: runner\.os == 'Windows'\n {8}shell: bash\n {8}run: node e2e\/paired-workbench-acceptance\.mjs "\$FUT08_TARGET" "\$FUT08_OUTPUT" --verify-native/,
+  );
+  const archived = [...acceptance.matchAll(/^ {12}(artifacts\/\S+)$/gm)].map(
+    ([, path]) => path,
+  );
+  assert.deepEqual(archived, [
+    "artifacts/fut-08-host.log",
+    "artifacts/fut-08/candidate.json",
+    "artifacts/fut-08/paired/receipt.json",
+    "artifacts/fut-08/paired/wire-metadata.json",
+    "artifacts/fut-08/paired/failure-receipt.json",
+    "artifacts/fut-08/native.json",
+  ]);
+});
+
 test("marketplace milestone checks use the candidate submodule on each Rust target", () => {
   assert.match(ci, /^ {6}marketplace_e2e:\n[\s\S]+?default: false/m);
   const rust = job("rust");
@@ -224,7 +295,7 @@ test("CI and audit run only on manual dispatch and use read-only repository perm
   assert.match(ci, /desktop_e2e:[\s\S]*?type: boolean\n {8}default: true/);
   assert.match(
     job("desktop-e2e"),
-    /^ {4}if: inputs\.desktop_e2e && !inputs\.native_preflight && !inputs\.runtime_preflight$/m,
+    /^ {4}if: inputs\.desktop_e2e && !inputs\.native_preflight && !inputs\.runtime_preflight && !inputs\.paired_workbench$/m,
   );
 });
 
@@ -268,7 +339,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
   ]) {
     assert.match(
       job(name),
-      /^ {4}if: \$\{\{ !inputs\.native_preflight && !inputs\.runtime_preflight \}\}$/m,
+      /^ {4}if: \$\{\{ !inputs\.native_preflight && !inputs\.runtime_preflight && !inputs\.paired_workbench \}\}$/m,
       name,
     );
   }
@@ -570,7 +641,7 @@ test("macOS input preflight measures OS delivery without building a workbench", 
   const input = job("macos-input-preflight");
   assert.match(
     input,
-    /if: inputs\.native_preflight && !inputs\.runtime_preflight && inputs\.native_preflight_target == 'macos-input'/,
+    /if: inputs\.native_preflight && !inputs\.runtime_preflight && !inputs\.paired_workbench && inputs\.native_preflight_target == 'macos-input'/,
   );
   assert.match(
     job("native-preflight"),
@@ -596,7 +667,7 @@ test("Wayland hotkeys run in a targeted preflight or in the same selected full c
   );
   assert.match(
     wayland,
-    /if: \$\{\{ !inputs\.runtime_preflight && \(inputs\.native_preflight && \(inputs\.native_preflight_target == 'wayland-global-send' \|\| inputs\.native_preflight_target == 'linux-desktop'\) \|\| !inputs\.native_preflight && inputs\.wayland_e2e\) \}\}/,
+    /if: \$\{\{ !inputs\.runtime_preflight && !inputs\.paired_workbench && \(inputs\.native_preflight && \(inputs\.native_preflight_target == 'wayland-global-send' \|\| inputs\.native_preflight_target == 'linux-desktop'\) \|\| !inputs\.native_preflight && inputs\.wayland_e2e\) \}\}/,
   );
   assert.match(
     job("quality-gate"),
@@ -943,7 +1014,7 @@ test("Linux verified backend checks are required and use an independent fixed ru
   const rust = job("rust");
   assert.match(
     rust,
-    /needs: linux-node-backend\n {4}if: \$\{\{ !cancelled\(\) && !inputs\.native_preflight && !inputs\.runtime_preflight \}\}/,
+    /needs: linux-node-backend\n {4}if: \$\{\{ !cancelled\(\) && !inputs\.native_preflight && !inputs\.runtime_preflight && !inputs\.paired_workbench \}\}/,
   );
   assert.match(rust, /actions\/download-artifact@[a-f0-9]{40}/);
   assert.match(
