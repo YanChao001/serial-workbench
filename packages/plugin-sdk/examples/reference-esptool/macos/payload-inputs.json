@@ -3,10 +3,10 @@
   "runtimeSources": {
     "cpython": {
       "version": "3.13.18",
-      "url": "https://www.python.org/ftp/python/3.13.18/Python-3.13.18.tar.xz",
-      "file": "Python-3.13.18.tar.xz",
-      "bytes": 23243936,
-      "sha256": "abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68",
+      "url": "https://www.python.org/ftp/python/3.13.18/Python-3.13.18.tgz",
+      "file": "Python-3.13.18.tgz",
+      "bytes": 30215821,
+      "sha256": "99dbc847fb6a3fb26358370fb4c591215864116ebb584f2b89ab0b74c51dfa2a",
       "notices": [
         {
           "member": "Python-3.13.18/LICENSE"
