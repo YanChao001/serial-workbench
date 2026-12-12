@@ -3022,8 +3022,8 @@ export function WorkspaceLayout({
     ready: !disabled && state.status === "ready",
     watchActions: watchAvailableActions,
   });
-  // 空视图在 Host 就绪前后保持挂载。有数据来源时，换代或撤权必须释放冻结快照。
-  const receiveScope = JSON.stringify(
+  // 空视图在 Host 就绪前后保持挂载。切换接收来源后再创建新的视图。
+  const receiveViewKey = JSON.stringify(
     sessionId
       ? [
           nativeOwnershipKey,
@@ -3032,14 +3032,21 @@ export function WorkspaceLayout({
           selected,
           sessionId,
           session?.sessionEpoch,
-          nativeErrorCode(stream?.error) === "PERMISSION_DENIED",
         ]
       : [selected ?? "unconnected"],
   );
+  const receiveScope =
+    nativeErrorCode(stream?.error) === "PERMISSION_DENIED"
+      ? undefined
+      : receiveViewKey;
   const activeReceiveScope = useRef(receiveScope);
   activeReceiveScope.current = receiveScope;
   const currentChartLink =
     chartLink?.scope === receiveScope ? chartLink : undefined;
+  useLayoutEffect(() => {
+    if (!receiveScope && chartLink?.scope === receiveViewKey)
+      setChartLink(undefined);
+  }, [chartLink, receiveScope, receiveViewKey]);
   const panelHeight = savedWorkspace?.layout.panelHeight;
   useLayoutEffect(() => {
     workbenchRoot.current
@@ -3491,7 +3498,7 @@ export function WorkspaceLayout({
                 ? { rules: receiveRules, label: toolLabels.mappedReceive }
                 : undefined
             }
-            key={receiveScope}
+            key={receiveViewKey}
             items={items}
             chartSourceItems={sourceItems}
             chartReveal={currentChartLink?.reveal}
@@ -3520,6 +3527,7 @@ export function WorkspaceLayout({
             onChartSelection={
               renderTool &&
               toolLabels?.framing &&
+              receiveScope &&
               session?.state === "open" &&
               !disabled
                 ? (selection, trigger) => {
@@ -4384,6 +4392,7 @@ export function WorkspaceLayout({
                   void beforeReplace().then((allowed) => {
                     if (
                       !allowed ||
+                      !receiveScope ||
                       activeReceiveScope.current !== receiveScope ||
                       stillCurrent?.() === false
                     )

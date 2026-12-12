@@ -2229,6 +2229,11 @@ it("ends a frozen view when access to the current stream is revoked", async () =
   fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
   await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("A"));
   fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
+  const search = screen.getByRole("button", { name: labels.search });
+  fireEvent.click(search);
+  fireEvent.change(screen.getByRole("textbox", { name: labels.search }), {
+    target: { value: "A" },
+  });
 
   const denied = new HostRequestError({
     code: "PERMISSION_DENIED",
@@ -2241,6 +2246,9 @@ it("ends a frozen view when access to the current stream is revoked", async () =
   view.rerender(content());
   expect(screen.getByRole("log")).not.toHaveTextContent("A");
   expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Freeze" })).toBeDisabled();
+  expect(search).toBeDisabled();
+  expect(screen.queryByRole("textbox", { name: labels.search })).toBeNull();
 
   adapter.state.streams = new Map([
     [
@@ -2254,6 +2262,9 @@ it("ends a frozen view when access to the current stream is revoked", async () =
   ]);
   view.rerender(content());
   expect(screen.getByRole("log")).toHaveTextContent("AB");
+  expect(search).toBeEnabled();
+  expect(search).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: "Freeze" })).toBeEnabled();
   expect(adapter.open).toHaveBeenCalledTimes(1);
   expect(adapter.send).not.toHaveBeenCalled();
 });

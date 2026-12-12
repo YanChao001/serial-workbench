@@ -424,8 +424,11 @@ export function StreamView({
       localMode ??
       terminalSettings?.receiveMode ??
       initialMode);
+  const readDenied = nativeErrorCode(error) === "PERMISSION_DENIED";
+  const showHexTools =
+    !readDenied && !showAnsi && !showMapped && mode !== "text";
   const hexFont = useTerminalHexFont(
-    mode !== "text" && !showAnsi && !showMapped,
+    showHexTools,
     terminalSettings?.typography,
   );
   const [timeMode, setTimeMode] = useState<
@@ -436,7 +439,8 @@ export function StreamView({
   const [wallUnit, setWallUnit] = useState<StreamTimeUnit>("ms");
   const [durationUnit, setDurationUnit] = useState<StreamTimeUnit>("ns");
   const timeUnit = timeMode === "absolute" ? wallUnit : durationUnit;
-  const [freeze, setFreeze] = useState<ReceiveSnapshot | null>(null);
+  const [heldSnapshot, setFreeze] = useState<ReceiveSnapshot | null>(null);
+  const freeze = readDenied ? null : heldSnapshot;
   const frozen = freeze?.display ?? null;
   const rawItems = chartSourceItems ?? items;
   const [reviewed, setReviewed] = useState<ReadonlySet<string> | null>(null);
@@ -456,7 +460,7 @@ export function StreamView({
   const [searched, setSearched] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const rawSearchOpen = searchOpen && !showMapped;
+  const rawSearchOpen = searchOpen && !showMapped && !readDenied;
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [regex, setRegex] = useState(false);
@@ -682,6 +686,14 @@ export function StreamView({
     setFreeze(null);
     setReviewed(null);
   }, []);
+  // 撤权时清除快照与查找结果，保留发送预览，让用户看到无法确认的原因。
+  useLayoutEffect(() => {
+    if (!readDenied) return;
+    setSearchOpen(false);
+    setNumberSample(undefined);
+    previousHexSelection.current = undefined;
+    resume();
+  }, [readDenied, resume]);
   const fixedPageHasRows = fixedPage && items.length > 0;
   const fixedPageScroll = useRef<{
     key: number | undefined;
@@ -1878,6 +1890,7 @@ export function StreamView({
         <WorkbenchIconButton
           ref={searchTrigger}
           label={labels.search}
+          disabled={readDenied}
           aria-expanded={rawSearchOpen}
           aria-controls={`${id}-search`}
           onClick={() => {
@@ -1891,6 +1904,7 @@ export function StreamView({
         <WorkbenchIconButton
           label={frozen ? labels.resume : labels.freeze}
           aria-pressed={Boolean(frozen)}
+          disabled={readDenied}
           onClick={() => {
             searching.current?.abort();
             found.current = undefined;
@@ -1918,7 +1932,7 @@ export function StreamView({
             <FileText aria-hidden="true" />
           </WorkbenchIconButton>
         )}
-        {!showAnsi && !showMapped && mode !== "text" && (
+        {showHexTools && (
           <StreamCopyPopover
             readSelection={readHexSelection}
             readSample={(selection) =>
@@ -1933,7 +1947,7 @@ export function StreamView({
             labels={labels}
           />
         )}
-        {!showAnsi && !showMapped && mode !== "text" && onChartSelection ? (
+        {showHexTools && onChartSelection ? (
           <WorkbenchIconButton
             label={labels.chartReceiveSelection}
             {...chartSelection.triggerProps}
@@ -1956,7 +1970,7 @@ export function StreamView({
             <ChartLine aria-hidden="true" />
           </WorkbenchIconButton>
         ) : null}
-        {!showAnsi && !showMapped && mode !== "text" && (
+        {showHexTools && (
           <Popover
             onOpenChange={(open) => {
               if (!open) {

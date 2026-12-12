@@ -93,6 +93,15 @@ export function StreamContextMenu({
   const [preview, setPreview] = useState<Preview>();
   const openingPreview = useRef(false);
   const copyGeneration = useRef(0);
+  useEffect(() => {
+    if (!sourceAvailable) {
+      copyGeneration.current++;
+      setContext(undefined);
+    } else if (context?.sendScope && context.sendScope !== sender?.scope) {
+      setContext({ ...context, sendScope: undefined });
+    }
+  }, [context, sender?.scope, sourceAvailable]);
+
   const formats = {
     text: labels.copyFormatText,
     hex: "HEX",
@@ -266,7 +275,7 @@ export function StreamContextMenu({
       {preview && (
         <SelectionSendDialog
           spec={preview}
-          sender={sender}
+          sender={sourceAvailable ? sender : undefined}
           labels={labels}
           confirmSource={() => exact(preview.point)}
           onClose={() => setPreview(undefined)}
@@ -297,7 +306,12 @@ function SelectionSendDialog({
   const [busy, setBusy] = useState(false);
   const work = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => work.current?.abort(), []);
-  const available = sender?.scope === spec.target.scope;
+  const [invalidated, setInvalidated] = useState(false);
+  const matches = sender?.scope === spec.target.scope;
+  useEffect(() => {
+    if (!matches) setInvalidated(true);
+  }, [matches]);
+  const available = matches && !invalidated;
   const receipt =
     result?.result?.kind === "tx" ? result.result.value : undefined;
 
