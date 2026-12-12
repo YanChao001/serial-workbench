@@ -297,15 +297,17 @@ test("desktop shows the exact port and MCP client before approving a browser tak
     ).__TAURI_INTERNALS__;
     if (!native) throw new Error("Missing desktop fixture");
     const invoke = native.invoke.bind(native);
+    // 等待提示可能先于首次原生调用。提前接收释放信号，避免丢失这次失败回执。
+    const gate = new Promise<void>((resolve) => {
+      addEventListener("finish-takeover-attempt", () => resolve(), {
+        once: true,
+      });
+    });
     let first = true;
     native.invoke = async (command, args) => {
       if (first && command === "host_decide_browser_takeover") {
         first = false;
-        await new Promise<void>((resolve) => {
-          addEventListener("finish-takeover-attempt", () => resolve(), {
-            once: true,
-          });
-        });
+        await gate;
         throw { code: "OPERATION_FAILED" };
       }
       return invoke(command, args);
