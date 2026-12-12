@@ -358,15 +358,21 @@ serial-workbench-cli fixture run --fixture shared-case.json
 
 ## 契约与功能接线
 
-Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)，共用 Cargo.lock 与 [.cargo/config.toml](../.cargo/config.toml) 的 target。仅无头包检查不需要前端，桌面检查先准备 `dist/`。
+Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)，共用 Cargo.lock 与 [.cargo/config.toml](../.cargo/config.toml) 的 target。只检查无头 Rust 包时无需前端产物。桌面 Rust 检查和 Native 绑定生成先准备 `dist/`，浏览器用的 `dist-web/` 不能替代它。
 
 1. 对照[需求](./requirements.md)确定目标行为、失败和验收。新增插件先核对[宿主、随包和市场分工](./architecture.md#宿主随包和市场插件)，复用已存在的能力。页面放 `src/pages/`，有独立业务规则时建立 `src/features/<domain>/`。
 2. `src/routes.tsx` 注册路由、布局、懒加载与导航；共用操作进入 `src/commands/`，同步深链和窗口路由白名单。
 3. 局部草稿由组件拥有，偏好复用 Provider/同步器；未保存工作登记 `useUnsavedWork`，文案补齐中英词典。
 4. 业务能力进入 Host 服务与目录，系统交互进入 Native 服务；命令处理边界适配，手写前端经 `src/lib/tauri.ts`。
-5. Host wire DTO 改变后依次运行 `pnpm contracts:generate`、`pnpm contracts:check`，提交 `packages/contracts/src/generated/`。Rust 同源导出类型、draft-07 schema、目录、默认值及正负 fixture，客户端校验未知输入。
-6. Native 命令/DTO 在 `src-tauri/src/bindings.rs` 注册，依次运行 `pnpm bindings:generate`、`pnpm bindings:check`，提交 `src/lib/generated/`。生成任务和共用 target 的 Cargo 检查顺序执行。
-7. 按[测试范围](./testing.md#日常验证范围)验证规则及真实入口接线；删除功能同步清理所属源码、依赖、权限、专属测试和文档。
+5. 按下表更新受影响的生成物，核对差异并与源码一起提交。共用 target 的生成和 Cargo 任务依次执行。
+6. 按[测试范围](./testing.md#日常验证范围)验证业务规则和真实入口。移除功能按[模块与类型](./conventions.md#模块与类型)核对调用方和关联资源。
+
+| 变更来源                                                                       | 依次执行                                                             | 核对并提交                                                                                                     |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Host wire DTO、目录、共享默认值或样例                                          | `pnpm contracts:generate`、`pnpm contracts:check`                    | [Host 生成目录](../packages/contracts/src/generated/)中的类型、draft-07 schema、校验器、目录、默认值和正负样例 |
+| [Native 注册](../src-tauri/src/bindings.rs)、命令签名、关联 DTO 或客户端默认值 | 准备 `dist/`，再运行 `pnpm bindings:generate`、`pnpm bindings:check` | [Native 生成目录](../src/lib/generated/)中的 `bindings.ts` 和 `client-defaults.json`                           |
+
+两边都受影响时先更新 Host 契约。一般用 `pnpm build` 准备桌面前端。旧绑定导致类型检查无法先通过时，可沿用 [CI 的生成物检查流程](../.github/workflows/ci.yml)，先用 `pnpm exec vite build` 准备 `dist/`，生成后再跑 `pnpm typecheck` 和受影响的测试。客户端仍需校验未知输入。
 
 ### 生成器如何复用定义
 

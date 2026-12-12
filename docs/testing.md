@@ -2,21 +2,21 @@
 
 <a name="测试与验收"></a>
 
-从仓库根运行，选择与改动相关的检查。记录源码、平台、命令、结果和相关未测项。跨进程与实机步骤见[专项验收](./acceptance.md)，逐项结果见[需求账本](./feature-status.json)。
+从仓库根目录运行，按改动选择检查。记录候选提交、平台、命令、实际命中的用例及结果。工作树有影响结果的未提交改动时注明范围。过滤后零命中、平台跳过、缺少依赖或未执行的场景单列待验。跨进程与实机步骤见[专项验收](./acceptance.md)，逐项结果见[需求账本](./feature-status.json)。
 
 [日常检查](#日常验证范围) · [桌面边界](#桌面边界) · [Rust 与生成](#rust-与生成) · [文档验证](#文档验证) · [CI 模式](#持续集成) · [失败复验](#失败定位与复验顺序)
 
 ## 日常验证范围
 
-| 变化                        | 选择                                                                       |
-| --------------------------- | -------------------------------------------------------------------------- |
-| 文档、链接或路径            | 按[文档验证](#文档验证)核对格式、链接、命令与证据。                        |
-| TypeScript 业务、状态与组件 | 受影响 Vitest、typecheck、lint；界面接线再选 browser 场景                  |
-| 工程脚本                    | `node --test <相关.test.mjs>`，核对实际命中及平台条件                      |
-| Host/Rust                   | 受影响包/target 的测试、fmt/Clippy；独立程序交叉测试先构建同源入口         |
-| DTO、命令注册或契约         | 对应生成/check、Rust 与 TS fixture，再验证语义边界                         |
-| 存储、权限、取消、恢复      | 成功及实际失败路径、冲突、未来格式、原件、撤权、晚结果和资源责任           |
-| 里程碑                      | 整体复审、`pnpm verify`、无头 UI、手动触发一次完整四目标 CI 和所属正式场景 |
+| 变化                        | 选择                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| 文档、链接或路径            | 按[文档验证](#文档验证)核对格式、链接、命令与证据。                                              |
+| TypeScript 业务、状态与组件 | 相关 Vitest、`pnpm typecheck`、`pnpm lint`，界面接线再选无头浏览器场景                           |
+| 工程脚本                    | `node --test <相关.test.mjs>`，核对实际命中及平台条件                                            |
+| Host/Rust                   | 受影响包和目标的测试、格式及 Clippy 检查，跨程序测试先构建同源入口                               |
+| DTO、命令注册或契约         | [对应生成与检查](./development.md#契约与功能接线)、Rust 和 TS 样例，以及实际调用语义             |
+| 存储、权限、取消、恢复      | 选取受影响的成功与失败路径，如保存冲突、未来格式保护、撤权、晚到结果或资源回收                   |
+| 里程碑                      | 综合复审、`pnpm verify`、无头 UI、工作区 Rust 检查，集中运行[完整四目标 CI](#完整候选)和适用专项 |
 
 从实际用户行为、契约或故障后果选测试。优先复用能发现同类回归的现有用例，在真实系统、平台差异或跨进程行为会改变结论时做集成验证。夹具只准备用到的输入。定向检查足以支持当前判断时停止复跑，阶段出口执行相应正式验收。删除功能时同步清理专属用例。
 
@@ -24,7 +24,7 @@
 
 Rust 候选提交前，对受影响的包运行 `cargo clippy --locked -p <包> --all-targets -- -D warnings`。共享契约、清单校验、父模块导入或夹具发生变化时，纳入直接调用方、示例和集成测试。里程碑候选再运行工作区范围的检查。
 
-共享文档默认值变更须同时核对 Core、生成 fixture 与 Host 文档集成测试；系统默认值和用户显式命名分别验证，不能只跑默认值所在包。
+变更工作区等共享数据的默认值时，同时核对 Core、生成样例与 Host 的[共享文档测试](../crates/host/tests/shared_documents.rs)和[Host IPC 用例](../crates/host/tests/shared_documents_host.rs)。系统默认值和用户显式命名分别验证。
 
 ## 设计与复核测试门槛
 
@@ -35,15 +35,9 @@ Rust 候选提交前，对受影响的包运行 `cargo clippy --locked -p <包> 
 
 ## 前端与脚本
 
-```sh
-pnpm exec vitest run <受影响文件>
-pnpm typecheck
-pnpm lint
-node --test <相关脚本.test.mjs>
-pnpm verify --jobs 1
-```
+日常按上表选择。例如修改连接默认值的前端处理时，用 `pnpm exec vitest run src/lib/client-connection-defaults.test.ts`。修改验证调度时，用 `node --test scripts/verify.test.mjs`。
 
-verify 的步骤见 [verify.mjs](../scripts/verify.mjs)，日志写入 `.cache/verify/`。共用预览端口或报告目录的浏览器测试串行运行。
+`pnpm verify` 运行 Vitest、脚本测试、格式、lint、类型、配置、品牌和版本检查。全部通过后构建桌面前端。默认最多并行三组，资源紧张时用 `pnpm verify --jobs 1`。日志见 `.cache/verify/`。无头 UI、Rust、Host 契约与 Native 绑定检查、`pnpm planning:check` 需要按范围另行运行。[执行顺序](../scripts/verify.mjs) · [命令定义](../package.json)
 
 组件测试 mock Tauri 门面，传输测试 mock 底层；进程测试用独立 profile 和自有进程。常规无头 UI 核对长草稿经过连续按键和大段插入后的完整内容。
 
@@ -58,17 +52,19 @@ pnpm exec playwright install --only-shell chromium
 pnpm test:ui
 ```
 
-此入口构建生产 `dist-web/` 并运行 `e2e/browser/`，检查子路径资源、工作台、设置、键盘、无障碍、CSP 与运行时错误。视觉改动按 [GUI 验收与证据](./gui-design.md#验收与证据)在实际宽窄窗口核对受影响的布局、反馈和焦点，并查看代表性生成截图。
+此入口先构建 `dist-web/`，再运行 `e2e/browser/`。定向复验可用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1`。已确认预览产物与候选一致时，可用 `pnpm test:browser` 复用该构建。
+
+[Playwright 配置](../playwright.config.ts)默认用两个 worker。多次运行共用端口 1435 和 `artifacts/browser/`，等上一轮结束后再开下一轮。默认仅失败时自动截图并保留 trace。视觉改动按[界面验收](./gui-design.md#验收与证据)查看用例显式保存的代表性画面或在允许的环境核对实际窗口。
 
 ## 桌面边界
 
-真实应用窗口、测试 exe、原生截图和安装器测试仅在独立 CI、虚拟机或用户安排的前台时段运行。隐藏子进程控制台不能阻止 GUI 抢占焦点。`pnpm e2e:build` 只构建测试程序。`pnpm test:installer --interactive` 会启动原生测试 exe，适用同一前台边界。
+真实应用窗口、测试 exe、原生截图和交互式安装器测试仅在独立 CI、虚拟机或用户安排的前台时段运行。隐藏子进程控制台不能阻止 GUI 抢占焦点。`pnpm e2e:build` 只构建测试程序。`pnpm test:installer` 默认跳过需启动原生安装器的用例。Windows 上备齐所需工具后，按同一前台边界运行 `pnpm test:installer --interactive`。[安装器测试](../scripts/installer-layout.test.mjs)
 
 实际窗口的构建、运行和证据保留见[原生桌面验收](./acceptance/clients.md#原生桌面)。
 
 ## Rust 与生成
 
-无头包可直接 `cargo test --locked -p serial-workbench-core`；根默认成员不包含桌面。桌面检查先 `pnpm build` 准备 dist，再选择包：
+无头包可直接运行 `cargo test --locked -p serial-workbench-core`。根 [Cargo.toml](../Cargo.toml) 的默认成员不含桌面包，`--workspace` 包含桌面包。桌面检查先用 `pnpm build` 准备 `dist/`，生成绑定遇到旧类型阻塞时按[生成顺序](./development.md#契约与功能接线)处理。
 
 ```sh
 cargo test --locked -p serial-workbench --lib
@@ -93,12 +89,11 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 ## 文档验证
 
-仅改说明时，先运行 `git diff --check` 和 `pnpm exec prettier --check "docs/**/*.md"`。其他目录的改动按实际路径补查。已暂存的改动用 `git diff --cached --check`。
-
-- 全面复核时，分别用 `git ls-files "*.md"` 和 `git -C marketplace ls-files "*.md"` 获取主库和市场清单。
-- 核对相对路径和标题锚点。跨子模块链接指向当前 gitlink 对应的独立仓库版本。命令的入口、参数、环境和运行目录对照脚本或配置。移动章节时搜索旧的文件名和标题，检查正文里的“上一节”等跨节指引。
-- 比对需求矩阵、账本、路线与专项验收，核对候选提交、实际执行的步骤和可查收据。报告区分当前状态、带日期的快照、历史证据及待验设计。涉及阶段、需求或账本时运行 `pnpm planning:check` 及 `node --test scripts/check-feature-status.test.mjs`。
-- 仓库或应用配置的说明用 `pnpm config:check` 核对。修改包分发清单时运行 `node --test scripts/components-build.test.mjs`，核对清单和实际内嵌归档。
+- **日常修改**　用 `git diff --check` 检查未暂存差异，暂存后用 `git diff --cached --check`。对改动的文件运行 Prettier，例如 `pnpm exec prettier --check docs/testing.md CONTRIBUTING.md`。新文件也要纳入检查。
+- **链接和命令**　核对相对路径、标题锚点、运行目录、参数及环境。移动章节时搜索旧路径、标题和跨节指引。跨子模块链接使用主库 gitlink 对应的独立仓库版本。
+- **需求和进度**　对照矩阵、账本、界面入口与路线统计，运行 `pnpm planning:check` 和 `node --test scripts/check-feature-status.test.mjs`。另核对实际场景、候选及收据，区分现状、历史和待验项。
+- **配置与模板**　PR 模板用 `node --test scripts/release-notes.test.mjs`，仓库或应用配置用 `pnpm config:check`，包分发清单用 `node --test scripts/components-build.test.mjs`。涉及工作流条件时，用 `node --test scripts/ci-workflow.test.mjs scripts/ci-quality-gate.test.mjs` 核对调用关系、参数组合和结果判定。
+- **全面复核**　用 `git ls-files "*.md"` 取主库清单，另查未跟踪文件。市场已初始化时用 `git -C marketplace ls-files "*.md"` 单独核对。批量格式检查可用 `pnpm exec prettier --check "docs/**/*.md"`，按清单补查其他目录。
 
 ## 持续集成
 
@@ -111,11 +106,11 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | 原生桌面定向复验           | `native_preflight=true`，指定 `native_preflight_target`                                | [原生预检](#原生预检)                                                               |
 | Host、运行时或安装定向复验 | `runtime_preflight=true`，指定 `runtime_preflight_suite` 和 `runtime_preflight_target` | [运行时预检](#运行时预检)                                                           |
 
-若同时勾选多个模式，工作流优先执行配对浏览器，其次是运行时预检，最后是原生预检。专项只记录实际运行的范围。
+**三个专项开关互斥。** `paired_workbench`、`runtime_preflight`、`native_preflight` 同时开启两个或以上会导致作业失败。需要多个专项时，对同一候选分别派发。`desktop_e2e` 控制桌面覆盖范围，可与原生预检配合使用。[配对检查](../.github/workflows/paired-workbench.yml) · [运行时检查](../.github/workflows/runtime-preflight.yml)
 
 ### 完整候选
 
-以同一候选 SHA 核对质量门禁、Windows x64、Linux x64、macOS arm64/x64 的 Rust 与原生桌面作业及对应收据。只计实际执行通过的步骤。首发核心链路还核对 `mapped-capture-<target>` 和 `session-crash-workbench-<target>`。 [原始录制](./acceptance/logging.md#原始字节日志log-01) · [崩溃恢复](./acceptance/logging.md#会话崩溃恢复sess-06)
+核对同一 SHA 的前端、浏览器、Rust、Linux Node 后台、生成物和原生桌面作业。Rust 与原生桌面覆盖 Windows x64、Linux x64、macOS arm64/x64。`desktop_e2e=false` 时[质量门禁](../scripts/ci-quality-gate.mjs)可接受桌面作业跳过，这样的运行不能登记为完整四目标验收。首发核心链路还核对 `mapped-capture-<target>` 和 `session-crash-workbench-<target>`。 [原始录制](./acceptance/logging.md#原始字节日志log-01) · [崩溃恢复](./acceptance/logging.md#会话崩溃恢复sess-06)
 
 | 完整候选的附加选项         | 对应收据或验收                                                                                                                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -151,13 +146,15 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | `macos-input`                                                               | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                                            |
 | `wayland-global-send`                                                       | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                                |
 
-图表仅复验失败目标时加选 `native_preflight_chart=true`。设备文件预检加选 `device_files_e2e=true`。Ubuntu 同时复验 SESS-06 时开启 `desktop_e2e=true`。
+- 图表单独复验选失败目标和 `native_preflight_chart=true`。`linux-desktop` 和 `file-drop` 不启用仅测图表的模式。设备文件另选 `device_files_e2e=true`。
+- Ubuntu 同时复验 SESS-06 时，选 `x86_64-unknown-linux-gnu` 和 `desktop_e2e=true`。
+- 仅复验 Windows 签名参考包时，选 `x86_64-pc-windows-msvc` 和 `desktop_e2e=false`。[参考包场景](./acceptance/extensions.md#签名运行时与-sdk)
 
 Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance/io.md#桌面全局发送热键)取证。
 
 ### 运行时预检
 
-在[运行时工作流](../.github/workflows/runtime-preflight.yml)中，`runtime_preflight_suite` 选择场景，`runtime_preflight_target` 选择目标。套件值 `all` 走常规预检。下表标注“四目标”的专项可选 `all` 或单个目标，其他专项每次指定一个适用目标。
+从[手动 CI](../.github/workflows/ci.yml)启用 `runtime_preflight`，用 `runtime_preflight_suite` 选择场景，`runtime_preflight_target` 选择目标。CI 调用[运行时工作流](../.github/workflows/runtime-preflight.yml)校验组合。套件 `all` 只跑常规预检，目标 `all` 表示四个平台目标。下表标注“四目标”的专项可选 `all` 或单个目标，其他专项每次指定一个适用目标。
 
 | 平台        | 目标值                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------- |

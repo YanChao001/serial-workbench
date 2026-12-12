@@ -28,7 +28,9 @@
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
-账本的 `in-progress` 表示已有工作但该项验收尚未完成。项目暂停期间也保留这个状态。查证据时先定位需求 ID，再看对应阶段的 `evidence`，具体场景见[专项验收](./acceptance.md)。
+`in-progress` 表示已有工作、验收未完成，暂停时保留原状态。`blocked` 用于有明确阻塞条件的场景。当前纳入项没有 `failed`，出现时单列统计。三阶段分别判定，纳入项的软件阶段不能标为 `not-applicable`。
+
+按需求 ID 查对应阶段的 `evidence`。标为 `passed` 时至少提供一条 HTTPS PR 或 Release 标签页链接。CI 作业、实测收据和复验步骤放在 PR 或[专项验收](./acceptance.md)。[账本检查](../scripts/check-feature-status.mjs)核对编号、字段和链接格式，验收范围与结果仍需对照实际记录。
 
 ### 软件验收进展
 
