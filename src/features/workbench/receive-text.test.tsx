@@ -37,6 +37,46 @@ function nativeTaskQueue() {
 describe("ReceiveText staged append", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("keeps a cross-node selection exact when CRLF and combining marks arrive in parts", () => {
+    const queue = nativeTaskQueue();
+    const props = {
+      unwrapped: false,
+      stageEligible: true,
+      followAfterAppend: vi.fn(),
+    };
+    const first = "[" + "x".repeat(1024) + "e";
+    const { container, rerender } = render(
+      <ReceiveText {...props} text={first} />,
+    );
+    rerender(<ReceiveText {...props} text={first + "\u0301\r"} />);
+    const text = first + "\u0301\r\n" + "🧪e\u0301\r\n".repeat(200) + "尾]";
+    rerender(<ReceiveText {...props} text={text} />);
+    const payload = container.firstElementChild!;
+    expect(payload.textContent).toBe(text);
+    const start = payload.firstChild;
+    const end = payload.lastChild;
+    if (!(start instanceof Text) || !(end instanceof Text) || start === end)
+      throw new Error("Expected a selection spanning multiple text nodes");
+    const selection = document.getSelection()!;
+    selection.setBaseAndExtent(start, 1, end, end.length - 1);
+    const selected = text.slice(1, -1);
+    try {
+      expect(selection.toString()).toBe(selected);
+      rerender(<ReceiveText {...props} text={text + input} />);
+      queue.paint();
+      expect(selection.toString()).toBe(selected);
+      rerender(
+        <ReceiveText {...props} text={text + input} stageEligible={false} />,
+      );
+      expect(payload.textContent).toBe(text + input);
+      expect(selection.anchorNode).toBe(start);
+      expect(selection.focusNode).toBe(end);
+      expect(selection.toString()).toBe(selected);
+    } finally {
+      selection.removeAllRanges();
+    }
+  });
+
   it("flushes the remaining data and cancels pending work when following stops", () => {
     const queue = nativeTaskQueue();
     const followAfterAppend = vi.fn();

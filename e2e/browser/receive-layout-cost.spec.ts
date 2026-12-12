@@ -248,6 +248,37 @@ for (const [name, bytes] of [
   });
 }
 
+test("copying a cross-node RX selection after append preserves CRLF and combining marks", async ({
+  page,
+}) => {
+  await openReceiveFixture(page);
+  const selected = "温度 e\u0301 🧪\r\n".repeat(512) + "尾";
+  const text = "[" + selected + "]";
+  const bytes = Buffer.from(text);
+  await displayBurst(page, bytes, 0, text);
+  const log = page.getByRole("log");
+  await log.focus();
+  await page.locator(payloadSelector).evaluate((element) => {
+    const start = element.firstChild;
+    const end = element.lastChild;
+    if (!(start instanceof Text) || !(end instanceof Text) || start === end)
+      throw new Error("Expected a selection spanning multiple text nodes");
+    document.getSelection()!.setBaseAndExtent(start, 1, end, end.length - 1);
+  });
+  await displayBurst(page, bytes, bytes.length, text + text);
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    selected,
+  );
+  await log.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
+  await page.getByRole("menuitem", { name: "Text", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
+    )
+    .toBe(selected);
+});
+
 test("receiving three fixed-frame bursts preserves typing, pointer input, and raw bytes", async ({
   browser,
   page,
