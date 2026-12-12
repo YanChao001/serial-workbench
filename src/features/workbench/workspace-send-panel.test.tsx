@@ -17,6 +17,55 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function chooseEnding(name: string) {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: labels.lineEnding }), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name }), { key: "Enter" });
+}
+
+it("keeps manual endings with each remounted draft, including unfinished custom HEX", async () => {
+  const drafts = createDraftStore({ first: "AT", second: "B" });
+  const send = vi.fn().mockResolvedValue(operation());
+  const panel = (key: string) => (
+    <WorkspaceSendPanel
+      key={key}
+      drafts={drafts}
+      draftKey={key}
+      session={session()}
+      labels={labels}
+      presentationLabels={{
+        customLineEnding: "Custom",
+        customLineEndingHex: "Custom ending (HEX)",
+      }}
+      onSend={send}
+    />
+  );
+  const view = render(panel("first"));
+  chooseEnding("CRLF");
+  const count = () => screen.getByLabelText(labels.draftByteCount);
+  expect(count()).toHaveTextContent("4 B");
+  view.rerender(panel("second"));
+  expect(count()).toHaveTextContent("1 B");
+  chooseEnding("Custom");
+  const customInput = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    return screen.getByRole("textbox", { name: "Custom ending (HEX)" });
+  };
+  fireEvent.change(customInput(), { target: { value: "0d  A" } });
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  view.rerender(panel("first"));
+  expect(count()).toHaveTextContent("4 B");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  });
+  expect(send.mock.calls[0]?.[0]).toEqual(new Uint8Array([65, 84, 13, 10]));
+  view.rerender(panel("second"));
+  expect(customInput()).toHaveValue("0d  A");
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  expect(drafts.isDirty()).toBe(false);
+});
+
 it("encodes ASCII permission previews after the quiet interval and sends current edits immediately", async () => {
   vi.useFakeTimers();
   const encoded = vi.spyOn(TextEncoder.prototype, "encode");

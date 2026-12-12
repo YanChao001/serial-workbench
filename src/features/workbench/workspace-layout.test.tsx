@@ -2314,10 +2314,18 @@ it("keeps an unconnected draft when explicitly opening a device", async () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Send input" }), {
     target: { value: "STATUS?" },
   });
+  fireEvent.keyDown(screen.getByRole("combobox", { name: labels.lineEnding }), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: "CRLF" }), {
+    key: "Enter",
+  });
   fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
     "STATUS?",
   );
+  expect(screen.getByLabelText(labels.draftByteCount)).toHaveTextContent("9 B");
 });
 it("keeps the disconnected draft editable and receive tools visible without any session", () => {
   const adapter = host();

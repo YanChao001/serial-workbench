@@ -1237,6 +1237,24 @@ test("predefined commands expand variables before send and preserve the selected
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual([expected.toString("base64"), custom.toString("base64")]);
+
+  await page.getByRole("button", { name: "New view", exact: true }).click();
+  await expect(draft).toHaveValue("");
+  await expect(endings).toHaveText("LF");
+  await page.getByRole("tab").first().click();
+  await expect(draft).toHaveValue("41 42");
+  await sender
+    .getByRole("button", {
+      name: "Restore send line ending (Custom line ending (HEX))",
+      exact: true,
+    })
+    .click();
+  await configureEnding.click();
+  await expect(suffix).toHaveValue("21");
+  await suffix.press("Escape");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.sentBytes),
+  ).toHaveLength(2);
 });
 
 test("command archive picker cancellation is inert and import refreshes only after the Host receipt", async ({

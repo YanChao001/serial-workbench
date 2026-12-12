@@ -13,6 +13,12 @@ type DraftCommand = {
   encoding: TextEncoding;
   lineEnding?: LineEnding;
 };
+/** 仅随本次编辑保留，包括尚未通过 HEX 校验的用户输入。 */
+export type DraftEnding = {
+  kind: LineEnding["kind"];
+  customHex: string;
+};
+type DraftOptions = { command?: DraftCommand; ending?: DraftEnding };
 type DraftUpdate = Drafts | ((current: Drafts) => Drafts);
 
 function sameDrafts(left: Drafts, right: Drafts) {
@@ -28,16 +34,15 @@ export function createDraftStore(initial: Drafts) {
   let current: Drafts = { ...initial };
   let saved: Drafts = current;
   let dirty = false;
-  const commands = new Map<string, DraftCommand>();
+  const options = new Map<string, DraftOptions>();
   const listeners = new Set<() => void>();
   const publish = () => {
     dirty = !sameDrafts(current, saved);
     for (const listener of listeners) listener();
   };
   const replace = (next: Drafts) => {
-    for (const key of commands.keys()) {
-      if (!Object.hasOwn(next, key) || next[key] !== current[key])
-        commands.delete(key);
+    for (const key of options.keys()) {
+      if (next[key] !== current[key]) options.delete(key);
     }
     current = { ...next };
   };
@@ -69,7 +74,7 @@ export function createDraftStore(initial: Drafts) {
       };
     },
     restoreSaved: (drafts: Drafts) => {
-      commands.clear();
+      options.clear();
       current = { ...drafts };
       saved = current;
       publish();
@@ -81,13 +86,27 @@ export function createDraftStore(initial: Drafts) {
       current = { ...current, [key]: value };
       publish();
     },
-    getCommand: (key: string) => commands.get(key),
+    getOptions: (key: string) => options.get(key),
+    getCommand: (key: string) => options.get(key)?.command,
+    changeEnding: (key: string, ending: DraftEnding) => {
+      const command = options.get(key)?.command;
+      options.set(key, {
+        ending,
+        command: command?.lineEnding
+          ? { ...command, lineEnding: undefined }
+          : command,
+      });
+      publish();
+    },
     useCommand: (key: string, command: CommandDraft) => {
-      commands.set(key, {
-        application: Symbol(),
-        mode: command.mode,
-        encoding: command.encoding,
-        lineEnding: command.lineEnding ?? undefined,
+      options.set(key, {
+        ...options.get(key),
+        command: {
+          application: Symbol(),
+          mode: command.mode,
+          encoding: command.encoding,
+          lineEnding: command.lineEnding ?? undefined,
+        },
       });
       current = { ...current, [key]: command.body };
       publish();
@@ -96,24 +115,29 @@ export function createDraftStore(initial: Drafts) {
       key: string,
       patch: Partial<Pick<DraftCommand, "mode" | "encoding" | "lineEnding">>,
     ) => {
-      const command = commands.get(key);
-      if (!command) return;
-      commands.set(key, { ...command, ...patch });
+      const value = options.get(key);
+      if (!value?.command) return;
+      options.set(key, { ...value, command: { ...value.command, ...patch } });
       publish();
     },
     clear: (key: string) => {
-      commands.delete(key);
+      const ending = options.get(key)?.ending;
+      if (ending) options.set(key, { ending });
+      else options.delete(key);
       current = { ...current, [key]: "" };
       publish();
     },
     claimUnconnected: (key: string) => {
-      if (Object.hasOwn(current, key) || !Object.hasOwn(current, "unconnected"))
-        return;
-      const { unconnected, ...rest } = current;
-      const command = commands.get("unconnected");
-      commands.delete("unconnected");
-      if (command) commands.set(key, command);
-      current = { ...rest, [key]: unconnected! };
+      if (Object.hasOwn(current, key)) return;
+      const source = options.get("unconnected");
+      if (Object.hasOwn(current, "unconnected")) {
+        const { unconnected, ...rest } = current;
+        current = { ...rest, [key]: unconnected! };
+      } else if (!source || options.has(key)) return;
+      if (source) {
+        options.delete("unconnected");
+        options.set(key, source);
+      }
       publish();
     },
     setSaved: (value: DraftUpdate) => {

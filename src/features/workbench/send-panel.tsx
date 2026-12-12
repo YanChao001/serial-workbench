@@ -59,7 +59,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
-import type { DraftStore } from "./draft-store";
+import type { DraftEnding, DraftStore } from "./draft-store";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Select,
@@ -152,6 +152,8 @@ export type SendPanelProps = {
   draftCaption?: string;
   draftActions?: ReactNode;
   command?: ReturnType<DraftStore["getCommand"]>;
+  manualEnding?: DraftEnding;
+  onManualEndingChange?: (ending: DraftEnding) => void;
   onClearCommandEnding?: () => void;
   onClearDraft?: () => void;
   onSaveDrafts?: () => void;
@@ -221,12 +223,12 @@ function CommandEndingNotice({
   onRestore,
 }: {
   ending: LineEnding;
-  inherited: LineEnding;
+  inherited: Pick<LineEnding, "kind">;
   disabled?: boolean;
   onRestore: () => void;
 }) {
   const { t } = useI18n();
-  function label(value: LineEnding) {
+  function label(value: Pick<LineEnding, "kind">) {
     if (value.kind === "none") return t("commandLibrary.noEnding");
     if (value.kind === "custom") return t("commandLibrary.customEnding");
     return value.kind.toUpperCase();
@@ -256,6 +258,8 @@ export function SendPanel({
   draftCaption,
   draftActions,
   command,
+  manualEnding: controlledEnding,
+  onManualEndingChange,
   onClearCommandEnding,
   onClearDraft,
   onSaveDrafts,
@@ -313,15 +317,19 @@ export function SendPanel({
     terminalSettings?.sendEncoding ??
     "utf-8";
   const encodingStatus = useTextEncoding(encoding);
-  const [localEnding, setEnding] = useState<LineEnding | null>(null);
+  const [localEnding, setLocalEnding] = useState<DraftEnding>();
+  const manualEnding = onManualEndingChange ? controlledEnding : localEnding;
+  const setEnding = onManualEndingChange ?? setLocalEnding;
   const inheritedEnding =
-    localEnding ?? terminalSettings?.lineEnding ?? NO_LINE_ENDING;
+    manualEnding ?? terminalSettings?.lineEnding ?? NO_LINE_ENDING;
   const commandEnding = command?.lineEnding;
   const ending = commandEnding ?? inheritedEnding;
-  const [customHex, setCustomHex] = useState<string | null>(null);
   const suffixHex =
-    (commandEnding ? null : customHex) ??
-    (ending.kind === "custom" ? formatHex(encodeSend("", "text", ending)) : "");
+    ending.kind !== "custom"
+      ? ""
+      : "customHex" in ending
+        ? ending.customHex
+        : formatHex(encodeSend("", "text", ending));
   const commandApplication = command?.application;
   useEffect(() => {
     if (commandApplication === undefined) return;
@@ -428,7 +436,6 @@ export function SendPanel({
     };
   }, [sessionScope]);
   const endingKind = ending.kind;
-  const customSuffixHex = endingKind === "custom" ? suffixHex : "";
   const basePreview = useMemo<SendPreview>(() => {
     let field: "draft" | "ending" = "ending";
     try {
@@ -438,7 +445,7 @@ export function SendPanel({
         endingKind === "custom"
           ? {
               kind: "custom",
-              bytesBase64: bytesToBase64(parseHex(customSuffixHex)),
+              bytesBase64: bytesToBase64(parseHex(suffixHex)),
             }
           : { kind: endingKind };
       field = "draft";
@@ -475,15 +482,7 @@ export function SendPanel({
             : undefined,
       };
     }
-  }, [
-    draft,
-    mode,
-    endingKind,
-    customSuffixHex,
-    encoding,
-    encodingStatus,
-    sendRemap,
-  ]);
+  }, [draft, mode, endingKind, suffixHex, encoding, encodingStatus, sendRemap]);
   const preprocessInput = useMemo(() => {
     const { prepared, ending } = basePreview;
     return prepared && ending ? { prepared, ending } : undefined;
@@ -540,7 +539,7 @@ export function SendPanel({
   const hexIssue = preview.hexIssue;
   const hexPosition = hexIssue
     ? Array.from(
-        (hexIssue.field === "draft" ? draft : customSuffixHex).slice(
+        (hexIssue.field === "draft" ? draft : suffixHex).slice(
           0,
           hexIssue.start,
         ),
@@ -870,16 +869,14 @@ export function SendPanel({
           disabled={draftReadOnly}
           value={ending.kind}
           onValueChange={(kind) => {
-            if (commandEnding) onClearCommandEnding?.();
             if (
               kind === "none" ||
               kind === "cr" ||
               kind === "lf" ||
-              kind === "crlf"
+              kind === "crlf" ||
+              kind === "custom"
             )
-              setEnding({ kind });
-            else if (kind === "custom")
-              setEnding({ kind: "custom", bytesBase64: "" });
+              setEnding({ kind, customHex: manualEnding?.customHex ?? "" });
           }}
         >
           <SelectTrigger size="sm" aria-label={labels.lineEnding}>
@@ -919,13 +916,9 @@ export function SendPanel({
                 <Input
                   disabled={draftReadOnly}
                   value={suffixHex}
-                  onChange={(event) => {
-                    if (commandEnding) {
-                      onClearCommandEnding?.();
-                      setEnding({ kind: "custom", bytesBase64: "" });
-                    }
-                    setCustomHex(event.target.value);
-                  }}
+                  onChange={(event) =>
+                    setEnding({ kind: "custom", customHex: event.target.value })
+                  }
                   aria-invalid={hexIssue?.field === "ending"}
                   aria-describedby={
                     hexIssue?.field === "ending" ? `${id}-invalid` : undefined
@@ -1056,8 +1049,8 @@ export function SendPanel({
       onSendModeChange,
       onEncodingChange,
       ending.kind,
-      commandEnding,
-      onClearCommandEnding,
+      manualEnding,
+      setEnding,
       onClearDraft,
       suffixHex,
       presentationLabels,
