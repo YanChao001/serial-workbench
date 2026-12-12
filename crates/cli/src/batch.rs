@@ -899,6 +899,22 @@ mod tests {
     }
 
     #[test]
+    fn driver_purge_extent_is_distinct_from_the_operation_result() {
+        let result = ActionResult::Purged(PurgeReceipt {
+            direction: PurgeDirection::Rx,
+            scope: PurgeScope::Driver,
+            outcome: PurgeOutcome::Unknown,
+            affected_operation_ids: vec![],
+            ranges: vec![],
+            unknown_extent: true,
+        });
+        // 驱动已完成清空，但没有提供被丢弃的字节范围。
+        outcome(OperationState::Succeeded, Some(&result), None).unwrap();
+        let error = outcome(OperationState::Unknown, Some(&result), None).unwrap_err();
+        assert_eq!(output::exit_code(&error), 7);
+    }
+
+    #[test]
     fn settled_incomplete_transmission_is_never_batch_success() {
         let receipt = |outcome| {
             ActionResult::Tx(TxReceipt {

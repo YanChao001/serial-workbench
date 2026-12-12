@@ -270,6 +270,8 @@ stdout 仅写一行 JSON。报告给出 `schemaVersion`、`mode`、`ok`、步骤
 
 批次还会逐项检查线路配置回执。即使 Host 已执行配置操作（`succeeded`），有字段结果未知时仍返回 7。其余情况下，字段明确被拒绝返回 1，配置仍待确认返回 7。三种情况都保留原回执并停止后续步骤。
 
+`session.purge` 要区分操作结果和丢弃范围。驱动已完成清空但不提供字节偏移时，操作为 `succeeded`，批次继续，回执保留 `unknownExtent: true`。依赖精确范围的流程应在此结束批次，检查回执后再决定下一步。操作本身为 `unknown` 时返回 7。
+
 ### 离线录制夹具
 
 `fixture` 直接操作本地文件，不接受 `--profile` 或 LAN 路由。它和上面的 `run --mode offline` 是两个独立入口。

@@ -322,6 +322,7 @@ async fn application_rx_purge_does_not_clear_driver_buffers() {
             serde_json::json!({"direction":"rx","scope":"driver"}),
         )
         .await;
+    assert_eq!(driver.state, OperationState::Succeeded);
     assert!(
         matches!(driver.result, Some(ActionResult::Purged(v)) if v.outcome==PurgeOutcome::Unknown && v.unknown_extent && v.ranges.is_empty())
     );
