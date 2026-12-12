@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { validateDerivedPublishParams } from "../packages/contracts/src/generated/validators.mjs";
+import { parseViewDerivedPage } from "../packages/contracts/src/view.ts";
+import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
 import { archiveReader } from "./bundled-archive.mjs";
 import { register } from "../packages/plugin-sdk/examples/reference-chart/builtin.ts";
 import { register as referenceRegister } from "../packages/plugin-sdk/examples/reference-chart/main.ts";
@@ -85,17 +88,119 @@ test("unsigned chart builds reproduce the documented output and include the curr
     assert.notEqual(view.digest, descriptor.viewScriptSha256);
 });
 
-test("reference and bundled CSV actions preserve decimal samples and exclusive source ranges", async () => {
+const fileRead = (text, start, sequence) => ({
+  kind: "rx",
+  eventSeq: String(sequence),
+  payload: {
+    bytesBase64: Buffer.from(text).toString("base64"),
+    byteStart: String(start),
+    byteEnd: String(start + BigInt(Buffer.byteLength(text))),
+  },
+});
+
+test("the current table consumes the bundled parser's derived feed across RX pages", async (t) => {
+  const { archive } = readChart();
+  const shipped = archiveReader(archive);
+  const manifest = JSON.parse(shipped("manifest.json"));
+  const [view] = manifest.contributes.views;
+  assert.equal(view.feed, "derived");
+  const parsers = new Map();
+  register({
+    parsers: { register: (id, handler) => parsers.set(id, handler) },
+    actions: { register() {} },
+    contributions: { register() {} },
+  });
+  const target = { hostId: "host", sessionId: "port", sessionEpoch: "3" };
   const origin = 9007199254740993n;
-  const fileRead = (text, start, sequence) => ({
-    kind: "rx",
-    eventSeq: String(sequence),
-    payload: {
-      bytesBase64: Buffer.from(text).toString("base64"),
-      byteStart: String(start),
-      byteEnd: String(start + BigInt(text.length)),
+  const events = [
+    fileRead("12.", origin, 11),
+    fileRead("50\r\n-0.25\n", origin + 3n, 12),
+  ];
+  const samples = [];
+  const receipt = await parsers.get(view.actionId)(
+    { target, params: { startEventSeq: "11", sampleCount: 2 } },
+    {
+      signal: AbortSignal.timeout(2000),
+      progress: { report() {} },
+      streams: {
+        read({ startEventSeq }) {
+          const event = events.shift();
+          assert.equal(event?.eventSeq, startEventSeq);
+          return {
+            events: [event],
+            nextEventSeq: String(BigInt(startEventSeq) + 1n),
+            hasMore: events.length > 0,
+          };
+        },
+        publishDerived(params) {
+          assert.ok(validateDerivedPublishParams(params));
+          const { value, ...metadata } = params;
+          assert.deepEqual(metadata.quality, ["complete", "transformed"]);
+          const position = String(samples.length + 1);
+          // 按 Host 的 commit_task_sample 补全调用所绑定的来源信息。
+          samples.push({
+            position,
+            value,
+            provenance: {
+              ...metadata,
+              parserId: view.actionId,
+              parserVersion: manifest.version,
+              configurationDigest: "0".repeat(64),
+            },
+          });
+          return { position };
+        },
+      },
+    },
+  );
+  assert.deepEqual(receipt, { samples: 2, lastPosition: "2" });
+  const page = parseViewDerivedPage({
+    ok: true,
+    result: {
+      kind: "stream_derived_read",
+      value: {
+        operationId: "chart-sample",
+        instanceEpoch: "1",
+        samples,
+        nextPosition: receipt.lastPosition,
+        hasMore: false,
+      },
     },
   });
+  const span = (eventStart, from, to) => [
+    {
+      ...target,
+      direction: "rx",
+      eventStart,
+      eventEnd: "13",
+      byteStart: String(origin + from),
+      byteEnd: String(origin + to),
+    },
+  ];
+  assert.deepEqual(
+    page.samples.map(({ provenance }) => provenance.sources),
+    [span("11", 0n, 7n), span("12", 7n, 13n)],
+  );
+
+  const { JSDOM } = await import("jsdom");
+  const { window } = new JSDOM(shipped(manifest.webUi.entry).toString("utf8"));
+  t.after(() => window.close());
+  const table = window.document.querySelector("#values");
+  const trace = new VoltageWindow();
+  trace.append(page, table, new Intl.NumberFormat("en"));
+  assert.deepEqual(
+    Array.from(table.rows, (row) =>
+      Array.from(row.cells, (cell) => cell.textContent),
+    ),
+    [
+      ["1", "12.5"],
+      ["2", "-0.25"],
+    ],
+  );
+});
+
+test("reference and bundled CSV actions preserve decimal samples and exclusive source ranges", async () => {
+  const origin = 9007199254740993n;
   const first = "+900.00000000";
   const last = "00000001\r\n-0.5\n";
   const split = origin + BigInt(first.length);
