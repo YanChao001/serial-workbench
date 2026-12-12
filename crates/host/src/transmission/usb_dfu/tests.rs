@@ -15,6 +15,7 @@ use serial_workbench_core::*;
 use std::{fs, time::Duration};
 
 const PAIR: &str = "0483:df11";
+const BANNER: &str = "dfu-util 0.11";
 const FIRST: &str = r#"Found DFU: [0483:df11] ver=2200, devnum=15, cfg=1, intf=0, path="1-3.6", alt=0, name="@Internal Flash  /0x08000000/04*016Kg,01*064Kg,07*128Kg", serial="306E2D5E3137""#;
 
 fn probe() -> NodeUsbDfuProbe {
