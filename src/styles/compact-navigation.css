@@ -23,14 +23,18 @@
   outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
-.app-shell-browser:not(.app-shell-immersive):has(.app-title-bar[data-compact]) {
+.app-shell-browser:not(.app-shell-immersive):has(
+    > :where(.app-chrome) > .app-title-bar[data-compact]
+  ) {
   --app-content-inset: var(--app-chrome-height) 0 0 0;
 }
-.app-shell-browser:not(.app-shell-immersive):has(.app-title-bar[data-compact])
+.app-shell-browser:not(.app-shell-immersive):has(
+    > :where(.app-chrome) > .app-title-bar[data-compact]
+  )
   .app-sidebar {
   display: none;
 }
-.app-shell-browser:has(.app-title-bar[data-compact])
+.app-shell-browser:has(> :where(.app-chrome) > .app-title-bar[data-compact])
   .app-page-content[data-content-layout="document"] {
   padding: var(--app-space-2) var(--app-space-2) var(--app-space-3);
 }
