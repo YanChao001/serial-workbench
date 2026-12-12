@@ -82,21 +82,17 @@ const nonnegative = (value: unknown): value is number =>
 
 async function readResult(
   access: Access,
-  operation: Operation,
+  completed: Operation,
   signal: AbortSignal,
 ) {
-  const completed = await access.waitForOperation(operation, signal);
   const reference =
     completed.result?.kind === "reference"
       ? completed.result.value.resultRef
       : undefined;
   if (
-    !matches(completed, access.target) ||
-    completed.operationId !== operation.operationId ||
-    completed.state !== "succeeded" ||
     reference?.kind !== "plugin_result" ||
     reference.hostId !== access.target.hostId ||
-    reference.id !== operation.operationId
+    reference.id !== completed.operationId
   )
     throw new ContractValidationError(
       "Loopback result belongs to another operation",
@@ -238,14 +234,42 @@ export function LoopbackTool({
           : last,
       undefined,
     );
-  const operation = projected ?? submitted;
+  const operation =
+    submitted && !isOperationActive(submitted.state)
+      ? submitted
+      : (projected ?? submitted);
   const active = operation && isOperationActive(operation.state);
   const id = operation?.operationId;
   const settle = useEffectEvent(
     async (expectedId: string, signal: AbortSignal) => {
       if (!access || !operation || operation.operationId !== expectedId) return;
       try {
-        const report = await readResult(access, operation, signal);
+        const completed = await access.waitForOperation(
+          operation,
+          signal,
+          "terminal",
+        );
+        signal.throwIfAborted();
+        if (
+          !matches(completed, access.target) ||
+          completed.operationId !== expectedId ||
+          isOperationActive(completed.state)
+        )
+          throw new ContractValidationError("Unexpected loopback operation");
+        // 操作列表有容量上限，保留本次提交的终态，避免被淘汰后退回排队中。
+        setSubmitted((current) =>
+          current?.operationId === expectedId ? completed : current,
+        );
+        if (completed.state !== "succeeded" || completed.error) {
+          setNotice({
+            error: completed.error,
+            cancelled:
+              completed.state === "cancelled" ||
+              completed.error?.code === "CANCELLED",
+          });
+          return;
+        }
+        const report = await readResult(access, completed, signal);
         if (!signal.aborted) setResult({ id: expectedId, report });
       } catch (error) {
         if (!signal.aborted) {
@@ -305,7 +329,6 @@ export function LoopbackTool({
     startRequest.current = request;
     setStarting(true);
     setNotice(undefined);
-    setResult(undefined);
     try {
       const input = await access.prepare(
         { ...settings, wired: physical && wired },
@@ -317,6 +340,7 @@ export function LoopbackTool({
         throw new ContractValidationError(
           "Loopback admission belongs to another session",
         );
+      setResult(undefined);
       setSubmitted(accepted);
     } catch (error) {
       if (!request.signal.aborted) setNotice({ error });
