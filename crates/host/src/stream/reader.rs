@@ -2,7 +2,10 @@ use super::credit::CreditBook;
 use super::ring::{Lease, SourcePayload, json_len};
 use super::*;
 use crate::auth::GrantStamp;
-use serial_workbench_ipc::identity::new_request_id;
+use serial_workbench_ipc::{
+    frame::{MAX_FRAME_BYTES, encoded_length},
+    identity::new_request_id,
+};
 use std::{collections::LinkedList, sync::Weak};
 
 #[derive(Clone)]
@@ -384,24 +387,22 @@ impl RawSubscription {
             if length as u64 > state.credit.available() {
                 return Ok(None);
             }
-            let mut batch = batch;
-            if let Item::Source(event) = &front.item {
-                batch.items[0] = StreamItem::Source {
-                    event: Box::new(event.wire(&self.0.source)?),
-                };
-            }
-            let frame = WireFrame {
+            let mut frame = WireFrame {
                 request_id: self.0.request_id.clone(),
                 channel: IpcChannel::Raw,
                 body: IpcMessage::RawBatch {
                     batch: Box::new(batch),
                 },
             };
-            let delivery_bytes = serial_workbench_ipc::frame::encoded_length(
+            // Base64 字符不会被 JSON 转义。只计数空正文的帧，再加上精确的 Base64 长度。
+            let delivery_bytes = encoded_length(
                 &frame,
-                serial_workbench_ipc::frame::MAX_FRAME_BYTES,
+                MAX_FRAME_BYTES
+                    .checked_sub(payload_length)
+                    .ok_or_else(limit)?,
             )?
-            .checked_mul(2)
+            .checked_add(payload_length)
+            .and_then(|bytes| bytes.checked_mul(2))
             // 保留原有编码分配余量和 IPC 槽位计费；容量仍来自同一 reader 预算。
             .and_then(|bytes| bytes.checked_add(256 + 1024))
             .ok_or_else(limit)?;
@@ -410,6 +411,14 @@ impl RawSubscription {
                 PreparationLease::AwaitAck => return Ok(None),
                 PreparationLease::Retry => continue,
             };
+            if let Item::Source(event) = &state.queue.front().ok_or_else(busy)?.item {
+                let IpcMessage::RawBatch { batch } = &mut frame.body else {
+                    unreachable!();
+                };
+                batch.items[0] = StreamItem::Source {
+                    event: Box::new(event.wire(&self.0.source)?),
+                };
+            }
             let prepared = Arc::new(PreparedRawBatch {
                 frame,
                 bytes: length,
@@ -785,4 +794,85 @@ fn merge_gap(current: &mut Option<ReaderGap>, next: ReaderGap) {
 }
 fn overflow() -> HostError {
     HostError::new("READER_OVERFLOW", "Raw reader exceeded its queue budget")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{Harness, id};
+
+    #[tokio::test]
+    async fn raw_delivery_reserves_the_exact_frame_with_payload_and_metadata() {
+        let harness = Harness::new().await;
+        let target = harness.open("raw-delivery-size").await;
+        let streams = harness.host.streams();
+        let source = StreamSource(streams.target_source(&target).unwrap());
+        let after = streams.current_cursor(&target).unwrap();
+        let window = 1024 * 1024;
+        let subscription = streams
+            .subscribe(
+                &harness.actor,
+                StreamSubscribeParams {
+                    scope_id: after.scope_id.clone(),
+                    after,
+                    queue_bytes: window.into(),
+                    initial_credit_bytes: window.into(),
+                    overflow_policy: OverflowPolicy::Stop,
+                },
+            )
+            .await
+            .unwrap();
+        let meta = crate::device::sessions::source_meta(
+            &harness.store.identity().unwrap(),
+            harness.clock.as_ref(),
+            0.into(),
+        );
+        // Cover all Base64 padding cases and a full Raw chunk.
+        for size in [1usize, 2, 3, 16_384] {
+            source
+                .append_rx(
+                    meta.clone(),
+                    Arc::from(vec![0xff; size]),
+                    Some(MessageFragment {
+                        message_id: id("frame-size"),
+                        fragment_offset: 0.into(),
+                        message_length: (size as u64).into(),
+                        message_type: "文本\n\"消息\"\\end".into(),
+                    }),
+                )
+                .unwrap();
+        }
+        harness.send(&target).await;
+
+        let mut granted = window;
+        for index in 0..6 {
+            let prepared = subscription.try_next().await.unwrap().unwrap();
+            let item = &prepared.batch().items[0];
+            let StreamItem::Source { event } = item else {
+                panic!("Expected a source event");
+            };
+            match index {
+                0..=3 => assert!(matches!(event.payload, RawPayload::Rx(_))),
+                4 => assert!(matches!(event.payload, RawPayload::TxIntent(_))),
+                _ => assert!(matches!(event.payload, RawPayload::Tx(_))),
+            }
+            let serialized = serde_json::to_vec(prepared.frame()).unwrap();
+            assert_eq!(prepared.delivery_bytes, serialized.len() * 2 + 256 + 1024);
+            let batch_bytes = serde_json::to_vec(prepared.batch()).unwrap().len();
+            assert_eq!(prepared.encoded_batch_len(), batch_bytes);
+            subscription.mark_sent(&prepared).unwrap();
+            granted += batch_bytes as u64;
+            streams
+                .credit(
+                    &harness.actor,
+                    StreamCreditParams {
+                        subscription_id: subscription.id().clone(),
+                        ack_cursor: prepared.batch().cursor.clone(),
+                        granted_bytes_total: granted.into(),
+                    },
+                )
+                .await
+                .unwrap();
+        }
+    }
 }
