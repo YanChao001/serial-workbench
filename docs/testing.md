@@ -20,6 +20,8 @@
 
 从实际用户行为、契约或故障后果选测试。优先复用能发现同类回归的现有用例，在真实系统、平台差异或跨进程行为会改变结论时做集成验证。夹具只准备用到的输入。定向检查足以支持当前判断时停止复跑，阶段出口执行相应正式验收。删除功能时同步清理专属用例。
 
+变更[基座与插件边界](./architecture.md#宿主随包和市场插件)涉及本机串口时，在离线且相关插件停用的环境中验证受影响的基本操作。插件参与设备操作时，再按实际流程核对授权、写入仲裁和资源交还。
+
 异步用例分别核对接纳、执行者实际收到信号和最终结算。用真实状态或回执放行下一步，超时用于诊断缺少的阶段。跨进程就绪文件须在内容写完后原子发布。授权变更尤其要等执行者实际收到取消，再验旧任务结果和资源回收。
 
 Rust 候选提交前，对受影响的包运行 `cargo clippy --locked -p <包> --all-targets -- -D warnings`。共享契约、清单校验、父模块导入或夹具发生变化时，纳入直接调用方、示例和集成测试。里程碑候选再运行工作区范围的检查。
@@ -91,7 +93,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 - **日常修改**　用 `git diff --check` 检查未暂存差异，暂存后用 `git diff --cached --check`。对改动的文件运行 Prettier，例如 `pnpm exec prettier --check docs/testing.md CONTRIBUTING.md`。新文件也要纳入检查。
 - **链接和命令**　核对相对路径、标题锚点、运行目录、参数及环境。移动章节时搜索旧路径、标题和跨节指引。跨子模块链接使用主库 gitlink 对应的独立仓库版本。
-- **需求和进度**　对照矩阵、账本、界面入口与路线统计，运行 `pnpm planning:check` 和 `node --test scripts/check-feature-status.test.mjs`。另核对实际场景、候选及收据，区分现状、历史和待验项。
+- **需求和进度**　对照矩阵、账本、界面入口与路线统计，运行 `pnpm planning:check` 和 `node --test scripts/check-feature-status.test.mjs`。分级或主责变化时，另核对[分类汇总和插件索引](./requirements.md#归属与阶段)、[任务顺序](./plan.md#当前任务顺序)及暂缓清单。验收变化按实际场景、候选和收据逐项核对。
 - **配置与模板**　PR 模板用 `node --test scripts/release-notes.test.mjs`，仓库或应用配置用 `pnpm config:check`，包分发清单用 `node --test scripts/components-build.test.mjs`。涉及工作流条件时，用 `node --test scripts/ci-workflow.test.mjs scripts/ci-quality-gate.test.mjs` 核对调用关系、参数组合和结果判定。
 - **全面复核**　用 `git ls-files "*.md"` 取主库清单，另查未跟踪文件。市场已初始化时用 `git -C marketplace ls-files "*.md"` 单独核对。批量格式检查可用 `pnpm exec prettier --check "docs/**/*.md"`，按清单补查其他目录。
 
