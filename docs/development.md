@@ -252,7 +252,7 @@ serial-workbench-cli --profile <独立或已停止的本机目录> run --mode of
 
 两条命令任选其一。示例成功时，报告的 `ok` 为 `true`，`steps[0].result.kind` 为 `devices`。离线批次正常关闭自有 Host 时，`offlineHostExit` 为 `graceful`。[CLI 集成用例](../crates/cli/tests/commands.rs)
 
-每个批次包含 1 到 64 步。目标可用 `{"kind":"host"}` 指向经认证的当前 Host，也可使用完整 Host RPC Target。`{"openedBy":0}` 使用第 0 步返回的会话 ID 和代次。写入步骤为 `invoke`，须提供唯一的 `requestId`、动作、目标和参数，可选原调用支持的 `expectedRevision`、`leaseId`、`executionMode`。写入批次用 `--context-out new-context.json` 保存新上下文，复验同一批次用 `--request-context-json saved-context.json`。CLI 先写入并同步同目录临时文件，成功后再发布到新路径。失败可以原名重试，同名文件已存在时保留原件。原上下文和请求 ID 是恢复查询依据，同一 Host 代次内可重试原参数。离线 Host 每次启动使用新的代次，重启后用旧上下文查询原操作。
+每个批次包含 1 到 64 步。目标可用 `{"kind":"host"}` 指向经认证的当前 Host，也可使用完整 Host RPC Target。`{"openedBy":0}` 使用第 0 步返回的会话 ID 和代次。只能引用之前的 `invoke`。若引用的内置动作不会返回 `OpenResult`，CLI 在执行第一步前拒绝整批。动态动作仍在执行时核对实际回执。写入步骤为 `invoke`，须提供唯一的 `requestId`、动作、目标和参数，可选原调用支持的 `expectedRevision`、`leaseId`、`executionMode`。写入批次用 `--context-out new-context.json` 保存新上下文，复验同一批次用 `--request-context-json saved-context.json`。CLI 先写入并同步同目录临时文件，成功后再发布到新路径。失败可以原名重试，同名文件已存在时保留原件。原上下文和请求 ID 是恢复查询依据，同一 Host 代次内可重试原参数。离线 Host 每次启动使用新的代次，重启后用旧上下文查询原操作。
 
 同一批次中的录制搜索开始、后续页和停止共用本次 Raw 通道。普通控制查询可以穿插执行。批次退出释放通道，下一批次需要重新开始搜索。
 

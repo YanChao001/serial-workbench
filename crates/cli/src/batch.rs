@@ -161,11 +161,18 @@ impl Options {
         }
         let mut ids = BTreeSet::new();
         for (index, step) in definition.steps.iter().enumerate() {
-            if let StepTarget::Opened(reference) = step.target()
-                && (reference.opened_by >= index
-                    || !matches!(definition.steps[reference.opened_by], Step::Invoke { .. }))
-            {
-                return Err(invalid("openedBy must reference an earlier invoke step"));
+            if let StepTarget::Opened(reference) = step.target() {
+                let Some(Step::Invoke { action_id, .. }) =
+                    definition.steps[..index].get(reference.opened_by)
+                else {
+                    return Err(invalid("openedBy must reference an earlier invoke step"));
+                };
+                // 复用内置动作的 OpenResult 契约。动态动作仍在执行时核对实际回执。
+                if let Ok(action) = BuiltinAction::find(action_id.as_str())
+                    && action.spec().output_schema != BuiltinAction::DeviceOpen.spec().output_schema
+                {
+                    return Err(invalid("openedBy must reference a session opener"));
+                }
             }
             if let Step::Invoke {
                 request_id,
@@ -808,6 +815,49 @@ mod tests {
             operation_id: None,
             operation: None,
             result: Some(RpcResult::Closed(ClosedResult { closed: True })),
+        }
+    }
+
+    #[test]
+    fn opened_by_checks_builtin_results_before_execution_and_defers_dynamic_actions() {
+        let preflight = |opener: &str, source: usize| {
+            let send = |index: usize| {
+                serde_json::json!({
+                    "kind": "invoke", "actionId": "session.tx", "requestId": new_request_id(),
+                    "target": {"openedBy": index},
+                    "params": {"bytesBase64": "YQ==", "writeWaitMs": "1000"}
+                })
+            };
+            let definition = serde_json::from_value(serde_json::json!({
+                "schemaVersion": 1,
+                "steps": [
+                    {
+                        "kind": "invoke", "actionId": opener, "requestId": new_request_id(),
+                        "target": {"kind": "device", "hostId": "host", "id": "virtual:echo"},
+                        "params": {"configuration": SerialConfiguration::default()}
+                    },
+                    send(0),
+                    send(source)
+                ]
+            }))
+            .unwrap();
+            let path = Some(PathBuf::from("context.json"));
+            Options::new(Mode::Attach, 1000, definition, path, None)
+        };
+        for opener in [
+            "device.open",
+            "replay.open",
+            "replay.peer.open",
+            "example.open",
+        ] {
+            preflight(opener, 0).unwrap();
+        }
+        for source in [1, 2, 3] {
+            let error = preflight("device.open", source)
+                .err()
+                .expect("invalid openedBy");
+            assert_eq!(error.code, "INVALID_ARGUMENT");
+            assert_eq!(output::exit_code(&error), 2);
         }
     }
 
