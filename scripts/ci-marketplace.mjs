@@ -65,6 +65,7 @@ const checks = [
     matches: [
       /^test marketplace_accepts_catalog_signed_by_independent_node_tool \.\.\. ok$/m,
       /^test marketplace_selected_archive_requires_current_source_and_exact_signed_manifest \.\.\. ok$/m,
+      /^test marketplace_signed_catalog_prefers_newest_supported_host_protocol_release \.\.\. ok$/m,
     ],
   },
   {
@@ -79,10 +80,12 @@ const checks = [
       "--exact",
       "market_https_checks_tls_redirect_encoding_and_streamed_limits",
       "install::market_https_installs_upgrades_and_stops_the_actual_download",
+      "install::market_https_requires_exact_archive_sdk_protocol",
     ],
     matches: [
       /^test market_https_checks_tls_redirect_encoding_and_streamed_limits \.\.\. ok$/m,
       /^test install::market_https_installs_upgrades_and_stops_the_actual_download \.\.\. ok$/m,
+      /^test install::market_https_requires_exact_archive_sdk_protocol \.\.\. ok$/m,
     ],
   },
   {

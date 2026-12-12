@@ -6,8 +6,9 @@ use super::{
 use crate::{files::references::PathGuard, storage::Store};
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::{
-    Digest, HostError, HostResult, Id, NodePackageId, NodePackageInstallation, NodePackageManifest,
-    NodePackagePermissions, NodePackageSummary, SchemaObject, U64,
+    Digest, HostError, HostResult, Id, NodePackageHostProtocolVersion, NodePackageId,
+    NodePackageInstallation, NodePackageManifest, NodePackagePermissions, NodePackageSummary,
+    SchemaObject, U64,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -111,6 +112,18 @@ struct InstallDocument {
     format_version: U64,
     packages: BTreeMap<String, InstalledNodePackage>,
 }
+impl InstallDocument {
+    fn prepare_for_write(&mut self) -> HostResult<SchemaObject> {
+        let needs_v2 = self.packages.values().any(|package| {
+            package.manifest.required_host_protocol_version()
+                == NodePackageHostProtocolVersion::V0_2
+        });
+        let version = if needs_v2 { 2 } else { 1 };
+        self.format_version = version.into();
+        serde_json::from_value(serde_json::to_value(self).map_err(|_| storage())?)
+            .map_err(|_| storage())
+    }
+}
 impl Default for InstallDocument {
     fn default() -> Self {
         Self {
@@ -148,7 +161,10 @@ impl NodePackageInstaller {
         };
         // 先识别格式，未来字段即使无法解码也不能被当前版本覆盖。
         let raw = serde_json::to_value(stored.value).map_err(|_| storage())?;
-        if raw.get("formatVersion") != Some(&serde_json::json!("1")) {
+        if !matches!(
+            raw.get("formatVersion").and_then(serde_json::Value::as_str),
+            Some("1" | "2")
+        ) {
             return Err(failure("FUTURE_FORMAT", "installationFormat"));
         }
         let document: InstallDocument = serde_json::from_value(raw).map_err(|_| storage())?;
@@ -317,12 +333,10 @@ impl NodePackageInstaller {
     fn save_preferences_authorized<G>(
         &self,
         revision: U64,
-        document: InstallDocument,
+        mut document: InstallDocument,
         mut authorize: impl FnMut() -> HostResult<G>,
     ) -> HostResult<NodePackageSnapshot> {
-        let value: SchemaObject =
-            serde_json::from_value(serde_json::to_value(&document).map_err(|_| storage())?)
-                .map_err(|_| storage())?;
+        let value = document.prepare_for_write()?;
         let _authority = authorize()?;
         let committed =
             self.store
@@ -516,9 +530,7 @@ impl NodePackageInstaller {
             document
                 .packages
                 .insert(installed.manifest.id.as_str().into(), installed.clone());
-            let value: SchemaObject =
-                serde_json::from_value(serde_json::to_value(&document).map_err(|_| storage())?)
-                    .map_err(|_| storage())?;
+            let value = document.prepare_for_write()?;
             control.check()?;
             // 候选已完整暂存，旧执行责任在短期 CAS 锁外收敛。
             (lifecycle.before_commit)()?;
@@ -633,6 +645,7 @@ fn inherited_trust(
     previous: &InstalledNodePackage,
     package: &VerifiedNodePackage,
 ) -> Option<NodeExecutionTrust> {
+    let manifest = package.manifest();
     let source = package.verified_source()?;
     let previous_source = previous.verified_source.as_ref()?;
     let trust = previous.execution_trust.as_ref()?;
@@ -640,15 +653,17 @@ fn inherited_trust(
         || trust.archive_sha256 != previous.archive_sha256
         || trust.verified_source.as_ref() != Some(previous_source)
         || trust.permissions != previous.manifest.permissions
-        || package.manifest().host_protocol_version != previous.manifest.host_protocol_version
-        || package.manifest().runtime_ref != previous.manifest.runtime_ref
-        || !permissions_within(&package.manifest().permissions, &trust.permissions)
+        || manifest.host_protocol_version != previous.manifest.host_protocol_version
+        || manifest.required_host_protocol_version()
+            != previous.manifest.required_host_protocol_version()
+        || manifest.runtime_ref != previous.manifest.runtime_ref
+        || !permissions_within(&manifest.permissions, &trust.permissions)
     {
         return None;
     }
     Some(NodeExecutionTrust {
         archive_sha256: package.archive_sha256().clone(),
-        permissions: package.manifest().permissions.clone(),
+        permissions: manifest.permissions.clone(),
         verified_source: Some(source.clone()),
     })
 }

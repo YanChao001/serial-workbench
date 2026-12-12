@@ -301,7 +301,9 @@ impl MarketSelection<'_> {
         if manifest.id != self.package.id
             || manifest.version != release.version
             || manifest.runtime_ref != release.runtime_ref
-            || manifest.host_protocol_version != NodePackageHostProtocolVersion::V0_1
+            || Some(manifest.host_protocol_version)
+                != NodePackageHostProtocolVersion::from_wire(&release.host_protocol_version)
+            || manifest.required_host_protocol_version() != manifest.host_protocol_version
             || package.verified_source() != Some(&self.source())
         {
             return Err(failure("INTEGRITY_FAILED", "packageMismatch"));
@@ -391,7 +393,7 @@ impl MarketRelease {
     }
 
     fn compatible(&self, include_prerelease: bool) -> bool {
-        self.host_protocol_version == "0.1"
+        NodePackageHostProtocolVersion::from_wire(&self.host_protocol_version).is_some()
             && self.runtime_ref == bundled_node_runtime_release().id
             && (include_prerelease || !precedence(&self.version).contains('-'))
     }

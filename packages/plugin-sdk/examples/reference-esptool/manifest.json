@@ -1,12 +1,12 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.esptool",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "displayName": "Espressif Firmware Flash",
   "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
-  "hostProtocolVersion": "0.1",
+  "hostProtocolVersion": "0.2",
   "runtimeRef": "node-26.13.0",
   "main": "dist/main.mjs",
   "dependencies": [

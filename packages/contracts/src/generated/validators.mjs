@@ -146961,7 +146961,7 @@ var schema715 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   description:
     "\u6E05\u5355\u4FDD\u7559\u65E2\u6709 SDK \u517C\u5BB9\u6807\u8BB0\uFF0C\u7B7E\u540D\u5305\u7684\u683C\u5F0F\u4E0E\u5916\u90E8 IPC \u63E1\u624B\u5206\u522B\u6F14\u8FDB\u3002",
-  enum: ["0.1"],
+  enum: ["0.1", "0.2"],
   title: "NodePackageHostProtocolVersion",
   type: "string",
 };
@@ -146986,7 +146986,7 @@ function validate2954(
     }
     errors++;
   }
-  if (!(data === "0.1")) {
+  if (!(data === "0.1" || data === "0.2")) {
     const err1 = {
       instancePath,
       schemaPath: "#/enum",
@@ -151902,7 +151902,7 @@ function validate177(
 var schema54 = {
   description:
     "\u6E05\u5355\u4FDD\u7559\u65E2\u6709 SDK \u517C\u5BB9\u6807\u8BB0\uFF0C\u7B7E\u540D\u5305\u7684\u683C\u5F0F\u4E0E\u5916\u90E8 IPC \u63E1\u624B\u5206\u522B\u6F14\u8FDB\u3002",
-  enum: ["0.1"],
+  enum: ["0.1", "0.2"],
   type: "string",
 };
 function validate181(
@@ -151926,7 +151926,7 @@ function validate181(
     }
     errors++;
   }
-  if (!(data === "0.1")) {
+  if (!(data === "0.1" || data === "0.2")) {
     const err1 = {
       instancePath,
       schemaPath: "#/enum",

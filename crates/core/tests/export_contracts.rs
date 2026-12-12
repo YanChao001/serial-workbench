@@ -80,7 +80,7 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
     );
     assert_eq!(
         schemas["schemas"]["NodePackageHostProtocolVersion"]["enum"],
-        serde_json::json!(["0.1"])
+        serde_json::json!(["0.1", "0.2"])
     );
     assert_eq!(
         schemas["schemas"]["RpcReply"]["$schema"],

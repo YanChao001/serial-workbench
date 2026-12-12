@@ -33,6 +33,18 @@ const KEY_ID: &str = "test-key";
 const SEARCH: &str = "node.market.search";
 const INSTALL: &str = "node.market.install";
 
+fn sign_fixture(
+    manifest: Value,
+    mut files: BTreeMap<String, Vec<u8>>,
+) -> (NodePackageManifest, Vec<u8>) {
+    files.insert(
+        "manifest.json".into(),
+        serde_json::to_vec(&manifest).unwrap(),
+    );
+    let archive = node_package::archive(&node_package::with_metadata(files, true));
+    (serde_json::from_value(manifest).unwrap(), archive)
+}
+
 #[derive(Clone)]
 struct Reply {
     bytes: Vec<u8>,
@@ -150,13 +162,7 @@ impl Market {
     fn publish(&self, sequence: u64, version: &str, stall: bool) -> NodeMarketInstallParams {
         let mut manifest = node_package::manifest();
         manifest["version"] = json!(version);
-        let mut files = node_package::payloads();
-        files.insert(
-            "manifest.json".into(),
-            serde_json::to_vec(&manifest).unwrap(),
-        );
-        let archive = node_package::archive(&node_package::with_metadata(files, true));
-        let manifest = serde_json::from_value(manifest).unwrap();
+        let (manifest, archive) = sign_fixture(manifest, node_package::payloads());
         self.publish_archive(sequence, &manifest, archive, stall)
     }
 
@@ -436,6 +442,50 @@ fn installation(client: &HostClient, params: &NodeMarketInstallParams, revision:
     )
 }
 
+async fn assert_listed(client: &HostClient, search: &str, selection: &NodeMarketInstallParams) {
+    let found = client
+        .request(RpcRequest::Query(query(
+            client,
+            target(client, None),
+            SEARCH,
+            json!({"text":search}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = found else {
+        panic!("Market search failed: {found:?}");
+    };
+    let RpcResult::Query(QueryResult::NodeMarketSearch(page)) = *result else {
+        panic!("Missing market page");
+    };
+    let [listing] = page.packages.as_slice() else {
+        panic!("Expected exactly one listing");
+    };
+    let [release] = listing.releases.as_slice() else {
+        panic!("Expected exactly one compatible release");
+    };
+    assert_eq!(page.catalog_digest, selection.catalog_digest);
+    assert_eq!(listing.id, selection.package_id);
+    assert_eq!(release.version, selection.version);
+    assert_eq!(release.archive_sha256, selection.archive_sha256);
+}
+
+async fn approve_publisher(operator: &HostClient) {
+    let key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let approval = invoke(
+        operator,
+        target(operator, None),
+        "node.sources.approveKey",
+        json!({"source":SOURCE,"keyId":KEY_ID,"publicKey":key,"publicKeySha256":digest(&key)}),
+        Some(0.into()),
+    );
+    let approved = submit(operator, approval).await;
+    assert_eq!(
+        finish(operator, &approved).await.state,
+        OperationState::Succeeded
+    );
+}
+
 fn signed_protocol_learning() -> (NodePackageManifest, Vec<u8>) {
     signed_market_archive(
         "SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING",
@@ -511,7 +561,6 @@ async fn check_signed_market_install(
     (manifest, archive): (NodePackageManifest, Vec<u8>),
     search: &str,
 ) -> Digest {
-    let public_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
     let expected_archive_sha256 = digest(&archive);
     let (market, tls) = Market::start().await;
     let directory = tempfile::tempdir().unwrap();
@@ -534,28 +583,7 @@ async fn check_signed_market_install(
         ConnectOptions::new(profile.clone(), id("market-reference"), ClientKind::Desktop);
     options.user_control_credential = Some(read_user_control_credential(&profile).unwrap());
     let operator = HostClient::connect(options).await.unwrap();
-    let host_target = target(&operator, None);
-    let found = operator
-        .request(RpcRequest::Query(query(
-            &operator,
-            host_target.clone(),
-            SEARCH,
-            json!({"text":search}),
-        )))
-        .await
-        .unwrap();
-    let RpcReply::Success { result, .. } = found else {
-        panic!("Market search failed: {found:?}")
-    };
-    let RpcResult::Query(QueryResult::NodeMarketSearch(page)) = *result else {
-        panic!("Missing market page")
-    };
-    let [listing] = page.packages.as_slice() else {
-        panic!("Expected exactly one listing")
-    };
-    assert_eq!(page.catalog_digest, selection.catalog_digest);
-    assert_eq!(listing.id, selection.package_id);
-    assert_eq!(listing.releases[0].archive_sha256, selection.archive_sha256);
+    assert_listed(&operator, search, &selection).await;
 
     let unauthorized = submit(&operator, installation(&operator, &selection, 0.into())).await;
     assert_eq!(
@@ -563,15 +591,7 @@ async fn check_signed_market_install(
         OperationState::Interrupted
     );
     assert_eq!(market.downloads(), 0);
-    let approved = submit(&operator, invoke(
-        &operator, host_target, "node.sources.approveKey",
-        json!({"source":SOURCE,"keyId":KEY_ID,"publicKey":public_key,"publicKeySha256":digest(&public_key)}),
-        Some(0.into()),
-    )).await;
-    assert_eq!(
-        finish(&operator, &approved).await.state,
-        OperationState::Succeeded
-    );
+    approve_publisher(&operator).await;
     let accepted = submit(&operator, installation(&operator, &selection, 0.into())).await;
     let installed = finish(&operator, &accepted).await;
     assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
@@ -587,6 +607,133 @@ async fn check_signed_market_install(
     stop.send(()).unwrap();
     serving.await.unwrap().unwrap();
     expected_archive_sha256
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Requires OpenSSL 3 to issue an isolated market HTTPS certificate"]
+async fn market_https_requires_exact_archive_sdk_protocol() {
+    let mut manifest = node_package::manifest();
+    let resource = "bin/fixture-tool";
+    manifest["platformResources"] = json!([{
+        "id":"fixture-tool",
+        "target":serial_workbench_host::node_runtime::current_node_target().unwrap(),
+        "path":resource,"kind":"tool","version":"1.0.0"
+    }]);
+    manifest["permissions"]["executionPurposes"] = json!(["firmware-flash"]);
+    manifest["permissions"]["externalTools"] = json!(["fixture-tool"]);
+    manifest["contributes"]["toolRecipes"] = json!([{
+        "id":"example.terminal.flash","toolId":"fixture-tool","sectorSize":256,
+        "addressLimit":65536,"rejectFirmwareFirstByte":58,
+        "probeArguments":["version"],"probeOutputLine":"Fixture tool 1.0.0",
+        "writeArguments":[{"kind":"serialPort"},{"kind":"firmwareFileName"}],
+        "progress":{"kind":"percent","prefix":"Progress "},
+        "verifiedOutputLine":"Fixture verified"
+    }]);
+    let mut files = node_package::payloads();
+    files.insert(resource.into(), b"unused marketplace tool fixture".to_vec());
+    let (legacy, legacy_archive) = sign_fixture(manifest.clone(), files.clone());
+    manifest["hostProtocolVersion"] = json!("0.2");
+    let (current, archive) = sign_fixture(manifest, files);
+    let archive_sha256 = digest(&archive);
+    assert_ne!(digest(&legacy_archive), archive_sha256);
+    assert_eq!(
+        legacy.host_protocol_version,
+        NodePackageHostProtocolVersion::V0_1
+    );
+    assert_eq!(
+        current.host_protocol_version,
+        NodePackageHostProtocolVersion::V0_2
+    );
+    assert_eq!(
+        legacy.required_host_protocol_version(),
+        current.host_protocol_version
+    );
+
+    let (market, tls) = Market::start().await;
+    let profile = tempfile::tempdir().unwrap();
+    let directory = profile.path().canonicalize().unwrap();
+    market.configure(&directory);
+    let mut server = HostServer::bind(&directory).await.unwrap();
+    let store = server.store();
+    let host = Host::new(store.clone(), server.auth()).await.unwrap();
+    host.initialize_market_tls(tls).unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let serving = tokio::spawn(async move {
+        server
+            .serve_until(Arc::new(host), async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    let mut options = ConnectOptions::new(
+        directory.clone(),
+        id("market-sdk-version"),
+        ClientKind::Desktop,
+    );
+    options.user_control_credential = Some(read_user_control_credential(&directory).unwrap());
+    let operator = HostClient::connect(options).await.unwrap();
+    approve_publisher(&operator).await;
+    let installer = NodePackageInstaller::new(store, &directory).unwrap();
+    let before = installer.snapshot().unwrap();
+
+    for (downloads, rejected_archive, case) in [
+        (1, archive.clone(), "0.1 directory with a 0.2 archive"),
+        (2, legacy_archive, "0.1 archive with a 0.2 firmware policy"),
+    ] {
+        let archive_digest = digest(&rejected_archive);
+        let selection = market.publish_archive(downloads as u64, &legacy, rejected_archive, false);
+        assert_eq!(selection.archive_sha256, archive_digest);
+        assert_listed(&operator, &current.display_name, &selection).await;
+        let accepted = submit(
+            &operator,
+            installation(&operator, &selection, before.revision),
+        )
+        .await;
+        let rejected = finish(&operator, &accepted).await;
+        assert_eq!(
+            rejected.state,
+            OperationState::Failed,
+            "{case}: {rejected:?}"
+        );
+        assert!(rejected.result.is_none(), "{case}");
+        let error = rejected.error.unwrap();
+        assert_eq!(error.code, "INTEGRITY_FAILED", "{case}");
+        assert!(error.details.is_none(), "{case}");
+        assert_eq!(installer.snapshot().unwrap(), before, "{case}");
+        assert_eq!(market.downloads(), downloads, "{case}");
+    }
+
+    let selection = market.publish_archive(3, &current, archive, false);
+    assert_eq!(selection.archive_sha256, archive_sha256);
+    assert_listed(&operator, &current.display_name, &selection).await;
+    let accepted = submit(
+        &operator,
+        installation(&operator, &selection, before.revision),
+    )
+    .await;
+    let installed = finish(&operator, &accepted).await;
+    assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
+    let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
+        panic!("Missing SDK 0.2 installation receipt");
+    };
+    assert_eq!(receipt.package.id, selection.package_id);
+    assert_eq!(receipt.package.archive_sha256, archive_sha256);
+    assert!(receipt.package.source_verified);
+    assert!(!receipt.package.enabled && !receipt.package.execution_approved);
+    let snapshot = installer.snapshot().unwrap();
+    assert_eq!(snapshot.revision, receipt.revision);
+    assert_eq!(snapshot.revision.get(), before.revision.get() + 1);
+    let installed = snapshot
+        .packages
+        .iter()
+        .find(|package| package.manifest.id == current.id)
+        .unwrap();
+    assert_eq!(installed.manifest, current);
+    assert_eq!(installed.archive_sha256, archive_sha256);
+    assert_eq!(market.downloads(), 3);
+    drop(operator);
+    stop.send(()).unwrap();
+    serving.await.unwrap().unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

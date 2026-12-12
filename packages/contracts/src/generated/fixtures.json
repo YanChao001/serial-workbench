@@ -425,7 +425,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.1",
+        "hostProtocolVersion": "0.2",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -453,7 +453,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.2"
+        "version": "0.3.3"
       }
     },
     {
@@ -530,7 +530,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.1",
+        "hostProtocolVersion": "0.2",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -558,7 +558,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.2"
+        "version": "0.3.3"
       }
     },
     {
@@ -635,7 +635,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.1",
+        "hostProtocolVersion": "0.2",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -663,7 +663,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.2"
+        "version": "0.3.3"
       }
     },
     {
@@ -740,7 +740,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.1",
+        "hostProtocolVersion": "0.2",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -768,7 +768,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.2"
+        "version": "0.3.3"
       }
     },
     {
@@ -12471,7 +12471,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.1",
+        "hostProtocolVersion": "0.2",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -12499,7 +12499,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.2"
+        "version": "0.3.3"
       }
     },
     {
