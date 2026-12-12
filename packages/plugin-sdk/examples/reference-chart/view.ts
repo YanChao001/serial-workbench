@@ -2,6 +2,7 @@
 import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
 import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
 import { sampleStatistics } from "./sample-statistics";
+import { VoltageWindow } from "./sample-window";
 
 const status = document.querySelector<HTMLElement>("#status");
 const values = document.querySelector<HTMLTableSectionElement>("#values");
@@ -11,9 +12,8 @@ const paint = plot?.getContext("2d");
 if (!status || !values || !statistics || !plot || !paint)
   throw new Error("Chart layout is missing");
 
-const samples: { position: string; voltage: number }[] = [];
-let firstPosition = 1n;
-let lastPosition = 0n;
+const trace = new VoltageWindow();
+const { samples } = trace;
 let lost = false;
 let locale: ViewLocale = "en";
 let state: "waiting" | "reading" | "stopped" = "waiting";
@@ -37,8 +37,8 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   const padding = (high - low) * 0.06 || 0.5;
   const min = low - padding,
     max = high + padding;
-  const first = firstPosition;
-  const last = lastPosition;
+  const first = trace.firstPosition;
+  const last = trace.lastPosition;
   const span = Number(last - first) || 1;
   const x = (position: string) =>
     left + (Number(BigInt(position) - first) / span) * (right - left);
@@ -106,7 +106,7 @@ function renderStatistics() {
   const zh = locale === "zh-CN";
   const summary = sampleStatistics(
     samples.map(({ voltage }) => voltage),
-    lastPosition - firstPosition + 1n,
+    trace.expectedCount,
   );
   const metrics = summary.metrics;
   const detail = new Intl.NumberFormat(locale, { maximumSignificantDigits: 8 });
@@ -192,24 +192,7 @@ const view = connectDerivedView({
   onLocale: renderLocale,
   onPage(page, gap) {
     lost ||= gap !== undefined;
-    lastPosition = BigInt(page.nextPosition);
-    for (const sample of page.samples) {
-      if (
-        typeof sample.value !== "number" ||
-        !Number.isFinite(sample.value) ||
-        sample.provenance.unit !== "V"
-      )
-        continue;
-      samples.push({ position: sample.position, voltage: sample.value });
-      const row = values.insertRow();
-      row.insertCell().textContent = sample.position;
-      row.insertCell().textContent = number.format(sample.value);
-    }
-    while (samples.length > 128) {
-      values.deleteRow(0);
-      samples.shift();
-      firstPosition = BigInt(samples[0]!.position);
-    }
+    trace.append(page, values, number);
     state = "reading";
     renderStatus();
     renderStatistics();

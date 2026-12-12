@@ -26,7 +26,9 @@
 
 视图契约变更时，运行 `node --test scripts/generate-host-contracts.test.mjs scripts/product-chart.test.mjs`。无关 RPC DTO 的变更应保留视图生成字节，实际接收的 DTO 变更应反映在构建中。视图的 Raw 与派生通道分别用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 核对。随包图表 0.1.3 按现行会话快照契约支持文件协议任务租约，保留 0.1.0、0.1.1 和 0.1.2 的签名前驱，用 `known_predecessor_upgrades_and_preserves_the_profile_decision` 验收启用、停用和卸载后的更新结果。
 
-更新内嵌归档时，从仓库根目录构建同目录的后台和视图，然后按 `sign_builtin_chart <main.js> <32 字节种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 调用 `cargo run -p serial-workbench-host --example sign_builtin_chart --`。将签名收据的归档摘要和来源审批写入 `crates/host/resources/node-packages/chart.json`，同时记录后台、清单、HTML、CSS、视图脚本的 SHA-256。用 `node --test scripts/product-chart.test.mjs` 核对仓库源码和签名描述。
+参考包使用 [view.ts](../../packages/plugin-sdk/examples/reference-chart/view.ts)，按页只更新留在表格中的有效电压样本，最多 128 行。运行 `node --test scripts/reference-chart-window.test.mjs scripts/product-chart.test.mjs`，核对跨页淘汰、无效点、缺点率与统计，并按随包清单版本复验签名摘要。当前随包版 0.1.3 用[原始视图](../../packages/plugin-sdk/examples/reference-chart/builtin-view-0.1.3.ts)重建，参考包的新逻辑尚未随安装包交付。
+
+下次升级随包版本时，使用 `builtin.ts` 和新版 `view.ts` 从仓库根目录构建同目录的后台和视图，然后按 `sign_builtin_chart <main.js> <32 字节种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 调用 `cargo run -p serial-workbench-host --example sign_builtin_chart --`。将签名收据的归档摘要和来源审批写入 `crates/host/resources/node-packages/chart.json`，同时记录后台、清单、HTML、CSS、视图脚本的 SHA-256。将 0.1.3 归档登记为升级前驱。新版通过 `node --test scripts/product-chart.test.mjs` 和升级验收后，移除 0.1.3 视图副本及其专用入口判断，保留前驱验证。
 
 ```sh
 pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/builtin.ts --bundle --platform=node --target=node26 --format=esm --charset=utf8 --legal-comments=none --outfile=.cache/builtin-chart/main.js

@@ -40,7 +40,8 @@ test("the bundled chart locks the shared implementation and a separate package i
     descriptor.compiledModuleSha256,
   );
   assertEsbuildDigest(
-    source + "view.ts",
+    source +
+      (manifest.version === "0.1.3" ? "builtin-view-0.1.3.ts" : "view.ts"),
     { format: "iife", minify: true },
     descriptor.viewScriptSha256,
   );
