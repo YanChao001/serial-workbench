@@ -785,17 +785,22 @@ export function createHostWorkspace(
       }
     }
   }
+  async function queryCurrent(query: Query, signal?: AbortSignal) {
+    const waiting = signal
+      ? AbortSignal.any([signal, lifetime.signal])
+      : lifetime.signal;
+    waiting.throwIfAborted();
+    const result = await connection.client.query(query, waiting);
+    waiting.throwIfAborted();
+    return result;
+  }
   async function readWorkspace(
     workspaceId: string,
     signal?: AbortSignal,
   ): Promise<WorkspaceDocumentResult> {
-    const result = await connection.client.query(
-      connection.buildQuery("workspace.read", {
-        hostId: connection.attachment.hostId,
-        kind: "workspace",
-        id: workspaceId,
-      }),
-      signal ?? lifetime.signal,
+    const result = await queryCurrent(
+      connection.buildQuery("workspace.read", workspaceTarget(workspaceId)),
+      signal,
     );
     if (result.kind !== "workspace") throw new ContractValidationError();
     if (
@@ -995,9 +1000,9 @@ export function createHostWorkspace(
     );
   }
   async function recentConnections(signal?: AbortSignal) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("recent.list", connection.hostTarget),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (result.kind !== "recent") throw new ContractValidationError();
     return result.value;
@@ -1202,9 +1207,9 @@ export function createHostWorkspace(
   }
 
   async function exportWorkspace(workspaceId: string, signal?: AbortSignal) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("workspace.export", workspaceTarget(workspaceId)),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (result.kind !== "document_json") throw new ContractValidationError();
     return result.value;
@@ -1214,13 +1219,13 @@ export function createHostWorkspace(
     json: string,
     signal?: AbortSignal,
   ) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery(
         "workspace.importPreview",
         workspaceTarget(workspaceId),
         { json },
       ),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (result.kind !== "workspace_import_preview")
       throw new ContractValidationError();
@@ -1518,9 +1523,9 @@ export function createHostWorkspace(
     return { hostId: reference.hostId, kind: reference.kind, id: reference.id };
   }
   async function metrics(signal?: AbortSignal) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("host.metrics", connection.hostTarget),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (
       result.kind !== "host_metrics" ||
@@ -2115,11 +2120,11 @@ export function createHostWorkspace(
   async function captureStatus(reference: ObjectRef, signal?: AbortSignal) {
     if (reference.hostId !== connection.attachment.hostId)
       throw new ContractValidationError();
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("capture.status", referenceTarget(reference), {
         captureRef: reference,
       }),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (
       result.kind !== "capture_status" ||

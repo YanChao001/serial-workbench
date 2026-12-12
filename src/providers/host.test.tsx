@@ -2515,6 +2515,66 @@ it("routes typed workspace queries through their registered control and raw chan
 });
 
 it.each(["caller", "workspace"] as const)(
+  "discards pending control reads and skips new ones after %s cancellation",
+  async (owner) => {
+    const connection = await createHostConnection(port());
+    const workspace = createHostWorkspace(connection);
+    const caller = new AbortController();
+    const capture: ObjectRef = {
+      hostId: "host",
+      kind: "capture",
+      id: "selected",
+    };
+    const base = workspaceFixture();
+    const query = vi
+      .spyOn(connection.client, "query")
+      .mockResolvedValueOnce({
+        kind: "host_metrics",
+        value: hostMetricsFixture(),
+      })
+      .mockResolvedValueOnce({ kind: "workspace", value: base })
+      .mockResolvedValueOnce({
+        kind: "recent",
+        value: { revision: "1", entries: [] },
+      })
+      .mockResolvedValueOnce({ kind: "document_json", value: { json: "{}" } })
+      .mockResolvedValueOnce({
+        kind: "workspace_import_preview",
+        value: base.document.value,
+      })
+      .mockResolvedValueOnce({
+        kind: "capture_status",
+        value: captureStatusFixture(capture),
+      });
+    const read = () => [
+      workspace.metrics(caller.signal),
+      workspace.loadWorkspace("chosen", caller.signal, { select: false }),
+      workspace.recentConnections(caller.signal),
+      workspace.exportWorkspace("chosen", caller.signal),
+      workspace.previewWorkspaceImport("chosen", "{}", caller.signal),
+      workspace.captureStatus(capture, caller.signal),
+    ];
+    const pending = read();
+    expect(query).toHaveBeenCalledTimes(pending.length);
+    if (owner === "caller") caller.abort();
+    else workspace.dispose();
+    const expectCancelled = (requests: typeof pending) =>
+      Promise.all(
+        requests.map((request) =>
+          expect(request).rejects.toMatchObject({ name: "AbortError" }),
+        ),
+      );
+    await expectCancelled(pending);
+    await expectCancelled(read());
+    expect(query).toHaveBeenCalledTimes(pending.length);
+    for (const [, waiting] of query.mock.calls)
+      expect(waiting?.aborted).toBe(true);
+    expect(caller.signal.aborted).toBe(owner === "caller");
+    if (owner === "caller") workspace.dispose();
+  },
+);
+
+it.each(["caller", "workspace"] as const)(
   "discards a late file page after %s cancellation",
   async (owner) => {
     const connection = await createHostConnection(port());
@@ -3866,12 +3926,24 @@ it("reads the selected file metadata through its exact object reference and reje
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
 });
 
+function hostMetricsFixture() {
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "host_metrics", value: fixture("HostMetrics") },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "host_metrics"
+  )
+    throw new Error("fixture");
+  return { ...reply.result.value, hostId: "host", instanceEpoch: "7" };
+}
+
 it("only accepts metrics from the attached Host and instance", async () => {
   const native = port();
   const workspace = createHostWorkspace(await createHostConnection(native));
-  const sample = fixture("HostMetrics");
-  if (!sample || typeof sample !== "object") throw new Error("fixture");
-  const current = { ...sample, hostId: "host", instanceEpoch: "7" };
+  const current = hostMetricsFixture();
   function respond(value: unknown) {
     native.request.mockResolvedValueOnce(
       parseReply({ ok: true, result: { kind: "host_metrics", value } }),
