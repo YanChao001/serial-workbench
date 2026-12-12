@@ -72,7 +72,7 @@ SDK `"0.4"` 的串口配方可声明 `firmwarePaddingAlignment`。它是 2 至 4
 
 ### USB DFU 探测与烧录
 
-可选的 `contributes.usbDfuProbes` 包含至多 16 个声明。每项使用带包 ID 前缀的 `id`、已授权的 `toolId` 及非零 `vendorId` 和 `productId`。工具须声明 dfu-util 0.11 资源和 `firmware-flash` 用途。一个工具使用 USB DFU 探测或串口烧录配方。Host 从已验签的清单读取参数，仅通过对应资源执行发现。
+可选的 `contributes.usbDfuProbes` 包含至多 16 个声明。每项使用带包 ID 前缀的 `id`、已授权的 `toolId` 及非零 `vendorId` 和 `productId`。新装和更新的包须声明 `firmware-flash` 用途，并为此探测器提供至少一个 Windows x64 或 Linux x64 的 dfu-util 0.11 工具资源。该工具 ID 的每个 `tool` 资源都须符合相同平台与版本要求。既有安装仍可读取和卸载，发现与执行只使用当前平台符合规则的资源。一个工具使用 USB DFU 探测或串口烧录配方。Host 从已验签的清单读取参数，仅通过对应资源执行发现。
 
 `usb.dfuTargets` 接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。Windows 本机控制客户端对 Host 目标调用。Host 使用已验签的 dfu-util 0.11 Windows x64 资源执行固定 `--list --device ,VID:PID` 探测，返回 `targets` 与 `inaccessible`。候选包含 VID/PID、USB 拓扑、地址、配置、接口、备用设置、设备版本和序列号。序列号缺失或无法打开目标时标记为不可用。拒绝格式异常或同一拓扑出现相互矛盾的身份。包、来源、权限或 Host 代次改变会使尚未返回的结果失效。
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.dfu-util",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "displayName": "dfu-util · STM32 ROM DFU",
   "description": "Discover STM32 ROM DFU interfaces and verify writes to supported internal flash on Windows and Linux.",
   "license": "Apache-2.0",

@@ -227,6 +227,71 @@ fn checks_zip_identity_and_manifest_against_every_signed_entry() {
 }
 
 #[test]
+fn refuses_a_signed_dual_target_dfu_release_with_a_wrong_tool_version() {
+    let mut fixture = Fixture::new();
+    let package = &mut fixture.catalog["packages"][0];
+    let mut manifest = node_package::manifest();
+    manifest["id"] = package["id"].clone();
+    let row = &mut package["releases"][1];
+    for field in ["version", "runtimeRef", "hostProtocolVersion"] {
+        manifest[field] = row[field].clone();
+    }
+    let windows_tool = "bin/dfu-util.exe";
+    let linux_tool = "bin/dfu-util";
+    manifest["platformResources"] = json!([
+        {"id":"dfu-util","target":"x86_64-pc-windows-msvc","path":windows_tool,"kind":"tool","version":"0.11"},
+        {"id":"dfu-util","target":"x86_64-unknown-linux-gnu","path":linux_tool,"kind":"tool","version":"0.10"}
+    ]);
+    manifest["permissions"]["externalTools"] = json!(["dfu-util"]);
+    manifest["permissions"]["executionPurposes"] = json!(["firmware-flash"]);
+    manifest["contributes"]["usbDfuProbes"] = json!([{
+        "id":"example.terminal.dfu", "toolId":"dfu-util", "vendorId":1155, "productId":57105
+    }]);
+    let mut files = node_package::payloads();
+    files.insert(
+        "manifest.json".into(),
+        serde_json::to_vec(&manifest).unwrap(),
+    );
+    files.insert(windows_tool.into(), b"Windows DFU fixture".to_vec());
+    files.insert(linux_tool.into(), b"Linux DFU fixture".to_vec());
+    let archive = node_package::archive(&node_package::with_metadata(files, true));
+    let sha256 = digest(&archive);
+    row["archive"] = json!({
+        "url": format!("{BASE}packages/{sha256}.zip"), "bytes": archive.len(), "sha256": sha256
+    });
+    let release: MarketRelease = serde_json::from_value(row.clone()).unwrap();
+    let approval = &release.source_approval;
+    // The signed bytes remain readable by the same verifier used for previously installed packages.
+    let checked = verify_node_package(
+        archive.clone(),
+        NodePackageSource::Trusted {
+            source: &approval.source,
+            key_id: &approval.key_id,
+            public_key: &approval.public_key,
+        },
+        &NodePackageLimits::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(checked.archive_sha256(), &release.archive.sha256);
+    let archive_path = fixture.input.join(format!("{sha256}.zip"));
+    fs::write(&archive_path, &archive).unwrap();
+    fixture.publish();
+    let index = fs::read(fixture.source.join(INDEX)).unwrap();
+    let signature = fs::read(fixture.source.join(SIGNATURE)).unwrap();
+
+    // The preceding valid release has already been copied into the temporary candidate.
+    let error = fixture.refuses(None);
+    assert!(
+        error.contains("INVALID_ARGUMENT") && error.contains("USB DFU"),
+        "{error}"
+    );
+    assert_eq!(fs::read(archive_path).unwrap(), archive);
+    assert_eq!(fs::read(fixture.source.join(INDEX)).unwrap(), index);
+    assert_eq!(fs::read(fixture.source.join(SIGNATURE)).unwrap(), signature);
+}
+
+#[test]
 fn rejects_valid_market_metadata_with_a_different_package_signing_key() {
     let mut fixture = Fixture::new();
     let other = SigningKey::from_bytes(&[8; 32]).verifying_key().to_bytes();

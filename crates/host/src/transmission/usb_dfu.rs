@@ -5,7 +5,10 @@ use super::{
     usb_tool_lease::DeviceLease,
 };
 use crate::{node_packages::VerifiedExternalTool, tool_process::ToolOutput};
-use serial_workbench_core::{HostError, HostResult, NodeUsbDfuProbe, UsbDfuTarget};
+use serial_workbench_core::{
+    HostError, HostResult, NodeUsbDfuProbe, USB_DFU_TOOL_VERSION, UsbDfuTarget,
+    usb_dfu_tool_supported,
+};
 use std::{
     ffi::OsStr,
     path::Path,
@@ -15,7 +18,6 @@ use std::{
 
 const MAX_OUTPUT: usize = 64 * 1024;
 const MAX_TARGETS: usize = 128;
-const BANNER: &str = "dfu-util 0.11";
 
 pub(crate) fn discover(
     tool: &VerifiedExternalTool,
@@ -43,7 +45,8 @@ impl StagedTool {
         profile: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<Self> {
-        if tool.version() != "0.11" {
+        let target = crate::node_runtime::current_node_target()?;
+        if !usb_dfu_tool_supported(target, tool.version()) {
             return Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
                 "The USB DFU operation requires dfu-util 0.11",
@@ -136,7 +139,9 @@ fn parse_output(
     let mut inaccessible = false;
     for line in text.lines().filter(|line| !line.is_empty()) {
         match line {
-            BANNER if !banner => banner = true,
+            _ if !banner && line.strip_prefix("dfu-util ") == Some(USB_DFU_TOOL_VERSION) => {
+                banner = true;
+            }
             "Copyright 2005-2009 Weston Schmidt, Harald Welte and OpenMoko Inc."
             | "Copyright 2010-2021 Tormod Volden and Stefan Schmidt"
             | "This program is Free Software and has ABSOLUTELY NO WARRANTY"

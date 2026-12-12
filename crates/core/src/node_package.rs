@@ -369,6 +369,15 @@ pub enum NodeOpenOcdTargetProfile {
     },
 }
 
+pub const USB_DFU_TOOL_VERSION: &str = "0.11";
+
+pub fn usb_dfu_tool_supported(target: NodePackageTarget, version: &str) -> bool {
+    matches!(
+        target,
+        NodePackageTarget::WindowsX64 | NodePackageTarget::LinuxX64
+    ) && version == USB_DFU_TOOL_VERSION
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodeUsbDfuProbe {
@@ -922,6 +931,42 @@ impl NodePackageRegistration {
 }
 
 impl NodePackageManifest {
+    pub fn tool_for_target(
+        &self,
+        tool_id: &Id,
+        target: NodePackageTarget,
+    ) -> Option<&NodePackageResource> {
+        self.platform_resources.iter().find(|resource| {
+            &resource.id == tool_id
+                && resource.target == target
+                && resource.kind == NodePackageResourceKind::Tool
+        })
+    }
+
+    /// 新安装和市场整理须核对 DFU 资源，同时允许读取已安装的旧签名清单。
+    pub fn validate_usb_dfu_installation(&self) -> HostResult<()> {
+        for probe in &self.contributes.usb_dfu_probes {
+            let mut tools = self
+                .platform_resources
+                .iter()
+                .filter(|resource| {
+                    resource.id == probe.tool_id && resource.kind == NodePackageResourceKind::Tool
+                })
+                .peekable();
+            if tools.peek().is_none()
+                || tools.any(|tool| !usb_dfu_tool_supported(tool.target, &tool.version))
+            {
+                return Err(HostError::new(
+                    "INVALID_ARGUMENT",
+                    format!(
+                        "USB DFU requires dfu-util {USB_DFU_TOOL_VERSION} tools for Windows x64 or Linux x64"
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// 早期带固件首字节规则的验收包可继续读取。写盘和市场按声明与所用能力的最高代际处理。
     pub fn required_host_protocol_version(&self) -> NodePackageHostProtocolVersion {
         let mut required = self.host_protocol_version;
@@ -1100,7 +1145,7 @@ impl NodePackageManifest {
                 || !self.platform_resources.iter().any(|resource| {
                     resource.id == probe.tool_id
                         && resource.kind == NodePackageResourceKind::Tool
-                        && resource.version == "0.11"
+                        && resource.version == USB_DFU_TOOL_VERSION
                 })
                 || self
                     .contributes
@@ -1116,15 +1161,8 @@ impl NodePackageManifest {
         }
         for probe in &self.contributes.open_ocd_probes {
             declare(&probe.id)?;
-            let executable = |target| {
-                self.platform_resources.iter().find(|resource| {
-                    resource.id == probe.tool_id
-                        && resource.kind == NodePackageResourceKind::Tool
-                        && resource.target == target
-                })
-            };
-            let windows = executable(NodePackageTarget::WindowsX64);
-            let linux = executable(NodePackageTarget::LinuxX64);
+            let windows = self.tool_for_target(&probe.tool_id, NodePackageTarget::WindowsX64);
+            let linux = self.tool_for_target(&probe.tool_id, NodePackageTarget::LinuxX64);
             let windows_runtime_is_complete = || {
                 OPENOCD_012_RUNTIME_PATHS.iter().all(|path| {
                     self.platform_resources.iter().any(|resource| {

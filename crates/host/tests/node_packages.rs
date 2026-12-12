@@ -3345,6 +3345,160 @@ fn installs_verified_offline_bytes_disabled_without_executing_code_or_hooks() {
     assert_eq!(snapshot.packages, [installed.package]);
 }
 
+fn verified_dfu_package(
+    version: &str,
+    windows: Option<&str>,
+    linux: Option<&str>,
+) -> serial_workbench_host::node_packages::VerifiedNodePackage {
+    let mut files = payloads();
+    let mut manifest = manifest();
+    manifest["version"] = json!(version);
+    manifest["permissions"]["executionPurposes"] = json!(["firmware-flash"]);
+    manifest["permissions"]["externalTools"] = json!(["dfu-util"]);
+    manifest["contributes"]["usbDfuProbes"] = json!([{
+        "id":"example.terminal.dfu",
+        "toolId":"dfu-util",
+        "vendorId":1155,
+        "productId":57105
+    }]);
+    let mut tools = Vec::new();
+    for (target, path, tool_version) in [
+        ("x86_64-pc-windows-msvc", "bin/dfu-util.exe", windows),
+        ("x86_64-unknown-linux-gnu", "bin/dfu-util", linux),
+    ] {
+        if let Some(tool_version) = tool_version {
+            files.insert(path.into(), format!("{target} {tool_version}").into_bytes());
+            tools.push(json!({
+                "id":"dfu-util", "target":target, "path":path, "kind":"tool", "version":tool_version
+            }));
+        }
+    }
+    manifest["platformResources"] = json!(tools);
+    files.insert(
+        "manifest.json".into(),
+        serde_json::to_vec(&manifest).unwrap(),
+    );
+    let key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let verified = verify_node_package(
+        archive(&with_metadata(files, true)),
+        NodePackageSource::Trusted {
+            source: &"test-source".try_into().unwrap(),
+            key_id: &"test-key".try_into().unwrap(),
+            public_key: &key,
+        },
+        &NodePackageLimits::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert!(verified.is_source_verified());
+    verified
+}
+
+#[test]
+fn signed_usb_dfu_installation_accepts_supported_single_and_dual_targets() {
+    for (windows, linux, resources) in [
+        (Some("0.11"), None, 1),
+        (None, Some("0.11"), 1),
+        (Some("0.11"), Some("0.11"), 2),
+    ] {
+        let profile = support::Profile::isolated("node-dfu-valid-");
+        let store = serial_workbench_host::storage::Store::open(profile.path()).unwrap();
+        let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
+        let package = verified_dfu_package("1.0.0", windows, linux);
+        let digest = package.archive_sha256().clone();
+        let receipt = installer
+            .install(
+                package,
+                0.into(),
+                &NodePackageLimits::default(),
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+        assert_eq!(receipt.revision, 1.into());
+        assert_eq!(receipt.package.archive_sha256, digest);
+        assert!(receipt.package.verified_source.is_some());
+        assert_eq!(receipt.package.manifest.platform_resources.len(), resources);
+        assert_eq!(installer.snapshot().unwrap().packages, [receipt.package]);
+    }
+}
+
+#[test]
+fn signed_usb_dfu_installation_rejects_mixed_versions_before_staging() {
+    use std::{collections::BTreeSet, fs};
+
+    let profile = support::Profile::isolated("node-dfu-invalid-");
+    let store = serial_workbench_host::storage::Store::open(profile.path()).unwrap();
+    let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
+    let namespace = profile.path().join("host-v0/node-packages");
+    let limits = NodePackageLimits::default();
+    let cancel = AtomicBool::new(false);
+    let mixed = [("0.11", "0.10"), ("0.10", "0.11")];
+    let empty = installer.snapshot().unwrap();
+    assert_eq!(empty.revision, 0.into());
+    assert!(empty.packages.is_empty());
+    for (windows, linux) in mixed {
+        let invalid = verified_dfu_package("1.0.0", Some(windows), Some(linux));
+        let error = installer
+            .install(invalid, empty.revision, &limits, &cancel)
+            .unwrap_err();
+        assert_eq!(error.code, "INVALID_ARGUMENT", "{windows}/{linux}");
+        assert_eq!(installer.snapshot().unwrap(), empty);
+        assert!(!namespace.exists());
+    }
+
+    let first = verified_dfu_package("1.0.0", Some("0.11"), Some("0.11"));
+    let signed_zip = first.archive_bytes().to_vec();
+    let first = installer
+        .install(first, empty.revision, &limits, &cancel)
+        .unwrap();
+    let id = &first.package.manifest.id;
+    let digest = &first.package.archive_sha256;
+    let trusted = installer
+        .confirm_execution_trust(id, first.revision, digest)
+        .unwrap();
+    let enabled = installer
+        .set_enabled(id, true, trusted.revision, digest)
+        .unwrap();
+    let directory_names = |name| {
+        fs::read_dir(namespace.join(name))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<BTreeSet<_>>()
+    };
+    let stage_names = directory_names("staging");
+    let object_names = directory_names("objects");
+    let code = first.code_directory();
+    let input = namespace
+        .join("staging")
+        .join(code.file_name().unwrap())
+        .join("input.zip");
+    let installed_files: Vec<_> = first
+        .package
+        .manifest
+        .platform_resources
+        .iter()
+        .map(|resource| {
+            let path = code.join(resource.path.as_str());
+            let bytes = fs::read(&path).unwrap();
+            (path, bytes)
+        })
+        .collect();
+    for (windows, linux) in mixed {
+        let invalid = verified_dfu_package("1.1.0", Some(windows), Some(linux));
+        let error = installer
+            .install(invalid, enabled.revision, &limits, &cancel)
+            .unwrap_err();
+        assert_eq!(error.code, "INVALID_ARGUMENT", "{windows}/{linux}");
+        assert_eq!(installer.snapshot().unwrap(), enabled);
+        assert_eq!(directory_names("staging"), stage_names);
+        assert_eq!(directory_names("objects"), object_names);
+        assert_eq!(fs::read(&input).unwrap(), signed_zip);
+        for (path, bytes) in &installed_files {
+            assert_eq!(&fs::read(path).unwrap(), bytes);
+        }
+    }
+}
+
 #[test]
 fn enabling_requires_explicit_trust_bound_to_the_current_archive_and_revision() {
     let profile = support::Profile::isolated("node-trust-");
