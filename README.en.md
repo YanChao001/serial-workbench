@@ -2,7 +2,7 @@
 
 [中文](./README.md) · [Engineering docs in Chinese](./docs/README.md) · [Contributing](./CONTRIBUTING.md)
 
-**Development is paused.** The [roadmap](./docs/plan.md) records the last verified work, where to resume, and what remains before a public release.
+**Development is active.** The [roadmap](./docs/plan.md#当前执行与下一步) tracks current work, verification results and open decisions for the first release.
 
 Serial Workbench is a cross-platform serial debugging tool. Use the Tauri desktop app, CLI or MCP to send and receive text or hex data, send files, record traffic and replay captures in read-only mode. All three share a Rust Host and workspace. You can also [pair a browser](./docs/development.md#浏览器访问) or [share a serial port over a LAN](./docs/development.md#局域网共享).
 
@@ -20,6 +20,8 @@ pnpm app:dev
 ```
 
 For a UI preview, run `pnpm dev`. Use `pnpm app:dev` to work with devices. If dependency installation fails, run `node scripts/doctor.mjs` and see [troubleshooting](./docs/development.md#排障与清理).
+
+Run `node scripts/doctor.mjs --disk` to check free space on the drive used for Rust build output. The [desktop build scripts](./docs/development.md#桌面构建空间) warn below 20 GiB and stop the build below 5 GiB.
 
 ## Try it without hardware
 

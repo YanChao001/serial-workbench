@@ -2,7 +2,7 @@
 
 [English](./README.en.md) · [工程文档](./docs/README.md) · [贡献](./CONTRIBUTING.md)
 
-**项目已暂停开发。** [路线与进度](./docs/plan.md)记录暂停时的验收结果、恢复开发的起点和首发待决事项。
+**项目开发中。** [路线与进度](./docs/plan.md#当前执行与下一步)记录当前任务、验收结果和首发待决事项。
 
 Serial Workbench 是跨平台串口调试工具，支持文本与 HEX 收发、文件发送、录制和只读回放。Tauri 桌面、命令行（CLI）和 MCP 客户端共用同一个 Rust 后台服务（Host）和工作区。也可以[配对浏览器](./docs/development.md#浏览器访问)，或[在局域网共享串口](./docs/development.md#局域网共享)。
 
@@ -20,6 +20,8 @@ pnpm app:dev
 ```
 
 只预览界面用 `pnpm dev`，连接设备用 `pnpm app:dev`。依赖安装失败时，可直接运行 `node scripts/doctor.mjs`，参见[排障指南](./docs/development.md#排障与清理)。
+
+用 `node scripts/doctor.mjs --disk` 单独查看 Rust 构建目录所在磁盘的可用空间。[桌面构建脚本](./docs/development.md#桌面构建空间)在可用空间低于 20 GiB 时警告，低于 5 GiB 时停止本次构建。
 
 ## 不接硬件试收发
 

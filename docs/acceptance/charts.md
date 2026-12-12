@@ -102,6 +102,8 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 Windows 首两轮均收齐 49,152 B、摘要一致、无发送。控制查询 P95 为 15.36 和 9.97 ms。末批到正文显示分别为 8,074 和 4,275 ms，首轮还并行运行了其他浏览器测试。该结果暴露慢视图追赶延迟，不能仅以字节完整判定呈现性能。
 
+不并行运行其他浏览器场景时再测三轮。控制查询 P95 为 5.22–6.61 ms，末批到正文的延迟为 545–1,689 ms。对照 `textProgress` 的时间和已呈现字符数，末批到达时正文尚未追上。尝试按已显示前缀加大后续分段，三轮延迟却升至 1,974–3,711 ms，最长帧也升至 1,256–2,016 ms，保留原分段。后续先定位排版和脚本分别占用的时间，再对照同一负载下的输入、选区和完整正文。
+
 浏览器夹具用 `pnpm test:ui e2e/browser/receive-layout-cost.spec.ts --workers=1 --repeat-each=3` 比较 1 KiB 多语言 UTF-8、16 KiB 多语言 UTF-8 和 16 KiB 四通道固定帧按文本显示。检查完整正文、跨批 UTF-8 解码、选区和末行跟随。`receive-layout-cost.json` 分别记录观察到完整正文的时点、动画回调间隔，以及 Chromium 样式和布局累计用时。正文的观测时点取 DOM 内容一致的首个动画回调。
 
 [浏览器验收用例](../../e2e/browser/receive-layout-cost.spec.ts)还需核对四档缩放下的分隔线、时间戳、末行对齐，以及切换 ANSI、字符映射和搜索后正文是否完整。

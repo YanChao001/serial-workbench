@@ -172,6 +172,8 @@ cargo test --locked -p serial-workbench-host --lib paired_host_reads_only_the_ex
 pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
 ```
 
+2026-12-13 在 Windows 上通过两个本地双 Host 用例与浏览器联测。用例在回环地址通信，虚拟分支跳过系统设备扫描。两次 RX 相隔 68 ms，浏览器比对了本机与远端的相同来源、字段点和 CSV。Host 收据 SHA-256 为 `9d3bf970356bd2265fe9f753884a97efd41e3505e5b49d5b4af83bdbbc8fc96d`。
+
 双 Host 用 Virtual Echo 发送两次 `00 FF 52 58 0D 0A`，等待 Raw 与写入回执后封存一次录制。在 B 本机和已配对的 A 分别打开同一固定版本，逐条对照来源、方向、序号、时钟与时间、字节范围和原始数据，核对源端两次 RX 的时间差为正。Host 收据保存两份实际回放响应及已核验的源录制指纹。
 
 无头桌面将两份响应分别喂给本机活动定位和 LAN 共享录制入口。按起点 0、帧宽 2、大端无符号整数、倍率 0.5 与单位 V 解析，同样应得到 6 帧、数值 127.5／10540／1669 各两次、相同的曲线点和 CSV。第 6 帧的 `0D 0A` 定位到原录制第 5 条记录的字节区间 `[10, 12)`。撤权场景核对图表与 HEX 一并清除。无头用例在 `artifacts/browser/` 保存两张截图和 `sealed-replay-parity.json`。环境变量未设置时，日常浏览器测试仍覆盖远端的选区预填和撤权清除。物理双机、USB 串口及安装验证继续按 M6 执行。

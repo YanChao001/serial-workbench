@@ -10,7 +10,7 @@
 
 ## 启动配置预览（AUTO-15）
 
-运行 `serial-workbench-cli config show --json` 查看本次 CLI 的配置来源。命令只解析[共享启动配置](../development.md#mcp-与共享配置)，不访问 profile、不连接或启动 Host，也不接受 LAN 路由。查询运行中 Host 的配置仍用 `startup.config.get`。两个进程的启动参数和环境可以不同。
+运行 `serial-workbench-cli config show --json` 查看本次 CLI 的配置来源。命令只解析[共享启动配置](../development.md#mcp-与共享配置)，不访问 profile、不连接或启动 Host，也不接受 LAN 路由。两个进程的启动参数和环境可以不同。用 `startup.config.get` 查询运行中的 Host 时，需要目标当前的 `metadata.read` 权限。嵌入式 Host 若未注入配置快照，会返回 `STARTUP_CONFIG_UNAVAILABLE`。[Host 配置用例](../../crates/host/tests/startup_configuration_host.rs)
 
 - 按 `--profile`、`SWB_PROFILE`、平台默认目录的优先级核对 `profileSource`。返回的 `profileReference` 固定为 `host:profile`，不公开路径。核对 `SWB_LOG_LEVEL` 对应的 `logLevel` 和 `logLevelSource`，未设置时应为 `info` 和 `default`。
 - 用无效覆盖、未知字段和未来版本批次核对退出码 2 与 `INVALID_ARGUMENT`。反序列化错误只报告文件选项和行列，保留原文件。运行 `cargo test --locked -p serial-workbench-cli --test startup_config` 复验。工作区文档的迁移、冲突及恢复另按[工作区专项](./clients.md#工作区打开与恢复sess-02)核对。
