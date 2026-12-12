@@ -21,7 +21,7 @@ import {
   rawRxBytes,
 } from "../global-send.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
-import { byText, click } from "./reference-plugin.mjs";
+import { byText, click, dialogButton } from "./reference-plugin.mjs";
 import {
   hostQuery,
   nativeValue,
@@ -54,7 +54,10 @@ export async function connectTcp(port) {
 }
 
 export async function openWorkspaceMenuItem(name) {
-  const selector = "button[aria-label='Workspace menu']";
+  return openMenuItem("button[aria-label='Workspace menu']", name);
+}
+
+async function openMenuItem(selector, name) {
   // 路由切换和弹窗回焦可能发生在首轮聚焦之后。每轮使用当前可见按钮。
   await browser.waitUntil(
     async () => {
@@ -76,7 +79,7 @@ export async function openWorkspaceMenuItem(name) {
       if (state === "focused") await browser.keys(Key.ArrowDown);
       return false;
     },
-    { timeoutMsg: "The workspace menu did not open from its keyboard trigger" },
+    { timeoutMsg: `The menu did not open from ${selector}` },
   );
   const item = await $(
     "//*[@role='menuitem'][normalize-space()='" + name + "']",
@@ -164,11 +167,47 @@ async function selectVirtual() {
   const choose = await $(".workbench-device-select");
   await choose.waitForEnabled();
   await choose.click();
+  const listId = await choose.getAttribute("aria-controls");
+  assert.ok(listId, "The device picker must identify its listbox");
+  const list = await $('[role="listbox"][id=' + JSON.stringify(listId) + "]");
+  await list.waitForDisplayed();
+
+  const selection = () =>
+    browser.execute((listbox) => {
+      const options = Array.from(
+        listbox.querySelectorAll('[role="option"]:not([data-disabled])'),
+      );
+      return {
+        focused: options.indexOf(document.activeElement),
+        target: options.findIndex(
+          (item) => item.textContent.trim() === "virtual:echo",
+        ),
+      };
+    }, list);
+  // Popper takes over focus after positioning. Navigate from its actual state.
+  await browser.waitUntil(
+    async () => {
+      const { focused, target } = await selection();
+      return focused >= 0 && target >= 0;
+    },
+    {
+      timeoutMsg:
+        "The device list did not open with a focused option and virtual:echo",
+    },
+  );
+  const { focused, target } = await selection();
+  const direction = focused < target ? Key.ArrowDown : Key.ArrowUp;
+  const step = focused < target ? 1 : -1;
+  for (let index = focused; index !== target; index += step) {
+    await browser.keys(direction);
+    await browser.waitUntil(
+      async () => (await selection()).focused === index + step,
+      { timeoutMsg: "The device option did not receive keyboard focus" },
+    );
+  }
   const option = await $(
     "//*[@role='option'][normalize-space()='virtual:echo']",
   );
-  await option.waitForDisplayed();
-  await browser.execute((element) => element.focus(), option);
   await browser.waitUntil(() => option.isFocused(), {
     timeoutMsg: "The virtual:echo option did not receive keyboard focus",
   });
@@ -498,9 +537,14 @@ export function workbenchChecks() {
     await saveLayout.waitForEnabled();
     await openTool("Workspace");
     await (await field("View name")).setValue("Original view");
-    await $("button=Clone view").click();
+    const copyView = await openMenuItem(
+      "[role='dialog'] button[aria-label='View actions']",
+      "Copy view",
+    );
+    await click(copyView);
+    await copyView.waitForExist({ reverse: true });
     await (await field("View name")).setValue("Clone view");
-    await $("button=Save workspace").click();
+    await click(dialogButton("Save"));
     let saved;
     await browser.waitUntil(async () => {
       saved = await workspace();
@@ -518,8 +562,15 @@ export function workbenchChecks() {
         (binding) => binding.deviceId === "virtual:echo",
       ),
     );
-    await browser.keys(Key.Escape);
-    await $("[role=dialog]").waitForExist({ reverse: true });
+    // Host 回读可能先于编辑器的保存确认。等待界面确认后再关闭并重载。
+    await byText(
+      "*[@role='status']",
+      "Workspace saved",
+      "//*[@role='dialog']",
+    ).waitForExist();
+    const editor = await $("[role=dialog].workbench-dialog");
+    await click(editor.$("button[data-slot='dialog-close']"));
+    await editor.waitForExist({ reverse: true });
     await reloadDocument(browser);
     const original = await $(
       "//*[@role='tab'][normalize-space()='Original view']",

@@ -1030,7 +1030,7 @@
   line-height: 1.4;
   white-space: nowrap;
 }
-:where(details) {
+:where(details, [data-slot="disclosure"]) {
   --disclosure-radius: var(--radius, 0.625rem);
   min-width: 0;
   border: 1px solid var(--border);
@@ -1042,18 +1042,25 @@
 :where(details[data-disclosure-radius="xl"]) {
   --disclosure-radius: calc(var(--radius, 0.625rem) * 1.4);
 }
-:where(summary) {
+:where(summary, [data-slot="disclosure-trigger"]) {
   cursor: pointer;
   /* 原生 details 的匿名插槽可能令 inherit 取到 0，父子显式使用同一令牌。 */
   border-radius: var(--disclosure-radius, var(--radius, 0.625rem));
   padding: 0.75rem 1rem;
 }
 /* 只按父容器圆角绘制；展开后下角连接正文，不裁切内容或焦点环。 */
-:where(details[open] > summary) {
+:where(
+  details[open] > summary,
+  [data-slot="disclosure"]
+    > [data-slot="disclosure-trigger"][aria-expanded="true"]
+) {
   border-end-start-radius: 0;
   border-end-end-radius: 0;
 }
-:where(summary:not([data-surface])) {
+:where(
+  summary:not([data-surface]),
+  [data-slot="disclosure-trigger"]:not([data-surface])
+) {
   background: var(--control-background);
   color: var(--foreground);
   -webkit-backdrop-filter: var(--surface-control-filter, none);

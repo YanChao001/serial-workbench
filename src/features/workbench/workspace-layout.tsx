@@ -2824,6 +2824,52 @@ export function WorkspaceLayout({
       () => activeCloseFeedbackScope.current === closeFeedbackScope,
     );
   }
+  const closeCommandAvailable =
+    draftsReady &&
+    allowed(closeActionId) &&
+    !!onCloseSession &&
+    !!session &&
+    session.state !== "closed" &&
+    !isClosing(session);
+  const closeCommandLabel = labels.closeSession;
+  const closeCommandScope = JSON.stringify([
+    closeFeedbackScope,
+    closeActionId,
+    target?.hostId,
+  ]);
+  const closeCommand = useRef<{ scope: string; run: () => void } | undefined>(
+    undefined,
+  );
+  useLayoutEffect(() => {
+    // The palette may still have its previous registration during this commit.
+    closeCommand.current = closeCommandAvailable
+      ? { scope: closeCommandScope, run: () => closeSession(session) }
+      : undefined;
+    return () => {
+      closeCommand.current = undefined;
+    };
+  });
+  const commandBindings = useMemo(
+    () => [
+      {
+        actionId: closeActionId,
+        label: closeCommandLabel,
+        target,
+        available: closeCommandAvailable,
+        run: () => {
+          const current = closeCommand.current;
+          if (current?.scope === closeCommandScope) current.run();
+        },
+      },
+    ],
+    [
+      closeActionId,
+      closeCommandLabel,
+      target,
+      closeCommandAvailable,
+      closeCommandScope,
+    ],
+  );
   const takeoverScope = JSON.stringify([
     host.connection?.generation,
     target,
@@ -2960,24 +3006,7 @@ export function WorkspaceLayout({
           />
         </Suspense>
       ) : null}
-      <WorkbenchCommands
-        catalog={state.catalog}
-        bindings={[
-          {
-            actionId: closeActionId,
-            label: labels.closeSession,
-            target,
-            available:
-              draftsReady &&
-              allowed(closeActionId) &&
-              !!onCloseSession &&
-              !!session &&
-              session.state !== "closed" &&
-              !isClosing(session),
-            run: () => closeSession(session),
-          },
-        ]}
-      />
+      <WorkbenchCommands catalog={state.catalog} bindings={commandBindings} />
       <WorkbenchConnection
         recovery={connectionRecovery}
         draftRecovery={draftRecovery}

@@ -5,7 +5,7 @@ import { browser, $ } from "@wdio/globals";
 import { globalSendRawReader, rawRxBytes } from "../global-send.mjs";
 import { fileDropDriver } from "../file-drop-driver.mjs";
 
-const transferSource = "[role='dialog'] output[aria-label='Source file']";
+const transferSource = "[role=dialog] input[placeholder='Drop one file here']";
 const transferRange = "[role=dialog] output[aria-label='Bytes to send']";
 const transferSample =
   "[role=dialog] output[aria-label='Beginning of selected bytes']";
@@ -66,7 +66,7 @@ async function assertSourceStaysEmpty(source) {
   const observeUntil = performance.now() + 500;
   await browser.waitUntil(
     async () => {
-      assert.equal(await source.getText(), "Drop one file here");
+      assert.equal(await source.getValue(), "");
       return performance.now() >= observeUntil;
     },
     { interval: 50 },
@@ -94,7 +94,8 @@ export function fileDropChecks(openTool) {
     const readTransfer = await globalSendRawReader();
     await openTool("File transfer");
     const source = await $(transferSource);
-    assert.equal(await source.getText(), "Drop one file here");
+    await source.waitForDisplayed();
+    assert.equal(await source.getValue(), "");
     const outside = await dropFiles("[role=dialog] [data-slot=dialog-title]", [
       transferPath,
     ]);
@@ -112,7 +113,7 @@ export function fileDropChecks(openTool) {
         Number(process.env.SWB_E2E_FILE_DRAG_SCALE),
       );
     await browser.waitUntil(
-      async () => (await source.getText()) === "io18-transfer.bin",
+      async () => (await source.getValue()) === "io18-transfer.bin",
     );
     const initialSample = await $(transferSample);
     await initialSample.waitForDisplayed();

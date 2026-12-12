@@ -398,7 +398,7 @@ test("restores the selected page of a long record after returning to its row", a
   await log.press("Home");
   await expect.poll(() => log.evaluate((element) => element.scrollTop)).toBe(0);
   const detail = log.locator(".workbench-long-record");
-  await detail.locator("summary").click();
+  await detail.getByRole("button", { name: /^Long record/i }).click();
   await detail.getByRole("button", { name: "Next record page" }).click();
   await expect(detail.getByRole("status")).toContainText("2/2");
   await terminal
@@ -514,9 +514,11 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   await addText("A".repeat(65536) + "ERR tail", 23, "400000001");
   const detail = log.locator(".workbench-long-record");
   const pageHighlights = detail.locator("[data-stream-highlight]");
-  await expect(detail.locator("summary")).toContainText("65544 B");
+  await expect(
+    detail.getByRole("button", { name: /^Long record/i }),
+  ).toContainText("65544 B");
   await expect(pageHighlights).toHaveCount(0);
-  await detail.locator("summary").click();
+  await detail.getByRole("button", { name: /^Long record/i }).click();
   await expect(detail.getByRole("status")).toContainText("1/2");
   await expect(pageHighlights).toHaveCount(0);
   await detail.getByRole("button", { name: "Next record page" }).click();
@@ -656,13 +658,15 @@ test("folds long receive messages until requested and shows only one bounded pag
   const log = terminal.getByRole("log");
   const detail = log.locator(".workbench-long-record");
   await expect(detail).toHaveCount(1);
-  const summary = detail.locator("summary");
+  const summary = detail.getByRole("button", { name: /^Long record/i });
   await expect(summary).toContainText(total + "/" + (total + 5) + " B");
   await expect(summary).toContainText("fixture");
   await expect(summary).toContainText("Partial data");
   await expect(detail.locator("pre")).toHaveCount(0);
 
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
   await summary.press("Enter");
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
   await expect(detail.getByRole("status")).toContainText("1/2");
   expect((await detail.locator("pre").textContent())?.length).toBe(65535);
   await detail.getByRole("button", { name: "Next record page" }).click();
@@ -705,7 +709,8 @@ test("folds long receive messages until requested and shows only one bounded pag
     .toBe("B8 AD");
   await page.keyboard.press("Escape");
 
-  await summary.click();
+  await summary.press("Space");
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
   await expect(detail.locator("pre")).toHaveCount(0);
   await terminal.getByRole("button", { name: "Record location" }).click();
   const location = page.getByRole("dialog", { name: "Record location" });
@@ -1841,9 +1846,11 @@ test("a fragmented continuous burst stays complete below the data budget and cle
     );
   const log = page.getByRole("log");
   const detail = log.locator(".workbench-long-record");
-  await expect(detail.locator("summary")).toContainText("80000 B");
+  await expect(
+    detail.getByRole("button", { name: /^Long record/i }),
+  ).toContainText("80000 B");
   await expect(detail.locator("pre")).toHaveCount(0);
-  await detail.locator("summary").click();
+  await detail.getByRole("button", { name: /^Long record/i }).click();
   await expect(detail.getByRole("status")).toContainText("1/2");
   const firstPage = await detail.locator("pre").textContent();
   expect(firstPage).toHaveLength(65536);

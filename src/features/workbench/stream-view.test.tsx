@@ -1132,7 +1132,7 @@ it("keeps a long TX count and backend error visible before payload expansion", (
   render(<StreamView items={[item]} labels={labels} />);
   const summary = screen
     .getByRole("log")
-    .querySelector(".workbench-long-record summary");
+    .querySelector(".workbench-long-record-trigger");
   expect(summary).toHaveTextContent("65537 B");
   expect(summary).toHaveTextContent(labels.partial);
   expect(summary).toHaveTextContent("IO_ERROR");

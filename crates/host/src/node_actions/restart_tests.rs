@@ -387,14 +387,7 @@ async fn native_node_explicit_enable_joins_same_package_recovery() {
     );
 }
 
-#[tokio::test]
-#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
-async fn native_node_install_waits_for_other_package_recovery() {
-    let fixture = node_host_actions::Fixture::program(
-        node_host_actions::spec(),
-        b"export function register(context) {context.actions.register('example.terminal.compute',()=>process.exit(77));return ()=>{};}",
-    )
-    .await;
+async fn other_package_install_params(fixture: &node_host_actions::Fixture) -> Value {
     let mut manifest = node_package::manifest();
     manifest["id"] = json!("example.other");
     let mut payloads = node_package::payloads();
@@ -423,6 +416,21 @@ async fn native_node_install_waits_for_other_package_recovery() {
     let Some(ActionResult::FileMetadata(reference)) = reference.result else {
         panic!("Expected the archive reference");
     };
+    json!({
+        "archiveRef": reference.file_ref,
+        "source": {"kind":"trusted","source":"test-source","keyId":"test-key"},
+    })
+}
+
+#[tokio::test]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_install_waits_for_other_package_recovery() {
+    let fixture = node_host_actions::Fixture::program(
+        node_host_actions::spec(),
+        b"export function register(context) {context.actions.register('example.terminal.compute',()=>process.exit(77));return ()=>{};}",
+    )
+    .await;
+    let params = other_package_install_params(&fixture).await;
     let gates = &fixture.host.inner.node_test_gates;
     let mut finishing = gates.recovery_before_release.arm();
     let mut joined = gates.waiting_for_recovery.arm();
@@ -444,7 +452,7 @@ async fn native_node_install_waits_for_other_package_recovery() {
         &fixture.client,
         &fixture.target,
         "node.packages.install",
-        json!({"archiveRef":reference.file_ref,"source":{"kind":"trusted","source":"test-source","keyId":"test-key"}}),
+        params,
     );
     install.expected_revision = Some(3.into());
     let accepted = fixture.invoke(&fixture.client, install).await;
@@ -477,6 +485,121 @@ async fn native_node_install_waits_for_other_package_recovery() {
     assert_eq!(receipt.package.id.as_str(), "example.other");
     assert_eq!(receipt.revision, 4.into());
     assert!(!receipt.package.enabled);
+    let _profile = fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_execution_confirmation_waits_for_other_package_recovery() {
+    let fixture = node_host_actions::Fixture::program(
+        node_host_actions::spec(),
+        b"export function register(context) {context.actions.register('example.terminal.compute',()=>process.exit(77));return ()=>{};}",
+    )
+    .await;
+    let installed = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.install",
+            other_package_install_params(&fixture).await,
+            3,
+        )
+        .await;
+    assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
+    let Some(ActionResult::NodePackageInstalled(installed)) = installed.result else {
+        panic!("Expected the other package installation receipt");
+    };
+    assert_eq!(installed.package.id.as_str(), "example.other");
+    assert!(!installed.package.enabled && !installed.package.execution_approved);
+
+    let gates = &fixture.host.inner.node_test_gates;
+    let mut finishing = gates.recovery_before_release.arm();
+    let mut joined = gates.waiting_for_recovery.arm();
+    let crashed = fixture
+        .invoke(
+            &fixture.client,
+            fixture.call(
+                &fixture.client,
+                &fixture.target,
+                "example.terminal.compute",
+                json!({"value":77}),
+            ),
+        )
+        .await;
+    let crashed = fixture.wait(&fixture.client, &crashed.operation_id).await;
+    assert_eq!(crashed.state, OperationState::Unknown, "{crashed:?}");
+    finishing.entered().await;
+
+    let mut request = fixture.call(
+        &fixture.user,
+        &fixture.target,
+        "node.packages.confirmExecutionTrust",
+        json!({"id":installed.package.id,"archiveSha256":installed.package.archive_sha256}),
+    );
+    request.expected_revision = Some(installed.revision);
+    let accepted = fixture.invoke(&fixture.user, request.clone()).await;
+    tokio::select! {
+        _ = joined.entered() => {}
+        terminal = fixture.wait(&fixture.user, &accepted.operation_id) => {
+            panic!("Execution confirmation settled before recovery released the work slot: {terminal:?}");
+        }
+    }
+    let QueryResult::Operation(waiting) = fixture
+        .query(
+            &fixture.user,
+            &fixture.target,
+            "operation.get",
+            json!({"operationId":accepted.operation_id}),
+        )
+        .await
+    else {
+        panic!("Expected the queued execution confirmation");
+    };
+    assert_eq!(waiting.operation.state, OperationState::Queued);
+    assert!(waiting.operation.started_at.is_none());
+    assert!(waiting.operation.result.is_none());
+
+    joined.release();
+    finishing.release();
+    let confirmed = fixture.wait(&fixture.user, &accepted.operation_id).await;
+    assert_eq!(confirmed.state, OperationState::Succeeded, "{confirmed:?}");
+    assert!(confirmed.started_at.is_some());
+    assert_eq!(fixture.invoke(&fixture.user, request).await, confirmed);
+    let Some(ActionResult::NodePackageChanged(change)) = confirmed.result else {
+        panic!("Expected the execution confirmation receipt");
+    };
+    assert_eq!(change.revision, installed.revision.checked_next().unwrap());
+    assert_eq!(change.package.id, installed.package.id);
+    assert_eq!(
+        change.package.archive_sha256,
+        installed.package.archive_sha256
+    );
+    assert!(change.package.execution_approved && !change.package.enabled);
+
+    let QueryResult::NodePackages(packages) = fixture
+        .query(
+            &fixture.user,
+            &fixture.target,
+            "node.packages.list",
+            json!({}),
+        )
+        .await
+    else {
+        panic!("Expected the updated installation snapshot");
+    };
+    assert_eq!(packages.revision, change.revision);
+    assert!(packages.packages.contains(&change.package));
+    let QueryResult::NodePackageRuntime(recovered) = fixture
+        .query(
+            &fixture.client,
+            &fixture.target,
+            "node.packages.runtime",
+            json!({"id":"example.terminal"}),
+        )
+        .await
+    else {
+        panic!("Expected the original package runtime status");
+    };
+    assert_eq!(recovered.phase, NodePackageRuntimePhase::Active);
     let _profile = fixture.finish().await;
 }
 

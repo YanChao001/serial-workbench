@@ -2,7 +2,7 @@
 use crate::error::{ErrorCode, NativeError, NativeResult};
 use std::{
     fs,
-    io::Write,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 #[cfg(not(feature = "e2e"))]
@@ -74,10 +74,9 @@ pub fn atomic_write(path: &Path, contents: &[u8]) -> NativeResult<()> {
     fs::create_dir_all(parent).map_err(|e| {
         NativeError::operation(ErrorCode::StorageIo, "Cannot create storage directory", e)
     })?;
-    // tempfile 的 Windows persist 直接调用 Win32；临时文件和目标都使用扩展路径，
-    // 避免深层缓存目录在 MoveFileExW 阶段触发传统 MAX_PATH 限制。
+    // Windows 临时文件和目标沿用同一个扩展路径目录，兼容深层缓存目录。
     #[cfg(windows)]
-    let path = {
+    let path = &{
         let name = path
             .file_name()
             .ok_or_else(|| NativeError::new(ErrorCode::StorageIo, "Invalid storage path"))?;
@@ -95,7 +94,7 @@ pub fn atomic_write(path: &Path, contents: &[u8]) -> NativeResult<()> {
     let parent = path
         .parent()
         .ok_or_else(|| NativeError::new(ErrorCode::StorageIo, "Invalid storage path"))?;
-    let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(|e| {
+    let mut temporary = create_temporary_file(parent).map_err(|e| {
         NativeError::operation(
             ErrorCode::StorageIo,
             "Cannot create temporary settings file",
@@ -106,15 +105,99 @@ pub fn atomic_write(path: &Path, contents: &[u8]) -> NativeResult<()> {
         .write_all(contents)
         .and_then(|()| temporary.as_file().sync_all())
         .map_err(|e| NativeError::operation(ErrorCode::StorageIo, "Cannot write settings", e))?;
-    temporary.persist(path).map_err(|e| {
+    replace_file(temporary, path).map_err(|e| {
         NativeError::operation(ErrorCode::StorageIo, "Cannot replace settings file", e)
-    })?;
-    Ok(())
+    })
+}
+
+pub(crate) fn create_temporary_file(parent: &Path) -> io::Result<tempfile::NamedTempFile> {
+    #[cfg(windows)]
+    {
+        // 创建普通文件。重命名后会直接沿用文件属性，无须再清除临时属性。
+        tempfile::Builder::new().make_in(parent, |path| {
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+        })
+    }
+    #[cfg(not(windows))]
+    tempfile::NamedTempFile::new_in(parent)
+}
+
+pub(crate) fn replace_file(
+    temporary: tempfile::NamedTempFile,
+    destination: &Path,
+) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        // 和 Host 录制替换一样，标准库支持目标仍有允许删除的读句柄。
+        let mut source = temporary.into_temp_path();
+        fs::rename(&source, destination)?;
+        source.disable_cleanup(true);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    temporary
+        .persist(destination)
+        .map(|_| ())
+        .map_err(|error| error.error)
 }
 
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    use std::{io::Read, os::windows::fs::OpenOptionsExt};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_TEMPORARY, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+
+    #[test]
+    fn atomic_write_publishes_complete_contents_while_reader_is_open() {
+        use std::os::windows::fs::MetadataExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        atomic_write(&path, b"original").unwrap();
+        let mut reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .open(&path)
+            .unwrap();
+
+        atomic_write(&path, b"replacement").unwrap();
+
+        let mut original = Vec::new();
+        reader.read_to_end(&mut original).unwrap();
+        assert_eq!(original, b"original");
+        assert_eq!(fs::read(&path).unwrap(), b"replacement");
+        let attributes = fs::metadata(&path).unwrap().file_attributes();
+        assert_eq!(attributes & FILE_ATTRIBUTE_TEMPORARY, 0);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn atomic_write_preserves_destination_when_reader_denies_replacement() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        atomic_write(&path, b"original").unwrap();
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&path)
+            .unwrap();
+
+        assert_eq!(
+            atomic_write(&path, b"rejected").unwrap_err().code,
+            ErrorCode::StorageIo
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        drop(reader);
+        atomic_write(&path, b"replacement").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"replacement");
+    }
+
     #[test]
     fn atomic_write_replaces_long_windows_paths_without_changing_system_settings() {
         use std::os::windows::ffi::OsStrExt;

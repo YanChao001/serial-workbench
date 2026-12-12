@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
-import { cpus, release } from "node:os";
+import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { cpus, release, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { gunzipSync } from "node:zlib";
 import { chromium, expect } from "@playwright/test";
 import { processMemory } from "./paired-browser-process-memory.mjs";
-import { startRenderingTrace } from "./paired-browser-rendering-trace.mjs";
+import {
+  startRenderingTrace,
+  summarizeChartCompositorTrace,
+} from "./paired-browser-rendering-trace.mjs";
+import { startChartScreencast } from "./paired-browser-chart-screencast.mjs";
 
 const [output] = process.argv.slice(2);
 assert.ok(output, "Benchmark evidence directory is required");
@@ -19,6 +23,11 @@ const viewport = { width: 1240, height: 760 };
 const fields = ["voltage", "current", "temperature", "position"];
 const freezeTerminal = process.env.SWB_LIVE_CHART_FREEZE_TERMINAL === "1";
 const verifySourceLink = process.env.SWB_LIVE_CHART_VERIFY_SOURCE === "1";
+const measurePhases = process.env.SWB_LIVE_CHART_PHASES === "1";
+const measureInput = process.env.SWB_LIVE_CHART_INPUT === "1";
+const measureNetLog = process.env.SWB_LIVE_CHART_NETLOG === "1";
+const measureNetwork =
+  measureNetLog || process.env.SWB_LIVE_CHART_NETWORK === "1";
 
 function summarizeRenderingTrace(compressedTrace) {
   const { traceEvents } = JSON.parse(gunzipSync(compressedTrace));
@@ -80,7 +89,7 @@ async function receive(kind) {
   return frame;
 }
 
-function instrumentPhases() {
+function instrumentPhases({ includeWorker, includeSubscription }) {
   const wireSend = WebSocket.prototype.send;
   const workerPost = Worker.prototype.postMessage;
   const raw = [];
@@ -89,6 +98,7 @@ function instrumentPhases() {
   const previews = [];
   const pagePreviews = [];
   const workers = new WeakSet();
+  let subscriptionId;
   let stopBatchTrace;
   WebSocket.prototype.send = function (message) {
     if (
@@ -104,6 +114,7 @@ function instrumentPhases() {
           const result = JSON.parse(event.data).body?.reply?.result;
           subscription =
             result?.subscriptionId ?? result?.value?.subscriptionId;
+          subscriptionId = subscription;
         }
         if (
           subscription &&
@@ -113,13 +124,22 @@ function instrumentPhases() {
           )
         ) {
           const time = performance.now();
-          batches.push({ start: time, end: time, length: event.data.length });
+          const { cursor, previousCursor } = JSON.parse(event.data).body.batch;
+          batches.push({
+            start: time,
+            end: time,
+            length: event.data.length,
+            after: previousCursor.position,
+            through: cursor.position,
+            messageEventMs: event.timeStamp,
+          });
         }
       };
       this.addEventListener("message", receive, true);
       stopBatchTrace = () => this.removeEventListener("message", receive, true);
     }
     if (
+      includeWorker &&
       typeof message === "string" &&
       message.includes('"actionId":"stream.read"')
     ) {
@@ -135,7 +155,7 @@ function instrumentPhases() {
     }
     return wireSend.call(this, message);
   };
-  Worker.prototype.postMessage = function (message, options) {
+  function traceWorkerMessage(message, options) {
     if (message?.kind === "start" && message.input?.fields) {
       workers.add(this);
       return workerPost.call(this, { ...message, measureWork: true }, options);
@@ -151,11 +171,14 @@ function instrumentPhases() {
           const sample = {
             start,
             end: performance.now(),
+            messageEventMs: event.timeStamp,
             total: event.data.total ?? event.data.value?.total,
             events: message.events?.length,
             work: event.data.work,
           };
           if (message.kind === "page") {
+            sample.firstEventSeq = message.events.at(0)?.eventSeq;
+            sample.lastEventSeq = message.events.at(-1)?.eventSeq;
             pages.push(sample);
             if (event.data.preview) pagePreviews.push(sample);
           } else {
@@ -166,38 +189,239 @@ function instrumentPhases() {
       );
     }
     return workerPost.call(this, message, options);
-  };
+  }
+  if (includeWorker) Worker.prototype.postMessage = traceWorkerMessage;
   window.readLiveChartPhases = (begin) => {
     WebSocket.prototype.send = wireSend;
-    Worker.prototype.postMessage = workerPost;
+    if (includeWorker) Worker.prototype.postMessage = workerPost;
     stopBatchTrace?.();
-    return Object.fromEntries(
+    const phases = Object.fromEntries(
       Object.entries({ raw, batches, pages, previews, pagePreviews }).map(
         ([key, series]) => [
           key,
           series
             .filter(({ start }) => start >= begin)
-            .map(({ start, end, ...data }) => ({
+            .map(({ start, end, messageEventMs, ...data }) => ({
               start: start - begin,
               end: end - begin,
               ...data,
+              messageEventMs:
+                messageEventMs === undefined
+                  ? undefined
+                  : messageEventMs - begin,
             })),
         ],
       ),
     );
+    if (includeSubscription) phases.subscriptionId = subscriptionId;
+    return phases;
   };
+}
+
+async function traceRawNetwork(session) {
+  const subscriptions = new Map();
+  const sockets = new Map();
+  session.on(
+    "Network.webSocketFrameReceived",
+    ({ requestId, timestamp, response }) => {
+      const { opcode, payloadData } = response;
+      let messageIndex;
+      if (measureNetLog && (opcode === 1 || opcode === 2)) {
+        let messages = sockets.get(requestId);
+        if (!messages) {
+          messages = [];
+          sockets.set(requestId, messages);
+        }
+        messageIndex = messages.length;
+        messages.push({
+          opcode,
+          length: Buffer.byteLength(
+            payloadData,
+            opcode === 1 ? "utf8" : "base64",
+          ),
+        });
+      }
+      if (opcode !== 1 || !payloadData.includes('"type":"rawBatch"')) {
+        return;
+      }
+      const { body } = JSON.parse(payloadData);
+      if (body?.type !== "rawBatch") return;
+      const { subscriptionId, cursor, previousCursor } = body.batch;
+      let frames = subscriptions.get(subscriptionId);
+      if (!frames) {
+        frames = new Map();
+        subscriptions.set(subscriptionId, frames);
+      }
+      const range = `${previousCursor.position}:${cursor.position}`;
+      const previous = frames.get(range);
+      if (previous) previous.duplicate = true;
+      else frames.set(range, { timestamp, requestId, messageIndex });
+    },
+  );
+  await session.send("Network.enable");
+  return { subscriptions, sockets };
+}
+
+function matchRawNetwork(batches, frames) {
+  const matched = [];
+  let firstTimestamp;
+  let previous;
+  for (const { after, through, start, messageEventMs } of batches) {
+    const timestamp = frames?.get(`${after}:${through}`)?.timestamp;
+    if (timestamp === undefined) {
+      previous = undefined;
+      continue;
+    }
+    firstTimestamp ??= timestamp;
+    const frame = {
+      after,
+      through,
+      cdpMs: (timestamp - firstTimestamp) * 1000,
+      messageMs: start,
+      messageEventMs,
+    };
+    // CDP reports a complete message in Blink. Compare spacings within each
+    // clock for adjoining cursors, even if an earlier batch did not match.
+    if (previous?.through === after) {
+      frame.cdpIntervalMs = frame.cdpMs - previous.cdpMs;
+      frame.messageIntervalMs = frame.messageMs - previous.messageMs;
+      frame.messageEventIntervalMs = messageEventMs - previous.messageEventMs;
+    }
+    matched.push(frame);
+    previous = frame;
+  }
+  return { browserBatches: batches.length, matched };
+}
+
+function netLogMessages({ constants, events }) {
+  const type = constants?.logEventTypes?.WEBSOCKET_RECV_FRAME_HEADER;
+  assert.ok(
+    Number.isInteger(type) && Array.isArray(events),
+    "Missing Chromium NetLog frame events",
+  );
+  const sources = new Map();
+  for (const event of events) {
+    if (event.type !== type) continue;
+    const { source, params } = event;
+    const {
+      opcode,
+      final,
+      payload_length,
+      masked,
+      reserved1,
+      reserved2,
+      reserved3,
+    } = params;
+    if (opcode === 8 || opcode === 9 || opcode === 10) continue;
+    let socket = sources.get(source.id);
+    if (!socket) {
+      socket = { messages: [], pending: undefined, invalid: false };
+      sources.set(source.id, socket);
+    }
+    const headerMs = Number(event.time);
+    if (
+      socket.invalid ||
+      masked ||
+      reserved1 ||
+      reserved2 ||
+      reserved3 ||
+      !Number.isSafeInteger(headerMs) ||
+      !Number.isSafeInteger(payload_length) ||
+      payload_length < 0 ||
+      typeof final !== "boolean" ||
+      (socket.pending ? opcode !== 0 : opcode !== 1 && opcode !== 2)
+    ) {
+      socket.invalid = true;
+      continue;
+    }
+    const message = socket.pending ?? { opcode, length: 0 };
+    message.length += payload_length;
+    socket.pending = final ? undefined : message;
+    if (final) socket.messages.push({ ...message, headerMs });
+  }
+  return Array.from(sources.values()).filter((socket) => !socket.invalid);
+}
+
+function addNetLogTiming(netLog, sockets, chartFrames, timing) {
+  const frames = timing.matched.map(({ after, through }) =>
+    chartFrames?.get(`${after}:${through}`),
+  );
+  const requestId = frames[0]?.requestId;
+  const cdpMessages = sockets.get(requestId);
+  assert.ok(
+    cdpMessages &&
+      frames.length === timing.browserBatches &&
+      frames.every(
+        (frame, index) =>
+          frame?.requestId === requestId &&
+          !frame.duplicate &&
+          Number.isInteger(frame.messageIndex) &&
+          (index === 0 || frame.messageIndex > frames[index - 1].messageIndex),
+      ),
+    "Expected complete chart Raw batches from one ordered CDP socket",
+  );
+  // CDP starts after pairing. Locate the entire observed message sequence,
+  // including other messages on that socket, at exactly one NetLog offset.
+  const matches = [];
+  for (const { messages } of netLogMessages(netLog)) {
+    for (
+      let start = 0;
+      start <= messages.length - cdpMessages.length;
+      start++
+    ) {
+      if (
+        cdpMessages.every(
+          ({ opcode, length }, index) =>
+            messages[start + index].opcode === opcode &&
+            messages[start + index].length === length,
+        )
+      )
+        matches.push({ messages, start });
+    }
+  }
+  assert.equal(
+    matches.length,
+    1,
+    "Expected a unique NetLog socket and message sequence",
+  );
+  const { messages, start } = matches[0];
+  const timestamps = frames.map(
+    ({ messageIndex }) => messages[start + messageIndex].headerMs,
+  );
+  assert.ok(
+    timestamps.every((ms, index) => index === 0 || ms >= timestamps[index - 1]),
+    "NetLog frame times moved backwards",
+  );
+  for (const [index, sample] of timing.matched.entries()) {
+    // The network process stamps the last fragment's header, before Blink
+    // dispatches the complete message. The two clocks have different origins.
+    sample.netLogFrameHeaderMs = timestamps[index] - timestamps[0];
+    if (sample.cdpIntervalMs !== undefined) {
+      sample.netLogFrameHeaderIntervalMs =
+        timestamps[index] - timestamps[index - 1];
+    }
+  }
+  timing.netLogMatchedMessages = cdpMessages.length;
 }
 
 const fixture = await receive("pair");
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.equal(fixture.width, 8);
-const browser = await chromium.launch({ headless: true });
+const netLogDirectory = measureNetLog
+  ? await mkdtemp(join(tmpdir(), "swb-live-chart-netlog-"))
+  : undefined;
+const netLogPath = netLogDirectory && join(netLogDirectory, "network.json");
+let browser;
 const rss = [];
 let sampler;
 let pending;
 let sampleError;
 let stage = "pair the production workbench";
 try {
+  browser = await chromium.launch({
+    headless: true,
+    ...(netLogPath && { args: [`--log-net-log=${netLogPath}`] }),
+  });
   const cdp = await browser.newBrowserCDPSession();
   const started = performance.now();
   const sample = () => {
@@ -294,8 +518,18 @@ try {
   for (const name of fields) {
     await chart.getByRole("checkbox", { name, exact: true }).check();
   }
-  if (process.env.SWB_LIVE_CHART_PHASES === "1") {
-    await page.evaluate(instrumentPhases);
+  let diagnostics;
+  let rawNetwork;
+  let chartRawFrames;
+  if (measureNetwork) {
+    diagnostics = await page.context().newCDPSession(page);
+    rawNetwork = await traceRawNetwork(diagnostics);
+  }
+  if (measurePhases || measureNetwork) {
+    await page.evaluate(instrumentPhases, {
+      includeWorker: measurePhases,
+      includeSubscription: measureNetwork,
+    });
   }
   await chart
     .getByRole("button", { name: "Start sampling", exact: true })
@@ -339,10 +573,9 @@ try {
   }
   const profileCpu = process.env.SWB_LIVE_CHART_PROFILE === "1";
   const measureLayout = process.env.SWB_LIVE_CHART_LAYOUT === "1";
-  const diagnostics =
-    profileCpu || measureLayout
-      ? await page.context().newCDPSession(page)
-      : undefined;
+  if (!diagnostics && (profileCpu || measureLayout)) {
+    diagnostics = await page.context().newCDPSession(page);
+  }
   let initialMetrics;
   if (measureLayout) {
     await diagnostics.send("Performance.enable");
@@ -353,131 +586,277 @@ try {
     await diagnostics.send("Profiler.start");
   }
   const traceRendering = process.env.SWB_LIVE_CHART_RENDER_TRACE === "1";
-  const finishRenderingTrace = traceRendering
-    ? await startRenderingTrace(cdp, [
-        "devtools.timeline",
-        "blink.user_timing",
-        "blink",
-      ])
-    : undefined;
-  await chart.evaluate((element, traceRendering) => {
-    if (traceRendering) performance.mark("swb-live-chart-sampling-start");
-    const started = performance.now();
-    const callbacks = [];
-    const countUpdates = [];
-    const pathUpdates = [];
-    const pathCommits = window.readLiveChartPhases ? [] : undefined;
-    const longFrames =
-      pathCommits &&
-      PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
-        ? []
-        : undefined;
-    const status = element.querySelector("[role=status]");
-    const terminal = longFrames
-      ? element.ownerDocument.querySelector(".workbench-stream-log[role=log]")
+  const traceCompositor = process.env.SWB_LIVE_CHART_COMPOSITOR === "1";
+  const measureSurface = process.env.SWB_LIVE_CHART_SURFACE === "1";
+  const traceCategories = [
+    "blink.user_timing",
+    ...(traceRendering ? ["devtools.timeline", "blink"] : []),
+    ...(traceCompositor
+      ? [
+          "benchmark",
+          "viz",
+          "cc",
+          "graphics.pipeline",
+          "disabled-by-default-display.framedisplayed",
+        ]
+      : []),
+  ];
+  const finishRenderingTrace =
+    traceRendering || traceCompositor
+      ? await startRenderingTrace(cdp, traceCategories)
       : undefined;
-    let handle;
-    function mark(time) {
-      callbacks.push(time - started);
-      handle = requestAnimationFrame(mark);
-    }
-    const counts = new MutationObserver(() => {
-      countUpdates.push(performance.now() - started);
-    });
-    counts.observe(status, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    });
-    const paths = new MutationObserver(() => {
-      const time = performance.now() - started;
-      pathUpdates.push(time);
-      if (pathCommits) {
-        const sampled = status.textContent.match(/ \/ ([\d,]+) sampled$/);
-        if (sampled)
-          pathCommits.push({
-            time,
-            total: Number(sampled[1].replaceAll(",", "")),
-          });
-      }
-    });
-    paths.observe(element, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["d"],
-    });
-    function collectLongFrames(entries) {
-      for (const frame of entries) {
-        if (frame.startTime < started) continue;
-        longFrames.push({
-          start: frame.startTime - started,
-          duration: frame.duration,
-          blocking: frame.blockingDuration,
-          render: frame.renderStart ? frame.renderStart - started : undefined,
-          styleAndLayout: frame.styleAndLayoutStart
-            ? frame.styleAndLayoutStart - started
-            : undefined,
-          terminal: terminal
-            ? {
-                inlineCharacters: terminal.querySelector(
-                  ".workbench-stream-row:last-child .workbench-payload",
-                )?.textContent.length,
-                hasLongRecord: Boolean(
-                  terminal.querySelector(
-                    ".workbench-stream-row:last-child .workbench-long-record",
-                  ),
-                ),
-              }
-            : undefined,
-          scripts: frame.scripts.map((script) => ({
-            invoker: script.invoker,
-            duration: script.duration,
-            start: script.startTime - started,
-            forcedStyleAndLayout: script.forcedStyleAndLayoutDuration,
-            source: script.sourceURL,
-            position: script.sourceCharPosition,
-          })),
-        });
-      }
-    }
-    let frameObserver;
-    if (longFrames) {
-      frameObserver = new PerformanceObserver((list) =>
-        collectLongFrames(list.getEntries()),
-      );
-      frameObserver.observe({ type: "long-animation-frame" });
-    }
-    handle = requestAnimationFrame(mark);
-    Object.defineProperty(window, "readLiveFieldChartTiming", {
-      configurable: true,
-      value: () => {
-        if (traceRendering) performance.mark("swb-live-chart-sampling-end");
-        cancelAnimationFrame(handle);
-        counts.disconnect();
-        paths.disconnect();
-        if (frameObserver) {
-          collectLongFrames(frameObserver.takeRecords());
-          frameObserver.disconnect();
+  const surfaceField = fields.at(-1);
+  const observeChartTiming = ({ trace, markPlot, includePhases, includeRaw }) =>
+    chart.evaluate(
+      (element, { trace, markPlot, includePhases, includeRaw }) => {
+        if (trace) performance.mark("swb-live-chart-sampling-start");
+        const started = performance.now();
+        const callbacks = [];
+        const countUpdates = [];
+        const pathUpdates = [];
+        const framesWithNewPathData = [];
+        const readPhases =
+          includePhases || includeRaw ? window.readLiveChartPhases : undefined;
+        const pathCommits = includePhases ? [] : undefined;
+        const longFrames =
+          pathCommits &&
+          PerformanceObserver.supportedEntryTypes.includes(
+            "long-animation-frame",
+          )
+            ? []
+            : undefined;
+        const status = element.querySelector("[role=status]");
+        function sampledTotal() {
+          const sampled = status.textContent.match(
+            / \/ ([\d,]+) sampled$/,
+          )?.[1];
+          return sampled ? Number(sampled.replaceAll(",", "")) : undefined;
         }
-        return {
-          elapsedMs: performance.now() - started,
-          phases: window.readLiveChartPhases?.(started),
-          callbacks,
-          countUpdates,
-          pathUpdates,
-          pathCommits,
-          longFrames,
-        };
+        let lastFrameTotal = sampledTotal() ?? 0;
+        let lastMarkedTotal = lastFrameTotal;
+        let pendingPathUpdate;
+        const terminal = longFrames
+          ? element.ownerDocument.querySelector(
+              ".workbench-stream-log[role=log]",
+            )
+          : undefined;
+        let handle;
+        function mark(time) {
+          const frameMs = time - started;
+          callbacks.push(frameMs);
+          // Several commits between animation callbacks occupy only one slot.
+          // Use the next animation callback as the observable timing boundary.
+          if (pendingPathUpdate) {
+            framesWithNewPathData.push({
+              frameMs,
+              callbackMs: performance.now() - started,
+              ...pendingPathUpdate,
+            });
+            lastFrameTotal = pendingPathUpdate.total;
+            pendingPathUpdate = undefined;
+          }
+          handle = requestAnimationFrame(mark);
+        }
+        const counts = new MutationObserver(() => {
+          countUpdates.push(performance.now() - started);
+        });
+        counts.observe(status, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+        const paths = new MutationObserver((records) => {
+          const time = performance.now() - started;
+          pathUpdates.push(time);
+          const plotChanged = records.some(({ target }) =>
+            target.matches('svg[role="img"] > path'),
+          );
+          if (!plotChanged) return;
+          const total = sampledTotal();
+          if (total === undefined) return;
+          if (markPlot && total > lastMarkedTotal) {
+            performance.mark(`swb-live-chart-plot-${total}`);
+            lastMarkedTotal = total;
+          }
+          pathCommits?.push({ time, total });
+          if (total > lastFrameTotal) {
+            pendingPathUpdate = { pathCommitMs: time, total };
+          }
+        });
+        paths.observe(element, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["d"],
+        });
+        function collectLongFrames(entries) {
+          for (const frame of entries) {
+            if (frame.startTime < started) continue;
+            longFrames.push({
+              start: frame.startTime - started,
+              duration: frame.duration,
+              blocking: frame.blockingDuration,
+              render: frame.renderStart
+                ? frame.renderStart - started
+                : undefined,
+              styleAndLayout: frame.styleAndLayoutStart
+                ? frame.styleAndLayoutStart - started
+                : undefined,
+              terminal: terminal
+                ? {
+                    inlineCharacters: terminal.querySelector(
+                      ".workbench-stream-row:last-child .workbench-payload",
+                    )?.textContent.length,
+                    hasLongRecord: Boolean(
+                      terminal.querySelector(
+                        ".workbench-stream-row:last-child .workbench-long-record",
+                      ),
+                    ),
+                  }
+                : undefined,
+              scripts: frame.scripts.map((script) => ({
+                invoker: script.invoker,
+                duration: script.duration,
+                start: script.startTime - started,
+                forcedStyleAndLayout: script.forcedStyleAndLayoutDuration,
+                source: script.sourceURL,
+                position: script.sourceCharPosition,
+              })),
+            });
+          }
+        }
+        let frameObserver;
+        if (longFrames) {
+          frameObserver = new PerformanceObserver((list) =>
+            collectLongFrames(list.getEntries()),
+          );
+          frameObserver.observe({ type: "long-animation-frame" });
+        }
+        handle = requestAnimationFrame(mark);
+        Object.defineProperty(window, "readLiveFieldChartTiming", {
+          configurable: true,
+          value: async () => {
+            for (let frames = 0; pendingPathUpdate && frames < 2; frames++) {
+              await new Promise(requestAnimationFrame);
+            }
+            if (trace) performance.mark("swb-live-chart-sampling-end");
+            cancelAnimationFrame(handle);
+            counts.disconnect();
+            paths.disconnect();
+            if (frameObserver) {
+              collectLongFrames(frameObserver.takeRecords());
+              frameObserver.disconnect();
+            }
+            return {
+              elapsedMs: performance.now() - started,
+              phases: readPhases?.(started),
+              callbacks,
+              countUpdates,
+              pathUpdates,
+              framesWithNewPathData,
+              pathCommits,
+              longFrames,
+            };
+          },
+        });
       },
+      { trace, markPlot, includePhases, includeRaw },
+    );
+  await observeChartTiming({
+    trace: Boolean(finishRenderingTrace),
+    markPlot: traceCompositor,
+    includePhases: measurePhases,
+    includeRaw: measureNetwork,
+  });
+  if (measureInput) {
+    await page.evaluate(() => {
+      const received = [];
+      function observe(event) {
+        if (event.isTrusted && event.key === "Tab" && !event.repeat)
+          received.push(performance.now() - event.timeStamp);
+      }
+      window.addEventListener("keydown", observe, true);
+      window.readChartInput = () => {
+        window.removeEventListener("keydown", observe, true);
+        return received;
+      };
     });
-  }, traceRendering);
+  }
   reply("sampling");
-  await expectCount(fixture.points);
+  async function captureSurface() {
+    const sampled = () =>
+      status.evaluate((element) =>
+        Number(
+          element.textContent
+            .match(/ \/ ([\d,]+) sampled$/)?.[1]
+            ?.replaceAll(",", "") ?? 0,
+        ),
+      );
+    // 只从稳态取证，避开图表区域初次展开和百万位数变化时的布局。
+    await expect
+      .poll(sampled, { timeout: 38_000 })
+      .toBeGreaterThanOrEqual(fixture.points / 8);
+    const plot = chart.getByRole("img", {
+      name: "Live trace for " + surfaceField,
+    });
+    await plot.scrollIntoViewIfNeeded();
+    const startTotal = await sampled();
+    const stop = await startChartScreencast(page, plot, viewport);
+    let summarize;
+    try {
+      await expect
+        .poll(sampled, { timeout: 38_000 })
+        .toBeGreaterThanOrEqual(fixture.points * 0.9);
+    } finally {
+      summarize = await stop();
+    }
+    const endTotal = await sampled();
+    assert.ok(
+      endTotal > startTotal,
+      "Expected new chart samples during screencast",
+    );
+    return { summarize, startTotal, endTotal };
+  }
+  const keyboardRoundTrips = [];
+  async function probeKeyboard() {
+    for (let index = 0; index < 8; index++) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, index === 0 ? 25 : 450),
+      );
+      const started = performance.now();
+      await page.keyboard.press(index % 2 === 0 ? "Tab" : "Shift+Tab");
+      keyboardRoundTrips.push(performance.now() - started);
+    }
+  }
+  const [, , surfaceCapture] = await Promise.all([
+    expectCount(fixture.points),
+    measureInput ? probeKeyboard() : undefined,
+    measureSurface ? captureSurface() : undefined,
+  ]);
+  const keyboard = measureInput
+    ? {
+        roundTripMs: keyboardRoundTrips,
+        dispatchMs: await page.evaluate(() => window.readChartInput()),
+      }
+    : undefined;
+  if (keyboard)
+    assert.equal(keyboard.dispatchMs.length, keyboard.roundTripMs.length);
   const initialOrigin = await currentOrigin(fixture.points);
   const timing = await page.evaluate(() => window.readLiveFieldChartTiming());
   assert.ok(timing.callbacks.length > 1 && timing.pathUpdates.length > 1);
   assert.ok(timing.countUpdates.length > 1);
-  if (process.env.SWB_LIVE_CHART_PHASES === "1") {
+  if (measureNetwork) {
+    const { subscriptionId, ...phases } = timing.phases;
+    timing.phases = measurePhases ? phases : undefined;
+    chartRawFrames = rawNetwork.subscriptions.get(subscriptionId);
+    timing.rawNetwork = matchRawNetwork(phases.batches, chartRawFrames);
+    assert.ok(
+      timing.rawNetwork.matched.some(
+        ({ cdpIntervalMs }) => cdpIntervalMs !== undefined,
+      ),
+      "Expected adjacent chart Raw batches in the CDP and browser traces",
+    );
+  }
+  if (measurePhases) {
     assert.ok(
       timing.phases?.batches.length > 1,
       "Expected chart Raw batches in the trace",
@@ -525,19 +904,27 @@ try {
   await diagnostics?.detach();
   if (finishRenderingTrace) {
     const compressedTrace = await finishRenderingTrace();
-    await writeFile(join(output, "render-trace.json.gz"), compressedTrace, {
-      flag: "wx",
-    });
-    timing.renderingTrace = summarizeRenderingTrace(compressedTrace);
+    const name = traceRendering
+      ? "render-trace.json.gz"
+      : "compositor-trace.json.gz";
+    await writeFile(join(output, name), compressedTrace, { flag: "wx" });
+    if (traceRendering)
+      timing.renderingTrace = summarizeRenderingTrace(compressedTrace);
+    if (traceCompositor)
+      timing.compositor = summarizeChartCompositorTrace(compressedTrace);
   }
   await chart.getByRole("button", { name: "Pause chart follow" }).click();
   const { text: initialText, ...initialSource } = initialOrigin;
+  await observeChartTiming({ trace: false, includePhases: false });
   reply("paused", { origin: initialSource });
 
   stage = "append more samples with the visible window held";
   const total = fixture.points + fixture.tail;
   await expectCount(total);
   await expect(chart.getByText(initialText, { exact: true })).toBeVisible();
+  const pausedTailTiming = await page.evaluate(() =>
+    window.readLiveFieldChartTiming(),
+  );
   await chart.getByRole("button", { name: "Resume chart follow" }).click();
   const { text: finalText, ...finalSource } = await currentOrigin(total);
   const index = (total - 1) % 65536;
@@ -632,11 +1019,37 @@ try {
   await pending;
   if (sampleError) throw sampleError;
   assert.ok(rss.length > 1);
+  const browserVersion = browser.version();
+  const surface = surfaceCapture
+    ? {
+        field: surfaceField,
+        startTotal: surfaceCapture.startTotal,
+        endTotal: surfaceCapture.endTotal,
+        ...(await surfaceCapture.summarize(browser)),
+      }
+    : undefined;
+  if (netLogPath) {
+    stage = "match temporary Chromium NetLog frame timings";
+    await browser.close();
+    browser = undefined;
+    let netLog;
+    try {
+      netLog = JSON.parse(await readFile(netLogPath, "utf8"));
+    } catch {
+      throw new Error("Could not read the finalized temporary Chromium NetLog");
+    }
+    addNetLogTiming(
+      netLog,
+      rawNetwork.sockets,
+      chartRawFrames,
+      timing.rawNetwork,
+    );
+  }
   await writeFile(
     join(output, "browser-receipt.json"),
     JSON.stringify(
       {
-        browser: browser.version(),
+        browser: browserVersion,
         platform: process.platform,
         arch: process.arch,
         kernel: release(),
@@ -653,6 +1066,9 @@ try {
         finalSource,
         revealedSource,
         timing,
+        surface,
+        keyboard,
+        pausedTailTiming,
         rss,
       },
       null,
@@ -667,5 +1083,12 @@ try {
 } finally {
   clearInterval(sampler);
   input.close();
-  await browser.close();
+  try {
+    await browser?.close();
+  } finally {
+    if (netLogPath) {
+      await rm(netLogPath, { force: true });
+      await rmdir(netLogDirectory);
+    }
+  }
 }

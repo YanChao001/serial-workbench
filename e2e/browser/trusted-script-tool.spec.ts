@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
@@ -46,6 +46,13 @@ async function openTool(page: Page, narrow: boolean) {
     .press("ArrowDown");
   await page.getByRole("menuitem", { name: title, exact: true }).click();
   return page.getByRole("dialog", { name: title, exact: true });
+}
+
+async function insertSnippet(page: Page, dialog: Locator, name: string) {
+  await dialog
+    .getByRole("button", { name: "Insert snippet", exact: true })
+    .press("ArrowDown");
+  await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
 const submitted = (page: Page) =>
@@ -149,7 +156,7 @@ test("script editing highlights syntax, inserts SDK completions and snippets, an
   await expect(editor).toBeFocused();
   await expect(editor.locator(".cm-activeLine")).toContainText("const broken");
   await editor.fill("");
-  await dialog.getByRole("button", { name: "Virtual Echo example" }).click();
+  await insertSnippet(page, dialog, "Virtual Echo example");
   await expect(editor).toBeFocused();
   await expect(editor).toContainText("0x00, 0xff");
   await expect(
@@ -162,7 +169,7 @@ test("script editing highlights syntax, inserts SDK completions and snippets, an
   await editor.press("ArrowUp");
   await editor.press("Home");
   await editor.press("Shift+End");
-  await dialog.getByRole("button", { name: "Delay", exact: true }).click();
+  await insertSnippet(page, dialog, "Delay");
   await expect(codeLines.nth(3)).toHaveText("await delay(100);");
   await editor.press("Control+z");
   expect(await codeLines.allTextContents()).toEqual(original);
@@ -176,14 +183,11 @@ test("script editing highlights syntax, inserts SDK completions and snippets, an
 
   await dialog.screenshot({ path: info.outputPath("script-editor-wide.png") });
   await page.setViewportSize({ width: 420, height: 530 });
-  const snippets = dialog.getByRole("button", { name: "Insert snippet" });
-  await expect(snippets).toBeVisible();
   await editor.press("Control+Home");
   await editor.press("ArrowDown");
   await editor.press("End");
   await editor.press("Enter");
-  await snippets.press("ArrowDown");
-  await page.getByRole("menuitem", { name: "Log", exact: true }).click();
+  await insertSnippet(page, dialog, "Log");
   await expect(editor).toBeFocused();
   await expect(editor).toContainText('log("echo");');
   await editor.press("Tab");

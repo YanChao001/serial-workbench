@@ -1571,7 +1571,15 @@ async fn rejected_tool_handoffs_leave_the_original_serial_session_writable() {
         )))
         .await
         .unwrap();
-    if cfg!(any(windows, target_os = "linux")) {
+    #[cfg(target_os = "macos")]
+    let process_owner_available = {
+        // macOS 监护仅接受未提权的普通用户身份。
+        let uid = unsafe { libc::getuid() };
+        uid != 0 && unsafe { libc::geteuid() } == uid && unsafe { libc::issetugid() } == 0
+    };
+    #[cfg(not(target_os = "macos"))]
+    let process_owner_available = cfg!(any(windows, target_os = "linux"));
+    if process_owner_available {
         let absent = settle(&control, accepted(absent)).await;
         assert!(absent.state.is_terminal());
         assert_ne!(absent.state, OperationState::Succeeded, "{absent:?}");

@@ -11,7 +11,7 @@ use std::{
 use tokio::{
     io::AsyncWriteExt,
     net::{TcpListener, TcpStream},
-    time::{sleep, timeout},
+    time::{Instant as TokioInstant, MissedTickBehavior, interval_at, sleep, timeout},
 };
 
 const WIDTH: usize = 8;
@@ -134,18 +134,20 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
     peer.write_all(SEED).await.unwrap();
     browser.receive("sampling", WAIT).await;
 
+    let absolute_pacing =
+        std::env::var("SWB_LIVE_CHART_ABSOLUTE_PACING").is_ok_and(|value| value == "1");
     let clock = Instant::now();
     let before = metrics(host).await;
-    let initial_write = send_frames(&mut peer, 1, frames);
+    let initial_write = send_frames(&mut peer, 1, frames, clock, absolute_pacing);
     let initial_chart = browser.receive("paused", WAIT);
-    let (write_ms, paused, filling) = observe(host, &capture, clock, async {
+    let (initial_send, paused, filling) = observe(host, &capture, clock, async {
         let (write_ms, paused) = tokio::join!(initial_write, initial_chart);
         (write_ms, paused)
     })
     .await;
-    let tail_write = send_frames(&mut peer, frames, frames + TAIL);
+    let tail_write = send_frames(&mut peer, frames, frames + TAIL, clock, absolute_pacing);
     let tail_chart = browser.receive("resumed", WAIT);
-    let (tail_ms, resumed, rolling) = observe(host, &capture, clock, async {
+    let (tail_send, resumed, rolling) = observe(host, &capture, clock, async {
         let (tail_ms, resumed) = tokio::join!(tail_write, tail_chart);
         (tail_ms, resumed)
     })
@@ -162,7 +164,12 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         );
     }
 
-    let (events, bytes_sha256, origins) = verify_raw(host, &target, frames).await;
+    let VerifiedRaw {
+        events,
+        sha256,
+        origins,
+        timeline,
+    } = verify_raw(host, &target, frames).await;
     assert_eq!(paused["origin"], origins[0]);
     assert_eq!(resumed["origin"], origins[1]);
     host.wait_written(&capture, events).await;
@@ -184,8 +191,12 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         "platform":std::env::consts::OS, "architecture":std::env::consts::ARCH,
         "transport":"signed TCP client with independent loopback peer",
         "channels":4, "sampleBytes":WIDTH, "bytesPerTick":BYTES_PER_TICK, "tickMs":TICK.as_millis() as u64,
-        "initialFrames":frames, "additionalFrames":TAIL, "initialProducerMs":write_ms, "tailProducerMs":tail_ms,
-        "rawEvents":events, "rawBytes":(frames + TAIL) * WIDTH, "rawSha256":bytes_sha256, "origins":origins,
+        "initialFrames":frames, "additionalFrames":TAIL,
+        "initialProducerMs":initial_send.elapsed_ms, "tailProducerMs":tail_send.elapsed_ms,
+        "producerPacing":if absolute_pacing { "absolute-interval-skip" } else { "relative-per-batch" },
+        "producerBatches":{ "fill":initial_send.batches, "pausedTail":tail_send.batches },
+        "rawEvents":events, "rawBytes":(frames + TAIL) * WIDTH, "rawSha256":sha256, "origins":origins,
+        "rawTimeline":timeline,
         "recording":sealed, "metricsBefore":before, "metricsAfter":after,
         "metricsWhileFilling":filling, "metricsWhileRolling":rolling,
     });
@@ -215,24 +226,77 @@ fn frame(ordinal: usize) -> [u8; WIDTH] {
     [a, b, c, d, e, f, g, h]
 }
 
-async fn send_frames(peer: &mut TcpStream, first: usize, after: usize) -> u64 {
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SentBatch {
+    first_frame: usize,
+    after_frame: usize,
+    bytes: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheduled_ms: Option<f64>,
+    write_started_ms: f64,
+    write_completed_ms: f64,
+}
+
+struct SendTiming {
+    elapsed_ms: u64,
+    batches: Vec<SentBatch>,
+}
+
+async fn send_frames(
+    peer: &mut TcpStream,
+    first: usize,
+    after: usize,
+    clock: Instant,
+    absolute_pacing: bool,
+) -> SendTiming {
     let started = Instant::now();
+    let elapsed_ms = |at: Instant| at.duration_since(clock).as_secs_f64() * 1000.0;
+    let mut interval = absolute_pacing.then(|| {
+        let mut timer = interval_at(TokioInstant::from_std(started), TICK);
+        timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        timer
+    });
+    let frames_per_tick = BYTES_PER_TICK / WIDTH;
+    let mut batches = Vec::with_capacity((after - first).div_ceil(frames_per_tick));
     timeout(WAIT, async {
-        let frames_per_tick = BYTES_PER_TICK / WIDTH;
         let mut payload = Vec::with_capacity(BYTES_PER_TICK);
-        for start in (first..after).step_by(frames_per_tick) {
+        for first_frame in (first..after).step_by(frames_per_tick) {
+            let scheduled_ms = match &mut interval {
+                Some(timer) => Some(elapsed_ms(timer.tick().await.into_std())),
+                None => None,
+            };
             let ready = Instant::now();
+            let after_frame = (first_frame + frames_per_tick).min(after);
             payload.clear();
-            for ordinal in start..(start + frames_per_tick).min(after) {
+            for ordinal in first_frame..after_frame {
                 payload.extend_from_slice(&frame(ordinal));
             }
+            let write_started_ms = elapsed_ms(Instant::now());
             peer.write_all(&payload).await.unwrap();
-            sleep(TICK.saturating_sub(ready.elapsed())).await;
+            batches.push(SentBatch {
+                first_frame,
+                after_frame,
+                bytes: payload.len(),
+                scheduled_ms,
+                write_started_ms,
+                write_completed_ms: elapsed_ms(Instant::now()),
+            });
+            if interval.is_none() {
+                sleep(TICK.saturating_sub(ready.elapsed())).await;
+            }
+        }
+        // Count the last period in both modes, but record only writes.
+        if let Some(timer) = &mut interval {
+            timer.tick().await;
         }
     })
     .await
     .expect("Loopback producer did not finish");
-    started.elapsed().as_millis() as u64
+    SendTiming {
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        batches,
+    }
 }
 
 fn written(sample: &Value) -> u64 {
@@ -247,8 +311,8 @@ async fn observe(
     host: &Fixture,
     capture: &ObjectRef,
     clock: Instant,
-    job: impl std::future::Future<Output = (u64, Value)>,
-) -> (u64, Value, Vec<Value>) {
+    job: impl std::future::Future<Output = (SendTiming, Value)>,
+) -> (SendTiming, Value, Vec<Value>) {
     tokio::pin!(job);
     let mut samples = Vec::new();
     let mut timer = tokio::time::interval(Duration::from_secs(1));
@@ -289,10 +353,17 @@ async fn observe(
     }
 }
 
-async fn verify_raw(host: &Fixture, target: &Target, frames: usize) -> (u64, String, [Value; 2]) {
+struct VerifiedRaw {
+    events: u64,
+    sha256: String,
+    origins: [Value; 2],
+    timeline: Vec<Value>,
+}
+
+async fn verify_raw(host: &Fixture, target: &Target, frames: usize) -> VerifiedRaw {
     let raw = host.user.connect_raw().await.unwrap();
     let mut seq = 1;
-    let mut seen = 0;
+    let mut timeline = Vec::new();
     let mut total = 0;
     let mut digest = sha2::Sha256::new();
     let mut positions = [
@@ -333,7 +404,10 @@ async fn verify_raw(host: &Fixture, target: &Target, frames: usize) -> (u64, Str
                         }
                     }
                     digest.update(bytes);
-                    seen += 1;
+                    timeline.push(json!({
+                        "eventSeq":event.event_seq, "byteStart":rx.byte_start, "byteEnd":rx.byte_end,
+                        "sourceMonoNs":event.time.source_mono_ns, "clockId":event.time.clock_id,
+                    }));
                 }
                 RawPayload::Gap(gap) => panic!("Unexpected source gap: {gap:?}"),
                 _ => {}
@@ -355,5 +429,10 @@ async fn verify_raw(host: &Fixture, target: &Target, frames: usize) -> (u64, Str
             "start":offset.to_string(), "end":(offset + WIDTH).to_string(),
         })
     });
-    (seen, digest, origins)
+    VerifiedRaw {
+        events: timeline.len() as u64,
+        sha256: digest,
+        origins,
+        timeline,
+    }
 }

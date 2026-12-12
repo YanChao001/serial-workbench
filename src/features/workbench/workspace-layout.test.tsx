@@ -41,6 +41,8 @@ import { createHostConnection } from "@/lib/host-client";
 import type { HostNativePort } from "@/lib/host-client";
 import type { AttachResult } from "@serial-workbench/contracts";
 import { I18nContext } from "@/providers/i18n-context";
+import { CommandsContext } from "@/providers/commands-context";
+import type { AppCommand } from "@/commands/types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const workbenchI18n = { language: "en", t: createTranslator(en) } as const;
@@ -2200,6 +2202,97 @@ it("closing a view only releases its reader while closing the session calls Host
   );
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
     "UNSENT",
+  );
+});
+
+it("keeps the close command registered across Raw updates and rejects an old session", async () => {
+  const adapter = host();
+  let closeAllowed = true;
+  const publishChecks = new Set<() => void>();
+  adapter.watchActions = (inputs, listener) => {
+    const publish = () =>
+      listener(
+        inputs.map((input) => ({
+          input,
+          result: {
+            actionId: input.actionId,
+            target: input.target,
+            allowed: input.actionId !== "session.close" || closeAllowed,
+          },
+          error: null,
+        })),
+      );
+    publishChecks.add(publish);
+    publish();
+    return () => {
+      publishChecks.delete(publish);
+    };
+  };
+  const close = vi.fn().mockResolvedValue(undefined);
+  const unregister = vi.fn();
+  const register = vi.fn((_commands: readonly AppCommand[]) => unregister);
+  const commands = {
+    commands: [],
+    execute: vi.fn().mockResolvedValue(false),
+    register,
+    paletteOpen: false,
+    shortcutHelp: false,
+    setPaletteOpen: vi.fn(),
+    aboutOpen: false,
+    setAboutOpen: vi.fn(),
+    fullscreen: false,
+  };
+  const content = () => (
+    <CommandsContext.Provider value={commands}>
+      <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />
+    </CommandsContext.Provider>
+  );
+  const registeredClose = () =>
+    register.mock.lastCall?.[0].find(
+      (command) => command.id === "host:session.close",
+    );
+
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await waitFor(() => expect(registeredClose()).toBeDefined());
+  const previousCommand = registeredClose()!;
+  const registrations = register.mock.calls.length;
+  const removals = unregister.mock.calls.length;
+
+  adapter.state = {
+    ...adapter.state,
+    streams: new Map([
+      ["session", { items: [txItem("tx")], error: null, trimmed: false }],
+    ]),
+  };
+  view.rerender(content());
+  expect(register).toHaveBeenCalledTimes(registrations);
+  expect(unregister).toHaveBeenCalledTimes(removals);
+
+  act(() => {
+    closeAllowed = false;
+    for (const publish of publishChecks) publish();
+  });
+  await waitFor(() => expect(registeredClose()).toBeUndefined());
+  await act(() => previousCommand.run());
+  expect(close).not.toHaveBeenCalled();
+
+  closeAllowed = true;
+  adapter.state = {
+    ...adapter.state,
+    sessions: [{ ...session(), sessionEpoch: "2" }],
+    streams: new Map(),
+  };
+  view.rerender(content());
+  await waitFor(() => expect(registeredClose()).toBeDefined());
+  await act(() => previousCommand.run());
+  expect(close).not.toHaveBeenCalled();
+
+  await act(() => registeredClose()!.run());
+  expect(close).toHaveBeenCalledExactlyOnceWith(
+    "session",
+    "2",
+    expect.any(AbortSignal),
   );
 });
 

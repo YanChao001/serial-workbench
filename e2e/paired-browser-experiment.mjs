@@ -14,7 +14,7 @@ input.close();
 await mkdir(output, { recursive: true });
 
 const browser = await chromium.launch({ headless: true });
-const experimentTitle = /^(Experiment package|复现实验包)$/;
+const experimentTitle = /^(Experiment package|实验包)$/;
 const workspaceTitle = /^(Workspace|工作区)$/;
 let stage = "pairing";
 let currentPage;
@@ -72,11 +72,7 @@ async function openExperiment(entry, viewport) {
 
   const dialog = await openTool(page, workspaceTitle);
   await dialog.getByRole("button", { name: /^(Files|文件)$/ }).click();
-  await page
-    .getByRole("button", {
-      name: /^(Experiment package|实验包)$/,
-    })
-    .click();
+  await page.getByRole("button", { name: experimentTitle }).click();
   const tool = dialog.getByRole("region", { name: experimentTitle });
   await expect(tool).toBeVisible();
   return { page, dialog, tool, requests };
@@ -103,14 +99,12 @@ try {
   await source.tool
     .getByRole("textbox", { name: /Firmware versions|固件版本/ })
     .fill("v1.4.2");
-  await source.tool
-    .getByRole("button", { name: /^(Preview export|预览导出)$/ })
-    .click();
+  await source.tool.getByRole("button", { name: /^(Preview|预览)$/ }).click();
   await expect(
     source.tool.getByText("115200 / 8N1", { exact: true }),
   ).toBeVisible();
   await expect(
-    source.tool.getByText("swb.reference.framing 0.1.0", { exact: true }),
+    source.tool.getByText("Serial Workbench Framing 0.1.0", { exact: true }),
   ).toBeVisible();
   assert.deepEqual(source.requests, ["workspace.experiment.export"]);
   await source.dialog.screenshot({ path: join(output, "source-export.png") });
@@ -130,6 +124,7 @@ try {
   assert.deepEqual(exported.recordings[0].reference, fixture.recording);
   assert.match(exported.recordings[0].fingerprint, /^[a-f0-9]{64}$/);
   assert.equal(exported.parsers[0].id, "swb.reference.framing");
+  assert.equal(exported.parsers[0].version, "0.1.0");
   assert.equal(exported.workspace.bindings[0].hostId, "experiment-unbound");
   assert.equal(exported.workspace.bindings[0].reconnect.enabled, false);
   for (const privateValue of [
@@ -159,7 +154,7 @@ try {
     destination.tool.locator(".workbench-experiment-context"),
   ).toContainText(fixture.destinationName);
   await destination.tool
-    .getByRole("radio", { name: /^(Import package|导入实验包)$/ })
+    .getByRole("radio", { name: /^(Import|导入)$/ })
     .click();
   const [chooser] = await Promise.all([
     destination.page.waitForEvent("filechooser"),
@@ -168,26 +163,25 @@ try {
       .click(),
   ]);
   await chooser.setFiles(exportedPath);
-  await expect(
-    destination.tool.getByText(/^\s*(Missing|缺失)\s*$/),
-  ).toBeVisible();
-  await expect(
-    destination.tool.getByText(/^\s*(Other Host|其他 Host)\s*$/),
-  ).toBeVisible();
-  await expect(
-    destination.tool.getByText(/^\s*(Needs rebinding|等待重新绑定)\s*$/),
-  ).toBeVisible();
+  const lines = destination.tool.getByRole("listitem");
+  const missingParser = lines.filter({ hasText: "swb.reference.framing" });
+  await expect(missingParser).toContainText(/(?:Missing|缺失)$/);
+  const otherHost = lines.filter({
+    hasText: /^(Recording 1|录制 1)\s+(On another host|在其他主机)$/,
+  });
+  await expect(otherHost).toBeVisible();
+  await expect(lines.filter({ hasText: "115200 / 8N1" })).toContainText(
+    /(?:Needs rebinding|等待重新绑定)$/,
+  );
   assert.deepEqual(destination.requests, ["workspace.experiment.inspect"]);
-  await destination.tool
-    .getByText(/^\s*(Other Host|其他 Host)\s*$/)
-    .scrollIntoViewIfNeeded();
+  await otherHost.scrollIntoViewIfNeeded();
   await destination.dialog.screenshot({
     path: join(output, "destination-inspect.png"),
   });
 
   stage = "confirm import";
   await destination.tool
-    .getByRole("button", { name: /^(Confirm import|确认导入)$/ })
+    .getByRole("button", { name: /^(Import|导入)$/ })
     .click();
   await expect(
     destination.tool.getByText(/Imported the configuration|实验包配置已导入/),
@@ -198,13 +192,15 @@ try {
   ]);
 
   stage = "rebind on receiving Host";
-  await destination.dialog.press("Escape");
+  await destination.dialog
+    .getByRole("button", { name: /^(Close view|关闭视图)$/ })
+    .click();
   await expect(destination.dialog).toHaveCount(0);
   const devices = await openTool(destination.page, /^(Devices|设备)$/);
-  await devices.getByRole("tab", { name: /^(Favorites|连接收藏)$/ }).click();
+  await devices.getByRole("tab", { name: /^(Saved|已保存)$/ }).click();
   await expect(devices.getByText(/Offline device|离线设备/)).toBeVisible();
   const confirm = devices.getByRole("button", {
-    name: /^(Confirm device binding|确认设备绑定) /,
+    name: /^(Save binding|保存绑定) /,
   });
   await expect(confirm).toBeDisabled();
   await devices
@@ -218,7 +214,12 @@ try {
     "workspace.save",
   ]);
   await confirm.click();
-  await expect(devices.getByText(/View 1 · virtual:echo/)).toBeVisible();
+  const savedDevice = devices.getByRole("region", {
+    name: /^(Saved device|原绑定)$/,
+  });
+  await expect(
+    savedDevice.getByText("virtual:echo", { exact: true }),
+  ).toBeVisible();
   assert.deepEqual(destination.requests, [
     "workspace.experiment.inspect",
     "workspace.save",

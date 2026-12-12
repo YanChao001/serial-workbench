@@ -457,8 +457,11 @@ test("workspace selection restores its display modes and uses its connection pre
     dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Bench B");
   await expect(
-    dialog.getByText("Virtual serial · 57600", { exact: true }),
+    dialog.getByText("Virtual serial", { exact: true }),
   ).toBeVisible();
+  await expect(dialog.getByLabel("Baud rate", { exact: true })).toHaveValue(
+    "57600",
+  );
   await dialog.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(

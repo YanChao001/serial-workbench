@@ -8,7 +8,10 @@ use std::{
 
 use tauri_plugin_dialog::DialogExt;
 
-use crate::error::{ErrorCode, NativeError, NativeResult, bounded_text};
+use crate::{
+    error::{ErrorCode, NativeError, NativeResult, bounded_text},
+    storage::{create_temporary_file, replace_file},
+};
 
 fn io_error(error: impl std::fmt::Display) -> NativeError {
     NativeError::operation(
@@ -37,15 +40,18 @@ pub(crate) fn atomic_save(path: &Path, bytes: &[u8]) -> NativeResult<()> {
         .parent()
         .ok_or_else(|| invalid("Invalid save destination"))?;
     let canonical_parent = fs::canonicalize(parent).map_err(io_error)?;
-    let mut temporary = tempfile::NamedTempFile::new_in(&canonical_parent).map_err(io_error)?;
+    let mut temporary = create_temporary_file(&canonical_parent).map_err(io_error)?;
     temporary.write_all(bytes).map_err(io_error)?;
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
             checked_file(path)?;
-            temporary
-                .as_file()
-                .set_permissions(metadata.permissions())
-                .map_err(io_error)?;
+            // Windows 原有发布仅保留普通文件属性，且由系统判定目标是否可替换。
+            if cfg!(not(windows)) {
+                temporary
+                    .as_file()
+                    .set_permissions(metadata.permissions())
+                    .map_err(io_error)?;
+            }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(io_error(error)),
@@ -59,8 +65,7 @@ pub(crate) fn atomic_save(path: &Path, bytes: &[u8]) -> NativeResult<()> {
         path.file_name()
             .ok_or_else(|| invalid("Invalid save destination"))?,
     );
-    temporary.persist(destination).map_err(io_error)?;
-    Ok(())
+    replace_file(temporary, &destination).map_err(io_error)
 }
 
 /// 另存对话框归属发起窗口；取消不写文件，写入使用同目录临时文件替换。

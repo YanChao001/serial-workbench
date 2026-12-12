@@ -65,7 +65,10 @@ async fn signed_openocd_uses_the_linux_stlink_device() {
     assert_eq!((adapter.vendor_id, adapter.product_id), (0x0483, 0x374b));
     assert_eq!(adapter.serial_number, "SWBSTLINK01");
     let location = std::env::var("SWB_STLINK_ACCEPTANCE_PATH").unwrap();
-    assert_eq!(adapter.location_paths, [location.clone()]);
+    assert_eq!(
+        adapter.location_paths.as_slice(),
+        std::slice::from_ref(&location)
+    );
     assert!(adapter.instance_id.starts_with(&format!("usb:{location}:")));
     let target = OpenOcdTargetParams {
         probe,

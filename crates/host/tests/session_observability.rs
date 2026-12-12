@@ -473,12 +473,19 @@ async fn sampling_is_bounded_and_cancelled_query_releases_without_blocking_contr
     *h.probe.read_gate.lock().unwrap() = Some(gate.clone());
     gate.entered().await;
     let mut first = Box::pin(h.sample());
-    assert!(
-        tokio::time::timeout(Duration::from_millis(10), first.as_mut())
-            .await
-            .is_err(),
-        "first sample must be queued behind current read"
-    );
+    let mut competing = Box::pin(h.sample());
+    // Pending during authorization does not prove that a sample holds the owner permit.
+    let busy = tokio::time::timeout(Duration::from_secs(1), async {
+        tokio::select! {
+            result = first.as_mut() => result,
+            result = competing.as_mut() => result,
+        }
+    })
+    .await
+    .expect("a competing sample must reject while the device read is blocked");
+    let busy = busy.unwrap_err();
+    assert_eq!(busy.code, "HOST_BUSY");
+    assert_eq!(busy.message, "An input sample is already pending");
     for _ in 0..12 {
         let result = tokio::time::timeout(Duration::from_millis(100), h.sample())
             .await
@@ -496,6 +503,7 @@ async fn sampling_is_bounded_and_cancelled_query_releases_without_blocking_contr
         "normal queue query must retain capacity"
     );
     drop(first);
+    drop(competing);
     gate.release();
     assert!(
         tokio::time::timeout(Duration::from_secs(1), queue)

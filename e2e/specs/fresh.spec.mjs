@@ -14,6 +14,7 @@ import {
   appearance,
   invoke,
   language,
+  openDiagnosticsReport,
   openDeepLink,
   ready,
   reloadDocument,
@@ -602,16 +603,9 @@ describe("Real Tauri desktop", () => {
   });
 
   it("renders diagnostic JSON as highlighted inert text", async () => {
-    await openDeepLink("/diagnostics");
-    const diagnostics = await $(
-      ".studio-page:not(.settings-studio):has([data-testid=diagnostics-report])",
-    );
-    await diagnostics.waitForDisplayed();
-    await diagnostics
-      .$("details:has([data-testid=diagnostics-report]) > summary")
-      .click();
-    const block = await diagnostics.$("[data-testid=diagnostics-report]");
-    await block.waitForDisplayed();
+    await language("en");
+    const { report: block, dismiss } =
+      await openDiagnosticsReport("Report and logs");
     await browser.waitUntil(async () =>
       (await block.getText()).includes("appVersion"),
     );
@@ -627,6 +621,7 @@ describe("Real Tauri desktop", () => {
     }, block);
     assert.ok(colors.keys > 0);
     assert.notEqual(colors.key, colors.plain);
+    await dismiss();
   });
 
   // 每次真实重载独立计时，避免准备步骤耗掉后续保存测试的原有预算。

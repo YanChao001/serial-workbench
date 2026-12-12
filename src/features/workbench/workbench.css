@@ -606,7 +606,21 @@
   font-kerning: none;
   font-variant-ligatures: none;
 }
-.workbench-long-record summary {
+.workbench-long-record-trigger {
+  appearance: none;
+  display: list-item;
+  list-style: disclosure-closed inside;
+  inline-size: 100%;
+  text-align: start;
+}
+.workbench-long-record-trigger[aria-expanded="true"] {
+  list-style-type: disclosure-open;
+}
+.workbench-long-record-trigger:focus-visible {
+  outline: 1px solid var(--ring);
+}
+.workbench-long-record summary,
+.workbench-long-record-trigger {
   font-size: var(--text-xs);
   color: var(--muted-foreground);
 }
