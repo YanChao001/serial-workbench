@@ -2675,6 +2675,22 @@ Apple Silicon 在 macOS 15.8.3、Xcode 16.4 构建并签署 35,833,072 字节的
 
 Intel 在同版本 macOS 和 Xcode 构建 36,052,000 字节的 x86_64 工具，载荷与 Apple Silicon 逐字节一致。两项真实 Host 测试均通过，拒绝 Intel HEX 保留原会话，实际同步后取消能归还串口，并在原会话新代次复验发送。此次验收使用隔离 PTY，最低支持系统上的运行、完整写入与独立读回、原生工作台、实物及发行待验。 [Intel 原始证据](https://github.com/YanChao001/serial-workbench/actions/runs/48969587891/artifacts/16614929248)
 
+#### macOS esptool 默认 stub 写入与整片读回
+
+`macos-esptool-extension` 原生专项沿用同一次运行生成的签名包。完成拒绝和取消后，以固定 Espressif QEMU 源码和对应架构的官方 ROM 准备隔离对端，核对 UART 寄存器。Host 通过私有 Unix socket 转发的原生 PTY 写入，QEMU 正常退出后保存整片 Flash 和原始 UART。验收检查默认 stub 握手、`0x10000` 起的 4,099 个固件字节、至 `0x12000` 的擦除余量及全部范围外字节。还核对操作收据和串口交还后原会话的新代次。 [固定 QEMU 发布](https://github.com/espressif/qemu/releases/tag/esp-develop-9.2.2-20261109) · [验收脚本](../scripts/ci-macos-esptool-extension.sh)
+
+候选 `2b6698cd71904d5faee02b28f3aaa1b0116fc03c` 的 Linux x64 原生回归通过 ROM 与默认 stub 写入和串口交还。两份独立 4 MiB 快照经逐字节校验，都只改动确认的两个扇区，整片 SHA-256 均为 `3a68071c879399d9c9bd091ca097046ffd6e471c175dfaa9ff1206750a931ce7`。默认 stub UART 出现一次握手，ROM 路径没有该握手。三目标 Rust 严格 Clippy、29 项工作流测试、Bash 语法和共享校验器的故障注入通过。 [Linux 原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48972446446/artifacts/16615862876)
+
+Apple Silicon 首轮通过签名扩展的拒绝和取消交还，并完成 QEMU 链接。架构检查把文件路径解析为架构参数，运行停在 UART 检查与完整烧录前。修正候选 `1bac706c70e3abd8cef2685195d2009a504581af` 直接读取产物架构并核对当前目标。Linux 回归用到的测试和夹具源码一致。 [首轮原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48972463333/artifacts/16616218385) · [Apple Silicon 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48973511946) · [Intel 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48973525884)
+
+Apple Silicon 在 macOS 15.8.3 通过 UART 寄存器检查与真实 Host 的默认 stub 写入。原始 QEMU UART 含一次 stub 握手，写后校验成功，随后由独立 QEMU 读回 4,194,304 字节。完整快照的 SHA-256 与 Linux 两份快照一致，确认固件、擦除余量和全部范围外内容。串口交还后原会话以新代次恢复发送。归档中的实际操作、签包与工具处于同一次运行。 [Apple Silicon 原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48973511946/artifacts/16616692537)
+
+Intel 首轮通过两项原生交接检查，随后在准备 QEMU 时从源码构建 Homebrew 依赖，作业已取消。候选 `4ccb77efc44026b5079684545dbbe85f4b3028a3` 缩减验收夹具的依赖，保留无网卡场景所需的 QEMU 组件、同一 ROM、UART 补丁和 Host 测试。运行仍使用 CI 作业时限及 Host 操作时限。 [Intel 首轮部分归档](https://github.com/YanChao001/serial-workbench/actions/runs/48972457644/artifacts/16617226219) · [精简后 Apple Silicon 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48975945068) · [精简后 Intel 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48975954518)
+
+精简依赖后的两架构作业均跳过 slirp 依赖探测，却仍编译了 `net/slirp.c`，因缺少 `libslirp.h` 退出。固定版本的 Espressif Meson 在关闭选项时仍会构造该依赖。候选 `1cb7b7f4b0157e7190cbd4616728460f3e176c32` 修正这一配置条件，并在编译前核对生成的 `config-host.h`。 [固定 Meson 源码](https://github.com/espressif/qemu/blob/7411393a2f61e6f0b05af00276d30780769e0839/meson.build#L1218-L1232) · [Apple Silicon 编译归档](https://github.com/YanChao001/serial-workbench/actions/runs/48975945068/artifacts/16617043515) · [Intel 编译归档](https://github.com/YanChao001/serial-workbench/actions/runs/48975954518/artifacts/16618330354) · [当前 Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48977432199) · [当前 Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48977469679)
+
+最终候选 `1cb7b7f4b0157e7190cbd4616728460f3e176c32` 在 Apple Silicon 与 Intel macOS 均通过。两次原生构建确认 slirp 已禁用，UART 寄存器检查通过。每种架构在同一次运行中使用各自构建的同一份测试签名 esptool 5.7.0 归档，完成 Intel HEX 拒绝、实际同步后取消并交还串口、默认 stub 写入并交还串口。两个原始 UART 均有一次 stub 握手。对每份 4,194,304 字节的原始快照独立逐字节验证，固件、擦除余量和范围外字节一致，整片 SHA-256 与 Linux 回归相同。两次恢复后均在原会话的新代次实测发送。验收使用原生 PTY 与隔离 ESP32 仿真。原生工作台、最低支持 macOS、实体板及正式发行仍待验。 [Apple Silicon 最终归档](https://github.com/YanChao001/serial-workbench/actions/runs/48977432199/artifacts/16617864647) · [Intel 最终归档](https://github.com/YanChao001/serial-workbench/actions/runs/48977469679/artifacts/16618239585) · [交付 PR #377](https://github.com/YanChao001/serial-workbench/pull/377)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)

@@ -49,3 +49,17 @@ grep -Eq '^test result: ok\. 2 passed; 0 failed; 0 ignored;' "$report/result.log
 for scenario in reject-hex cancel-sync; do
   grep -Fq "macos_esptool_extension=$scenario" "$report/result.log"
 done
+
+readonly emulator="$fixture/esp32-qemu"
+bash scripts/ci-prepare-macos-esp32-qemu.sh "$emulator" "$report"
+export SWB_ESP32_QEMU_STUB="$emulator/qemu/bin/qemu-system-xtensa"
+export SWB_ESP32_EVIDENCE="$report/esptool-esp32"
+cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff \
+  macos_serial_peer::macos_esptool_stub_writes_and_reads_back_flash \
+  -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$report/stub-result.log"
+grep -Eq '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$report/stub-result.log"
+grep -Fq 'macos_esptool_extension=stub-write' "$report/stub-result.log"
+readonly flash="$SWB_ESP32_EVIDENCE/stub/flash.bin"
+readonly uart="$SWB_ESP32_EVIDENCE/stub/qemu-uart.log"
+[[ $(stat -f '%z' "$flash") == 4194304 && -s "$uart" ]]
+(cd "$SWB_ESP32_EVIDENCE/stub" && shasum -a 256 flash.bin qemu-uart.log) > "$report/readback.sha256"
