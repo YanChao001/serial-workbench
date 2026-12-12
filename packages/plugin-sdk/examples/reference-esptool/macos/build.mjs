@@ -147,12 +147,14 @@ function build(output) {
       `--prefix=${sslPrefix}`,
       "--libdir=lib",
       "no-shared",
+      "no-apps",
       "no-dso",
       "no-tests",
     ],
     sslOptions,
   );
-  run("/usr/bin/make", [...make, "install_sw"], sslOptions);
+  run("/usr/bin/make", [...make, "build_libs"], sslOptions);
+  run("/usr/bin/make", ["install_dev"], sslOptions);
 
   const python = join(output, "python-source");
   unpack(join(inputs, cpython.file), python);
