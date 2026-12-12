@@ -16,7 +16,8 @@ import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { build } from "esbuild";
 import { format } from "prettier";
-import { buildEnvironment } from "./build-lib.mjs";
+import { buildEnvironment, cargoMetadata } from "./build-lib.mjs";
+import { guardRustDisk } from "./rust-disk.mjs";
 import { shareHostValidationErrors } from "./contract-error-factories.mjs";
 import {
   poolContractSchemas,
@@ -243,8 +244,14 @@ export async function buildArtifacts(files) {
   return artifacts;
 }
 
-function exportRustContracts(directory, root) {
-  const result = spawnSync(
+export function exportRustContracts(
+  directory,
+  root,
+  { metadata = cargoMetadata, run = spawnSync, statfs } = {},
+) {
+  const env = buildEnvironment();
+  guardRustDisk(() => metadata(root, env).target_directory, statfs);
+  const result = run(
     "cargo",
     [
       "run",
@@ -257,7 +264,7 @@ function exportRustContracts(directory, root) {
       "--out",
       directory,
     ],
-    { cwd: root, env: buildEnvironment(), stdio: "inherit", windowsHide: true },
+    { cwd: root, env, stdio: "inherit", windowsHide: true },
   );
   if (result.error) throw result.error;
   if (result.status !== 0)

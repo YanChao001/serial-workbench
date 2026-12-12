@@ -42,7 +42,7 @@ export function rustDiskCheck(target, statfs = statfsSync) {
     status: stop ? "error" : "warning",
     detail,
     remedy: stop
-      ? "可用空间低于 5 GiB，暂停桌面构建。请先释放空间或将 CARGO_TARGET_DIR 指向空间充足的磁盘。"
+      ? "可用空间低于 5 GiB，暂停 Rust 构建。请先释放空间或将 CARGO_TARGET_DIR 指向空间充足的磁盘。"
       : "可用空间低于 20 GiB，建议先核对构建所需空间，避免并行编译。",
   };
 }

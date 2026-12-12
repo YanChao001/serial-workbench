@@ -14,8 +14,46 @@ import test from "node:test";
 import { poolContractSchemas } from "./contract-schema-pool.mjs";
 import {
   buildArtifacts,
+  exportRustContracts,
   generateHostContracts,
 } from "./generate-host-contracts.mjs";
+
+test("Rust export checks the Cargo target volume before compiling", () => {
+  const target = join(tmpdir(), "configured target");
+  const root = join(tmpdir(), "project");
+  for (const available of [4, 25]) {
+    const calls = [];
+    let environment;
+    const run = () =>
+      exportRustContracts("output", root, {
+        metadata(cwd, env) {
+          calls.push(["metadata", cwd]);
+          environment = env;
+          return { target_directory: target };
+        },
+        statfs(path) {
+          calls.push(["disk", path]);
+          return { bsize: 1024 ** 3, bavail: available };
+        },
+        run(command, args, options) {
+          calls.push([command, args[0], options.cwd]);
+          assert.equal(options.env, environment);
+          return { status: 0 };
+        },
+      });
+    const checks = [
+      ["metadata", root],
+      ["disk", target],
+    ];
+    if (available === 4) {
+      assert.throws(run, /低于 5 GiB/);
+      assert.deepEqual(calls, checks);
+    } else {
+      run();
+      assert.deepEqual(calls, [...checks, ["cargo", "run", root]]);
+    }
+  }
+});
 
 // 此处仅测试生成管线；真实 Rust fixture 另由 contracts 包的测试消费。
 const viewSchemas = Object.fromEntries(

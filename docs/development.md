@@ -32,7 +32,7 @@
 
 `node scripts/doctor.mjs --disk` 只读检查 Rust target 所在卷的可用空间，无需安装依赖或运行 Cargo。检查依次采用 `CARGO_TARGET_DIR`、`CARGO_BUILD_TARGET_DIR` 和仓库默认值 `src-tauri/target`。相对路径从仓库根目录解析，目录尚未创建时检查最近的已有父目录。
 
-`pnpm app:dev`、`pnpm app:build` 和需要编译的 `pnpm app:portable` 在构建前检查实际目标卷。目标路径来自 Cargo 元数据。`app:dev` 优先采用传给 Cargo 的 `--target-dir`，相对路径从 `src-tauri/` 解析。单独诊断不会解析这些构建参数。`pnpm app:portable --skip-build`、纯前端命令和直接运行的 Cargo 命令不经过这项检查。
+桌面开发与打包（`pnpm app:dev`、`pnpm app:build`、`pnpm app:portable`）以及契约生成与核对（`pnpm contracts:generate`、`pnpm contracts:check`）在编译 Rust 前检查实际目标卷。目标路径来自 Cargo 元数据。`app:dev` 优先采用传给 Cargo 的 `--target-dir`，相对路径从 `src-tauri/` 解析。单独诊断不会解析这些构建参数。`pnpm app:portable --skip-build`、纯前端命令和直接运行的 Cargo 命令不经过这项检查。
 
 可用空间低于 5 GiB 时停止本次构建，`--disk` 诊断返回退出码 1。剩余空间达到 5 GiB 但不足 20 GiB，或无法读取余量时，只警告并继续。空间不足时先核对[可清理的构建产物](#清理构建产物)，也可将 `CARGO_TARGET_DIR` 指向空间充足的磁盘后重试。
 
@@ -504,7 +504,7 @@ Windows portable 包含程序、组件和许可证，需要 WebView2，数据写
 
 例如运行 `pnpm clean:outputs --dry-run` 后，先核对 `.cache/dev-runtime/`、验收收据和版本归档。预览含需保留的文件时，直接选定可重建的闲置子目录处理，或先把需保留的证据留存到清理范围外。准确范围见 [clean-lib.mjs](../scripts/clean-lib.mjs)。自定义 target 先确认归属和占用。磁盘活跃时间长期接近 100% 时，在主工作区复用依赖和默认 target，顺序执行共享 target 的检查；日常先选相关无头检查或 `cargo check`。需要链接时按[测试指南](./testing.md#rust-与生成)准备资源。清理后核对目录与可用空间，额外 worktree 随[合入与清理](./conventions.md#合入与清理)收尾。
 
-默认 Cargo target 是 `src-tauri/target`。开发和测试共用只含文件名和行号的调试信息，默认关闭增量编译，未变化的 Cargo 产物仍可复用。连续修改 Rust 时可在当前终端为单次任务设置 `CARGO_INCREMENTAL=1`。需要在调试器里查看变量时，可临时设置 `CARGO_PROFILE_DEV_DEBUG=2`，调试测试时用 `CARGO_PROFILE_TEST_DEBUG=2`。
+默认 Cargo target 是 `src-tauri/target`。检查增长时先看 `debug/deps`、`debug/incremental` 和 `e2e`。硬链接可能被重复计入文件大小，余量以 `node scripts/doctor.mjs --disk` 为准。开发和测试共用只含文件名和行号的调试信息，默认关闭增量编译，未变化的 Cargo 产物仍可复用。连续修改 Rust 时可在当前终端为单次任务设置 `CARGO_INCREMENTAL=1`。需要在调试器里查看变量时，可临时设置 `CARGO_PROFILE_DEV_DEBUG=2`，调试测试时用 `CARGO_PROFILE_TEST_DEBUG=2`。
 
 Windows 上的系统临时目录通常在 C 盘。将仓库放到其他盘时，可从仓库根目录在当前 PowerShell 会话设置临时目录，再在同一终端执行构建和测试：
 
