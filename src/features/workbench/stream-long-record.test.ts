@@ -3,6 +3,7 @@ import type { HistoryStreamItem } from "@/lib/receive-history";
 import { bytesToBase64 } from "@/lib/base64";
 import {
   collectLongStreamRecords,
+  createStreamRowTextDecoder,
   LONG_RECORD_PAGE_BYTES,
   presentLongRecordPage,
 } from "./stream-long-record";
@@ -66,6 +67,21 @@ it("pages a long retained message and decodes UTF-8 across the page boundary", (
   });
 });
 
+it("does not flush an unfinished message as a broken character when displaying its current last page", () => {
+  const declared = BigInt(LONG_RECORD_PAGE_BYTES + 1);
+  const items = [packet(Uint8Array.of(65, 0xf0, 0x9f), 0, declared, "1")];
+  const page = () => {
+    const record = collectLongStreamRecords(
+      projectStreamItems(items),
+      items,
+    ).get(0)!;
+    return presentLongRecordPage(record, 0, "split", "utf-8");
+  };
+  expect(page()).toMatchObject({ text: "A", hex: "41 F0 9F" });
+  items.push(packet(Uint8Array.of(0x98, 0x80), 3, declared, "2"));
+  expect(page()).toMatchObject({ text: "A😀", hex: "41 F0 9F 98 80" });
+});
+
 it("summarizes a declared full-width length without joining or allocating missing data", () => {
   const declared = 18_446_744_073_709_551_614n;
   const head = packet(Uint8Array.of(65), 0, declared, "1");
@@ -120,6 +136,37 @@ it("reads only the UTF-8 lookbehind for a late page, preserving an interior BOM 
     atob.mockRestore();
   }
 });
+
+it.each(["utf-16le", "utf-16be"] as const)(
+  "realigns a retained %s message after an odd-byte seek without changing HEX or dropping a split surrogate",
+  (encoding) => {
+    const bytes = new Uint8Array(LONG_RECORD_PAGE_BYTES + 1);
+    bytes[0] = 0xaa;
+    const view = new DataView(bytes.buffer);
+    const little = encoding === "utf-16le";
+    for (let index = 1; index < bytes.length - 4; index += 2)
+      view.setUint16(index, 0x41, little);
+    view.setUint16(bytes.length - 4, 0xd83d, little);
+    view.setUint16(bytes.length - 2, 0xde00, little);
+    const retained = packet(bytes, 1, BigInt(bytes.length + 1), "2");
+    if (retained.kind !== "source" || retained.event.kind !== "rx")
+      throw new Error("Missing receive fixture");
+    const record = collectLongStreamRecords(projectStreamItems([retained]), [
+      retained,
+    ]).get(0)!;
+    const expected = "A".repeat((bytes.length - 5) / 2);
+    expect(presentLongRecordPage(record, 1, "text", encoding).text).toBe("😀");
+    const first = presentLongRecordPage(record, 0, "split", encoding);
+    expect(first.text).toBe(expected);
+    expect(first.hex.startsWith("AA ")).toBe(true);
+    const row = createStreamRowTextDecoder(encoding).present(
+      retained.event,
+      false,
+    );
+    expect(row.text).toBe(expected + "😀");
+    expect(row.bytes?.[0]).toBe(0xaa);
+  },
+);
 
 it.each(["utf-16le", "utf-16be"] as const)(
   "continues a %s surrogate across pages without rescanning the prefix",

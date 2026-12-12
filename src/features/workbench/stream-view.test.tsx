@@ -775,6 +775,24 @@ it("decodes split UTF-8 only within an uninterrupted source epoch", () => {
   };
   const view = render(<StreamView items={[prefix, suffix]} labels={labels} />);
   expect(screen.getByText("€")).toBeInTheDocument();
+  const nextClock = {
+    ...suffix,
+    event: {
+      ...suffix.event,
+      time: { ...suffix.event.time, clockId: "other" },
+    },
+  };
+  view.rerender(<StreamView items={[prefix, nextClock]} labels={labels} />);
+  expect(screen.getByText("€")).toBeInTheDocument();
+  const nextConfiguration = {
+    ...suffix,
+    event: { ...suffix.event, configurationRevision: "2" },
+  };
+  view.rerender(
+    <StreamView items={[prefix, nextConfiguration]} labels={labels} />,
+  );
+  expect(screen.queryByText("€")).not.toBeInTheDocument();
+  expect(screen.getByText("��")).toBeInTheDocument();
   const nextEpoch: StreamItem = {
     ...suffix,
     event: { ...suffix.event!, sessionEpoch: "2" },

@@ -1,5 +1,6 @@
 import type {
   MessageFragment,
+  RawEvent,
   StreamItem,
   TerminalMode,
   TextEncoding,
@@ -12,7 +13,7 @@ import { decodeBytes, sliceRawBytes, streamSourceKey } from "./stream-model";
 export const LONG_RECORD_PAGE_BYTES = 65_536;
 export type LongRecordMode = TerminalMode | "split";
 const INLINE_BYTES = BigInt(LONG_RECORD_PAGE_BYTES);
-// UTF-16 字节页对齐到码元，只需要回看前一个码元以接续代理对。
+// UTF-16 从完整码元回看一个码元以接续代理对。
 const PAGE_LOOKBEHIND: Partial<Record<TextEncoding, bigint>> = {
   "utf-8": 4n,
   "utf-16le": 2n,
@@ -21,27 +22,62 @@ const PAGE_LOOKBEHIND: Partial<Record<TextEncoding, bigint>> = {
   latin1: 0n,
 };
 
+function partialCodeUnit(encoding: TextEncoding, fragmentOffset: bigint) {
+  return encoding === "utf-16le" || encoding === "utf-16be"
+    ? fragmentOffset % 2n
+    : 0n;
+}
+
 /** 折叠正文按页读取，只有后续短记录才需要延续前文的解码状态。 */
 export function createStreamRowTextDecoder(encoding: TextEncoding) {
   let decoder: ReturnType<typeof createTextDecoder> | undefined;
   const deferred: string[] = [];
+  type DataEvent = Extract<RawEvent, { kind: "rx" | "tx" | "tx_intent" }>;
+  let previous: DataEvent | undefined;
+  let previousSource: string;
+  let fragmentOffset = 0n;
+  function decode(bytes: Uint8Array) {
+    if (!decoder) {
+      decoder = createTextDecoder(encoding, {
+        ignoreBOM: fragmentOffset !== 0n,
+      });
+      if (partialCodeUnit(encoding, fragmentOffset)) bytes = bytes.subarray(1);
+    }
+    return decoder.decode(bytes, { stream: true });
+  }
+  function reset() {
+    previous = undefined;
+    decoder = undefined;
+    deferred.length = 0;
+  }
   return {
-    reset() {
-      decoder = undefined;
-      deferred.length = 0;
-    },
-    present(bytesBase64: string, folded: boolean) {
+    reset,
+    present(event: DataEvent, folded: boolean) {
+      const source = streamSourceKey(event);
+      // 显示分组或采样时钟变化不丢弃连续字节。配置变化即使没有边界事件也要重置。
+      if (
+        previous &&
+        (previousSource !== source ||
+          previous.configurationRevision !== event.configurationRevision ||
+          previous.payload.byteEnd !== event.payload.byteStart)
+      )
+        reset();
+      if (!previous)
+        fragmentOffset =
+          event.kind === "rx" && event.payload.message
+            ? BigInt(event.payload.message.fragmentOffset)
+            : 0n;
+      previous = event;
+      previousSource = source;
+      const { bytesBase64 } = event.payload;
       if (folded) {
         deferred.push(bytesBase64);
-        return { text: "", bytes: undefined };
+        return { source, text: "", bytes: undefined };
       }
-      decoder ??= createTextDecoder(encoding);
-      for (const encoded of deferred) {
-        decoder.decode(decodeBytes(encoded), { stream: true });
-      }
+      for (const encoded of deferred) decode(decodeBytes(encoded));
       deferred.length = 0;
       const bytes = decodeBytes(bytesBase64);
-      return { text: decoder.decode(bytes, { stream: true }), bytes };
+      return { source, text: decode(bytes), bytes };
     },
   };
 }
@@ -148,18 +184,29 @@ export function presentLongRecordPage(
   if (offset >= end) return { offset, end, text: "", hex: "" };
   const lookbehind =
     offset > record.offset ? PAGE_LOOKBEHIND[encoding] : undefined;
+  const fragmentOffset = record.message
+    ? BigInt(record.message.fragmentOffset)
+    : 0n;
+  // 留存从奇数字节开始时，首页跳过不完整码元，后续页多回看其首字节。HEX 保留原范围。
+  const partial = partialCodeUnit(encoding, fragmentOffset);
   const decoder =
     mode === "hex"
       ? undefined
-      : createTextDecoder(encoding, { ignoreBOM: lookbehind !== undefined });
+      : createTextDecoder(encoding, {
+          ignoreBOM: lookbehind !== undefined || fragmentOffset !== 0n,
+        });
   const decodeFrom = !decoder
     ? offset
     : lookbehind !== undefined
-      ? offset - lookbehind
+      ? offset - lookbehind - partial
       : record.offset;
   const bytes =
     mode === "text" ? undefined : new Uint8Array(Number(end - offset));
   const texts: string[] = [];
+  const incompleteMessage =
+    record.message !== undefined &&
+    fragmentOffset + record.end - record.offset <
+      BigInt(record.message.messageLength);
   for (const part of record.parts) {
     if (part.offset >= end) break;
     if (part.end <= decodeFrom) continue;
@@ -176,8 +223,14 @@ export function presentLongRecordPage(
       decoder?.decode(data.subarray(0, prefixLength), { stream: true });
     if (stop <= offset) continue;
     const slice = data.subarray(prefixLength);
-    if (decoder)
-      texts.push(decoder.decode(slice, { stream: stop !== record.end }));
+    if (decoder) {
+      const skip = displayStart === record.offset ? Number(partial) : 0;
+      texts.push(
+        decoder.decode(skip ? slice.subarray(skip) : slice, {
+          stream: stop !== record.end || incompleteMessage,
+        }),
+      );
+    }
     bytes?.set(slice, Number(displayStart - offset));
   }
   return {

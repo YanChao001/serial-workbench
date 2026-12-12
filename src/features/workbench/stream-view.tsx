@@ -79,11 +79,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { WorkbenchLabels } from "./labels";
-import {
-  projectStreamItems,
-  streamSourceKey,
-  type StreamMatch,
-} from "./stream-model";
+import { projectStreamItems, type StreamMatch } from "./stream-model";
 import {
   presentStreamTimes,
   receivePacketTiming,
@@ -734,10 +730,6 @@ export function StreamView({
   const rows = useMemo(() => {
     const receive = createStreamRowTextDecoder(receiveCodec);
     const send = createStreamRowTextDecoder(sendCodec);
-    let previousEnd: string | undefined;
-    let previousSource: string | undefined;
-    let previousTxEnd: string | undefined;
-    let previousTxSource: string | undefined;
     const gapCounts = new Map<string, number>();
     function gapKey(itemIndex: number) {
       // 重叠批次可能再次带来同一缺口。行标识区分每次出现，通知仍按缺口去重。
@@ -756,8 +748,6 @@ export function StreamView({
       ) {
         receive.reset();
         send.reset();
-        previousEnd = undefined;
-        previousTxEnd = undefined;
       }
       if (item.kind === "reader_gap") {
         const { reason, missingEventRange: range } = item.gap;
@@ -781,17 +771,9 @@ export function StreamView({
         };
       }
       if (event.kind === "rx") {
-        const source = streamSourceKey(event);
-        if (
-          previousEnd !== event.payload.byteStart ||
-          previousSource !== source
-        )
-          receive.reset();
-        previousEnd = event.payload.byteEnd;
-        previousSource = source;
         const longRecord = longRecords.get(itemIndex);
-        const { text, bytes } = receive.present(
-          event.payload.bytesBase64,
+        const { source, text, bytes } = receive.present(
+          event,
           longRecord !== undefined,
         );
         return {
@@ -821,17 +803,9 @@ export function StreamView({
         };
       }
       if (event.kind === "tx" || event.kind === "tx_intent") {
-        const source = streamSourceKey(event);
-        if (
-          previousTxEnd !== event.payload.byteStart ||
-          previousTxSource !== source
-        )
-          send.reset();
-        previousTxEnd = event.payload.byteEnd;
-        previousTxSource = source;
         const longRecord = longRecords.get(itemIndex);
-        const { text, bytes } = send.present(
-          event.payload.bytesBase64,
+        const { source, text, bytes } = send.present(
+          event,
           longRecord !== undefined,
         );
         return {
