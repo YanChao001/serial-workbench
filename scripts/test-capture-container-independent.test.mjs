@@ -335,6 +335,102 @@ function redactedFixture(change = (records) => records) {
   return directory;
 }
 
+function rawSequenceFixture(entries) {
+  const directory = mkdtempSync(join(tmpdir(), "swb-independent-sequence-"));
+  const records = entries.map((entry, index) => ({
+    recordOrdinal: String(index + 1),
+    entry,
+  }));
+  const recordedMonoNs = records.map((_, index) => String(index));
+  const expected = {
+    ...expectations(records),
+    minimumVolumes: 1,
+    streams: [
+      { ...source, deviceId: "device" },
+      { ...source, sessionEpoch: "8", deviceId: "device" },
+    ],
+    sourceContinuous: !entries.some(({ kind }) => kind === "reader_gap"),
+    recordedMonoNs,
+  };
+  saveContainer(directory, records, expected, recordedMonoNs, true);
+  return directory;
+}
+
+const controlTemplate = inputs().find(
+  ({ entry }) => entry.value.kind === "control",
+).entry.value;
+const control = (sequence, sessionEpoch = source.sessionEpoch) => ({
+  kind: "event",
+  value: { ...controlTemplate, eventSeq: String(sequence), sessionEpoch },
+});
+const gap = (start, end) => ({
+  kind: "reader_gap",
+  value: {
+    ...source,
+    reason: "capture_paused",
+    missingEventRange: { start: String(start), end: String(end) },
+  },
+});
+
+test("checks adjacent raw gaps across volumes independently for each source epoch", () => {
+  const first = 9007199254740993n;
+  const directory = rawSequenceFixture([
+    gap(first, first + 2n),
+    control(first + 2n),
+    control(1, "8"),
+    gap(first + 3n, first + 5n),
+    gap(first + 5n, first + 8n),
+    control(first + 8n),
+    control(2, "8"),
+  ]);
+  assert.equal(readFixtureContainer(directory).recordCount, 7);
+});
+
+test("rejects skipped, overlapping or rewound raw gaps despite matching hashes and oracle", () => {
+  for (const start of [12, 10, 5]) {
+    const directory = rawSequenceFixture([
+      control(10),
+      gap(start, 14),
+      control(14),
+    ]);
+    assert.throws(
+      () => readFixtureContainer(directory),
+      /sequence is not continuous/,
+    );
+  }
+});
+
+test("rejects zero or wrapped source sequences and invalid raw gaps", () => {
+  for (const entries of [
+    [control(0)],
+    [control(18446744073709551615n), control(1)],
+  ]) {
+    const directory = rawSequenceFixture(entries);
+    assert.throws(
+      () => readFixtureContainer(directory),
+      /Source event sequence/,
+    );
+  }
+  for (const entry of [gap(0, 1), gap(2, 2), gap(3, 2)]) {
+    const directory = rawSequenceFixture([entry]);
+    assert.throws(
+      () => readFixtureContainer(directory),
+      /Invalid reader gap range/,
+    );
+  }
+});
+
+test("rejects a redacted gap starting at the initial cursor", () => {
+  const directory = redactedFixture((records) => {
+    records[3].entry.value.missingEventRange.start = "0";
+    return records;
+  });
+  assert.throws(
+    () => readFixtureContainer(directory),
+    /Invalid reader gap range/,
+  );
+});
+
 test("independently reads two 0.3 volumes and reports transformed record hashes and omissions", () => {
   const directory = redactedFixture();
   const before = sourceHashes(directory);

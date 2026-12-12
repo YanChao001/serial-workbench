@@ -225,6 +225,17 @@ const blockKey = (source, payload) =>
     payload.byteEnd,
   ]);
 
+// The first raw record can start mid-session. Each later event or gap must
+// cover the very next sequence for this source, even across volume boundaries.
+function advanceRawSequence(sequences, key, first, last = first) {
+  const previous = sequences.get(key);
+  requireThat(
+    first > 0n && (previous === undefined || first === previous + 1n),
+    "Source event sequence is not continuous",
+  );
+  sequences.set(key, last);
+}
+
 function checkRedactionResume(manifest, bounds) {
   if (!Object.hasOwn(manifest, "redactionResume")) return;
   const positions = manifest.redactionResume;
@@ -514,14 +525,11 @@ export function readFixtureContainer(fixtureDirectory) {
     const source = sourceOf(entry);
     u64(source.instanceEpoch, "source instanceEpoch");
     u64(source.sessionEpoch, "source sessionEpoch");
-    requireThat(
-      sources.has(sourceKey(source)),
-      "Record source is not declared in manifest",
-    );
+    const key = sourceKey(source);
+    requireThat(sources.has(key), "Record source is not declared in manifest");
     if (redacted && entry.kind === "redacted") {
       const facts = redactedFacts(record.recordOrdinal, value);
       redactedRecords.push(facts);
-      const key = sourceKey(source);
       const known = redactionBounds.get(key) ?? { position: 0n };
       const end = u64(value.eventEnd, "redacted eventEnd") - 1n;
       if (end > known.position) known.position = end;
@@ -537,6 +545,10 @@ export function readFixtureContainer(fixtureDirectory) {
     }
     if (entry.kind === "reader_gap") {
       continuous = false;
+      const start = u64(value.missingEventRange?.start, "reader gap start");
+      const end = u64(value.missingEventRange?.end, "reader gap end");
+      requireThat(start > 0n && end > start, "Invalid reader gap range");
+      const last = end - 1n;
       if (redacted) {
         closedObject(
           value,
@@ -558,11 +570,6 @@ export function readFixtureContainer(fixtureDirectory) {
           "redacted gap range",
         );
         requireThat(
-          u64(value.missingEventRange.end, "redacted gap end") >
-            u64(value.missingEventRange.start, "redacted gap start"),
-          "Invalid redacted gap range",
-        );
-        requireThat(
           [
             "reader_overflow",
             "capture_overflow",
@@ -578,25 +585,21 @@ export function readFixtureContainer(fixtureDirectory) {
           );
           value.missingByteRanges.forEach(directionalByteRange);
         }
-        const key = sourceKey(source);
-        const end = u64(value.missingEventRange.end, "redacted gap end") - 1n;
         const previous = redactionBounds.get(key)?.position ?? 0n;
-        redactionBounds.set(key, { position: previous > end ? previous : end });
-        continue;
+        redactionBounds.set(key, {
+          position: previous > last ? previous : last,
+        });
+      } else {
+        advanceRawSequence(sequences, key, start, last);
       }
-      sequences.set(
-        sourceKey(source),
-        u64(value.missingEventRange.end, "reader gap end") - 1n,
-      );
+      continue;
     }
     if (entry.kind === "event") {
-      const sequence = u64(value.eventSeq, "source eventSeq");
-      const last = sequences.get(sourceKey(source));
-      requireThat(
-        last === undefined || sequence === last + 1n,
-        "Source event sequence is not continuous",
+      advanceRawSequence(
+        sequences,
+        key,
+        u64(value.eventSeq, "source eventSeq"),
       );
-      sequences.set(sourceKey(source), sequence);
       u64(value.configurationRevision, "configurationRevision");
       u64(value.time.sourceMonoNs, "sourceMonoNs");
       u64(value.time.precision.resolutionNs, "time resolutionNs");
@@ -641,13 +644,13 @@ export function readFixtureContainer(fixtureDirectory) {
           receipt.sessionEpoch === source.sessionEpoch,
         "Final receipt source identity mismatch",
       );
-      const key = blockKey(source, receipt);
+      const block = blockKey(source, receipt);
       requireThat(
-        !settled.has(key),
+        !settled.has(block),
         "Duplicate final receipt for one source/owner/block",
       );
-      settled.add(key);
-      pending.delete(key);
+      settled.add(block);
+      pending.delete(block);
       finalReceipts.push({
         recordOrdinal: record.recordOrdinal,
         source,
