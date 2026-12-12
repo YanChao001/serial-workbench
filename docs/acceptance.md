@@ -2610,6 +2610,16 @@ Windows x64 用 `249ea337de82ac6feb8dea2f9e056f60574b7671` 的独立构建生成
 
 接续的通用工具验收按 [AUTO-18 架构](./architecture.md#通用受控工具交接)执行。记录同一版 Host 和桌面的程序摘要、两个签名包各自的来源和版本、设备要求及实际授权。依次验证按目录发现、显式确认、进度、取消、失败、交还、同源升级、撤权与卸载。当前首版收据继续证明其已覆盖的软件范围。通用契约、另一配方和真板另外记账。
 
+### esptool 兼容边界（AUTO-18／XFER-07）
+
+候选 `a784646ad311b8f2c148f9f710a38f2bae12e285` 把旧 Windows 请求转换与原格式回执移到兼容模块。Windows x64 通过映像和 SDK 版本三项检查、旧输出与官方离线探测四项检查。原签名 0.1.0 包及带配方的签名 0.2.0 包分别验签安装，均运行实际 esptool 5.7.0 版本探针。0.1.0 包继续使用原固定参数和原回执字段。 [验收汇总](https://github.com/YanChao001/serial-workbench/pull/370)
+
+用 `249ea337` 的 Host 生成旧回执后由候选读回，按操作和原请求取得相同回执，另一控制客户端依然因缺少文件授权被拒绝。候选同版本重启首次在测试的 20 秒等待内未附着 Host，原命令与输入单独复跑通过。通用签名配方也验证了在交接前拒绝未许可输入，以及暂存补齐后的回执报告原始固件字节数。Windows 本机日志在 `.cache/esptool-compatibility-boundary/windows-a784646a/` 保留首次结果和复跑结果。
+
+同候选在 Ubuntu x64 以 tty0tty 对接 ESP32 仿真 UART。旧 SDK `0.2` 归档通过固定官方 Linux 映像启动，使用 ROM 配方。新版 SDK `0.3` 归档使用签名声明的具名启动及默认配方。原始 UART 应答显示两条路径分别完成 ROM 写入和下载程序握手及写入。逐字节核对两份 4 MiB Flash，确认各写入 4,099 字节、两个擦除扇区的余量与范围外原值。两条路径交还串口后，独立对端均收到 Host 发出的数据。通用具名和封存启动以及 AVRDUDE、BOSSA 的交还回归同步通过。 [Linux 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48942839017/artifacts/16603311876)
+
+同候选在 Apple Silicon 和 Intel macOS 分别通过 3 项通用签名串口原生 PTY 测试和 17 项单元测试。核对了 8 字节写入回读、原会话新代次交还、取消回收和进程身份验证。强制结束 Host 后，原端点保持隔离，独立端点收到 3 字节。本组证据使用 `example.tool-handoff` 通用夹具，覆盖共用准备与交接。实体 ESP32 板卡及各平台正式市场扩展另行验收。 [Apple Silicon 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48942839826/artifacts/16603164186) · [Intel 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48942840192/artifacts/16603910983)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
