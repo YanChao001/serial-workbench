@@ -360,7 +360,7 @@ serial-workbench-cli fixture run --fixture shared-case.json
 
 Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)，共用 Cargo.lock 与 [.cargo/config.toml](../.cargo/config.toml) 的 target。只检查无头 Rust 包时无需前端产物。桌面 Rust 检查和 Native 绑定生成先准备 `dist/`，浏览器用的 `dist-web/` 不能替代它。
 
-1. 对照[需求](./requirements.md)确定目标行为、失败和验收。新增插件先核对[宿主、随包和市场分工](./architecture.md#宿主随包和市场插件)，复用已存在的能力。页面放 `src/pages/`，有独立业务规则时建立 `src/features/<domain>/`。
+1. 对照[需求](./requirements.md#归属与阶段)和[共用任务](./plan.md#合并与暂缓)，选一个可验收的操作。按[基座、内置和市场分工](./architecture.md#宿主随包和市场插件)复用已有接口，分别核对相关编号的成功与失败结果。页面放 `src/pages/`，有独立业务规则时建立 `src/features/<domain>/`。
 2. `src/routes.tsx` 注册路由、布局、懒加载与导航；共用操作进入 `src/commands/`，同步深链和窗口路由白名单。
 3. 局部草稿由组件拥有，偏好复用 Provider/同步器；未保存工作登记 `useUnsavedWork`，文案补齐中英词典。
 4. 业务能力进入 Host 服务与目录，系统交互进入 Native 服务；命令处理边界适配，手写前端经 `src/lib/tauri.ts`。
