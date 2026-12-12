@@ -271,6 +271,17 @@ export class ReceiveHistoryBuffer {
 
   append(items: readonly HistoryStreamItem[]) {
     for (const item of items) {
+      if (item.kind === "source" && item.event.kind === "tx") {
+        // 同一批中的早先记录也可能已挤掉发送意图。迟到回执不再占用两个窗口的容量。
+        this.trim();
+        const { byteStart, byteEnd } = item.event.payload;
+        if (
+          this.removed.txEnd !== "0" &&
+          BigInt(byteEnd) <= BigInt(this.removed.txEnd) &&
+          BigInt(byteStart) < BigInt(byteEnd)
+        )
+          continue;
+      }
       if (this.options.preserveSource) {
         this.sources.push(item);
         this.sourceBytes += dataSize(item);

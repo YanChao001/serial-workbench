@@ -325,6 +325,45 @@ it("retains exactly the data-byte budget across continuous segments and trims on
   expect(history.setLimits(DEFAULT_RECEIVE_HISTORY)).toBe(false);
 });
 
+it.each([
+  { maxRecords: 1, maxBytes: 1024 * 1024 },
+  { maxRecords: 2, maxBytes: 5 },
+])(
+  "keeps RX when a late receipt follows an evicted TX intent ($maxRecords records, $maxBytes bytes)",
+  (limits) => {
+    const history = new ReceiveHistoryBuffer(limits, { preserveSource: true });
+    const intent = txItem("tx_intent");
+    const receipt = txItem("tx");
+    const source = record(1);
+    if (source.kind !== "source" || receipt.kind !== "source")
+      throw new Error("Expected source fixtures");
+    const rx = { ...source, event: { ...source.event, eventSeq: "2" } };
+    const late = { ...receipt, event: { ...receipt.event, eventSeq: "3" } };
+    history.append([intent]);
+    const cleared = historyPosition(history.items());
+    history.append([rx]);
+    const retained = history.items();
+    history.append([late]);
+    expect(sequences(retained)).toEqual(["2"]);
+    expect(history.items()).toEqual(retained);
+    expect(historyAfter(history.items(), cleared)).toEqual(retained);
+    expect(history.sourceItems()).toEqual([rx]);
+
+    const together = new ReceiveHistoryBuffer(limits, { preserveSource: true });
+    together.append([intent, rx, late]);
+    expect(together.items()).toEqual(retained);
+    expect(together.sourceItems()).toEqual([rx]);
+  },
+);
+
+it("keeps a standalone TX receipt when a new history starts after its intent", () => {
+  const history = new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+  const receipt = txItem("tx");
+  history.append([receipt]);
+  expect(history.items()).toEqual([receipt]);
+  expect(history.sourceItems()).toEqual([receipt]);
+});
+
 it("does not count the final TX receipt twice or restore cleared bytes after compaction and eviction", () => {
   const history = new ReceiveHistoryBuffer({
     ...DEFAULT_RECEIVE_HISTORY,
