@@ -11,6 +11,8 @@ use tokio::{
 
 #[path = "paired_browser_access.rs"]
 mod access;
+#[path = "controlled_capture_rate.rs"]
+mod controlled_capture_rate;
 #[path = "browser_control.rs"]
 mod ipc;
 #[path = "paired_browser_receive.rs"]

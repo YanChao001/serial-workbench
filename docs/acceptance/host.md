@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[Host 软件场景](#host-软件验收) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [长稳证据](#长稳证据perf-08) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
+[Host 软件场景](#host-软件验收) · [高吞吐短测](#受控高吞吐短测perf-01) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [长稳证据](#长稳证据perf-08) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
 
 ## Host 软件验收
 
@@ -38,6 +38,22 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 发生器在录制、读者及签名解析任务就绪后启动。验收核对发生器、快速 Raw 读者、解析器、回放的字节与 SHA-256，以及派生页的全部偏移范围、慢读者过期和恢复。逐秒校验派生留存和读页占用、峰值与限额；读页排空后确认读页占用归零，历史峰值与留存样本仍可观测。Node 运行在独立私有 Host，并由实际 CLI 停止该 Host，再确认 Node 进程退出。组合 RSS 采集 Host、验收客户端及实际 Node owner，辅助进程另行取证。原始包、派生样本、逐秒控制及队列遥测、录制和退出证据随报告留存。
 
 Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
+
+### 受控高吞吐短测（PERF-01）
+
+在根目录运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::controlled_capture_rate::records_and_reads_three_payload_rates -- --exact --ignored --nocapture --test-threads=1`。只需本机临时目录和内存对端，无需物理串口、浏览器或签名包。[短测实现](../../crates/host/tests/support/controlled_capture_rate.rs)复用受控设备、IPC 和[录制读回](../../crates/host/tests/support/paired_browser_recording.rs)。
+
+按 8N1 每字节 10 位换算目标负载。独立线程以单调时钟每 10 毫秒送一批递增的 64 位大端序号，每档 1,000 批。检查 `controlled_capture_rate` 收据里的供数耗时、最大迟到、满槽次数、控制查询及停止时点。满槽会等待，必须同时报告实际速率和迟到情况。Raw 分页核对事件顺序、偏移和逐字节内容。停止操作与录制任务均结算后，独立验证封存、回放和摘要，并检查读者及队列预算回到基线。
+
+2026-12-13，Windows 内存对端每档采集 201 次控制响应。三档满槽次数均为零，Raw 与发生器逐字节相同，录制字节数及 SHA-256 一致。写入、刷新、同步、验证水位均为 1,000。
+
+| 等效目标 | 输入字节数 | 实际供数（B/s） | 最迟一批比计划晚 | 控制响应 P95 |
+| -------- | ---------: | --------------: | ---------------: | -----------: |
+| 3 Mbps   |  3,000,000 |         299,982 |         3.753 ms |     6.777 ms |
+| 6 Mbps   |  6,000,000 |         599,964 |         3.457 ms |     6.105 ms |
+| 12 Mbps  | 12,000,000 |       1,199,991 |         1.661 ms |     4.839 ms |
+
+以上仅覆盖 Host 数据通路。实机验收仍需逐档固定适配器、独立发生器、流控和持续时间，核对对端、接收、录制各自的缺失、重复和乱序计数。慢读者、Node 组合负载和长稳分别验收。
 
 ### 四目标签名解析器组合负载
 

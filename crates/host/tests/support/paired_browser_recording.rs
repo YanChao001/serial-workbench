@@ -161,9 +161,26 @@ impl Recording {
                 (written, metrics(f, control).await)
             });
         assert!(paired.reader.used_bytes > self.active.reader.used_bytes);
+        let (mut sealed, after) = self.stop_and_verify(f, target, control, CHUNKS).await;
+        assert!(after.reader.used_bytes < paired.reader.used_bytes);
+        assert_eq!(report["rawSha256"], sealed["rawSha256"]);
+        assert_eq!(report["rxBytes"], sealed["rxBytes"]);
+        sealed["writtenDuringReceive"] = json!(midpoint);
+        sealed["withBrowser"] = budgets(&paired);
+        report["recording"] = sealed;
+        report
+    }
+
+    pub(super) async fn stop_and_verify(
+        &self,
+        f: &Fixture,
+        target: &Target,
+        control: &HostClient,
+        chunks: usize,
+    ) -> (serde_json::Value, HostMetrics) {
         // 每次内存对端读取对应一条 RX，最后一次 session.metrics 可能早于录制队列写完。
         let wait = Instant::now();
-        self.written(f, CHUNKS).await;
+        self.written(f, chunks).await;
         let wait_us = wait.elapsed().as_micros();
         let request = ipc::invoke_request(
             &f.client,
@@ -190,7 +207,6 @@ impl Recording {
             after.capture_queue.used_bytes,
             self.baseline.capture_queue.used_bytes
         );
-        assert!(after.reader.used_bytes < paired.reader.used_bytes);
         let path = self.path.clone();
         let session = target.clone();
         let (count, bytes, digest) = tokio::task::spawn_blocking(move || read_back(path, &session))
@@ -205,16 +221,17 @@ impl Recording {
                 verified: count.into()
             }
         );
-        assert_eq!(report["rawSha256"], json!(digest));
-        assert_eq!(report["rxBytes"], json!(bytes));
-        report["recording"] = json!({
-            "writtenDuringReceive":midpoint, "watermarks":owner.summary.watermarks,
-            "rxBytes":bytes, "rawSha256":digest, "lastWriteWaitUs":wait_us,
-            "stopAdmissionUs":admission_us, "stopTerminalUs":stop_us,"ownerTerminalUs":owner_us,
-            "before":budgets(&self.baseline),"captureOnly":budgets(&self.active),
-            "withBrowser":budgets(&paired), "afterStop":budgets(&after)
-        });
-        report
+        assert_eq!(count, chunks as u64);
+        (
+            json!({
+                "watermarks":owner.summary.watermarks,
+                "rxBytes":bytes, "rawSha256":digest, "lastWriteWaitUs":wait_us,
+                "stopAdmissionUs":admission_us, "stopTerminalUs":stop_us,"ownerTerminalUs":owner_us,
+                "before":budgets(&self.baseline),"captureOnly":budgets(&self.active),
+                "afterStop":budgets(&after)
+            }),
+            after,
+        )
     }
 
     pub(super) async fn after_exit(&self, f: &Fixture, control: &HostClient) -> serde_json::Value {
@@ -270,7 +287,6 @@ fn read_back(path: PathBuf, target: &Target) -> (u64, u64, String) {
             break;
         }
     }
-    assert_eq!(count, CHUNKS as u64);
     assert_eq!(count, verified.report.verified_prefix.get());
     (count, bytes, format!("{:x}", digest.finalize()))
 }

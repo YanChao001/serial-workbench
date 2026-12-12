@@ -37,13 +37,18 @@ async fn produce(peer: &PeerInput, start: Instant) -> Vec<u128> {
     sent
 }
 
-async fn observe(f: &Fixture, target: &Target, start: Instant) -> serde_json::Value {
+pub(super) async fn observe(
+    f: &Fixture,
+    target: &Target,
+    start: Instant,
+    expected: usize,
+) -> serde_json::Value {
     let mut ticks = interval(Duration::from_millis(50));
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut samples = Vec::new();
     let mut times = Vec::new();
     let mut last = 0;
-    while last < TOTAL as u64 {
+    while last < expected as u64 {
         ticks.tick().await;
         let issued = Instant::now();
         let reply = timeout(Duration::from_secs(2), f.read(target, "session.metrics"))
@@ -58,7 +63,7 @@ async fn observe(f: &Fixture, target: &Target, start: Instant) -> serde_json::Va
         assert_eq!(metrics.rx_read_errors.get(), 0);
         assert_eq!(metrics.tx_accepted_bytes.get(), 0);
         let received = metrics.rx_bytes.get();
-        assert!((last..=TOTAL as u64).contains(&received));
+        assert!((last..=expected as u64).contains(&received));
         last = received;
         times.push(elapsed);
         samples.push(json!({
@@ -68,7 +73,7 @@ async fn observe(f: &Fixture, target: &Target, start: Instant) -> serde_json::Va
     }
     assert!(samples.iter().any(|entry| {
         let count = entry["rxBytes"].as_u64().unwrap();
-        count > 0 && count < TOTAL as u64
+        count > 0 && count < expected as u64
     }));
     times.sort_unstable();
     let percentile = |p: usize| times[(times.len() * p).div_ceil(100) - 1];
@@ -80,7 +85,7 @@ async fn observe(f: &Fixture, target: &Target, start: Instant) -> serde_json::Va
 
 pub(super) async fn exercise(f: &Fixture, target: &Target, peer: &PeerInput) -> serde_json::Value {
     let start = Instant::now();
-    let (sent, mut report) = tokio::join!(produce(peer, start), observe(f, target, start));
+    let (sent, mut report) = tokio::join!(produce(peer, start), observe(f, target, start, TOTAL));
     report["sourceSentUs"] = json!(sent);
     report["chunkBytes"] = json!(CHUNK_BYTES);
     report["intervalMs"] = json!(PERIOD.as_millis());
