@@ -32,15 +32,20 @@ pub(super) struct QueueReservation {
     runtime: Arc<Runtime>,
     bytes: usize,
 }
+fn check_capacity(count: usize, queued_bytes: usize, incoming: usize) -> HostResult<()> {
+    if count >= 128 || queued_bytes.saturating_add(incoming) > 4 * 1024 * 1024 {
+        return Err(HostError::new("HOST_BUSY", "Session TX queue is full"));
+    }
+    Ok(())
+}
+
 impl Runtime {
     pub fn reserve(self: &Arc<Self>, bytes: usize) -> HostResult<QueueReservation> {
         let mut current = self
             .reservations
             .lock()
             .map_err(|_| HostError::new("HOST_BUSY", "Queue is unavailable"))?;
-        if current.0 >= 128 || current.1.saturating_add(bytes) > 4 * 1024 * 1024 {
-            return Err(HostError::new("HOST_BUSY", "Session TX queue is full"));
-        }
+        check_capacity(current.0, current.1, bytes)?;
         current.0 += 1;
         current.1 += bytes;
         Ok(QueueReservation {
@@ -60,11 +65,11 @@ impl Drop for QueueReservation {
 }
 impl Queue {
     pub fn enqueue(&mut self, entry: Entry) -> HostResult<()> {
-        if self.entries.len() + usize::from(self.active.is_some()) >= 128
-            || self.bytes.saturating_add(entry.bytes) > 4 * 1024 * 1024
-        {
-            return Err(HostError::new("HOST_BUSY", "Session TX queue is full"));
-        }
+        check_capacity(
+            self.entries.len() + usize::from(self.active.is_some()),
+            self.bytes,
+            entry.bytes,
+        )?;
         self.bytes += entry.bytes;
         self.entries.push_back(entry);
         Ok(())
@@ -73,28 +78,27 @@ impl Queue {
         if self.active.is_some() {
             return false;
         }
-        let eligible = |entry: &&Entry| {
+        let mut eligible = self.entries.iter().enumerate().filter(|(_, entry)| {
             lease.is_none_or(|lease| {
                 lease.state == LeaseState::Active
                     && entry.lease.as_ref() == Some(&lease.lease_id)
                     && entry.actor == lease.actor_id
             })
+        });
+        let Some(first) = eligible.next() else {
+            return false;
         };
-        let next = self
-            .entries
-            .iter()
-            .filter(eligible)
-            .find(|entry| Some(&entry.actor) != self.last_actor.as_ref())
-            .or_else(|| self.entries.iter().find(eligible))
-            .map(|entry| entry.id.clone());
-        if next.as_ref() != Some(id) {
+        // 优先轮换到不同的发送者，只有同一发送者可用时保留 FIFO。
+        let (position, next) = if self.last_actor.as_ref() == Some(&first.1.actor) {
+            eligible
+                .find(|(_, entry)| self.last_actor.as_ref() != Some(&entry.actor))
+                .unwrap_or(first)
+        } else {
+            first
+        };
+        if &next.id != id {
             return false;
         }
-        let position = self
-            .entries
-            .iter()
-            .position(|entry| &entry.id == id)
-            .expect("selected entry");
         let entry = self.entries.remove(position).expect("queued entry");
         self.last_actor = Some(entry.actor.clone());
         self.active = Some(entry);
@@ -124,5 +128,35 @@ impl Drop for Turn {
             queue.finish(&self.id);
         }
         self.runtime.changed.notify_waiters();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queue_rotates_actors_and_preserves_fifo_for_the_same_actor() {
+        let mut queue = Queue::default();
+        let id = |name: &str| Id::try_from(name).unwrap();
+        for (name, actor) in [("a1", "a"), ("a2", "a"), ("b1", "b"), ("a3", "a")] {
+            queue
+                .enqueue(Entry {
+                    id: id(name),
+                    actor: id(actor),
+                    lease: None,
+                    bytes: 1,
+                })
+                .unwrap();
+        }
+        assert!(queue.take(&id("a1"), None));
+        assert!(!queue.take(&id("b1"), None));
+        queue.finish(&id("a1"));
+        assert!(!queue.take(&id("a2"), None));
+        for name in ["b1", "a2", "a3"] {
+            assert!(queue.take(&id(name), None));
+            queue.finish(&id(name));
+        }
+        assert_eq!(queue.bytes, 0);
     }
 }

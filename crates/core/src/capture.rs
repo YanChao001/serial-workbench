@@ -689,9 +689,7 @@ fn replay_search_bytes<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Bytes, D::Error> {
     let value = Bytes::deserialize(deserializer)?;
-    let text = value.as_str();
-    let decoded = text.len() / 4 * 3 - text.bytes().rev().take_while(|byte| *byte == b'=').count();
-    if !(1..=REPLAY_SEARCH_MAX_BYTES).contains(&decoded) {
+    if !(1..=REPLAY_SEARCH_MAX_BYTES).contains(&value.decoded_len()) {
         return Err(serde::de::Error::custom(format!(
             "Replay search needs 1 to {REPLAY_SEARCH_MAX_BYTES} decoded bytes",
         )));

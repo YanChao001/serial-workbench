@@ -6049,6 +6049,14 @@ mod tests {
         h.host.shutdown().await.unwrap();
     }
     #[tokio::test]
+    async fn empty_runtime_does_not_publish_catalog_changes_on_shutdown() {
+        let h = crate::test_support::Harness::new().await;
+        let changes = h.host.inner.registry.runtime.subscribe();
+        h.host.shutdown().await.unwrap();
+        assert!(!changes.has_changed().unwrap());
+    }
+
+    #[tokio::test]
     async fn saturated_normal_operations_preserve_cancel_close_release_and_shutdown() {
         use crate::test_support as support;
         for stop in ["operation.cancel", "session.close", "lease.release"] {
@@ -6160,7 +6168,28 @@ mod tests {
                 h.store.trace_requests(true);
                 let shutdown_started = std::time::Instant::now();
                 eprintln!("saturated stage=shutdown_begin stop={stop} at={shutdown_started:?}");
-                let shutdown = h.host.shutdown().await;
+                let mut shutdown = h.host.shutdown().await;
+                // 满载时取证可能先于关停报告超时。等同一存储队列越过读请求后，
+                // 在原有总时限内重试一次，仍检查每一份回执及实际清理结果。
+                if let Err(error) = &shutdown
+                    && let Some(JsonValue::Object(cause)) =
+                        error.details.as_deref().and_then(|details| details.get("cause"))
+                {
+                    let cause: HostError = decode(cause).unwrap();
+                    assert_eq!(error.code, "SHUTDOWN_INCOMPLETE");
+                    assert!(error.retryable);
+                    assert_eq!(cause.code, "SHUTDOWN_INCOMPLETE");
+                    assert!(cause.retryable);
+                    assert_eq!(
+                        cause.message,
+                        "Reading retained operation evidence exceeded the shutdown budget"
+                    );
+                    let store = h.store.clone();
+                    let actor = h.actor.clone();
+                    let id = operation_ids[0].clone();
+                    blocking(move || store.get(&actor, &id)).await.unwrap();
+                    shutdown = h.host.shutdown().await;
+                }
                 h.store.trace_requests(false);
                 let (pending, admissions) = h.host.inner.sessions.quiesce_pending().unwrap();
                 let jobs = h

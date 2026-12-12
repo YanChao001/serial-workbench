@@ -7,7 +7,9 @@ use serial_workbench_client::{
     ConnectOptions, HostClient, RawConnection, adjacent_host_executable,
 };
 use serial_workbench_core::*;
-use serial_workbench_ipc::{identity::new_request_id, profile_has_running_host, startup_config};
+use serial_workbench_ipc::{
+    frame::encoded_length, identity::new_request_id, profile_has_running_host, startup_config,
+};
 use std::{
     collections::BTreeSet,
     path::PathBuf,
@@ -21,6 +23,7 @@ use tokio::{
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
+// 限制执行中累计的步骤报告。结算时另附错误、取消回执和离线 Host 退出信息。
 const OUTPUT_LIMIT: usize = 8 * serial_workbench_ipc::frame::MAX_FRAME_BYTES;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -225,6 +228,8 @@ struct Report {
     mode: Mode,
     ok: bool,
     steps: Vec<StepReport>,
+    #[serde(skip)]
+    settled_bytes: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<HostError>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -237,26 +242,33 @@ struct Report {
 
 impl Report {
     fn new(mode: Mode) -> Self {
-        Self {
+        let mut report = Self {
             schema_version: 1,
             mode,
             ok: false,
             steps: Vec::new(),
+            settled_bytes: 0,
             error: None,
             cancellation: None,
             offline_host_exit: None,
             offline_host_error: None,
-        }
+        };
+        report.settled_bytes = encoded_length(&report, OUTPUT_LIMIT).expect("empty batch report");
+        report
     }
 
     fn record_step_payload(&mut self) -> HostResult<()> {
-        let size = serde_json::to_vec(self)
-            .map_err(|_| HostError::new("OUTPUT_UNAVAILABLE", "Cannot encode batch report"))?
-            .len();
-        if size <= OUTPUT_LIMIT {
+        // 轮询只替换当前步骤。前缀包含空报告和已结算步骤，数组分隔符只计一次。
+        let prefix = self.settled_bytes + usize::from(self.steps.len() > 1);
+        let step = self.steps.last_mut().expect("step receiving a result");
+        let size = encoded_length(step, usize::MAX)
+            .map_err(|_| HostError::new("OUTPUT_UNAVAILABLE", "Cannot encode batch report"))?;
+        if prefix + size <= OUTPUT_LIMIT {
+            if matches!(step.state, StepState::Terminal | StepState::Completed) {
+                self.settled_bytes = prefix + size;
+            }
             return Ok(());
         }
-        let step = self.steps.last_mut().expect("step receiving a result");
         step.operation = None;
         step.result = None;
         Err(HostError::new(
@@ -770,6 +782,59 @@ fn start_failed() -> HostError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn step(index: usize) -> StepReport {
+        StepReport {
+            index,
+            action_id: crate::id("subscription.close"),
+            state: StepState::Completed,
+            request_id: None,
+            operation_id: None,
+            operation: None,
+            result: Some(RpcResult::Closed(ClosedResult { closed: True })),
+        }
+    }
+
+    #[test]
+    fn report_budget_matches_json_without_recounting_inflight_polls() {
+        for mode in [Mode::Attach, Mode::Offline] {
+            let mut report = Report::new(mode);
+            for index in 0..64 {
+                let prefix = report.settled_bytes;
+                report.steps.push(step(index));
+                report.steps[index].state = StepState::Accepted;
+                for _ in 0..3 {
+                    report.record_step_payload().unwrap();
+                    assert_eq!(report.settled_bytes, prefix);
+                }
+                report.steps[index].state = StepState::Completed;
+                report.record_step_payload().unwrap();
+                assert_eq!(
+                    report.settled_bytes,
+                    serde_json::to_vec(&report).unwrap().len()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn output_limit_counts_the_separator_and_keeps_previous_results() {
+        let mut report = Report::new(Mode::Attach);
+        report.steps.push(step(0));
+        report.record_step_payload().unwrap();
+        report.steps.push(step(1));
+        let bytes = encoded_length(&report.steps[1], OUTPUT_LIMIT).unwrap();
+        report.settled_bytes = OUTPUT_LIMIT - bytes;
+        let error = report.record_step_payload().unwrap_err();
+        assert_eq!(error.code, "BATCH_OUTPUT_LIMIT");
+        assert!(report.steps[0].result.is_some());
+        assert!(report.steps[1].result.is_none());
+
+        report.settled_bytes -= 1;
+        report.steps[1] = step(1);
+        report.record_step_payload().unwrap();
+        assert_eq!(report.settled_bytes, OUTPUT_LIMIT);
+    }
 
     #[test]
     fn settled_incomplete_transmission_is_never_batch_success() {

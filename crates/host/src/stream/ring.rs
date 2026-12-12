@@ -3,7 +3,6 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use std::{
     collections::LinkedList,
-    io::Write,
     ops::Range,
     sync::{
         Mutex,
@@ -713,7 +712,7 @@ impl SourceEvent {
 }
 fn encoded(bytes: &[u8], encode: bool) -> HostResult<Bytes> {
     if encode {
-        Bytes::try_from(STANDARD.encode(bytes).as_str())
+        Bytes::try_from(STANDARD.encode(bytes))
     } else {
         Bytes::try_from("")
     }
@@ -764,23 +763,5 @@ fn meta_cost(meta: &SourceMeta) -> HostResult<usize> {
     Ok(1024 + json_len(&meta.time, 65536)? * 4)
 }
 pub(crate) fn json_len(value: &impl Serialize, max: usize) -> HostResult<usize> {
-    struct Counter {
-        length: usize,
-        max: usize,
-    }
-    impl Write for Counter {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            if bytes.len() > self.max.saturating_sub(self.length) {
-                return Err(std::io::Error::other("raw limit"));
-            }
-            self.length += bytes.len();
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut counter = Counter { length: 0, max };
-    serde_json::to_writer(&mut counter, value).map_err(|_| limit())?;
-    Ok(counter.length)
+    serial_workbench_ipc::frame::encoded_length(value, max).map_err(|_| limit())
 }

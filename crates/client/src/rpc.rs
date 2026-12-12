@@ -3,7 +3,7 @@ use serde::Serialize;
 use serial_workbench_core::*;
 use serial_workbench_ipc::{
     LocalStream,
-    frame::{MAX_FRAME_BYTES, read_frame, write_frame},
+    frame::{MAX_FRAME_BYTES, encode_frame, read_frame, write_encoded_frame},
     identity::new_request_id,
 };
 use sha2::{Digest as _, Sha256};
@@ -25,38 +25,10 @@ type Pending = Arc<StdMutex<HashMap<RequestId, PendingRequest>>>;
 struct PendingRequest {
     reply: watch::Sender<Option<HostResult<RpcReply>>>,
     identity: Arc<()>,
-    fingerprint: [u8; 32],
-    shareable: bool,
+    fingerprint: Option<[u8; 32]>,
     waiters: usize,
     diagnostic: RequestDiagnostic,
     started: Instant,
-}
-
-fn request_fingerprint(frame: &WireFrame) -> HostResult<[u8; 32]> {
-    struct BoundedDigest {
-        hash: Sha256,
-        remaining: usize,
-    }
-    impl std::io::Write for BoundedDigest {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            if bytes.len() > self.remaining {
-                return Err(std::io::Error::other("request limit"));
-            }
-            self.remaining -= bytes.len();
-            self.hash.update(bytes);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut writer = BoundedDigest {
-        hash: Sha256::new(),
-        remaining: MAX_FRAME_BYTES,
-    };
-    serde_json::to_writer(&mut writer, frame)
-        .map_err(|_| HostError::new("LIMIT_EXCEEDED", "IPC request exceeds the byte limit"))?;
-    Ok(writer.hash.finalize().into())
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -127,11 +99,7 @@ impl ConflictDiagnostic {
         let digest = Sha256::digest(request_id.as_str().as_bytes());
         Self {
             connection,
-            channel: match channel {
-                IpcChannel::Control => "control",
-                IpcChannel::Raw => "raw",
-                IpcChannel::State => "state",
-            },
+            channel: channel_label(channel),
             request_digest: format!("{:x}", digest)[..16].to_owned(),
             first: first.diagnostic,
             second,
@@ -413,8 +381,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
                 request: Box::new(request),
             },
         };
-        // 完整帧须在接纳前满足线协议限额；本地编码失败不影响物理连接。
-        let fingerprint = request_fingerprint(&frame)?;
+        // 接纳前只编码一次，查询指纹与实际写出的字节共用同一份有界正文。
+        let body = encode_frame(&frame, MAX_FRAME_BYTES)
+            .map_err(|_| HostError::new("LIMIT_EXCEEDED", "IPC request exceeds the byte limit"))?;
+        drop(frame);
+        let fingerprint: Option<[u8; 32]> = shareable.then(|| Sha256::digest(&body).into());
         let admitted = {
             let mut pending = self.pending.lock().map_err(|_| disconnected())?;
             if !self.is_connected() {
@@ -432,7 +403,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
                 ));
             }
             if let Some(first) = pending.get_mut(&request_id) {
-                if shareable && first.shareable && first.fingerprint == fingerprint {
+                if fingerprint.is_some() && first.fingerprint == fingerprint {
                     first.waiters += 1;
                     Ok((first.reply.subscribe(), first.identity.clone(), false))
                 } else {
@@ -453,7 +424,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
                         reply: send,
                         identity: identity.clone(),
                         fingerprint,
-                        shareable,
                         waiters: 1,
                         diagnostic,
                         started: Instant::now(),
@@ -497,7 +467,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
                 tokio::select! {
                     biased;
                     _ = closed.wait_for(|closed| *closed) => return Err(disconnected()),
-                    result = tokio::time::timeout(Duration::from_secs(5), write_frame(writer, &frame, MAX_FRAME_BYTES)) => {
+                    result = tokio::time::timeout(Duration::from_secs(5), write_encoded_frame(writer, &body, MAX_FRAME_BYTES)) => {
                         result.map_err(|_| disconnected())??;
                     }
                 }
@@ -505,6 +475,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
             }
             pending_guard.must_write = false;
         }
+        drop(body);
         let reply = receive
             .wait_for(|reply| reply.is_some())
             .await

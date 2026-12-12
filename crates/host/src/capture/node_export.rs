@@ -348,7 +348,7 @@ impl OpenedExport {
                 }
             }
             NodeCaptureExportResult::Chunk {
-                bytes_base64: Bytes::try_from(STANDARD.encode(chunk).as_str())?,
+                bytes_base64: Bytes::try_from(STANDARD.encode(chunk))?,
                 record_end: self.record_bytes.is_empty(),
             }
         })

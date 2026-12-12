@@ -592,7 +592,7 @@ pub struct TxParams {
 }
 fn tx_source_bytes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Bytes, D::Error> {
     let value = Bytes::deserialize(deserializer)?;
-    if decoded_byte_len(value.as_str()) > TX_MAX_BYTES {
+    if value.decoded_len() > TX_MAX_BYTES {
         return Err(serde::de::Error::custom(
             "TX source text exceeds the byte limit",
         ));
@@ -602,15 +602,11 @@ fn tx_source_bytes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
 fn tx_source_bytes_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({"anyOf":[{"const":""}, tx_bytes_schema(generator)]})
 }
-fn decoded_byte_len(text: &str) -> usize {
-    text.len() / 4 * 3 - text.bytes().rev().take_while(|byte| *byte == b'=').count()
-}
 pub(crate) fn tx_bytes<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Bytes, D::Error> {
     let value = Bytes::deserialize(deserializer)?;
-    let decoded = decoded_byte_len(value.as_str());
-    if !(1..=TX_MAX_BYTES).contains(&decoded) {
+    if !(1..=TX_MAX_BYTES).contains(&value.decoded_len()) {
         return Err(serde::de::Error::custom(format!(
             "TX must contain 1 through {TX_MAX_BYTES} decoded bytes"
         )));

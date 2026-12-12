@@ -48,12 +48,24 @@ impl fmt::Display for U64 {
 }
 impl Serialize for U64 {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&self.0.to_string())
+        s.collect_str(&self.0)
     }
 }
 impl<'de> Deserialize<'de> for U64 {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Self::try_from(String::deserialize(d)?.as_str()).map_err(serde::de::Error::custom)
+        struct Decimal;
+        impl<'de> serde::de::Visitor<'de> for Decimal {
+            type Value = U64;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a decimal U64 string")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<U64, E> {
+                U64::try_from(value).map_err(E::custom)
+            }
+        }
+        d.deserialize_str(Decimal)
     }
 }
 
@@ -95,22 +107,53 @@ macro_rules! text_value {
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Type)]
         #[serde(transparent)]
         pub struct $name(String);
-        impl $name { pub fn as_str(&self) -> &str { &self.0 } }
+        impl $name {
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+
+            fn from_text(value: Cow<'_, str>) -> HostResult<Self> {
+                if ($validate)(value.as_ref()) {
+                    Ok(Self(value.into_owned()))
+                } else {
+                    Err(HostError::new(
+                        "INVALID_ARGUMENT",
+                        concat!("Invalid ", stringify!($name)),
+                    ))
+                }
+            }
+        }
+
         impl TryFrom<&str> for $name {
             type Error = HostError;
             fn try_from(value: &str) -> HostResult<Self> {
-                if ($validate)(value) { Ok(Self(value.into())) } else { Err(HostError::new("INVALID_ARGUMENT", concat!("Invalid ",stringify!($name)))) }
+                Self::from_text(Cow::Borrowed(value))
             }
         }
+
         impl<'de> Deserialize<'de> for $name {
-            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self,D::Error> { Self::try_from(String::deserialize(d)?.as_str()).map_err(serde::de::Error::custom) }
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                Self::from_text(Cow::Owned(String::deserialize(d)?))
+                    .map_err(serde::de::Error::custom)
+            }
         }
+
         impl JsonSchema for $name {
-            fn schema_name() -> Cow<'static,str> { stringify!($name).into() }
-            fn json_schema(_: &mut SchemaGenerator) -> Schema { schemars::json_schema!({"type":"string","pattern":$pattern}) }
+            fn schema_name() -> Cow<'static, str> {
+                stringify!($name).into()
+            }
+
+            fn json_schema(_: &mut SchemaGenerator) -> Schema {
+                schemars::json_schema!({"type":"string","pattern":$pattern})
+            }
         }
-        impl fmt::Display for $name { fn fmt(&self,f:&mut fmt::Formatter<'_>)->fmt::Result { self.0.fmt(f) } }
-    }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    };
 }
 text_value!(Id, "^[A-Za-z0-9._:-]{1,128}$", |v: &str| !v.is_empty()
     && v.len() <= 128
@@ -148,6 +191,28 @@ text_value!(SignedDecimal, "^(?:0|-?[1-9][0-9]*)$", |v: &str| {
         && n.bytes().all(|b| b.is_ascii_digit())
         && (n == "0" && !v.starts_with('-') || !n.starts_with('0'))
 });
+
+// 编码器已经交付了完整字符串，校验后直接接管其缓冲区。
+impl TryFrom<String> for Bytes {
+    type Error = HostError;
+
+    fn try_from(value: String) -> HostResult<Self> {
+        Self::from_text(Cow::Owned(value))
+    }
+}
+
+impl Bytes {
+    // Bytes 已校验 Base64 分组和尾部填充，无需分配解码缓冲区。
+    pub(crate) fn decoded_len(&self) -> usize {
+        let padding = self
+            .0
+            .bytes()
+            .rev()
+            .take_while(|byte| *byte == b'=')
+            .count();
+        self.0.len() / 4 * 3 - padding
+    }
+}
 
 fn valid_base64(v: &str) -> bool {
     if !v.len().is_multiple_of(4) {

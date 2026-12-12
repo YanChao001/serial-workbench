@@ -197,6 +197,54 @@ async fn capture_tail_returns_verified_suffix_over_raw_without_mutating_source()
 }
 
 #[tokio::test]
+async fn capture_tail_counts_escaped_json_and_separators_across_ordinal_widths() {
+    let f = Fixture::new().await;
+    let note = "测试\n\"\\".repeat(128);
+    let reference = imported(
+        &f,
+        "tail-exact-budget",
+        (1..=12).map(|seq| entry(seq, &note)).collect(),
+        false,
+    )
+    .await;
+    let raw = f.user.connect_raw().await.unwrap();
+    let query = |count, bytes| RpcRequest::Query(tail_query(&f, &f.user, &reference, count, bytes));
+    let expected = tail_value(raw.request(query(4, 262144)).await.unwrap());
+    assert_eq!(expected["firstRecord"], "9");
+    let budget = serde_json::to_vec(&expected).unwrap().len() as u64;
+    // 比已选末段多一个逗号和一个字节，放不下第 8 条的引用。
+    // 不应为最终未返回的记录写入持久化正文。
+    let barely_larger = tail_value(raw.request(query(12, budget + 2)).await.unwrap());
+    assert_eq!(barely_larger, expected);
+    let stored = || {
+        let db = rusqlite::Connection::open_with_flags(
+            f.dir.path().join("host-v0/state.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        db.query_row(
+            "SELECT count(*) FROM documents WHERE id LIKE 'ref:record-%'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(stored(), 0);
+    let exact = tail_value(raw.request(query(12, budget)).await.unwrap());
+    assert_eq!(exact, expected);
+    let shorter = tail_value(raw.request(query(4, budget - 1)).await.unwrap());
+    assert!(serde_json::to_vec(&shorter).unwrap().len() < budget as usize);
+    assert_eq!(
+        shorter["records"].as_array().unwrap().last().unwrap()["record"]["recordOrdinal"],
+        "12"
+    );
+    assert_eq!(shorter["firstRecord"], "9");
+    assert_eq!(shorter["records"][0]["kind"], "reference");
+    assert_eq!(stored(), 1);
+    f.finish().await;
+}
+
+#[tokio::test]
 async fn capture_tail_bounds_reference_json_and_requires_current_content_authority() {
     use base64::Engine as _;
     use serial_workbench_host::capture::format::MAX_RECORD;

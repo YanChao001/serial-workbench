@@ -1,5 +1,5 @@
 use super::*;
-use serial_workbench_ipc::{self as local, LocalListener};
+use serial_workbench_ipc::{self as local, LocalListener, frame::write_frame};
 use std::{
     future::{Future, poll_fn},
     task::Poll,
@@ -718,8 +718,7 @@ fn conflict_diagnostics_only_serialize_bounded_safe_metadata() {
     let pending = PendingRequest {
         reply,
         identity: Arc::new(()),
-        fingerprint: [0; 32],
-        shareable: true,
+        fingerprint: Some([0; 32]),
         waiters: 1,
         diagnostic: RequestDiagnostic::of(&first_request),
         started: Instant::now(),

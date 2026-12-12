@@ -1,6 +1,6 @@
 //! Window-bound Host media tickets and bounded range delivery.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use serial_workbench_core::{HostError, HostResult, ObjectRef, QueryResult, U64};
+use serial_workbench_core::{FileMetadata, HostError, HostResult, ObjectRef, QueryResult, U64};
 use sha2::Digest as _;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -9,18 +9,19 @@ use tauri::{
     http::{Response, StatusCode},
 };
 
+const CHUNK_BYTES: u64 = 64 * 1024;
+
 #[derive(Clone)]
 struct MediaTicket {
     window: String,
     instance: u64,
     generation: U64,
-    reference: ObjectRef,
+    metadata: FileMetadata,
     mime: String,
-    length: U64,
 }
 #[derive(Default)]
 pub(crate) struct MediaTickets(
-    Mutex<HashMap<String, MediaTicket>>,
+    Mutex<HashMap<String, Arc<MediaTicket>>>,
     Arc<Mutex<ResponseUsage>>,
 );
 #[derive(Default)]
@@ -90,10 +91,10 @@ impl MediaTickets {
         }
         let token = serial_workbench_ipc::identity::random_token();
         let id = format!("{:x}", sha2::Sha256::digest(token.as_str().as_bytes()));
-        entries.insert(id.clone(), ticket);
+        entries.insert(id.clone(), Arc::new(ticket));
         Ok(id)
     }
-    fn lookup(&self, id: &str, window: &str) -> HostResult<MediaTicket> {
+    fn lookup(&self, id: &str, window: &str) -> HostResult<Arc<MediaTicket>> {
         self.0
             .lock()
             .map_err(|_| unavailable())?
@@ -128,12 +129,20 @@ fn byte_range(range: Option<&str>, length: u64) -> Option<(u64, u64)> {
         None => (0, length - 1),
         Some(range) => {
             let (first, last) = range.strip_prefix("bytes=")?.split_once('-')?;
+            if !first
+                .bytes()
+                .chain(last.bytes())
+                .all(|byte| byte.is_ascii_digit())
+            {
+                return None;
+            }
             if first.is_empty() {
                 let suffix = last.parse::<u64>().ok()?;
                 if suffix == 0 {
                     return None;
                 }
-                (length.saturating_sub(suffix), length - 1)
+                // 后缀范围即使超过单次响应上限，也要包含文件末尾。
+                (length.saturating_sub(suffix.min(CHUNK_BYTES)), length - 1)
             } else {
                 let start = first.parse::<u64>().ok()?;
                 let end = if last.is_empty() {
@@ -148,7 +157,7 @@ fn byte_range(range: Option<&str>, length: u64) -> Option<(u64, u64)> {
     if start >= length || end < start {
         return None;
     }
-    Some((start, end.min(start.saturating_add(65535))))
+    Some((start, end.min(start.saturating_add(CHUNK_BYTES - 1))))
 }
 
 #[cfg(test)]
@@ -164,7 +173,7 @@ async fn read_response(
 }
 
 fn response_range(ticket: &MediaTicket, range: Option<&str>) -> HostResult<(u64, u64)> {
-    let length = ticket.length.get();
+    let length = ticket.metadata.length.get();
     if range.is_none() && ticket.mime.starts_with("image/") {
         if length == 0 || length > 64 * 1024 * 1024 {
             return Err(invalid());
@@ -189,6 +198,50 @@ fn response_builder(status: StatusCode) -> tauri::http::response::Builder {
         .header("X-Content-Type-Options", "nosniff")
         .header("Cache-Control", "no-store")
 }
+// 首块识别、完整图像校验和分段响应都以解析时的同一份文件元数据为准。
+async fn read_media_chunk(
+    bridge: &crate::host_bridge::DesktopHostBridge,
+    window: &str,
+    generation: U64,
+    metadata: &FileMetadata,
+    offset: u64,
+    max_bytes: u64,
+) -> HostResult<Vec<u8>> {
+    let value = crate::file_resource_commands::query_resource(
+        bridge,
+        window,
+        generation,
+        &metadata.file_ref,
+        "file.read",
+        serde_json::json!({
+            "fileRef": metadata.file_ref,
+            "offset": offset.to_string(),
+            "maxBytes": max_bytes.to_string(),
+        }),
+    )
+    .await?;
+    let QueryResult::FileRead(result) = value else {
+        return Err(invalid());
+    };
+    let end = offset + max_bytes.min(metadata.length.get() - offset);
+    if result.file_ref != metadata.file_ref
+        || result.offset.get() != offset
+        || result.total_bytes != metadata.length
+        || result.fingerprint != metadata.fingerprint
+        || result.next_offset.get() != end
+        || result.at_end != (end == metadata.length.get())
+    {
+        return Err(invalid());
+    }
+    let bytes = STANDARD
+        .decode(result.bytes_base64.as_str())
+        .map_err(|_| invalid())?;
+    if bytes.len() as u64 != end - offset {
+        return Err(invalid());
+    }
+    Ok(bytes)
+}
+
 async fn read_response_inner(
     bridge: &crate::host_bridge::DesktopHostBridge,
     tickets: &MediaTickets,
@@ -202,38 +255,26 @@ async fn read_response_inner(
     bridge
         .attachment_at_generation(window, ticket.generation)
         .await?;
-    let length = ticket.length.get();
+    let length = ticket.metadata.length.get();
     let (start, end) = response_range(&ticket, range)?;
     let expected = end - start + 1;
     let mut bytes = Vec::with_capacity(if head { 0 } else { expected as usize });
     let mut offset = start;
-    let mut fingerprint = None;
     loop {
         let max_bytes = if head {
             1
         } else {
-            (end - offset + 1).min(65536)
+            (end - offset + 1).min(CHUNK_BYTES)
         };
-        let value=crate::file_resource_commands::query_resource(bridge,window,ticket.generation,&ticket.reference,"file.read",serde_json::json!({"fileRef":ticket.reference,"offset":offset.to_string(),"maxBytes":max_bytes.to_string()})).await?;
-        let QueryResult::FileRead(result) = value else {
-            return Err(invalid());
-        };
-        let chunk = STANDARD
-            .decode(result.bytes_base64.as_str())
-            .map_err(|_| invalid())?;
-        if result.file_ref != ticket.reference
-            || result.offset.get() != offset
-            || result.total_bytes != ticket.length
-            || chunk.len() as u64 != max_bytes
-            || result.next_offset.get() != offset + max_bytes
-            || result.at_end != (offset + max_bytes == length)
-            || fingerprint
-                .as_ref()
-                .is_some_and(|value| *value != result.fingerprint)
-        {
-            return Err(invalid());
-        }
-        fingerprint = Some(result.fingerprint);
+        let chunk = read_media_chunk(
+            bridge,
+            window,
+            ticket.generation,
+            &ticket.metadata,
+            offset,
+            max_bytes,
+        )
+        .await?;
         tickets.lookup(id, window)?;
         if head {
             break;
@@ -309,34 +350,7 @@ async fn resolve_resource(
     {
         return Err(invalid());
     }
-    let first = crate::file_resource_commands::query_resource(
-        bridge,
-        window,
-        generation,
-        &reference,
-        "file.read",
-        serde_json::json!({"fileRef":reference,"offset":"0","maxBytes":"4096"}),
-    )
-    .await?;
-    let QueryResult::FileRead(first) = first else {
-        return Err(invalid());
-    };
-    if first.file_ref != reference
-        || first.total_bytes != metadata.length
-        || first.fingerprint != metadata.fingerprint
-        || first.offset.get() != 0
-    {
-        return Err(invalid());
-    }
-    let bytes = STANDARD
-        .decode(first.bytes_base64.as_str())
-        .map_err(|_| invalid())?;
-    if bytes.len() as u64 != metadata.length.get().min(4096)
-        || first.next_offset.get() != bytes.len() as u64
-        || first.at_end != (bytes.len() as u64 == metadata.length.get())
-    {
-        return Err(invalid());
-    }
+    let bytes = read_media_chunk(bridge, window, generation, &metadata, 0, 4096).await?;
     let mime = crate::file_resource_commands::media_type(&bytes, metadata.length.get())?;
     let limit = if mime.starts_with("image/") {
         64 * 1024 * 1024
@@ -358,27 +372,9 @@ async fn resolve_resource(
         drop(bytes);
         while (image.len() as u64) < metadata.length.get() {
             let offset = image.len() as u64;
-            let max_bytes = (metadata.length.get() - offset).min(65536);
-            let chunk = crate::file_resource_commands::query_resource(
-                bridge, window, generation, &reference, "file.read",
-                serde_json::json!({"fileRef":reference,"offset":offset.to_string(),"maxBytes":max_bytes.to_string()}),
-            ).await?;
-            let QueryResult::FileRead(chunk) = chunk else {
-                return Err(invalid());
-            };
-            let data = STANDARD
-                .decode(chunk.bytes_base64.as_str())
-                .map_err(|_| invalid())?;
-            if chunk.file_ref != reference
-                || chunk.total_bytes != metadata.length
-                || chunk.fingerprint != metadata.fingerprint
-                || chunk.offset.get() != offset
-                || data.len() as u64 != max_bytes
-                || chunk.next_offset.get() != offset + max_bytes
-                || chunk.at_end != (offset + max_bytes == metadata.length.get())
-            {
-                return Err(invalid());
-            }
+            let max_bytes = (metadata.length.get() - offset).min(CHUNK_BYTES);
+            let data =
+                read_media_chunk(bridge, window, generation, &metadata, offset, max_bytes).await?;
             image.extend_from_slice(&data);
         }
         if format!("{:x}", sha2::Sha256::digest(&image)) != metadata.fingerprint.as_str() {
@@ -407,9 +403,8 @@ async fn resolve_resource(
                 window: window.into(),
                 instance,
                 generation,
-                reference,
+                metadata,
                 mime: mime.into(),
-                length: metadata.length,
             })
         })
         .await?;
@@ -702,7 +697,7 @@ mod tests {
         let tickets = MediaTickets::default();
         let mut large = ticket("main", 1);
         large.mime = "image/png".into();
-        large.length = (64u64 * 1024 * 1024).into();
+        large.metadata.length = (64u64 * 1024 * 1024).into();
         let id = tickets.issue(large.clone()).unwrap();
         // Admission is synchronous and precedes any task or response allocation.
         let in_flight = tickets.begin_response(&id, "main", None, false).unwrap();
@@ -876,12 +871,17 @@ mod tests {
             window: window.into(),
             instance: generation,
             generation: generation.into(),
-            reference: serde_json::from_value(
-                serde_json::json!({"hostId":"host","kind":"file","id":"file","revision":"1"}),
-            )
-            .unwrap(),
+            metadata: FileMetadata {
+                file_ref: serde_json::from_value(
+                    serde_json::json!({"hostId":"host","kind":"file","id":"file","revision":"1"}),
+                )
+                .unwrap(),
+                purpose: serial_workbench_core::FilePurpose::ReadFile,
+                fingerprint: serial_workbench_core::Digest::try_from("a".repeat(64).as_str())
+                    .unwrap(),
+                length: 100.into(),
+            },
             mime: "video/mp4".into(),
-            length: 100.into(),
         }
     }
     #[test]
@@ -919,6 +919,11 @@ mod tests {
         assert_eq!(byte_range(None, 1_000_000), Some((0, 65535)));
         assert_eq!(byte_range(Some("bytes=10-"), 100), Some((10, 99)));
         assert_eq!(byte_range(Some("bytes=-5"), 100), Some((95, 99)));
+        assert_eq!(byte_range(Some("bytes=-999999"), 100), Some((0, 99)));
+        assert_eq!(
+            byte_range(Some("bytes=-999999"), 1_000_000),
+            Some((1_000_000 - CHUNK_BYTES, 999_999))
+        );
         assert_eq!(
             byte_range(Some("bytes=0-999999"), 1_000_000),
             Some((0, 65535))
@@ -930,6 +935,9 @@ mod tests {
             "bytes=100-",
             "bytes=2-1",
             "bytes=-0",
+            "bytes=+1-2",
+            "bytes=1-+2",
+            "bytes=-+2",
             "bytes=0-1,3-4",
             "bytes=18446744073709551616-",
         ] {

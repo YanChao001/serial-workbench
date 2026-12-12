@@ -1,4 +1,4 @@
-/* global scriptWorkerSource: readonly, ConfirmedScriptDebugger: readonly, confirmedScriptDebugUrl: readonly */
+/* global createHostFrameReader: readonly, scriptWorkerSource: readonly, ConfirmedScriptDebugger: readonly, confirmedScriptDebugUrl: readonly */
 import { Console } from "node:console";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1824,30 +1824,19 @@ function dispatchData(message, lane) {
   }
 }
 const heartbeat = setInterval(() => emit(heartbeatFrame()), 250);
-let pending = Buffer.alloc(0);
-for await (const chunk of process.stdin) {
-  pending = Buffer.concat([pending, chunk]);
-  while (pending.length >= 4) {
-    const tagged = pending.readUInt32LE(0);
-    const tag = tagged - (tagged % DERIVED_FLAG);
-    if (tag === RAW_FLAG + DERIVED_FLAG) process.exit(1);
-    const lane =
-      tag === RAW_FLAG
-        ? rawLane
-        : tag === DERIVED_FLAG
-          ? derivedLane
-          : undefined;
-    const size = tagged - tag;
-    if (size === 0 || size > (lane?.maxReply ?? MAX_HOST_COMMAND))
-      process.exit(1);
-    if (pending.length < size + 4) break;
-    const message = JSON.parse(pending.subarray(4, size + 4).toString("utf8"));
-    pending = pending.subarray(size + 4);
+const readHostFrame = createHostFrameReader(
+  MAX_HOST_COMMAND,
+  rawLane,
+  derivedLane,
+  (message, lane) => {
     if (lane) dispatchData(message, lane);
     else {
       if (!valid(message)) process.exit(1);
       dispatch(message);
     }
-  }
+  },
+);
+for await (const chunk of process.stdin) {
+  if (!readHostFrame(chunk)) process.exit(1);
 }
 clearInterval(heartbeat);

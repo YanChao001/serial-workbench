@@ -229,7 +229,7 @@ impl Store {
         let document = PluginResult {
             format_version: "0.1".into(),
             operation_id: id.clone(),
-            bytes_base64: Bytes::try_from(STANDARD.encode(bytes).as_str())?,
+            bytes_base64: Bytes::try_from(STANDARD.encode(bytes))?,
             length: (bytes.len() as u64).into(),
             fingerprint: Digest::try_from(format!("{:x}", Sha256::digest(bytes)).as_str())?,
         };

@@ -790,7 +790,7 @@ impl NodePackageManager {
             json_sha256: Digest::try_from(format!("{:x}", Sha256::digest(&bytes)).as_str())?,
             offset: params.offset,
             total_bytes: (bytes.len() as u64).into(),
-            bytes_base64: Bytes::try_from(STANDARD.encode(&bytes[start..end]).as_str())?,
+            bytes_base64: Bytes::try_from(STANDARD.encode(&bytes[start..end]))?,
         };
         if let Some(stamp) = stamp {
             self.auth.validate_grants(&stamp)?;

@@ -146,7 +146,7 @@ impl Source {
             .await
             .map_err(|_| source_unavailable())?;
         self.check_unchanged(&file).await?;
-        Bytes::try_from(STANDARD.encode(bytes).as_str())
+        Bytes::try_from(STANDARD.encode(bytes))
     }
 }
 
@@ -515,7 +515,7 @@ impl Handoff<'_> {
                 .await
                 .map_err(|_| source_unavailable())?;
             hash.update(&*chunk);
-            let bytes_base64 = Bytes::try_from(STANDARD.encode(chunk).as_str())?;
+            let bytes_base64 = Bytes::try_from(STANDARD.encode(chunk))?;
             let progress = self
                 .progress(BrowserFileHandoffParams::Append {
                     upload_id: upload_id.clone(),

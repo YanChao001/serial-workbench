@@ -19,6 +19,7 @@ use crate::{
     stream::{RawSubscription, StreamHub},
 };
 use serial_workbench_core::*;
+use serial_workbench_ipc::frame::encoded_length;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
@@ -783,48 +784,40 @@ impl CaptureService {
                 first_record: prefix.checked_add(1).ok_or_else(tail_limit)?.into(),
                 records: vec![],
             };
-            let fits = |result: &CaptureTailResult| -> HostResult<bool> {
-                Ok(
-                    serde_json::to_vec(result).map_err(|_| invalid())?.len() as u64
-                        <= params.max_bytes.get(),
-                )
-            };
-            if !fits(&result)? {
-                return Err(tail_limit());
-            }
+            let max_bytes = params.max_bytes.get() as usize;
+            encoded_length(&result, max_bytes).map_err(|_| tail_limit())?;
             let start = prefix.saturating_sub(params.max_records.get());
+            let mut records = Vec::with_capacity((prefix - start) as usize);
+            let mut used = 0usize;
             for position in (start..prefix).rev() {
                 observe(TailPhase::ReadRecord);
                 let (record, json) = scan
                     .read_verified_record_bytes(position as usize)
                     .map_err(|_| format::changed())?;
-                let ordinal = record.record_ordinal;
                 let previous_first = result.first_record;
-                result.first_record = ordinal;
+                result.first_record = record.record_ordinal;
+                // 每次只量空数组外层和新增记录。首条序号的位数可能变化，已有每条记录各需一个逗号。
+                let overhead = encoded_length(&result, max_bytes).map_err(|_| tail_limit())?;
+                let remaining = max_bytes.saturating_sub(overhead + used + records.len());
                 let device_id = format::SourceIdentity::entry(&record.entry)
                     .device_id(&scan.manifest.streams)
                     .cloned();
-                result.records.insert(
-                    0,
-                    ReplayRecord::Inline {
-                        record,
-                        device_id: device_id.clone(),
-                    },
-                );
-                if !fits(&result)? {
-                    result.records[0] = files
-                        .publish_record(&reference, &actor, ordinal, &json)?
-                        .with_device_id(device_id);
-                    if !fits(&result)? {
-                        result.records.remove(0);
-                        result.first_record = previous_first;
-                        if result.records.is_empty() {
-                            return Err(tail_limit());
-                        }
-                        break;
+                let Some((record, size)) =
+                    replay::fit_record(record, device_id, remaining, |ordinal, budget| {
+                        files.publish_record(&reference, &actor, ordinal, &json, budget)
+                    })?
+                else {
+                    if records.is_empty() {
+                        return Err(tail_limit());
                     }
-                }
+                    result.first_record = previous_first;
+                    break;
+                };
+                used += size;
+                records.push(record);
             }
+            records.reverse();
+            result.records = records;
             // 重新解析原引用，核对路径身份、固定修订和本次完整指纹后才交付正文。
             observe(TailPhase::ReturnResult);
             let current = files.current_reference(&params.capture_ref, &actor)?;

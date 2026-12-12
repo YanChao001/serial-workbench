@@ -775,7 +775,7 @@ fn read_protocol_chunk(
     check()?;
     Ok(NodeProtocolFileResult::Read {
         offset,
-        bytes_base64: Bytes::try_from(STANDARD.encode(data).as_str())?,
+        bytes_base64: Bytes::try_from(STANDARD.encode(data))?,
     })
 }
 
