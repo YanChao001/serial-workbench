@@ -1,6 +1,6 @@
 use super::{
-    MAX_CONFIGURATION_BYTES, check_staged_file, invalid, recipe_padding, stage_verified_file,
-    staged_integrity_error, staging, write_firmware,
+    MAX_CONFIGURATION_BYTES, RecipeMode, check_staged_file, invalid, recipe_padding,
+    stage_verified_file, staged_integrity_error, staging, write_firmware,
 };
 use crate::{
     files::FixedFile,
@@ -34,6 +34,7 @@ impl ToolFiles {
     pub(super) fn stage(
         tool: &VerifiedExternalTool,
         recipe: &NodeSerialToolRecipe,
+        _mode: RecipeMode,
         source: &mut FixedFile,
         length: u32,
         directory: &Path,

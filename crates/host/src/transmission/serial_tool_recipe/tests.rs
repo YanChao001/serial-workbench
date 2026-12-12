@@ -18,7 +18,7 @@ fn official_package_recipe_probes_its_version_through_the_owned_job() {
         "SWB_SIGNED_SERIAL_TOOL_ARCHIVE",
         "SWB_SIGNED_SERIAL_TOOL_RECEIPT",
         "esptool",
-        "swb.reference.esptool.single-image",
+        Some("swb.reference.esptool.single-image"),
         &[1, 2, 3],
         65536..69632,
     );
@@ -27,6 +27,54 @@ fn official_package_recipe_probes_its_version_through_the_owned_job() {
     assert_eq!(receipt.byte_length, 3);
     assert!(!receipt.process_started);
     assert!(!receipt.write_verified);
+    assert!(prepared.legacy_esptool_receipt().is_none());
+    drop(prepared);
+}
+
+#[test]
+#[ignore = "requires the original locally signed esptool 0.1.0 Windows acceptance package"]
+fn official_legacy_esptool_package_probes_and_preserves_receipt_shape() {
+    let (prepared, _profile) = prepare_reference(
+        "SWB_SIGNED_LEGACY_ESPTOOL_ARCHIVE",
+        "SWB_SIGNED_LEGACY_ESPTOOL_RECEIPT",
+        "esptool",
+        None,
+        &[1, 2, 3],
+        65536..69632,
+    );
+    let receipt = prepared.legacy_esptool_receipt().unwrap();
+    let value = serde_json::to_value(&receipt).unwrap();
+    assert_eq!(
+        value,
+        json!({
+            "sourceRef": prepared.receipt().source_ref,
+            "firmwareSha256": hex_digest(Sha256::digest([1, 2, 3])).unwrap(),
+            "offset": 65536,
+            "byteLength": 3,
+            "eraseStart": 65536,
+            "eraseEnd": 69632,
+            "processStarted": false,
+            "writeVerified": false
+        })
+    );
+    assert_eq!(
+        serde_json::from_value::<EsptoolFlashResult>(value).unwrap(),
+        receipt
+    );
+    let arguments = prepared.write_arguments(r"\\.\COM4294967295");
+    let mut expected = [
+        "--chip",
+        "auto",
+        "--port",
+        "COM4294967295",
+        "write-flash",
+        "0x10000",
+    ]
+    .map(OsString::from)
+    .to_vec();
+    assert!(prepared.files.firmware.is_absolute());
+    expected.push(prepared.files.firmware.as_os_str().into());
+    assert_eq!(arguments, expected);
     drop(prepared);
 }
 
@@ -34,7 +82,7 @@ fn prepare_reference(
     archive_env: &str,
     receipt_env: &str,
     tool: &str,
-    recipe: &str,
+    recipe: Option<&str>,
     image: &[u8],
     erase: std::ops::Range<u32>,
 ) -> (PreparedSerialTool, Profile) {
@@ -73,6 +121,16 @@ fn prepare_reference(
         )
         .unwrap();
     let archive_sha256 = verified.archive_sha256().clone();
+    if recipe.is_none() {
+        assert_eq!(
+            archive_sha256.as_str(),
+            "a0a6469470d211d06e399d89bb951a8732ea2fbc754921e8587e17b2f893f9a6"
+        );
+        let manifest = verified.manifest();
+        assert_eq!(manifest.id.as_str(), "swb.reference.esptool");
+        assert_eq!(manifest.version.as_str(), "0.1.0");
+        assert!(manifest.contributes.tool_recipes.is_empty());
+    }
     let installed = installer
         .install(
             verified,
@@ -101,13 +159,21 @@ fn prepare_reference(
             &actor,
         )
         .unwrap();
-    let handoff: ToolHandoffParams = serde_json::from_value(json!({
+    let mut handoff = json!({
         "packageId": package_id, "expectedInstallRevision": enabled.revision,
         "archiveSha256": archive_sha256, "toolId":tool_id, "timeoutMs":"30000",
-        "recipe": { "recipeId":recipe, "sourceRef":source,
-            "offset":erase.start, "confirmedEraseStart":erase.start, "confirmedEraseEnd":erase.end }
-    }))
-    .unwrap();
+    });
+    let mut flash = json!({
+        "sourceRef":source, "offset":erase.start,
+        "confirmedEraseStart":erase.start, "confirmedEraseEnd":erase.end
+    });
+    if let Some(recipe) = recipe {
+        flash["recipeId"] = json!(recipe);
+        handoff["recipe"] = flash;
+    } else {
+        handoff["esptool"] = flash;
+    }
+    let handoff: ToolHandoffParams = serde_json::from_value(handoff).unwrap();
     let tool = installer
         .verify_external_tool(
             &package_id,
@@ -130,6 +196,7 @@ fn prepare_reference(
     .unwrap();
     let receipt = prepared.receipt();
     assert_eq!(receipt.archive_sha256, archive_sha256);
+    assert_eq!(receipt.source_ref, source);
     assert_eq!(
         receipt.firmware_sha256,
         hex_digest(Sha256::digest(image)).unwrap()
@@ -147,7 +214,7 @@ fn official_avrdude_recipe_stages_signed_config_and_verifies_dryrun_bytes() {
         "SWB_SIGNED_AVRDUDE_ARCHIVE",
         "SWB_SIGNED_AVRDUDE_RECEIPT",
         "avrdude",
-        "swb.reference.avrdude.uno-optiboot",
+        Some("swb.reference.avrdude.uno-optiboot"),
         &image,
         0..128,
     );
@@ -232,7 +299,7 @@ fn official_bossac_probes_and_fails_cleanly_on_an_absent_port() {
         "SWB_SIGNED_BOSSAC_ARCHIVE",
         "SWB_SIGNED_BOSSAC_RECEIPT",
         "bossac",
-        "swb.reference.bossac.due-programming",
+        Some("swb.reference.bossac.due-programming"),
         &[0x01, 0x02, 0x03, 0xff],
         0..524_288,
     );

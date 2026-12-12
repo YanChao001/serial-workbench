@@ -8,8 +8,9 @@ use crate::{
     tool_process::ToolOutput,
 };
 use serial_workbench_core::{
-    DeviceFingerprint, Digest, HostError, HostResult, NodeSerialToolArgument,
-    NodeSerialToolProgress, NodeSerialToolRecipe, SerialToolRecipeResult, ToolHandoffParams,
+    DeviceFingerprint, Digest, EsptoolFlashResult, HostError, HostResult, NodeSerialToolArgument,
+    NodeSerialToolProgress, NodeSerialToolRecipe, SerialToolRecipeParams, SerialToolRecipeResult,
+    ToolHandoffParams,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -31,6 +32,9 @@ use windows_sys::Win32::{
     Storage::FileSystem::FILE_SHARE_READ, System::SystemInformation::GetWindowsDirectoryW,
 };
 
+#[cfg(windows)]
+#[path = "esptool.rs"]
+mod legacy_esptool;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -48,9 +52,27 @@ const CONFIGURATION: &str = "tool.cfg";
 const MAX_CONFIGURATION_BYTES: u64 = 2 * 1024 * 1024;
 const ARDUINO_DUE_PAGE_BYTES: usize = 256;
 
+#[derive(Clone, Copy)]
+enum RecipeMode {
+    Signed,
+    #[cfg(windows)]
+    LegacyEsptool,
+}
+
+impl RecipeMode {
+    fn is_legacy_esptool(self) -> bool {
+        match self {
+            Self::Signed => false,
+            #[cfg(windows)]
+            Self::LegacyEsptool => true,
+        }
+    }
+}
+
 pub(super) struct PreparedSerialTool {
     receipt: SerialToolRecipeResult,
     recipe: NodeSerialToolRecipe,
+    mode: RecipeMode,
     files: ToolFiles,
     directory: tempfile::TempDir,
 }
@@ -65,18 +87,36 @@ impl PreparedSerialTool {
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
-        let params = handoff.recipe.as_ref().ok_or_else(invalid)?;
-        let recipe = tool
-            .recipes()
-            .iter()
-            .find(|item| item.id == params.recipe_id)
-            .ok_or_else(|| {
-                HostError::new(
-                    "UNSUPPORTED_CAPABILITY",
-                    "The signed tool recipe is unavailable",
-                )
-            })?
-            .clone();
+        let (params, recipe, mode) = if let Some(params) = &handoff.recipe {
+            let recipe = tool
+                .recipes()
+                .iter()
+                .find(|item| item.id == params.recipe_id)
+                .ok_or_else(|| {
+                    HostError::new(
+                        "UNSUPPORTED_CAPABILITY",
+                        "The signed tool recipe is unavailable",
+                    )
+                })?;
+            (params.clone(), recipe.clone(), RecipeMode::Signed)
+        } else {
+            #[cfg(windows)]
+            {
+                let params = handoff.esptool.as_ref().ok_or_else(invalid)?;
+                legacy_esptool::require_official_tool(tool, &handoff.tool_id)?;
+                let recipe = legacy_esptool::fixed_recipe();
+                let params = SerialToolRecipeParams {
+                    recipe_id: recipe.id.clone(),
+                    source_ref: params.source_ref.clone(),
+                    offset: params.offset,
+                    confirmed_erase_start: params.confirmed_erase_start,
+                    confirmed_erase_end: params.confirmed_erase_end,
+                };
+                (params, recipe, RecipeMode::LegacyEsptool)
+            }
+            #[cfg(not(windows))]
+            return Err(invalid());
+        };
         let check = || {
             if cancel.load(Ordering::Acquire) {
                 return Err(cancelled());
@@ -86,27 +126,19 @@ impl PreparedSerialTool {
             }
             Ok(())
         };
-        let length = u32::try_from(files.tool_firmware_length(&params.source_ref, actor)?)
-            .map_err(|_| invalid())?;
-        let erase_end = params
-            .offset
-            .checked_add(length)
-            .and_then(|end| end.checked_next_multiple_of(recipe.sector_size))
-            .ok_or_else(invalid)?;
-        if length == 0
-            || !params.offset.is_multiple_of(recipe.sector_size)
-            || (params.offset != 0
-                && !recipe
-                    .write_arguments
-                    .contains(&NodeSerialToolArgument::OffsetHex))
-            || erase_end > recipe.address_limit
-            || params.confirmed_erase_start != params.offset
-            || params.confirmed_erase_end != erase_end
-        {
-            return Err(invalid());
-        }
-
-        let mut source = files.open_tool_firmware(&params.source_ref, actor, check)?;
+        let legacy_source = mode
+            .is_legacy_esptool()
+            .then(|| files.open_tool_firmware(&params.source_ref, actor, check))
+            .transpose()?;
+        let declared_length = match &legacy_source {
+            Some(source) => source.len(),
+            None => files.tool_firmware_length(&params.source_ref, actor)?,
+        };
+        let (length, erase_end) = checked_range(&params, &recipe, declared_length)?;
+        let mut source = match legacy_source {
+            Some(source) => source,
+            None => files.open_tool_firmware(&params.source_ref, actor, check)?,
+        };
         let require_esptool_binary = recipe.tool_id.as_str() == "esptool"
             || crate::reference_esptool::is_official_image(
                 tool.size().get(),
@@ -118,44 +150,27 @@ impl PreparedSerialTool {
             require_esptool_binary,
         )?;
         let mut directory = tempfile::Builder::new();
-        directory.prefix("serial-tool-");
+        directory.prefix(if mode.is_legacy_esptool() {
+            "esptool-"
+        } else {
+            "serial-tool-"
+        });
         #[cfg(target_os = "macos")]
         {
             use std::os::unix::fs::PermissionsExt;
             directory.permissions(std::fs::Permissions::from_mode(0o700));
         }
         let directory = directory.tempdir_in(profile).map_err(staging)?;
-        let (files, firmware_sha256) =
-            ToolFiles::stage(tool, &recipe, &mut source, length, directory.path(), check)?;
-        let probe = recipe
-            .probe_arguments
-            .iter()
-            .map(OsStr::new)
-            .collect::<Vec<_>>();
-        let mut confirmed = false;
-        let mut lines = Lines::default();
-        let exit = files.run(
+        let (files, firmware_sha256) = ToolFiles::stage(
+            tool,
+            &recipe,
+            mode,
+            &mut source,
+            length,
             directory.path(),
-            &probe,
-            &mut |event| {
-                if let ToolOutput::Bytes(bytes) = event {
-                    lines.push(bytes, |line| {
-                        confirmed |= line == recipe.probe_output_line.as_bytes()
-                    });
-                }
-            },
-            deadline,
-            cancel,
+            check,
         )?;
-        confirmed |= lines
-            .finish()
-            .is_some_and(|line| line == recipe.probe_output_line.as_bytes());
-        if exit != 0 || !confirmed {
-            return Err(HostError::new(
-                "TOOL_VERSION_MISMATCH",
-                "The signed tool version probe did not match",
-            ));
-        }
+        probe_version(&files, &recipe, mode, directory.path(), deadline, cancel)?;
 
         Ok(Self {
             receipt: SerialToolRecipeResult {
@@ -164,7 +179,7 @@ impl PreparedSerialTool {
                 recipe_id: recipe.id.clone(),
                 tool_id: recipe.tool_id.clone(),
                 tool_version: tool.version().to_owned(),
-                source_ref: params.source_ref.clone(),
+                source_ref: params.source_ref,
                 firmware_sha256,
                 offset: params.offset,
                 byte_length: length,
@@ -175,30 +190,41 @@ impl PreparedSerialTool {
                 reopen_error_code: None,
             },
             recipe,
+            mode,
             files,
             directory,
         })
     }
 
     pub(super) fn matches_device(&self, device: &DeviceFingerprint) -> bool {
-        self.recipe.matches_serial_device(device)
+        self.mode.is_legacy_esptool() || self.recipe.matches_serial_device(device)
     }
 
     pub(super) fn receipt(&self) -> SerialToolRecipeResult {
         self.receipt.clone()
     }
 
-    pub(super) fn run(
-        &mut self,
-        locator: &str,
-        deadline: Instant,
-        cancel: &AtomicBool,
-        mut progress: impl FnMut(u64),
-    ) -> HostResult<u32> {
+    pub(super) fn legacy_esptool_receipt(&self) -> Option<EsptoolFlashResult> {
+        self.mode.is_legacy_esptool().then(|| {
+            let receipt = &self.receipt;
+            EsptoolFlashResult {
+                source_ref: receipt.source_ref.clone(),
+                firmware_sha256: receipt.firmware_sha256.clone(),
+                offset: receipt.offset,
+                byte_length: receipt.byte_length,
+                erase_start: receipt.erase_start,
+                erase_end: receipt.erase_end,
+                process_started: receipt.process_started,
+                write_verified: receipt.write_verified,
+                reopen_error_code: receipt.reopen_error_code.clone(),
+            }
+        })
+    }
+
+    fn write_arguments(&self, locator: &str) -> Vec<OsString> {
         #[cfg(windows)]
         let locator = locator.strip_prefix(r"\\.\").unwrap_or(locator);
-        let args = self
-            .recipe
+        self.recipe
             .write_arguments
             .iter()
             .map(|arg| match arg {
@@ -214,7 +240,17 @@ impl PreparedSerialTool {
                     value
                 }
             })
-            .collect::<Vec<_>>();
+            .collect()
+    }
+
+    pub(super) fn run(
+        &mut self,
+        locator: &str,
+        deadline: Instant,
+        cancel: &AtomicBool,
+        mut progress: impl FnMut(u64),
+    ) -> HostResult<u32> {
+        let args = self.write_arguments(locator);
         let args = args.iter().map(OsString::as_os_str).collect::<Vec<_>>();
         let verified_line = verification_line(&self.recipe, self.receipt.byte_length)?;
         let mut lines = Lines::default();
@@ -230,8 +266,9 @@ impl PreparedSerialTool {
                 }
                 ToolOutput::Bytes(bytes) => {
                     let mut observe_progress = |line: &[u8]| {
-                        if let Some(current) = read_progress(
+                        if let Some(current) = recipe_progress(
                             &self.recipe.progress,
+                            self.mode,
                             line,
                             self.receipt.offset,
                             self.receipt.byte_length,
@@ -259,15 +296,86 @@ impl PreparedSerialTool {
             deadline,
             cancel,
         );
-        verified |= lines
-            .finish()
-            .is_some_and(|line| line == verified_line.as_bytes());
+        if !self.mode.is_legacy_esptool() {
+            verified |= lines
+                .finish()
+                .is_some_and(|line| line == verified_line.as_bytes());
+        }
         if matches!(result, Ok(0)) && verified {
             self.receipt.write_verified = true;
             progress(100);
         }
         result
     }
+}
+
+fn checked_range(
+    params: &SerialToolRecipeParams,
+    recipe: &NodeSerialToolRecipe,
+    declared_length: u64,
+) -> HostResult<(u32, u32)> {
+    let length = u32::try_from(declared_length).map_err(|_| invalid())?;
+    let erase_end = params
+        .offset
+        .checked_add(length)
+        .and_then(|end| end.checked_next_multiple_of(recipe.sector_size))
+        .ok_or_else(invalid)?;
+    if length == 0
+        || !params.offset.is_multiple_of(recipe.sector_size)
+        || (params.offset != 0
+            && !recipe
+                .write_arguments
+                .contains(&NodeSerialToolArgument::OffsetHex))
+        || erase_end > recipe.address_limit
+        || params.confirmed_erase_start != params.offset
+        || params.confirmed_erase_end != erase_end
+    {
+        return Err(invalid());
+    }
+    Ok((length, erase_end))
+}
+
+fn probe_version(
+    files: &ToolFiles,
+    recipe: &NodeSerialToolRecipe,
+    mode: RecipeMode,
+    directory: &Path,
+    deadline: Instant,
+    cancel: &AtomicBool,
+) -> HostResult<()> {
+    let probe = recipe
+        .probe_arguments
+        .iter()
+        .map(OsStr::new)
+        .collect::<Vec<_>>();
+    let expected = recipe.probe_output_line.as_bytes();
+    let mut confirmed = false;
+    let mut lines = Lines::default();
+    let exit = files.run(
+        directory,
+        &probe,
+        &mut |event| {
+            if let ToolOutput::Bytes(bytes) = event {
+                lines.push(bytes, |line| confirmed |= line == expected);
+            }
+        },
+        deadline,
+        cancel,
+    )?;
+    if !mode.is_legacy_esptool() {
+        confirmed |= lines.finish() == Some(expected);
+    }
+    if exit == 0 && confirmed {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    if mode.is_legacy_esptool() {
+        return Err(legacy_esptool::wrong_tool());
+    }
+    Err(HostError::new(
+        "TOOL_VERSION_MISMATCH",
+        "The signed tool version probe did not match",
+    ))
 }
 
 #[cfg(windows)]
@@ -284,30 +392,47 @@ impl ToolFiles {
     fn stage(
         tool: &VerifiedExternalTool,
         recipe: &NodeSerialToolRecipe,
+        mode: RecipeMode,
         source: &mut FixedFile,
         length: u32,
         directory: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<(Self, Digest)> {
-        let executable = directory.join(tool.path().file_name().ok_or_else(invalid)?);
-        if !executable
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
-        {
-            return Err(HostError::new(
-                "UNSUPPORTED_CAPABILITY",
-                "The signed tool requires a Windows executable",
-            ));
-        }
+        let executable = if mode.is_legacy_esptool() {
+            directory.join("esptool.exe")
+        } else {
+            let executable = directory.join(tool.path().file_name().ok_or_else(invalid)?);
+            if !executable
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+            {
+                return Err(HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "The signed tool requires a Windows executable",
+                ));
+            }
+            executable
+        };
         let firmware = directory.join(FIRMWARE);
-        let config = directory.join(CONFIGURATION);
+        let config = directory.join(if mode.is_legacy_esptool() {
+            "esptool.cfg"
+        } else {
+            CONFIGURATION
+        });
         let pinned = stage_verified_file(
             tool.path(),
             tool.size().get(),
             tool.sha256(),
             &executable,
             &check,
-        )?;
+        )
+        .map_err(|error| {
+            if mode.is_legacy_esptool() && error.code == "INTEGRITY_FAILED" {
+                legacy_esptool::wrong_tool()
+            } else {
+                error
+            }
+        })?;
         let mut output = File::create(&firmware).map_err(staging)?;
         let digest = write_firmware(
             source,
@@ -389,6 +514,20 @@ fn verification_line(recipe: &NodeSerialToolRecipe, length: u32) -> HostResult<S
     recipe.verified_output_line.clone().ok_or_else(invalid)
 }
 
+fn recipe_progress(
+    syntax: &NodeSerialToolProgress,
+    mode: RecipeMode,
+    line: &[u8],
+    offset: u32,
+    length: u32,
+) -> Option<u64> {
+    match mode {
+        RecipeMode::Signed => read_progress(syntax, line, offset, length),
+        #[cfg(windows)]
+        RecipeMode::LegacyEsptool => legacy_esptool::read_progress(line, offset, length),
+    }
+}
+
 fn read_progress(
     syntax: &NodeSerialToolProgress,
     line: &[u8],
@@ -402,11 +541,7 @@ fn read_progress(
                 .iter()
                 .take_while(|byte| byte.is_ascii_hexdigit())
                 .count();
-            let address =
-                u32::from_str_radix(std::str::from_utf8(digits.get(..end)?).ok()?, 16).ok()?;
-            let completed = address.checked_sub(offset)?;
-            (completed <= length.saturating_add(3))
-                .then(|| (u64::from(completed) * 100 / u64::from(length)).min(99))
+            hex_address_progress(&digits[..end], offset, length)
         }
         NodeSerialToolProgress::Percent { prefix } => {
             parse_percent(line.strip_prefix(prefix.as_bytes())?.strip_suffix(b"%")?)
@@ -437,6 +572,13 @@ fn read_progress(
                 .then(|| ((filled * 100 / width) as u64).min(99))
         }
     }
+}
+
+fn hex_address_progress(digits: &[u8], offset: u32, length: u32) -> Option<u64> {
+    let address = u32::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
+    let completed = address.checked_sub(offset)?;
+    (completed <= length.saturating_add(3))
+        .then(|| (u64::from(completed) * 100 / u64::from(length)).min(99))
 }
 
 fn parse_percent(digits: &[u8]) -> Option<u64> {
