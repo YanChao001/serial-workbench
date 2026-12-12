@@ -3585,6 +3585,21 @@ export function WorkspaceLayout({
             }
             onOpenCapture={(trigger) => showDialog("capture", trigger)}
             onOpenActivity={() => showDialog("activity")}
+            onInspectMetrics={
+              state.status === "ready" &&
+              !isReplay &&
+              !isCapture &&
+              session?.state === "open" &&
+              !isClosing(session) &&
+              target &&
+              target.hostId === host.connection?.attachment.hostId &&
+              readMetrics &&
+              readSessionMetrics &&
+              catalog.some((spec) => spec.actionId === "host.metrics") &&
+              catalog.some((spec) => spec.actionId === "session.metrics")
+                ? (trigger) => showDialog("metrics", trigger)
+                : undefined
+            }
             onClearView={() =>
               setClearThrough((current) =>
                 new Map(current).set(selected ?? "", [

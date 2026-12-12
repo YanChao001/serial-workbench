@@ -543,6 +543,11 @@
   line-height: var(--workbench-stat-line-height);
   font-variant-numeric: tabular-nums;
 }
+.workbench-stream-metrics {
+  --workbench-control-size: var(--workbench-stat-height);
+  flex: none;
+  outline-offset: -2px;
+}
 .workbench-stream-totals > span {
   display: inline-flex;
   align-items: center;
@@ -2049,6 +2054,9 @@
 }
 
 @container serial-workbench (max-width: 480px) {
+  .workbench-stream-totals:has(.workbench-stream-metrics) {
+    gap: 0.375rem;
+  }
   .workbench-connection:has(.workbench-view-tabs:not(:empty)) {
     height: auto;
     min-height: var(--app-toolbar-row-height);

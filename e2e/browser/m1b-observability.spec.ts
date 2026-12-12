@@ -121,14 +121,14 @@ async function openSession(page: Page) {
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toBeVisible();
 }
-async function openTool(page: Page, name: string) {
+async function openTool(page: Page, name: string, fromMenu = false) {
   const trigger = page.getByRole("button", {
     name: "Workspace menu",
     exact: true,
   });
   await expect(trigger).toBeVisible();
   const direct = page.getByRole("button", { name, exact: true });
-  if (await direct.isVisible()) await direct.click();
+  if (!fromMenu && (await direct.isVisible())) await direct.click();
   else {
     await trigger.focus();
     await trigger.press("ArrowDown");
@@ -498,6 +498,56 @@ test("unsupported input sampling displays unknown rather than inferred control-l
   await page.screenshot({ path: info.outputPath("inputs-unsupported.png") });
 });
 
+test("a narrow live footer opens runtime status on demand and restores keyboard focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 440, height: 620 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, observations });
+  await page.goto("./#/");
+  const footer = page.locator(".workbench-stream-totals");
+  const inspect = footer.getByRole("button", {
+    name: en["workbench.metrics"],
+    exact: true,
+  });
+  const open = page.getByRole("button", {
+    name: "Open Virtual serial",
+    exact: true,
+  });
+  await expect(open).toBeEnabled();
+  await expect(inspect).toHaveCount(0);
+  await open.click();
+  await expect(inspect).toBeInViewport();
+  await expect(
+    footer.getByRole("group", { name: en["workbench.displayedRxBytes"] }),
+  ).toBeInViewport();
+  await expect(
+    footer.getByRole("group", { name: en["workbench.displayedTxBytes"] }),
+  ).toBeInViewport();
+  expect(
+    await footer.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.queryInputs.filter(
+        (q) =>
+          q.actionId === "host.metrics" || q.actionId === "session.metrics",
+      ),
+    ),
+  ).toEqual([]);
+  await inspect.focus();
+  await inspect.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.metrics"],
+    exact: true,
+  });
+  await expect(dialog.getByText("222 B/s", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(inspect).toBeFocused();
+});
+
 for (const theme of ["light", "dark"] as const)
   test(`session metrics display explicit exact counters and unavailable estimates in ${theme}`, async ({
     page,
@@ -509,7 +559,7 @@ for (const theme of ["light", "dark"] as const)
     );
     await seedWorkbenchFixture(page, { theme, observations });
     await openSession(page);
-    const dialog = await openTool(page, en["workbench.tools.metrics"]);
+    const dialog = await openTool(page, en["workbench.tools.metrics"], true);
     const metrics = dialog.getByRole("region", {
       name: en["workbench.sessionMetrics"],
       exact: true,

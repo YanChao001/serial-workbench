@@ -21,6 +21,7 @@ import {
   Download,
   Eraser,
   FileText,
+  Gauge,
   Info,
   Pause,
   Play,
@@ -280,6 +281,7 @@ export type StreamViewProps = {
   trimmed?: boolean;
   onOpenCapture?: (trigger: HTMLButtonElement) => void;
   onOpenActivity?: () => void;
+  onInspectMetrics?: (trigger: HTMLButtonElement) => void;
   onClearView?: () => void;
   captureActive?: boolean;
   chartReveal?: ChartSourceSelection;
@@ -325,6 +327,7 @@ export function StreamView({
   mappedReceive,
   onOpenCapture,
   onOpenActivity,
+  onInspectMetrics,
   onClearView,
   captureActive = false,
   chartReveal,
@@ -2746,6 +2749,16 @@ export function StreamView({
               </span>
             )}
           </div>
+          {onInspectMetrics && (
+            <WorkbenchIconButton
+              className="workbench-stream-metrics"
+              label={labels.metrics}
+              aria-haspopup="dialog"
+              onClick={(event) => onInspectMetrics(event.currentTarget)}
+            >
+              <Gauge aria-hidden="true" />
+            </WorkbenchIconButton>
+          )}
           <span role="group" aria-label={labels.displayedTxBytes}>
             <ArrowUp aria-hidden="true" />
             {formatByteSize(totals.tx)}

@@ -707,6 +707,31 @@ it("reflects controlled mode changes and reports user receive mode selection", (
   view.rerender(<StreamView items={[first]} labels={labels} mode="hex" />);
   expect(screen.getByText("48 65 6C 6C 6F")).toBeInTheDocument();
 });
+it("opens metrics from the live footer without changing displayed byte counts", () => {
+  const onInspectMetrics = vi.fn();
+  const view = render(
+    <StreamView
+      items={[first]}
+      labels={labels}
+      onInspectMetrics={onInspectMetrics}
+    />,
+  );
+  const button = screen.getByRole("button", { name: labels.metrics });
+  expect(button).toHaveAttribute("aria-haspopup", "dialog");
+  expect(onInspectMetrics).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(onInspectMetrics).toHaveBeenCalledWith(button);
+  expect(
+    screen.getByRole("group", { name: labels.displayedRxBytes }),
+  ).toHaveTextContent("5 B");
+  expect(
+    screen.getByRole("group", { name: labels.displayedTxBytes }),
+  ).toHaveTextContent("0 B");
+  view.rerender(<StreamView items={[first]} labels={labels} replay />);
+  expect(
+    screen.queryByRole("button", { name: labels.metrics }),
+  ).not.toBeInTheDocument();
+});
 it("freezes rendering while new Host items continue arriving, then resumes latest bytes", () => {
   const view = render(<StreamView items={[first]} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
