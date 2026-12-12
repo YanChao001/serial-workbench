@@ -140,6 +140,7 @@ export type WorkbenchLabels = {
   | "takeoverDone"
   | "terminal"
   | "text"
+  | "binary"
   | "hex"
   | "split"
   | "freeze"

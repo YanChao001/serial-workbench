@@ -85,6 +85,11 @@ export function LongStreamRecordView({
   }
   const pageRegion = useId();
   const length = record.end - record.offset;
+  const messageType = record.message?.messageType;
+  const messageLabel =
+    messageType === "text" || messageType === "binary"
+      ? labels[messageType]
+      : messageType;
   const declared = record.message
     ? BigInt(record.message.messageLength)
     : undefined;
@@ -105,7 +110,7 @@ export function LongStreamRecordView({
       >
         {labels.longRecord} · {length.toString()}
         {partial ? "/" + declared?.toString() : ""} B
-        {record.message ? " · " + record.message.messageType : ""}
+        {messageLabel ? " · " + messageLabel : ""}
         {partial ? " · " + labels.longRecordPartial : ""}
         {receipt ? " · " + workbenchStatus(receipt.outcome, labels) : ""}
         {receipt?.backendError ? " · " + receipt.backendError.code : ""}

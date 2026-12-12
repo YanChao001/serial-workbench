@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { zhCN } from "@/i18n/zh-CN";
 import {
   LONG_RECORD_PAGE_BYTES,
   visibleLongRecordPages,
@@ -14,9 +15,9 @@ import { labels } from "./test-fixtures";
 
 afterEach(cleanup);
 
-it("remembers the page after locating a byte and reopens a new location request", () => {
+function longRecord(): LongStreamRecord {
   const bytes = "A".repeat(2 * LONG_RECORD_PAGE_BYTES + 1);
-  const record: LongStreamRecord = {
+  return {
     key: "record",
     offset: 0n,
     end: BigInt(bytes.length),
@@ -29,6 +30,45 @@ it("remembers the page after locating a byte and reopens a new location request"
       },
     ],
   };
+}
+
+it.each([
+  ["text", "文本"],
+  ["binary", "二进制"],
+  ["sensor-frame", "sensor-frame"],
+])(
+  "localizes the %s message label while preserving extension names",
+  (messageType, expected) => {
+    const record = longRecord();
+    record.message = {
+      messageId: "message",
+      messageLength: record.end.toString(),
+      fragmentOffset: "0",
+      messageType,
+    };
+    render(
+      <LongStreamRecordView
+        record={record}
+        remembered={new Map()}
+        labels={{
+          ...labels,
+          longRecord: zhCN["workbench.longRecord"],
+          text: zhCN["workbench.text"],
+          binary: zhCN["websocketConnection.binary"],
+        }}
+        mode="hex"
+        encoding="utf-8"
+        hexFormat={defaultHexFormat}
+      />,
+    );
+    expect(screen.getByRole("button")).toHaveAccessibleName(
+      `长记录 · ${record.end} B · ${expected}`,
+    );
+  },
+);
+
+it("remembers the page after locating a byte and reopens a new location request", () => {
+  const record = longRecord();
   const remembered = new Map<string, LongRecordReading>();
   const request = {};
   const show = (revealRequest: object) => (

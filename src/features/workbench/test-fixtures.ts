@@ -157,6 +157,7 @@ export const labels: WorkbenchLabels = {
   takeoverDone: "AI write access to this port was revoked.",
   terminal: "Receive",
   text: "Text",
+  binary: en["websocketConnection.binary"],
   hex: "HEX",
   split: "Split",
   freeze: "Freeze",

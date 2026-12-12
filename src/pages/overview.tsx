@@ -498,6 +498,7 @@ export default function Overview({
       takeoverDone: t("workbench.takeoverDone"),
       terminal: t("workbench.terminal"),
       text: t("workbench.text"),
+      binary: t("websocketConnection.binary"),
       hex: t("workbench.hex"),
       split: t("workbench.split"),
       freeze: t("workbench.freeze"),
