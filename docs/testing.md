@@ -95,7 +95,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 - **日常修改**　用 `git diff --check` 检查未暂存差异，暂存后用 `git diff --cached --check`。对改动的文件运行 Prettier，例如 `pnpm exec prettier --check docs/testing.md CONTRIBUTING.md`。新文件也要纳入检查。
 - **链接和命令**　核对相对路径、标题锚点、运行目录、参数及环境。移动章节时搜索旧路径、标题和跨节指引。跨子模块链接使用主库 gitlink 对应的独立仓库版本。
-- **需求和进度**　对照矩阵、账本、界面入口与路线统计，运行 `pnpm planning:check` 和 `node --test scripts/check-feature-status.test.mjs`。分级或主责变化时，另核对[分类汇总和插件索引](./requirements.md#归属与阶段)、[任务顺序](./plan.md#当前任务顺序)及暂缓清单。验收变化按实际场景、候选和收据逐项核对。
+- **需求和进度**　对照矩阵、账本、界面入口与路线统计，运行 `pnpm planning:check` 和 `node --test scripts/check-feature-status.test.mjs`。命令按矩阵明细重算优先级和主责汇总，按账本中纳入的条目核对路线的三阶段统计。分级或主责变化时，另核对[插件索引](./requirements.md#按场景查插件)、[任务顺序](./plan.md#当前任务顺序)及暂缓清单。验收变化按实际场景、候选和收据逐项核对。
 - **配置与模板**　PR 模板用 `node --test scripts/release-notes.test.mjs`，仓库或应用配置用 `pnpm config:check`，包分发清单用 `node --test scripts/components-build.test.mjs`。涉及工作流条件时，用 `node --test scripts/ci-workflow.test.mjs scripts/ci-quality-gate.test.mjs` 核对调用关系、参数组合和结果判定。
 - **全面复核**　用 `git ls-files "*.md"` 取主库清单，另查未跟踪文件。市场已初始化时用 `git -C marketplace ls-files "*.md"` 单独核对。批量格式检查可用 `pnpm exec prettier --check "docs/**/*.md"`，按清单补查其他目录。
 

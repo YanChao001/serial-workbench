@@ -16,9 +16,11 @@ import { fileURLToPath } from "node:url";
 import {
   readMatrixIds,
   validateFeatureStatus,
+  validatePlanningTables,
 } from "./check-feature-status.mjs";
 
 const MATRIX_PATH = "docs/requirements.md";
+const PLAN_PATH = "docs/plan.md";
 const LEDGER_PATH = "docs/feature-status.json";
 const matrixFixture = `# Fixture
 Mention CONN-09 outside the table.
@@ -262,6 +264,39 @@ test("the real ledger covers exactly 247 unique matrix IDs and preserves current
   );
 });
 
+test("planning summaries follow the actual priorities, owners and included phase results", async () => {
+  const matrix = await readFile(path.resolve(MATRIX_PATH), "utf8");
+  const plan = await readFile(path.resolve(PLAN_PATH), "utf8");
+  const { features } = JSON.parse(
+    await readFile(path.resolve(LEDGER_PATH), "utf8"),
+  );
+  const check = (text = matrix, summary = plan) =>
+    validatePlanningTables(text, summary, features).join("\n");
+  assert.equal(check(), "");
+  assert.match(
+    check(matrix.replace("先做 · 基座", "先做 · 市场")),
+    /先做 \/ 市场/,
+  );
+  assert.match(
+    check(matrix.replace("先做 · 基座", "跟进 · 基座")),
+    /跟进 \/ 合计/,
+  );
+  assert.match(
+    check(matrix.replace("先做 · 基座", "先做 · 基座 · 内置")),
+    /一个主责/,
+  );
+  assert.match(
+    check(matrix.replace("**延期**", "**排除**")),
+    /NET-13 范围应为延期/,
+  );
+  const first = features.find(
+    (feature) =>
+      feature.scope === "included" && feature.software.status !== "failed",
+  );
+  first.software.status = "failed";
+  assert.match(check(), /软件 \/ 失败/);
+});
+
 test("browser and mobile scope notes link to the product scope decision", async () => {
   const matrix = await readFile(path.resolve(MATRIX_PATH), "utf8");
   const { features } = JSON.parse(
@@ -294,6 +329,7 @@ test("CLI resolves fixed repository paths from its location and signals invalid 
     script,
   );
   await copyFile(path.resolve(MATRIX_PATH), path.join(root, MATRIX_PATH));
+  await copyFile(path.resolve(PLAN_PATH), path.join(root, PLAN_PATH));
   const ledgerText = await readFile(
     new URL(`../${LEDGER_PATH}`, import.meta.url),
     "utf8",
