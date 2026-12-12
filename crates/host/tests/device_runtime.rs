@@ -572,6 +572,145 @@ async fn reconnect_after_settled_disconnect_uses_same_session_new_epoch_and_does
     assert_eq!(h.write_count(), 1);
     h.host.shutdown().await.unwrap();
 }
+// 首次轮询可能已经取得操作前的快照，等后续复核也完成再放行后端。
+async fn observe_reconnect_during_control(
+    h: &support::Harness,
+    provider: &Provider,
+    target: &Target,
+) -> SessionSnapshot {
+    let checks = provider.binding_checks.load(Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let snapshot = h.host.devices().snapshot(target).await.unwrap();
+            if snapshot.control_state != ControlState::Asserting
+                && (snapshot.reconnect.as_ref().unwrap().state != ReconnectState::Idle
+                    || provider.binding_checks.load(Ordering::SeqCst) >= checks + 3)
+            {
+                return snapshot;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+async fn disconnect_and_await_next_epoch(h: &support::Harness, device: &Target, target: &Target) {
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(h, device, target, "waiting").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+    h.clock.advance_ms(500);
+    let next = Target {
+        session_epoch: Some(target.session_epoch.unwrap().checked_next().unwrap()),
+        ..target.clone()
+    };
+    await_reconnect_state(h, device, &next, "idle").await;
+    assert_eq!(h.probe.opens.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn reconnect_after_finite_break_depends_on_confirmed_clear() {
+    for clear_fails in [false, true] {
+        let h = support::Harness::new().await;
+        let (_, provider, device, _) = attach(&h, true).await;
+        let opened = open_bound(&h, &device).await.unwrap();
+        let target = session_target(&h, &opened);
+        h.probe.clear_fails.store(clear_fails, Ordering::SeqCst);
+        let pulse = h
+            .invoke(h.call(
+                &target,
+                "session.break",
+                serde_json::json!({"durationMs":"100"}),
+            ))
+            .await;
+
+        // 用手动时钟维持 BREAK，等观察任务复核过进行中的隔离，再允许清线。
+        support::until(|| h.probe.break_asserted.load(Ordering::SeqCst)).await;
+        let during = observe_reconnect_during_control(&h, &provider, &target).await;
+        h.clock.advance_ms(100);
+        let done = h.wait(&pulse.operation_id).await;
+        let status = during.reconnect.unwrap();
+        assert_eq!(status.state, ReconnectState::Idle, "{status:?}");
+        assert_eq!(during.control_state, ControlState::Asserted);
+        let snapshot = h.host.devices().snapshot(&target).await.unwrap();
+        if clear_fails {
+            assert_eq!(done.state, OperationState::Unknown);
+            assert!(matches!(
+                done.result,
+                Some(ActionResult::Break(ref receipt)) if receipt.clear.status == ControlStatus::Failed
+            ));
+            assert_eq!(snapshot.control_state, ControlState::Unknown);
+            assert_eq!(snapshot.tx_gate, TxGate::ControlUnknown);
+            await_reconnect_state(&h, &device, &target, "stopped").await;
+            let shutdown = h.host.shutdown().await.unwrap_err();
+            assert_eq!(shutdown.code, "SHUTDOWN_INCOMPLETE");
+            let report: ShutdownReport =
+                serde_json::from_value(serde_json::to_value(shutdown.details.unwrap()).unwrap())
+                    .unwrap();
+            assert_eq!(report.mode, ShutdownMode::CancelAndSettle);
+            assert!(!report.completed);
+            assert!(report.unsettled_operation_ids.is_empty());
+            assert_eq!(report.quarantined_sessions, vec![target]);
+            assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
+        } else {
+            assert_eq!(done.state, OperationState::Succeeded);
+            assert_eq!(snapshot.control_state, ControlState::Clear);
+            assert_eq!(snapshot.tx_gate, TxGate::Ready);
+            disconnect_and_await_next_epoch(&h, &device, &target).await;
+            h.host.shutdown().await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn reconnect_waits_for_configuration_result_before_stopping() {
+    for partial in [false, true] {
+        let gate = Arc::new(Gate::default());
+        let hold = gate.clone();
+        let h = support::Harness::with_probe(support::Probe {
+            on_configured: Some(Box::new(move |_| hold.hold())),
+            ..Default::default()
+        })
+        .await;
+        let (_, provider, device, _) = attach(&h, true).await;
+        let opened = open_bound(&h, &device).await.unwrap();
+        let target = session_target(&h, &opened);
+        h.probe
+            .partial_configuration
+            .store(partial, Ordering::SeqCst);
+        let mut requested = SerialConfiguration::default();
+        if partial {
+            requested.parity = Parity::Even;
+        }
+        let mut call = h.call(
+            &target,
+            "session.configure",
+            serde_json::json!({"requested": requested}),
+        );
+        call.expected_revision = Some(opened.revision);
+        let operation = h.invoke(call).await;
+        gate.entered().await;
+        let during = observe_reconnect_during_control(&h, &provider, &target).await;
+        gate.release();
+        let done = h.wait(&operation.operation_id).await;
+        let status = during.reconnect.unwrap();
+        assert_eq!(status.state, ReconnectState::Idle, "{status:?}");
+        assert_eq!(during.tx_gate, TxGate::ConfigurationPending);
+        assert_eq!(done.state, OperationState::Succeeded);
+        let Some(ActionResult::Configuration(receipt)) = done.result else {
+            panic!("expected configuration receipt");
+        };
+        if partial {
+            assert_eq!(receipt.tx_gate, TxGate::ConfigurationPending);
+            await_reconnect_state(&h, &device, &target, "stopped").await;
+        } else {
+            assert_eq!(receipt.tx_gate, TxGate::Ready);
+            disconnect_and_await_next_epoch(&h, &device, &target).await;
+        }
+        h.host.shutdown().await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn explicit_close_cancels_registered_reconnect_responsibility() {
     let h = support::Harness::new().await;

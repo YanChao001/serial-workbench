@@ -81,6 +81,7 @@ pub(crate) struct Session {
     projections: ProjectionStore,
     pub(crate) observability: Arc<Mutex<SessionObservability>>,
     input_pending: Arc<AtomicBool>,
+    control_in_progress: AtomicBool,
     binding_admission: OnceLock<OpenAdmission>,
     opened_by: Option<crate::auth::ActorReference>,
 }
@@ -1222,6 +1223,7 @@ impl DeviceService {
             projections: self.inner.projections.clone(),
             observability,
             input_pending: Arc::new(AtomicBool::new(false)),
+            control_in_progress: AtomicBool::new(false),
             binding_admission: admission
                 .filter(|request| request.binding.is_some())
                 .cloned()
@@ -1652,6 +1654,24 @@ impl Session {
             .lock()
             .map(|v| v.clone())
             .map_err(|_| unavailable())
+    }
+    // 配置与 BREAK 共用调度器的独占轮次。持快照锁登记，提前返回或取消也释放标记。
+    pub(crate) fn begin_control_change(&self) -> impl Drop + '_ {
+        struct Change<'a>(&'a AtomicBool);
+        impl Drop for Change<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        self.control_in_progress.store(true, Ordering::SeqCst);
+        Change(&self.control_in_progress)
+    }
+    fn reconnect_snapshot(&self) -> HostResult<(SessionSnapshot, bool)> {
+        let state = self.snapshot.lock().map_err(|_| unavailable())?;
+        Ok((
+            state.clone(),
+            self.control_in_progress.load(Ordering::SeqCst),
+        ))
     }
     pub(crate) fn allows_credential_write(&self, state: &SessionSnapshot) -> bool {
         self.plugin_binding.is_none() && state.device_id.as_str() != "virtual:echo"
@@ -3646,7 +3666,7 @@ impl DeviceService {
                 let Ok(session) = service.session(&target) else {
                     break;
                 };
-                let Ok(snapshot) = session.snapshot() else {
+                let Ok((snapshot, control_in_progress)) = session.reconnect_snapshot() else {
                     break;
                 };
                 if schedule.as_ref().is_some_and(|responsibility| {
@@ -3694,6 +3714,10 @@ impl DeviceService {
                                 "CONFIGURATION_CONFLICT",
                                 "Saved binding or active configuration changed",
                             ));
+                        }
+                        // 操作前先持久隔离，仍在线时等本次控制结果。断线后不能借此绕过隔离。
+                        if snapshot.state == SessionState::Open && control_in_progress {
+                            return Ok(());
                         }
                         if snapshot.tx_gate == TxGate::ControlUnknown
                             || snapshot.control_state != ControlState::Clear

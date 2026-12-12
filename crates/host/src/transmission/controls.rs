@@ -384,7 +384,7 @@ impl TransmissionService {
     ) -> HostResult<Completion> {
         let params: ConfigureParams = decode(&accepted.call.params)?;
         let requested = object(&params.requested)?;
-        {
+        let _change = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             if !state.capabilities.configuration {
                 return Err(HostError::new(
@@ -395,7 +395,8 @@ impl TransmissionService {
             if state.tx_gate != TxGate::ControlUnknown {
                 state.tx_gate = TxGate::ConfigurationPending;
             }
-        }
+            session.begin_control_change()
+        };
         // 在可能部分修改硬件前保留未确认状态；错误不能被解释成未应用。
         self.devices.persist(session).await?;
         let change = configuration_change.insert(
@@ -531,7 +532,7 @@ impl TransmissionService {
     ) -> HostResult<Completion> {
         let params: BreakParams = decode(&accepted.call.params)?;
         deadline(self.now(), params.duration_ms, 2147483647)?;
-        {
+        let _change = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             if !state.capabilities.finite_break {
                 return Err(HostError::new(
@@ -541,7 +542,8 @@ impl TransmissionService {
             }
             state.control_state = ControlState::Asserting;
             state.tx_gate = TxGate::ControlUnknown;
-        }
+            session.begin_control_change()
+        };
         // 清线责任先持久化。assert失败、撤权和取消同样必须尝试clear。
         self.devices.persist(session).await?;
         let assert = transition(
