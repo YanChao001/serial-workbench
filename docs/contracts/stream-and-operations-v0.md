@@ -6,7 +6,7 @@
 
 设备按 `{hostId,deviceId}` 定位。每台物理设备对应一个持口锁和一个 sessionId。Rust 持有系统串口句柄，插件 TransportProvider 可持有自身后端句柄。Host 管理逻辑连接、租约、发送仲裁与关闭。
 
-两个客户端同时调用 `device.open` 时，Host 在同一把锁下检查并只打开一次。配置相同则附着已有会话，配置不同则返回 `CONFIGURATION_CONFLICT` 和当前 revision，保留原配置。克隆标签只复制视图配置，同端口复用会话。脱离视图后连接继续。
+两个客户端同时调用 `device.open` 时，Host 在同一把锁下检查并只打开一次。配置相同则附着已有会话，配置不同则保留原配置，返回 `CONFIGURATION_CONFLICT`。已打开会话的冲突只在 `details.revision` 返回冲突发生时的会话修订号（U64）。同键重查沿用该修订号，读取回执仍检查当前权限。克隆标签只复制视图配置，同端口复用会话。脱离视图后连接继续。
 
 Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevision,state,configuration,readOnly,txGate,controlState,capabilities,reconnect?,lease?`。`state=closed|opening|open|disconnected|closing`；打开成功进入 open 并发布新 sessionEpoch，失败回 closed/disconnected 且保存稳定错误。连接重开先完成上代关闭/清线结算，再递增代次，不自动重放旧队列。`txGate=ready|configuration_pending|control_unknown|closing|disconnected`；gate 非 ready 拒绝新 TX。capabilities 按真实后端声明字段配置、信号、队列、drain、purge、有限 BREAK、流控、时间精度与报文语义；不支持的能力返回 UNSUPPORTED_CAPABILITY，不伪造成功。
 

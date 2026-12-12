@@ -66,6 +66,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 **双客户端配置仲裁。** 运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host two_ipc_clients_arbitrate_one_revision_without_blocking_the_other_serial_port -- --exact --test-threads=1`。测试只使用内存对端。两个客户端按同一修订向第一路分别请求 38,400 和 57,600 波特。阻塞首份配置回执期间，第二路按 19,200 波特独立收发。放行后核对仅一笔配置实际生效，另一笔在派发前以 `interrupted` 和 `REVISION_CONFLICT` 结算，双方读回与实际应用记录一致。Windows 已连续通过三轮。
 
+后续复验再用旧配置调用 `device.open`。读取公开操作回执，只能看到 `CONFIGURATION_CONFLICT` 和当时的会话修订号，不能打开第二个持口实例。撤销该设备的 `metadata.read` 后，同一查询应返回 `PERMISSION_DENIED` 且无详情。
+
 在适用系统以两只可独立控制的串口对端重复收发、关闭和重新连接。附着两个客户端并对同一会话并发修改配置，核对统一修订仲裁，再通过独立读回确认实际线路参数。对端回执、跨平台和发行证据分别登记。
 
 2026-12-09 Windows x64 候选 `2f943499` 通过 24 项 Rust、171 项 Vitest 与 48 项 Chromium 用例。Host IPC 使用受控 COM42、COM43 同时打开 9,600 和 19,200 波特会话，分别读回实际配置。一次关闭后原会话进入关闭状态，另一会话仍打开且配置一致。浏览器在 1,240 px 和 440 px 下核对各端状态、独立发送和关闭请求的会话代次。组件覆盖一端重连时另一端维持连接及选择。双实物串口的配置仲裁和发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/323)
@@ -79,6 +81,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 冻结当前会话后撤销读取权限。明确拒读后，正文、原始记录、冻结快照和上代历史都应隐藏。重新授权但新订阅仍在建立时保持隐藏。同代订阅成功后按原游标恢复，核对无重复、旧通道迟到的事件无效。普通断线仍可查看已收内容。 [读者回归](../../src/lib/host-reader.test.ts) · [视图回归](../../src/features/workbench/workspace-layout.test.tsx)
 
 断线后先扫描身份。让第一次扫描仍返回原设备，再在退避期间更换同名端口的插口。到期后阻塞新扫描，检查不会沿用旧身份打开，仍可处理停止和撤权。放行后应进入 `requires_rebind`，不消耗重试次数。 [内存目录回归](../../crates/host/tests/device_runtime.rs)
+
+**在线控制与重连。** 用[内存对端](../../crates/host/tests/device_runtime.rs)延迟同参数配置的读回，或用手动时钟保持 100 毫秒 BREAK，等候多轮重连复核。控制期间继续限制发送，不能仅因等待确认而停止重连。读回一致或确认清线后，断线应能换代。配置只应用一部分或清线失败时停止重连，后者在关停时还应报告会话隔离。撤权、关闭、身份和配置冲突仍按原规则处理。
 
 **真实 Host 与浏览器联测。** 在仓库根目录构建 `pnpm build:web`，准备项目要求的 Node 和无头 Chromium。将 `SWB_TEST_RECONNECT_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_reconnects_to_controlled_peer -- --ignored --exact --test-threads=1`。该用例默认跳过。[Host](../../crates/host/tests/support/paired_browser_reconnect.rs) 使用临时配置和内存对端，[浏览器](../../e2e/paired-browser-reconnect.mjs) 经本机配对访问同一实例。`COM42` 是测试提供的目录项，不访问系统串口。
 

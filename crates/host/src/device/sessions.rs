@@ -888,10 +888,15 @@ impl DeviceService {
                 if snapshot.configuration != params.configuration
                     || session.plugin_binding != plugin_binding
                 {
-                    return Err(HostError::new(
+                    let mut error = HostError::new(
                         "CONFIGURATION_CONFLICT",
                         "Device is open with a different configuration",
-                    ));
+                    );
+                    error.details = Some(Box::new(JsonObject::from([(
+                        "revision".into(),
+                        JsonValue::String(snapshot.revision.to_string()),
+                    )])));
+                    return Err(error);
                 }
                 return Ok(OpenResult {
                     session_id: snapshot.session_id,

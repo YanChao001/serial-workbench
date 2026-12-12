@@ -745,6 +745,31 @@ async fn two_ipc_clients_arbitrate_one_revision_without_blocking_the_other_seria
         applied.lock().unwrap().as_slice(),
         std::slice::from_ref(&expected)
     );
+    // 另一客户端拿着配置修改前的参数再次打开，只能看到冲突时的会话修订。
+    let device = f.target("device", initial.device_id.as_str());
+    let conflict = Fixture::submit(
+        &other,
+        &device,
+        "device.open",
+        json!({"configuration": initial.configuration}),
+        None,
+    )
+    .await;
+    assert_eq!(f.wait(&conflict).await.state, OperationState::Failed);
+    let read_conflict = || {
+        other.request(RpcRequest::OperationGet(Fixture::query_as(
+            &other,
+            &f.target("operation", conflict.operation_id.as_str()),
+            "operation.get",
+            json!({"operationId": conflict.operation_id}),
+        )))
+    };
+    let RpcResult::Operation(receipt) = success(read_conflict().await.unwrap()) else {
+        panic!("public open receipt")
+    };
+    let error = receipt.operation.error.unwrap();
+    assert_eq!(error.code, "CONFIGURATION_CONFLICT");
+    assert_eq!(json!(error.details), json!({"revision": revision}));
     for client in [&f.client, &other] {
         let QueryResult::Session(current) = Fixture::read_as(client, &target, "session.get").await
         else {
@@ -765,6 +790,21 @@ async fn two_ipc_clients_arbitrate_one_revision_without_blocking_the_other_seria
     };
     assert_eq!(current, unchanged);
     assert_eq!(f.provider.opens.load(Ordering::SeqCst), 2);
+    f.auth
+        .revoke(
+            &f.operator,
+            RevokeParams {
+                actor_id: other.attachment().actor_id.clone(),
+                permissions: vec!["metadata.read".into()],
+                targets: vec![device],
+            },
+        )
+        .unwrap();
+    let RpcReply::Failure { error, .. } = read_conflict().await.unwrap() else {
+        panic!("revocation must also hide the retained conflict")
+    };
+    assert_eq!(error.code, "PERMISSION_DENIED");
+    assert!(error.details.is_none());
     drop(other);
     f.finish().await;
 }
