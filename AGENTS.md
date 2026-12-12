@@ -2,7 +2,7 @@
 
 适用于主仓库。先读 [README](./README.md) 和[文档索引](./docs/README.md)；`marketplace/` 是独立子模块，遵循其自身 AGENTS。
 
-- 开始前核对工作树，保留用户未提交改动，提交时只选本任务的变更。[需求](./docs/requirements.md)定义范围，[路线与进度](./docs/plan.md)区分已交付、工作树实现和待验项。旧软件 API、存档、插件不迁入。
+- 开始前核对工作树，保留用户未提交改动，提交时只选本任务的变更。[需求](./docs/requirements.md)定义范围。恢复开发先读[当前执行与下一步](./docs/plan.md#当前执行与下一步)，对照工作树和[账本](./docs/feature-status.json)确认上次停在哪一步。旧软件 API、存档、插件不迁入。
 - 实现与评审遵循[开发规范](./docs/conventions.md)；模块、权限、生命周期、数据恢复及发布变更先按[架构](./docs/architecture.md)说明取舍、影响与验收。删除能力时核对共享调用方，清理失效引用、专属依赖、测试和文档。
 - 页面、配置、IPC 与生成按[开发指南](./docs/development.md#契约与功能接线)。保留 HashRouter、共享控件/偏好模型与未保存工作登记；手写 TypeScript 用 `unknown` 收窄、不用 `any`/`enum`，系统能力统一经 `src/lib/tauri.ts`。Rust DTO 是契约来源，变更后同步生成、检查并提交绑定。
 - 明确异步晚结果、授权和资源的归属；操作接纳、停止等待和真实终态分别处理。保存保持原子、revision 冲突及未来格式保护。维护中英、焦点与无障碍，`src/styles/shadcn.css` 保持上游原文。
