@@ -328,6 +328,7 @@ pub struct NodePackageContributions {
     pub open_ocd_probes: Vec<NodeOpenOcdProbe>,
 }
 
+pub const OPENOCD_TOOL_VERSION: &str = "0.12.0";
 pub const OPENOCD_012_RUNTIME_PATHS: [&str; 5] = [
     "bin/libgcc_s_sjlj-1.dll",
     "bin/libusb-1.0.dll",
@@ -1191,12 +1192,12 @@ impl NodePackageManifest {
                     .any(|purpose| purpose == "firmware-flash")
                 || (windows.is_none() && linux.is_none())
                 || windows.is_some_and(|tool| {
-                    tool.version != "0.12.0"
+                    tool.version != OPENOCD_TOOL_VERSION
                         || tool.path.as_str() != "bin/openocd.exe"
                         || !windows_runtime_is_complete()
                 })
                 || linux.is_some_and(|tool| {
-                    tool.version != "0.12.0" || tool.path.as_str() != "bin/openocd"
+                    tool.version != OPENOCD_TOOL_VERSION || tool.path.as_str() != "bin/openocd"
                 })
                 || self
                     .contributes

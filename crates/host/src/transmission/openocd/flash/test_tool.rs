@@ -9,9 +9,15 @@ fn main() {
         .open(control.join("trace"))
         .unwrap();
     let id = std::process::id();
-    println!("Open On-Chip Debugger 0.12.0");
+    let version = if control.join("wrong-version").exists() {
+        "0.12.1"
+    } else {
+        "0.12.0"
+    };
+    println!("Open On-Chip Debugger {version}");
     if args == ["--version"] {
-        writeln!(trace, "discover {id}").unwrap();
+        assert!(!Path::new("firmware.bin").exists());
+        writeln!(trace, "version {id}").unwrap();
         return;
     }
     let [first, setup, second, script] = args.as_slice() else {

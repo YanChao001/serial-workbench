@@ -1141,7 +1141,7 @@ describeWindows("OpenOCD from the local Windows workbench", () => {
     const verifiedPicker = await confirmOpenOcd(selection, "verified", () => {
       assert.deepEqual(
         trace().map(({ stage }) => stage),
-        ["discover", "inspect"],
+        ["version", "inspect"],
       );
     });
     const firmwareSha256 = await verifiedFlash(input, probeRevalidated);
@@ -1152,9 +1152,9 @@ describeWindows("OpenOCD from the local Windows workbench", () => {
     const verifiedTrace = trace();
     assert.deepEqual(
       verifiedTrace.map(({ stage }) => stage),
-      ["discover", "inspect", "write", "readback"],
+      ["version", "inspect", "version", "write", "readback"],
     );
-    assert.notEqual(verifiedTrace[2].pid, verifiedTrace[3].pid);
+    assert.notEqual(verifiedTrace[3].pid, verifiedTrace[4].pid);
     await browser.saveScreenshot(join(dir, "openocd-verified.png"));
 
     writeFileSync(tracePath, "");
@@ -1172,7 +1172,7 @@ describeWindows("OpenOCD from the local Windows workbench", () => {
     const cancelledTrace = trace();
     assert.deepEqual(
       cancelledTrace.map(({ stage }) => stage),
-      ["discover", "inspect", "write"],
+      ["version", "inspect", "version", "write"],
     );
     await browser.saveScreenshot(join(dir, "openocd-cancelled.png"));
     await closeTransfer();

@@ -12,7 +12,8 @@ pub(crate) use flash::{FlashInput, flash};
 #[cfg(target_os = "linux")]
 use inventory_linux::inventory;
 use serial_workbench_core::{
-    HostError, HostResult, NodeOpenOcdProbe, OPENOCD_012_RUNTIME_PATHS, OpenOcdAdapter,
+    HostError, HostResult, NodeOpenOcdProbe, OPENOCD_012_RUNTIME_PATHS, OPENOCD_TOOL_VERSION,
+    OpenOcdAdapter,
 };
 #[cfg(windows)]
 use std::collections::HashSet;
@@ -43,17 +44,8 @@ pub(crate) fn discover(
     authorize: &dyn Fn() -> HostResult<()>,
 ) -> HostResult<(Vec<OpenOcdAdapter>, bool)> {
     let check = || check_running(deadline, cancel);
-    let stage = StagedOpenOcd::new(tool, profile, check)?;
-    check()?;
-    authorize()?;
-    stage.run(Invocation {
-        args: &[OsStr::new("--version")],
-        firmware: None,
-        lease: None,
-        deadline,
-        cancel,
-    })?;
-    authorize()?;
+    let _stage =
+        StagedOpenOcd::new(tool, profile, check)?.probe_version(deadline, cancel, authorize)?;
     inventory(probe, check)
 }
 
@@ -109,10 +101,10 @@ impl StagedOpenOcd {
         profile: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<Self> {
-        if tool.version() != "0.12.0" {
-            return Err(error(
+        if tool.version() != OPENOCD_TOOL_VERSION {
+            return Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
-                "OpenOCD 0.12.0 is required",
+                format!("OpenOCD {OPENOCD_TOOL_VERSION} is required"),
             ));
         }
         let directory = usb_tool::work_directory(profile, "openocd-probe-")?;
@@ -126,6 +118,32 @@ impl StagedOpenOcd {
         Ok(Self { directory, tool })
     }
 
+    fn probe_version(
+        self,
+        deadline: Instant,
+        cancel: &AtomicBool,
+        authorize: impl Fn() -> HostResult<()>,
+    ) -> HostResult<Self> {
+        check_running(deadline, cancel)?;
+        authorize()?;
+        if let Err(error) = self.run(Invocation {
+            args: &[OsStr::new("--version")],
+            firmware: None,
+            lease: None,
+            deadline,
+            cancel,
+        }) {
+            if error.code == "TOOL_EXIT_UNCONFIRMED" {
+                // 版本进程无设备预约。只保留仍可能被它使用的工具和目录。
+                std::mem::forget(self);
+            }
+            return Err(error);
+        }
+        check_running(deadline, cancel)?;
+        authorize()?;
+        Ok(self)
+    }
+
     fn run(&self, invocation: Invocation<'_>) -> HostResult<Vec<u8>> {
         let (exit, output) = self.run_with_status(invocation, || {})?;
         if exit != 0 {
@@ -134,7 +152,7 @@ impl StagedOpenOcd {
                 "OpenOCD did not complete the inspection",
             ));
         }
-        verify_version(&output, "0.12.0")?;
+        verify_version(&output)?;
         Ok(output)
     }
 
@@ -170,7 +188,7 @@ impl StagedOpenOcd {
     }
 }
 
-fn verify_version(output: &[u8], expected: &str) -> HostResult<()> {
+fn verify_version(output: &[u8]) -> HostResult<()> {
     let mut banners = std::str::from_utf8(output)
         .unwrap_or_default()
         .lines()
@@ -178,7 +196,7 @@ fn verify_version(output: &[u8], expected: &str) -> HostResult<()> {
     if banners
         .next()
         .and_then(|banner| banner.split_ascii_whitespace().next())
-        == Some(expected)
+        == Some(OPENOCD_TOOL_VERSION)
         && banners.next().is_none()
     {
         return Ok(());

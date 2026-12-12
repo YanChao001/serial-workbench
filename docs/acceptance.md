@@ -2900,6 +2900,18 @@ cargo test --locked -p serial-workbench-host --lib official_openocd_requires_sig
 
 软件验证用 `cargo test --locked -p serial-workbench-host --lib transmission::openocd`。指定的签名工具测试会在未初始化硬件的情况下验证 Flash bank 配置和 Tcl 检查分支。签名工具执行、模拟读回与真板读回分别登记证据。 [OpenOCD Flash 命令](https://openocd.org/doc-release/html/Flash-Commands.html)
 
+### OpenOCD 写入前版本探测（AUTO-18／XFER-07）
+
+用 `cargo test --locked -p serial-workbench-host --lib signed_fixture_writes_then_reads_back_with_a_second_process -- --nocapture` 复验直接写入。签名工具清单保持 `0.12.0`，隔离程序先报告 `0.12.1`。核对只有 `--version` 进程、工作目录未暂存固件、写入未派发且无回执，独立对端的模拟 Flash 原样保留。恢复正确版本后检查先探测，再由不同进程写入和独立读回，并复验损坏读回。
+
+候选 `d53dd4b08da4b6ea275a2154742469d2d35b73fb` 在 Windows x64 通过 11 项 OpenOCD 检查，包含上面的错版本回归。官方 0.12.0 归档及五个 DLL 通过已签安装、版本探测和无设备的固定 Tcl 检查。其 Ed25519 签名和 26 个签名成员均经独立复核，归档 SHA-256 为 `f6d2888c1a0cd29126c3df06d885193742a8255af95322b018d4f3a07e9e863a`。同候选通过 4 项无头 OpenOCD 和 USB DFU 用例，覆盖确认范围、窄窗中止和丢弃晚结果。 [交付 PR #371](https://github.com/YanChao001/serial-workbench/pull/371)
+
+同候选在 Ubuntu x64 从固定源码两次构建出字节一致的 0.12.0 程序，并完成签名 ST-LINK/V2.1 原生 USB 专项。隔离对端记录一次 `[0x08000000, 0x08004000)` 擦除、129 次写入请求和 2 次独立读回请求，核对 257 字节固件、擦除余量和相邻范围。身份不符在擦写前被拒，损坏读回被检出。取消时只写入首个 2 字节，并发 Host 未能预约，随后同一探针成功重试。原始 USB 日志记录的是设备请求，版本输出保存在构建收据。 [Linux USB 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48944778167/artifacts/16604054589)
+
+同候选的 Ubuntu x64 原生工作台用 GTK 选择签名包与固件，两次均回焦，按 Esc 关闭确认时没有派发。重新确认后完成独立烧录操作。原始工件中的 0.4.1 签名包及 13 个成员独立验签和验摘要通过，工具为同一固定 ELF。核对了完整 1 MiB 模拟 Flash、257 字节固件、擦除余量及相邻原值。 [Linux 原生工作台工件](https://github.com/YanChao001/serial-workbench/actions/runs/48944778002/artifacts/16603953773)
+
+同候选在 Windows x64 原生工作台以签名 `swb.test.firmware-openocd` 0.4.1 夹具运行 65,537 字节写入。成功轨迹依次记录版本探测、芯片复核、写入前版本探测、写入及独立读回，进程各自独立。取消场景在写入阶段结束，撤权后候选清空。系统选择器回焦、擦除范围和读回摘要均通过。 [Windows 原生工作台工件](https://github.com/YanChao001/serial-workbench/actions/runs/48944777807/artifacts/16603344711)
+
 ### Linux OpenOCD 探测与写入读回（AUTO-18／XFER-07）
 
 Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固定 0.12.0 源码在两个不同目录构建。两个 ELF 逐字节一致，长度 3,679,512 字节，运行时依赖 libc 和系统 libusb。签名参考脚本核对该产物的长度与 SHA-256，并保留 OpenOCD 与随附 JimTcl 的许可。 [构建收据](https://github.com/YanChao001/serial-workbench/actions/runs/48591886169/artifacts/16427895182) · [签名输入](../packages/plugin-sdk/examples/reference-openocd/build-inputs.json)

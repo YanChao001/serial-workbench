@@ -83,7 +83,6 @@ fn signed_profile_requires_exact_windows_tool_and_every_runtime_dll() {
 fn accepts_one_exact_version_banner_and_decodes_bounded_usb_lists() {
     verify_version(
         b"Open On-Chip Debugger 0.12.0 (2023-01-14-23:37)\r\nLicensed under GNU GPL v2\r\n",
-        "0.12.0",
     )
     .unwrap();
     for output in [
@@ -93,7 +92,7 @@ fn accepts_one_exact_version_banner_and_decodes_bounded_usb_lists() {
         b"0.12.0\r\n",
     ] {
         assert_eq!(
-            verify_version(output, "0.12.0").unwrap_err().code,
+            verify_version(output).unwrap_err().code,
             "TOOL_VERSION_MISMATCH"
         );
     }

@@ -95,7 +95,11 @@ fn flash_with_inventory(
             authorize()
         };
         require_current(selected, read_inventory(&check)?)?;
-        let stage = StagedOpenOcd::new(input.tool, input.profile, check)?;
+        let stage = StagedOpenOcd::new(input.tool, input.profile, check)?.probe_version(
+            input.deadline,
+            input.cancel,
+            &authorize,
+        )?;
         let length = selection.confirmed_byte_length;
         let StagedFirmware {
             file: pinned_firmware,
@@ -241,7 +245,7 @@ fn target_check(selection: &OpenOcdFlashSelection, first: usize, last: usize) ->
 }
 
 fn require_completion(exit: u32, output: &[u8], expected: &str) -> HostResult<()> {
-    verify_version(output, "0.12.0")?;
+    verify_version(output)?;
     let output = std::str::from_utf8(output).map_err(|_| unverified())?;
     let markers = output
         .lines()
