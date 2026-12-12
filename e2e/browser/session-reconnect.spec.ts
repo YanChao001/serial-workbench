@@ -300,6 +300,11 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
     first[2],
     "Qg==",
   ]);
+  await page.getByRole("button", { name: "Freeze", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Resume", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(log).toContainText("READY");
   await history.click();
   await expect(dialog).toBeVisible();
   expect(
@@ -314,6 +319,11 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   ).toBe(1);
   await expect(dialog).toBeHidden();
   await expect(history).toHaveCount(0);
+  await expect(log).toBeVisible();
+  await expect(log).not.toContainText(/OK|LATE|READY/);
+  await expect(
+    page.getByRole("button", { name: "Freeze", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Workspace menu" }).click();
   await expect(
     page.getByRole("menuitem", { name: "Restore connection access" }),
