@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { defaults } from "./json-fixtures";
@@ -8,6 +8,7 @@ import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 const largeBurstSize = 16 * 1024;
 const burstCount = 3;
+const receiveIntervalMs = 20;
 const payloadSelector =
   '.workbench-stream-row[data-direction="rx"]:last-child .workbench-payload';
 
@@ -64,7 +65,7 @@ function receiveBurstItem(bytes: Buffer, offset: number) {
       eventSeq: String(sequence),
       time: {
         ...receiveEvent.time,
-        sourceMonoNs: String(sequence * 20_000_000),
+        sourceMonoNs: String(sequence * receiveIntervalMs * 1_000_000),
       },
       payload: {
         bytesBase64: bytes.toString("base64"),
@@ -183,6 +184,27 @@ async function expectReceiveFollowing(page: Page) {
     .toBeLessThanOrEqual(1);
 }
 
+async function startRenderingMeasurement(cdp: CDPSession) {
+  const { metrics: before } = await cdp.send("Performance.getMetrics");
+  return async () => {
+    const { metrics: after } = await cdp.send("Performance.getMetrics");
+    const delta = (name: string) => {
+      const start = before.find((entry) => entry.name === name)?.value;
+      const end = after.find((entry) => entry.name === name)?.value;
+      if (start === undefined || end === undefined)
+        throw new Error(`Chromium did not return ${name}`);
+      return end - start;
+    };
+    return {
+      layoutCount: delta("LayoutCount"),
+      layoutMs: 1000 * delta("LayoutDuration"),
+      styleMs: 1000 * delta("RecalcStyleDuration"),
+      scriptMs: 1000 * delta("ScriptDuration"),
+      taskMs: 1000 * delta("TaskDuration"),
+    };
+  };
+}
+
 for (const [name, bytes] of [
   ["short multilingual UTF-8", multilingualBytes(1024)],
   ["large multilingual UTF-8", multilingualBytes(largeBurstSize)],
@@ -209,22 +231,9 @@ for (const [name, bytes] of [
       await page.evaluate(
         () => new Promise((resolve) => setTimeout(resolve, 120)),
       );
-      const { metrics: before } = await cdp.send("Performance.getMetrics");
+      const finish = await startRenderingMeasurement(cdp);
       const result = await displayBurst(page, input, offset, expected);
-      const { metrics: after } = await cdp.send("Performance.getMetrics");
-      const delta = (name: string) => {
-        const start = before.find((entry) => entry.name === name)?.value;
-        const end = after.find((entry) => entry.name === name)?.value;
-        if (start === undefined || end === undefined)
-          throw new Error(`Chromium did not return ${name}`);
-        return end - start;
-      };
-      return {
-        ...result,
-        layoutCount: delta("LayoutCount"),
-        layoutMs: 1000 * delta("LayoutDuration"),
-        styleMs: 1000 * delta("RecalcStyleDuration"),
-      };
+      return { ...result, ...(await finish()) };
     };
 
     const first = await measure(firstBytes, 0, firstText);
@@ -408,6 +417,28 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
   await expectReceiveFollowing(page);
   expect(await selectReceivePayload(page)).toBe(expected);
 
+  const rawSha256 = await expectRawBytes(page, bytes);
+  const report = {
+    platform: process.platform,
+    browser: browser.version(),
+    viewport: page.viewportSize(),
+    bytes: bytes.length,
+    rawSha256,
+    keyboardRoundTripMs,
+    pointerRoundTripMs,
+    ...displayed,
+  };
+  await writeFile(
+    info.outputPath("receive-burst-input.json"),
+    JSON.stringify(report, null, 2),
+  );
+  await info.attach("receive burst input", {
+    body: JSON.stringify(report),
+    contentType: "application/json",
+  });
+});
+
+async function expectRawBytes(page: Page, bytes: Buffer) {
   const terminal = page.getByRole("region", { name: "Receive", exact: true });
   await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
   const expectedSha256 = createHash("sha256").update(bytes).digest("hex");
@@ -430,22 +461,212 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
     .update(await renderedBytes())
     .digest("hex");
   expect(rawSha256).toBe(expectedSha256);
-  const report = {
-    platform: process.platform,
-    browser: browser.version(),
-    viewport: page.viewportSize(),
-    bytes: bytes.length,
-    rawSha256,
-    keyboardRoundTripMs,
-    pointerRoundTripMs,
-    ...displayed,
-  };
-  await writeFile(
-    info.outputPath("receive-burst-input.json"),
-    JSON.stringify(report, null, 2),
-  );
-  await info.attach("receive burst input", {
-    body: JSON.stringify(report),
-    contentType: "application/json",
-  });
-});
+  return rawSha256;
+}
+
+const slowViewTest = test.extend({ trace: "off", screenshot: "off" });
+
+slowViewTest(
+  "slow receive view keeps editing, freeze and resume live during continuous delivery",
+  async ({ browser, page }, info) => {
+    slowViewTest.setTimeout(60_000);
+    await openReceiveFixture(page);
+    const bytes = binaryBytes();
+    const expected = new TextDecoder().decode(bytes, { stream: true });
+    const chunkBytes = 256;
+    const items = Array.from({ length: bytes.length / chunkBytes }, (_, i) =>
+      receiveBurstItem(
+        bytes.subarray(i * chunkBytes, (i + 1) * chunkBytes),
+        i * chunkBytes,
+      ),
+    );
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    const freeze = page.getByRole("button", { name: "Freeze", exact: true });
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    const payload = page.locator(payloadSelector);
+    await draft.focus();
+
+    const cpuThrottle = 4;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
+    await cdp.send("Performance.enable");
+    const finishRendering = await startRenderingMeasurement(cdp);
+    // 按来源时钟安排投递，不等正文渲染或操作完成。记录实际到达时间，浏览器定时器也会受降速影响。
+    const probe = await page.evaluateHandle(
+      ({ items, interval, payloadSelector, expected }) => {
+        const started = performance.now();
+        const deliveries: { elapsedMs: number; subscribers: number }[] = [];
+        const controls: {
+          action: string;
+          chunks: number;
+          eventMs: number;
+          deliveredMs: number;
+          nextFrameMs?: number;
+        }[] = [];
+        const record = (event: Event) => {
+          if (!event.isTrusted || !(event.target instanceof Element)) return;
+          const action =
+            event.type === "input"
+              ? event.target.matches(".workbench-draft") && "input"
+              : event.target.closest("button")?.getAttribute("aria-label");
+          if (action !== "input" && action !== "Freeze" && action !== "Resume")
+            return;
+          const sample: (typeof controls)[number] = {
+            action,
+            chunks: deliveries.length,
+            eventMs: event.timeStamp - started,
+            deliveredMs: performance.now() - started,
+          };
+          controls.push(sample);
+          requestAnimationFrame(() => {
+            sample.nextFrameMs = performance.now() - started;
+          });
+        };
+        document.addEventListener("input", record, true);
+        document.addEventListener("click", record, true);
+        let timer: number;
+        const delivered = new Promise<void>((resolve) => {
+          timer = window.setInterval(() => {
+            const item = items[deliveries.length]!;
+            const subscribers = window.workbenchFixture.emitRaw([item]);
+            deliveries.push({
+              elapsedMs: performance.now() - started,
+              subscribers,
+            });
+            if (deliveries.length === items.length) {
+              clearInterval(timer);
+              resolve();
+            }
+          }, interval);
+        });
+        // 与投递和输入共用时间原点。只在末批到达后读取正文，避免逐帧复制不断增长的文本。
+        const framesMs: number[] = [];
+        let fullPayloadMs: number | undefined;
+        let fullPayloadNextFrameMs: number | undefined;
+        const observe = () => {
+          const now = performance.now() - started;
+          framesMs.push(now);
+          if (fullPayloadMs !== undefined) {
+            fullPayloadNextFrameMs = now;
+            return;
+          }
+          if (
+            deliveries.length === items.length &&
+            document.querySelector(payloadSelector)?.textContent === expected
+          )
+            fullPayloadMs = now;
+          frame = requestAnimationFrame(observe);
+        };
+        let frame = requestAnimationFrame(observe);
+        return {
+          deliveries,
+          delivered,
+          complete: () => fullPayloadNextFrameMs !== undefined,
+          stop() {
+            clearInterval(timer);
+            cancelAnimationFrame(frame);
+            document.removeEventListener("input", record, true);
+            document.removeEventListener("click", record, true);
+            return {
+              deliveries,
+              controls,
+              framesMs,
+              fullPayloadMs,
+              fullPayloadNextFrameMs,
+            };
+          },
+        };
+      },
+      { items, interval: receiveIntervalMs, payloadSelector, expected },
+    );
+    const prefix = "sta";
+    const suffix = "tus";
+    const count = () => probe.evaluate((probe) => probe.deliveries.length);
+    let atFreeze: number | undefined;
+    let atResume: number | undefined;
+    let rawSha256: string | undefined;
+    let rendering: Awaited<ReturnType<typeof finishRendering>> | undefined;
+    const stop = () => probe.evaluate((probe) => probe.stop());
+    let samples: Awaited<ReturnType<typeof stop>>;
+    try {
+      await expect(payload).toContainText("SWBtrace");
+      await draft.pressSequentially(prefix);
+      await expect(draft).toHaveValue(prefix);
+      await freeze.click();
+      await expect(resume).toHaveAttribute("aria-pressed", "true");
+      const frozen = await payload.textContent();
+      atFreeze = await count();
+      await expect.poll(count).toBeGreaterThan(atFreeze);
+      await expect(page.locator(".workbench-pending-count")).toBeVisible();
+      expect(await payload.textContent()).toBe(frozen);
+      await resume.click();
+      await expect(freeze).toHaveAttribute("aria-pressed", "false");
+      atResume = await count();
+      expect(atResume).toBeLessThan(items.length);
+      await draft.pressSequentially(suffix);
+      await probe.evaluate((probe) => probe.delivered);
+      await expect
+        .poll(() => probe.evaluate((probe) => probe.complete()))
+        .toBe(true);
+      await expectReceiveFollowing(page);
+      await expect(draft).toHaveValue(prefix + suffix);
+      rendering = await finishRendering();
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      rawSha256 = await expectRawBytes(page, bytes);
+    } finally {
+      samples = await stop();
+      await probe.dispose();
+      await cdp.detach();
+      // 与长草稿诊断同口径。100 ms 仅作参考，性能验收另跑 T06。
+      const referenceMs = 100;
+      const report = {
+        scope:
+          "Synthetic Chromium RX. Latency covers event delivery to the next animation callback.",
+        platform: process.platform,
+        browser: browser.version(),
+        viewport: page.viewportSize(),
+        workers: info.config.workers,
+        cpuThrottle,
+        bytes: bytes.length,
+        chunkBytes,
+        receiveIntervalMs,
+        rendering,
+        atFreeze,
+        atResume,
+        rawSha256,
+        referenceMs,
+        inputAtOrAboveReference: samples.controls.filter(
+          ({ action, deliveredMs, nextFrameMs }) =>
+            action === "input" &&
+            nextFrameMs !== undefined &&
+            nextFrameMs - deliveredMs >= referenceMs,
+        ).length,
+        ...samples,
+      };
+      const path = info.outputPath("receive-slow-view.json");
+      await writeFile(path, JSON.stringify(report, null, 2));
+      await info.attach("receive slow view", {
+        path,
+        contentType: "application/json",
+      });
+    }
+    expect(
+      samples.deliveries.every(({ subscribers }) => subscribers === 1),
+    ).toBe(true);
+    expect(samples.controls.map(({ action }) => action)).toEqual([
+      ...Array<string>(prefix.length).fill("input"),
+      "Freeze",
+      "Resume",
+      ...Array<string>(suffix.length).fill("input"),
+    ]);
+    expect(
+      samples.controls.every(
+        ({ chunks, nextFrameMs }) =>
+          chunks > 0 && chunks < items.length && nextFrameMs !== undefined,
+      ),
+    ).toBe(true);
+  },
+);
