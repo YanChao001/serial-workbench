@@ -1341,15 +1341,7 @@ export function WorkspaceLayout({
   const session = state.sessions.find((value) => value.sessionId === sessionId);
   const stream = sessionId ? state.streams.get(sessionId) : undefined;
   const labelHostId = host.connection?.attachment.hostId;
-  const labelHost = host.connection
-    ? JSON.stringify([
-        labelHostId,
-        host.connection.attachment.instanceEpoch,
-        host.connection.generation,
-        host.connection.attachment.actorId,
-        host.connection.attachment.clientId,
-      ])
-    : undefined;
+  const labelHost = host.connection ? nativeOwnershipKey : undefined;
   const tabNameSources = useMemo(
     () =>
       new Map(
@@ -3030,14 +3022,20 @@ export function WorkspaceLayout({
     ready: !disabled && state.status === "ready",
     watchActions: watchAvailableActions,
   });
-  const receiveScope = JSON.stringify([
-    nativeOwnershipKey,
-    workspaceKey,
-    workspaceSelection,
-    selected,
-    sessionId,
-    session?.sessionEpoch,
-  ]);
+  // 空视图在 Host 就绪前后保持挂载。有数据来源时，换代或撤权必须释放冻结快照。
+  const receiveScope = JSON.stringify(
+    sessionId
+      ? [
+          nativeOwnershipKey,
+          workspaceKey,
+          workspaceSelection,
+          selected,
+          sessionId,
+          session?.sessionEpoch,
+          nativeErrorCode(stream?.error) === "PERMISSION_DENIED",
+        ]
+      : [selected ?? "unconnected"],
+  );
   const activeReceiveScope = useRef(receiveScope);
   activeReceiveScope.current = receiveScope;
   const currentChartLink =

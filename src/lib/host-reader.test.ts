@@ -1627,17 +1627,32 @@ describe("Host raw reader owner", () => {
     }
   });
 
-  it("retains received bytes and its cursor when explicitly recovering a denied same-epoch reader", async () => {
+  it("hides denied bytes until the same-epoch subscription resumes from its original cursor", async () => {
     const h = await setupReader();
+    const read = () =>
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId);
+    const expectHidden = () => {
+      expect(read()).toMatchObject({
+        error: { code: "PERMISSION_DENIED" },
+        items: [],
+        trimmed: false,
+      });
+      expect(read()?.sourceSubscriptionId).toBeUndefined();
+      expect(read()?.sourceItems).toBeUndefined();
+      expect(read()?.removed).toBeUndefined();
+    };
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const stop = h.workspace.watchSession(h.session.sessionId, () => {});
     try {
       await waitFor(() => expect(h.deliveries).toHaveLength(1));
       h.batch(0, "0", "1");
       await waitFor(() => expect(h.native.rawRequest).toHaveBeenCalledTimes(3));
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
-          ?.sourceSubscriptionId,
-      ).toBe(h.deliveries[0]?.id);
+      expect(read()?.sourceSubscriptionId).toBe(h.deliveries[0]?.id);
+      const originalView = read();
+      expect(originalView?.sourceItems).toHaveLength(1);
       const original = vi.mocked(h.native.rawRequest).getMockImplementation()!;
       vi.mocked(h.native.rawRequest).mockResolvedValue(
         parseReply({
@@ -1663,17 +1678,22 @@ describe("Host raw reader owner", () => {
           },
         },
       });
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
-          ?.sourceSubscriptionId,
-      ).toBeUndefined();
+      expect(read()?.sourceSubscriptionId).toBeUndefined();
       await waitFor(() =>
-        expect(
-          h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
-            ?.error,
-        ).toMatchObject({ code: "PERMISSION_DENIED" }),
+        expect(read()?.error).toMatchObject({ code: "PERMISSION_DENIED" }),
       );
+      expectHidden();
       vi.mocked(h.native.rawRequest).mockImplementation(original);
+      const subscribe = vi
+        .mocked(h.native.rawSubscribe)
+        .getMockImplementation()!;
+      vi.mocked(h.native.rawSubscribe).mockImplementationOnce(
+        async (...args) => {
+          const id = await subscribe(...args);
+          await ready;
+          return id;
+        },
+      );
       await h.workspace.trustedConnect(
         h.session.deviceId,
         undefined,
@@ -1683,18 +1703,20 @@ describe("Host raw reader owner", () => {
       expect(h.deliveries[1]?.query.params.after).toMatchObject({
         position: "1",
       });
+      expectHidden();
+      release();
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
+      expect(read()?.items).toEqual(originalView?.items);
+      expect(read()?.sourceItems).toEqual(originalView?.sourceItems);
       h.batch(0, "1", "2");
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
-      ).toHaveLength(1);
+      expect(read()?.items).toHaveLength(1);
       h.batch(1, "1", "2");
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId),
-      ).toMatchObject({
+      expect(read()).toMatchObject({
         error: null,
         items: [expect.any(Object), expect.any(Object)],
       });
     } finally {
+      release();
       stop();
       h.workspace.dispose();
     }
@@ -2128,9 +2150,11 @@ describe("Host raw reader owner", () => {
     expect(h.deliveries.at(-1)?.query.params.after).toMatchObject({
       position: "1",
     });
-    expect(
-      h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
-    ).toHaveLength(1);
+    const denied = h.workspace
+      .getSnapshot()
+      .state.streams.get(h.session.sessionId);
+    expect(denied?.items).toEqual([]);
+    expect(denied?.sourceItems).toBeUndefined();
     await waitFor(() =>
       expect(h.native.rawUnsubscribe).toHaveBeenCalledTimes(4),
     );

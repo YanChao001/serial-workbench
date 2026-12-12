@@ -143,6 +143,8 @@ export function createSessionReaders(
       resume?.history ??
       new ReceiveHistoryBuffer(undefined, { preserveSource: true });
     let historyChanged = false;
+    let historyHidden =
+      nativeErrorCode(resume?.view.error) === "PERMISSION_DENIED";
     const entry = {
       epoch: session.sessionEpoch,
       controller,
@@ -184,7 +186,7 @@ export function createSessionReaders(
         publish();
       },
       snapshot: (): ReaderResume => ({
-        view: { ...readView(), error: null },
+        view: readView(),
         history,
         cursor: resumeCursor,
         recoveries: 0,
@@ -193,7 +195,7 @@ export function createSessionReaders(
         if (
           closed ||
           !authorized ||
-          nativeErrorCode(view.error) === "PERMISSION_DENIED" ||
+          historyHidden ||
           connection.generation !== originalGeneration ||
           connection.attachment.hostId !== originalHost ||
           connection.attachment.instanceEpoch !== originalInstance
@@ -225,7 +227,7 @@ export function createSessionReaders(
     let recoveries = resume?.recoveries ?? 0;
     let authorized = false;
     const readView = () => {
-      if (historyChanged) {
+      if (historyChanged && !historyHidden) {
         view = {
           ...view,
           items: history.items(),
@@ -302,8 +304,12 @@ export function createSessionReaders(
           sessionEpoch: numeric(session.sessionEpoch),
         }),
       );
+      // 仅明确拒读后隐藏显示和原始记录。同代缓存与游标留在读者内，供重新授权接续。
+      if (nativeErrorCode(error) === "PERMISSION_DENIED") historyHidden = true;
       view = {
-        ...view,
+        ...(historyHidden
+          ? { items: [], trimmed: false, receiveIdleMs: view.receiveIdleMs }
+          : view),
         error: error instanceof Error ? error : new Error(String(error)),
         sourceSubscriptionId: undefined,
         previousEpoch: undefined,
@@ -538,9 +544,15 @@ export function createSessionReaders(
       controller.signal.addEventListener("abort", channel.unsubscribe, {
         once: true,
       });
+      if (historyHidden) {
+        historyHidden = false;
+        historyChanged = true;
+      }
+      const snapshot = readView();
       view = {
-        ...view,
-        sourceItems: view.sourceItems ?? history.sourceItems(),
+        ...snapshot,
+        error: null,
+        sourceItems: snapshot.sourceItems ?? history.sourceItems(),
         sourceSubscriptionId: channel.subscriptionId,
         previousEpoch,
       };

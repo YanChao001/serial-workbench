@@ -2218,6 +2218,45 @@ it("releases a frozen snapshot when the same view switches to another session at
   expect(adapter.open).toHaveBeenCalledTimes(2);
   expect(adapter.send).not.toHaveBeenCalled();
 });
+it("ends a frozen view when access to the current stream is revoked", async () => {
+  const adapter = host();
+  const content = () => <WorkspaceLayout host={adapter} labels={labels} />;
+  const items = [receivedByte("A", "1")];
+  adapter.state.streams = new Map([
+    ["session", { items, trimmed: false, error: null }],
+  ]);
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("A"));
+  fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
+
+  const denied = new HostRequestError({
+    code: "PERMISSION_DENIED",
+    message: "Revoked",
+    retryable: false,
+  });
+  adapter.state.streams = new Map([
+    ["session", { items: [], trimmed: false, error: denied }],
+  ]);
+  view.rerender(content());
+  expect(screen.getByRole("log")).not.toHaveTextContent("A");
+  expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+
+  adapter.state.streams = new Map([
+    [
+      "session",
+      {
+        items: [...items, receivedByte("B", "2")],
+        trimmed: false,
+        error: null,
+      },
+    ],
+  ]);
+  view.rerender(content());
+  expect(screen.getByRole("log")).toHaveTextContent("AB");
+  expect(adapter.open).toHaveBeenCalledTimes(1);
+  expect(adapter.send).not.toHaveBeenCalled();
+});
 it("keeps only uncleared history in a read-only dialog after reconnect and closes it on revocation", async () => {
   const adapter = host();
   const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
