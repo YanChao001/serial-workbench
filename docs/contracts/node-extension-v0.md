@@ -58,6 +58,8 @@ Windows 或具备工具监护能力的 Linux 本机控制调用可用 `session.t
 
 配方提供单固件的擦除单元 `sectorSize`、可用地址上限 `addressLimit`、离线探测参数与预期输出行、写入参数、进度和校验规则。执行整片擦除的工具应以完整容量作为一个擦除单元，并只允许零偏移。可选的 `usbIds` 声明 1 至 16 个非零、不重复的 `{vid,pid}`。声明后，只有同时匹配其中一对标识和可靠串口序列号的原生设备才会显示配方，并在交接前复核。旧配方沿用原有的原生串口资格规则。
 
+可选的 `rejectFirmwareFirstByte` 为 `0` 至 `255` 的整数。固定固件的首字节等于声明值时，Host 在暂存及运行探测前返回 `FIRMWARE_FORMAT_UNSUPPORTED`，原串口会话继续可用。旧 esptool 请求及已知 esptool 工具识别仍要求原始二进制，遇到 `:` 继续返回 `FIRMWARE_BINARY_REQUIRED`。新字段要求兼容 Host，旧 Host 会拒绝包含该字段的清单。
+
 写入参数包含一次 `serialPort` 和一个固件占位符。`firmwareFile` 支持固定前后缀和暂存绝对路径。`firmwareFileName` 在 Windows 提供私有工作目录下的固定 ASCII 固件名，在 Linux 提供封存输入的 ASCII 描述符路径。`offsetHex` 最多出现一次，省略时只接受零偏移。原有内联配置通过 `*_CFGFILE` 传递。也可用 `configurationResource` 和一个 `configurationFile` 参数引用同包同目标的 `data` 资源，大小上限 2 MiB。Host 暂存经签名摘要核对的独立副本。
 
 进度可读取行首十六进制地址、带百分号的数值或连续生成的 ASCII 进度条。`delimitedPercent` 在固定行首与分隔符后读取百分比，可跟随页数等有界文字。ASCII 进度条按固定前缀和宽度计算连续填充字符。完成回执要求工具零退出及独立的整行校验。`verifiedOutputLine` 匹配固定文本。`verifiedOutputBytes` 根据实际暂存字节数匹配行首和单复数后缀。每个配方选一种校验规则，失败和取消保留进度及实际结果。

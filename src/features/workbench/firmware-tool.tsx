@@ -107,6 +107,12 @@ export function FirmwareTool({
       ? operation.result.value
       : undefined;
   const error = job?.error ?? operation?.error?.code;
+  const firmwareFileError =
+    error === "FIRMWARE_BINARY_REQUIRED"
+      ? t("workbench.firmware.binaryRequired")
+      : error === "FIRMWARE_FORMAT_UNSUPPORTED"
+        ? t("workbench.firmware.formatUnsupported")
+        : undefined;
   const status = task.running
     ? job?.cancelPending || operation?.state === "cancel_requested"
       ? t("workbench.firmware.cancelPending")
@@ -162,8 +168,8 @@ export function FirmwareTool({
               {result?.recipe?.reopenErrorCode && (
                 <p>{t("workbench.firmware.returnFailed")}</p>
               )}
-              {error === "FIRMWARE_BINARY_REQUIRED" ? (
-                <p>{t("workbench.firmware.binaryRequired")}</p>
+              {firmwareFileError ? (
+                <p>{firmwareFileError}</p>
               ) : (
                 error &&
                 operation?.state !== "cancelled" && (

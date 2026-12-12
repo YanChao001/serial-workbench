@@ -4846,6 +4846,7 @@ export type NodeSerialToolRecipe_Deserialize = {
   toolId: Id;
   sectorSize: number;
   addressLimit: number;
+  rejectFirmwareFirstByte?: number;
   usbIds?: NodeSerialToolUsbId[];
   probeArguments: string[];
   probeOutputLine: string;
@@ -4862,6 +4863,7 @@ export type NodeSerialToolRecipe_Serialize = {
   toolId: Id;
   sectorSize: number;
   addressLimit: number;
+  rejectFirmwareFirstByte?: number;
   usbIds?: NodeSerialToolUsbId[];
   probeArguments: string[];
   probeOutputLine: string;

@@ -62,11 +62,32 @@ const bossacSelection: SerialToolRecipeSummary = {
   acceptsOffset: false,
 };
 
-for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
+for (const scenario of [
+  "wide",
+  "narrow",
+  "whole-flash",
+  "binary-required",
+  "format-unsupported",
+]) {
   const chinese = scenario === "narrow";
   const wholeFlash = scenario === "whole-flash";
   const binaryRequired = scenario === "binary-required";
-  const selected = wholeFlash ? bossacSelection : recipes[chinese ? 1 : 0]!;
+  const formatUnsupported = scenario === "format-unsupported";
+  const fixtureRecipe = chinese || formatUnsupported;
+  const fileRejection = binaryRequired
+    ? {
+        code: "FIRMWARE_BINARY_REQUIRED",
+        help: "Choose a raw binary firmware file (.bin).",
+      }
+    : formatUnsupported
+      ? {
+          code: "FIRMWARE_FORMAT_UNSUPPORTED",
+          help: "Choose a firmware format supported by this recipe.",
+        }
+      : undefined;
+  const selected = wholeFlash
+    ? bossacSelection
+    : recipes[fixtureRecipe ? 1 : 0]!;
   test(
     wholeFlash
       ? "BOSSA confirms the whole flash before submitting a four-byte image"
@@ -74,7 +95,9 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
         ? "narrow firmware confirmation preserves scope through cancellation"
         : binaryRequired
           ? "esptool format rejection tells the user which firmware file to choose"
-          : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+          : formatUnsupported
+            ? "a signed recipe format rejection gives a readable file hint"
+            : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const file = {
@@ -114,7 +137,7 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
           recipes,
           initialJson,
           chinese,
-          binaryRequired,
+          fileRejection,
           toolVersion,
           byteLength,
         }) => {
@@ -166,14 +189,13 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
               )
                 throw new Error("The operation observation changed target");
               if (args.cancel === true) fixture.cancels++;
-              if (binaryRequired)
+              if (fileRejection)
                 return {
                   ...admitted,
                   state: "interrupted",
                   error: {
-                    code: "FIRMWARE_BINARY_REQUIRED",
-                    message:
-                      "Choose a raw binary firmware image for this esptool recipe",
+                    code: fileRejection.code,
+                    message: "The fixture rejected the firmware input",
                     retryable: false,
                   },
                 };
@@ -224,7 +246,7 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
           recipes: [...recipes, bossacSelection],
           initialJson: JSON.stringify(operation("firmware-receipt")),
           chinese,
-          binaryRequired,
+          fileRejection,
           toolVersion: selected.toolVersion,
           byteLength: Number(file.length),
         },
@@ -291,7 +313,7 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
         name: label("烧录工具", "Flash tool"),
       });
       const selectedLabel = `${selected.displayName} ${selected.toolVersion}`;
-      if (chinese || wholeFlash) {
+      if (fixtureRecipe || wholeFlash) {
         await flashTool.click();
         await page.getByRole("option", { name: selectedLabel }).click();
       }
@@ -323,11 +345,11 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
       } else {
         await offset.fill("1");
         await expect(review).toBeDisabled();
-        await offset.fill(chinese ? "0x100" : "0x10000");
+        await offset.fill(fixtureRecipe ? "0x100" : "0x10000");
       }
       const range = wholeFlash
         ? "[0x0, 0x80000)"
-        : chinese
+        : fixtureRecipe
           ? "[0x100, 0x1300)"
           : "[0x10000, 0x12000)";
       await expect(panel.getByText(range)).toBeVisible();
@@ -356,15 +378,13 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
       await confirm
         .getByRole("button", { name: label("开始烧录", "Start flash") })
         .click();
-      if (binaryRequired) {
+      if (fileRejection) {
         await expect(
-          panel.getByText("Choose a raw binary firmware file (.bin).", {
+          panel.getByText(fileRejection.help, {
             exact: true,
           }),
         ).toBeVisible();
-        await expect(panel.getByText("FIRMWARE_BINARY_REQUIRED")).toHaveCount(
-          0,
-        );
+        await expect(panel.getByText(fileRejection.code)).toHaveCount(0);
         await expect(panel.getByText("Serial port returned")).toHaveCount(0);
         return;
       }
