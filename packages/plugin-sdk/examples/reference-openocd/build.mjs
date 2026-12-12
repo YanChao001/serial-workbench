@@ -96,15 +96,20 @@ if (
 }
 
 const triple = run(compiler, ["-dumpmachine"]).trim();
-const compilerVersion = run(compiler, ["--version"]).split("\n")[0];
+const compilerPackageVersion = run("dpkg-query", [
+  "-W",
+  "-f=${Version}",
+  compiler,
+]).trim();
 if (
   triple !== "x86_64-linux-gnu" ||
-  run(compiler, ["-dumpversion"]).trim() !== "11"
+  compilerPackageVersion !== inputs.gccPackageVersion
 ) {
   throw new Error(
-    "OpenOCD requires the Linux x64 GCC 11 toolchain for this build",
+    `OpenOCD requires ${compiler} ${inputs.gccPackageVersion} for x86_64-linux-gnu (found ${compilerPackageVersion} for ${triple})`,
   );
 }
+const compilerVersion = run(compiler, ["--version"]).split("\n")[0];
 
 const root = resolve(output);
 mkdirSync(root, { mode: 0o700 });
@@ -192,6 +197,7 @@ const evidence = {
   binarySize: statSync(binary).size,
   version: inputs.version,
   compiler: compilerVersion,
+  compilerPackageVersion,
   compilerTarget: triple,
   strip: run("strip", ["--version"]).split("\n")[0],
   libusbVersion: run("pkg-config", ["--modversion", "libusb-1.0"], {

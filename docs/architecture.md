@@ -536,6 +536,8 @@ Host 在同一个工具连接里核对芯片、暂停后复核身份和保护位
 
 Linux x64 按固定 OpenOCD 0.12.0 源码及其随附的 JimTcl 构建签名工具，复用 Linux USB 工具监护和预约。Ubuntu 22.04 和 Debian Bookworm 提供的系统 JimTcl 版本不同，验收检查构建产物的依赖和启动。探针发现读取内核 USB 拓扑、当前设备地址及序列号，复核时同时用拓扑和序列号限定 OpenOCD 连接。输入须完整适配 0.12.0 的路径选择器。签名目标档案决定芯片和 Flash 几何，沿用每阶段身份复核与独立读回。隔离环境验收签名包、同型号歧义、身份变化和预约交还，实际芯片与写保护按板卡另行取证。 [Debian OpenOCD](https://packages.debian.org/bookworm/openocd) · [Ubuntu OpenOCD](https://packages.ubuntu.com/jammy/openocd) · [上游 USB 位置选择器](https://github.com/openocd-org/openocd/blob/v0.12.0/src/jtag/adapter.c#L283-L347)
 
+Ubuntu 的 GCC 11 补丁版本 `11.4.0-1ubuntu1~22.04.4` 由签发构建输入锁定。两台原生 runner 各重建两次，得到的新 ELF 一致，与旧制品仅相差 `.comment` 区的一个编译器版本字节，加载段保持一致。构建先确认已安装的编译器包版本，签发再校验唯一的制品长度与摘要。新制品使用递增的扩展版本，原签名包保留独立身份。验收在一次性 Ubuntu x64 runner 检查实际软件包版本、两次独立重建和 USB 对端的写入读回。 [Ubuntu 编译器更新](https://ubuntu.com/security/notices/USN-9787-1) · [首轮候选结果](https://github.com/YanChao001/serial-workbench/actions/runs/48932693142) · [独立复验](https://github.com/YanChao001/serial-workbench/actions/runs/48932991903)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。
@@ -559,7 +561,11 @@ Linux x64 按固定 OpenOCD 0.12.0 源码及其随附的 JimTcl 构建签名工�
 
 配方发现、预留、交给工具和交还使用同一原生设备目录与身份判定。交给工具及交还分别要求新开展的扫描。插件目录繁忙仍会标记合并后的目录待刷新，串口交接使用同次原生扫描的结果。
 
-Linux 固件、内联环境配置和常规工具映像使用内核封存。AVRDUDE 的 `-C` 配置经 `realpath` 打开，Host 将签名资源放在独占临时目录的只读文件中，每次启动前复核文件身份、长度和摘要。官方 esptool 5.7.0 的 Linux x64 引导程序也需要规范路径，以便重新读取其映像内的归档。仅该官方映像使用私有目录中的具名文件。监护进程以只读描述符持有文件，取得 Linux 读租约后复核路径身份和固定摘要，从同一描述符执行。执行后内核保护正在使用的映像免于写入。路径按 Host 所属系统账户隔离。缺少租约支持、只读文件改写或路径替换时，离线探测应在串口交出前失败。额外 Python 运行时会改变官方独立程序的部署方式，因此沿用固定的官方制品。 [AVRDUDE 配置读取](https://github.com/avrdudes/avrdude/blob/v8.2/src/config.c#L397-L411) · [PyInstaller 路径解析](https://github.com/pyinstaller/pyinstaller/blob/v6.17.0/bootloader/src/pyi_main.c#L1192-L1222) · [Linux 文件租约](https://man7.org/linux/man-pages/man2/F_SETLEASE.2const.html)
+Linux 固件、内联环境配置和常规工具映像使用内核封存。AVRDUDE 的 `-C` 配置经 `realpath` 打开，Host 将签名资源放在独占临时目录的只读文件中，每次启动前复核文件身份、长度和摘要。官方 esptool 5.7.0 的 Linux x64 引导程序需要规范路径，以便重新读取其映像内的归档。额外 Python 运行时会改变官方独立程序的部署方式，因此沿用固定官方制品。 [AVRDUDE 配置读取](https://github.com/avrdudes/avrdude/blob/v8.2/src/config.c#L397-L411) · [PyInstaller 路径解析](https://github.com/pyinstaller/pyinstaller/blob/v6.17.0/bootloader/src/pyi_main.c#L1192-L1222)
+
+以 SDK `0.3` 签发的 Linux 串口工具可在对应目标资源上声明 `linuxLaunch: "namedImage"`。Host 从获执行信任且当前有效的签名资源取得目标映像及长度和摘要，在私有暂存目录中使用固定文件名。把路径交给调用者或签名包会使暂存和复核跨出这个目录。缺省模式仍是内核封存。USB DFU 和 OpenOCD 使用封存映像。已有官方 esptool 包按已知映像凭据选择具名模式，保留原归档的签名。
+
+监护私有接口显式选择封存或具名模式。具名分支以只读描述符复核同一账户、同一 inode、固定名称、仅所有者可访问的目录和映像权限。取得 Linux 读租约后复核签名长度和摘要，再检查路径身份，从同一描述符执行。租约保持到实际 exec。Linux 内核继续限制写入正在运行的映像。目录按 Host 所属系统账户隔离。封存、租约、身份或完整性检查失败时，离线探测在串口交出前结算失败。验收使用独立签名的另一种 ELF、原官方包、摘要或 inode 变化和写句柄占用，并复验封存路径、进程退出与设备预约。 [Linux 文件租约](https://man7.org/linux/man-pages/man2/F_SETLEASE.2const.html)
 
 Linux 串口烧录以独立子进程监护一棵工具进程树，复用 Host 已有的预约和按身份交还。进程组只覆盖留在组内的进程。cgroup 委派需要额外的运行环境，因此按现有 Linux 最低内核选择独立 subreaper。Host 退出或取消时关闭私有控制管道。监护只向仍能等待的自有子进程发信号，并继续收取接管的后代。子进程目录只提供候选，终态以 `waitpid` 确认已无可等待的子进程为准。监护失联或未能确认终态时，Host 继续保留串口预约。工具输出与终态通道分开。接线验收覆盖子进程离开原进程组、Host 结束、进程监护失联、两个独立签名配方及原串口重新可写。 [子进程接管](https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html) · [进程等待](https://man7.org/linux/man-pages/man2/waitpid.2.html) · [子进程目录边界](https://man7.org/linux/man-pages/man5/proc_tid_children.5.html)
 
@@ -846,9 +852,9 @@ JSON 与 YAML 定义进入同一版本化字段校验。工作台显式选择格
 
 接线时将用户选择绑定到目录摘要、包 ID、版本和归档摘要。安装前校验下载大小、摘要、归档签名、包清单及准确来源，在既有安装事务中复核目录和来源授权。安装继承 revision 和本机显式管理边界。同一来源的相容升级复用现有执行信任，其他变化继续走已有确认。网络下载和版本选择由 Host 协调，需要限额、超时及信任失效后的取消处理。验收覆盖独立工具签发的目录、过期和回退、替换归档拒绝、同源升级、变更权限重新确认，以及界面显示实际评分出处。
 
-市场继续使用同一 v1 签名目录。新功能通过既有 `hostProtocolVersion` 标记 SDK 兼容代际。旧 Host 仍选 `0.1`，新版可选 `0.1` 和 `0.2`，并核对已签名目录行和归档清单的值完全一致。固件首字节规则要求市场包声明 `0.2`。此前在独立验收签出的 `0.1` 包可用原路径读入。给 v1 目录增设最小版本字段会使旧解析器拒绝整份目录，因此沿用旧版已经能筛选的字段。跨代际升级要求重新确认执行信任。
+市场继续使用同一 v1 签名目录。新功能通过既有 `hostProtocolVersion` 标记 SDK 兼容代际。新版支持 `0.1`、`0.2` 和 `0.3`，并核对已签名目录行和归档清单的值完全一致。按包使用的能力核对最低代际。固件首字节规则从 `0.2` 起进入市场，Linux 具名映像从 `0.3` 起签发。此前在独立验收签出的 `0.1` 首字节测试包可用原路径读入。给 v1 目录增设最小版本字段会使旧解析器拒绝整份目录，因此沿用旧版已经能筛选的字段。跨代际升级或新增具名执行资源要求重新确认执行信任。
 
-安装登记保存完整清单。写入包含新兼容代际或首字节规则的清单时，安装文档使用格式 2，旧 Host 在解析前返回 `FUTURE_FORMAT`，不改写该登记。新版读取格式 1 和 2，包括之前已保存的验收包登记。卸载最后一个需格式 2 的包后，原子提交其余包的格式 1 登记。卸载恢复继续校验原登记及提交后的状态。验收用同一签名目录核对版本选择，用已停止的隔离 profile 核对旧 Host 的明确拒绝、原登记保留及迁回后的旧包可读。
+安装登记保存完整清单。根据已安装包所需最高 SDK 代际写入格式 1、2 或 3。旧 Host 在解析未来格式前返回 `FUTURE_FORMAT` 并保留原登记。新版读取前三种格式和之前已保存的验收包登记。卸载最高代际的最后一个包后，原子提交其余包实际所需的格式。卸载恢复继续校验原登记及提交后的状态。验收用混合目录核对版本选择，用已停止的隔离 profile 核对旧 Host 的明确拒绝、原登记保留及迁回后的旧包可读。
 
 目录端点和公钥由本机操作者写入各自 profile 的市场配置。显式搜索通过本机用户控制身份获取目录及签名。Host 复用锁文件中的 Reqwest 0.13.5 和 rustls-platform-verifier 0.7.1，两者均采用 MIT 或 Apache-2.0。Rustls 沿用 Host 的 ring provider，证书按平台信任链验证。直接 HTTPS 响应按实际读取字节计限额，请求具有连接和完整响应时限。响应必须来自显式配置的端点，获取过程禁用隐式代理、自动重定向和正文压缩。归档获取前核对本地配置、目录和包来源。目录或归档响应返回后重新核对配置，避免移除配置时接纳迟到结果。 [Reqwest 版本说明](https://github.com/seanmonstar/reqwest/tree/v0.13.5) · [平台证书验证](https://github.com/rustls/rustls-platform-verifier)
 

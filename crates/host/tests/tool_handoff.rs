@@ -426,8 +426,20 @@ const ESP_FLASH_SECTOR: usize = 4096;
 #[tokio::test]
 #[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
 async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
+    check_signed_linux_probe(false).await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
+async fn linux_named_signed_recipe_writes_and_returns_the_real_serial_pair() {
+    check_signed_linux_probe(true).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn check_signed_linux_probe(named_image: bool) {
     use std::{fs, process::Command};
-    use tool_handoff_package::SignedHandoffFixture;
+    use tool_handoff_package::{ArchivePolicy, SignedHandoffFixture};
 
     const BYTES: &[u8] = b"SWB linux signed tool fixture";
     let profile = Profile::isolated("linux-signed-tool-");
@@ -443,6 +455,10 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         .arg(&tool_source)
         .arg("-o")
         .arg(&tool_binary)
+        .env(
+            "SWB_LINUX_SERIAL_PROBE_NAMED_IMAGE",
+            if named_image { "1" } else { "0" },
+        )
         .output()
         .unwrap();
     assert!(
@@ -453,16 +469,24 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
 
     // Prepare the profile through the production initializer so the store and identity pin agree.
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
-    let fixture = SignedHandoffFixture::install_archive(
+    let executable = fs::read(&tool_binary).unwrap();
+    let fixture = SignedHandoffFixture::install_archive_with_policy(
         &seed_host.store(),
         profile.path(),
         profile.path().into(),
         "bin/serial-probe",
-        fs::read(&tool_binary).unwrap(),
-        true,
+        executable,
+        ArchivePolicy {
+            recipe: true,
+            named_linux_image: named_image,
+            ..ArchivePolicy::default()
+        },
     );
     drop(seed_host);
     check_native_linux_recipe(&profile, fixture, BYTES, NativeSerialScenario::Raw).await;
+    if named_image {
+        eprintln!("signed_linux_named_tool_path=tool-image proc_self_exe_reopened=true");
+    }
 }
 
 #[cfg(target_os = "linux")]

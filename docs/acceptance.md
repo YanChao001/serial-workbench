@@ -402,9 +402,11 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 从仓库根运行 `cargo test --locked -p serial-workbench-host --test marketplace`。初始化 `marketplace/` 并将固定 Node 26.13.0 放到 `PATH` 后，用 `-- --include-ignored` 同时运行独立市场签发互通。测试使用隔离 Host 存储和临时目录，不需要公网服务。核对签名覆盖原始字节、目录身份与公钥、有效期、序号并发和重启后的回退拒绝。搜索核对兼容版本顺序、中文与全角检索、评分时间和公开讨论出处。
 
-SDK 兼容验收在同一签名目录中列出 `"0.1"`、`"0.2"` 和未知兼容值。核对当前 Host 选择最新的兼容发行，以及 SDK 值变化后重新确认执行信任。隔离 HTTPS 验收分别下载目录与已签归档声明不符的包，以及错误声明为 `"0.1"` 的固件配方，确认两次均被拒绝且安装记录不变。再用声明相符的目录安装同一份 `"0.2"` 归档。安装记录验收还需核对旧 Host 对格式 `"2"` 的拒绝、原记录保留，以及当前 Host 移除最后一个需要新格式的包后恢复旧格式。
+SDK 兼容验收在同一签名目录中列出 `"0.1"`、`"0.2"`、`"0.3"` 和未知兼容值。核对当前 Host 选择最新的兼容发行，以及 SDK 值变化或同代际升级新增具名执行资源后重新确认执行信任。隔离 HTTPS 验收下载 SDK 声明不符的归档、错误声明为 `"0.1"` 的固件首字节规则和目录错标为 `"0.2"` 的具名映像，确认拒绝时安装记录保持原样。再用声明相符的目录安装同一份归档。安装记录验收核对旧 Host 拒绝未来格式并保留原件。新版在移除最后一个需要格式 `"3"` 的包后恢复到相应的格式 `"2"` 或 `"1"`。
 
 Windows x64 隔离对照使用 `ac4a65a1` 的 Host 和 CLI，以及两份一次性签名的测试包。两份归档分别声明 SDK `"0.2"` 和带首字节规则的历史 SDK `"0.1"`。新版经实际本机 IPC 安装后，修订从 12 增至 13，格式从 `"1"` 变为 `"2"`。旧版均返回 `FUTURE_FORMAT`，SQLite 安装字段及各自的全部包文件逐字节一致。新版卸载后，修订为 14，格式恢复 `"1"`。旧版重新读到原有 12 个包，初始安装内容及 101 个包文件保持原字节。隔离收据 `.cache/market-sdk-compatibility/downgrade-proof/compatibility-roundtrip-receipt.json` 记录新旧二进制和测试归档的摘要。约 32 MB 的历史双平台 esptool 测试包在旧调试 Host 达到 30 秒安装上限。正式目录及实际归档的安装耗时继续按发行专项核对。
+
+SDK `"0.3"` 在 Windows x64 用同一独立 profile 逐次安装签名的 `"0.2"` 包和声明具名映像的 `"0.3"` 包，再逐个卸载。真实本机 IPC 写入格式 `"1"` → `"2"` → `"3"` → `"2"` → `"1"`，修订由 12 增至 16。新版重启可读格式 `"3"`。支持 SDK `"0.2"` 的旧 Host 重启后返回 `FUTURE_FORMAT` 并保留原件。两次卸载后旧版分别读回格式 `"2"` 和 `"1"`，正文和插件文件逐字节对照各自的原始状态。工具未启用。收据在 `.cache/linux-named-image/roundtrip/restart-proof-p0ilmxtl/receipt.json`。
 
 下方 Windows 市场结果为早期候选证据，本机 `.cache/` 日志供原环境复查。当前软件状态查[四目标验收](#fut-07-software-acceptance)。 [早期交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
 
@@ -2622,7 +2624,7 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 
 ### Linux esptool 签名参考包（AUTO-18／XFER-07）
 
-从官方发行取得 `esptool-v5.7.0-linux-amd64.tar.gz`，核对归档 SHA-256 `f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b`。从中提取 `esptool-linux-amd64/esptool` 和同目录的 `LICENSE`，以 `SWB_ESPTOOL_OFFICIAL_LINUX_ELF` 和 `SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE` 指定这两个文件，沿用上节签名命令。只提供一种平台的输入时，签名包只声明对应目标。可同时指定官方 Windows ZIP 以组装双平台参考包。0.3.2 本地签发配方开始声明原始二进制输入的首字节限制，Host 在交出串口前检查固定源文件。0.3.3 参考清单为该限制声明 SDK `"0.2"`。 [官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
+从官方发行取得 `esptool-v5.7.0-linux-amd64.tar.gz`，核对归档 SHA-256 `f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b`。从中提取 `esptool-linux-amd64/esptool` 和同目录的 `LICENSE`，以 `SWB_ESPTOOL_OFFICIAL_LINUX_ELF` 和 `SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE` 指定这两个文件，沿用上节签名命令。只提供一种平台的输入时，签名包只声明对应目标。可同时指定官方 Windows ZIP 以组装双平台参考包。0.3.2 本地签发配方开始声明原始二进制输入的首字节限制。0.3.3 将该规则声明为 SDK `"0.2"`。0.3.4 声明 SDK `"0.3"`，其 Linux 资源采用具名启动。ROM 测试包使用独立包 ID 和 SDK `"0.2"`，由 Host 按已知官方映像身份兼容。 [官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
 
 配方输入声明的独立回归运行 `cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff windows_signed_recipe_rejects_first_byte_before_handoff -- --exact --test-threads=1`。签名夹具拒绝指定首字节后，操作没有开始或产出结果，探测和写入标记均未出现，原模拟串口仍能写且保持独占。同一独立签名配方接受以 `:` 开头的原始输入，核对实际进程、固件摘要、回执及交还后的代次。浏览器验收分别核对 esptool 原始二进制提示及通用格式提示。
 
@@ -2641,6 +2643,14 @@ Windows 本机用 0.3.0 双平台参考包完成签名安装、执行信任和�
 候选 `27030d58` 用 QMP 核对了默认下载程序的入口字节，并将活跃核心定位在 ROM 的 `uart_tx_wait_idle`。该函数清除后读取 UART 发送完成位，11 月 QEMU 在发送队列为空时立即重置该位。隔离夹具在发送完成时置位，仿真芯片上的程序可写 1 清除该位。 [QMP 寄存器工件](https://github.com/YanChao001/serial-workbench/actions/runs/48604024792/artifacts/16432879486) · [UART 模型源码](https://github.com/espressif/qemu/blob/esp-develop-9.2.2-20261109/hw/char/esp32_uart.c)
 
 候选 `737d13396e7b22f2f684ac623a3c3d3f96c3eaf3` 在 Ubuntu x64 从固定 QEMU 源码构建夹具，沿用已校验的官方 ROM。寄存器用例验证实际发送置位、写一清位、空闲保持清零及后续发送重新置位。官方 esptool 5.7.0 默认签名配方通过 SLIP 下载程序握手和完整写入。下载归档后独立比对默认配方及 ROM 基线的两份 4 MiB Flash，各核对 4,099 字节内容、8 KiB 擦除范围和所有范围外字节。Host 交还原会话并核对新代次收发。默认配方取消回归也通过。实物板卡和正式签名分发继续验收。 [UART 和 Flash 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48610871537/artifacts/16435023807) · [交付 PR #350](https://github.com/YanChao001/serial-workbench/pull/350)
+
+### Linux 签名工具具名启动（AUTO-18／XFER-07）
+
+在 `linux-tty0tty` 专项中，用两份独立签名的串口测试包复验。普通工具由封存的描述符运行。SDK `"0.3"` 工具在离线探测和实际串口写入阶段从 `/proc/self/exe` 找到并打开同一个真实映像。对端核对工具提交的字节，以及 Host 在交还后的同会话新代次中写出的字节。官方 esptool 另核对 0.3.4 清单和 SDK `"0.2"` 的 ROM 对照。 [专项脚本](../scripts/ci-tty0tty.sh)
+
+在隔离 Linux 运行 `cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1`。验证独立复制的 ELF 可以通过具名描述符启动并重读原字节。以错误长度或摘要、替换 inode、额外链接、权限差异及已有写句柄复验启动拒绝。用 `linux-usb-dfu` 和 `linux-openocd` 复验封存映像、工具退出和设备预约。
+
+候选 `094ce1a13cc3f145bfb69137e33cffc9d02a8dca` 在 Ubuntu x64 通过两份独立签名串口工具的原生交接，每条链路核对工具的 29 字节和交还后 Host 的 3 字节。官方默认包声明 SDK `0.3`，ROM 对照包声明 `0.2`。分别从对端保存的 4 MiB Flash 核对固件、完整擦除范围和邻接内容。同一候选的 USB DFU 完成 10 项进程监护，实际写入和独立读回 16,387 字节，并通过读回损坏、并发预约拒绝、取消及重试。OpenOCD 同候选通过封存和实际隔离 USB 复验。实体板卡和正式发行继续取证。 [串口原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933497182/artifacts/16599418673) · [DFU 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933496381/artifacts/16599232672) · [OpenOCD 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933495329/artifacts/16599736487) · [交付 PR #366](https://github.com/YanChao001/serial-workbench/pull/366)
 
 ### Windows AVRDUDE 串口单固件烧录（XFER-07）
 
@@ -2853,6 +2863,10 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 候选 `29b7a08d30b58875dedf410d3b61990010ece2e2` 在 Ubuntu x64 通过五项探针与目标校验及三个隔离 USB 场景。成功场景写入并独立读回 257 字节，核对 16 KiB 擦除范围和相邻 Flash；错误芯片在擦除前被拒绝，故意损坏读回触发 `TOOL_WRITE_UNVERIFIED`。取消场景在首个 2 字节写入后暂停，第二个 Host 收到 `DEVICE_BUSY`，取消后原 Host 重新提交并完成读回。验收工件包含候选提交、签名包摘要、三个场景的 Flash 映像和 USB 操作轨迹。 [Linux USB 验收工件](https://github.com/YanChao001/serial-workbench/actions/runs/48598029085/artifacts/16428919448)
 
 候选 `089e74577c0e2c6a25ed117afd4d09203e22d103` 通过 Linux 与 Windows 原生工作台复验。Linux 在隔离 X11 桌面用 GTK 选择签名包和 257 字节固件，分别核对回焦。确认窗初始焦点为取消，Esc 关闭时 Host 没有新增烧录操作。提交后工作台显示写入已验证，Host 发布唯一成功终态。下载的 1 MiB Flash 工件与签名收据独立核对通过，USB 轨迹覆盖 16 KiB 擦除与 257 字节写入，两次独立读请求共取回 257 字节，擦除范围外字节保持初值。Windows 同候选通过 65,537 字节写入、独立读回和中途取消，并核对独立的写入和读回进程及工作台回焦。两平台在确认窗稳定后保留截图。 [Linux 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617463694/artifacts/16439504200) · [Windows 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617455164/artifacts/16439152717) · [交付 PR #351](https://github.com/YanChao001/serial-workbench/pull/351)
+
+候选 `094ce1a13cc3f145bfb69137e33cffc9d02a8dca` 使用锁定的 Ubuntu GCC `11.4.0-1ubuntu1~22.04.4` 在两个独立目录重建。ELF 长度 3,679,512，摘要为 `ecd3f07f7eca787bf1a184e2cfcbe9e496ed59e2a14cf5a9003ac4e493c08836`。签发的 OpenOCD 扩展版本为 0.4.1，封存映像通过实际 Host 的 ST-LINK 探测、写入和读回、读回损坏、取消及重新预约。 [OpenOCD 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933495329/artifacts/16599736487) · [签发输入](../packages/plugin-sdk/examples/reference-openocd/build-inputs.json)
+
+同一候选的隔离 X11 工作台通过两次真实 GTK 选择、回焦和 Esc 取消确认。实际提交后，Host 在没有串口会话的情况下只结算一次成功。对端轨迹和独立 1 MiB Flash 复核了 257 字节写入和读回、16 KiB 擦除范围及邻区初值。桌面加载的 0.4.1 签名包内 ELF 与新锁一致。 [Linux 原生工作台工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933640563/artifacts/16598578674)
 
 ### Host 数据库提交中断恢复（SESS-06）
 

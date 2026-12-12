@@ -234,7 +234,10 @@ if [[ $mode == --desktop ]]; then
 NODE
 else
   run_test tty0tty_transfers_and_releases_native_endpoints
-  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
+  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff \
+    linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture --test-threads=1
+  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff \
+    linux_named_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture --test-threads=1
   [[ -c /dev/tnt2 && -c /dev/tnt3 ]]
   sudo chgrp "$(id -gn)" -- /dev/tnt2 /dev/tnt3
   sudo chmod 660 -- /dev/tnt2 /dev/tnt3

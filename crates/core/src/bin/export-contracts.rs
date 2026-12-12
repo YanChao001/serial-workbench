@@ -1430,6 +1430,34 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
         signed_recipe.clone(),
         true,
     )?;
+    let mut named_recipe = signed_recipe.clone();
+    let linux_resource = named_recipe["platformResources"]
+        .as_array()
+        .expect("reference platform resources")
+        .iter()
+        .position(|resource| resource["target"] == "x86_64-unknown-linux-gnu")
+        .expect("reference Linux tool");
+    named_recipe["hostProtocolVersion"] = json!("0.3");
+    named_recipe["platformResources"][linux_resource]["linuxLaunch"] = json!("namedImage");
+    parse_node_manifest(&serde_json::to_vec(&named_recipe)?)?;
+    f.add::<NodePackageManifest>(
+        "node-package-manifest-linux-named-image",
+        named_recipe.clone(),
+        true,
+    )?;
+    for (name, value) in [("null", Value::Null), ("unknown", json!("unrecognized"))] {
+        let mut invalid = named_recipe.clone();
+        invalid["platformResources"][linux_resource]["linuxLaunch"] = value;
+        assert!(
+            parse_node_manifest(&serde_json::to_vec(&invalid)?).is_err(),
+            "{name}"
+        );
+        f.add::<NodePackageManifest>(
+            &format!("node-package-manifest-linux-named-image-{name}"),
+            invalid,
+            false,
+        )?;
+    }
     for (name, value) in [
         ("null", Value::Null),
         ("out-of-range", json!(256)),

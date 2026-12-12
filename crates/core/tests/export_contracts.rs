@@ -80,7 +80,7 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
     );
     assert_eq!(
         schemas["schemas"]["NodePackageHostProtocolVersion"]["enum"],
-        serde_json::json!(["0.1", "0.2"])
+        serde_json::json!(["0.1", "0.2", "0.3"])
     );
     assert_eq!(
         schemas["schemas"]["RpcReply"]["$schema"],
@@ -90,6 +90,7 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
     assert!(types.contains("ok: true"));
     assert!(types.contains("ok: false"));
     assert!(types.contains("export type U64 = string"));
+    assert!(types.contains("export type NodeLinuxToolLaunch ="));
     for name in [
         "IpcChannel",
         "IpcMessage",
@@ -115,6 +116,7 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
         "authorize",
         "revoke",
         "node-package-manifest",
+        "node-package-manifest-linux-named-image",
         "node-package-integrity",
         "node-package-signature",
         "node-package-registration",
@@ -132,6 +134,8 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
         "ipc-user-control-null-credential",
         "authorize-null-expiry",
         "node-package-manifest-unknown-field",
+        "node-package-manifest-linux-named-image-null",
+        "node-package-manifest-linux-named-image-unknown",
         "node-package-integrity-numeric-size",
         "node-package-signature-noncanonical",
         "node-package-registration-replaced-metadata",

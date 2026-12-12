@@ -35072,7 +35072,7 @@
     "NodePackageHostProtocolVersion": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "description": "清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。",
-      "enum": ["0.1", "0.2"],
+      "enum": ["0.1", "0.2", "0.3"],
       "title": "NodePackageHostProtocolVersion",
       "type": "string"
     },
@@ -35365,6 +35365,11 @@
           "required": ["permissions", "targetKinds"],
           "type": "object"
         },
+        "NodeLinuxToolLaunch": {
+          "description": "Linux 工具映像的受监护启动方式。",
+          "enum": ["namedImage"],
+          "type": "string"
+        },
         "NodeOpenOcdProbe": {
           "additionalProperties": false,
           "properties": {
@@ -35510,7 +35515,7 @@
         },
         "NodePackageHostProtocolVersion": {
           "description": "清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。",
-          "enum": ["0.1", "0.2"],
+          "enum": ["0.1", "0.2", "0.3"],
           "type": "string"
         },
         "NodePackageId": {
@@ -35642,6 +35647,9 @@
             },
             "kind": {
               "$ref": "#/definitions/NodePackageResourceKind"
+            },
+            "linuxLaunch": {
+              "$ref": "#/definitions/NodeLinuxToolLaunch"
             },
             "path": {
               "$ref": "#/definitions/NodePackagePath"
@@ -36518,6 +36526,11 @@
           "required": ["permissions", "targetKinds"],
           "type": "object"
         },
+        "NodeLinuxToolLaunch": {
+          "description": "Linux 工具映像的受监护启动方式。",
+          "enum": ["namedImage"],
+          "type": "string"
+        },
         "NodeOpenOcdProbe": {
           "additionalProperties": false,
           "properties": {
@@ -36663,7 +36676,7 @@
         },
         "NodePackageHostProtocolVersion": {
           "description": "清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。",
-          "enum": ["0.1", "0.2"],
+          "enum": ["0.1", "0.2", "0.3"],
           "type": "string"
         },
         "NodePackageId": {
@@ -36708,6 +36721,9 @@
             },
             "kind": {
               "$ref": "#/definitions/NodePackageResourceKind"
+            },
+            "linuxLaunch": {
+              "$ref": "#/definitions/NodeLinuxToolLaunch"
             },
             "path": {
               "$ref": "#/definitions/NodePackagePath"

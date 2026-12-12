@@ -1,8 +1,9 @@
 use serde_json::{Value, json};
 use serial_workbench_core::{
-    ActionKind, NodePackageResourceKind, NodePackageTarget, NodePackageVersion,
-    OPENOCD_012_RUNTIME_PATHS, builtin_catalog, parse_node_integrity, parse_node_manifest,
-    parse_node_registration, parse_node_signature, validate_node_package_metadata,
+    ActionKind, NodeLinuxToolLaunch, NodePackageHostProtocolVersion, NodePackageResourceKind,
+    NodePackageTarget, NodePackageVersion, OPENOCD_012_RUNTIME_PATHS, builtin_catalog,
+    parse_node_integrity, parse_node_manifest, parse_node_registration, parse_node_signature,
+    validate_node_package_metadata,
 };
 
 fn manifest() -> Value {
@@ -177,6 +178,109 @@ fn package_upgrade_uses_semver_precedence_not_text_or_build_metadata_order() {
             NodePackageVersion::try_from(value).is_err(),
             "accepted {value}"
         );
+    }
+}
+
+#[test]
+fn signed_named_linux_image_requires_sdk_03_and_a_linux_serial_tool() {
+    use NodePackageHostProtocolVersion::{V0_1, V0_2, V0_3};
+    let mut manifest = parse_node_manifest(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-esptool/manifest.json"
+    ))
+    .unwrap();
+    let resource_index = manifest
+        .platform_resources
+        .iter()
+        .position(|resource| resource.target == NodePackageTarget::LinuxX64)
+        .unwrap();
+    manifest.platform_resources[resource_index].linux_launch = None;
+    assert!(
+        manifest.contributes.tool_recipes[0]
+            .reject_firmware_first_byte
+            .is_some()
+    );
+    manifest.host_protocol_version = V0_1;
+    manifest.validate().unwrap();
+    assert_eq!(manifest.required_host_protocol_version(), V0_2);
+    manifest.host_protocol_version = V0_3;
+    manifest.validate().unwrap();
+    assert_eq!(manifest.required_host_protocol_version(), V0_3);
+
+    manifest.platform_resources[resource_index].linux_launch =
+        Some(NodeLinuxToolLaunch::NamedImage);
+    assert_eq!(manifest.required_host_protocol_version(), V0_3);
+    let encoded = serde_json::to_value(&manifest).unwrap();
+    assert_eq!(
+        encoded["platformResources"][resource_index]["linuxLaunch"],
+        "namedImage"
+    );
+    assert_eq!(
+        parse_node_manifest(&serde_json::to_vec(&encoded).unwrap()).unwrap(),
+        manifest
+    );
+
+    for version in [V0_1, V0_2] {
+        let mut incompatible = manifest.clone();
+        incompatible.host_protocol_version = version;
+        assert_eq!(incompatible.required_host_protocol_version(), V0_3);
+        assert!(incompatible.validate().is_err(), "accepted {version:?}");
+    }
+    let mut non_linux = manifest.clone();
+    non_linux.platform_resources[resource_index].target = NodePackageTarget::MacosX64;
+    assert!(non_linux.validate().is_err());
+    let mut data = manifest.clone();
+    data.platform_resources[resource_index].kind = NodePackageResourceKind::Data;
+    assert!(data.validate().is_err());
+    let mut unreferenced = manifest;
+    unreferenced.platform_resources[resource_index].id = "unused-tool".try_into().unwrap();
+    assert!(unreferenced.validate().is_err());
+
+    for unsupported in [
+        Value::Null,
+        json!("unrecognized"),
+        json!({"path": "bin/other"}),
+    ] {
+        let mut invalid = encoded.clone();
+        invalid["platformResources"][resource_index]["linuxLaunch"] = unsupported;
+        assert!(parse_node_manifest(&serde_json::to_vec(&invalid).unwrap()).is_err());
+    }
+    assert_eq!(NodePackageHostProtocolVersion::from_wire("0.3"), Some(V0_3));
+    assert!(NodePackageHostProtocolVersion::from_wire("99.0").is_none());
+}
+
+#[test]
+fn named_linux_image_cannot_be_shared_with_usb_firmware_probes() {
+    let reference = parse_node_manifest(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-esptool/manifest.json"
+    ))
+    .unwrap();
+    for package in [
+        include_bytes!("../../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json")
+            .as_slice(),
+        include_bytes!("../../../packages/plugin-sdk/examples/reference-openocd/manifest.json")
+            .as_slice(),
+    ] {
+        let mut manifest = parse_node_manifest(package).unwrap();
+        manifest.host_protocol_version = NodePackageHostProtocolVersion::V0_3;
+        manifest.validate().unwrap();
+        let tool = manifest
+            .platform_resources
+            .iter_mut()
+            .find(|resource| {
+                resource.target == NodePackageTarget::LinuxX64
+                    && resource.kind == NodePackageResourceKind::Tool
+            })
+            .unwrap();
+        tool.linux_launch = Some(NodeLinuxToolLaunch::NamedImage);
+        let mut serial = reference.contributes.tool_recipes[0].clone();
+        serial.id = format!("{}.serial-check", manifest.id.as_str())
+            .as_str()
+            .try_into()
+            .unwrap();
+        serial.tool_id = tool.id.clone();
+        assert!(manifest.validate().is_err());
+        manifest.contributes.tool_recipes.push(serial);
+        assert!(manifest.validate().is_err());
     }
 }
 

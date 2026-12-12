@@ -142,7 +142,8 @@ mod windows {
 mod linux {
     use super::*;
     use crate::{
-        linux_exec_image, linux_tool_owner::ToolCommand,
+        linux_exec_image,
+        linux_tool_owner::{ToolCommand, ToolImage},
         transmission::serial_tool_recipe::write_firmware,
     };
     use std::{
@@ -197,7 +198,7 @@ mod linux {
             } = invocation;
             let environment = [("LC_ALL".into(), OsString::from("C"))];
             ToolCommand {
-                image: &self.image,
+                image: ToolImage::Sealed(&self.image),
                 name: OsStr::new(self.name),
                 directory,
                 inputs: firmware.map(std::slice::from_ref).unwrap_or_default(),

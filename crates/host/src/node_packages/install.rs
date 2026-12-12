@@ -6,9 +6,9 @@ use super::{
 use crate::{files::references::PathGuard, storage::Store};
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::{
-    Digest, HostError, HostResult, Id, NodePackageHostProtocolVersion, NodePackageId,
-    NodePackageInstallation, NodePackageManifest, NodePackagePermissions, NodePackageSummary,
-    SchemaObject, U64,
+    Digest, HostError, HostResult, Id, NodeLinuxToolLaunch, NodePackageHostProtocolVersion,
+    NodePackageId, NodePackageInstallation, NodePackageManifest, NodePackagePermissions,
+    NodePackageSummary, SchemaObject, U64,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -114,11 +114,18 @@ struct InstallDocument {
 }
 impl InstallDocument {
     fn prepare_for_write(&mut self) -> HostResult<SchemaObject> {
-        let needs_v2 = self.packages.values().any(|package| {
-            package.manifest.required_host_protocol_version()
-                == NodePackageHostProtocolVersion::V0_2
-        });
-        let version = if needs_v2 { 2 } else { 1 };
+        let version = self
+            .packages
+            .values()
+            .map(
+                |package| match package.manifest.required_host_protocol_version() {
+                    NodePackageHostProtocolVersion::V0_1 => 1,
+                    NodePackageHostProtocolVersion::V0_2 => 2,
+                    NodePackageHostProtocolVersion::V0_3 => 3,
+                },
+            )
+            .max()
+            .unwrap_or(1);
         self.format_version = version.into();
         serde_json::from_value(serde_json::to_value(self).map_err(|_| storage())?)
             .map_err(|_| storage())
@@ -163,7 +170,7 @@ impl NodePackageInstaller {
         let raw = serde_json::to_value(stored.value).map_err(|_| storage())?;
         if !matches!(
             raw.get("formatVersion").and_then(serde_json::Value::as_str),
-            Some("1" | "2")
+            Some("1" | "2" | "3")
         ) {
             return Err(failure("FUTURE_FORMAT", "installationFormat"));
         }
@@ -512,6 +519,12 @@ impl NodePackageInstaller {
             } else {
                 previous.and_then(|previous| inherited_trust(previous, &package))
             };
+            // 已知首方前驱也不能自动取得此前未经批准的具名工具能力。
+            let execution_trust = execution_trust.filter(|_| {
+                previous.is_none_or(|installed| {
+                    retains_named_linux_launch(&installed.manifest, package.manifest())
+                })
+            });
             let enabled = product_initial
                 || (execution_trust.is_some() && previous.is_some_and(|previous| previous.enabled));
             let installed = InstalledNodePackage {
@@ -666,6 +679,20 @@ fn inherited_trust(
         permissions: manifest.permissions.clone(),
         verified_source: Some(source.clone()),
     })
+}
+
+fn retains_named_linux_launch(previous: &NodePackageManifest, next: &NodePackageManifest) -> bool {
+    let named = Some(NodeLinuxToolLaunch::NamedImage);
+    next.platform_resources
+        .iter()
+        .filter(|resource| resource.linux_launch == named)
+        .all(|resource| {
+            previous.platform_resources.iter().any(|before| {
+                before.id == resource.id
+                    && before.target == resource.target
+                    && before.linux_launch == named
+            })
+        })
 }
 
 fn permissions_within(

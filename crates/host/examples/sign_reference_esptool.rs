@@ -5,7 +5,9 @@ mod reference_esptool;
 mod reference_package;
 
 use reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256, is_official_image};
-use serial_workbench_core::{NodePackageManifest, NodePackageTarget};
+use serial_workbench_core::{
+    NodePackageHostProtocolVersion, NodePackageManifest, NodePackageTarget,
+};
 use sha2::{Digest as _, Sha256};
 use std::{
     ffi::OsStr,
@@ -87,6 +89,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::var_os("SWB_ESPTOOL_QEMU_ROM").as_deref() == Some(OsStr::new("1")) {
         if windows.is_some() || linux.is_none() {
             return Err("The QEMU ROM fixture requires only the official Linux inputs".into());
+        }
+        // The ROM baseline also exercises the compatibility path for prior official archives.
+        manifest.host_protocol_version = NodePackageHostProtocolVersion::V0_2;
+        for resource in &mut manifest.platform_resources {
+            resource.linux_launch = None;
         }
         manifest.id = "swb.reference.esptool-rom-test".try_into()?;
         let recipe = &mut manifest.contributes.tool_recipes[0];

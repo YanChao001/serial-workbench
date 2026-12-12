@@ -2,8 +2,9 @@
 use crate::tool_process::unix_owner::{
     EXITED, NOT_STARTED, POLL_MS, STARTED, control_closed, is_pipe, report,
 };
+use serial_workbench_core::Digest;
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs, io,
     os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd},
     process::{Command, ExitCode, Stdio},
@@ -11,11 +12,35 @@ use std::{
 
 const CHILDREN: &str = "/proc/thread-self/children";
 const ARGUMENT: &str = "--internal-linux-tool-owner";
-pub(crate) const NAMED_ESPTOOL_IMAGE: &str = "esptool";
+pub(crate) const NAMED_TOOL_IMAGE: &str = "tool-image";
 
 mod client;
 mod named_image;
-pub(crate) use client::ToolCommand;
+pub(crate) use client::{ToolCommand, ToolImage};
+
+pub(crate) struct NamedImageProof {
+    pub(crate) size: u64,
+    pub(crate) sha256: Digest,
+}
+
+impl NamedImageProof {
+    fn parse(args: &mut impl Iterator<Item = OsString>) -> io::Result<Self> {
+        let size = args.next().ok_or_else(invalid_launch)?;
+        let size = size.to_str().ok_or_else(invalid_launch)?;
+        let bytes = size
+            .parse::<u64>()
+            .ok()
+            .filter(|&bytes| bytes != 0 && bytes.to_string() == size)
+            .ok_or_else(invalid_launch)?;
+        let digest = args.next().ok_or_else(invalid_launch)?;
+        let sha256 = Digest::try_from(digest.to_str().ok_or_else(invalid_launch)?)
+            .map_err(|_| invalid_launch())?;
+        Ok(Self {
+            size: bytes,
+            sha256,
+        })
+    }
+}
 
 pub(crate) fn available() -> bool {
     fs::metadata(CHILDREN).is_ok() && fs::metadata("/proc/self/exe").is_ok()
@@ -76,6 +101,11 @@ fn spawn_tool(
         .and_then(|value| value.to_str()?.parse::<RawFd>().ok())
         .filter(|&fd| fd > libc::STDERR_FILENO)
         .ok_or_else(invalid_launch)?;
+    let proof = match args.next().as_deref().and_then(OsStr::to_str) {
+        Some("sealed") => None,
+        Some("named") => Some(NamedImageProof::parse(args)?),
+        _ => return Err(invalid_launch()),
+    };
     let inputs = args.next().ok_or_else(invalid_launch)?;
     let inputs = inputs.to_str().ok_or_else(invalid_launch)?;
     let mut seen = vec![descriptor];
@@ -114,10 +144,16 @@ fn spawn_tool(
     crate::linux_exec_image::close_on_exec(descriptor, true)?;
     fs::metadata(CHILDREN)?;
     setup_child_wait()?;
-    let named = if crate::linux_exec_image::is_sealed(descriptor).unwrap_or(false) {
-        None
-    } else {
-        Some(named_image::NamedImage::verify(descriptor, control)?)
+    let named = match proof {
+        Some(proof) => Some(named_image::NamedImage::verify(
+            descriptor, control, &proof,
+        )?),
+        None => {
+            if !crate::linux_exec_image::is_sealed(descriptor)? {
+                return Err(invalid_launch());
+            }
+            None
+        }
     };
     if control_closed(control, 0)? {
         return Err(invalid_launch());

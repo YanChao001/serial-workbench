@@ -321,8 +321,13 @@ fn marketplace_signed_catalog_prefers_newest_supported_host_protocol_release() {
     let directory = tempfile::tempdir().unwrap();
     let store = Store::open(directory.path()).unwrap();
     let key = SigningKey::from_bytes(&[33; 32]);
-    let candidates = [("1.0.0", "0.1"), ("9.0.0", "99.0"), ("1.1.0", "0.2")]
-        .map(|(version, protocol)| (version, protocol, signed_archive(version, protocol, false)));
+    let candidates = [
+        ("1.0.0", "0.1"),
+        ("9.0.0", "99.0"),
+        ("1.1.0", "0.2"),
+        ("1.2.0", "0.3"),
+    ]
+    .map(|(version, protocol)| (version, protocol, signed_archive(version, protocol, false)));
     let rows = candidates
         .iter()
         .map(|(version, protocol, archive)| release(version, "node-26.13.0", protocol, archive))
@@ -349,12 +354,13 @@ fn marketplace_signed_catalog_prefers_newest_supported_host_protocol_release() {
             .iter()
             .map(|row| row.version.as_str())
             .collect::<Vec<_>>(),
-        ["1.1.0", "1.0.0"]
+        ["1.2.0", "1.1.0", "1.0.0"]
     );
 
     let [
         (legacy, legacy_protocol, legacy_zip),
         (future, _, _),
+        (intermediate, intermediate_protocol, intermediate_zip),
         (current, current_protocol, current_zip),
     ] = candidates;
     assert_eq!(
@@ -421,21 +427,37 @@ fn marketplace_signed_catalog_prefers_newest_supported_host_protocol_release() {
             .map(|trust| &trust.archive_sha256),
         Some(&old.package.archive_sha256)
     );
-    let upgrade = installer
-        .install(
-            verified(current, current_protocol, current_zip),
-            enabled.revision,
-            &limits,
-            &cancel,
-        )
-        .unwrap();
-    assert_eq!(upgrade.package.manifest.version.as_str(), "1.1.0");
-    assert_eq!(
-        upgrade.package.archive_sha256,
-        entry.releases[0].archive_sha256
-    );
-    assert!(!upgrade.package.enabled);
-    assert!(upgrade.package.execution_trust.is_none());
+    let mut revision = enabled.revision;
+    for (version, protocol, archive, release) in [
+        (
+            intermediate,
+            intermediate_protocol,
+            intermediate_zip,
+            &entry.releases[1],
+        ),
+        (current, current_protocol, current_zip, &entry.releases[0]),
+    ] {
+        let upgrade = installer
+            .install(
+                verified(version, protocol, archive),
+                revision,
+                &limits,
+                &cancel,
+            )
+            .unwrap();
+        assert_eq!(upgrade.package.manifest.version.as_str(), version);
+        assert_eq!(upgrade.package.archive_sha256, release.archive_sha256);
+        assert!(!upgrade.package.enabled);
+        assert!(upgrade.package.execution_trust.is_none());
+        let digest = &upgrade.package.archive_sha256;
+        let confirmed = installer
+            .confirm_execution_trust(&entry.id, upgrade.revision, digest)
+            .unwrap();
+        revision = installer
+            .set_enabled(&entry.id, true, confirmed.revision, digest)
+            .unwrap()
+            .revision;
+    }
 }
 
 #[test]

@@ -2,11 +2,15 @@ use super::{
     NodePackageInstaller, NodePackageLimits, NodePackageSources, VerifiedNodeInstallation,
     VerifiedNodePackageSource, failure, install::InstalledNodePackage,
 };
+#[cfg(target_os = "linux")]
+use crate::reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256};
 use serial_workbench_core::{
     DeviceFingerprint, Digest, HostResult, Id, NodePackageFile, NodePackageId,
     NodePackageResourceKind, NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary,
     U64,
 };
+#[cfg(target_os = "linux")]
+use serial_workbench_core::{NodeLinuxToolLaunch, NodePackageHostProtocolVersion};
 #[cfg(any(windows, target_os = "linux"))]
 use serial_workbench_core::{
     NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OpenOcdAdaptersParams,
@@ -27,6 +31,8 @@ pub(crate) struct VerifiedExternalTool {
     _installation: VerifiedNodeInstallation,
     path: PathBuf,
     file: NodePackageFile,
+    #[cfg(target_os = "linux")]
+    linux_launch: Option<NodeLinuxToolLaunch>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     version: String,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -44,6 +50,11 @@ impl VerifiedExternalTool {
 
     pub(crate) fn size(&self) -> U64 {
         self.file.size
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn linux_launch(&self) -> Option<NodeLinuxToolLaunch> {
+        self.linux_launch
     }
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -487,6 +498,14 @@ impl NodePackageInstaller {
             .ok_or_else(|| super::installed::integrity("externalToolFile"))?
             .clone();
         let path = installation.code_directory().join(resource.path.as_str());
+        #[cfg(target_os = "linux")]
+        let linux_launch = resource.linux_launch.or_else(|| {
+            // 已签发的官方 esptool 归档早于具名启动声明。
+            (package.manifest.host_protocol_version < NodePackageHostProtocolVersion::V0_3
+                && file.size.get() == LINUX_IMAGE_BYTES
+                && file.sha256.as_str() == LINUX_IMAGE_SHA256)
+                .then_some(NodeLinuxToolLaunch::NamedImage)
+        });
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let version = resource.version.clone();
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -520,6 +539,8 @@ impl NodePackageInstaller {
             _installation: installation,
             path,
             file,
+            #[cfg(target_os = "linux")]
+            linux_launch,
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             version,
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

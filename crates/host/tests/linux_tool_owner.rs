@@ -1,17 +1,29 @@
 #![cfg(target_os = "linux")]
 
+use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File},
+    fs::{self, File, OpenOptions, Permissions},
     io::{self, BufRead, BufReader, Read},
     os::{
         fd::{AsRawFd, FromRawFd},
-        unix::process::CommandExt,
+        unix::{
+            fs::{PermissionsExt, symlink},
+            process::CommandExt,
+        },
     },
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
+
+const NAMED_IMAGE: &str = "tool-image";
+const REJECTED_SCRIPT: &str = "printf 'tool should not run\\n'";
+
+enum ImageMode<'a> {
+    Sealed,
+    Named { size: u64, sha256: &'a str },
+}
 
 fn spawn(script: &str, seal: bool) -> Child {
     spawn_with_reservation(script, seal, None)
@@ -34,14 +46,41 @@ fn spawn_with_reservation(script: &str, seal: bool, reservation: Option<&File>) 
             libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
         assert_eq!(unsafe { libc::fcntl(fd, libc::F_ADD_SEALS, seals) }, 0);
     }
+    spawn_image(
+        script,
+        &image,
+        ImageMode::Sealed,
+        Path::new("."),
+        reservation,
+    )
+}
+
+fn spawn_image(
+    script: &str,
+    image: &File,
+    mode: ImageMode<'_>,
+    directory: &Path,
+    reservation: Option<&File>,
+) -> Child {
+    let fd = image.as_raw_fd();
     let reservation = reservation.map(File::as_raw_fd);
     let mut command = Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"));
     command
         .arg("--internal-linux-tool-owner")
-        .arg(fd.to_string())
+        .arg(fd.to_string());
+    match mode {
+        ImageMode::Sealed => {
+            command.arg("sealed");
+        }
+        ImageMode::Named { size, sha256 } => {
+            command.arg("named").arg(size.to_string()).arg(sha256);
+        }
+    }
+    command
         .arg("")
         .arg(reservation.map(|fd| fd.to_string()).unwrap_or_default())
         .args(["sh", "-c", script])
+        .current_dir(directory)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
@@ -58,6 +97,49 @@ fn spawn_with_reservation(script: &str, seal: bool, reservation: Option<&File>) 
         });
     }
     command.spawn().unwrap()
+}
+
+struct NamedFixture {
+    directory: tempfile::TempDir,
+    image: File,
+    size: u64,
+    sha256: String,
+}
+
+impl NamedFixture {
+    fn new() -> Self {
+        let directory = tempfile::Builder::new()
+            .permissions(Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let source = fs::read("/bin/sh").unwrap();
+        assert!(source.starts_with(b"\x7fELF"));
+        let path = directory.path().join(NAMED_IMAGE);
+        fs::write(&path, &source).unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(0o500)).unwrap();
+        let image = File::open(&path).unwrap();
+        Self {
+            directory,
+            image,
+            size: source.len() as u64,
+            sha256: format!("{:x}", Sha256::digest(&source)),
+        }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.directory.path().join(NAMED_IMAGE)
+    }
+
+    fn launch(&self, script: &str, mode: ImageMode<'_>) -> Child {
+        spawn_image(script, &self.image, mode, self.directory.path(), None)
+    }
+
+    fn named_mode(&self) -> ImageMode<'_> {
+        ImageMode::Named {
+            size: self.size,
+            sha256: &self.sha256,
+        }
+    }
 }
 
 fn readable(pipe: &impl AsRawFd) {
@@ -97,6 +179,23 @@ fn wait_until(mut condition: impl FnMut() -> bool) {
     }
 }
 
+fn output(owner: &mut Child) -> String {
+    let mut output = String::new();
+    owner
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut output)
+        .unwrap();
+    output
+}
+
+fn assert_not_started(mut owner: Child) {
+    assert_eq!(record(owner.stdout.as_mut().unwrap(), 3), 0);
+    assert!(!owner.wait().unwrap().success());
+    assert!(!output(&mut owner).contains("tool should not run"));
+}
+
 #[test]
 fn retains_the_real_exit_and_keeps_output_off_the_receipt_pipe() {
     let mut owner = spawn("printf 'output\\n'; printf 'error\\n' >&2; exit 17", true);
@@ -106,14 +205,7 @@ fn retains_the_real_exit_and_keeps_output_off_the_receipt_pipe() {
     assert!(libc::WIFEXITED(status));
     assert_eq!(libc::WEXITSTATUS(status), 17);
     assert!(owner.wait().unwrap().success());
-    let mut output = String::new();
-    owner
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut output)
-        .unwrap();
-    assert_eq!(output, "output\nerror\n");
+    assert_eq!(output(&mut owner), "output\nerror\n");
 }
 
 #[test]
@@ -171,16 +263,85 @@ fn control_pipe_eof_reaps_the_running_tool_and_reports_its_signal() {
 
 #[test]
 fn rejects_an_unsealed_executable_before_starting_it() {
-    let mut owner = spawn("printf 'should not run'; exit 0", false);
+    assert_not_started(spawn(REJECTED_SCRIPT, false));
+}
+
+#[test]
+fn named_tool_reads_its_real_executable_path() {
+    let fixture = NamedFixture::new();
+    let mut owner = fixture.launch(
+        r#"image=$(readlink "/proc/$$/exe") || exit 11
+           [ "$image" = "$(pwd -P)/tool-image" ] || exit 12
+           cmp -s -- "$image" /bin/sh || exit 13
+           printf 'verified named executable\n'"#,
+        fixture.named_mode(),
+    );
     let receipt = owner.stdout.as_mut().unwrap();
-    assert_eq!(record(receipt, 3), 0);
-    assert!(!owner.wait().unwrap().success());
-    let mut output = String::new();
-    owner
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut output)
-        .unwrap();
-    assert!(!output.contains("should not run"));
+    assert_eq!(record(receipt, 1), 0);
+    let status = record(receipt, 2);
+    assert!(libc::WIFEXITED(status));
+    assert!(owner.wait().unwrap().success());
+    let tool_output = output(&mut owner);
+    assert_eq!(libc::WEXITSTATUS(status), 0, "{tool_output}");
+    assert_eq!(tool_output, "verified named executable\n");
+}
+
+#[test]
+fn sealed_mode_rejects_a_valid_named_image() {
+    let fixture = NamedFixture::new();
+    assert_not_started(fixture.launch(REJECTED_SCRIPT, ImageMode::Sealed));
+}
+
+#[test]
+fn named_mode_rejects_wrong_size_and_sha256() {
+    let fixture = NamedFixture::new();
+    let wrong_digest = "0".repeat(64);
+    let uppercase_digest = fixture.sha256.to_ascii_uppercase();
+    for (size, sha256) in [
+        (fixture.size + 1, fixture.sha256.as_str()),
+        (fixture.size, wrong_digest.as_str()),
+        (fixture.size, uppercase_digest.as_str()),
+    ] {
+        assert_not_started(fixture.launch(REJECTED_SCRIPT, ImageMode::Named { size, sha256 }));
+    }
+}
+
+#[test]
+fn named_mode_rejects_replaced_and_linked_images() {
+    let fixture = NamedFixture::new();
+    let path = fixture.path();
+    let original = path.with_file_name("original-image");
+    fs::rename(&path, &original).unwrap();
+    fs::copy(&original, &path).unwrap();
+    assert_not_started(fixture.launch(REJECTED_SCRIPT, fixture.named_mode()));
+
+    fs::remove_file(&path).unwrap();
+    symlink(&original, &path).unwrap();
+    assert_not_started(fixture.launch(REJECTED_SCRIPT, fixture.named_mode()));
+
+    fs::remove_file(&path).unwrap();
+    fs::hard_link(&original, &path).unwrap();
+    assert_not_started(fixture.launch(REJECTED_SCRIPT, fixture.named_mode()));
+}
+
+#[test]
+fn named_mode_requires_private_directory_and_executable_permissions() {
+    let fixture = NamedFixture::new();
+    fs::set_permissions(fixture.directory.path(), Permissions::from_mode(0o755)).unwrap();
+    assert_not_started(fixture.launch(REJECTED_SCRIPT, fixture.named_mode()));
+
+    fs::set_permissions(fixture.directory.path(), Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(fixture.path(), Permissions::from_mode(0o700)).unwrap();
+    assert_not_started(fixture.launch(REJECTED_SCRIPT, fixture.named_mode()));
+}
+
+#[test]
+fn named_mode_rejects_an_executable_with_an_open_writer() {
+    let fixture = NamedFixture::new();
+    let path = fixture.path();
+    fs::set_permissions(&path, Permissions::from_mode(0o700)).unwrap();
+    let writer = OpenOptions::new().write(true).open(&path).unwrap();
+    fs::set_permissions(&path, Permissions::from_mode(0o500)).unwrap();
+    assert_not_started(fixture.launch(REJECTED_SCRIPT, fixture.named_mode()));
+    drop(writer);
 }

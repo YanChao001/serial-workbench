@@ -633,8 +633,15 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
     files.insert(resource.into(), b"unused marketplace tool fixture".to_vec());
     let (legacy, legacy_archive) = sign_fixture(manifest.clone(), files.clone());
     manifest["hostProtocolVersion"] = json!("0.2");
-    let (current, archive) = sign_fixture(manifest, files);
+    let (current, archive) = sign_fixture(manifest.clone(), files.clone());
     let archive_sha256 = digest(&archive);
+    manifest["version"] = json!("1.1.0");
+    manifest["hostProtocolVersion"] = json!("0.3");
+    manifest["platformResources"][0]["target"] = json!(NodePackageTarget::LinuxX64);
+    manifest["platformResources"][0]["linuxLaunch"] = json!(NodeLinuxToolLaunch::NamedImage);
+    let (named, named_archive) = sign_fixture(manifest, files);
+    let mut named_mislabelled = named.clone();
+    named_mislabelled.host_protocol_version = NodePackageHostProtocolVersion::V0_2;
     assert_ne!(digest(&legacy_archive), archive_sha256);
     assert_eq!(
         legacy.host_protocol_version,
@@ -647,6 +654,10 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
     assert_eq!(
         legacy.required_host_protocol_version(),
         current.host_protocol_version
+    );
+    assert_eq!(
+        named.required_host_protocol_version(),
+        NodePackageHostProtocolVersion::V0_3
     );
 
     let (market, tls) = Market::start().await;
@@ -676,12 +687,28 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
     let installer = NodePackageInstaller::new(store, &directory).unwrap();
     let before = installer.snapshot().unwrap();
 
-    for (downloads, rejected_archive, case) in [
-        (1, archive.clone(), "0.1 directory with a 0.2 archive"),
-        (2, legacy_archive, "0.1 archive with a 0.2 firmware policy"),
+    for (downloads, listed, rejected_archive, case) in [
+        (
+            1,
+            &legacy,
+            archive.clone(),
+            "0.1 directory with a 0.2 archive",
+        ),
+        (
+            2,
+            &legacy,
+            legacy_archive,
+            "0.1 archive with a 0.2 firmware policy",
+        ),
+        (
+            3,
+            &named_mislabelled,
+            named_archive.clone(),
+            "0.2 directory with a 0.3 named image",
+        ),
     ] {
         let archive_digest = digest(&rejected_archive);
-        let selection = market.publish_archive(downloads as u64, &legacy, rejected_archive, false);
+        let selection = market.publish_archive(downloads as u64, listed, rejected_archive, false);
         assert_eq!(selection.archive_sha256, archive_digest);
         assert_listed(&operator, &current.display_name, &selection).await;
         let accepted = submit(
@@ -703,34 +730,38 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
         assert_eq!(market.downloads(), downloads, "{case}");
     }
 
-    let selection = market.publish_archive(3, &current, archive, false);
-    assert_eq!(selection.archive_sha256, archive_sha256);
-    assert_listed(&operator, &current.display_name, &selection).await;
-    let accepted = submit(
-        &operator,
-        installation(&operator, &selection, before.revision),
-    )
-    .await;
-    let installed = finish(&operator, &accepted).await;
-    assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
-    let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
-        panic!("Missing SDK 0.2 installation receipt");
-    };
-    assert_eq!(receipt.package.id, selection.package_id);
-    assert_eq!(receipt.package.archive_sha256, archive_sha256);
-    assert!(receipt.package.source_verified);
-    assert!(!receipt.package.enabled && !receipt.package.execution_approved);
-    let snapshot = installer.snapshot().unwrap();
-    assert_eq!(snapshot.revision, receipt.revision);
-    assert_eq!(snapshot.revision.get(), before.revision.get() + 1);
-    let installed = snapshot
-        .packages
-        .iter()
-        .find(|package| package.manifest.id == current.id)
-        .unwrap();
-    assert_eq!(installed.manifest, current);
-    assert_eq!(installed.archive_sha256, archive_sha256);
-    assert_eq!(market.downloads(), 3);
+    let mut revision = before.revision;
+    for (downloads, manifest, archive) in [(4, current, archive), (5, named, named_archive)] {
+        let archive_sha256 = digest(&archive);
+        let selection = market.publish_archive(downloads as u64, &manifest, archive, false);
+        assert_eq!(selection.archive_sha256, archive_sha256);
+        assert_listed(&operator, &manifest.display_name, &selection).await;
+        let accepted = submit(&operator, installation(&operator, &selection, revision)).await;
+        let installed = finish(&operator, &accepted).await;
+        assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
+        let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
+            panic!(
+                "Missing SDK {:?} installation receipt",
+                manifest.host_protocol_version
+            );
+        };
+        assert_eq!(receipt.package.id, selection.package_id);
+        assert_eq!(receipt.package.archive_sha256, archive_sha256);
+        assert!(receipt.package.source_verified);
+        assert!(!receipt.package.enabled && !receipt.package.execution_approved);
+        let snapshot = installer.snapshot().unwrap();
+        assert_eq!(snapshot.revision, receipt.revision);
+        assert_eq!(snapshot.revision.get(), revision.get() + 1);
+        let installed = snapshot
+            .packages
+            .iter()
+            .find(|package| package.manifest.id == manifest.id)
+            .unwrap();
+        assert_eq!(installed.manifest, manifest);
+        assert_eq!(installed.archive_sha256, archive_sha256);
+        assert_eq!(market.downloads(), downloads);
+        revision = snapshot.revision;
+    }
     drop(operator);
     stop.send(()).unwrap();
     serving.await.unwrap().unwrap();
