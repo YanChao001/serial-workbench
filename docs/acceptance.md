@@ -2683,6 +2683,8 @@ Intel 在同版本 macOS 和 Xcode 构建 36,052,000 字节的 x86_64 工具，�
 
 Apple Silicon 首轮通过签名扩展的拒绝和取消交还，并完成 QEMU 链接。架构检查把文件路径解析为架构参数，运行停在 UART 检查与完整烧录前。修正候选 `1bac706c70e3abd8cef2685195d2009a504581af` 直接读取产物架构并核对当前目标。Linux 回归用到的测试和夹具源码一致。 [首轮原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48972463333/artifacts/16616218385) · [Apple Silicon 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48973511946) · [Intel 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48973525884)
 
+Apple Silicon 在 macOS 15.8.3 通过 UART 寄存器检查与真实 Host 的默认 stub 写入。原始 QEMU UART 含一次 stub 握手，写后校验成功，随后由独立 QEMU 读回 4,194,304 字节。完整快照的 SHA-256 与 Linux 两份快照一致，确认固件、擦除余量和全部范围外内容。串口交还后原会话以新代次恢复发送。归档中的实际操作、签包与工具处于同一次运行。 [Apple Silicon 原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48973511946/artifacts/16616692537)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
