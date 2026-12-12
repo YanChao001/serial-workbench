@@ -91,6 +91,7 @@ on:
           - macos-signed-serial
           - macos-avrdude
           - macos-bossac
+          - macos-esptool-extension
           - windows-nsis-stage
           - windows-nsis-switch
           - windows-nsis-desktop-update

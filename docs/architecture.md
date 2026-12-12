@@ -585,6 +585,14 @@ macOS 接入签名清单的本机串口配方。普通用户可对有可靠身�
 
 macOS 监护单独持有退出凭据。取消、期限或 Host 失联时，由监护终止并等待直接子进程。设备预约覆盖写入交接，写入前的版本探针来自已信任的签名包。固件和配置在启动前按文件身份及摘要复核，随后由工具从私有目录读取。预约沿用现有设备隔离和交还逻辑，使用内核开机 UUID 和数据库 v3 防护。此前的 macOS Host 会拒绝打开含活跃预约的 v3 数据库。最后一条预约清除后恢复 v1。系统 UUID 不可读时保留已有隔离，并阻止新的烧录写入。串口软件验收用隔离环境的双 PTY，经原生串口 Provider 和实际 Host IPC 交接。 [macOS 签名串口配方](./acceptance.md#macos-签名串口配方auto-18xfer-07)
 
+#### macOS esptool 扩展构建
+
+Espressif 原版 macOS esptool 由 PyInstaller 引导进程解包并启动子进程。现有通用执行入口要求受管工具在同一进程内运行，并继承 macOS 强化运行时的库验证。原版映像和内嵌库的来源证据用于对照。扩展侧可用同一 Developer ID 重新签署引导程序和内嵌库，当前无签名身份的验收环境采用静态 CPython。新制品仍运行固定 esptool 源码。 [PyInstaller macOS 签名](https://pyinstaller.org/en/v6.22.0/feature-notes.html#macos-binary-code-signing) · [Apple 库验证](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation)
+
+独立的 Darwin 工具在构建时把 Python 模块和烧录配方使用的数据嵌入薄 Mach-O。启动后在现有 Host 暂存目录内创建运行数据，以隔离模式加载固定入口。工具只接受签名配方需要的版本查询和单固件写入，固定配置来源，在打开串口前拒绝带 Intel HEX 标记的输入。Host 沿用同一条通用签名、授权、进程终态和设备交还链路。Windows 与 Linux 的签名配方继续独立验收。
+
+候选先在 Apple Silicon 与 Intel 验证薄映像、现有 Host 活动签名、同进程版本探针与输入拒绝。成功后继续签名包发现、默认下载程序写入与独立 Flash 读回、取消、原会话交还和工作台选文件。最低支持系统、实物板卡和正式发行分别取证。
+
 ### ZMODEM 单次自动接收（XFER-01）
 
 用户先选择单个保存位置和可选前缀，再启动等待。Host 在接纳时固定当前会话代次、Raw 水位及两项文件授权。签名任务在 60 秒内只读后续 RX，识别分片后具有有效校验的 ZRQINIT。等待期间继续允许该会话的普通收发。命中后由原操作申请独占租约，接续同一目标的接收与续传，批次结束后退出。 [Forsberg ZMODEM 参考](https://techheap.packetizer.com/communications/modems/zmodem8.html)

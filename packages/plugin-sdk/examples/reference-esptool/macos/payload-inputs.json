@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "runtimeSources": {
+    "cpython": {
+      "version": "3.13.18",
+      "url": "https://www.python.org/ftp/python/3.13.18/Python-3.13.18.tgz",
+      "file": "Python-3.13.18.tgz",
+      "bytes": 30215821,
+      "sha256": "99dbc847fb6a3fb26358370fb4c591215864116ebb584f2b89ab0b74c51dfa2a",
+      "notices": [
+        {
+          "member": "Python-3.13.18/LICENSE"
+        },
+        {
+          "member": "Python-3.13.18/Modules/expat/COPYING"
+        }
+      ]
+    },
+    "openssl": {
+      "version": "3.5.9",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
+      "file": "openssl-3.5.9.tar.gz",
+      "bytes": 53279637,
+      "sha256": "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a",
+      "notices": [
+        {
+          "member": "openssl-3.5.9/LICENSE.txt"
+        }
+      ]
+    }
+  },
+  "packages": {
+    "click": {
+      "version": "8.5.1",
+      "url": "https://files.pythonhosted.org/packages/45/37/edbf1b0707709013c0cf2e8317e03d97ed29bf4cac709fe328904ae92a38/click-8.5.1.tar.gz",
+      "file": "click-8.5.1.tar.gz",
+      "bytes": 399151,
+      "sha256": "9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4",
+      "moduleDirectory": "src/click",
+      "notices": [
+        {
+          "member": "click-8.5.1/LICENSE.txt"
+        }
+      ]
+    },
+    "colorama": {
+      "version": "0.4.6",
+      "url": "https://files.pythonhosted.org/packages/d8/53/6f443c9a4a8358a93a6792e2acffb9d9d5cb0a5cfd8802644b7b1c9a02e4/colorama-0.4.6.tar.gz",
+      "file": "colorama-0.4.6.tar.gz",
+      "bytes": 27697,
+      "sha256": "08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44",
+      "moduleDirectory": "colorama",
+      "notices": [
+        {
+          "member": "colorama-0.4.6/LICENSE.txt"
+        }
+      ]
+    },
+    "esp-pylib": {
+      "version": "1.2.1",
+      "url": "https://files.pythonhosted.org/packages/b7/f1/f01bc72408264940589976e1973ca0c978fdc77ef377cca01a0cc42c9418/esp_pylib-1.2.1.tar.gz",
+      "file": "esp_pylib-1.2.1.tar.gz",
+      "bytes": 100567,
+      "sha256": "c0854cc57b86e2745e9f7ac820d5d5e8a9f2c2d93caf12623c419b8d08d852f6",
+      "moduleDirectory": "esp_pylib",
+      "notices": [
+        {
+          "member": "esp_pylib-1.2.1/LICENSE"
+        }
+      ]
+    },
+    "esptool": {
+      "version": "5.7.0",
+      "url": "https://files.pythonhosted.org/packages/5d/73/0b88aaf4e40cd8a18294ac79fe7cbc8730c027f2567dd324d954a814df38/esptool-5.7.0.tar.gz",
+      "file": "esptool-5.7.0.tar.gz",
+      "bytes": 548061,
+      "sha256": "cc5e66bfa7e0e01ac814c12618abf56e2d793d92827820f65755c6c128034da5",
+      "moduleDirectory": "esptool",
+      "notices": [
+        {
+          "member": "esptool-5.7.0/LICENSE"
+        }
+      ]
+    },
+    "intelhex": {
+      "version": "2.3.0",
+      "url": "https://files.pythonhosted.org/packages/66/37/1e7522494557d342a24cb236e2aec5d078fac8ed03ad4b61372586406b01/intelhex-2.3.0.tar.gz",
+      "file": "intelhex-2.3.0.tar.gz",
+      "bytes": 44513,
+      "sha256": "892b7361a719f4945237da8ccf754e9513db32f5628852785aea108dcd250093",
+      "moduleDirectory": "intelhex",
+      "notices": [
+        {
+          "member": "intelhex-2.3.0/LICENSE.txt"
+        }
+      ]
+    },
+    "markdown-it-py": {
+      "version": "4.3.0",
+      "url": "https://files.pythonhosted.org/packages/16/fc/cee2c45553c9a9bf77d8b0c391560c556d7ed756b1f0bb35eb5d48db09ea/markdown_it_py-4.3.0.tar.gz",
+      "file": "markdown_it_py-4.3.0.tar.gz",
+      "bytes": 242701,
+      "sha256": "91a58fa5b72c71a40cf7177250fd767480d7a2bb3ac426ccfb76fb90305fdaaa",
+      "moduleDirectory": "markdown_it",
+      "notices": [
+        {
+          "member": "markdown_it_py-4.3.0/LICENSE"
+        },
+        {
+          "member": "markdown_it_py-4.3.0/LICENSE.markdown-it"
+        }
+      ]
+    },
+    "mdurl": {
+      "version": "0.1.2",
+      "url": "https://files.pythonhosted.org/packages/d6/54/cfe61301667036ec958cb99bd3efefba235e65cdeb9c84d24a8293ba1d90/mdurl-0.1.2.tar.gz",
+      "file": "mdurl-0.1.2.tar.gz",
+      "bytes": 8729,
+      "sha256": "bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba",
+      "moduleDirectory": "src/mdurl",
+      "notices": [
+        {
+          "member": "mdurl-0.1.2/LICENSE"
+        }
+      ]
+    },
+    "pygments": {
+      "version": "2.21.0",
+      "url": "https://files.pythonhosted.org/packages/49/2e/ced460408999b33da6b31b0021b0f37d329e202d4169aeb164493778f25b/pygments-2.21.0.tar.gz",
+      "file": "pygments-2.21.0.tar.gz",
+      "bytes": 5005329,
+      "sha256": "610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c",
+      "moduleDirectory": "pygments",
+      "notices": [
+        {
+          "member": "pygments-2.21.0/LICENSE"
+        }
+      ]
+    },
+    "pyserial": {
+      "version": "3.5",
+      "url": "https://files.pythonhosted.org/packages/1e/7d/ae3f0a63f41e4d2f6cb66a5b57197850f919f59e558159a4dd3a818f5082/pyserial-3.5.tar.gz",
+      "file": "pyserial-3.5.tar.gz",
+      "bytes": 159125,
+      "sha256": "3c77e014170dfffbd816e6ffc205e9842efb10be9f58ec16d3e8675b4925cddb",
+      "moduleDirectory": "serial",
+      "notices": [
+        {
+          "member": "pyserial-3.5/LICENSE.txt"
+        }
+      ]
+    },
+    "rich": {
+      "version": "15.0.0",
+      "url": "https://files.pythonhosted.org/packages/c0/8f/0722ca900cc807c13a6a0c696dacf35430f72e0ec571c4275d2371fca3e9/rich-15.0.0.tar.gz",
+      "file": "rich-15.0.0.tar.gz",
+      "bytes": 230680,
+      "sha256": "edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36",
+      "moduleDirectory": "rich",
+      "notices": [
+        {
+          "member": "rich-15.0.0/LICENSE"
+        }
+      ]
+    },
+    "rich-click": {
+      "version": "1.9.9",
+      "url": "https://files.pythonhosted.org/packages/96/3e/5688fdd83aea416de336582a274f2bc8236b5c261b04c11e17bc262786ad/rich_click-1.9.9.tar.gz",
+      "file": "rich_click-1.9.9.tar.gz",
+      "bytes": 75866,
+      "sha256": "324cba7513cd4187ee92b2eef21f071714e45be062458c8b157bd7e0c81103e3",
+      "moduleDirectory": "src/rich_click",
+      "notices": [
+        {
+          "member": "rich_click-1.9.9/LICENSE"
+        }
+      ]
+    },
+    "websockets": {
+      "version": "17.4",
+      "url": "https://files.pythonhosted.org/packages/75/79/590c5f0cc7d1661195aeefccb0e342b79f4c77d368d526d028821a390332/websockets-17.4.tar.gz",
+      "file": "websockets-17.4.tar.gz",
+      "bytes": 191391,
+      "sha256": "09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb",
+      "moduleDirectory": "src/websockets",
+      "notices": [
+        {
+          "member": "websockets-17.4/LICENSE"
+        }
+      ]
+    }
+  },
+  "stubSources": {
+    "esp-flasher-stub": {
+      "version": "2.0.0",
+      "url": "https://codeload.github.com/espressif/esp-flasher-stub/tar.gz/78732829f86561c86f85a90594f553f209e48f38",
+      "file": "esp-flasher-stub-78732829f86561c86f85a90594f553f209e48f38.tar.gz",
+      "bytes": 94155,
+      "sha256": "c57bf038bcf7dcb113bc488467ecfbecb043ef2e9906872481fb98dcad4ee042",
+      "notices": [
+        {
+          "member": "esp-flasher-stub-78732829f86561c86f85a90594f553f209e48f38/LICENSE-APACHE"
+        },
+        {
+          "member": "esp-flasher-stub-78732829f86561c86f85a90594f553f209e48f38/LICENSE-MIT"
+        }
+      ]
+    },
+    "esp-stub-lib": {
+      "version": "91e85dc3b84abdaf398773170c237e7056ce0906",
+      "url": "https://codeload.github.com/espressif/esp-stub-lib/tar.gz/91e85dc3b84abdaf398773170c237e7056ce0906",
+      "file": "esp-stub-lib-91e85dc3b84abdaf398773170c237e7056ce0906.tar.gz",
+      "bytes": 1617231,
+      "sha256": "4033ed186d0ad5af9af434438ba5accbd9774bb5ad17e3b1b6971befe6611c46",
+      "notices": [
+        {
+          "member": "esp-stub-lib-91e85dc3b84abdaf398773170c237e7056ce0906/LICENSE-APACHE"
+        },
+        {
+          "member": "esp-stub-lib-91e85dc3b84abdaf398773170c237e7056ce0906/LICENSE-MIT"
+        }
+      ]
+    },
+    "esptool-legacy-flasher-stub": {
+      "version": "1.11.1",
+      "url": "https://codeload.github.com/espressif/esptool-legacy-flasher-stub/tar.gz/1ec06fd3b6dc85254c425aa93be694eb1c06b0ed",
+      "file": "esptool-legacy-flasher-stub-1ec06fd3b6dc85254c425aa93be694eb1c06b0ed.tar.gz",
+      "bytes": 284716,
+      "sha256": "1425e634b4ba8c360b97e863084577cee3d015d5026da5d1e40ff54bbba989ab",
+      "notices": [
+        {
+          "member": "esptool-legacy-flasher-stub-1ec06fd3b6dc85254c425aa93be694eb1c06b0ed/LICENSE"
+        }
+      ]
+    }
+  }
+}

@@ -30,6 +30,8 @@ SDK `0.4` 将 Arduino Due 的末页补齐迁入签名配方。Windows 已实测�
 
 Espressif 的旧 Windows 请求在交接入口解析，历史回执由兼容模块生成。Linux 旧包的具名启动按固定官方映像兼容。现行烧录按签名扩展声明继续运行。OpenOCD 在暂存固件和预约探针前执行固定版本探测，再将同一份工具用于写入和独立读回。 [esptool 兼容边界 PR #370](https://github.com/YanChao001/serial-workbench/pull/370) · [OpenOCD 版本探测 PR #371](https://github.com/YanChao001/serial-workbench/pull/371)
 
+macOS esptool 接续独立签名扩展候选。旧 `feature/macos-esptool` 的官方原版映像、对应源码和离线验签仍用于对照。新制品在扩展侧静态构建固定运行时，复用通用 Host 监护。Apple Silicon 与 Intel 已通过版本探测、Intel HEX 拒绝、实际同步、取消与串口交还。接续用固件和独立 ESP32 仿真对端核对完整写入、整片读回与原生工作台。最低支持系统及实体板另行验收。 [架构取舍](./architecture.md#macos-esptool-扩展构建) · [原生证据](./acceptance.md#macos-esptool-独立签名扩展auto-18xfer-07)
+
 BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 Arduino Due 的 512 KiB 整片确认、末页补齐、独立读回、取消和串口交还。实物板卡与正式分发继续验收。 [BOSSA 专项验收](./acceptance.md#linux-bossa-签名参考包auto-18xfer-07) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
 
 Linux x64 已接入 dfu-util 0.11 签名参考包。隔离 USB 总线验证了设备身份、双扇区的写入和读回、读回不符、跨 Host 预约、取消和同设备重试。原生工作台已完成 GTK 选文件、双扇区写入与独立读回。实物板卡和正式分发仍待验。 [Linux USB DFU 专项验收](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07) · [签名包 PR #348](https://github.com/YanChao001/serial-workbench/pull/348) · [原生验收 PR #352](https://github.com/YanChao001/serial-workbench/pull/352)
