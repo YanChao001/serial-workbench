@@ -19,6 +19,7 @@ pub const NODE_CAPTURE_EXPORT_KEY: &str = "x-swb-capture-export";
 pub const NODE_CSV_RESULT_MAX_BYTES: usize = 64 * 1024;
 pub const NODE_PNG_RESULT_MAX_BYTES: usize = 64 * 1024;
 pub const NODE_MDF4_RESULT_MAX_BYTES: usize = 64 * 1024;
+pub const MAX_FIRMWARE_PADDING_ALIGNMENT: u32 = 4096;
 pub const MDF4_SIGNATURE: &[u8; 8] = b"MDF     ";
 pub const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -178,6 +179,8 @@ pub enum NodePackageHostProtocolVersion {
     V0_2 = 2,
     #[serde(rename = "0.3")]
     V0_3 = 3,
+    #[serde(rename = "0.4")]
+    V0_4 = 4,
 }
 
 impl NodePackageHostProtocolVersion {
@@ -186,6 +189,7 @@ impl NodePackageHostProtocolVersion {
             "0.1" => Some(Self::V0_1),
             "0.2" => Some(Self::V0_2),
             "0.3" => Some(Self::V0_3),
+            "0.4" => Some(Self::V0_4),
             _ => None,
         }
     }
@@ -438,6 +442,14 @@ pub struct NodeSerialToolRecipe {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "crate::identity::non_null_option"
     )]
+    #[schemars(with = "u32", range(min = 2, max = MAX_FIRMWARE_PADDING_ALIGNMENT))]
+    #[specta(type = u32, optional)]
+    pub firmware_padding_alignment: Option<u32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
     #[schemars(with = "u8", range(min = 0, max = 255))]
     #[specta(type = u8, optional)]
     pub reject_firmware_first_byte: Option<u8>,
@@ -559,6 +571,13 @@ impl NodeSerialToolRecipe {
             || !valid_text(&self.probe_output_line, 1024)
             || self.write_arguments.len() > 32
         {
+            return Err(invalid_metadata());
+        }
+        if self.firmware_padding_alignment.is_some_and(|alignment| {
+            !(2..=MAX_FIRMWARE_PADDING_ALIGNMENT).contains(&alignment)
+                || !alignment.is_power_of_two()
+                || !self.sector_size.is_multiple_of(alignment)
+        }) {
             return Err(invalid_metadata());
         }
         if let Some(ids) = &self.usb_ids
@@ -921,6 +940,14 @@ impl NodePackageManifest {
         {
             required = required.max(NodePackageHostProtocolVersion::V0_3);
         }
+        if self
+            .contributes
+            .tool_recipes
+            .iter()
+            .any(|recipe| recipe.firmware_padding_alignment.is_some())
+        {
+            required = required.max(NodePackageHostProtocolVersion::V0_4);
+        }
         required
     }
 
@@ -1030,7 +1057,9 @@ impl NodePackageManifest {
         }
         for recipe in &self.contributes.tool_recipes {
             declare(&recipe.id)?;
-            if !self.permissions.external_tools.contains(&recipe.tool_id)
+            if (recipe.firmware_padding_alignment.is_some()
+                && self.host_protocol_version < NodePackageHostProtocolVersion::V0_4)
+                || !self.permissions.external_tools.contains(&recipe.tool_id)
                 || !self
                     .permissions
                     .execution_purposes

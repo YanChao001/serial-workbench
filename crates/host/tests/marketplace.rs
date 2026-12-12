@@ -326,6 +326,7 @@ fn marketplace_signed_catalog_prefers_newest_supported_host_protocol_release() {
         ("9.0.0", "99.0"),
         ("1.1.0", "0.2"),
         ("1.2.0", "0.3"),
+        ("1.3.0", "0.4"),
     ]
     .map(|(version, protocol)| (version, protocol, signed_archive(version, protocol, false)));
     let rows = candidates
@@ -354,13 +355,14 @@ fn marketplace_signed_catalog_prefers_newest_supported_host_protocol_release() {
             .iter()
             .map(|row| row.version.as_str())
             .collect::<Vec<_>>(),
-        ["1.2.0", "1.1.0", "1.0.0"]
+        ["1.3.0", "1.2.0", "1.1.0", "1.0.0"]
     );
 
     let [
         (legacy, legacy_protocol, legacy_zip),
         (future, _, _),
         (intermediate, intermediate_protocol, intermediate_zip),
+        (named, named_protocol, named_zip),
         (current, current_protocol, current_zip),
     ] = candidates;
     assert_eq!(
@@ -428,15 +430,16 @@ fn marketplace_signed_catalog_prefers_newest_supported_host_protocol_release() {
         Some(&old.package.archive_sha256)
     );
     let mut revision = enabled.revision;
-    for (version, protocol, archive, release) in [
-        (
-            intermediate,
-            intermediate_protocol,
-            intermediate_zip,
-            &entry.releases[1],
-        ),
-        (current, current_protocol, current_zip, &entry.releases[0]),
+    for (version, protocol, archive) in [
+        (intermediate, intermediate_protocol, intermediate_zip),
+        (named, named_protocol, named_zip),
+        (current, current_protocol, current_zip),
     ] {
+        let release = entry
+            .releases
+            .iter()
+            .find(|row| row.version.as_str() == version)
+            .unwrap();
         let upgrade = installer
             .install(
                 verified(version, protocol, archive),

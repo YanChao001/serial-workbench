@@ -7,7 +7,8 @@ use crate::{
 };
 use serde_json::{Value, json};
 use serial_workbench_core::{
-    ContextToken, FilePurpose, NodeSourceApproveParams, RegisterFileParams,
+    ContextToken, FilePurpose, NodePackageHostProtocolVersion, NodeSourceApproveParams,
+    RegisterFileParams,
 };
 use std::time::Duration;
 
@@ -87,10 +88,10 @@ fn prepare_reference(
     erase: std::ops::Range<u32>,
 ) -> (PreparedSerialTool, Profile) {
     let archive = fs::read(std::env::var_os(archive_env).unwrap()).unwrap();
-    let approval: Value =
+    let signing: Value =
         serde_json::from_slice(&fs::read(std::env::var_os(receipt_env).unwrap()).unwrap()).unwrap();
     let approval: NodeSourceApproveParams =
-        serde_json::from_value(approval["sourceApproval"].clone()).unwrap();
+        serde_json::from_value(signing["sourceApproval"].clone()).unwrap();
     let profile = Profile::isolated("signed-serial-recipe-");
     let store = Store::open(profile.path()).unwrap();
     let identity = store.begin_instance().unwrap();
@@ -121,6 +122,7 @@ fn prepare_reference(
         )
         .unwrap();
     let archive_sha256 = verified.archive_sha256().clone();
+    assert_eq!(signing["archiveSha256"], archive_sha256.as_str());
     if recipe.is_none() {
         assert_eq!(
             archive_sha256.as_str(),
@@ -288,19 +290,42 @@ fn ascii_bar_reports_completed_segments_and_byte_verification_is_exact() {
 }
 
 #[test]
-#[ignore = "requires a locally signed package built from the pinned upstream BOSSA commit"]
+#[ignore = "requires the SDK 0.4 BOSSA package built from the pinned upstream commit"]
 fn official_bossac_probes_and_fails_cleanly_on_an_absent_port() {
+    check_official_bossac(
+        "SWB_SIGNED_BOSSAC_ARCHIVE",
+        "SWB_SIGNED_BOSSAC_RECEIPT",
+        NodePackageHostProtocolVersion::V0_4,
+    );
+}
+
+#[test]
+#[ignore = "requires an original SDK 0.1 BOSSA package and its signing receipt"]
+fn official_legacy_bossac_probes_and_keeps_implicit_padding() {
+    check_official_bossac(
+        "SWB_SIGNED_LEGACY_BOSSAC_ARCHIVE",
+        "SWB_SIGNED_LEGACY_BOSSAC_RECEIPT",
+        NodePackageHostProtocolVersion::V0_1,
+    );
+}
+
+fn check_official_bossac(
+    archive_env: &str,
+    receipt_env: &str,
+    expected_sdk: NodePackageHostProtocolVersion,
+) {
     use windows_sys::Win32::{
         Foundation::{ERROR_FILE_NOT_FOUND, GetLastError},
         Storage::FileSystem::QueryDosDeviceW,
     };
 
+    const IMAGE: [u8; 4] = [0x01, 0x02, 0x03, 0xff];
     let (mut prepared, profile) = prepare_reference(
-        "SWB_SIGNED_BOSSAC_ARCHIVE",
-        "SWB_SIGNED_BOSSAC_RECEIPT",
+        archive_env,
+        receipt_env,
         "bossac",
         Some("swb.reference.bossac.due-programming"),
-        &[0x01, 0x02, 0x03, 0xff],
+        &IMAGE,
         0..524_288,
     );
     let receipt = prepared.receipt();
@@ -310,10 +335,29 @@ fn official_bossac_probes_and_fails_cleanly_on_an_absent_port() {
     assert!(!receipt.process_started && !receipt.write_verified);
     let staged_image = std::fs::read(&prepared.files.firmware).unwrap();
     assert_eq!(staged_image.len(), 256);
-    assert_eq!(&staged_image[..4], &[0x01, 0x02, 0x03, 0xff]);
-    assert!(staged_image[4..].iter().all(|byte| *byte == 0xff));
+    assert_eq!(&staged_image[..IMAGE.len()], &IMAGE);
+    assert!(staged_image[IMAGE.len()..].iter().all(|byte| *byte == 0xff));
 
     let store = Store::open(profile.path()).unwrap();
+    let snapshot = NodePackageInstaller::read_snapshot(&store).unwrap();
+    let [package] = snapshot.packages.as_slice() else {
+        panic!("expected only the signed BOSSA installation");
+    };
+    assert_eq!(package.manifest.host_protocol_version, expected_sdk);
+    let [recipe] = package.manifest.contributes.tool_recipes.as_slice() else {
+        panic!("expected only the signed BOSSA recipe");
+    };
+    let uses_declaration = expected_sdk == NodePackageHostProtocolVersion::V0_4;
+    assert_eq!(
+        recipe.firmware_padding_alignment,
+        uses_declaration.then_some(256)
+    );
+    let version = package.manifest.version.as_str();
+    if uses_declaration {
+        assert_eq!(version, "0.3.0");
+    } else {
+        assert!(matches!(version, "0.1.0" | "0.2.0"));
+    }
     let mut device = due_programming_port();
     let recipes = |device: Option<&DeviceFingerprint>| {
         NodePackageInstaller::list_serial_tool_recipes(&store, device)

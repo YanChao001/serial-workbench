@@ -1509,6 +1509,24 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
         usb_recipe.clone(),
         true,
     )?;
+    let mut padded_recipe = usb_recipe.clone();
+    padded_recipe["contributes"]["toolRecipes"][0]["firmwarePaddingAlignment"] =
+        json!(MAX_FIRMWARE_PADDING_ALIGNMENT);
+    parse_node_manifest(&serde_json::to_vec(&padded_recipe)?)?;
+    f.add::<NodePackageManifest>(
+        "node-package-manifest-firmware-padding",
+        padded_recipe.clone(),
+        true,
+    )?;
+    for (name, value) in [("null", Value::Null), ("fraction", json!(256.5))] {
+        let mut invalid = padded_recipe.clone();
+        invalid["contributes"]["toolRecipes"][0]["firmwarePaddingAlignment"] = value;
+        f.add::<NodePackageManifest>(
+            &format!("node-package-manifest-firmware-padding-{name}"),
+            invalid,
+            false,
+        )?;
+    }
     for (property, value) in [
         ("usbIds", json!([])),
         ("usbIds", json!([{"vid":0,"pid":61}])),

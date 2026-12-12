@@ -79,6 +79,24 @@ impl VerifiedExternalTool {
         )
     }
 
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(crate) fn serial_recipe_padding_alignment(&self, recipe: &NodeSerialToolRecipe) -> u32 {
+        use serial_workbench_core::NodePackageHostProtocolVersion;
+
+        if let Some(alignment) = recipe.firmware_padding_alignment {
+            return alignment;
+        }
+        // 历史 BOSSA 签名归档没有补齐声明，沿用既有的 Due 页写入约定。
+        if self._installation.package().manifest.host_protocol_version
+            < NodePackageHostProtocolVersion::V0_4
+            && recipe.id.as_str() == "swb.reference.bossac.due-programming"
+            && recipe.tool_id.as_str() == "bossac"
+        {
+            return 256;
+        }
+        1
+    }
+
     #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn is_usb_probe_tool(&self) -> bool {
         !self.open_ocd_probes.is_empty() || !self.usb_dfu_probes.is_empty()

@@ -4,6 +4,8 @@
 
 从仓库根运行 `pnpm plugin-sdk:fixture` 可编译参考入口。要验证安装、调用和退出，继续走[签名运行时与 SDK 验收](../../docs/acceptance.md#签名运行时与-sdk)。查 manifest 版本、声明、文件结果及可信安装边界时，使用 [Node 扩展契约](../../docs/contracts/node-extension-v0.md)。
 
+签名串口配方从 SDK `"0.4"` 起可声明 `firmwarePaddingAlignment`。它必须是能整除擦除扇区的 2 至 4096 字节二次幂。Host 在用户确认的范围内以 `0xff` 补齐原始二进制的尾部，并在回执中保留原文件的长度和摘要。Arduino Due 的 BOSSA 参考包声明 256 字节对齐。 [参考清单](./examples/reference-bossac/manifest.json) · [配方契约](../../docs/contracts/node-extension-v0.md#外部工具与配方)
+
 签名包的来源和安装位置决定分发身份。可选设备和芯片适配由市场包发布。Host 继续拥有文件、串口和任务。现有工具资源声明及 Windows 受控执行的能力见[外部工具契约](../../docs/contracts/node-extension-v0.md#外部工具与配方)，通用工具入口随相应实现与 schema 发布。
 
 ## 本机用户脚本

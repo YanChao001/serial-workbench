@@ -542,13 +542,48 @@ async fn assert_windows_firmware_returned(
 #[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
 #[tokio::test]
 async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
+    check_windows_signed_recipe(false).await;
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+#[tokio::test]
+async fn windows_signed_recipe_counts_staged_padding_and_reports_original_firmware() {
+    check_windows_signed_recipe(true).await;
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+async fn check_windows_signed_recipe(padded: bool) {
     use sha2::{Digest as _, Sha256};
     use std::{fs, os::windows::fs::OpenOptionsExt};
     use tool_handoff_package::{ArchivePolicy, SignedHandoffFixture};
     use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
 
     const REJECTED: [u8; 3] = [b'Q', 2, 3];
-    const ALLOWED: [u8; 3] = [b':', 2, 3];
+    let (policy, original, rejection_code): (_, &[u8], _) = if padded {
+        (
+            ArchivePolicy {
+                recipe: true,
+                firmware_padding_alignment: Some(16),
+                host_protocol: Some(NodePackageHostProtocolVersion::V0_4),
+                ..ArchivePolicy::default()
+            },
+            b"SDK 0.4 odd image",
+            "INVALID_ARGUMENT",
+        )
+    } else {
+        (
+            ArchivePolicy {
+                recipe: true,
+                reject_first_byte: Some(REJECTED[0]),
+                host_protocol: Some(NodePackageHostProtocolVersion::V0_3),
+                tool_id: Some("esptool"),
+                ..ArchivePolicy::default()
+            },
+            &[b':', 2, 3],
+            "FIRMWARE_FORMAT_UNSUPPORTED",
+        )
+    };
+    let tool_id = policy.tool_id.unwrap_or("serial-probe");
     let root = tempfile::Builder::new()
         .prefix("starter-e2e-")
         .tempdir()
@@ -559,13 +594,7 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
         &server.store(),
         &profile.join("tool-fixture"),
         WINDOWS_FIRMWARE_LOCATOR,
-        ArchivePolicy {
-            recipe: true,
-            reject_first_byte: Some(REJECTED[0]),
-            host_protocol: Some(NodePackageHostProtocolVersion::V0_3),
-            tool_id: Some("esptool"),
-            ..ArchivePolicy::default()
-        },
+        policy,
     );
     // Both the simulated COM provider and the real tool process arbitrate the same Windows file.
     fs::hard_link(
@@ -593,10 +622,10 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
         .unwrap();
     let (data, host_target, session) = open_windows_firmware_session(&control, &profile).await;
 
-    let disallowed_file = root.path().join("unsupported.bin");
-    fs::write(&disallowed_file, REJECTED).unwrap();
-    let source = register_firmware(&control, &host_target, &disallowed_file).await;
-    let mut params = fixture.params(10_000, Some(source));
+    let firmware = root.path().join("supported.bin");
+    fs::write(&firmware, original).unwrap();
+    let source = register_firmware(&control, &host_target, &firmware).await;
+    let mut params = fixture.params(10_000, Some(source.clone()));
     let reply = control
         .request(RpcRequest::Query(query(
             &control,
@@ -616,22 +645,37 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
         panic!("expected one signed Windows recipe: {list:?}");
     };
     assert_eq!(recipe.archive_sha256, params.archive_sha256);
-    assert_eq!(recipe.tool_id.as_str(), "esptool");
+    assert_eq!(recipe.tool_id.as_str(), tool_id);
     params.expected_install_revision = list.install_revision;
+    let mut rejected_params = params.clone();
+    let rejected_recipe = rejected_params.recipe.as_mut().unwrap();
+    if padded {
+        // The shorter confirmation covers the source bytes but omits the padded tail.
+        rejected_recipe.confirmed_erase_end = rejected_recipe.offset + original.len() as u32;
+    } else {
+        let disallowed_file = root.path().join("unsupported.bin");
+        fs::write(&disallowed_file, REJECTED).unwrap();
+        rejected_recipe.source_ref =
+            register_firmware(&control, &host_target, &disallowed_file).await;
+    }
     let reply = invoke(
         &control,
         "session.toolHandoff",
         &session,
-        serde_json::to_value(&params).unwrap(),
+        serde_json::to_value(rejected_params).unwrap(),
     )
     .await;
     let rejected = settle(&control, accepted(reply)).await;
     assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
     assert_eq!(rejected.target, session);
     assert!(rejected.started_at.is_none() && rejected.result.is_none());
-    assert_eq!(rejected.error.unwrap().code, "FIRMWARE_FORMAT_UNSUPPORTED");
+    assert_eq!(rejected.error.unwrap().code, rejection_code);
     let probe_marker = fixture.device_lock().with_file_name("tool-probed");
+    let observed_firmware = fixture
+        .device_lock()
+        .with_file_name("tool-staged-firmware.bin");
     assert!(!probe_marker.exists());
+    assert!(!observed_firmware.exists());
     assert!(!fixture.tool_entered() && !fixture.tool_exited());
     assert!(!fs::read_dir(&profile).unwrap().any(|entry| {
         entry
@@ -652,10 +696,6 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
     allow_write(&control, &data, &host_target, &session).await;
     assert_tx_remains_usable(&data, &session).await;
 
-    let allowed_file = root.path().join("supported.bin");
-    fs::write(&allowed_file, ALLOWED).unwrap();
-    let allowed_source = register_firmware(&control, &host_target, &allowed_file).await;
-    params.recipe.as_mut().unwrap().source_ref = allowed_source.clone();
     fixture.allow_tool_exit();
     let reply = invoke(
         &control,
@@ -677,11 +717,21 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
     let recipe = receipt.recipe.unwrap();
     assert!(recipe.process_started && recipe.write_verified);
     assert_eq!(recipe.archive_sha256, params.archive_sha256);
-    assert_eq!(recipe.source_ref, allowed_source);
+    assert_eq!(recipe.source_ref, source);
+    assert_eq!(recipe.byte_length, original.len() as u32);
+    assert_eq!(
+        (recipe.offset, recipe.erase_start, recipe.erase_end),
+        (256, 256, 512)
+    );
     assert_eq!(
         recipe.firmware_sha256.as_str(),
-        format!("{:x}", Sha256::digest(ALLOWED))
+        format!("{:x}", Sha256::digest(original))
     );
+    if padded {
+        let expected = [original, &[0xff; 15]].concat();
+        assert_eq!(expected.len(), 32);
+        assert_eq!(fs::read(observed_firmware).unwrap(), expected);
+    }
     let reopened = receipt.reopened.expect("simulated COM did not reopen");
     assert_windows_firmware_returned(&control, &data, &host_target, &session, &reopened).await;
 

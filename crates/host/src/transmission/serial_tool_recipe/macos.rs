@@ -1,5 +1,5 @@
 use super::{
-    MAX_CONFIGURATION_BYTES, RecipeMode, check_staged_file, invalid, recipe_padding,
+    FirmwareSize, MAX_CONFIGURATION_BYTES, RecipeMode, check_staged_file, invalid,
     stage_verified_file, staged_integrity_error, staging, write_firmware,
 };
 use crate::{
@@ -36,7 +36,7 @@ impl ToolFiles {
         recipe: &NodeSerialToolRecipe,
         _mode: RecipeMode,
         source: &mut FixedFile,
-        length: u32,
+        firmware_size: FirmwareSize,
         directory: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<(Self, Digest)> {
@@ -70,11 +70,16 @@ impl ToolFiles {
             .mode(0o600)
             .open(&firmware)
             .map_err(staging)?;
-        let padding = recipe_padding(recipe, length);
-        let digests = write_firmware(source, &mut output, length, padding, &check)?;
+        let digests = write_firmware(
+            source,
+            &mut output,
+            firmware_size.source,
+            firmware_size.padding(),
+            &check,
+        )?;
         drop(output);
         let mut firmware_file = open_regular(&firmware)?;
-        let firmware_size = u64::from(length) + padding as u64;
+        let firmware_size = u64::from(firmware_size.staged);
         check_staged_file(&mut firmware_file, firmware_size, &digests.staged, &check)?;
         let mut inputs = vec![StagedInput::new(
             firmware.clone(),

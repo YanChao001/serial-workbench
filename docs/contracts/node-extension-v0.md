@@ -4,7 +4,7 @@
 
 ## 1. 协议与类型来源
 
-所有 wire 字段使用 camelCase。外部 Host RPC 按 [Host 协议](./host-v0.md#附着版本与目录)精确协商 `"1.0"`。已签名扩展清单用 `hostProtocolVersion` 声明所需 SDK 兼容值，当前 Host 支持 `"0.1"`、`"0.2"` 和 `"0.3"`。插件通过公开 SDK 使用宿主会话、动作与查询。所有 u64 计数、revision、epoch、seq、offset、duration 使用无符号十进制字符串，禁止经过 JavaScript number 中转。包版本、manifest schema、Host 协议与私有数据 schema 分别版本化。
+所有 wire 字段使用 camelCase。外部 Host RPC 按 [Host 协议](./host-v0.md#附着版本与目录)精确协商 `"1.0"`。已签名扩展清单用 `hostProtocolVersion` 声明所需 SDK 兼容值，当前 Host 支持 `"0.1"` 至 `"0.4"`。插件通过公开 SDK 使用宿主会话、动作与查询。所有 u64 计数、revision、epoch、seq、offset、duration 使用无符号十进制字符串，禁止经过 JavaScript number 中转。包版本、manifest schema、Host 协议与私有数据 schema 分别版本化。
 
 通用信封与权限见 [Host 契约](./host-v0.md)，Operation 终态与数据流见[流与操作](./stream-and-operations-v0.md)。Node SDK 与 Web UI 桥共用 Rust DTO 生成的类型和运行时校验，包括 manifest 与动态贡献。
 
@@ -21,7 +21,7 @@
 | `version`                    | 必需，发布包版本；安装同 ID 的升级必须高于当前版本，不借版本号建立信任。                                                                                                                         |
 | `displayName`、`description` | 必需的显示文本，不参与授权。                                                                                                                                                                     |
 | `license`、`notices`         | 必需，许可标识及包内许可／第三方声明路径列表。`notices` 至少含一个路径，路径唯一。                                                                                                               |
-| `hostProtocolVersion`        | 必需，支持 `"0.1"`、`"0.2"`、`"0.3"`。市场包按所用能力声明兼容值。固件首字节限制从 `"0.2"` 起支持，Linux 具名启动从 `"0.3"` 起支持。                                                             |
+| `hostProtocolVersion`        | 必需，支持 `"0.1"` 至 `"0.4"`。市场包按所用能力声明兼容值。固件首字节限制从 `"0.2"` 起支持，Linux 具名启动从 `"0.3"` 起支持，串口固件补齐从 `"0.4"` 起支持。                                     |
 | `runtimeRef`                 | 必需，引用应用发行组件清单中的 runtime 身份；精确版本与 ABI 约束按 runtime 分发基线校验。                                                                                                        |
 | `main`                       | 必需，包内预构建 ESM JavaScript 后台入口，导出 `register`。                                                                                                                                      |
 | `webUi`                      | 可选，`{entry}`，指向包内 HTML；其所有执行资源随包提供。                                                                                                                                         |
@@ -61,6 +61,8 @@ SDK `"0.3"` 可在由串口配方引用的 Linux x64 `tool` 资源上声明 `lin
 配方提供单固件的擦除单元 `sectorSize`、可用地址上限 `addressLimit`、离线探测参数与预期输出行、写入参数、进度和校验规则。执行整片擦除的工具应以完整容量作为一个擦除单元，并只允许零偏移。可选的 `usbIds` 声明 1 至 16 个非零、不重复的 `{vid,pid}`。声明后，只有同时匹配其中一对标识和可靠串口序列号的原生设备才会显示配方，并在交接前复核。旧配方沿用原有的原生串口资格规则。
 
 可选的 `rejectFirmwareFirstByte` 为 `0` 至 `255` 的整数。固定固件的首字节等于声明值时，Host 在暂存及运行探测前返回 `FIRMWARE_FORMAT_UNSUPPORTED`，原串口会话继续可用。SDK `"0.3"` 起，工具 ID 不决定输入格式。使用已知官方 esptool 映像的签名配方必须声明拒绝 `:`（58），缺失或不符时返回 `UNSUPPORTED_CAPABILITY`。旧 esptool 请求及 SDK `"0.1"`、`"0.2"` 的已知 esptool 配方保留 `FIRMWARE_BINARY_REQUIRED`。市场发行须将包含此字段的清单标为 SDK `"0.2"` 或更高兼容值。此前按 `"0.1"` 本地签发的测试包仍可由当前 Host 读取和验证。
+
+SDK `"0.4"` 的串口配方可声明 `firmwarePaddingAlignment`。它是 2 至 4096 的二次幂整数，必须整除 `sectorSize`。Host 在暂存前用已确认的起始偏移和擦除终点检查补齐范围，以 `0xff` 补至声明对齐值。未声明时不补齐，旧 BOSSA 签名归档沿用既有规则。签名配方按实际暂存长度读取进度和验证输出，但回执的固件长度与摘要仍指向用户选定的原文件。升级时增加、移除或改变补齐规则会要求重新确认执行信任。
 
 写入参数包含一次 `serialPort` 和一个固件占位符。`firmwareFile` 支持固定前后缀和暂存绝对路径。`firmwareFileName` 在 Windows 提供私有工作目录下的固定 ASCII 固件名，在 Linux 提供封存输入的 ASCII 描述符路径。`offsetHex` 最多出现一次，省略时只接受零偏移。原有内联配置通过 `*_CFGFILE` 传递。也可用 `configurationResource` 和一个 `configurationFile` 参数引用同包同目标的 `data` 资源，大小上限 2 MiB。Host 暂存经签名摘要核对的独立副本。
 
@@ -142,7 +144,7 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 `node.market.search` 是 Host 目标的本机用户控制查询。输入为 `{text,after?,catalogDigest?}`，续页同时使用返回的 `nextAfter` 和 `catalogDigest`。每页最多 20 个插件。结果 `node_market_search` 包含当前兼容的正式版本，附签名目录中声明的来源标识、归档摘要与评分出处。目录和签名端点来自当前 Host profile。使用目录时核验签名、有效期和已保存的目录检查点，尚未生效或已过期返回 `INTEGRITY_FAILED`。续页时重新验证目录，摘要变化返回 `REVISION_CONFLICT`。 [目录实现](../../crates/host/src/marketplace.rs) · [本机配置](../development.md#宿主市场来源)
 
-同一签名目录可以保留 `"0.1"`、`"0.2"` 和 `"0.3"` 的发行项。Host 先按 SDK 兼容值和运行时筛选，再按包版本排序。旧 Host 仍可选择各自支持的发行。下载后，Host 比对签名归档中的 SDK 值与目录项，并确认该值满足清单所用能力。声明不符时拒绝安装。
+同一签名目录可以保留 `"0.1"` 至 `"0.4"` 的发行项。Host 先按 SDK 兼容值和运行时筛选，再按包版本排序。旧 Host 仍可选择各自支持的发行。下载后，Host 比对签名归档中的 SDK 值与目录项，并确认该值满足清单所用能力。声明不符时拒绝安装。
 
 `node.market.install` 是 Host 目标的本机用户控制操作。输入为 `{catalogDigest,packageId,version,archiveSha256}`，调用须提交安装列表的 `expectedRevision`，缺省执行模式为 `independent`。调用不携带下载 URL、文件路径或来源公钥。Host 从重新验证的目录解析位置，确认所选版本和本机已批准的归档签名来源，再下载并验包。成功终态沿用 `node_package_installed` 回执。撤权和取消按原管理操作结算，重复的原请求沿用已接纳操作。 [本机命令](../development.md#宿主市场来源)
 

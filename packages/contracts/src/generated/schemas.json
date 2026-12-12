@@ -35072,7 +35072,7 @@
     "NodePackageHostProtocolVersion": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "description": "清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。",
-      "enum": ["0.1", "0.2", "0.3"],
+      "enum": ["0.1", "0.2", "0.3", "0.4"],
       "title": "NodePackageHostProtocolVersion",
       "type": "string"
     },
@@ -35515,7 +35515,7 @@
         },
         "NodePackageHostProtocolVersion": {
           "description": "清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。",
-          "enum": ["0.1", "0.2", "0.3"],
+          "enum": ["0.1", "0.2", "0.3", "0.4"],
           "type": "string"
         },
         "NodePackageId": {
@@ -35919,6 +35919,11 @@
             },
             "configurationResource": {
               "$ref": "#/definitions/Id"
+            },
+            "firmwarePaddingAlignment": {
+              "maximum": 4096,
+              "minimum": 2,
+              "type": "integer"
             },
             "id": {
               "$ref": "#/definitions/Id"
@@ -36676,7 +36681,7 @@
         },
         "NodePackageHostProtocolVersion": {
           "description": "清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。",
-          "enum": ["0.1", "0.2", "0.3"],
+          "enum": ["0.1", "0.2", "0.3", "0.4"],
           "type": "string"
         },
         "NodePackageId": {
@@ -36993,6 +36998,11 @@
             },
             "configurationResource": {
               "$ref": "#/definitions/Id"
+            },
+            "firmwarePaddingAlignment": {
+              "maximum": 4096,
+              "minimum": 2,
+              "type": "integer"
             },
             "id": {
               "$ref": "#/definitions/Id"

@@ -8,9 +8,9 @@ use crate::{
     tool_process::ToolOutput,
 };
 use serial_workbench_core::{
-    DeviceFingerprint, Digest, EsptoolFlashResult, HostError, HostResult, NodeSerialToolArgument,
-    NodeSerialToolProgress, NodeSerialToolRecipe, SerialToolRecipeParams, SerialToolRecipeResult,
-    ToolHandoffParams,
+    DeviceFingerprint, Digest, EsptoolFlashResult, HostError, HostResult,
+    MAX_FIRMWARE_PADDING_ALIGNMENT, NodeSerialToolArgument, NodeSerialToolProgress,
+    NodeSerialToolRecipe, SerialToolRecipeParams, SerialToolRecipeResult, ToolHandoffParams,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -50,7 +50,6 @@ const FIRMWARE: &str = "firmware.bin";
 #[cfg(windows)]
 const CONFIGURATION: &str = "tool.cfg";
 const MAX_CONFIGURATION_BYTES: u64 = 2 * 1024 * 1024;
-const ARDUINO_DUE_PAGE_BYTES: usize = 256;
 
 #[derive(Clone, Copy)]
 enum RecipeMode {
@@ -71,6 +70,7 @@ impl RecipeMode {
 
 pub(super) struct PreparedSerialTool {
     receipt: SerialToolRecipeResult,
+    staged_firmware_length: u32,
     recipe: NodeSerialToolRecipe,
     mode: RecipeMode,
     files: ToolFiles,
@@ -146,6 +146,12 @@ impl PreparedSerialTool {
             None => files.tool_firmware_length(&params.source_ref, actor)?,
         };
         let (length, erase_end) = checked_range(&params, &recipe, declared_length)?;
+        let firmware_size = FirmwareSize::checked(
+            length,
+            tool.serial_recipe_padding_alignment(&recipe),
+            params.offset,
+            erase_end,
+        )?;
         let mut source = match legacy_source {
             Some(source) => source,
             None => files.open_tool_firmware(&params.source_ref, actor, check)?,
@@ -172,7 +178,7 @@ impl PreparedSerialTool {
             &recipe,
             mode,
             &mut source,
-            length,
+            firmware_size,
             directory.path(),
             check,
         )?;
@@ -195,6 +201,7 @@ impl PreparedSerialTool {
                 write_verified: false,
                 reopen_error_code: None,
             },
+            staged_firmware_length: firmware_size.staged,
             recipe,
             mode,
             files,
@@ -258,7 +265,7 @@ impl PreparedSerialTool {
     ) -> HostResult<u32> {
         let args = self.write_arguments(locator);
         let args = args.iter().map(OsString::as_os_str).collect::<Vec<_>>();
-        let verified_line = verification_line(&self.recipe, self.receipt.byte_length)?;
+        let verified_line = verification_line(&self.recipe, self.staged_firmware_length)?;
         let mut lines = Lines::default();
         let mut verified = false;
         let mut percent = 0;
@@ -277,7 +284,7 @@ impl PreparedSerialTool {
                             self.mode,
                             line,
                             self.receipt.offset,
-                            self.receipt.byte_length,
+                            self.staged_firmware_length,
                         ) && current > percent
                         {
                             percent = current;
@@ -341,6 +348,28 @@ fn checked_range(
     Ok((length, erase_end))
 }
 
+#[derive(Clone, Copy)]
+struct FirmwareSize {
+    source: u32,
+    staged: u32,
+}
+
+impl FirmwareSize {
+    fn checked(source: u32, alignment: u32, offset: u32, erase_end: u32) -> HostResult<Self> {
+        let staged = source
+            .checked_next_multiple_of(alignment)
+            .ok_or_else(invalid)?;
+        if offset.checked_add(staged).is_none_or(|end| end > erase_end) {
+            return Err(invalid());
+        }
+        Ok(Self { source, staged })
+    }
+
+    fn padding(self) -> usize {
+        (self.staged - self.source) as usize
+    }
+}
+
 fn probe_version(
     files: &ToolFiles,
     recipe: &NodeSerialToolRecipe,
@@ -400,7 +429,7 @@ impl ToolFiles {
         recipe: &NodeSerialToolRecipe,
         mode: RecipeMode,
         source: &mut FixedFile,
-        length: u32,
+        firmware_size: FirmwareSize,
         directory: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<(Self, Digest)> {
@@ -443,8 +472,8 @@ impl ToolFiles {
         let digest = write_firmware(
             source,
             &mut output,
-            length,
-            recipe_padding(recipe, length),
+            firmware_size.source,
+            firmware_size.padding(),
             &check,
         )?
         .source;
@@ -753,17 +782,6 @@ pub(super) fn stage_firmware(
     Ok(write_firmware(source, &mut output, length, 0, check)?.source)
 }
 
-fn recipe_padding(recipe: &NodeSerialToolRecipe, length: u32) -> usize {
-    if recipe.id.as_str() == "swb.reference.bossac.due-programming"
-        && recipe.tool_id.as_str() == "bossac"
-    {
-        let length = length as usize;
-        length.next_multiple_of(ARDUINO_DUE_PAGE_BYTES) - length
-    } else {
-        0
-    }
-}
-
 pub(super) struct FirmwareDigests {
     pub(super) source: Digest,
     #[cfg(target_os = "macos")]
@@ -791,8 +809,9 @@ pub(super) fn write_firmware(
     let mut padded_hash = (padding != 0).then(|| hash.clone());
     if padding != 0 {
         check()?;
-        // BOSSA's SAM-BA applet copies a complete page from SRAM.
-        let bytes = &[0xff; ARDUINO_DUE_PAGE_BYTES][..padding];
+        const ERASED_BYTES: [u8; MAX_FIRMWARE_PADDING_ALIGNMENT as usize] =
+            [0xff; MAX_FIRMWARE_PADDING_ALIGNMENT as usize];
+        let bytes = ERASED_BYTES.get(..padding).ok_or_else(invalid)?;
         output.write_all(bytes).map_err(staging)?;
         #[cfg(target_os = "macos")]
         if let Some(padded_hash) = &mut padded_hash {
@@ -891,3 +910,25 @@ pub(super) fn staging(_error: std::io::Error) -> HostError {
 
 #[cfg(all(test, windows))]
 mod tests;
+
+#[cfg(test)]
+mod firmware_size_tests {
+    use super::FirmwareSize;
+
+    #[test]
+    fn padding_stays_inside_the_confirmed_erase_range() {
+        let partial = FirmwareSize::checked(17, 16, 1024, 1056).unwrap();
+        assert_eq!(
+            (partial.source, partial.staged, partial.padding()),
+            (17, 32, 15)
+        );
+        let aligned = FirmwareSize::checked(16, 16, 1024, 1040).unwrap();
+        assert_eq!(
+            (aligned.source, aligned.staged, aligned.padding()),
+            (16, 16, 0)
+        );
+        assert!(FirmwareSize::checked(17, 16, 1024, 1041).is_err());
+        assert!(FirmwareSize::checked(u32::MAX, 16, 0, u32::MAX).is_err());
+        assert!(FirmwareSize::checked(16, 16, u32::MAX - 8, u32::MAX).is_err());
+    }
+}

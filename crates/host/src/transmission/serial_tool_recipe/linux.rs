@@ -1,6 +1,4 @@
-use super::{
-    MAX_CONFIGURATION_BYTES, RecipeMode, invalid, recipe_padding, staging, write_firmware,
-};
+use super::{FirmwareSize, MAX_CONFIGURATION_BYTES, RecipeMode, invalid, staging, write_firmware};
 use crate::{
     files::FixedFile,
     linux_exec_image::{self, tool_snapshot_error as snapshot_error},
@@ -41,7 +39,7 @@ impl ToolFiles {
         recipe: &NodeSerialToolRecipe,
         _mode: RecipeMode,
         source: &mut FixedFile,
-        length: u32,
+        firmware_size: FirmwareSize,
         directory: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<(Self, Digest)> {
@@ -86,8 +84,8 @@ impl ToolFiles {
         let digest = write_firmware(
             source,
             &mut firmware_file,
-            length,
-            recipe_padding(recipe, length),
+            firmware_size.source,
+            firmware_size.padding(),
             &check,
         )?
         .source;

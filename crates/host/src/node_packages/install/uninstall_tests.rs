@@ -306,7 +306,7 @@ fn future_installation_or_journal_keeps_quarantine_untouched() {
                     &document_id(),
                     0.into(),
                     serde_json::from_value(serde_json::json!({
-                        "formatVersion":"4","future":{"preserve":true}
+                        "formatVersion":"5","future":{"preserve":true}
                     }))
                     .unwrap(),
                 )
@@ -468,8 +468,30 @@ fn adaptive_installation_format_preserves_legacy_records_and_recovers_final_remo
     named_manifest["platformResources"][0]["linuxLaunch"] = json!(NodeLinuxToolLaunch::NamedImage);
     let named = install(named_manifest, recent.revision);
     assert_eq!(format(), "3");
-    let removed = uninstall(&marker, named.revision);
+
+    let mut padded_manifest = firmware_marker_manifest();
+    padded_manifest["id"] = json!("example.padded");
+    padded_manifest["hostProtocolVersion"] = json!("0.4");
+    let padded_recipe = &mut padded_manifest["contributes"]["toolRecipes"][0];
+    padded_recipe["id"] = json!("example.padded.flash");
+    padded_recipe["firmwarePaddingAlignment"] = json!(128);
+    let padded = install(padded_manifest, named.revision);
+    assert_eq!(format(), "4");
+
+    let reopened = NodePackageInstaller::new(Store::open(profile.path()).unwrap(), profile.path())
+        .unwrap()
+        .snapshot()
+        .unwrap();
+    assert_eq!(reopened.revision, padded.revision);
+    assert_eq!(reopened.packages.len(), 5);
+    assert!(reopened.packages.contains(&padded.package));
+    assert_eq!(format(), "4");
+
+    let removed = uninstall(&marker, padded.revision);
+    assert_eq!(format(), "4");
+    let removed = uninstall(&padded, removed.revision);
     assert_eq!(format(), "3");
+    assert!(!padded.code_directory().exists());
     let removed = uninstall(&named, removed.revision);
     assert_eq!(format(), "2");
     assert_eq!(installer.snapshot().unwrap().packages.len(), 2);
@@ -497,18 +519,14 @@ fn signed_upgrade_reconfirms_a_new_named_linux_tool_in_the_same_sdk() {
     use serde_json::json;
     use serial_workbench_core::NodeLinuxToolLaunch;
 
-    let profile = Profile::isolated("node-upgrade-named-linux-tool-");
-    let store = Store::open(profile.path()).unwrap();
-    let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
-    let cancel = AtomicBool::new(false);
-    let mut revision = 0.into();
-    for (version, named, needs_confirmation) in [
+    let cases = [
         ("1.0.0", false, true),
         ("1.1.0", true, true),
         ("1.2.0", true, false),
         ("1.3.0", false, false),
         ("1.4.0", true, true),
-    ] {
+    ]
+    .map(|(version, named, needs_confirmation)| {
         let mut manifest = firmware_marker_manifest();
         manifest["version"] = json!(version);
         manifest["hostProtocolVersion"] = json!("0.3");
@@ -516,8 +534,48 @@ fn signed_upgrade_reconfirms_a_new_named_linux_tool_in_the_same_sdk() {
             manifest["platformResources"][0]["linuxLaunch"] =
                 json!(NodeLinuxToolLaunch::NamedImage);
         }
+        (manifest, needs_confirmation)
+    });
+    check_signed_upgrade_reconfirmation(cases);
+}
+
+#[test]
+fn signed_upgrade_reconfirms_changed_firmware_padding_in_the_same_sdk() {
+    use serde_json::json;
+
+    let cases = [
+        ("1.0.0", "example.marker.flash", None, true),
+        ("1.1.0", "example.marker.flash", Some(128), true),
+        ("1.2.0", "example.marker.flash", Some(128), false),
+        ("1.3.0", "example.marker.flash", Some(64), true),
+        ("1.4.0", "example.marker.renamed", Some(64), true),
+        ("1.5.0", "example.marker.renamed", None, true),
+        ("1.6.0", "example.marker.renamed", Some(64), true),
+    ]
+    .map(|(version, recipe_id, alignment, needs_confirmation)| {
+        let mut manifest = firmware_marker_manifest();
+        manifest["version"] = json!(version);
+        manifest["hostProtocolVersion"] = json!("0.4");
+        let recipe = &mut manifest["contributes"]["toolRecipes"][0];
+        recipe["id"] = json!(recipe_id);
+        if let Some(alignment) = alignment {
+            recipe["firmwarePaddingAlignment"] = json!(alignment);
+        }
+        (manifest, needs_confirmation)
+    });
+    check_signed_upgrade_reconfirmation(cases);
+}
+
+fn check_signed_upgrade_reconfirmation(cases: impl IntoIterator<Item = (serde_json::Value, bool)>) {
+    let profile = Profile::isolated("node-upgrade-execution-trust-");
+    let store = Store::open(profile.path()).unwrap();
+    let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut revision = 0.into();
+    for (manifest, needs_confirmation) in cases {
         let installed = install_signed_fixture(&installer, manifest, revision, &cancel);
         let package = &installed.package;
+        let version = package.manifest.version.as_str();
         let id = &package.manifest.id;
         let digest = &package.archive_sha256;
         assert_eq!(package.enabled, !needs_confirmation, "{version}");

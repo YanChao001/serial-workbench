@@ -1,9 +1,9 @@
 use serde_json::{Value, json};
 use serial_workbench_core::{
-    ActionKind, NodeLinuxToolLaunch, NodePackageHostProtocolVersion, NodePackageResourceKind,
-    NodePackageTarget, NodePackageVersion, OPENOCD_012_RUNTIME_PATHS, builtin_catalog,
-    parse_node_integrity, parse_node_manifest, parse_node_registration, parse_node_signature,
-    validate_node_package_metadata,
+    ActionKind, MAX_FIRMWARE_PADDING_ALIGNMENT, NodeLinuxToolLaunch,
+    NodePackageHostProtocolVersion, NodePackageResourceKind, NodePackageTarget, NodePackageVersion,
+    OPENOCD_012_RUNTIME_PATHS, builtin_catalog, parse_node_integrity, parse_node_manifest,
+    parse_node_registration, parse_node_signature, validate_node_package_metadata,
 };
 
 fn manifest() -> Value {
@@ -246,6 +246,79 @@ fn signed_named_linux_image_requires_sdk_03_and_a_linux_serial_tool() {
     }
     assert_eq!(NodePackageHostProtocolVersion::from_wire("0.3"), Some(V0_3));
     assert!(NodePackageHostProtocolVersion::from_wire("99.0").is_none());
+}
+
+#[test]
+fn signed_firmware_padding_requires_sdk_04_and_aligns_with_erase_sectors() {
+    use NodePackageHostProtocolVersion::{V0_1, V0_2, V0_3, V0_4};
+
+    let manifest = parse_node_manifest(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-bossac/manifest.json"
+    ))
+    .unwrap();
+    assert_eq!(manifest.version.as_str(), "0.3.0");
+    assert_eq!(manifest.host_protocol_version, V0_4);
+    assert_eq!(manifest.required_host_protocol_version(), V0_4);
+    assert_eq!(
+        manifest.contributes.tool_recipes[0].firmware_padding_alignment,
+        Some(256)
+    );
+    let encoded = serde_json::to_value(&manifest).unwrap();
+    assert_eq!(encoded["hostProtocolVersion"], "0.4");
+    assert_eq!(
+        encoded["contributes"]["toolRecipes"][0]["firmwarePaddingAlignment"],
+        256
+    );
+    assert_eq!(
+        parse_node_manifest(&serde_json::to_vec(&encoded).unwrap()).unwrap(),
+        manifest
+    );
+    assert_eq!(NodePackageHostProtocolVersion::from_wire("0.4"), Some(V0_4));
+
+    for version in [V0_1, V0_2, V0_3] {
+        let mut old = manifest.clone();
+        old.host_protocol_version = version;
+        assert_eq!(old.required_host_protocol_version(), V0_4);
+        assert!(old.validate().is_err(), "accepted {version:?}");
+
+        old.contributes.tool_recipes[0].firmware_padding_alignment = None;
+        let legacy = serde_json::to_value(old).unwrap();
+        assert!(
+            legacy["contributes"]["toolRecipes"][0]
+                .get("firmwarePaddingAlignment")
+                .is_none()
+        );
+        let parsed = parse_node_manifest(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(parsed.required_host_protocol_version(), version);
+    }
+
+    for alignment in [2, MAX_FIRMWARE_PADDING_ALIGNMENT] {
+        let mut valid = manifest.clone();
+        valid.contributes.tool_recipes[0].firmware_padding_alignment = Some(alignment);
+        valid.validate().unwrap();
+    }
+
+    for value in [
+        Value::Null,
+        json!(-1),
+        json!(0),
+        json!(1),
+        json!(3),
+        json!(256.5),
+        json!("256"),
+        json!(2 * MAX_FIRMWARE_PADDING_ALIGNMENT),
+    ] {
+        let mut invalid = encoded.clone();
+        invalid["contributes"]["toolRecipes"][0]["firmwarePaddingAlignment"] = value.clone();
+        assert!(
+            parse_node_manifest(&serde_json::to_vec(&invalid).unwrap()).is_err(),
+            "accepted {value}"
+        );
+    }
+
+    let mut invalid = manifest;
+    invalid.contributes.tool_recipes[0].sector_size = 128;
+    assert!(invalid.validate().is_err());
 }
 
 #[test]
