@@ -193,7 +193,7 @@ Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/
 | `macos-bossac`            | macOS   | 整片擦除确认、末页填充、读回损坏、取消及串口交还。[macOS BOSSA](./acceptance/firmware.md#macos-bossa-签名参考包auto-18xfer-07)                                                                                                                                                                      |
 | `macos-esptool-extension` | macOS   | 独立扩展、隔离对端、默认 stub 写入与整片读回。[原生 Host 证据](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回)                                                                                                                                                                     |
 
-macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `artifacts/runtime-preflight/<套件名>/`。原生工作台另选[原生预检](#原生预检)。暂停时 `macos-firmware` 覆盖 AVRDUDE 和 BOSSA，esptool 的桌面选文件和确认流程[仍待验](./plan.md#当前任务顺序)。
+macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `artifacts/runtime-preflight/<套件名>/`。原生工作台另选[原生预检](#原生预检)。暂停时 `macos-firmware` 覆盖 AVRDUDE 和 BOSSA，esptool 的桌面选文件和确认流程[仍待接入](./acceptance/firmware.md#待接入的-macos-esptool-工作台场景)。
 
 #### 签名、安装与升级
 

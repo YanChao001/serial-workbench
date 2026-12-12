@@ -184,7 +184,16 @@ PTY 及 Host 均由 runner 持有控制管道。Host 和桌面共用 PTY 分配�
 
 复验期间的两处脚本问题已修正：Linux 在关窗后再次读取工具控件；Windows 撤权后仍等待旧空态文案。前者改为关窗前保存核验结果，后者同步现行标签，再定向复验受影响的系统。
 
-本批补齐原生工作台的软件验收，交付与当前界面修正见 [PR #359](https://github.com/YanChao001/serial-workbench/pull/359)。AUTO-18、XFER-07 整项保持进行中，剩余适用平台、最低支持系统、Windows 实物板卡和正式分发继续验收。
+本批覆盖上表列出的原生工作台场景，交付与界面修正见 [PR #359](https://github.com/YanChao001/serial-workbench/pull/359)。AUTO-18、XFER-07 整项保持进行中，剩余适用平台、最低支持系统、Windows 实物板卡和正式分发继续验收。
+
+### 待接入的 macOS esptool 工作台场景
+
+[扩展专项](#macos-esptool-默认-stub-写入与整片读回)已验证 Host 和隔离对端。暂停时 `macos-firmware` 仍只核对 AVRDUDE、BOSSA 的六个场景。以下是恢复开发时的接入顺序。
+
+1. **先对齐测试对端。** 暂停时，[Rust 对端](../../crates/host/examples/macos_firmware_peer.rs)只有未提交的改动包含 `esptool-success`。[事件校验](../../e2e/firmware-peer.mjs)只接受前两种工具，需先补[对端测试](../../e2e/firmware-peer.test.mjs)，分别核对任务名、[擦除区间](../../crates/host/tests/support/esp32_flash.rs)和返回数据。保留原六例的校验。
+2. **准备同源输入。** [桌面预检脚本](../../scripts/ci-macos-firmware.sh)和[夹具](../../e2e/firmware-fixture.mjs)需接入对应架构的签名包、固件与 ESP32 仿真环境，复用[扩展专项](../../scripts/ci-macos-esptool-extension.sh)已验证的材料。核对输入摘要和候选身份。
+3. **接入工作台和收据。** 用[原生用例](../../e2e/specs/firmware.spec.mjs)选择文件，核对确认前没有交接操作，确认后只有一个操作。检查擦除范围、整片读回、串口交还和新会话代次。新对端回复与发送内容不同，分别比对 TX 和 RX，现有[同文回显检查](../../e2e/specs/workbench.mjs)只能覆盖原场景。
+4. **两种架构分别复验。** 更新汇总脚本的预期场景，按上方原生预检运行。分别核对原六例、新增的 esptool 成功场景及对端退出收据。扩展侧的拒绝和取消证据按原范围保留。
 
 ## Windows BOSSA 串口单固件烧录（XFER-07）
 
