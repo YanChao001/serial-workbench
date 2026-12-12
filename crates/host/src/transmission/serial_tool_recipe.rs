@@ -87,7 +87,7 @@ impl PreparedSerialTool {
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
-        let (params, recipe, mode) = if let Some(params) = &handoff.recipe {
+        let (params, recipe, mode, legacy_first_byte) = if let Some(params) = &handoff.recipe {
             let recipe = tool
                 .recipes()
                 .iter()
@@ -98,7 +98,13 @@ impl PreparedSerialTool {
                         "The signed tool recipe is unavailable",
                     )
                 })?;
-            (params.clone(), recipe.clone(), RecipeMode::Signed)
+            let legacy_first_byte = tool.serial_recipe_legacy_firmware_first_byte(recipe)?;
+            (
+                params.clone(),
+                recipe.clone(),
+                RecipeMode::Signed,
+                legacy_first_byte,
+            )
         } else {
             #[cfg(windows)]
             {
@@ -112,7 +118,12 @@ impl PreparedSerialTool {
                     confirmed_erase_start: params.confirmed_erase_start,
                     confirmed_erase_end: params.confirmed_erase_end,
                 };
-                (params, recipe, RecipeMode::LegacyEsptool)
+                (
+                    params,
+                    recipe,
+                    RecipeMode::LegacyEsptool,
+                    Some(crate::reference_esptool::INTEL_HEX_MARKER),
+                )
             }
             #[cfg(not(windows))]
             return Err(invalid());
@@ -139,15 +150,10 @@ impl PreparedSerialTool {
             Some(source) => source,
             None => files.open_tool_firmware(&params.source_ref, actor, check)?,
         };
-        let require_esptool_binary = recipe.tool_id.as_str() == "esptool"
-            || crate::reference_esptool::is_official_image(
-                tool.size().get(),
-                tool.sha256().as_str(),
-            );
         check_firmware_first_byte(
             &mut source,
             recipe.reject_firmware_first_byte,
-            require_esptool_binary,
+            legacy_first_byte,
         )?;
         let mut directory = tempfile::Builder::new();
         directory.prefix(if mode.is_legacy_esptool() {
@@ -715,21 +721,17 @@ pub(super) fn readback_digest(
     hex_digest(digest.finalize())
 }
 
-pub(super) fn check_firmware_first_byte(
+fn check_firmware_first_byte(
     source: &mut FixedFile,
     rejected: Option<u8>,
-    require_esptool_binary: bool,
+    legacy_rejected: Option<u8>,
 ) -> HostResult<()> {
-    if rejected.is_none() && !require_esptool_binary {
+    if rejected.is_none() && legacy_rejected.is_none() {
         return Ok(());
     }
     let first = source.read_chunk(0, 1)?;
-    // 已知 esptool 映像会采用 Intel HEX 声明的地址，旧包可能没有声明这一限制。
-    if require_esptool_binary && first == b":" {
-        return Err(HostError::new(
-            "FIRMWARE_BINARY_REQUIRED",
-            "Choose a raw binary firmware image for this esptool recipe",
-        ));
+    if legacy_rejected.is_some_and(|byte| first == [byte]) {
+        return Err(crate::reference_esptool::legacy_binary_required());
     }
     if rejected.is_some_and(|byte| first == [byte]) {
         return Err(HostError::new(

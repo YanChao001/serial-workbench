@@ -2,8 +2,8 @@ use crate::test_support::{id, node_package};
 use ed25519_dalek::SigningKey;
 use serde_json::json;
 use serial_workbench_core::{
-    Digest, DurationMs, Id, NodePackageId, NodePackageResourceKind, ObjectRef,
-    SerialToolRecipeParams, ToolHandoffParams, U64,
+    Digest, DurationMs, Id, NodePackageHostProtocolVersion, NodePackageId, NodePackageResourceKind,
+    ObjectRef, SerialToolRecipeParams, ToolHandoffParams, U64,
 };
 use serial_workbench_host::{
     node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
@@ -34,21 +34,17 @@ pub(super) struct ArchivePolicy {
     pub(super) recipe: bool,
     pub(super) reject_first_byte: Option<u8>,
     pub(super) named_linux_image: bool,
+    pub(super) host_protocol: Option<NodePackageHostProtocolVersion>,
+    pub(super) tool_id: Option<&'static str>,
 }
 
 impl SignedHandoffFixture {
     #[cfg(windows)]
-    pub(super) fn install(store: &Store, control_dir: &Path, locator: &str, recipe: bool) -> Self {
-        Self::install_with_policy(store, control_dir, locator, recipe, None)
-    }
-
-    #[cfg(windows)]
-    pub(super) fn install_with_policy(
+    pub(super) fn install_windows_probe(
         store: &Store,
         control_dir: &Path,
         locator: &str,
-        recipe: bool,
-        reject_first_byte: Option<u8>,
+        policy: ArchivePolicy,
     ) -> Self {
         fs::create_dir(control_dir).unwrap();
         let directory = control_dir.canonicalize().unwrap();
@@ -63,11 +59,7 @@ impl SignedHandoffFixture {
             directory,
             "bin/serial-probe.exe",
             executable,
-            ArchivePolicy {
-                recipe,
-                reject_first_byte,
-                ..ArchivePolicy::default()
-            },
+            policy,
         )
     }
 
@@ -101,7 +93,7 @@ impl SignedHandoffFixture {
         policy: ArchivePolicy,
     ) -> Self {
         let package_id = NodePackageId::try_from("example.tool-handoff").unwrap();
-        let tool_id = id("serial-probe");
+        let tool_id = id(policy.tool_id.unwrap_or("serial-probe"));
         let target = serial_workbench_host::node_runtime::current_node_target().unwrap();
         let mut manifest = node_package::manifest();
         manifest["id"] = json!(package_id);
@@ -112,8 +104,10 @@ impl SignedHandoffFixture {
             "kind":"tool",
             "version":"1.0.0"
         }]);
+        if let Some(version) = policy.host_protocol {
+            manifest["hostProtocolVersion"] = json!(version);
+        }
         if policy.named_linux_image {
-            manifest["hostProtocolVersion"] = json!("0.3");
             manifest["platformResources"][0]["linuxLaunch"] = json!("namedImage");
         }
         manifest["permissions"]["externalTools"] = json!([tool_id]);

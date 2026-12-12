@@ -3,7 +3,7 @@ use super::{
     VerifiedNodePackageSource, failure, install::InstalledNodePackage,
 };
 #[cfg(target_os = "linux")]
-use crate::reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256};
+use crate::reference_esptool::image::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256};
 use serial_workbench_core::{
     DeviceFingerprint, Digest, HostResult, Id, NodePackageFile, NodePackageId,
     NodePackageResourceKind, NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary,
@@ -65,6 +65,18 @@ impl VerifiedExternalTool {
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(crate) fn recipes(&self) -> &[NodeSerialToolRecipe] {
         &self.recipes
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(crate) fn serial_recipe_legacy_firmware_first_byte(
+        &self,
+        recipe: &NodeSerialToolRecipe,
+    ) -> HostResult<Option<u8>> {
+        crate::reference_esptool::legacy_firmware_first_byte(
+            self._installation.package().manifest.host_protocol_version,
+            &self.file,
+            recipe,
+        )
     }
 
     #[cfg(any(windows, target_os = "linux"))]

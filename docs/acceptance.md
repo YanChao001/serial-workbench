@@ -2600,7 +2600,11 @@ cargo run --locked -p serial-workbench-host --example sign_reference_esptool -- 
 
 用 `SWB_SIGNED_LEGACY_ESPTOOL_ARCHIVE` 和 `SWB_SIGNED_LEGACY_ESPTOOL_RECEIPT` 指定原始 0.1.0 签名包及公开来源收据。运行 `cargo test --locked -p serial-workbench-host --lib official_legacy_esptool_package -- --ignored --test-threads=1`，核对原包没有配方时仍可验签、安装、确认信任及登记固件，验证共享执行器启动实际官方版本探针并生成原字段的回执。用下节的原签名 0.2.0 配方复验通用入口。
 
-从 `249ea337` 接续的共享执行器在 Windows x64 通过原签名 0.1.0 和 0.2.0 包的安装及官方探针。旧回执用原字段进行 JSON 往返。模拟子进程核对完整行与 EOF 尾行、进度、写后校验、非零退出和取消。另通过五项交接回归及一项走本机 IPC 的隔离 COM 集成测试，确认输入拒绝后原会话可用，以及成功交接后设备重新可写。同一执行器也通过原签名 AVRDUDE 内存干跑和 BOSSA 在端口不存在时的失败回归。Linux x64、macOS Apple Silicon 和 Intel 的 Host 与测试目标通过交叉编译检查。日志和签名收据在 `.cache/esptool-shared-runner/`。实际旧任务的跨 Host 重启读取、板卡烧录和正式发行继续验收。
+从 `249ea337` 接续的共享执行器在 Windows x64 通过原签名 0.1.0 和 0.2.0 包的安装及官方探针。旧回执用原字段进行 JSON 往返。模拟子进程核对完整行与 EOF 尾行、进度、写后校验、非零退出和取消。另通过五项交接回归及一项走本机 IPC 的隔离 COM 集成测试，确认输入拒绝后原会话可用，以及成功交接后设备重新可写。同一执行器也通过原签名 AVRDUDE 内存干跑和 BOSSA 在端口不存在时的失败回归。Linux x64、macOS Apple Silicon 和 Intel 的 Host 与测试目标通过交叉编译检查。日志和签名收据在 `.cache/esptool-shared-runner/`。板卡烧录和正式发行继续验收。
+
+旧任务重启专项使用相同的原始包和来源收据。以 `cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff windows_legacy_esptool_receipt_survives_host_restart -- --ignored --exact --test-threads=1` 运行 Windows 集成测试。跨版本对照可将 `SWB_WINDOWS_LEGACY_ESPTOOL_HOST` 指向用基线源码和相同夹具功能构建的 Host。首次启动使用基线进程，第二次使用当前构建。夹具先证明所用 COM 未映射到实际设备，在隔离配置提交旧请求并等待官方进程失败结算。原会话交还后再次发送。重启后原客户端分别按操作 ID 和原请求读取完整旧回执，同一操作员身份下未登记固件的另一客户端应收到拒绝。 [原生 IPC 用例](../crates/host/tests/tool_handoff.rs)
+
+Windows x64 用 `249ea337de82ac6feb8dea2f9e056f60574b7671` 的独立构建生成真实旧回执，同一配置重启到 `97ebf1235729dbc2d209b224048c77e626703703`。官方进程在未映射的 COM 上返回非零退出，回执保持实际已启动、未经写入验证及原格式字段。原会话代次递增且可继续发送。重启后保持 Host 和操作员身份，按操作 ID 与原请求读到完整一致的回执。同一操作员身份的另一客户端因未登记固件收到 `PERMISSION_DENIED`。同一候选的独立 SDK `0.3` 签名工具也使用 `esptool` ID，仍按配方在探测前拒绝 `Q`，随后写入并校验以冒号开头的普通二进制。五项无头界面回归覆盖旧、新提示与确认流程。两份程序和原版签名包摘要、本机日志见 `.cache/esptool-receipt-format/windows-receipt.json`。 [交付 PR #367](https://github.com/YanChao001/serial-workbench/pull/367)
 
 实机在已安排的隔离 Windows 环境验证。按实际板卡与构建产物核对完整擦除区间和偏移，登记固件的固定文件引用。在当前本机控制会话以独立操作提交 `session.toolHandoff`，由 `recipe` 字段选择已启用的 esptool 签名配方。记录板卡型号、设备身份、固件摘要、擦除区间、操作 ID、进度、进程退出码、写后校验以及新会话代次。分别复验用户取消、写入期间断连和设备身份不匹配。结束后用已知启动证据确认运行状态。校验缺失、进程未退出或重开失败时，按同一操作回执记录实际证据。
 
@@ -2651,6 +2655,8 @@ Windows 本机用 0.3.0 双平台参考包完成签名安装、执行信任和�
 在隔离 Linux 运行 `cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1`。验证独立复制的 ELF 可以通过具名描述符启动并重读原字节。以错误长度或摘要、替换 inode、额外链接、权限差异及已有写句柄复验启动拒绝。用 `linux-usb-dfu` 和 `linux-openocd` 复验封存映像、工具退出和设备预约。
 
 候选 `094ce1a13cc3f145bfb69137e33cffc9d02a8dca` 在 Ubuntu x64 通过两份独立签名串口工具的原生交接，每条链路核对工具的 29 字节和交还后 Host 的 3 字节。官方默认包声明 SDK `0.3`，ROM 对照包声明 `0.2`。分别从对端保存的 4 MiB Flash 核对固件、完整擦除范围和邻接内容。同一候选的 USB DFU 完成 10 项进程监护，实际写入和独立读回 16,387 字节，并通过读回损坏、并发预约拒绝、取消及重试。OpenOCD 同候选通过封存和实际隔离 USB 复验。实体板卡和正式发行继续取证。 [串口原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933497182/artifacts/16599418673) · [DFU 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933496381/artifacts/16599232672) · [OpenOCD 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933495329/artifacts/16599736487) · [交付 PR #366](https://github.com/YanChao001/serial-workbench/pull/366)
+
+候选 `563d8c792edb13134b0b9cb71ac78fc35198ee9c` 的 Linux 原生串口验收用有效 Intel HEX 记录将一个字节指向 `0x20000`，在实际确认的首个 4 KiB 扇区之外。SDK `0.3` 原版签名工具在预约和探测前按配方返回 `FIRMWARE_FORMAT_UNSUPPORTED`，原会话随后继续发送。再用原始固件实测同步后取消和交还。默认 SDK `0.3` 包与旧 SDK `0.2` ROM 对照均写入和独立核对 4 MiB Flash 工件，验证数据、擦除范围及邻接区域。 [Linux 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48936113102/artifacts/16601245100) · [交付 PR #367](https://github.com/YanChao001/serial-workbench/pull/367)
 
 ### Windows AVRDUDE 串口单固件烧录（XFER-07）
 
@@ -2909,6 +2915,8 @@ Intel macOS 15.7.9 在 `9d89bdf9c8a88f46fac8b820f886825e43814348` 通过。Apple
 macOS 26 的前一轮发现签名预留区残留旧页哈希，已按 SuperBlob 声明长度修复误拒。回归覆盖非零尾部、越界索引和跨界子结构。原始诊断保留原生编译器、加载命令、签名信息和测试映像。 [诊断产物](https://github.com/YanChao001/serial-workbench/actions/runs/48655455397/artifacts/16459663526) · [XNU 签名边界](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/bsd/kern/ubc_subr.c)
 
 正式工具包、最低支持系统、真实板卡烧录和发行仍需各自验收。
+
+固件格式变更候选 `563d8c792edb13134b0b9cb71ac78fc35198ee9c` 在两种架构各通过 17 项 Host 检查及 3 项签名串口原生 PTY 用例。实际核对 8 字节写入、独占归还、取消、内核映像拒绝及 Host 意外退出后的预约隔离。Windows 验收候选 `97ebf123` 在此基础上只迁移 Windows 专用测试的夹具调用。 [Apple Silicon 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48936112182/artifacts/16600422284) · [Intel 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48936114704/artifacts/16600958034)
 
 ### macOS AVRDUDE 签名参考包（AUTO-18／XFER-07）
 

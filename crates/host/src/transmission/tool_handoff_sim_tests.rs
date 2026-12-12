@@ -1,4 +1,4 @@
-use super::tool_handoff_test_package::SignedHandoffFixture;
+use super::tool_handoff_test_package::{ArchivePolicy, SignedHandoffFixture};
 use crate::{
     Host,
     auth::{AuthService, AuthenticatedActor},
@@ -175,11 +175,14 @@ async fn check_handoff(use_recipe: bool) {
             .authenticate_user_control(&id("operator"), &secret)
             .unwrap();
         let actor = auth.authenticate(&id("client"), None).unwrap().actor;
-        let mut fixture = SignedHandoffFixture::install(
+        let mut fixture = SignedHandoffFixture::install_windows_probe(
             &store,
             &profile.path().join("tool-fixture"),
             SIMULATED_LOCATOR,
-            use_recipe,
+            ArchivePolicy {
+                recipe: use_recipe,
+                ..ArchivePolicy::default()
+            },
         );
         let provider = Arc::new(SimSerialProvider::new(
             identity.host_id.clone(),

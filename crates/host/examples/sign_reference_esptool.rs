@@ -1,5 +1,5 @@
 //! 用已核验的 Espressif 官方资源组装本机验收包，保留上游许可。
-#[path = "../src/reference_esptool.rs"]
+#[path = "../src/reference_esptool/image.rs"]
 mod reference_esptool;
 #[path = "support/reference_package.rs"]
 mod reference_package;
