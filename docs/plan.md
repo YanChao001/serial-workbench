@@ -66,7 +66,9 @@ VIZ-02 的独立候选已改善连续接收重排时的键鼠响应。长段含�
 
 接收长报文使用保留共用样式和键盘语义的折叠按钮，消除了原生折叠节点反复挂载产生的 Shadow DOM 样式表重建。最终构建的选区、分页、回放与原始字节定位已复验，常规 Host 折线更新间隔 P95 仍约 50 ms。此批接收与 Host 修复经四目标验收合入主线 `5a1a4ed2`。同步末行布局、60 FPS 与完整 T06 继续验收。 [长报文折叠专项](./acceptance.md#长报文折叠与样式规则重算) · [交付 PR #360](https://github.com/YanChao001/serial-workbench/pull/360) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083)
 
-Windows 通过签名解析器的 600 秒 Host 软件负载，慢读者、控制响应、录制和自有进程退出均已核对。同一产品构建的图表对照中，网络进程帧头间隔 P95 为 26.0 ms，实时终端的 Blink 完整消息间隔 P95 为 37.0 ms。60 FPS、物理高波特率、其余平台及 72 小时发行长稳继续验收。 [Host 软件复验](./acceptance.md#windows-签名解析器组合负载复验) · [配对 Raw 对照](./acceptance.md#配对浏览器的-raw-消息派发)
+四个原生目标的签名解析器均通过 600 秒 Host 软件负载，慢读者、控制响应、录制和自有进程退出均已核对。结合慢盘和流控策略专项，PERF-04 完成软件验收。PERF-02 接续实际慢视图下的工作台控制操作及阶段预算，60 FPS、物理高波特率和 72 小时发行长稳各自继续验收。 [四目标软件证据](./acceptance.md#四目标签名解析器组合负载) · [背压与流控](./acceptance.md#背压与流控perf-04) · [交付 PR #373](https://github.com/YanChao001/serial-workbench/pull/373)
+
+此前 Windows 图表对照中，网络进程帧头间隔 P95 为 26.0 ms，实时终端的 Blink 完整消息间隔 P95 为 37.0 ms。 [配对 Raw 对照](./acceptance.md#配对浏览器的-raw-消息派发)
 
 图表 Raw 已交叉对照共享连接、独立页面连接与独立 Worker。独立 Worker 通过百万点、录制和原始字节定位，刷新收益未能稳定超过页面连接，试验已撤回。组件直接提交当前版本的 Worker 预览后，Windows 实时终端的折线更新 P95 降至 40.8–41.7 ms，并通过采样中的 Tab 输入和末帧定位复验。接续定位稳定提交后仍存在的接收区布局和实际绘制间隔。 [独立连接与 Worker 对照](./acceptance.md#独立连接与-raw-worker-对照) · [预览提交与键盘对照](./acceptance.md#立即提交当前图表预览)
 
