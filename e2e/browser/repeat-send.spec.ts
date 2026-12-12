@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  waitForAutomationCancellation,
+} from "./workbench.fixture";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
 import {
   builtinRepeatSendAction,
@@ -142,17 +145,7 @@ test("scheduled send recovers the accepted task on reopening and waits for actua
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop the task",
   );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-repeat",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-repeat");
   await expect(dialog.getByRole("status")).not.toContainText(
     "Host confirmed that the task stopped.",
   );

@@ -2,7 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  waitForAutomationCancellation,
+} from "./workbench.fixture";
 
 const actionId = "swb.builtin.automation.loopback";
 const spec = builtinAutomation.contributes.actions.find(
@@ -133,6 +136,7 @@ test("short physical-port tool requires wiring and waits for cancelled terminal 
   await openLoopback(page, "环回自检");
   await dialog.getByRole("button", { name: "停止", exact: true }).click();
   await expect(dialog.getByText("等待任务停止。")).toBeVisible();
+  await waitForAutomationCancellation(page, "fixture-loopback");
   await expect(dialog.getByText("环回自检已取消。")).toBeHidden();
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),

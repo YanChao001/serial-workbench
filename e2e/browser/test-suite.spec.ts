@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  waitForAutomationCancellation,
+} from "./workbench.fixture";
 import { builtinAutomation } from "./json-fixtures";
 import { builtinCommandSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
@@ -242,17 +245,7 @@ test("stopping awaits the active Host operation before classifying cancellation 
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for the active case",
   );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-sequence",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-sequence");
   await expect(
     dialog.getByRole("cell", { name: "Cancelled", exact: false }),
   ).toHaveCount(0);

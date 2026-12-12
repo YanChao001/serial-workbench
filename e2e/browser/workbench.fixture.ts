@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { catalog, clientDefaults, defaults } from "./json-fixtures";
 import { TX_MAX_BYTES } from "../../packages/contracts/src/generated/types";
 import type {
@@ -300,6 +300,25 @@ const fixtureOperation: Operation = {
     },
   },
 };
+// 点击后界面会先进入等待状态。确认对应任务的请求已送达，再让夹具发出终态。
+export async function waitForAutomationCancellation(
+  page: Page,
+  operationId: string,
+) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations.some(
+            (call) =>
+              call.actionId === "operation.cancel" && call.target.id === id,
+          ),
+        operationId,
+      ),
+    )
+    .toBe(true);
+}
+
 export async function seedWorkbenchFixture(
   page: Page,
   {
