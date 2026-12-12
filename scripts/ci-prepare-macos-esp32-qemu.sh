@@ -36,6 +36,7 @@ readonly tag=esp-develop-9.2.2-20261109
 readonly revision=7411393a2f61e6f0b05af00276d30780769e0839
 readonly qemu_repository=https://github.com/espressif/qemu
 readonly patch="$fixture_scripts/esp32-qemu-uart-tx-done.patch"
+readonly slirp_patch="$fixture_scripts/esp32-qemu-optional-slirp.patch"
 readonly qtest="$fixture_scripts/check-esp32-qemu-uart.py"
 readonly binary="$fixture/qemu/bin/qemu-system-xtensa"
 
@@ -67,7 +68,7 @@ prepare_release_roms() {
     --retry 2 --max-time 90 --retry-max-time 180 "$url" --output "$archive"
   printf '%s  %s\n' "$archive_sha" "$archive" | shasum -a 256 -c -
   tar -xf "$archive" -C "$fixture" qemu/share/qemu
-  shasum -a 256 "$patch" "$qtest"
+  shasum -a 256 "$patch" "$slirp_patch" "$qtest"
 }
 
 build_stub() (
@@ -80,8 +81,8 @@ build_stub() (
     exit 1
   fi
   printf 'source=%s/tree/%s\n' "$qemu_repository" "$actual_revision"
-  git -C "$source" apply --check "$patch"
-  git -C "$source" apply "$patch"
+  git -C "$source" apply --check "$patch" "$slirp_patch"
+  git -C "$source" apply "$patch" "$slirp_patch"
 
   python3 -m venv "$tools"
   "$tools/bin/python" -m pip install --no-index --find-links="$source/python/wheels" meson==1.5.0 pycotap==1.3.1
@@ -104,6 +105,11 @@ build_stub() (
       cat build/meson-logs/meson-log.txt >&2
     fi
     exit "$configure_status"
+  fi
+  test -s build/config-host.h
+  if grep -Eq '^#define CONFIG_SLIRP([[:space:]]|$)' build/config-host.h; then
+    echo 'The no-network ESP32 fixture unexpectedly enabled libslirp.' >&2
+    exit 1
   fi
   ninja -C build qemu-system-xtensa
   mkdir -p -- "$fixture/qemu/bin"
