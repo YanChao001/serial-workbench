@@ -2689,6 +2689,8 @@ Intel 首轮通过两项原生交接检查，随后在准备 QEMU 时从源码�
 
 精简依赖后的两架构作业均跳过 slirp 依赖探测，却仍编译了 `net/slirp.c`，因缺少 `libslirp.h` 退出。固定版本的 Espressif Meson 在关闭选项时仍会构造该依赖。候选 `1cb7b7f4b0157e7190cbd4616728460f3e176c32` 修正这一配置条件，并在编译前核对生成的 `config-host.h`。 [固定 Meson 源码](https://github.com/espressif/qemu/blob/7411393a2f61e6f0b05af00276d30780769e0839/meson.build#L1218-L1232) · [Apple Silicon 编译归档](https://github.com/YanChao001/serial-workbench/actions/runs/48975945068/artifacts/16617043515) · [Intel 编译归档](https://github.com/YanChao001/serial-workbench/actions/runs/48975954518/artifacts/16618330354) · [当前 Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48977432199) · [当前 Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48977469679)
 
+最终候选 `1cb7b7f4b0157e7190cbd4616728460f3e176c32` 在 Apple Silicon 与 Intel macOS 均通过。两次原生构建确认 slirp 已禁用，UART 寄存器检查通过。每种架构在同一次运行中使用各自构建的同一份测试签名 esptool 5.7.0 归档，完成 Intel HEX 拒绝、实际同步后取消并交还串口、默认 stub 写入并交还串口。两个原始 UART 均有一次 stub 握手。对每份 4,194,304 字节的原始快照独立逐字节验证，固件、擦除余量和范围外字节一致，整片 SHA-256 与 Linux 回归相同。两次恢复后均在原会话的新代次实测发送。验收使用原生 PTY 与隔离 ESP32 仿真。原生工作台、最低支持 macOS、实体板及正式发行仍待验。 [Apple Silicon 最终归档](https://github.com/YanChao001/serial-workbench/actions/runs/48977432199/artifacts/16617864647) · [Intel 最终归档](https://github.com/YanChao001/serial-workbench/actions/runs/48977469679/artifacts/16618239585) · [交付 PR #377](https://github.com/YanChao001/serial-workbench/pull/377)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
