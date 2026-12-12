@@ -402,38 +402,47 @@ export function WorkspaceConfigurationExport({
                 label={t("workbench.configuration.choosePackage")}
                 placeholder={t("workbench.configuration.choosePackage")}
                 value={packageId}
-                options={distinctWorkspaceLabels(
-                  plugins.packages.map((item) => ({
-                    value: item.id,
-                    label: item.displayName ?? item.id,
-                  })),
+                options={plugins.packages.map(
+                  ({ id, displayName, version }) => ({
+                    value: id,
+                    label: [
+                      displayName !== id && displayName,
+                      id,
+                      version && `v${version}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  }),
                 )}
                 onValueChange={loadScripts}
               />
             ))}
           {packageId && (
             <div className="grid max-h-36 gap-2 overflow-auto px-1 py-1.5">
-              {scripts.map((script) => (
-                <label
-                  key={script.actionId}
-                  className="flex min-w-0 items-center gap-2 text-sm"
-                >
-                  <Checkbox
-                    checked={selectedScripts?.has(script.actionId) ?? false}
-                    onCheckedChange={(checked) =>
-                      setSelectedScripts((current) => {
-                        const next = new Map(current);
-                        if (checked === true) next.set(script.actionId, script);
-                        else next.delete(script.actionId);
-                        return next;
-                      })
-                    }
-                  />
-                  <span className="min-w-0 wrap-anywhere">
-                    {script.actionId}
-                  </span>
-                </label>
-              ))}
+              {scripts.map((script) => {
+                const key = `${script.packageId}/${script.actionId}`;
+                return (
+                  <label
+                    key={key}
+                    className="flex min-w-0 items-center gap-2 text-sm"
+                  >
+                    <Checkbox
+                      checked={selectedScripts?.has(key) ?? false}
+                      onCheckedChange={(checked) =>
+                        setSelectedScripts((current) => {
+                          const next = new Map(current);
+                          if (checked === true) next.set(key, script);
+                          else next.delete(key);
+                          return next;
+                        })
+                      }
+                    />
+                    <span className="min-w-0 wrap-anywhere">
+                      {script.actionId}
+                    </span>
+                  </label>
+                );
+              })}
               {scripts.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   {t("workbench.configuration.noScripts")}

@@ -1548,6 +1548,7 @@ export const en = {
   "workbench.startup.invalidParameters": "Enter a valid JSON object.",
   "workbench.startup.run": "Run script",
   "workbench.configuration.scripts": "Script dependencies",
+  "workbench.configuration.archiveDigest": "Package archive SHA-256",
   "workbench.configuration.script.matched": "Installed and trusted",
   "workbench.configuration.script.missing": "Install the signed package",
   "workbench.configuration.script.changed":

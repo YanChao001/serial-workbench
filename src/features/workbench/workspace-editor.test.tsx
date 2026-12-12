@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "sonner";
 import type {
+  WorkspaceConfigurationInspection,
   WorkspaceDocument,
   WorkspaceDocumentResult,
 } from "@serial-workbench/contracts";
@@ -21,6 +22,9 @@ import {
 } from "./workspace-editor";
 import { session } from "./test-fixtures";
 import { controlLabels } from "./session-controls.test-fixtures";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
 import {
   UnsavedWorkContext,
   type UnsavedWork,
@@ -235,6 +239,81 @@ function base(): WorkspaceDocumentResult {
     },
   };
 }
+
+it("previews unchanged views and disambiguates scripts before applying a package", async () => {
+  const original = base();
+  const workspace = original.document.value;
+  workspace.views[0]!.receiveEncoding = null;
+  workspace.bindings[0]!.portName = "COM5";
+  const preview: WorkspaceConfigurationInspection = {
+    workspaceRevision: original.document.revision,
+    configuration: {
+      format: "serial-workbench-configuration",
+      version: 1,
+      workspace,
+      commands: [],
+      groups: [],
+      scripts: ["org.example", "org.example.motor"].map((packageId, index) => ({
+        packageId,
+        actionId: "org.example.motor.read",
+        version: "1.2.0",
+        archiveSha256: String(index + 1).repeat(64),
+      })),
+      credentialRefs: [
+        { slot: "gateway", hostId: "other", referenceId: "opaque-ref" },
+      ],
+    },
+    scriptStatuses: ["matched", "missing"],
+  };
+  const apply = vi.fn();
+  const save = vi.fn();
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <WorkspaceEditor
+        base={original}
+        labels={labels}
+        onPreviewImport={async () => preview}
+        onApplyConfiguration={apply}
+        onSave={save}
+      />
+    </I18nContext.Provider>,
+  );
+  clickFileAction(labels.import);
+  fireEvent.change(configurationContent(), {
+    target: { value: JSON.stringify(preview.configuration) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+  const summary = within(
+    await screen.findByRole("region", {
+      name: "Configuration package contents",
+    }),
+  );
+  const layout = summary.getByText(/serial-workbench-configuration v1/);
+  fireEvent.click(layout);
+  expect(summary.getByText(/Saved sidebar width 224 px/)).toBeVisible();
+  const views = summary.getByRole("list", { name: "Views" });
+  expect(views).toHaveTextContent("Motor · COM5");
+  expect(views).toHaveTextContent("RX Text Auto · TX HEX");
+  const [first, second] = within(
+    summary.getByRole("list", { name: "Script dependencies" }),
+  ).getAllByRole("listitem");
+  expect(first).toHaveTextContent("org.example v1.2.0");
+  expect(first).toHaveTextContent("Installed and trusted");
+  expect(second).toHaveTextContent("Install the signed package");
+  const digest = summary.getByText("2".repeat(64));
+  expect(digest).not.toBeVisible();
+  fireEvent.click(
+    summary.getByText("org.example.motor v1.2.0 · Package archive SHA-256"),
+  );
+  expect(digest).toBeVisible();
+  expect(summary.getByText("1".repeat(64))).not.toBeVisible();
+  expect(
+    summary.getByText("Bind a credential on the current host"),
+  ).toBeVisible();
+  expect(summary.queryByText(/opaque-ref/)).toBeNull();
+  expect(apply).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+});
 
 async function selectSetting(label: string, value: string) {
   const trigger = screen.getByRole("combobox", { name: label });

@@ -1432,6 +1432,7 @@ export const zhCN = {
   "workbench.startup.invalidParameters": "请输入有效的 JSON 对象。",
   "workbench.startup.run": "运行脚本",
   "workbench.configuration.scripts": "脚本依赖",
+  "workbench.configuration.archiveDigest": "包归档 SHA-256",
   "workbench.configuration.script.matched": "已安装且受信任",
   "workbench.configuration.script.missing": "请安装签名包",
   "workbench.configuration.script.changed": "请检查包版本或动作",
