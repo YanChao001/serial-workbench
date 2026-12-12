@@ -448,6 +448,45 @@ it("retains the selected prefix of plain receive text while appending", () => {
   expect(range.toString()).toBe("ell");
 });
 
+it("measures intervals between merged row ends and preserves the initial time anchor", () => {
+  const rx = (index: number, sourceMonoNs: string): StreamItem => ({
+    kind: "source",
+    event: {
+      ...first.event,
+      kind: "rx",
+      eventSeq: String(index + 1),
+      time: { ...first.event.time, sourceMonoNs },
+      payload: {
+        bytesBase64: "QQ==",
+        byteStart: String(index),
+        byteEnd: String(index + 1),
+      },
+    },
+  });
+  const view = render(
+    <StreamView
+      items={[rx(0, "10"), rx(1, "14"), rx(2, "21"), rx(3, "28")].map(
+        (item, index) => ({
+          ...item,
+          displayRecord: index < 2 ? "first" : "second",
+        }),
+      )}
+      labels={labels}
+      presentationLabels={presentationLabels}
+    />,
+  );
+  const timestamps = () =>
+    Array.from(
+      view.container.querySelectorAll("time.workbench-stream-time"),
+      (node) => node.textContent,
+    );
+  fireEvent.click(screen.getByRole("button", { name: labels.encodingHelp }));
+  fireEvent.click(screen.getByRole("radio", { name: "Block interval" }));
+  expect(timestamps()).toEqual(["Unavailable", "14 ns"]);
+  fireEvent.click(screen.getByRole("radio", { name: "Relative" }));
+  expect(timestamps()).toEqual(["4 ns", "18 ns"]);
+});
+
 it.each(["configuration", "epoch", "offset"] as const)(
   "keeps receive text separated across a changed %s boundary",
   (boundary) => {

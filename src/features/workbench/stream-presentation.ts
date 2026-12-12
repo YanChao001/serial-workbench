@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import {
   defaults,
   type EventTime,
-  type StreamItem,
   type TerminalTypography,
   type SessionState,
   type OperationState,
@@ -12,24 +11,54 @@ import {
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import type { WorkbenchLabels } from "./labels";
 
-export function receivePacketTiming(
+export function streamTimeTitle(
   item: HistoryStreamItem,
   labels: WorkbenchLabels,
 ): string | undefined {
-  if (
-    item.kind !== "source" ||
-    item.event.kind !== "rx" ||
-    item.receiveIdleMs === undefined
-  )
-    return;
-  const { source, resolutionNs } = item.event.time.precision;
+  if (item.kind !== "source") return;
+  const time = item.displayTime ?? item.event.time;
+  const {
+    source,
+    resolutionNs,
+    syncMethod,
+    offsetEstimateNs,
+    offsetErrorNs,
+    rttNs,
+  } = time.precision;
+  const idleMs = item.event.kind === "rx" ? item.receiveIdleMs : undefined;
+  const hasSync =
+    syncMethod !== "none" ||
+    offsetEstimateNs !== undefined ||
+    offsetErrorNs !== undefined ||
+    rttNs !== undefined;
+  if (!hasSync && source === "host_read" && idleMs === undefined) return;
   const sourceLabel = {
     host_read: labels.receiveTimeHostRead,
     device: labels.receiveTimeDevice,
     line_capture: labels.receiveTimeLineCapture,
     sample_clock: labels.receiveTimeSampleClock,
   }[source];
-  return `${labels.receiveIdleGap} ${item.receiveIdleMs} ms · ${sourceLabel} · ${resolutionNs} ns`;
+  const gap =
+    idleMs === undefined ? "" : `${labels.receiveIdleGap} ${idleMs} ms · `;
+  const summary = `${gap}${sourceLabel} · ${resolutionNs} ns`;
+  if (!hasSync && source === "host_read") return summary;
+  const details = labels.captureProvenance;
+  const lines = [
+    summary,
+    `${details.clockId} · ${time.clockId}`,
+    `${details.sync} · ${syncMethod}`,
+  ];
+  if (time.sourceWallTime)
+    lines.push(`${details.sourceWall} · ${time.sourceWallTime}`);
+  lines.push(`${details.received} · ${time.receivedWallTime}`);
+  if (offsetEstimateNs !== undefined)
+    lines.push(`${details.offset} · ${offsetEstimateNs} ns`);
+  if (offsetErrorNs !== undefined || offsetEstimateNs !== undefined)
+    lines.push(
+      `${details.uncertainty} · ${offsetErrorNs === undefined ? details.unknown : offsetErrorNs + " ns"}`,
+    );
+  if (rttNs !== undefined) lines.push(`${details.roundTrip} · ${rttNs} ns`);
+  return lines.join("\n");
 }
 
 export function workbenchStatus(
@@ -125,12 +154,13 @@ export type StreamPresentationLabels = {
 };
 
 export function presentStreamTimes(
-  items: readonly StreamItem[],
+  items: readonly HistoryStreamItem[],
+  rowEnds?: ReadonlySet<number>,
 ): StreamTimePresentation[] {
   type Clock = { origin: bigint; last: bigint };
   const clocks = new Map<string, Clock>();
-  let previous: Clock | undefined;
-  return items.map((item) => {
+  let previous: { clock: Clock; ns: bigint } | undefined;
+  return items.map((item, index) => {
     if (item.kind === "reader_gap") {
       previous = undefined;
       return {
@@ -141,7 +171,7 @@ export function presentStreamTimes(
       };
     }
     const { event } = item;
-    const { time } = event;
+    const time = item.displayTime ?? event.time;
     const key = JSON.stringify([
       event.hostId,
       event.instanceEpoch,
@@ -150,18 +180,18 @@ export function presentStreamTimes(
       time.clockId,
     ]);
     const ns = BigInt(time.sourceMonoNs);
-    // 回退要对照同一来源的上次读数，间隔只比较相邻的连续事件。
+    // 每一块都参与时钟回退检测和相对时间计算，包括合并行的内部块。
     let clock = clocks.get(key);
     if (!clock || ns < clock.last) {
       clock = { origin: ns, last: ns };
       clocks.set(key, clock);
     }
-    const interval =
-      previous === clock && event.kind !== "gap"
-        ? (ns - clock.last).toString()
-        : null;
     clock.last = ns;
-    previous = event.kind === "gap" ? undefined : clock;
+    // 行间隔只比较连续显示的两个行尾。过滤掉的块也可能跨时钟或缺口。
+    if (event.kind === "gap" || previous?.clock !== clock) previous = undefined;
+    const rowEnd = !rowEnds || rowEnds.has(index);
+    const interval = rowEnd && previous ? (ns - previous.ns).toString() : null;
+    if (rowEnd && event.kind !== "gap") previous = { clock, ns };
     return {
       absolute: time.sourceWallTime ?? time.receivedWallTime,
       absoluteSource: time.sourceWallTime ? "source" : "received",

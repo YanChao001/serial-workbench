@@ -82,7 +82,7 @@ import type { WorkbenchLabels } from "./labels";
 import { projectStreamItems, type StreamMatch } from "./stream-model";
 import {
   presentStreamTimes,
-  receivePacketTiming,
+  streamTimeTitle,
   terminalTypographyStyle,
   compactStreamTime,
   workbenchStatus,
@@ -213,7 +213,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
       <time
         className="workbench-stream-time"
         dateTime={absolute}
-        title={receivePacketTiming(item, labels)}
+        title={streamTimeTitle(item, labels)}
       >
         {text}
       </time>
@@ -699,21 +699,6 @@ export function StreamView({
     searchRows?.key === searchKey && searchRows.source === displayed
       ? searchRows
       : undefined;
-  const relativeTimes = Boolean(presentationLabels) && timeMode !== "absolute";
-  const times = useMemo(
-    () =>
-      relativeTimes
-        ? presentStreamTimes(
-            projected.map(({ itemIndex }) => {
-              const item = displayed[itemIndex]!;
-              return item.kind === "source" && item.displayTime
-                ? { ...item, event: { ...item.event, time: item.displayTime } }
-                : item;
-            }),
-          )
-        : undefined,
-    [displayed, projected, relativeTimes],
-  );
   const longRecords = useMemo(
     () => collectLongStreamRecords(projected, displayed),
     [projected, displayed],
@@ -1233,6 +1218,21 @@ export function StreamView({
       currentSearch?.ranges,
     ],
   );
+  const relativeTimes = Boolean(presentationLabels) && timeMode !== "absolute";
+  const intervalRows = timeMode === "interval" ? visibleRows : undefined;
+  const times = useMemo(() => {
+    if (!relativeTimes) return;
+    let rowEnds: Set<number> | undefined;
+    if (intervalRows) {
+      rowEnds = new Set();
+      for (const row of intervalRows)
+        if (!row.continues) rowEnds.add(row.displayIndex);
+    }
+    return presentStreamTimes(
+      projected.map(({ itemIndex }) => displayed[itemIndex]!),
+      rowEnds,
+    );
+  }, [displayed, projected, relativeTimes, intervalRows]);
   const rowKey = useCallback(
     (row: (typeof rows)[number]) => {
       if (row.gapKey) return row.gapKey;

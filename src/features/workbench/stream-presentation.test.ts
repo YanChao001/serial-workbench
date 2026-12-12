@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
-import { compactStreamTime, presentStreamTimes } from "./stream-presentation";
+import {
+  compactStreamTime,
+  presentStreamTimes,
+  streamTimeTitle,
+} from "./stream-presentation";
+import { labels, txItem } from "./test-fixtures";
 
 it("shows local wall time with milliseconds without a UTC suffix", () => {
   expect(compactStreamTime("2026-11-11T05:50:01.001Z", "Asia/Shanghai")).toBe(
@@ -34,6 +39,76 @@ function source(ns: string, clockId = "clock"): StreamItem {
   };
   return { kind: "source", event };
 }
+
+it("keeps the ordinary receive title compact and distinguishes the source clock from an idle threshold", () => {
+  const item = source("1");
+  expect(streamTimeTitle(item, labels)).toBeUndefined();
+  expect(streamTimeTitle({ ...item, receiveIdleMs: 100 }, labels)).toBe(
+    "Receive idle gap 100 ms · Host read · 1000000 ns",
+  );
+});
+
+it("reports the displayed TX clock, signed offset and uncertainty without rounding", () => {
+  const item = txItem("tx");
+  if (item.kind !== "source") throw new Error("Expected a source event");
+  const displayTime = {
+    ...item.event.time,
+    clockId: "peer-clock",
+    sourceWallTime: "2026-11-08T23:59:59.999999999Z",
+    sourceMonoNs: "9007199254740993",
+    precision: {
+      source: "line_capture" as const,
+      resolutionNs: "20",
+      syncMethod: "ptp",
+      offsetEstimateNs: "-9007199254740993",
+      offsetErrorNs: "0",
+      rttNs: "139",
+    },
+  };
+  const shown = { ...item, displayTime };
+  const title = streamTimeTitle(shown, labels);
+  expect(title).toContain("Line capture · 20 ns");
+  expect(title).not.toContain("Receive idle gap");
+  expect(title).toContain("Clock ID · peer-clock");
+  expect(title).toContain("Synchronization · ptp");
+  expect(title).toContain(displayTime.sourceWallTime);
+  expect(title).toContain(displayTime.receivedWallTime);
+  expect(title).toContain("Estimated offset · -9007199254740993 ns");
+  expect(title).toContain("Offset uncertainty · 0 ns");
+  expect(title).toContain("Round trip · 139 ns");
+  expect(presentStreamTimes([shown])[0]?.time).toBe(displayTime);
+  expect(
+    streamTimeTitle(
+      {
+        ...item,
+        displayTime: {
+          ...displayTime,
+          precision: { ...displayTime.precision, offsetErrorNs: undefined },
+        },
+      },
+      labels,
+    ),
+  ).toContain("Offset uncertainty · Unknown");
+});
+
+it("keeps hidden blocks in the clock history without measuring against them", () => {
+  const times = presentStreamTimes(
+    [
+      source("10"),
+      source("20"),
+      source("100", "other"),
+      source("30"),
+      source("25"),
+      source("35"),
+      source("42"),
+    ],
+    new Set([1, 3, 5, 6]),
+  );
+  expect(times[1]).toMatchObject({ relativeNs: "10", intervalNs: null });
+  expect(times[3]).toMatchObject({ relativeNs: "20", intervalNs: null });
+  expect(times[5]).toMatchObject({ relativeNs: "10", intervalNs: null });
+  expect(times[6]).toMatchObject({ relativeNs: "17", intervalNs: "7" });
+});
 
 it("subtracts U64 timestamps without losing nanoseconds above Number precision", () => {
   const times = presentStreamTimes([
