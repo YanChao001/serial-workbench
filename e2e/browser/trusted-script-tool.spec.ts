@@ -375,7 +375,7 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
     .poll(() => page.evaluate(() => window.workbenchFixture.debugReadHeld))
     .toBe(true);
   await stop.click();
-  await expect(dialog.getByRole("status")).toHaveText("正在请求停止");
+  await expect(dialog.getByRole("status")).toHaveText("已请求停止");
   await page.evaluate(() => {
     window.workbenchFixture.finishAutomationCancellation();
     window.workbenchFixture.releaseDebugRead();
@@ -429,7 +429,7 @@ test("narrow Chinese tool reopens the active script and distinguishes requested 
     path: info.outputPath("trusted-script-narrow.png"),
   });
   await stop.click();
-  await expect(dialog.getByRole("status")).toHaveText("正在请求停止");
+  await expect(dialog.getByRole("status")).toHaveText("已请求停止");
   await expect(stop).toBeDisabled();
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),

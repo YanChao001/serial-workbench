@@ -3535,7 +3535,7 @@ export const zhCN = {
   "workbench.operation.finishedAt": "结束时间",
   "workbench.operation.queued": "等待执行",
   "workbench.operation.running": "执行中",
-  "workbench.operation.cancelRequested": "正在请求停止",
+  "workbench.operation.cancelRequested": "已请求停止",
   "workbench.operation.succeeded": "已完成",
   "workbench.operation.failed": "失败",
   "workbench.operation.cancelled": "已停止",

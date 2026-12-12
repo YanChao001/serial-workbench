@@ -1,8 +1,39 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { zhCN } from "@/i18n/zh-CN";
 import { OperationPanel } from "./operation-panel";
+import { operationStateText } from "./operation-text";
 import { labels, operation } from "./test-fixtures";
+
 afterEach(cleanup);
+
+it.each([
+  ["en", en, "Stop requested", "Stopped"],
+  ["zh-CN", zhCN, "已请求停止", "已停止"],
+] as const)(
+  "distinguishes a stop request from a stopped operation in %s",
+  (_locale, messages, requested, stopped) => {
+    const states = operationStateText(createTranslator(messages));
+    const panel = (state: "cancel_requested" | "cancelled") => (
+      <OperationPanel
+        labels={{
+          ...labels,
+          operationText: { ...labels.operationText, states },
+        }}
+        operations={[{ ...operation(), actionId: "capture.verify", state }]}
+      />
+    );
+    const view = render(panel("cancel_requested"));
+    expect(screen.getByText(requested)).toBeVisible();
+    expect(screen.queryByText(stopped)).not.toBeInTheDocument();
+    view.rerender(panel("cancelled"));
+    expect(screen.getByText(stopped)).toBeVisible();
+    expect(screen.queryByText(requested)).not.toBeInTheDocument();
+  },
+);
+
 it("retains accepted and unknown file bytes after cancellation without claiming a device acknowledgement", () => {
   render(
     <OperationPanel
