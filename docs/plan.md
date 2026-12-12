@@ -11,6 +11,8 @@
 1. 在主工作区运行 `git status --short --branch` 和 `git log -1 --oneline`，对照上方基准。暂停时的开发分支为 `test/macos-esptool-desktop`。用 `git diff HEAD -- crates/host/examples/macos_firmware_peer.rs` 确认[测试对端](../crates/host/examples/macos_firmware_peer.rs)的未提交改动。未提交的内容只在工作树中，先核对并保留，不能仅凭分支名判断进度。
 2. 对照[首发候选](#首发范围与平台决策)确认本轮要交付的流程、入口和平台。尽早核对实机、最低系统、离线安装环境和签名材料是否可用。尚未确定的扩展留在候选清单，保留各平台原有验收目标。
 
+**暂停期间的维护。** `review/source-quality` 承接文档整理和源码修复。接续时先核对与主线的差异，保留上方 macOS 对端改动。联测断线恢复时，顺带检查文件协议独占期间的发送限制、旧代接收历史和关停回执。
+
 ### 当前任务顺序
 
 **恢复后先联测串口断线恢复。** [需求分级](./requirements.md#归属与阶段)中 83 项列为“先做”，软件已通过 25 项、进行中 56 项、未开始 2 项。先处理可能连错设备、误发或丢失记录的问题。同等影响下，优先补齐已实现流程的验证。
@@ -53,6 +55,8 @@
 - **录制与恢复。** AUTO-19、LOG-01/08/09/14、SESS-06、LAN-01 已通过各自的软件验收。优先复用[录制夹具](./acceptance/replay.md#离线录制夹具auto-19)和[原始日志](./acceptance/logging.md#原始字节日志log-01)作为回归基线。
 - **配对浏览器与收发。** FUT-08 已通过四目标软件验收，Windows 另测了原生桌面的配对、接管与撤权。LINE-10 已验证字符映射、部分写入和结果未知。[浏览器验收](./acceptance/lan.md#四目标浏览器工作台验收fut-08) · [字符重映射](./acceptance/io.md#字符重映射line-10)
 - **实时图表与接收。** VIZ-02 在 Windows 已验证四通道百万点和并行录制。用 Host 与浏览器的单调时钟校准从采样到显示的延迟，复核首批长帧、合成画面、实际屏幕帧率和录制完整性。[Raw 投递对照](./acceptance/charts.md#raw-投递计账与录制异常取证) · [连续接收](./acceptance/charts.md#连续接收正文布局viz-02disp-15)
+- **首屏加载。** 桌面和浏览器构建的 `i18n-context`、`overview` 分块均超过 500 kB。前者包含生成的契约校验器。先量冷启动到工作台可操作的时间和脚本解析耗时，再按实际开销拆分，保留首批 Host 消息的完整校验。
+- **随包图表。** 下次更新并重签时，优化[样本表格](../packages/plugin-sdk/examples/reference-chart/view.ts)的批量插删。先筛选有效样本，再只为最终保留的 128 行更新 DOM。用跨页、无效样本和大批量输入核对序号、缺点率和统计值，重建签名包后运行[随包校验](../scripts/product-chart.test.mjs)。
 - **负载与背压。** PERF-04 已通过四目标 600 秒签名解析器负载和背压测试。PERF-02 还需测慢视图下的工作台控制响应。物理高波特率和 72 小时长稳分别验收。[负载收据](./acceptance/host.md#四目标签名解析器组合负载) · [背压与流控](./acceptance/host.md#背压与流控perf-04)
 - **百万条回放。** DISP-15、PERF-06 已在四目标通过常速和四倍降速软件验收。八轮均独立读回百万条原记录和并行新增记录。[早期失败](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917/job/148049152730) · [复验收据](./acceptance/archive.md#百万条归档与并行录制复验)
 - **连接与驱动。** Windows 双 CH340 已验证身份与改绑，实际换口、持续拔插、断线重连和控制线仍待验。com0com 在托管作业中驱动注册超时，需在允许驱动启动的独立 Windows 环境验证发现、收发和移除。[重绑定](./acceptance/connections.md#设备身份与重绑定conn-03conn-18) · [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)
