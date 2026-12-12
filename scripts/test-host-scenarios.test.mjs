@@ -13,6 +13,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+import { checkSoak } from "./check-soak.mjs";
 import {
   parseOptions,
   validateEvidence,
@@ -310,6 +311,12 @@ test("runner archives verified evidence and removes only its owned profile", asy
     },
   );
   assert.equal(outcome.elapsedSeconds, 600);
+  assert.deepEqual(await checkSoak("--t06", outcome.output), {
+    mode: "rehearsal",
+    target: result.target,
+    seconds: 600,
+  });
+  await assert.rejects(checkSoak("--release", outcome.output), /plan.json/);
   assert.equal(existsSync(profile), false);
   assert.equal(existsSync(unrelated), true);
   assert.ok(existsSync(join(root, "out", "result.json")));

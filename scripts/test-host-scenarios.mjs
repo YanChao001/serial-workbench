@@ -95,6 +95,8 @@ export function parseOptions(args) {
   };
 }
 
+export { evidencePath, number as measurement, percentile };
+
 function evidencePath(root, path) {
   if (
     typeof path !== "string" ||

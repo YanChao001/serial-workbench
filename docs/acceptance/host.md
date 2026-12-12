@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[Host 软件场景](#host-软件验收) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
+[Host 软件场景](#host-软件验收) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [长稳证据](#长稳证据perf-08) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
 
 ## Host 软件验收
 
@@ -69,6 +69,17 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 输入摘要与首次失败在 `.cache/t06-current-node-3ec3ad5d/`。成功收据 `receipt-retry-stack/result.json` 的 SHA-256 为 `87fbd8c6a19bfc4ec19fb9ecd6860d59ff7d26dc5bcd7a951133c1cd215b888d`，`T06-samples.json` 的 SHA-256 为 `72ce3c473d7511c1fd5565fd5a1b7033f44dcd65728b58fbbda76052425490a1`。本轮覆盖 Windows 软件参考负载。实时 60 FPS、物理高波特率、其他平台与 72 小时发行长稳继续验收。
 
 标准 Cargo 构建的 `07c91b1e` 验收程序保留 PE 默认的 1 MiB 栈保留，由专用线程以 4 MiB 栈运行。7 项 example 单测通过，随后六场景再次通过 18 项断言和 13 个自有进程退出核对。采样 600.09 秒，602 个样本，发生器、快速 Raw、解析器及封存录制均核对同一份 6,911,759 字节。慢读者报告 59 个缺口，派生读者从过期游标恢复并读回全部 597 项。控制响应 P95 为 5.72 ms、P99 为 10.06 ms，采样进程树 RSS 峰值 199.1 MiB。标准构建收据 `receipt-stock/result.json` 的 SHA-256 为 `1bc1faf2beefab0462d6453fe096d4eb6b172881fd52d5ad061a8107ec755cea`，对应组件摘要见 `input-stock.json`。
+
+## 长稳证据（PERF-08）
+
+[离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
+
+1. **运行前**写入 `plan.json`，用 `node scripts/check-soak.mjs --plan <长稳目录>` 检查，单独留存输出的计划摘要。候选 `candidate` 用完整提交号，`runs` 至少覆盖 Windows、macOS、Linux。每项登记 `target`（Rust 目标）、`artifactSha256`（发行包）、`machine`（机器和系统）、`workload`、`reconnect`、`handleSource`（句柄或描述符统计口径）、`roles`（常驻进程角色）及最大采样间隔 `maxGapSeconds`。
+2. **提前确定预算**。各项 `limits` 填进程树 RSS 和三个队列的峰值上限（沿用下方字节字段名）、同负载首尾净增长上限 `rssGrowthBytes` 和 `handleGrowth`、控制延迟 `controlP95Ms`。
+3. **各目标独立采集** `<target>/samples.jsonl`，每行记录 `target`、从启动起单调递增的 `elapsedSeconds`、累计收发字节 `bytesObserved` 和 `bytesSent`、`cpuPercent`、`controlLatencyMs`、`sourceQueueBytes`、`readerQueueBytes`、`captureQueueBytes`。完整进程树 `ownedProcesses` 按进程记录 `pid`、`role`、`rssBytes`、`handles`，另记合计 `processTreeRssBytes`、`processTreeHandles`。缺测留因，不能补零。
+4. **运行后**在各目标目录保留 `result.json`。写入 `mode: "release"`、`planSha256`、实测候选及从 `target` 至 `handleSource` 的实际信息、带时区的 `startedAt` 与 `endedAt`、`sampleCount`、原始采样文件的 `samplesSha256`。摘要统一用小写十六进制。
+
+用 `node scripts/check-soak.mjs --release <长稳目录>` 重算各平台首尾至少相隔 72 小时的采样、收发增量、峰值、增长和 P95。输出 `manual-review` 后，仍须对照事先留存的计划、发行包与运行日志，复核进程树覆盖、吞吐中断、重连、数据缺口和资源趋势。
 
 ## Host 数据库提交中断恢复（SESS-06）
 
