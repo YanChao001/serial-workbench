@@ -52,7 +52,7 @@ macOS 原生工作台已通过两架构的 AVRDUDE 与 BOSSA 六场景验收，�
 
 ### 当前的软件接续
 
-FUT-08 接续同一候选的真实 Host 配对验收。四目标分别核对共享状态、重连和 MCP 跟随，Windows 原生流程复验桌面签发和撤权。
+FUT-08 软件验收已通过。Windows x64、Ubuntu x64、Apple Silicon 和 Intel macOS 的同一源码候选均通过配对、共享状态、原页重连和 MCP 跟随，Windows 另通过原生桌面的签发、接管确认和撤权。实机和正式发行按各自条件继续验收。 [专项验收](./acceptance.md#四目标浏览器工作台验收fut-08) · [交付 PR #372](https://github.com/YanChao001/serial-workbench/pull/372)
 
 LINE-10 完成软件验收。收发规则分别验证，配对浏览器覆盖原始字节定位、实际发送、原稿读取与撤权。独立签名 TCP 验证部分写入及结果未知。实体串口和发行按各自条件验收。 [专项验收](./acceptance.md#字符重映射line-10) · [交付与归档](https://github.com/YanChao001/serial-workbench/pull/360)
 
