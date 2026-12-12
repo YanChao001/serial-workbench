@@ -8,6 +8,7 @@ import { projectStreamItems } from "./stream-model";
 import {
   findStreamLocation,
   numberStreamRows,
+  streamEventBookmark,
   streamLocationReference,
 } from "./stream-location";
 import { txItem } from "./test-fixtures";
@@ -19,7 +20,7 @@ function rx(
   offset: bigint,
   session = "session",
   displayRecord?: string,
-): HistoryStreamItem {
+) {
   const fixture = txItem("tx");
   if (fixture.kind !== "source") throw new Error("Expected event fixture");
   return {
@@ -36,7 +37,7 @@ function rx(
         bytesBase64: "QQ==",
       },
     },
-  };
+  } satisfies HistoryStreamItem;
 }
 
 it("keeps line, display packet and full-width event sequence distinct", () => {
@@ -150,6 +151,54 @@ it("uses original event ranges for compacted receive records and keeps packet lo
     row: { line: 1 },
     event: undefined,
   });
+});
+
+it("keeps empty message bookmarks distinct at a shared receive offset", () => {
+  function empty(seq: string, session?: string) {
+    const item = rx(seq, aboveSafe, session);
+    return {
+      ...item,
+      event: {
+        ...item.event,
+        payload: {
+          byteStart: aboveSafe.toString(),
+          byteEnd: aboveSafe.toString(),
+          bytesBase64: "",
+          message: {
+            messageId: seq,
+            messageType: "datagram",
+            messageLength: "0",
+            fragmentOffset: "0",
+          },
+        },
+      },
+    };
+  }
+  const first = empty("7");
+  const second = empty("8");
+  const next = rx("9", aboveSafe);
+  const other = empty("7", "other");
+  const original = [rx("6", aboveSafe - 1n), first, second, next];
+  const history = new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+  history.append(original);
+  const displayed = history.items();
+  const sources = indexStreamSourceEvents([...history.sourceItems(), other]);
+  const numbers = numberStreamRows(
+    displayed.map((_, itemIndex) => ({ itemIndex, itemIndexes: [itemIndex] })),
+    projectStreamItems(displayed),
+    displayed,
+    sources,
+  );
+  for (const [index, { event }] of original.entries()) {
+    expect(sources(event)).toEqual([event]);
+    const { reference } = streamEventBookmark(event);
+    expect(findStreamLocation(numbers, "reference", reference)).toMatchObject({
+      kind: "found",
+      row: { line: index + 1 },
+    });
+  }
+  const expired = indexStreamSourceEvents([second, next, other]);
+  expect(expired(first.event)).toEqual([]);
 });
 
 it("retains the reference copied before a live transmit receipt replaces its intent", () => {

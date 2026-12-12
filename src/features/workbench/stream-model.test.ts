@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { StreamItem } from "@serial-workbench/contracts";
+import type { MessageFragment, StreamItem } from "@serial-workbench/contracts";
+import { receiveEncodingSample, receiveTextSample } from "./encoding-sample";
 import { findNextStreamMatch, projectStreamItems } from "./stream-model";
+import { searchStream } from "./stream-search";
 import { txItem } from "./test-fixtures";
 
 describe("TX block projection", () => {
@@ -50,6 +52,7 @@ export function rx(
   start: string,
   end: string,
   seq = "1",
+  message?: MessageFragment,
 ): StreamItem {
   return {
     kind: "source",
@@ -71,12 +74,84 @@ export function rx(
         },
       },
       kind: "rx",
-      payload: { bytesBase64, byteStart: start, byteEnd: end },
+      payload: {
+        bytesBase64,
+        byteStart: start,
+        byteEnd: end,
+        ...(message && { message }),
+      },
     },
   };
 }
 
 describe("stream byte search", () => {
+  const message = {
+    messageId: "one",
+    messageType: "text",
+    messageLength: "3",
+    fragmentOffset: "0",
+  };
+  const first = rx("QQ==", "0", "1", "1", message);
+  const complete = rx("QQ==", "0", "1", "1", {
+    ...message,
+    messageLength: "1",
+  });
+  const last = (overrides?: Partial<MessageFragment>) =>
+    rx("Qg==", "1", "2", "3", {
+      ...message,
+      fragmentOffset: "1",
+      ...overrides,
+    });
+  const options = { caseSensitive: true, wholeWord: false, regex: true };
+
+  it("keeps the two search directions independent across message fragments", () => {
+    const items = [txItem("tx"), first, txItem("tx", "5"), last()];
+    expect(searchStream(items, "A[B]", "text", options).matches).toHaveLength(
+      1,
+    );
+    expect(findNextStreamMatch(items, "41 42", "hex")).toEqual({
+      offset: "0",
+      end: "2",
+      itemIndex: 1,
+    });
+    expect(
+      searchStream(items, "oH", "text", { ...options, direction: "tx" })
+        .matches,
+    ).toHaveLength(1);
+    expect(receiveEncodingSample(items)).toBe("AB");
+    expect(receiveTextSample(items).bytes).toBe("AB");
+  });
+
+  it.each([
+    [
+      "new message",
+      [
+        complete,
+        last({ messageId: "two", fragmentOffset: "0", messageLength: "1" }),
+      ],
+    ],
+    ["different ID", [first, last({ messageId: "two" })]],
+    ["different type", [first, last({ messageType: "other" })]],
+    ["different length", [first, last({ messageLength: "4" })]],
+    ["skipped fragment", [first, last({ fragmentOffset: "2" })]],
+    ["declared end", [complete, last({ messageLength: "1" })]],
+    [
+      "empty message",
+      [
+        first,
+        rx("", "1", "1", "2", { ...message, messageLength: "0" }),
+        last(),
+      ],
+    ],
+    ["message to stream", [first, rx("Qg==", "1", "2", "2")]],
+    ["stream to message", [rx("QQ==", "0", "1"), last()]],
+  ] as const)("keeps RX bytes separate at the boundary (%s)", (_, items) => {
+    expect(searchStream(items, "A[B]", "text", options).matches).toEqual([]);
+    expect(findNextStreamMatch(items, "41 42", "hex")).toBeNull();
+    expect(receiveEncodingSample(items)).toBe("B");
+    expect(receiveTextSample(items).bytes).toBe("B");
+  });
+
   it("preserves overlapping matches and the first item's index across read blocks", () => {
     const items = [
       rx(btoa("AA"), "10", "12"),

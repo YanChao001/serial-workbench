@@ -16,7 +16,7 @@ function packet(
   offset: number,
   declared: bigint,
   sequence: string,
-): HistoryStreamItem {
+) {
   const source = txItem("tx");
   if (source.kind !== "source") throw new Error("Missing fixture");
   return {
@@ -38,8 +38,25 @@ function packet(
         },
       },
     },
-  };
+  } satisfies HistoryStreamItem;
 }
+
+it.each([false, true])(
+  "decodes split UTF-8 only within one message (folded=%s)",
+  (folded) => {
+    const head = packet(Uint8Array.of(0xe4), 0, 3n, "1").event;
+    const tail = packet(Uint8Array.of(0xb8, 0xad), 1, 3n, "2").event;
+    const decoder = createStreamRowTextDecoder("utf-8");
+    decoder.present(head, folded);
+    expect(decoder.present(tail, false).text).toBe("中");
+    decoder.reset();
+    decoder.present(head, folded);
+    tail.payload.message.messageId = "other";
+    tail.payload.message.fragmentOffset = "0";
+    tail.payload.message.messageLength = "2";
+    expect(decoder.present(tail, false).text).toBe("\uFFFD\uFFFD");
+  },
+);
 
 it("pages a long retained message and decodes UTF-8 across the page boundary", () => {
   const start = new Uint8Array(LONG_RECORD_PAGE_BYTES).fill(65);
@@ -150,8 +167,6 @@ it.each(["utf-16le", "utf-16be"] as const)(
     view.setUint16(bytes.length - 4, 0xd83d, little);
     view.setUint16(bytes.length - 2, 0xde00, little);
     const retained = packet(bytes, 1, BigInt(bytes.length + 1), "2");
-    if (retained.kind !== "source" || retained.event.kind !== "rx")
-      throw new Error("Missing receive fixture");
     const record = collectLongStreamRecords(projectStreamItems([retained]), [
       retained,
     ]).get(0)!;

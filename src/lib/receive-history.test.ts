@@ -17,9 +17,11 @@ function record(
   sequence: number,
   bytes: number | string = 1,
   continuous = false,
+  start?: number,
 ): StreamItem {
   const data = typeof bytes === "number" ? "x".repeat(bytes) : bytes;
   const byteLength = data.length;
+  const byteStart = start ?? (sequence - 1) * byteLength;
   const source = txItem("tx_intent");
   if (source.kind !== "source") throw new Error("Expected source fixture");
   return {
@@ -34,11 +36,23 @@ function record(
       },
       payload: {
         bytesBase64: btoa(data),
-        byteStart: String((sequence - 1) * byteLength),
-        byteEnd: String(sequence * byteLength),
+        byteStart: String(byteStart),
+        byteEnd: String(byteStart + byteLength),
       },
     },
   };
+}
+function emptyMessage(sequence: number, offset = 0): StreamItem {
+  const item = record(sequence, "", true, offset);
+  if (item.kind !== "source" || item.event.kind !== "rx")
+    throw new Error("Missing RX");
+  item.event.payload.message = {
+    messageId: `packet-${sequence}`,
+    messageType: "binary",
+    fragmentOffset: "0",
+    messageLength: "0",
+  };
+  return item;
 }
 const sequences = (items: readonly StreamItem[]) =>
   items.map((item) => (item.kind === "source" ? item.event.eventSeq : "gap"));
@@ -97,6 +111,55 @@ it.each([
   const position = historyPosition([gap]);
   expect(position.eventSeq).toBe(last);
   expect(historyAfter([gap], position)).toEqual([]);
+});
+
+it("keeps empty messages at the same RX offset distinct across clear and continuous reads", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 4, maxBytes: 3 },
+    { preserveSource: true },
+  );
+  const first = emptyMessage(2, 1);
+  const second = emptyMessage(3, 1);
+  history.append([record(1, "a", true), first]);
+  const cleared = historyPosition(history.items());
+  history.append([second, record(4, "b", true, 1), record(5, "c", true, 2)]);
+  const items = history.items();
+  expect(sequences(items)).toEqual(["1", "2", "3", "5"]);
+  expect(items.slice(1, 3)).toMatchObject([first, second]);
+  expect(items[1]?.displayRecord).toBeDefined();
+  expect(items[2]?.displayRecord).not.toBe(items[1]?.displayRecord);
+  expect(sequences(historyAfter(items, cleared))).toEqual(["3", "5"]);
+  expect(sequences(historyAfter(history.sourceItems(), cleared))).toEqual([
+    "3",
+    "4",
+    "5",
+  ]);
+  expect(history.trimmed).toBe(false);
+});
+
+it("evicts empty messages by sequence without treating late TX receipts as removed RX", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 3, maxBytes: 16 },
+    { preserveSource: true },
+  );
+  const receipt = txItem("tx");
+  if (receipt.kind !== "source") throw new Error("Missing TX");
+  const first = emptyMessage(2);
+  const second = emptyMessage(3);
+  history.append([
+    txItem("tx_intent"),
+    first,
+    second,
+    { ...receipt, event: { ...receipt.event, eventSeq: "4" } },
+  ]);
+  history.setLimits({ maxRecords: 2, maxBytes: 16 });
+  expect(history.sourceItems()).toEqual([first, second]);
+  const cleared = historyPosition([first], history.removed);
+  history.setLimits({ maxRecords: 1, maxBytes: 16 });
+  expect(history.removed).toEqual(cleared);
+  expect(history.sourceItems()).toEqual([second]);
+  expect(history.items()).toMatchObject([second]);
+  expect(historyTrimmedAfter(history.removed, cleared)).toBe(false);
 });
 
 it("retains original RX coordinates across display coalescing and a clipped history boundary", () => {

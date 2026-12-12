@@ -6,7 +6,11 @@ import type {
 } from "@serial-workbench/contracts";
 import type { ReceiveHistory } from "./generated/bindings";
 import generatedDefaults from "./generated/client-defaults.json";
-import { streamSourceKey } from "./stream-source";
+import {
+  continuesMessage,
+  isEmptyMessage,
+  streamSourceKey,
+} from "./stream-source";
 
 export type { ReceiveHistory } from "./generated/bindings";
 export const DEFAULT_RECEIVE_HISTORY: Readonly<ReceiveHistory> =
@@ -100,6 +104,13 @@ function lastMissingEvent({ start, end }: ByteRange): string {
   const after = BigInt(end);
   return first > 0n && first < after ? String(after - 1n) : "0";
 }
+function receiveRecordId(event: RxEvent): string {
+  return JSON.stringify([
+    streamSourceKey(event),
+    event.eventSeq,
+    event.payload.byteStart,
+  ]);
+}
 function shiftedMessage(
   message: RxEvent["payload"]["message"],
   offset: number,
@@ -148,14 +159,14 @@ export function historyPosition(
     }
     const { event } = item;
     position.eventSeq = maximum(position.eventSeq, event.eventSeq);
-    if (event.kind === "rx")
+    if (event.kind === "rx" && !isEmptyMessage(event))
       position.rxEnd = maximum(position.rxEnd, event.payload.byteEnd);
     if (event.kind === "tx" || event.kind === "tx_intent")
       position.txEnd = maximum(position.txEnd, event.payload.byteEnd);
   }
   return position;
 }
-/** 清空以字节边界为准，后到回执及已合并的接收段均不会使旧内容重现。 */
+/** 有数据的记录按字节边界清空，空报文和控制记录按事件序号清空。 */
 export function historyAfter(
   items: readonly HistoryStreamItem[],
   position?: HistoryPosition,
@@ -170,7 +181,7 @@ function collectAfter(
   for (const item of items) {
     if (item.kind === "source") {
       const { event } = item;
-      if (event.kind === "rx") {
+      if (event.kind === "rx" && !isEmptyMessage(event)) {
         if (BigInt(event.payload.byteEnd) <= BigInt(position.rxEnd)) continue;
         if (BigInt(event.payload.byteStart) < BigInt(position.rxEnd)) {
           const removed = Number(
@@ -286,9 +297,20 @@ export class ReceiveHistoryBuffer {
         this.sources.push(item);
         this.sourceBytes += dataSize(item);
       }
+      let displayItem = item;
       if (item.kind === "source" && item.event.kind === "rx") {
-        this.appendReceive(item.event, item.displayRecord, item.receiveIdleMs);
-        continue;
+        if (!isEmptyMessage(item.event)) {
+          this.appendReceive(
+            item.event,
+            item.displayRecord,
+            item.receiveIdleMs,
+          );
+          continue;
+        }
+        displayItem = {
+          ...item,
+          displayRecord: item.displayRecord ?? receiveRecordId(item.event),
+        };
       }
       const key = historyTxRecordKey(item);
       const previous = key ? this.transmissions.get(key) : undefined;
@@ -308,7 +330,7 @@ export class ReceiveHistoryBuffer {
       const size = dataSize(item);
       const entry: Extract<Entry, { kind: "record" }> = {
         kind: "record",
-        item,
+        item: displayItem,
         size,
         txKey: key,
       };
@@ -411,18 +433,7 @@ export class ReceiveHistoryBuffer {
     const elapsed = last
       ? BigInt(event.time.sourceMonoNs) - BigInt(last.time.sourceMonoNs)
       : -1n;
-    const previousMessage = last?.payload.message;
     const message = event.payload.message;
-    const messageChanged =
-      previousMessage?.messageId !== message?.messageId ||
-      previousMessage?.messageType !== message?.messageType ||
-      (previousMessage &&
-        message &&
-        last &&
-        BigInt(previousMessage.fragmentOffset) +
-          BigInt(last.payload.byteEnd) -
-          BigInt(last.payload.byteStart) !==
-          BigInt(message.fragmentOffset));
     if (
       !last ||
       streamSourceKey(last) !== streamSourceKey(event) ||
@@ -431,20 +442,14 @@ export class ReceiveHistoryBuffer {
       last.time.precision.source !== event.time.precision.source ||
       last.time.precision.resolutionNs !== event.time.precision.resolutionNs ||
       last.payload.byteEnd !== event.payload.byteStart ||
-      messageChanged ||
+      !continuesMessage(last, event) ||
       (recordId
         ? recordId !== entry?.id
         : elapsed < 0n || elapsed > BigInt(this.receiveIdleMs) * 1_000_000n)
     ) {
       entry = {
         kind: "rx",
-        id:
-          recordId ??
-          JSON.stringify([
-            streamSourceKey(event),
-            event.eventSeq,
-            event.payload.byteStart,
-          ]),
+        id: recordId ?? receiveRecordId(event),
         segments: [],
         size: 0,
         receiveIdleMs: recordId
@@ -507,7 +512,7 @@ export class ReceiveHistoryBuffer {
       return;
     }
     const { event } = item;
-    if (event.kind === "rx")
+    if (event.kind === "rx" && !isEmptyMessage(event))
       this.removed.rxEnd = maximum(this.removed.rxEnd, event.payload.byteEnd);
     else if (event.kind === "tx" || event.kind === "tx_intent")
       this.removed.txEnd = maximum(this.removed.txEnd, event.payload.byteEnd);

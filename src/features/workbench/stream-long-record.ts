@@ -7,6 +7,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import type { HistoryStreamItem } from "@/lib/receive-history";
+import { continuesMessage } from "@/lib/stream-source";
 import { createTextDecoder } from "@/lib/text-encoding";
 import { decodeBytes, sliceRawBytes, streamSourceKey } from "./stream-model";
 
@@ -59,7 +60,10 @@ export function createStreamRowTextDecoder(encoding: TextEncoding) {
         previous &&
         (previousSource !== source ||
           previous.configurationRevision !== event.configurationRevision ||
-          previous.payload.byteEnd !== event.payload.byteStart)
+          previous.payload.byteEnd !== event.payload.byteStart ||
+          (event.kind === "rx" &&
+            previous.kind === "rx" &&
+            !continuesMessage(previous, event)))
       )
         reset();
       if (!previous)

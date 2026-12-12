@@ -1,5 +1,5 @@
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
-import { streamSourceKey } from "./stream-model";
+import { continuesMessage, streamSourceKey } from "@/lib/stream-source";
 
 const SAMPLE_BYTES = 8192;
 type Receive = Extract<RawEvent, { kind: "rx" }>;
@@ -12,22 +12,6 @@ export function receiveEncodingSample(items: readonly StreamItem[]): string {
 /** 文本预览独立保留报文边界，跳过显式标记的二进制帧。 */
 export function receiveTextSample(items: readonly StreamItem[]) {
   return collectReceiveSample(items, true);
-}
-
-function sameTextSegment(previous: Receive, current: Receive) {
-  if (previous.time.clockId !== current.time.clockId) return false;
-  const before = previous.payload.message;
-  const after = current.payload.message;
-  if (!before || !after) return before === after;
-  return (
-    before.messageId === after.messageId &&
-    before.messageType === after.messageType &&
-    before.messageLength === after.messageLength &&
-    BigInt(before.fragmentOffset) +
-      BigInt(previous.payload.byteEnd) -
-      BigInt(previous.payload.byteStart) ===
-      BigInt(after.fragmentOffset)
-  );
 }
 
 function collectReceiveSample(items: readonly StreamItem[], textOnly: boolean) {
@@ -56,7 +40,8 @@ function collectReceiveSample(items: readonly StreamItem[], textOnly: boolean) {
         source !== key ||
         previous.payload.byteEnd !== payload.byteStart ||
         previous.configurationRevision !== item.event.configurationRevision ||
-        (textOnly && !sameTextSegment(previous, item.event))
+        (textOnly && previous.time.clockId !== item.event.time.clockId) ||
+        !continuesMessage(previous, item.event)
       )
         sample = "";
       previous = item.event;

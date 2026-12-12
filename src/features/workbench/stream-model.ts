@@ -1,7 +1,7 @@
-import type { StreamItem } from "@serial-workbench/contracts";
+import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
 import { encodeSend } from "@serial-workbench/host-client";
 import { base64ToBytes as decodeBytes } from "@/lib/base64";
-import { streamSourceKey } from "@/lib/stream-source";
+import { continuesMessage, streamSourceKey } from "@/lib/stream-source";
 export { decodeBytes, streamSourceKey };
 
 export type StreamDirection = "rx" | "tx";
@@ -84,6 +84,7 @@ export function* streamSearchChunks(
   direction: StreamDirection = "rx",
 ) {
   let previousEnd: bigint | undefined;
+  let previousReceive: Extract<RawEvent, { kind: "rx" }> | undefined;
   let previousSource = "";
   for (const [itemIndex, item] of items.entries()) {
     if (
@@ -112,10 +113,16 @@ export function* streamSearchChunks(
     yield {
       itemIndex,
       start,
-      continuous: start === previousEnd && source === previousSource,
+      continuous:
+        start === previousEnd &&
+        source === previousSource &&
+        (event.kind !== "rx" ||
+          (previousReceive !== undefined &&
+            continuesMessage(previousReceive, event))),
       bytes: decodeBytes(event.payload.bytesBase64),
     };
     previousEnd = BigInt(event.payload.byteEnd);
+    if (event.kind === "rx") previousReceive = event;
     previousSource = source;
   }
 }
