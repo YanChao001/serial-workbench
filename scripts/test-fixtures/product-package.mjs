@@ -23,23 +23,31 @@ export function readShippedPackage(name, manifestPath) {
   assert.equal(descriptor.version, manifest.version);
   assert.equal(descriptor.sourceApproval.source, "swb.product");
   assert.equal(descriptor.manifestSha256, sha256(manifestBytes));
-  assert.equal(
-    descriptor.archiveSha256,
-    sha256(readFileSync(new URL(`${name}.zip`, resources))),
-  );
-  return { manifest, descriptor };
+  const archive = readFileSync(new URL(name + ".zip", resources));
+  assert.equal(descriptor.archiveSha256, sha256(archive));
+  return { manifest, descriptor, archive };
 }
 
-export function assertEsbuildDigest(entryPoint, options, digest) {
-  const { outputFiles } = buildSync({
+export function buildPackageEntry(entryPoint, options) {
+  const { outputFiles, metafile } = buildSync({
     absWorkingDir: fileURLToPath(root),
     entryPoints: [entryPoint],
     bundle: true,
     charset: "utf8",
     legalComments: "none",
-    write: false,
     ...options,
+    write: false,
+    metafile: true,
   });
   assert.equal(outputFiles.length, 1, entryPoint);
-  assert.equal(sha256(outputFiles[0].contents), digest, entryPoint);
+  return {
+    bytes: outputFiles[0].contents,
+    inputs: Object.values(metafile.outputs)[0].inputs,
+  };
+}
+
+export function assertEsbuildDigest(entryPoint, options, digest) {
+  const { bytes } = buildPackageEntry(entryPoint, options);
+  assert.equal(sha256(bytes), digest, entryPoint);
+  return bytes;
 }

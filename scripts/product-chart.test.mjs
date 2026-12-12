@@ -1,23 +1,27 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { archiveReader } from "./bundled-archive.mjs";
 import { register } from "../packages/plugin-sdk/examples/reference-chart/builtin.ts";
 import { register as referenceRegister } from "../packages/plugin-sdk/examples/reference-chart/main.ts";
 import {
   assertEsbuildDigest,
+  buildPackageEntry,
   readShippedPackage,
   sha256,
 } from "./test-fixtures/product-package.mjs";
 
 const root = new URL("../", import.meta.url);
 const source = "packages/plugin-sdk/examples/reference-chart/";
+const backendOptions = { platform: "node", target: "node26", format: "esm" };
+const viewOptions = { format: "iife", minify: true };
+const frozenView = "builtin-view-0.1.3.ts";
+const readChart = () =>
+  readShippedPackage("chart", source + "builtin-manifest.json");
 const read = (path) => readFileSync(new URL(path, root));
 
 test("the bundled chart locks the shared implementation and a separate package identity", () => {
-  const { manifest, descriptor } = readShippedPackage(
-    "chart",
-    source + "builtin-manifest.json",
-  );
+  const { manifest, descriptor, archive } = readChart();
   const reference = JSON.parse(read(source + "manifest.json"));
   assert.equal(manifest.id, "swb.builtin.chart");
   assert.equal(descriptor.viewHtmlSha256, sha256(read(source + "index.html")));
@@ -34,17 +38,51 @@ test("the bundled chart locks the shared implementation and a separate package i
     parsers: manifest.contributes.parsers.map(({ actionId }) => actionId),
     views: manifest.contributes.views.map(({ id }) => id),
   });
-  assertEsbuildDigest(
+  const backend = assertEsbuildDigest(
     source + "builtin.ts",
-    { platform: "node", target: "node26", format: "esm" },
+    backendOptions,
     descriptor.compiledModuleSha256,
   );
-  assertEsbuildDigest(
-    source +
-      (manifest.version === "0.1.3" ? "builtin-view-0.1.3.ts" : "view.ts"),
-    { format: "iife", minify: true },
+  const view = assertEsbuildDigest(
+    source + (manifest.version === "0.1.3" ? frozenView : "view.ts"),
+    viewOptions,
     descriptor.viewScriptSha256,
   );
+
+  const packaged = archiveReader(archive);
+  for (const [path, expected] of [
+    ["manifest.json", read(source + "builtin-manifest.json")],
+    [manifest.main, backend],
+    [manifest.webUi.entry, read(source + "index.html")],
+    ["ui/view.css", read(source + "view.css")],
+    ["ui/view.js", view],
+  ]) {
+    assert.ok(packaged(path)?.equals(expected), "chart.zip / " + path);
+  }
+});
+
+test("unsigned chart builds reproduce the documented output and include the current sample window", (t) => {
+  const { descriptor, manifest } = readChart();
+  const compare = (entry, options, file) => {
+    // 复现升级说明中的输出路径，再与无路径的内存构建逐项对照。两次均不落盘。
+    const { bytes, inputs } = buildPackageEntry(source + entry, {
+      ...options,
+      outfile: ".cache/builtin-chart/" + file,
+    });
+    const digest = sha256(bytes);
+    assertEsbuildDigest(source + entry, options, digest);
+    t.diagnostic(
+      `unsigned chart ${file} (${bytes.length} bytes) SHA-256 ${digest}`,
+    );
+    return { digest, inputs };
+  };
+  const backend = compare("builtin.ts", backendOptions, "main.js");
+  const view = compare("view.ts", viewOptions, "view.js");
+  assert.equal(backend.digest, descriptor.compiledModuleSha256);
+  assert.ok(view.inputs[source + "sample-window.ts"]?.bytesInOutput > 0);
+  assert.ok(!Object.hasOwn(view.inputs, source + frozenView));
+  if (manifest.version === "0.1.3")
+    assert.notEqual(view.digest, descriptor.viewScriptSha256);
 });
 
 test("reference and bundled CSV actions preserve decimal samples and exclusive source ranges", async () => {
