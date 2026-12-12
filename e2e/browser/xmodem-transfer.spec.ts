@@ -1,57 +1,20 @@
 /// <reference lib="dom" />
-import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
-import { seedWorkbenchFixture } from "./workbench.fixture";
-
-const manifest: unknown = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../packages/plugin-sdk/examples/reference-file-protocol/manifest.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-if (!validateNodePackageManifest(manifest))
-  throw new Error("Invalid file protocol manifest");
+import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 
 test("XMODEM uses explicit start, keyboard tabs and a scoped save location", async ({
   page,
 }, testInfo) => {
-  const source = {
-    reference: {
-      hostId: "workbench-gui-host",
-      kind: "file",
-      id: "fixed-protocol-file",
-      revision: "1",
-    },
-    name: "payload.bin",
-    length: "1025",
-    mime: "application/octet-stream",
-  };
-  const destination = {
-    ...source,
-    reference: { ...source.reference, id: "fixed-protocol-target" },
-    name: "received.bin",
-    length: "0",
-  };
+  const source = transferFile("fixed-protocol-file", "payload.bin", "1025");
+  const destination = transferFile(
+    "fixed-protocol-target",
+    "received.bin",
+    "0",
+  );
   await page.setViewportSize({ width: 1240, height: 780 });
-  await seedWorkbenchFixture(page, {
-    extraActions: manifest.contributes.actions,
+  const dialog = await openProtocolTransfer(page, {
     transferSource: source,
     captureTarget: destination,
-  });
-  await page.goto("./#/");
-  await page.getByRole("button", { name: "Open Virtual serial" }).click();
-  await page.getByRole("button", { name: "Workspace menu" }).press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "File transfer", exact: true })
-    .click();
-
-  const dialog = page.getByRole("dialog", {
-    name: "File transfer",
-    exact: true,
   });
   const raw = dialog.getByRole("tab", { name: "Raw" });
   const xmodem = dialog.getByRole("tab", { name: "XMODEM" });
@@ -136,18 +99,10 @@ test("XMODEM shows translated controls in the dark, narrow workbench", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 420, height: 540 });
-  await seedWorkbenchFixture(page, {
+  const dialog = await openProtocolTransfer(page, {
     language: "zh",
     theme: "dark",
-    extraActions: manifest.contributes.actions,
   });
-  await page.goto("./#/");
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await page.getByRole("button", { name: /Virtual serial/ }).click();
-  await page.getByRole("button", { name: "工作区菜单" }).press("ArrowDown");
-  await page.getByRole("menuitem", { name: "文件传输", exact: true }).click();
-
-  const dialog = page.getByRole("dialog", { name: "文件传输", exact: true });
   await dialog.getByRole("tab", { name: "XMODEM" }).click();
   await dialog.getByRole("radio", { name: "接收" }).click();
   await expect(

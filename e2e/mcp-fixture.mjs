@@ -3,7 +3,67 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { setTimeout } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
+
+// 统一按请求 ID 分发。通知和迟到的响应不会重置超时或占用下次调用。
+export function createMcpChannel({ stdin, stdout }, timeoutMs = 15_000) {
+  const lines = createInterface({ input: stdout, crlfDelay: Infinity });
+  const pending = new Map();
+  let id = 0;
+  let failure;
+
+  function close(error = new Error("MCP exited")) {
+    if (failure) return;
+    failure = error;
+    for (const { reject } of pending.values()) reject(error);
+    pending.clear();
+    lines.close();
+  }
+
+  stdin.on("error", close);
+  lines.on("error", close);
+  lines.once("close", () => close());
+  lines.on("line", (line) => {
+    try {
+      const message = JSON.parse(line);
+      pending.get(message.id)?.resolve(message);
+    } catch (error) {
+      close(error);
+    }
+  });
+
+  function send(message) {
+    if (failure) throw failure;
+    stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  }
+
+  async function request(method, params) {
+    const current = ++id;
+    let timer;
+    try {
+      const message = await new Promise((resolve, reject) => {
+        pending.set(current, { resolve, reject });
+        timer = setTimeout(
+          () => reject(new Error(`MCP timed out on ${method}`)),
+          timeoutMs,
+        );
+        send({ method, params, id: current });
+      });
+      if (message.error)
+        throw Object.assign(
+          new Error(`MCP ${method} failed: ${message.error.message}`),
+          { code: message.error.code },
+        );
+      assert.ok(message.result, `MCP ${method} returned no result`);
+      return message.result;
+    } finally {
+      clearTimeout(timer);
+      pending.delete(current);
+    }
+  }
+
+  return { close, request, send };
+}
 
 export async function startMcpFixture({
   binary,
@@ -22,11 +82,7 @@ export async function startMcpFixture({
   });
   const exit = once(child, "close");
   void exit.catch(() => {});
-  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  const responses = lines[Symbol.asyncIterator]();
-  let id = 0;
-  const send = (message) =>
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  const { close, request, send } = createMcpChannel(child);
 
   async function stop() {
     child.stdin.end();
@@ -35,36 +91,13 @@ export async function startMcpFixture({
         () => true,
         () => true,
       ),
-      setTimeout(5000, false, { ref: false }),
+      delay(5000, false, { ref: false }),
     ]);
     if (!stopped) {
       child.kill();
       await exit;
     }
-    lines.close();
-  }
-
-  async function request(method, params) {
-    const current = ++id;
-    send({ method, params, id: current });
-    for (;;) {
-      const response = await Promise.race([
-        responses.next(),
-        setTimeout(15_000, undefined, { ref: false }).then(() => {
-          throw new Error(`MCP timed out on ${method}`);
-        }),
-      ]);
-      assert.ok(!response.done, `MCP exited during ${method}`);
-      const message = JSON.parse(response.value);
-      if (message.id !== current) continue;
-      if (message.error)
-        throw Object.assign(
-          new Error(`MCP ${method} failed: ${message.error.message}`),
-          { code: message.error.code },
-        );
-      assert.ok(message.result, `MCP ${method} returned no result`);
-      return message.result;
-    }
+    close();
   }
 
   try {
