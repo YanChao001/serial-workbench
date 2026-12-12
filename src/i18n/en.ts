@@ -1864,6 +1864,8 @@ export const en = {
   "workbench.firmware.failed": "Flashing did not complete successfully",
   "workbench.firmware.binaryRequired":
     "Choose a raw binary firmware file (.bin).",
+  "workbench.firmware.formatUnsupported":
+    "Choose a firmware format supported by this recipe.",
   "workbench.firmware.returned": "Serial port returned",
   "workbench.firmware.returnFailed":
     "Could not return the serial port. Check the device and connect again.",

@@ -1,7 +1,7 @@
 #[cfg(test)]
 use super::serial_tool_recipe::MAX_LINE;
 use super::serial_tool_recipe::{
-    Lines, hex_digest, lock, require_esptool_binary, stage_firmware, staging, tool_environment,
+    Lines, check_firmware_first_byte, hex_digest, lock, stage_firmware, staging, tool_environment,
 };
 use super::{cancelled, invalid, tool_handoff::tool_deadline};
 use crate::{
@@ -65,7 +65,7 @@ impl PreparedFlash {
         };
         let mut source = files.open_tool_firmware(&params.source_ref, actor, check)?;
         let (length, erase_start, erase_end) = checked_range(params, source.len())?;
-        require_esptool_binary(&mut source)?;
+        check_firmware_first_byte(&mut source, None, true)?;
         let directory = tempfile::Builder::new()
             .prefix("esptool-")
             .tempdir_in(profile)

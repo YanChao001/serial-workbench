@@ -406,6 +406,14 @@ pub struct NodeSerialToolRecipe {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "crate::identity::non_null_option"
     )]
+    #[schemars(with = "u8", range(min = 0, max = 255))]
+    #[specta(type = u8, optional)]
+    pub reject_firmware_first_byte: Option<u8>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
     #[schemars(with = "Vec<NodeSerialToolUsbId>")]
     #[specta(type = Vec<NodeSerialToolUsbId>, optional)]
     pub usb_ids: Option<Vec<NodeSerialToolUsbId>>,

@@ -1724,6 +1724,7 @@ export const zhCN = {
   "workbench.firmware.unknown": "无法确认工具已退出，串口仍保留给工具。",
   "workbench.firmware.failed": "烧录未通过",
   "workbench.firmware.binaryRequired": "请选择原始二进制固件（.bin）。",
+  "workbench.firmware.formatUnsupported": "请选择此配方支持的固件格式。",
   "workbench.firmware.returned": "串口已交还",
   "workbench.firmware.returnFailed": "串口交还失败，请检查设备后手动连接。",
   "workbench.firmware.observeFailed": "暂时无法获取最新烧录状态。",

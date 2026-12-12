@@ -20,6 +20,8 @@ use std::{
 pub(super) struct SignedHandoffFixture {
     #[cfg(windows)]
     directory: PathBuf,
+    #[cfg(windows)]
+    profile: PathBuf,
     package_id: NodePackageId,
     tool_id: Id,
     revision: U64,
@@ -30,18 +32,32 @@ pub(super) struct SignedHandoffFixture {
 impl SignedHandoffFixture {
     #[cfg(windows)]
     pub(super) fn install(store: &Store, control_dir: &Path, locator: &str, recipe: bool) -> Self {
+        Self::install_with_policy(store, control_dir, locator, recipe, None)
+    }
+
+    #[cfg(windows)]
+    pub(super) fn install_with_policy(
+        store: &Store,
+        control_dir: &Path,
+        locator: &str,
+        recipe: bool,
+        reject_first_byte: Option<u8>,
+    ) -> Self {
         fs::create_dir(control_dir).unwrap();
         let directory = control_dir.canonicalize().unwrap();
         // 模拟提供器和独立工具进程争用同一个 Windows 独占文件句柄。
         fs::File::create(directory.join("device.lock")).unwrap();
         let executable = compile_probe(&directory, locator);
-        Self::install_archive(
+        Self::install_archive_with_policy(
             store,
-            store.profile(),
+            control_dir
+                .parent()
+                .expect("fixture directory under Host profile"),
             directory,
             "bin/serial-probe.exe",
             executable,
             recipe,
+            reject_first_byte,
         )
     }
 
@@ -52,6 +68,20 @@ impl SignedHandoffFixture {
         resource: &str,
         executable: Vec<u8>,
         recipe: bool,
+    ) -> Self {
+        Self::install_archive_with_policy(
+            store, profile, directory, resource, executable, recipe, None,
+        )
+    }
+
+    fn install_archive_with_policy(
+        store: &Store,
+        profile: &Path,
+        directory: PathBuf,
+        resource: &str,
+        executable: Vec<u8>,
+        recipe: bool,
+        reject_first_byte: Option<u8>,
     ) -> Self {
         let package_id = NodePackageId::try_from("example.tool-handoff").unwrap();
         let tool_id = id("serial-probe");
@@ -85,6 +115,9 @@ impl SignedHandoffFixture {
                 "progress": {"kind": "percent", "prefix": "Programmed "},
                 "verifiedOutputLine": "Fixture readback verified"
             }]);
+            if let Some(byte) = reject_first_byte {
+                manifest["contributes"]["toolRecipes"][0]["rejectFirmwareFirstByte"] = json!(byte);
+            }
         }
 
         let mut files = node_package::payloads();
@@ -168,6 +201,8 @@ impl SignedHandoffFixture {
         Self {
             #[cfg(windows)]
             directory: _directory,
+            #[cfg(windows)]
+            profile: profile.to_path_buf(),
             package_id,
             tool_id,
             revision: enabled.revision,
@@ -178,7 +213,7 @@ impl SignedHandoffFixture {
 
     #[cfg(windows)]
     pub(super) fn set_enabled(&mut self, store: &Store, enabled: bool) {
-        let installer = NodePackageInstaller::new(store.clone(), store.profile()).unwrap();
+        let installer = NodePackageInstaller::new(store.clone(), &self.profile).unwrap();
         self.revision = installer
             .set_enabled(
                 &self.package_id,

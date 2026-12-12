@@ -1,5 +1,9 @@
 mod support;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
 use support as test_support;
 #[cfg(target_os = "linux")]
 #[path = "support/esp32_qemu.rs"]
@@ -22,7 +26,12 @@ mod optiboot_peer;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[path = "support/sam_ba_peer.rs"]
 mod sam_ba_peer;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
+#[cfg_attr(windows, allow(dead_code))]
 #[path = "support/tool_handoff_package.rs"]
 mod tool_handoff_package;
 #[cfg(target_os = "linux")]
@@ -195,6 +204,207 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
     assert_eq!(receipt.bytes_base64.as_str(), "AQID");
     assert_eq!(receipt.byte_end.get() - receipt.byte_start.get(), 3);
     assert!(receipt.unknown_ranges.is_empty());
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+#[tokio::test]
+async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
+    use sha2::{Digest as _, Sha256};
+    use std::{fs, os::windows::fs::OpenOptionsExt};
+    use tool_handoff_package::SignedHandoffFixture;
+    use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
+
+    const LOCATOR: &str = "COM4294967294";
+    const REJECTED: [u8; 3] = [b'Q', 2, 3];
+    const ALLOWED: [u8; 3] = [b':', 2, 3];
+    let root = tempfile::Builder::new()
+        .prefix("starter-e2e-")
+        .tempdir()
+        .unwrap();
+    let profile = root.path().join("host-profile");
+    let mut server = HostServer::prepare(&profile).await.unwrap();
+    let fixture = SignedHandoffFixture::install_with_policy(
+        &server.store(),
+        &profile.join("tool-fixture"),
+        LOCATOR,
+        true,
+        Some(REJECTED[0]),
+    );
+    // Both the simulated COM provider and the real tool process arbitrate the same Windows file.
+    fs::hard_link(
+        fixture.device_lock(),
+        root.path().join("firmware-device.lock"),
+    )
+    .unwrap();
+    let snapshot = serial_workbench_ipc::startup_config::resolve(Some(profile.clone()))
+        .unwrap()
+        .snapshot();
+    let host = Host::with_firmware_e2e_device(server.store(), server.auth(), snapshot, root.path())
+        .await
+        .unwrap();
+    server.publish_discovery().await.unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let running = tokio::spawn(async move {
+        server
+            .serve_until(Arc::new(host), async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    let mut control_options =
+        ConnectOptions::new(profile.clone(), id("handoff-operator"), ClientKind::Desktop);
+    control_options.user_control_credential = Some(read_user_control_credential(&profile).unwrap());
+    let control = HostClient::connect(control_options).await.unwrap();
+    let data = HostClient::connect(ConnectOptions::new(
+        profile.clone(),
+        id("handoff-owner"),
+        ClientKind::Cli,
+    ))
+    .await
+    .unwrap();
+    let host_id = control.attachment().host_id.clone();
+    let host_target = Target {
+        kind: ResourceKind::try_from("host").unwrap(),
+        id: host_id.clone(),
+        host_id,
+        session_id: None,
+        session_epoch: None,
+    };
+    let descriptor = native_tty(&control, &host_target, LOCATOR).await;
+    let device = Target {
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: descriptor.device_id,
+        ..host_target.clone()
+    };
+    allow_write(&control, &data, &host_target, &device).await;
+    let reply = invoke(
+        &data,
+        "device.open",
+        &device,
+        json!({"configuration": SerialConfiguration::default()}),
+    )
+    .await;
+    let opened = settle(&data, accepted(reply)).await;
+    let Some(ActionResult::Opened(opened)) = opened.result else {
+        panic!("simulated COM open failed: {opened:?}");
+    };
+    let session = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..device
+    };
+
+    let disallowed_file = root.path().join("unsupported.bin");
+    fs::write(&disallowed_file, REJECTED).unwrap();
+    let source = register_firmware(&control, &host_target, &disallowed_file).await;
+    let mut params = fixture.params(10_000, Some(source));
+    let reply = control
+        .request(RpcRequest::Query(query(
+            &control,
+            "session.toolRecipes",
+            &session,
+            json!({}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = reply else {
+        panic!("signed Windows recipe discovery failed: {reply:?}");
+    };
+    let RpcResult::Query(QueryResult::SerialToolRecipes(list)) = *result else {
+        panic!("unexpected recipe discovery reply: {result:?}");
+    };
+    let [recipe] = list.recipes.as_slice() else {
+        panic!("expected one signed Windows recipe: {list:?}");
+    };
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    assert_eq!(recipe.tool_id.as_str(), "serial-probe");
+    params.expected_install_revision = list.install_revision;
+    let reply = invoke(
+        &control,
+        "session.toolHandoff",
+        &session,
+        serde_json::to_value(&params).unwrap(),
+    )
+    .await;
+    let rejected = settle(&control, accepted(reply)).await;
+    assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
+    assert_eq!(rejected.target, session);
+    assert!(rejected.started_at.is_none() && rejected.result.is_none());
+    assert_eq!(rejected.error.unwrap().code, "FIRMWARE_FORMAT_UNSUPPORTED");
+    let probe_marker = fixture.device_lock().with_file_name("tool-probed");
+    assert!(!probe_marker.exists());
+    assert!(!fixture.tool_entered() && !fixture.tool_exited());
+    assert!(!fs::read_dir(&profile).unwrap().any(|entry| {
+        entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("serial-tool-")
+    }));
+    let competing = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(fixture.device_lock());
+    assert_eq!(
+        competing.unwrap_err().raw_os_error(),
+        Some(ERROR_SHARING_VIOLATION as i32)
+    );
+    allow_write(&control, &data, &host_target, &session).await;
+    assert_tx_remains_usable(&data, &session).await;
+
+    let allowed_file = root.path().join("supported.bin");
+    fs::write(&allowed_file, ALLOWED).unwrap();
+    let allowed_source = register_firmware(&control, &host_target, &allowed_file).await;
+    params.recipe.as_mut().unwrap().source_ref = allowed_source.clone();
+    fixture.allow_tool_exit();
+    let reply = invoke(
+        &control,
+        "session.toolHandoff",
+        &session,
+        serde_json::to_value(&params).unwrap(),
+    )
+    .await;
+    let handoff = settle(&control, accepted(reply)).await;
+    assert_eq!(handoff.state, OperationState::Succeeded, "{handoff:?}");
+    assert!(handoff.started_at.is_some());
+    assert!(probe_marker.is_file());
+    assert!(fixture.tool_entered() && fixture.tool_exited());
+    let Some(ActionResult::ToolHandoff(receipt)) = handoff.result else {
+        panic!("missing handoff receipt: {handoff:?}");
+    };
+    assert_eq!(receipt.exit_code, Some(0));
+    assert!(!receipt.ownership_unconfirmed);
+    let recipe = receipt.recipe.unwrap();
+    assert!(recipe.process_started && recipe.write_verified);
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    assert_eq!(recipe.source_ref, allowed_source);
+    assert_eq!(
+        recipe.firmware_sha256.as_str(),
+        format!("{:x}", Sha256::digest(ALLOWED))
+    );
+    let reopened = receipt.reopened.expect("simulated COM did not reopen");
+    assert_eq!(reopened.session_id, session.id);
+    assert_eq!(
+        reopened.session_epoch,
+        opened.session_epoch.checked_next().unwrap()
+    );
+    let returned = Target {
+        session_epoch: Some(reopened.session_epoch),
+        ..session
+    };
+    allow_write(&control, &data, &host_target, &returned).await;
+    assert_tx_remains_usable(&data, &returned).await;
+
+    drop((data, control));
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), running)
+        .await
+        .expect("Host did not stop")
+        .unwrap()
+        .unwrap();
 }
 
 #[cfg(target_os = "linux")]
@@ -486,7 +696,11 @@ async fn stop_native_host(mut host: tokio::process::Child) {
     );
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
 async fn invoke(client: &HostClient, action: &str, target: &Target, params: Value) -> RpcReply {
     client
         .request(RpcRequest::Invoke(call(client, action, target, params)))
@@ -494,7 +708,11 @@ async fn invoke(client: &HostClient, action: &str, target: &Target, params: Valu
         .unwrap()
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
 async fn register_firmware(
     control: &HostClient,
     host_target: &Target,
@@ -514,7 +732,11 @@ async fn register_firmware(
     file.file_ref
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
 async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, target: &Target) {
     let mut permissions = vec!["metadata.read", "device.modify"];
     if target.kind.as_str() == "session" {
@@ -531,7 +753,11 @@ async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, tar
     assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
 async fn native_tty(control: &HostClient, host: &Target, path: &str) -> DeviceDescriptor {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {

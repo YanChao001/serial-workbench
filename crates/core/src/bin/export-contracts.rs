@@ -1430,6 +1430,21 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
         signed_recipe.clone(),
         true,
     )?;
+    for (name, value) in [
+        ("null", Value::Null),
+        ("out-of-range", json!(256)),
+        ("fraction", json!(58.5)),
+    ] {
+        let mut invalid = signed_recipe.clone();
+        invalid["contributes"]["toolRecipes"][0]["rejectFirmwareFirstByte"] = value;
+        let encoded = serde_json::to_vec(&invalid)?;
+        assert!(parse_node_manifest(&encoded).is_err(), "{name}");
+        f.add::<NodePackageManifest>(
+            &format!("node-package-manifest-rejected-first-byte-{name}"),
+            invalid,
+            false,
+        )?;
+    }
     let resource_recipe: Value = serde_json::from_str(include_str!(
         "../../../../packages/plugin-sdk/examples/reference-avrdude/manifest.json"
     ))?;

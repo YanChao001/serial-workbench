@@ -2614,7 +2614,9 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 
 ### Linux esptool 签名参考包（AUTO-18／XFER-07）
 
-从官方发行取得 `esptool-v5.7.0-linux-amd64.tar.gz`，核对归档 SHA-256 `f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b`。从中提取 `esptool-linux-amd64/esptool` 和同目录的 `LICENSE`，以 `SWB_ESPTOOL_OFFICIAL_LINUX_ELF` 和 `SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE` 指定这两个文件，沿用上节签名命令。只提供一种平台的输入时，签名包只声明对应目标。可同时指定官方 Windows ZIP 以组装双平台参考包。当前 0.3.0 配方接受原始二进制固件，并在交出串口前检查源文件。 [官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
+从官方发行取得 `esptool-v5.7.0-linux-amd64.tar.gz`，核对归档 SHA-256 `f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b`。从中提取 `esptool-linux-amd64/esptool` 和同目录的 `LICENSE`，以 `SWB_ESPTOOL_OFFICIAL_LINUX_ELF` 和 `SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE` 指定这两个文件，沿用上节签名命令。只提供一种平台的输入时，签名包只声明对应目标。可同时指定官方 Windows ZIP 以组装双平台参考包。0.3.2 参考配方在签名清单中声明原始二进制输入的首字节限制，Host 在交出串口前检查固定源文件。 [官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
+
+配方输入声明的独立回归运行 `cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff windows_signed_recipe_rejects_first_byte_before_handoff -- --exact --test-threads=1`。签名夹具拒绝指定首字节后，操作没有开始或产出结果，探测和写入标记均未出现，原模拟串口仍能写且保持独占。同一独立签名配方接受以 `:` 开头的原始输入，核对实际进程、固件摘要、回执及交还后的代次。浏览器验收分别核对 esptool 原始二进制提示及通用格式提示。
 
 在 GitHub 的 `linux-tty0tty` 专项运行隔离检查。将含 Intel HEX 标记的文件以 `.bin` 文件名登记，核对拒绝终态后原会话代次可写。登记普通二进制后启动签名配方，等待独立对端收到官方工具的串口握手，再请求取消。核对接纳取消、工具退出、写入未验证，以及原会话 ID 和增加后的代次。对端再次接收工作台 Host 发出的字节。签名收据为 `esptool-signing.json`。实物写入、独立读回和公开签名分发分别验收。 [隔离验收脚本](../scripts/ci-tty0tty.sh) · [用例](../crates/host/tests/tool_handoff.rs)
 
