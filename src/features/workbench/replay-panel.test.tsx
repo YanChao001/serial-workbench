@@ -18,10 +18,12 @@ import type {
   ReplaySearchResult,
 } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
+import { zhCN } from "@/i18n/zh-CN";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import type { HostContextValue } from "@/providers/host-context";
 import { ReplayPanel } from "./replay-panel";
+import { workbenchToolLabels } from "./tool-labels";
 import { compactStreamTime } from "./stream-presentation";
 import { labels, operation, session } from "./test-fixtures";
 import type { ReplayProtocolLearningAccess } from "./protocol-learning-model";
@@ -408,14 +410,9 @@ it("reads only on request, renders checked referenced records, and seeks with th
           ligatures: true,
         },
       }}
-      presentationLabels={{
-        timeMode: "时间显示",
-        absoluteTime: "绝对时间",
-        relativeTime: "相对时间",
-        intervalTime: "间隔",
-        missingTime: "无时间",
-        replay: "回放",
-      }}
+      presentationLabels={
+        workbenchToolLabels(createTranslator(zhCN)).presentation
+      }
     />,
   );
   expect(read).not.toHaveBeenCalled();

@@ -509,6 +509,13 @@ export function workbenchToolLabels(t: Translate) {
   };
   const presentation: StreamPresentationLabels = {
     timeMode: t("workbench.tools.timeMode"),
+    timeFormat: t("workbench.tools.timeFormat"),
+    localDateTime: t("workbench.tools.localDateTime"),
+    localTimeOnly: t("workbench.tools.localTimeOnly"),
+    utcDateTime: t("workbench.tools.utcDateTime"),
+    timePrecision: t("workbench.tools.timePrecision"),
+    durationUnit: t("workbench.tools.durationUnit"),
+    timePrecisionHelp: t("workbench.tools.timePrecisionHelp"),
     absoluteTime: t("workbench.tools.absoluteTime"),
     relativeTime: t("workbench.tools.relativeTime"),
     intervalTime: t("workbench.tools.intervalTime"),

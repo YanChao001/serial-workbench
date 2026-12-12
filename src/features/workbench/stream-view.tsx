@@ -82,11 +82,16 @@ import type { WorkbenchLabels } from "./labels";
 import { projectStreamItems, type StreamMatch } from "./stream-model";
 import {
   presentStreamTimes,
+  streamDuration,
   streamTimeTitle,
   terminalTypographyStyle,
   compactStreamTime,
+  timeFormats,
+  timeUnits,
   workbenchStatus,
   type StreamPresentationLabels,
+  type StreamTimeFormat,
+  type StreamTimeUnit,
 } from "./stream-presentation";
 import {
   defaultHexFormat,
@@ -179,6 +184,8 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   item,
   labels,
   missingTime,
+  timeFormat,
+  timeUnit,
   relativeTime,
   direction,
   byteStart,
@@ -187,6 +194,8 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   item: HistoryStreamItem;
   labels: WorkbenchLabels;
   missingTime: string;
+  timeFormat: StreamTimeFormat;
+  timeUnit: StreamTimeUnit;
   /** Undefined in wall-clock mode. Null means the selected delta is unavailable. */
   relativeTime?: string | null;
   direction?: "rx" | "tx";
@@ -198,22 +207,31 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   const absolute = time?.sourceWallTime ?? time?.receivedWallTime;
   const text =
     relativeTime === undefined
-      ? absolute
-        ? compactStreamTime(absolute)
+      ? absolute && time
+        ? compactStreamTime(absolute, undefined, {
+            format: timeFormat,
+            unit: timeUnit,
+            resolutionNs: time.precision.resolutionNs,
+          })
         : missingTime
       : relativeTime === null
         ? missingTime
-        : `${relativeTime} ns`;
+        : streamDuration(relativeTime, timeUnit);
   const bytes =
     byteStart !== undefined && byteEnd !== undefined
       ? (BigInt(byteEnd) - BigInt(byteStart)).toString()
       : undefined;
+  const details = streamTimeTitle(item, labels);
+  const customTime =
+    relativeTime === undefined
+      ? timeFormat !== "localDateTime" || timeUnit !== "ms"
+      : timeUnit !== "ns";
   return (
     <div className="workbench-stream-meta">
       <time
         className="workbench-stream-time"
         dateTime={absolute}
-        title={streamTimeTitle(item, labels)}
+        title={customTime ? (details ? text + "\n" + details : text) : details}
       >
         {text}
       </time>
@@ -410,6 +428,11 @@ export function StreamView({
   const [timeMode, setTimeMode] = useState<
     "absolute" | "relative" | "interval"
   >("absolute");
+  const [timeFormat, setTimeFormat] =
+    useState<StreamTimeFormat>("localDateTime");
+  const [wallUnit, setWallUnit] = useState<StreamTimeUnit>("ms");
+  const [durationUnit, setDurationUnit] = useState<StreamTimeUnit>("ns");
+  const timeUnit = timeMode === "absolute" ? wallUnit : durationUnit;
   const [freeze, setFreeze] = useState<ReceiveSnapshot | null>(null);
   const frozen = freeze?.display ?? null;
   const rawItems = chartSourceItems ?? items;
@@ -1607,6 +1630,8 @@ export function StreamView({
               item={displayed[projected[row.displayIndex]!.itemIndex]!}
               labels={labels}
               missingTime={presentationLabels.missingTime}
+              timeFormat={timeFormat}
+              timeUnit={timeUnit}
               relativeTime={
                 timeMode === "absolute"
                   ? undefined
@@ -1748,6 +1773,8 @@ export function StreamView({
     displayed,
     projected,
     timeMode,
+    timeFormat,
+    timeUnit,
     mode,
     typographyStyle,
     wrapReceiveText,
@@ -2189,24 +2216,92 @@ export function StreamView({
               </>
             )}
             {presentationLabels && (
-              <fieldset className="workbench-choice">
-                <legend className="sr-only">
-                  {presentationLabels.timeMode}
-                </legend>
-                {(["absolute", "relative", "interval"] as const).map(
-                  (value) => (
-                    <label key={value}>
-                      <input
-                        type="radio"
-                        name={`${id}-time`}
-                        checked={timeMode === value}
-                        onChange={() => setTimeMode(value)}
-                      />
-                      {presentationLabels[`${value}Time`]}
-                    </label>
-                  ),
+              <div className="workbench-time-options grid gap-2 text-sm">
+                <fieldset className="workbench-choice">
+                  <legend className="sr-only">
+                    {presentationLabels.timeMode}
+                  </legend>
+                  {(["absolute", "relative", "interval"] as const).map(
+                    (value) => (
+                      <label key={value}>
+                        <input
+                          type="radio"
+                          name={`${id}-time`}
+                          checked={timeMode === value}
+                          onChange={() => setTimeMode(value)}
+                        />
+                        {presentationLabels[`${value}Time`]}
+                      </label>
+                    ),
+                  )}
+                </fieldset>
+                {timeMode === "absolute" && (
+                  <label className="flex flex-wrap items-center justify-between gap-2">
+                    {presentationLabels.timeFormat}
+                    <Select
+                      value={timeFormat}
+                      onValueChange={(value) => {
+                        const format = timeFormats.find(
+                          (option) => option === value,
+                        );
+                        if (format) setTimeFormat(format);
+                      }}
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        aria-label={presentationLabels.timeFormat}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {timeFormats.map((format) => (
+                          <SelectItem key={format} value={format}>
+                            {presentationLabels[format]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
                 )}
-              </fieldset>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span id={id + "-time-unit"}>
+                    {timeMode === "absolute"
+                      ? presentationLabels.timePrecision
+                      : presentationLabels.durationUnit}
+                  </span>
+                  <fieldset
+                    className="workbench-choice"
+                    aria-labelledby={id + "-time-unit"}
+                    aria-describedby={
+                      timeMode === "absolute" ? id + "-time-help" : undefined
+                    }
+                  >
+                    {timeUnits.map((unit) => (
+                      <label key={unit}>
+                        <input
+                          type="radio"
+                          name={id + "-unit"}
+                          checked={unit === timeUnit}
+                          onChange={() =>
+                            timeMode === "absolute"
+                              ? setWallUnit(unit)
+                              : setDurationUnit(unit)
+                          }
+                        />
+                        {unit}
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
+                {timeMode === "absolute" && (
+                  <p
+                    id={id + "-time-help"}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {presentationLabels.timePrecisionHelp}
+                  </p>
+                )}
+              </div>
             )}
             <p className="text-muted-foreground text-xs">
               {labels.encodingHelp} · {ENCODING_NAMES[receiveCodec]}

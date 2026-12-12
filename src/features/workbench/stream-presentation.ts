@@ -102,22 +102,70 @@ const dateOptions = {
   day: "2-digit",
 } satisfies Intl.DateTimeFormatOptions;
 const localDate = new Intl.DateTimeFormat("sv-SE", dateOptions);
-export function compactStreamTime(absolute: string, timeZone?: string): string {
+export const timeFormats = [
+  "localDateTime",
+  "localTimeOnly",
+  "utcDateTime",
+] as const;
+export type StreamTimeFormat = (typeof timeFormats)[number];
+export const timeUnits = ["s", "ms", "µs", "ns"] as const;
+export type StreamTimeUnit = (typeof timeUnits)[number];
+const fractionalDigits = { s: 0, ms: 3, µs: 6, ns: 9 };
+
+export function compactStreamTime(
+  absolute: string,
+  timeZone?: string,
+  options?: {
+    format: StreamTimeFormat;
+    unit: StreamTimeUnit;
+    resolutionNs: string;
+  },
+): string {
   const value = new Date(absolute);
   if (!Number.isFinite(value.getTime())) return absolute;
-  // 仅转换展示时区；原始 UTC、源时钟和纳秒数据保持不变。
-  const date = (
-    timeZone
-      ? new Intl.DateTimeFormat("sv-SE", { ...dateOptions, timeZone })
-      : localDate
-  ).format(value);
+  const utc = options?.format === "utcDateTime";
+  let text: string;
+  if (utc) text = value.toISOString().slice(0, -1).replace("T", " ");
+  else {
+    text = (
+      timeZone
+        ? new Intl.DateTimeFormat("en-GB", { ...timeOptions, timeZone })
+        : localTime
+    ).format(value);
+    if (options?.format !== "localTimeOnly") {
+      const date = (
+        timeZone
+          ? new Intl.DateTimeFormat("sv-SE", { ...dateOptions, timeZone })
+          : localDate
+      ).format(value);
+      text = date + " " + text;
+    }
+  }
+  if (options && (options.unit !== "ms" || options.resolutionNs.length > 7)) {
+    // Date 只能保留毫秒。更细的位数必须同时来自原始墙钟和已知分辨率。
+    // 分辨率由 1 ns 增到 10 ns 时，秒的小数位上限相应从 9 位减到 8 位。
+    const digits = Math.min(
+      fractionalDigits[options.unit],
+      options.resolutionNs === "0"
+        ? 3
+        : Math.max(0, 10 - options.resolutionNs.length),
+    );
+    const fraction =
+      digits &&
+      /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/iu.exec(absolute)?.[1]?.slice(0, digits);
+    text = text.slice(0, -4) + (fraction ? "." + fraction : "");
+  }
+  return text + (utc ? "Z" : "");
+}
+
+/** 仅移动小数点。U64 纳秒差值不经过浮点数，也不把非零间隔抹成零。 */
+export function streamDuration(ns: string, unit: StreamTimeUnit) {
+  const places = 9 - fractionalDigits[unit];
+  if (!places) return ns + " ns";
+  const digits = ns.padStart(places + 1, "0");
+  const fraction = digits.slice(-places).replace(/0+$/u, "");
   return (
-    date +
-    " " +
-    (timeZone
-      ? new Intl.DateTimeFormat("en-GB", { ...timeOptions, timeZone })
-      : localTime
-    ).format(value)
+    digits.slice(0, -places) + (fraction ? "." + fraction : "") + " " + unit
   );
 }
 
@@ -146,6 +194,13 @@ export type StreamTimePresentation = {
 
 export type StreamPresentationLabels = {
   timeMode: string;
+  timeFormat: string;
+  localDateTime: string;
+  localTimeOnly: string;
+  utcDateTime: string;
+  timePrecision: string;
+  durationUnit: string;
+  timePrecisionHelp: string;
   absoluteTime: string;
   relativeTime: string;
   intervalTime: string;

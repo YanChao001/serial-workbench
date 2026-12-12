@@ -11,7 +11,10 @@ import { Toaster, toast } from "sonner";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
 import { StreamView } from "./stream-view";
+import { workbenchToolLabels } from "./tool-labels";
 import { labels, txItem } from "./test-fixtures";
 import { compactStreamTime } from "./stream-presentation";
 it("notifies live configuration changes without adding rows to received data", async () => {
@@ -362,12 +365,9 @@ it("uses shared receive defaults while keeping an uncontrolled display switch us
   expect(screen.getByRole("radio", { name: "Text" })).toBeChecked();
 });
 const presentationLabels = {
-  timeMode: "Time display",
-  absoluteTime: "Absolute",
-  relativeTime: "Relative",
+  ...workbenchToolLabels(createTranslator(en)).presentation,
   intervalTime: "Block interval",
   missingTime: "Unavailable",
-  replay: "Replay",
 };
 const first: StreamItem = {
   kind: "source",
@@ -485,6 +485,43 @@ it("measures intervals between merged row ends and preserves the initial time an
   expect(timestamps()).toEqual(["Unavailable", "14 ns"]);
   fireEvent.click(screen.getByRole("radio", { name: "Relative" }));
   expect(timestamps()).toEqual(["4 ns", "18 ns"]);
+});
+
+it("changes wall formats and elapsed units independently while retaining the original timestamp", async () => {
+  const absolute = "2026-11-08T05:06:07.123456789Z";
+  const item = {
+    ...first,
+    displayTime: { ...first.event.time, sourceWallTime: absolute },
+  };
+  const view = render(
+    <StreamView
+      items={[item]}
+      labels={labels}
+      presentationLabels={presentationLabels}
+    />,
+  );
+  const stamp = view.container.querySelector("time.workbench-stream-time")!;
+  expect(stamp).toHaveTextContent(compactStreamTime(absolute));
+  fireEvent.click(screen.getByRole("button", { name: labels.encodingHelp }));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Time format" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.click(
+    await screen.findByRole("option", { name: "UTC date and time" }),
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "µs" }));
+  expect(stamp).toHaveTextContent("2026-11-08 05:06:07.123456Z");
+  fireEvent.click(screen.getByRole("radio", { name: "Relative" }));
+  expect(screen.queryByRole("combobox", { name: "Time format" })).toBeNull();
+  expect(stamp).toHaveTextContent("0 ns");
+  fireEvent.click(screen.getByRole("radio", { name: "ms" }));
+  expect(stamp).toHaveTextContent("0 ms");
+  fireEvent.click(screen.getByRole("radio", { name: "Block interval" }));
+  expect(screen.getByRole("radio", { name: "ms" })).toBeChecked();
+  expect(stamp).toHaveTextContent("Unavailable");
+  fireEvent.click(screen.getByRole("radio", { name: "Absolute" }));
+  expect(stamp).toHaveTextContent("2026-11-08 05:06:07.123456Z");
+  expect(stamp).toHaveAttribute("datetime", absolute);
 });
 
 it.each(["configuration", "epoch", "offset"] as const)(

@@ -3,6 +3,7 @@ import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
 import {
   compactStreamTime,
   presentStreamTimes,
+  streamDuration,
   streamTimeTitle,
 } from "./stream-presentation";
 import { labels, txItem } from "./test-fixtures";
@@ -39,6 +40,61 @@ function source(ns: string, clockId = "clock"): StreamItem {
   };
   return { kind: "source", event };
 }
+
+it("uses the recorded wall-clock digits and respects the declared resolution", () => {
+  const timestamp = "2026-11-11T01:02:03.123456789+08:00";
+  const options = {
+    format: "utcDateTime",
+    unit: "ns",
+    resolutionNs: "1",
+  } as const;
+  expect(
+    compactStreamTime(timestamp, undefined, {
+      ...options,
+      unit: "ms",
+      resolutionNs: "1000000000",
+    }),
+  ).toBe("2026-11-10 17:02:03Z");
+  expect(compactStreamTime(timestamp, undefined, options)).toBe(
+    "2026-11-10 17:02:03.123456789Z",
+  );
+  expect(
+    compactStreamTime(timestamp, undefined, {
+      ...options,
+      resolutionNs: "1000000",
+    }),
+  ).toBe("2026-11-10 17:02:03.123Z");
+  expect(
+    compactStreamTime("2026-11-10T17:02:03.456Z", undefined, options),
+  ).toBe("2026-11-10 17:02:03.456Z");
+  expect(compactStreamTime("2026-11-10T17:02:03Z", undefined, options)).toBe(
+    "2026-11-10 17:02:03Z",
+  );
+  expect(
+    compactStreamTime(timestamp, "Asia/Shanghai", {
+      ...options,
+      format: "localTimeOnly",
+      unit: "µs",
+    }),
+  ).toBe("01:02:03.123456");
+  expect(
+    compactStreamTime(timestamp, "UTC", {
+      ...options,
+      format: "localDateTime",
+      unit: "s",
+    }),
+  ).toBe("2026-11-10 17:02:03");
+});
+
+it("rescales exact elapsed nanoseconds without float rounding or zeroing short intervals", () => {
+  expect(streamDuration("18446744073709551615", "s")).toBe(
+    "18446744073.709551615 s",
+  );
+  expect(streamDuration("1", "ms")).toBe("0.000001 ms");
+  expect(streamDuration("12500", "µs")).toBe("12.5 µs");
+  expect(streamDuration("0", "s")).toBe("0 s");
+  expect(streamDuration("999", "ns")).toBe("999 ns");
+});
 
 it("keeps the ordinary receive title compact and distinguishes the source clock from an idle threshold", () => {
   const item = source("1");

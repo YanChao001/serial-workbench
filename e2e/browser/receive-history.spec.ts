@@ -525,6 +525,79 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   await expect(pageHighlights).toHaveText("ERR");
 });
 
+test("switches timestamp format and precision without obscuring byte counts in a narrow view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 760 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const fixture = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (fixture?.kind !== "source") throw new Error("Missing RX fixture");
+  const stamp = "2026-11-08T05:06:07.123456789Z";
+  await page.evaluate(
+    (events) => window.workbenchFixture.emitRaw(events),
+    ["1000", "200001001"].map((sourceMonoNs, index) => ({
+      kind: "source",
+      event: {
+        ...fixture.event,
+        eventSeq: String(index + 20),
+        time: { ...fixture.event.time, sourceMonoNs, sourceWallTime: stamp },
+        payload: {
+          bytesBase64: "QQ==",
+          byteStart: String(index),
+          byteEnd: String(index + 1),
+        },
+      },
+    })),
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const times = terminal.getByRole("log").locator('[data-direction="rx"] time');
+  await expect(times).toHaveCount(2);
+  await expect(times.first()).toHaveAttribute("datetime", stamp);
+  const options = terminal.getByRole("button", { name: "Display options" });
+  const radio = (name: string) =>
+    page.getByRole("radio", { name, exact: true });
+  await options.click();
+  await choose(page, "Time format", "UTC date and time");
+  await radio("ns").click();
+  await expect(times.first()).toHaveText("2026-11-08 05:06:07.123456Z");
+  await radio("ns").press("Escape");
+  await expect(options).toBeFocused();
+  const fit = await times.first().evaluate((time) => {
+    const count = time.nextElementSibling?.getBoundingClientRect();
+    return Boolean(
+      count &&
+      time.scrollWidth <= time.clientWidth + 1 &&
+      time.getBoundingClientRect().right <= count.left + 1 &&
+      count.right <= innerWidth,
+    );
+  });
+  expect(fit).toBe(true);
+  await options.click();
+  await radio("Interval").click();
+  await expect(page.getByRole("combobox", { name: "Time format" })).toHaveCount(
+    0,
+  );
+  await radio("ms").click();
+  await expect(times.last()).toHaveText("200.000001 ms");
+  await radio("Absolute").click();
+  await expect(radio("ns")).toBeChecked();
+  await choose(page, "Time format", "Local time only");
+  await expect(times.first()).toHaveText(/^\d{2}:\d{2}:\d{2}\.123456$/);
+  await expect(times.last()).toHaveAttribute("datetime", stamp);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+  ).toBe(1);
+});
+
 test("sets the live idle gap without reframing existing packets or restarting the reader", async ({
   page,
 }) => {

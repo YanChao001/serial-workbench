@@ -2460,7 +2460,7 @@
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
-.workbench-stream-search .workbench-choice {
+:is(.workbench-stream-search, .workbench-time-options) .workbench-choice {
   display: flex;
   flex-direction: row;
   gap: 0;
@@ -2469,7 +2469,9 @@
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
-.workbench-stream-search .workbench-choice > label {
+:is(.workbench-stream-search, .workbench-time-options)
+  .workbench-choice
+  > label {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -2478,14 +2480,18 @@
   font-size: 0.75rem;
   cursor: pointer;
 }
-.workbench-stream-search .workbench-choice > label:has(input:checked) {
+:is(.workbench-stream-search, .workbench-time-options)
+  .workbench-choice
+  > label:has(input:checked) {
   background: var(--accent);
   color: var(--accent-foreground);
 }
-.workbench-stream-search .workbench-choice > label:focus-within {
+:is(.workbench-stream-search, .workbench-time-options)
+  .workbench-choice
+  > label:focus-within {
   box-shadow: inset 0 0 0 1px var(--ring);
 }
-.workbench-stream-search .workbench-choice input {
+:is(.workbench-stream-search, .workbench-time-options) .workbench-choice input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2493,6 +2499,15 @@
   margin: 0;
   opacity: 0;
   cursor: pointer;
+}
+.workbench-time-options .workbench-choice {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+.workbench-time-options .workbench-choice > label {
+  justify-content: center;
+  flex: 1 0 auto;
+  min-inline-size: 2rem;
 }
 .workbench-port-label > span {
   display: inline-block;
@@ -2524,6 +2539,7 @@
   grid-column: 2;
   grid-row: 2;
   display: flex;
+  min-inline-size: 0;
   justify-content: flex-end;
   gap: var(--workbench-stat-inset);
   align-items: baseline;
@@ -2533,6 +2549,11 @@
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.workbench-stream-time {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .workbench-stream-meta > span {
   min-inline-size: 7.5ch;
