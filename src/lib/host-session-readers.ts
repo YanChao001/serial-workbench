@@ -136,6 +136,7 @@ export function createSessionReaders(
       retire: () => {
         closed = true;
         controller.abort();
+        endSourceAccess();
       },
       resize: (limits: Readonly<ReceiveHistory>) => {
         if (!owned() || !history.setLimits(limits)) return;

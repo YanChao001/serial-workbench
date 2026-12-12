@@ -202,6 +202,7 @@ export function createHostWorkspace(
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   let deferredStreamOnly = true;
   let lastRawUpdateAt = -Infinity;
+  let updatingSession = false;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
   const invalidateActions = actionObserver.invalidate;
@@ -222,6 +223,7 @@ export function createHostWorkspace(
     if (patch.catalog !== undefined || patch.status !== undefined)
       commandLibrary = commandLibraryForState();
     snapshot = undefined;
+    if (updatingSession) return;
     // 快照即时推进；连续的小读块和后台历史详情共用一次界面通知。
     if (notificationDelayMs !== undefined && notificationDelayMs > 0) {
       deferredStreamOnly &&= streamOnly;
@@ -240,11 +242,16 @@ export function createHostWorkspace(
         previous?.error === null &&
         view?.error === null &&
         view.sourceSubscriptionId === previous.sourceSubscriptionId;
-      const streams = new Map(state.streams);
-      if (view) streams.set(sessionId, view);
-      else streams.delete(sessionId);
+      // 连续批次只登记最新读取器，取快照时再统一复制会话表。
+      let streams = state.streams;
       if (readView) pendingStreamViews.set(sessionId, readView);
-      else pendingStreamViews.delete(sessionId);
+      else {
+        pendingStreamViews.delete(sessionId);
+        const next = new Map(streams);
+        if (view) next.set(sessionId, view);
+        else next.delete(sessionId);
+        streams = next;
+      }
       // 空闲后的首个小块立即发布，大块和密集输入仍按原间隔合并。
       const now = performance.now();
       const receivingContinuously =
@@ -320,16 +327,24 @@ export function createHostWorkspace(
       sessions.delete(session.sessionId);
       replaySessionEpochs = sessions;
     }
-    change({
-      replaySessionEpochs,
-      sessions: [
-        ...state.sessions.filter(
-          (value) => value.sessionId !== session.sessionId,
-        ),
-        session,
-      ],
-    });
-    readers.update(session);
+    // 同步订阅者只应看到同代会话和数据流，先完成旧订阅退出及延迟快照更新。
+    const nested = updatingSession;
+    updatingSession = true;
+    try {
+      change({
+        replaySessionEpochs,
+        sessions: [
+          ...state.sessions.filter(
+            (value) => value.sessionId !== session.sessionId,
+          ),
+          session,
+        ],
+      });
+      readers.update(session);
+    } finally {
+      updatingSession = nested;
+      if (!nested) notify();
+    }
   }
   function updateOperation(operation: Operation, deferNotification = false) {
     const previous = state.operations.find(

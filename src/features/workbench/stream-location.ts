@@ -1,5 +1,6 @@
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
 import type { HistoryStreamItem } from "@/lib/receive-history";
+import { parseU64 } from "@/lib/u64";
 import type { StreamSourceEvents } from "./stream-record-source";
 
 export const STREAM_LOCATION_KINDS = [
@@ -11,7 +12,6 @@ export const STREAM_LOCATION_KINDS = [
 export type StreamLocationKind = (typeof STREAM_LOCATION_KINDS)[number];
 
 const REFERENCE_PREFIX = "SWB1 ";
-const MAX_UINT64 = 18_446_744_073_709_551_615n;
 
 type EventLocation = [
   host: string,
@@ -69,11 +69,7 @@ export function streamLocationReference(location: EventLocation): string {
 }
 
 function unsignedDecimal(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^(0|[1-9]\d{0,19})$/.test(value) &&
-    BigInt(value) <= MAX_UINT64
-  );
+  return parseU64(value) !== undefined;
 }
 
 function parseReference(value: string): string | undefined {

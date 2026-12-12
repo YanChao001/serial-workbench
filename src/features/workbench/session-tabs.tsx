@@ -1,5 +1,5 @@
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type {
   DeviceDescriptor,
   ObjectRef,
@@ -58,6 +58,18 @@ export function SessionTabs({
   );
   const pendingFocus = useRef<string | null>(null);
   const tablist = useRef<HTMLDivElement | null>(null);
+  // 从命令、工具或新建视图切换时，仅滚动标签栏，不抢走编辑器焦点。
+  useLayoutEffect(() => {
+    const list = tablist.current;
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !active || list.scrollWidth <= list.clientWidth) return;
+    const bounds = list.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < bounds.left) list.scrollLeft += tab.left - bounds.left;
+    else if (tab.right > bounds.right)
+      list.scrollLeft += tab.right - bounds.right;
+  }, [selected, tabs.length]);
+
   useEffect(() => {
     if (pendingFocus.current === null) return;
     const index = tabs.findIndex((tab) => tab.id === pendingFocus.current);
@@ -102,9 +114,18 @@ export function SessionTabs({
               id={`${panelId}-tab-${index}`}
               onClick={() => onSelect(tab.id)}
               onKeyDown={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  event.nativeEvent.isComposing ||
+                  event.altKey ||
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.shiftKey
+                )
+                  return;
                 if (event.key === "Delete" && onClose) {
                   event.preventDefault();
-                  close(tab.id);
+                  if (!event.repeat) close(tab.id);
                   return;
                 }
                 const next =
@@ -155,7 +176,7 @@ export function SessionTabs({
                   <span className="sr-only">{labels.pinned} </span>
                 </>
               )}
-              {label}
+              <span className="min-w-0 truncate">{label}</span>
             </Button>
           );
         })}

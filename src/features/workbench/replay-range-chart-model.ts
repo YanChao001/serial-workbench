@@ -4,8 +4,8 @@ import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
-import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
-import { chartReadingValue } from "./field-chart-model";
+import { compileChartSampler } from "./field-chart-model";
+import { collectColumnTrace } from "./field-chart-trace";
 import { createFixedReceiveScan } from "./fixed-receive-frame-scan";
 
 export const replayChartMaxFrames = 1_000_000;
@@ -51,13 +51,12 @@ export function createReplayChartScan(input: ReplayChartInput) {
     anchor + BigInt(width * count) > U64_MAX
   )
     throw new Error("Invalid replay chart range");
-  const { codec } = compileProtocolFieldDocument(
-    input.definition,
-    input.format,
-  );
-  if (codec.byteLength !== width)
+  const document = compileProtocolFieldDocument(input.definition, input.format);
+  if (document.codec.byteLength !== width)
     throw new Error("Replay chart frame width differs from field definition");
 
+  const sample = compileChartSampler(document, [input.field]);
+  const reading = new Float64Array(1);
   const values = new Float64Array(count).fill(NaN);
   const firstRecords = new BigUint64Array(count);
   const lastRecords = new BigUint64Array(count);
@@ -88,15 +87,10 @@ export function createReplayChartScan(input: ReplayChartInput) {
       lastRecords[index] = lastRecord;
       breaks[index] = Number(frame.breakBefore);
 
-      try {
-        const value = chartReadingValue(codec.decode(frame.bytes), input.field);
-        if (value !== undefined) {
-          values[index] = value;
-          valid++;
-        }
-      } catch (error) {
-        if (!(error instanceof ProtocolFieldError)) throw error;
-      }
+      sample(frame.bytes, reading);
+      const value = reading[0]!;
+      values[index] = value;
+      if (Number.isFinite(value)) valid++;
     },
   );
 
@@ -141,25 +135,5 @@ export function replayChartSegments(
   start: number,
 ) {
   const end = Math.min(columns.length, start + replayChartWindow);
-  const segments: { index: number; value: number }[][] = [];
-  let current: (typeof segments)[number] | undefined;
-  let scale = 0;
-  let min = Infinity;
-  let max = -Infinity;
-  for (let index = start; index < end; index++) {
-    const value = columns.values[index]!;
-    if (!Number.isFinite(value)) {
-      current = undefined;
-      continue;
-    }
-    if (!current || columns.breaks[index]) {
-      current = [];
-      segments.push(current);
-    }
-    current.push({ index, value });
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-    scale = Math.max(scale, Math.abs(value));
-  }
-  return { segments, min, max, scale: scale || 1, end };
+  return collectColumnTrace(columns.values, columns.breaks, start, end);
 }

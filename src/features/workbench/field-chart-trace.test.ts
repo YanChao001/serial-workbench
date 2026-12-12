@@ -1,8 +1,24 @@
 import { expect, it } from "vitest";
-import { sampleFieldTrace } from "./field-chart-trace";
+import { collectColumnTrace, sampleFieldTrace } from "./field-chart-trace";
 
 const points = (values: number[], start = 0) =>
   values.map((value, offset) => ({ index: start + offset, value }));
+
+it("keeps absolute indices and gaps across a circular column wrap", () => {
+  const trace = collectColumnTrace(
+    Float64Array.of(-8, NaN, 3, 5, 6),
+    Uint8Array.of(0, 0, 0, 0, 1),
+    3,
+    8,
+  );
+  expect(trace).toEqual({
+    segments: [points([5], 3), points([6, -8], 4), points([3], 7)],
+    min: -8,
+    max: 6,
+    scale: 8,
+    end: 8,
+  });
+});
 
 it("chooses largest triangles between original endpoints", () => {
   const samples = points([0, 0, 10, 0, 0, -9, 0, 0, 11, 0, 0]);

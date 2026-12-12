@@ -217,15 +217,14 @@ function searchLane(
         if (pattern.lastIndex > text.length) break;
         continue;
       }
-      const before = Array.from(text.slice(Math.max(0, index - 2), index)).at(
-        -1,
-      );
-      const after = Array.from(text.slice(end, end + 2))[0];
-      if (
-        options.wholeWord &&
-        ((before && word.test(before)) || (after && word.test(after)))
-      )
-        continue;
+      if (options.wholeWord) {
+        const before = Array.from(text.slice(Math.max(0, index - 2), index)).at(
+          -1,
+        );
+        const after = Array.from(text.slice(end, end + 2))[0];
+        if ((before && word.test(before)) || (after && word.test(after)))
+          continue;
+      }
       const offset = offsets[index]!;
       while (
         origin + 1 < group.origins.length &&

@@ -738,37 +738,46 @@ export function StreamView({
     let previousSource: string | undefined;
     let previousTxEnd: string | undefined;
     let previousTxSource: string | undefined;
+    const gapCounts = new Map<string, number>();
+    function gapKey(itemIndex: number) {
+      // 重叠批次可能再次带来同一缺口。行标识区分每次出现，通知仍按缺口去重。
+      const item = displayed[itemIndex]!;
+      const identity = item.displayRecord ?? streamItemIdentity(item);
+      const occurrence = gapCounts.get(identity) ?? 0;
+      gapCounts.set(identity, occurrence + 1);
+      return JSON.stringify(["gap", identity, occurrence]);
+    }
     const decoded = projected.map(({ item, itemIndex }, displayIndex) => {
-      if (item.kind === "reader_gap") {
-        receive.reset();
-        send.reset();
-        previousEnd = undefined;
-        previousTxEnd = undefined;
-        return {
-          itemIndex,
-          displayIndex,
-          kind: "gap",
-          text: `${item.gap.reason} [${item.gap.missingEventRange.start}, ${item.gap.missingEventRange.end})`,
-        };
-      }
-      const event = item.event;
       if (
-        event.kind === "configuration_boundary" ||
-        event.kind === "lifecycle" ||
-        event.kind === "gap"
+        item.kind === "reader_gap" ||
+        item.event.kind === "configuration_boundary" ||
+        item.event.kind === "lifecycle" ||
+        item.event.kind === "gap"
       ) {
         receive.reset();
         send.reset();
         previousEnd = undefined;
         previousTxEnd = undefined;
       }
-      if (event.kind === "gap") {
-        const range = event.payload.missingByteRange;
+      if (item.kind === "reader_gap") {
+        const { reason, missingEventRange: range } = item.gap;
         return {
           itemIndex,
           displayIndex,
           kind: "gap",
-          text: `${event.payload.reason}${range ? ` [${range.start}, ${range.end})` : ""}`,
+          gapKey: gapKey(itemIndex),
+          text: `${reason} [${range.start}, ${range.end})`,
+        };
+      }
+      const event = item.event;
+      if (event.kind === "gap") {
+        const { reason, missingByteRange: range } = event.payload;
+        return {
+          itemIndex,
+          displayIndex,
+          kind: "gap",
+          gapKey: gapKey(itemIndex),
+          text: `${reason}${range ? ` [${range.start}, ${range.end})` : ""}`,
         };
       }
       if (event.kind === "rx") {
@@ -1252,6 +1261,7 @@ export function StreamView({
   );
   const rowKey = useCallback(
     (row: (typeof rows)[number]) => {
+      if (row.gapKey) return row.gapKey;
       const item = displayed[row.itemIndex]!;
       const identity =
         item.displayRecord ??

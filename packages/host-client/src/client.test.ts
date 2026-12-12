@@ -235,6 +235,51 @@ it("recovers a gap using a fresh snapshot and cursor", async () => {
   stop();
 });
 
+it("releases a channel if abort lands between resolving and adopting its handle", async () => {
+  const controller = new AbortController();
+  const unsubscribe = vi.fn();
+  const client = createHostClient({
+    getAttachment: () => attachment,
+    resolveScope: () => query.target,
+    request: vi.fn().mockResolvedValue({
+      ok: true,
+      result: { kind: "snapshot", value: snap("1") },
+    }),
+    openChannel: () =>
+      new Promise((resolve) => {
+        queueMicrotask(() => {
+          resolve({ subscriptionId: "sub", unsubscribe });
+          queueMicrotask(() => controller.abort());
+        });
+      }),
+  });
+  await expect(
+    client.subscribe("host.devices", () => {}, controller.signal),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
+it("rejects an idle channel if the attachment changed during setup", async () => {
+  let current = attachment;
+  const unsubscribe = vi.fn();
+  const client = createHostClient({
+    getAttachment: () => current,
+    resolveScope: () => query.target,
+    request: vi.fn().mockResolvedValue({
+      ok: true,
+      result: { kind: "snapshot", value: snap("1") },
+    }),
+    openChannel: async () => {
+      current = { ...attachment, instanceEpoch: "8" };
+      return { subscriptionId: "sub", unsubscribe };
+    },
+  });
+  await expect(
+    client.subscribe("host.devices", () => {}),
+  ).rejects.toMatchObject({ code: "ATTACHMENT_CHANGED" });
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
 it("cleans a channel handle that arrives after abort", async () => {
   let finish: (handle: {
     subscriptionId: string;

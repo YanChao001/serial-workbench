@@ -1423,12 +1423,35 @@ it("ends a held send when a file protocol starts and waits for a fresh press aft
       <SendPanel {...props} session={{ ...props.session, lease }} />,
     );
     expect(hold).not.toHaveAttribute("aria-busy");
+    const draft = screen.getByRole("textbox", { name: labels.draft });
+    const openFile = vi.fn();
+    for (const state of ["active", "revoking"] as const) {
+      view.rerender(
+        <SendPanel
+          {...props}
+          onSendFile={openFile}
+          session={{ ...props.session, lease: { ...lease, state } }}
+        />,
+      );
+      expect(hold).toBeDisabled();
+      expect(hold).toHaveAccessibleDescription(labels.fileProtocolConflict);
+      const upload = screen.getByRole("button", { name: labels.sendFile });
+      expect(upload).toBeDisabled();
+      fireEvent.click(upload);
+      expect(openFile).not.toHaveBeenCalled();
+      expect(draft).toHaveValue("AT");
+      expect(draft).not.toHaveAttribute("readonly");
+      fireEvent.click(hold);
+      fireEvent.keyDown(draft, { key: "Enter", ctrlKey: true });
+      expect(send).toHaveBeenCalledOnce();
+    }
     view.rerender(
       <SendPanel
         {...props}
         session={{ ...props.session, lease: { ...lease, state: "released" } }}
       />,
     );
+    expect(hold).toBeEnabled();
     await act(() => vi.advanceTimersByTimeAsync(800));
     expect(send).toHaveBeenCalledOnce();
 

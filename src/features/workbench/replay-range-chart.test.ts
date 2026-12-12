@@ -11,6 +11,7 @@ import {
 } from "./replay-range-chart-reader";
 import {
   createReplayChartScan,
+  replayChartSegments,
   type ReplayChartInput,
 } from "./replay-range-chart-model";
 import type {
@@ -78,6 +79,43 @@ function capture(
 
 const started = capture(1, 0, [0, 7, 1]);
 const continued = capture(2, 3, [2, 0, 9]);
+
+it("keeps calibration and splits the replay trace at a failed checksum", () => {
+  const scan = createReplayChartScan({
+    ...input,
+    definition: JSON.stringify({
+      version: "1",
+      byteLength: 2,
+      fields: [
+        {
+          id: "value",
+          kind: "integer",
+          byteOffset: 0,
+          width: 1,
+          order: "big",
+          scale: "0.5",
+        },
+        {
+          id: "check",
+          kind: "checksum",
+          byteOffset: 1,
+          algorithm: "sum",
+          coverageStart: 0,
+          coverageEnd: 1,
+          order: "big",
+        },
+      ],
+    }),
+  });
+  scan.push([capture(1, 0, [6, 6, 8, 7, 10, 10])]);
+  const result = scan.result();
+  expect([...result.values]).toEqual([3, NaN, 5]);
+  expect(result.valid).toBe(2);
+  expect(replayChartSegments(result, 0).segments).toEqual([
+    [{ index: 0, value: 3 }],
+    [{ index: 2, value: 5 }],
+  ]);
+});
 
 function archivePage(record?: CaptureRecord): ReplayReadResult {
   const next = record?.recordOrdinal === "1" ? "2" : "3";

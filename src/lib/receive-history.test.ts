@@ -64,6 +64,31 @@ it("retains original RX coordinates across display coalescing and a clipped hist
   expect(sequences(original)).toEqual(["1", "2", "3"]);
 });
 
+it("keeps both histories ordered through repeated eviction, compaction and a partial trim", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 4, maxBytes: 16 },
+    { preserveSource: true },
+  );
+  for (let index = 1; index <= 4; index++) history.append([record(index, 4)]);
+  const previous = history.sourceItems();
+  for (let index = 5; index <= 27; index++) {
+    history.append([record(index, 4)]);
+    const expected = [index - 3, index - 2, index - 1, index].map(String);
+    expect(sequences(history.items())).toEqual(expected);
+    expect(sequences(history.sourceItems())).toEqual(expected);
+  }
+  expect(history.setLimits({ maxRecords: 4, maxBytes: 6 })).toBe(true);
+  for (const items of [history.items(), history.sourceItems()]) {
+    expect(sequences(items)).toEqual(["26", "27"]);
+    expect(items[0]).toMatchObject({
+      event: {
+        payload: { byteStart: "102", byteEnd: "104", bytesBase64: "eHg=" },
+      },
+    });
+  }
+  expect(sequences(previous)).toEqual(["1", "2", "3", "4"]);
+});
+
 it("keeps a continuous hardware burst below the configured data limit even when reads are fragmented", () => {
   const history = new ReceiveHistoryBuffer(DEFAULT_RECEIVE_HISTORY);
   history.append(

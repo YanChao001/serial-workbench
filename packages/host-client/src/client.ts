@@ -109,7 +109,17 @@ export function createHostClient(transport: HostTransport): HostClient {
       async function start(recoveryAttempts = 0): Promise<void> {
         const thisGeneration = ++generation;
         let recoveries = recoveryAttempts;
+        const isCurrent = () => !closed && generation === thisGeneration;
         const attachment = transport.getAttachment();
+        const sameAttachment = () => {
+          const current = transport.getAttachment();
+          return (
+            current.hostId === attachment.hostId &&
+            current.instanceEpoch === attachment.instanceEpoch &&
+            current.actorId === attachment.actorId &&
+            current.clientId === attachment.clientId
+          );
+        };
         const target = transport.resolveScope(scopeId);
         const makeQuery = (
           actionId: string,
@@ -142,20 +152,16 @@ export function createHostClient(transport: HostTransport): HostClient {
             return start(recoveries + 1);
           throw error;
         }
-        if (closed || generation !== thisGeneration) return;
+        if (!isCurrent()) return;
         if (result.kind !== "snapshot") throw new ContractValidationError();
         const snapshot = result.value;
-        const current = transport.getAttachment();
         if (
           snapshot.hostId !== attachment.hostId ||
           snapshot.instanceEpoch !== attachment.instanceEpoch ||
           snapshot.cursor.hostId !== attachment.hostId ||
           snapshot.cursor.instanceEpoch !== attachment.instanceEpoch ||
           snapshot.cursor.scopeId !== scopeId ||
-          current.hostId !== attachment.hostId ||
-          current.instanceEpoch !== attachment.instanceEpoch ||
-          current.actorId !== attachment.actorId ||
-          current.clientId !== attachment.clientId
+          !sameAttachment()
         )
           throw new ProjectionError(
             "ATTACHMENT_CHANGED",
@@ -168,17 +174,16 @@ export function createHostClient(transport: HostTransport): HostClient {
           scopeId,
           after: snapshot.cursor,
         });
-        const channelState: { subscriptionId?: string } = {};
-        let setupCompleted = false;
+        let subscriptionId: string | undefined;
         const buffered: unknown[] = [];
         const fail = (error: Error) => {
-          if (!closed && generation === thisGeneration) {
+          if (isCurrent()) {
             close();
             listener({ type: "error", error });
           }
         };
         const recover = (error: Error) => {
-          if (closed || generation !== thisGeneration) return;
+          if (!isCurrent()) return;
           if (recoveries >= 3) {
             fail(error);
             return;
@@ -198,14 +203,8 @@ export function createHostClient(transport: HostTransport): HostClient {
           });
         };
         const onFrame = (value: unknown) => {
-          if (closed || generation !== thisGeneration) return;
-          const latest = transport.getAttachment();
-          if (
-            latest.hostId !== attachment.hostId ||
-            latest.instanceEpoch !== attachment.instanceEpoch ||
-            latest.actorId !== attachment.actorId ||
-            latest.clientId !== attachment.clientId
-          ) {
+          if (!isCurrent()) return;
+          if (!sameAttachment()) {
             fail(
               new ProjectionError(
                 "ATTACHMENT_CHANGED",
@@ -214,7 +213,7 @@ export function createHostClient(transport: HostTransport): HostClient {
             );
             return;
           }
-          if (!channelState.subscriptionId) {
+          if (!subscriptionId) {
             if (buffered.length >= 256)
               fail(
                 new ProjectionError(
@@ -241,7 +240,7 @@ export function createHostClient(transport: HostTransport): HostClient {
                 frame.body.type === "delta" ||
                 frame.body.type === "subscriptionEnded"
               ) ||
-              frame.body.subscriptionId !== channelState.subscriptionId
+              frame.body.subscriptionId !== subscriptionId
             )
               throw new ContractValidationError("Invalid Host state frame");
             if (frame.body.type === "subscriptionEnded") {
@@ -257,7 +256,6 @@ export function createHostClient(transport: HostTransport): HostClient {
             if (disposition === "gap")
               recover(new ProjectionError("CURSOR_GAP", "State cursor gap"));
             else if (disposition === "applied") {
-              if (setupCompleted) recoveries = 0;
               listener({ type: "delta", delta: frame.body.delta });
             }
           } catch {
@@ -269,20 +267,16 @@ export function createHostClient(transport: HostTransport): HostClient {
             );
           }
         };
-        const pending = transport.openChannel(
-          subscriptionQuery,
-          onFrame,
-          signal,
-        );
-        pending.then(
-          (channel) => {
-            if (closed || generation !== thisGeneration) channel.unsubscribe();
-          },
-          () => {},
-        );
-        let channel: Awaited<typeof pending>;
+        const pending = transport
+          .openChannel(subscriptionQuery, onFrame, signal)
+          .then((channel) => {
+            // 句柄到达时立即接管或释放，避免等待恢复前取消导致遗漏。
+            if (isCurrent()) unsubscribe = channel.unsubscribe;
+            else channel.unsubscribe();
+            return channel.subscriptionId;
+          });
         try {
-          channel = await waitForHost(pending, signal);
+          subscriptionId = await waitForHost(pending, signal);
         } catch (error) {
           if (
             !closed &&
@@ -295,16 +289,16 @@ export function createHostClient(transport: HostTransport): HostClient {
           }
           throw error;
         }
-        if (closed || generation !== thisGeneration) return;
-        channelState.subscriptionId = channel.subscriptionId;
-        unsubscribe = channel.unsubscribe;
+        if (!isCurrent()) return;
+        if (!sameAttachment())
+          throw new ProjectionError(
+            "ATTACHMENT_CHANGED",
+            "Host attachment changed",
+          );
         for (const frame of buffered) onFrame(frame);
-        // 新快照与订阅均重新验权；成功建立的空闲订阅不累计过去的恢复。
-        // setup 内连续结束仍由上面的同一恢复预算限制，旧队列绝不重新使用。
-        if (!closed && generation === thisGeneration) {
-          setupCompleted = true;
-          recoveries = 0;
-        }
+        buffered.length = 0;
+        // 仅在处理完启动帧后重置预算，连续建立失败仍共用原预算。
+        if (isCurrent()) recoveries = 0;
       }
       try {
         await start();

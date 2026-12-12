@@ -132,6 +132,7 @@ import {
   reconcileWorkspaceTabs,
   sameWorkspace,
 } from "./workspace-model";
+import { canWriteSession } from "./session-write";
 import { CONFIG_FIELDS } from "./serial-configuration";
 import { StreamView, type StreamViewProps } from "./stream-view";
 import type { StreamBookmark } from "./stream-location";
@@ -2559,9 +2560,9 @@ export function WorkspaceLayout({
     sendAllowed &&
     !isCapture &&
     target &&
-    session?.state === "open" &&
-    !session.readOnly &&
-    session.txGate === "ready"
+    session &&
+    canWriteSession(session) &&
+    !isClosing(session)
       ? {
           target,
           port:
@@ -2586,24 +2587,27 @@ export function WorkspaceLayout({
           configurationRevision: session.configurationRevision,
         }
       : undefined;
+  // 协议临时独占只限制新写入。录制仍归原会话与配置，按真实回执判定交错。
+  const recordingTarget =
+    writableViewScope && session?.txGate === "ready" ? target : undefined;
   const recordingScope =
     renderTool &&
     toolLabels?.manualRecording &&
     draftsReady &&
     state.status === "ready" &&
     host.connection &&
-    historyDestination
+    recordingTarget
       ? JSON.stringify([
           nativeOwnershipKey,
-          historyDestination.target.hostId,
-          historyDestination.target.sessionId,
-          historyDestination.target.sessionEpoch,
+          recordingTarget.hostId,
+          recordingTarget.sessionId,
+          recordingTarget.sessionEpoch,
           session?.configurationRevision,
         ])
       : undefined;
   const recording = useManualSendRecording(
     recordingScope,
-    historyDestination?.target,
+    recordingTarget,
     host.waitForOperation,
     readFileReceipts,
     toolLabels?.manualRecording?.title ?? "",
@@ -3438,11 +3442,7 @@ export function WorkspaceLayout({
             encoding={receiveEncoding}
             sendEncoding={sendEncoding}
             keyboard={
-              sendAllowed &&
-              host.connection &&
-              session?.state === "open" &&
-              session.txGate === "ready" &&
-              !session.readOnly
+              historyDestination && host.connection && session
                 ? {
                     scope: JSON.stringify([
                       captureOwnerScope,
@@ -3569,7 +3569,7 @@ export function WorkspaceLayout({
                 <ManualRecordingControls
                   labels={toolLabels.manualRecording}
                   recording={recording}
-                  available={recordingScope !== undefined}
+                  available={!!recordingScope && !!historyDestination}
                   onReview={(definition, trigger) => {
                     showDialog("commandSequence", trigger);
                     setSequenceRecording({

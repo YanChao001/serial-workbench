@@ -54,6 +54,20 @@ it("starts a new relative origin when a replay seeks backwards on the same clock
   expect(times[2]).toMatchObject({ relativeNs: "5", intervalNs: "5" });
 });
 
+it("detects a backwards seek even when another source separates two samples", () => {
+  const times = presentStreamTimes([
+    source("10"),
+    source("30"),
+    source("40", "other"),
+    source("20"),
+    source("25"),
+    source("45", "other"),
+  ]);
+  expect(times[3]).toMatchObject({ relativeNs: "0", intervalNs: null });
+  expect(times[4]).toMatchObject({ relativeNs: "5", intervalNs: "5" });
+  expect(times[5]).toMatchObject({ relativeNs: "5", intervalNs: null });
+});
+
 it("marks missing time and refuses intervals across a reader gap or a different clock", () => {
   const gap: StreamItem = {
     kind: "reader_gap",
@@ -75,6 +89,8 @@ it("marks missing time and refuses intervals across a reader gap or a different 
   expect(times[1]).toMatchObject({ absolute: null, intervalNs: null });
   expect(times[2]).toMatchObject({ relativeNs: "10", intervalNs: null });
   expect(times[3]).toMatchObject({ relativeNs: "0", intervalNs: null });
+  const sought = presentStreamTimes([source("30"), gap, source("10")]);
+  expect(sought[2]).toMatchObject({ relativeNs: "0", intervalNs: null });
 });
 
 it("uses source wall time when supplied and refuses an interval over a source gap or epoch", () => {

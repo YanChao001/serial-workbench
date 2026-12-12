@@ -438,6 +438,7 @@ export type WorkbenchLabels = {
   | "rejected"
   | "emptyDraft"
   | "sendLimit"
+  | "fileProtocolConflict"
   | "sendNotAllowed"
   | "streamUnavailable"
   | "errorDetails"

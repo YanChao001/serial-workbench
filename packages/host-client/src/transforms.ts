@@ -1,10 +1,10 @@
 import type { LineEnding } from "@serial-workbench/contracts";
 import { parseHex } from "./hex";
 
-function lineEndingBytes(ending: LineEnding): Uint8Array {
+function lineEndingBytes(
+  ending: Exclude<LineEnding, { kind: "none" }>,
+): Uint8Array {
   switch (ending.kind) {
-    case "none":
-      return new Uint8Array();
     case "cr":
       return Uint8Array.of(13);
     case "lf":
@@ -29,7 +29,9 @@ export function encodeSend(
 ): Uint8Array {
   const body =
     mode === "text" ? new TextEncoder().encode(input) : parseHex(input);
+  if (ending.kind === "none") return body;
   const suffix = lineEndingBytes(ending);
+  if (body.length === 0) return suffix;
   const bytes = new Uint8Array(body.length + suffix.length);
   bytes.set(body);
   bytes.set(suffix, body.length);

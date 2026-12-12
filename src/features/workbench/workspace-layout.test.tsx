@@ -1175,6 +1175,54 @@ async function namedSessionConnection(
   return createHostConnection(port);
 }
 
+it("keeps the active manual recording when a file transfer temporarily owns the port", async () => {
+  const adapter = host();
+  adapter.connection = await namedSessionConnection();
+  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const recording = toolLabels.manualRecording!;
+  const layout = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      toolLabels={toolLabels}
+      renderTool={() => null}
+    />
+  );
+  const view = render(layout());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  const recorder = () => screen.getByRole("button", { name: recording.title });
+  fireEvent.click(recorder());
+  fireEvent.click(await screen.findByRole("button", { name: recording.start }));
+  const current = session();
+  adapter.state = {
+    ...adapter.state,
+    sessions: [
+      {
+        ...current,
+        lease: {
+          kind: "file_protocol",
+          state: "active",
+          leaseId: "transfer",
+          actorId: "sender",
+          sessionId: current.sessionId,
+          sessionEpoch: current.sessionEpoch,
+          ownerOperationId: "operation",
+          executionMode: "independent",
+          expiresAtMonoNs: "5000",
+        },
+      },
+    ],
+  };
+  view.rerender(layout());
+  fireEvent.click(recorder());
+  expect(
+    await screen.findByRole("button", { name: recording.stop }),
+  ).toBeEnabled();
+  view.unmount();
+  adapter.connection.dispose();
+});
+
 it("retains a source-proven friendly session tab and its draft when the Host attachment retires", async () => {
   const adapter = host();
   adapter.connection = await namedSessionConnection();
@@ -1715,8 +1763,16 @@ it("returns focus to the adjacent view after deleting the selected tab", async (
   fireEvent.click(screen.getByRole("button", { name: "New view" }));
   const selected = screen.getByRole("tab", { selected: true });
   selected.focus();
+  const count = screen.getAllByRole("tab").length;
+  fireEvent.keyDown(selected, { key: "Delete", isComposing: true });
+  fireEvent.keyDown(selected, { key: "Delete", shiftKey: true });
+  expect(screen.getAllByRole("tab")).toHaveLength(count);
   fireEvent.keyDown(selected, { key: "Delete" });
-  expect(screen.getByRole("tab", { selected: true })).toHaveFocus();
+  const adjacent = screen.getByRole("tab", { selected: true });
+  expect(adjacent).toHaveFocus();
+  fireEvent.keyDown(adjacent, { key: "Delete", repeat: true });
+  expect(screen.getAllByRole("tab")).toHaveLength(count - 1);
+  expect(adjacent).toHaveFocus();
 });
 it("saves the current window layout only on explicit save and keeps later runtime tabs when its receipt arrives", async () => {
   const adapter = host(),

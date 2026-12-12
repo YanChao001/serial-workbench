@@ -8,6 +8,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { parseHex } from "@serial-workbench/host-client";
+import { bytesToBase64 } from "@/lib/base64";
 import { isOperationActive } from "@/lib/operation-state";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ function stepInput(step: StepDraft): ConnectionSequenceStep {
     case "ready": {
       const bytes = parseHex(step.hex);
       if (bytes.length > 256) throw new Error("Connection frame is too long");
-      const bytesBase64 = btoa(String.fromCharCode(...bytes));
+      const bytesBase64 = bytesToBase64(bytes);
       return step.kind === "send"
         ? { kind: "send", bytesBase64 }
         : { kind: "ready", bytesBase64, timeoutMs: integer(step.timeoutMs) };

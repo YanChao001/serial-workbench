@@ -15,6 +15,9 @@ import {
 } from "./host-client";
 import type { HostNativePort } from "./host-client";
 import { HostRequestError } from "@serial-workbench/host-client";
+import * as hostClient from "@serial-workbench/host-client";
+import * as browserPage from "./browser-host-page";
+import { createBrowserHostConnection } from "./host-browser-transport";
 
 const attachment: AttachResult = {
   hostId: "host",
@@ -30,7 +33,7 @@ const attachment: AttachResult = {
     maxPageItems: "100",
     maxBatchBytes: "1000",
     maxReaderQueueBytes: "1000",
-    resultRetentionMs: "1000",
+    resultRetentionMs: "604800000",
     maxLeaseTtlMs: "1000",
   },
 };
@@ -79,6 +82,60 @@ function setup() {
   };
 }
 const tick = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+
+it("releases a browser view cancelled between attachment and transfer to its owner", async () => {
+  const owner = new AbortController();
+  const closed = vi.fn();
+  class Socket extends EventTarget {
+    constructor() {
+      super();
+      queueMicrotask(() => this.dispatchEvent(new Event("open")));
+    }
+    send(data: string) {
+      const { requestId, channel, body } = JSON.parse(data) as WireFrame;
+      const reply =
+        body.type === "authenticate"
+          ? { type: "authenticated", rawAttachToken: "raw-token" }
+          : { type: "reply", reply: { ok: true, result: attachment } };
+      this.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({ requestId, channel, body: reply }),
+        }),
+      );
+    }
+    close = closed;
+  }
+  vi.stubGlobal("WebSocket", Socket);
+  const clientId = vi
+    .spyOn(browserPage, "browserHostClientId")
+    .mockReturnValue(attachment.clientId);
+  const wait = hostClient.waitForHost;
+  const handoff = vi
+    .spyOn(hostClient, "waitForHost")
+    .mockImplementation(
+      async <T>(pending: Promise<T>, signal?: AbortSignal) => {
+        const value = await wait(pending, signal);
+        if (value && typeof value === "object" && "browser" in value)
+          owner.abort();
+        return value;
+      },
+    );
+  let control:
+    Awaited<ReturnType<typeof createBrowserHostConnection>> | undefined;
+  try {
+    control = await createBrowserHostConnection("test");
+    await expect(
+      control.browser.openViewConnection(owner.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(closed).toHaveBeenCalledOnce();
+    expect(control.browser.closed.aborted).toBe(false);
+  } finally {
+    control?.dispose();
+    handoff.mockRestore();
+    clientId.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 describe("Host scope directory epoch classification", () => {
   it.each(["catalog", "wrong-kind", "probe-failed"])(

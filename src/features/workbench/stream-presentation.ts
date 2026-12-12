@@ -127,8 +127,9 @@ export type StreamPresentationLabels = {
 export function presentStreamTimes(
   items: readonly StreamItem[],
 ): StreamTimePresentation[] {
-  const origins = new Map<string, bigint>();
-  let previous: { key: string; ns: bigint } | undefined;
+  type Clock = { origin: bigint; last: bigint };
+  const clocks = new Map<string, Clock>();
+  let previous: Clock | undefined;
   return items.map((item) => {
     if (item.kind === "reader_gap") {
       previous = undefined;
@@ -149,18 +150,22 @@ export function presentStreamTimes(
       time.clockId,
     ]);
     const ns = BigInt(time.sourceMonoNs);
-    const origin =
-      previous?.key === key && ns < previous.ns ? ns : (origins.get(key) ?? ns);
-    origins.set(key, origin);
+    // 回退要对照同一来源的上次读数，间隔只比较相邻的连续事件。
+    let clock = clocks.get(key);
+    if (!clock || ns < clock.last) {
+      clock = { origin: ns, last: ns };
+      clocks.set(key, clock);
+    }
     const interval =
-      previous?.key === key && ns >= previous.ns && event.kind !== "gap"
-        ? (ns - previous.ns).toString()
+      previous === clock && event.kind !== "gap"
+        ? (ns - clock.last).toString()
         : null;
-    previous = event.kind === "gap" ? undefined : { key, ns };
+    clock.last = ns;
+    previous = event.kind === "gap" ? undefined : clock;
     return {
       absolute: time.sourceWallTime ?? time.receivedWallTime,
       absoluteSource: time.sourceWallTime ? "source" : "received",
-      relativeNs: (ns - origin).toString(),
+      relativeNs: (ns - clock.origin).toString(),
       intervalNs: interval,
       time,
     };

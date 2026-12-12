@@ -153,45 +153,52 @@ export function historyAfter(
   items: readonly HistoryStreamItem[],
   position?: HistoryPosition,
 ): readonly HistoryStreamItem[] {
-  if (!position) return items;
-  return items.flatMap((item): HistoryStreamItem[] => {
+  return position ? collectAfter(items, position) : items;
+}
+function collectAfter(
+  items: Iterable<HistoryStreamItem>,
+  position: HistoryPosition,
+): HistoryStreamItem[] {
+  const result: HistoryStreamItem[] = [];
+  for (const item of items) {
     if (item.kind === "source") {
       const { event } = item;
       if (event.kind === "rx") {
-        if (BigInt(event.payload.byteEnd) <= BigInt(position.rxEnd)) return [];
+        if (BigInt(event.payload.byteEnd) <= BigInt(position.rxEnd)) continue;
         if (BigInt(event.payload.byteStart) < BigInt(position.rxEnd)) {
           const removed = Number(
             BigInt(position.rxEnd) - BigInt(event.payload.byteStart),
           );
-          return [
-            {
-              ...item,
-              event: {
-                ...event,
-                payload: {
-                  ...event.payload,
-                  byteStart: position.rxEnd,
-                  message: shiftedMessage(event.payload.message, removed),
-                  bytesBase64: btoa(
-                    atob(event.payload.bytesBase64).slice(removed),
-                  ),
-                },
+          result.push({
+            ...item,
+            event: {
+              ...event,
+              payload: {
+                ...event.payload,
+                byteStart: position.rxEnd,
+                message: shiftedMessage(event.payload.message, removed),
+                bytesBase64: btoa(
+                  atob(event.payload.bytesBase64).slice(removed),
+                ),
               },
             },
-          ];
+          });
+          continue;
         }
-        return [item];
+        result.push(item);
+      } else if (event.kind === "tx" || event.kind === "tx_intent") {
+        if (BigInt(event.payload.byteEnd) > BigInt(position.txEnd))
+          result.push(item);
+      } else if (BigInt(event.eventSeq) > BigInt(position.eventSeq)) {
+        result.push(item);
       }
-      if (event.kind === "tx" || event.kind === "tx_intent")
-        return BigInt(event.payload.byteEnd) > BigInt(position.txEnd)
-          ? [item]
-          : [];
-      return BigInt(event.eventSeq) > BigInt(position.eventSeq) ? [item] : [];
+    } else if (
+      BigInt(item.gap.missingEventRange.end) > BigInt(position.eventSeq)
+    ) {
+      result.push(item);
     }
-    return BigInt(item.gap.missingEventRange.end) > BigInt(position.eventSeq)
-      ? [item]
-      : [];
-  });
+  }
+  return result;
 }
 export function historyTrimmedAfter(
   removed: HistoryPosition | undefined,
@@ -205,12 +212,45 @@ export function historyTrimmedAfter(
   );
 }
 
+/** 满载时每个小读块都可能淘汰一条。立即释放旧引用，累计到一半再压实数组。 */
+class HistoryQueue<T> {
+  private values: (T | undefined)[] = [];
+  private head = 0;
+
+  get length() {
+    return this.values.length - this.head;
+  }
+  get first(): T {
+    return this.values[this.head]!;
+  }
+  set first(value: T) {
+    this.values[this.head] = value;
+  }
+  push(item: T) {
+    this.values.push(item);
+  }
+  removeFirst() {
+    this.values[this.head++] = undefined;
+    if (this.head >= this.length) {
+      this.values = this.values.slice(this.head);
+      this.head = 0;
+    }
+  }
+  snapshot(): T[] {
+    // 仅 head 之前的槽位已被释放。
+    return this.values.slice(this.head) as T[];
+  }
+  *[Symbol.iterator]() {
+    for (let i = this.head; i < this.values.length; i++) yield this.values[i]!;
+  }
+}
+
 /** 连续接收按显示记录保留，物理读块压实为有界段，容量只计实际数据字节。 */
 export class ReceiveHistoryBuffer {
-  private entries: Entry[] = [];
+  private entries = new HistoryQueue<Entry>();
   private transmissions = new Map<string, Extract<Entry, { kind: "record" }>>();
   private retainedBytes = 0;
-  private sources: StreamItem[] = [];
+  private sources = new HistoryQueue<StreamItem>();
   private sourceBytes = 0;
   private receiveIdleMs = DEFAULT_RECEIVE_IDLE_MS;
   private activeReceive?: Extract<Entry, { kind: "rx" }>;
@@ -273,9 +313,13 @@ export class ReceiveHistoryBuffer {
   }
 
   items(): readonly HistoryStreamItem[] {
-    return this.entries.flatMap((entry): HistoryStreamItem[] => {
-      if (entry.kind === "record") return [entry.item];
-      return entry.segments.map((segment) => {
+    const items: HistoryStreamItem[] = [];
+    for (const entry of this.entries) {
+      if (entry.kind === "record") {
+        items.push(entry.item);
+        continue;
+      }
+      for (const segment of entry.segments) {
         if (!segment.cached) {
           const binary = segment.parts.join("");
           segment.parts = [binary];
@@ -289,28 +333,29 @@ export class ReceiveHistoryBuffer {
             },
           };
         }
-        return segment.cached;
-      });
-    });
+        items.push(segment.cached);
+      }
+    }
+    return items;
   }
   sourceItems(): readonly StreamItem[] {
     return this.trimmed
-      ? historyAfter(this.sources, this.removed)
-      : this.sources.slice();
+      ? collectAfter(this.sources, this.removed)
+      : this.sources.snapshot();
   }
 
   private trimSources() {
-    let removed = 0;
-    let clipped = false;
+    let changed = false;
     while (
-      this.sources.length - removed > MAX_SOURCE_EVENTS ||
+      this.sources.length > MAX_SOURCE_EVENTS ||
       this.sourceBytes > this.limits.maxBytes
     ) {
-      const item = this.sources[removed]!;
+      changed = true;
+      const item = this.sources.first;
       const size = dataSize(item);
       const excess = this.sourceBytes - this.limits.maxBytes;
       if (
-        this.sources.length - removed <= MAX_SOURCE_EVENTS &&
+        this.sources.length <= MAX_SOURCE_EVENTS &&
         excess > 0 &&
         excess < size &&
         item.kind === "source" &&
@@ -320,16 +365,14 @@ export class ReceiveHistoryBuffer {
         position.rxEnd = String(
           BigInt(item.event.payload.byteStart) + BigInt(excess),
         );
-        this.sources[removed] = historyAfter([item], position)[0]!;
+        this.sources.first = historyAfter([item], position)[0]!;
         this.sourceBytes -= excess;
-        clipped = true;
         break;
       }
       this.sourceBytes -= size;
-      removed++;
+      this.sources.removeFirst();
     }
-    if (removed > 0) this.sources = this.sources.slice(removed);
-    return clipped || removed > 0;
+    return changed;
   }
   private appendReceive(
     event: RxEvent,
@@ -445,16 +488,15 @@ export class ReceiveHistoryBuffer {
     else this.removed.eventSeq = maximum(this.removed.eventSeq, event.eventSeq);
   }
   private trim(): boolean {
-    let removed = 0;
     let changed = false;
     while (
-      this.entries.length - removed > this.limits.maxRecords ||
+      this.entries.length > this.limits.maxRecords ||
       this.retainedBytes > this.limits.maxBytes
     ) {
       changed = true;
-      const entry = this.entries[removed]!;
+      const entry = this.entries.first;
       if (
-        this.entries.length - removed <= this.limits.maxRecords &&
+        this.entries.length <= this.limits.maxRecords &&
         entry.kind === "rx" &&
         entry.size > this.retainedBytes - this.limits.maxBytes
       ) {
@@ -494,7 +536,6 @@ export class ReceiveHistoryBuffer {
           }
           excess -= count;
         }
-        this.trimmed = true;
         break;
       }
       if (entry.kind === "rx") {
@@ -506,11 +547,9 @@ export class ReceiveHistoryBuffer {
         if (entry.txKey) this.transmissions.delete(entry.txKey);
       }
       this.retainedBytes -= entry.size;
-      removed++;
+      this.entries.removeFirst();
     }
-    if (removed === 0) return changed;
-    this.entries = this.entries.slice(removed);
-    this.trimmed = true;
-    return true;
+    if (changed) this.trimmed = true;
+    return changed;
   }
 }

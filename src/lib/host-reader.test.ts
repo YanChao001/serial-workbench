@@ -428,14 +428,65 @@ describe("Host raw reader owner", () => {
     },
   );
 
+  it.each(["closed", "new-epoch"])(
+    "never publishes an old subscription alongside a %s projection",
+    async (kind) => {
+      const h = await setupReader();
+      const id = h.session.sessionId;
+      const stop = h.workspace.watchSession(id, () => {});
+      await waitFor(() => expect(h.deliveries).toHaveLength(1));
+      h.batch(0, "0", "2", 2);
+      const seen: { subscription?: string; count: number }[] = [];
+      const unsubscribe = h.workspace.subscribe(() => {
+        const state = h.workspace.getSnapshot().state;
+        if (state.sessions.find((s) => s.sessionId === id)?.revision !== "2")
+          return;
+        const view = state.streams.get(id);
+        seen.push({
+          subscription: view?.sourceSubscriptionId,
+          count: view?.items.length ?? 0,
+        });
+      });
+      try {
+        h.updateSession({
+          ...h.session,
+          revision: "2",
+          state: kind === "closed" ? "closed" : "open",
+          sessionEpoch:
+            kind === "closed"
+              ? h.session.sessionEpoch
+              : String(BigInt(h.session.sessionEpoch) + 1n),
+        });
+        expect(seen.length).toBeGreaterThan(0);
+        for (const frame of seen)
+          expect(frame).toEqual({
+            subscription: undefined,
+            count: kind === "closed" ? 2 : 0,
+          });
+      } finally {
+        unsubscribe();
+        stop();
+        h.workspace.dispose();
+      }
+    },
+  );
+
   it("quietly retires a closed session without clearing received bytes or reopening Raw", async () => {
     vi.mocked(reportClientError).mockClear();
     const h = await setupReader();
     const stop = h.workspace.watchSession(h.session.sessionId, () => {});
     await waitFor(() => expect(h.deliveries).toHaveLength(1));
     h.batch(0, "0", "1");
+    expect(
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
+        ?.sourceSubscriptionId,
+    ).toBe(h.deliveries[0]!.id);
     h.updateSession({ ...h.session, state: "closed", revision: "2" });
     expect(h.native.rawUnsubscribe).toHaveBeenCalledWith("raw-0", "3");
+    expect(
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
+        ?.sourceSubscriptionId,
+    ).toBeUndefined();
     const old = h.deliveries[0]!;
     old.lifecycle({
       requestId: old.query.requestId,

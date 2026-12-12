@@ -106,6 +106,7 @@ import {
 } from "@/lib/text-encoding";
 import { useTextEncoding } from "@/hooks/use-text-encoding";
 import { bytesToBase64 } from "@/lib/base64";
+import { canWriteSession, fileProtocolOwnsSession } from "./session-write";
 import type {
   HostContextValue,
   SendSourceMetadata,
@@ -437,11 +438,7 @@ export function SendPanel({
         endingKind === "custom"
           ? {
               kind: "custom",
-              bytesBase64: btoa(
-                Array.from(parseHex(customSuffixHex), (byte) =>
-                  String.fromCharCode(byte),
-                ).join(""),
-              ),
+              bytesBase64: bytesToBase64(parseHex(customSuffixHex)),
             }
           : { kind: endingKind };
       field = "draft";
@@ -593,9 +590,7 @@ export function SendPanel({
     closing ||
     permissionAllowed === false ||
     !session ||
-    session.readOnly ||
-    session.state !== "open" ||
-    session.txGate !== "ready";
+    !canWriteSession(session);
   const disabledReason = closing
     ? labels.closing
     : draftReadOnly
@@ -608,10 +603,12 @@ export function SendPanel({
             ? labels.readOnly
             : session.txGate !== "ready"
               ? workbenchStatus(session.txGate, labels)
-              : permissionAllowed === false &&
-                  (preview.prepared?.byteLength ?? 0) > 0
-                ? labels.sendNotAllowed
-                : undefined;
+              : fileProtocolOwnsSession(session)
+                ? labels.fileProtocolConflict
+                : permissionAllowed === false &&
+                    (preview.prepared?.byteLength ?? 0) > 0
+                  ? labels.sendNotAllowed
+                  : undefined;
   const sendHint =
     disabledReason ??
     (preview.invalid
@@ -705,13 +702,9 @@ export function SendPanel({
       if (pending.current === controller) pending.current = null;
     }
   }
-  const protocolBusy =
-    session?.lease?.kind === "file_protocol" &&
-    (session.lease.state === "active" || session.lease.state === "revoking");
   const canHold =
     !!holdSend &&
     !disabled &&
-    !protocolBusy &&
     !preview.invalid &&
     !!preview.prepared?.byteLength;
   const sendScope =
@@ -1025,10 +1018,17 @@ export function SendPanel({
             draftReadOnly ||
             !session ||
             session.state !== "open" ||
+            fileProtocolOwnsSession(session) ||
             !onSendFile ||
             fileBusy
           }
-          tooltip={!onSendFile ? labels.fileUnavailable : labels.sendFile}
+          tooltip={
+            session && fileProtocolOwnsSession(session)
+              ? labels.fileProtocolConflict
+              : !onSendFile
+                ? labels.fileUnavailable
+                : labels.sendFile
+          }
         >
           <FileUp aria-hidden="true" />
         </WorkbenchIconButton>

@@ -495,6 +495,7 @@ export const labels: WorkbenchLabels = {
   emptyDraft: "Enter text or HEX bytes to send",
   sendLimit:
     "Send up to {limit} at once, including the line ending. Use Send file for larger content.",
+  fileProtocolConflict: "A file protocol has exclusive use of this session.",
   sendNotAllowed: "Sending is not permitted for this session or byte sequence",
   streamUnavailable: "Live data stopped. Existing bytes are kept.",
   errorDetails: "Error details",

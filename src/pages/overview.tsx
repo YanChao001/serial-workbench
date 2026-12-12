@@ -816,6 +816,7 @@ export default function Overview({
       rejected: t("workbench.rejected"),
       emptyDraft: t("workbench.emptyDraft"),
       sendLimit: t("workbench.sendLimit"),
+      fileProtocolConflict: t("nativeError.fileProtocolConflict"),
       sendNotAllowed: t("workbench.sendNotAllowed"),
       streamUnavailable: t("workbench.streamUnavailable"),
       errorDetails: t("workbench.errorDetails"),

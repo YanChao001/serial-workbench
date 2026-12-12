@@ -27,6 +27,7 @@ import { formatSerialLine } from "./serial-configuration";
 import { operationText } from "./operation-text";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { useToolAction } from "./transfer-capture-actions";
+import { canWriteSession } from "./session-write";
 
 const sourceFields = [
   "hostId",
@@ -96,9 +97,7 @@ export default function ReplayTransmitTool({
   const selected = sessions.find((item) => item.sessionId === selectedId);
   const candidates = sessions.filter(
     (item) =>
-      item.state === "open" &&
-      item.txGate === "ready" &&
-      !item.readOnly &&
+      canWriteSession(item) &&
       item.capabilities.semantics === "stream" &&
       replaySessionEpochs?.get(item.sessionId) !== item.sessionEpoch,
   );
