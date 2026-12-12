@@ -1114,6 +1114,7 @@ export function WorkbenchTools({
       return (
         <LoopbackTool
           key={key}
+          sourceItems={context.sourceItems}
           operations={host.state.operations}
           access={
             access &&
@@ -1124,6 +1125,7 @@ export function WorkbenchTools({
               ? {
                   ...access,
                   source,
+                  instanceEpoch: connection.attachment.instanceEpoch,
                   async prepare(params, signal) {
                     const startEventSeq = await readSequenceCursor(
                       connection,

@@ -68,6 +68,8 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 ## 环回自检（DIAG-01／LINE-15）
 
+**短测复核（AUTO-10）。** 在报告中展开帧详情，用本轮种子、运行标识和序号核对 TX 与 RX 的 CRC-32。仅在当前订阅保留了同会话、同配置的完整发送意图、确认回执和返回字节时计入。重复回显必须逐字节匹配本轮先前已确认的帧。测试缺口、超时、切换代次和历史淘汰时应显示无法核对，不能推算丢包或改写任务终态。运行 `pnpm exec vitest run loopback-review`。长稳验收另核对[资源趋势和退出](./host.md#长稳证据perf-08)。
+
 打开 Virtual Echo 会话，从工作区菜单进入「环回自检」。检查端口和虚拟来源、帧数、每帧字节数、种子、等待时间和发送总量。启动前核对没有测试 TX，运行后按源会话和实际任务检查每帧 TX 回执、RX 字节范围、误码位与比较位、吞吐和往返延迟。回环标记包含种子、序号和本次运行标识。吞吐使用首帧发送意图至最后一帧完整返回的 Host 单调时钟区间。误码率以通过标记核验的实际比较负载位数为分母。写入量只累计完整确认的帧，查询各帧的操作回执可见部分或未知写入。
 
 - **软件。** 运行 `node --test scripts/loopback-test.test.mjs scripts/product-automation.test.mjs`，核对拆段、位翻转、标记错误、缺字节、超时、缺口、配置变化、部分写和取消。运行 `pnpm test:ui e2e/browser/loopback-tool.spec.ts --workers=1` 检查中英文宽窄窗、预览、接线确认与停止后的真实终态。原生签名集合中的 `native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes` 同时运行 Virtual Echo，自检四帧、256 个确认发送字节和 1,536 个比较位，并检查权限、来源和会话 revision 拒绝。

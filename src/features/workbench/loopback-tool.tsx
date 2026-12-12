@@ -1,10 +1,15 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   ContractValidationError,
   type Operation,
+  type StreamItem,
   type Target,
 } from "@serial-workbench/contracts";
-import { matchesSessionOperation } from "@/lib/host-target";
+import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
+import {
+  matchesSessionOperation,
+  sameSessionIdentity,
+} from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,6 +22,7 @@ import type {
   HostInvocation,
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
+import { reviewLoopback } from "./loopback-review";
 
 export const loopbackAction = "swb.builtin.automation.loopback";
 
@@ -43,6 +49,7 @@ type Access = Pick<
   target: Target;
   port: string;
   source: LoopbackSource;
+  instanceEpoch: string;
   prepare(
     params: Settings & { wired: boolean },
     signal: AbortSignal,
@@ -104,6 +111,9 @@ async function readResult(
   const outcome = outcomes.find((item) => item === value.outcome);
   const {
     frames,
+    seed,
+    runTag,
+    frameBytes,
     sentBytes,
     comparedBits,
     bitErrors,
@@ -114,6 +124,15 @@ async function readResult(
   if (
     !outcome ||
     value.source !== access.source ||
+    !nonnegative(seed) ||
+    !Number.isInteger(seed) ||
+    seed > limits.seed.max ||
+    typeof runTag !== "string" ||
+    !/^[0-9a-f]{16}$/.test(runTag) ||
+    !nonnegative(frameBytes) ||
+    !Number.isInteger(frameBytes) ||
+    frameBytes < limits.frameBytes.min ||
+    frameBytes > limits.frameBytes.max ||
     !nonnegative(sentBytes) ||
     !nonnegative(comparedBits) ||
     !nonnegative(bitErrors) ||
@@ -130,43 +149,48 @@ async function readResult(
       (isRecord(latencyNs) && nonnegative(latencyNs.mean))
     ) ||
     !Array.isArray(frames) ||
-    frames.length > 16
+    frames.length > limits.count.max
   )
     throw new ContractValidationError("Invalid loopback report");
   return {
+    target: access.target,
     outcome,
+    seed,
+    runTag,
+    frameBytes,
     sentBytes,
     comparedBits,
     bitErrors,
     bitErrorRate,
     throughputBytesPerSecond,
     latencyMs: latencyNs === null ? null : Number(latencyNs.mean) / 1e6,
-    frames: frames.map((frame: unknown) => {
+    frames: frames.map((frame: unknown, index) => {
       if (!isRecord(frame))
         throw new ContractValidationError("Invalid loopback frame");
       const state = frameOutcomes.find((item) => item === frame.outcome);
       if (
         !state ||
-        !nonnegative(frame.sequence) ||
+        frame.sequence !== index + 1 ||
         !nonnegative(frame.receivedBytes) ||
+        !Number.isInteger(frame.receivedBytes) ||
+        frame.receivedBytes > frameBytes ||
         typeof frame.operationId !== "string"
       )
         throw new ContractValidationError("Invalid loopback frame");
       const source = frame.source;
+      if (
+        source !== undefined &&
+        (!validateSourceRange(source) ||
+          source.direction !== "rx" ||
+          !sameSessionIdentity(source, access.target))
+      )
+        throw new ContractValidationError("Invalid loopback source");
       return {
         state,
-        sequence: frame.sequence,
+        sequence: index + 1,
         receivedBytes: frame.receivedBytes,
         operationId: frame.operationId,
-        byteRange:
-          isRecord(source) &&
-          source.hostId === access.target.hostId &&
-          source.sessionId === access.target.sessionId &&
-          source.sessionEpoch === access.target.sessionEpoch &&
-          typeof source.byteStart === "string" &&
-          typeof source.byteEnd === "string"
-            ? { start: source.byteStart, end: source.byteEnd }
-            : undefined,
+        source,
       };
     }),
   };
@@ -177,8 +201,10 @@ type Result = Awaited<ReturnType<typeof readResult>>;
 export function LoopbackTool({
   access,
   operations,
+  sourceItems,
 }: {
   access?: Access;
+  sourceItems?: readonly StreamItem[];
   operations: readonly Operation[];
 }) {
   const { t, language } = useI18n();
@@ -258,6 +284,15 @@ export function LoopbackTool({
   const canStart =
     access && !busy && !invalid && !durationInvalid && (!physical || wired);
   const report = result?.id === id ? result?.report : undefined;
+  const instanceEpoch = access?.instanceEpoch;
+  const review = useMemo(
+    () =>
+      report && sourceItems && instanceEpoch
+        ? reviewLoopback(sourceItems, instanceEpoch, report)
+        : [],
+    [sourceItems, instanceEpoch, report],
+  );
+  const verified = review.filter((pair) => pair !== undefined);
   const formatter = new Intl.NumberFormat(language, {
     maximumSignificantDigits: 5,
   });
@@ -403,24 +438,53 @@ export function LoopbackTool({
                 </dd>
               </div>
             </dl>
+            {verified.length > 0 && (
+              <p>
+                {t("loopback.review", {
+                  total: report.frames.length,
+                  checked: verified.length,
+                  matching: verified.filter((pair) => pair.tx === pair.rx)
+                    .length,
+                  repeated: verified.filter((pair) => pair.repeated).length,
+                })}
+              </p>
+            )}
             {report.frames.length > 0 && (
               <details>
                 <summary>{t("loopback.details")}</summary>
                 <ol className="grid gap-2 text-muted-foreground">
-                  {report.frames.map((frame) => (
-                    <li key={frame.operationId} className="wrap-anywhere">
-                      {t("loopback.frame", {
-                        number: frame.sequence,
-                        bytes: frame.receivedBytes,
-                        outcome: t(`loopback.outcome.${frame.state}`),
-                      })}
-                      {frame.byteRange &&
-                        " · " + t("loopback.range", frame.byteRange)}
-                      <div className="select-text font-mono">
-                        {frame.operationId}
-                      </div>
-                    </li>
-                  ))}
+                  {report.frames.map((frame, index) => {
+                    const pair = review[index];
+                    return (
+                      <li key={frame.operationId} className="wrap-anywhere">
+                        {t("loopback.frame", {
+                          number: frame.sequence,
+                          bytes: frame.receivedBytes,
+                          outcome: t(`loopback.outcome.${frame.state}`),
+                        })}
+                        {frame.source?.byteStart &&
+                          frame.source.byteEnd &&
+                          " · " +
+                            t("loopback.range", {
+                              start: frame.source.byteStart,
+                              end: frame.source.byteEnd,
+                            })}
+                        <div className="font-mono">
+                          {pair
+                            ? t("loopback.crc", {
+                                sequence: pair.received ?? "—",
+                                tx: pair.tx,
+                                rx: pair.rx,
+                              })
+                            : t("loopback.unverified")}
+                          {pair?.repeated && " · " + t("loopback.repeated")}
+                        </div>
+                        <div className="select-text font-mono">
+                          {frame.operationId}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ol>
               </details>
             )}

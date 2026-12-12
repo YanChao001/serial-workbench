@@ -3446,26 +3446,36 @@ export async function seedWorkbenchFixture(
                   automationFile = JSON.stringify({
                     outcome: "completed",
                     source: call.params.source,
+                    seed: call.params.seed,
+                    runTag: "ab1234567890cdef",
+                    frameBytes: size,
+                    requestedFrames: count,
+                    comparedFrames: count,
                     sentBytes: count * size,
                     comparedBits: count * (size - 16) * 8,
                     bitErrors: 0,
                     bitErrorRate: 0,
                     throughputBytesPerSecond: 12800,
                     latencyNs: { min: 5000000, max: 5000000, mean: 5000000 },
-                    frames: [
-                      {
-                        sequence: 1,
-                        operationId: "loopback-tx-1",
-                        outcome: "compared",
-                        receivedBytes: size,
-                        source: {
-                          ...call.target,
-                          direction: "rx",
-                          byteStart: "10",
-                          byteEnd: String(10 + size),
-                        },
+                    frames: Array.from({ length: count }, (_, index) => ({
+                      sequence: index + 1,
+                      operationId: `loopback-tx-${index + 1}`,
+                      outcome: "compared",
+                      receivedBytes: size,
+                      comparedBits: (size - 16) * 8,
+                      bitErrors: 0,
+                      latencyNs: 5000000,
+                      source: {
+                        hostId: call.target.hostId,
+                        sessionId: call.target.sessionId,
+                        sessionEpoch: call.target.sessionEpoch,
+                        direction: "rx",
+                        eventStart: String(index * 3 + 2),
+                        eventEnd: String(index * 3 + 3),
+                        byteStart: String(10 + size * index),
+                        byteEnd: String(10 + size * (index + 1)),
                       },
-                    ],
+                    })),
                   });
                 }
                 if (calendar) {

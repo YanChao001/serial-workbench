@@ -2131,6 +2131,11 @@ export const zhCN = {
   "loopback.ber": "误码率",
   "loopback.throughput": "回环吞吐",
   "loopback.latency": "平均往返延迟",
+  "loopback.review":
+    "已核对 {checked} / {total} 帧原始记录，CRC-32 一致 {matching} 帧，观察到重复回显 {repeated} 帧。",
+  "loopback.crc": "回显序号 {sequence} · CRC-32 发送 {tx} / 接收 {rx}",
+  "loopback.repeated": "与先前回显完全相同",
+  "loopback.unverified": "原始记录不足，无法核对整帧",
   "loopback.details": "查看每帧详情",
   "loopback.frame": "第 {number} 帧，接收 {bytes} B，{outcome}",
   "loopback.range": "RX 字节 [{start}, {end})",

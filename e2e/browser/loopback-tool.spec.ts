@@ -77,6 +77,9 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await expect(
     dialog.getByText("RX bytes [10, 74)", { exact: false }),
   ).toBeVisible();
+  await expect(
+    dialog.getByText("Insufficient raw data to check the full frame"),
+  ).toHaveCount(4);
   await dialog.screenshot({ path: info.outputPath("loopback-wide.png") });
   expect(await starts(page)).toEqual([
     expect.objectContaining({

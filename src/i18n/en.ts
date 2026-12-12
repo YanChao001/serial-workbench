@@ -2313,6 +2313,11 @@ export const en = {
   "loopback.ber": "Bit error rate",
   "loopback.throughput": "Loopback throughput",
   "loopback.latency": "Mean round-trip",
+  "loopback.review":
+    "Checked {checked} of {total} frames against raw records. CRC-32 matched on {matching}. Observed {repeated} repeated echoes.",
+  "loopback.crc": "RX sequence {sequence} · CRC-32 TX {tx} / RX {rx}",
+  "loopback.repeated": "Identical to an earlier echo",
+  "loopback.unverified": "Insufficient raw data to check the full frame",
   "loopback.details": "Show frame details",
   "loopback.frame": "Frame {number}, {bytes} B received, {outcome}",
   "loopback.range": "RX bytes [{start}, {end})",
