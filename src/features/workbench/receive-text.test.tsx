@@ -6,7 +6,8 @@ const input = "A\u0001B\r\n".repeat(4000);
 
 function nativeTaskQueue() {
   let frame: FrameRequestCallback | undefined;
-  const tasks: { run: () => void; signal: AbortSignal }[] = [];
+  const tasks: { run: () => void; signal: AbortSignal; priority: string }[] =
+    [];
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     frame = callback;
     return 1;
@@ -15,8 +16,11 @@ function nativeTaskQueue() {
     frame = undefined;
   });
   vi.stubGlobal("scheduler", {
-    async postTask(run: () => void, { signal }: { signal: AbortSignal }) {
-      tasks.push({ run, signal });
+    async postTask(
+      run: () => void,
+      { signal, priority }: { signal: AbortSignal; priority: string },
+    ) {
+      tasks.push({ run, signal, priority });
     },
   });
   return {
@@ -49,6 +53,7 @@ describe("ReceiveText staged append", () => {
     expect(first.length).toBeGreaterThan(0);
     expect(first.length).toBeLessThan(input.length);
     expect(first.endsWith("\r\n")).toBe(true);
+    expect(queue.tasks[0]?.priority).toBe("background");
     expect(input.startsWith(first)).toBe(true);
     expect(followAfterAppend).toHaveBeenCalledTimes(1);
     expect(queue.tasks).toHaveLength(1);
@@ -63,6 +68,33 @@ describe("ReceiveText staged append", () => {
     );
     expect(queue.tasks[0]?.signal.aborted).toBe(true);
     expect(container.textContent).toBe(input);
+  });
+
+  it("appends short user-visible chunks to an existing row at CRLF boundaries", () => {
+    const queue = nativeTaskQueue();
+    const props = {
+      unwrapped: false,
+      stageEligible: true,
+      followAfterAppend: vi.fn(),
+    };
+    const prefix = "hello\n";
+    const { container, rerender } = render(
+      <ReceiveText {...props} text={prefix} />,
+    );
+    rerender(<ReceiveText {...props} text={prefix + input} />);
+    queue.paint();
+    expect(container.textContent?.startsWith(prefix)).toBe(true);
+    expect(queue.tasks).toHaveLength(1);
+    while (queue.tasks.length) {
+      const task = queue.tasks.shift()!;
+      expect(task.priority).toBe("user-visible");
+      const before = container.textContent!.length;
+      act(task.run);
+      const added = container.textContent!.slice(before);
+      expect(added.length).toBeLessThanOrEqual(4100);
+      expect(added.endsWith("\r\n")).toBe(true);
+    }
+    expect(container.textContent).toBe(prefix + input);
   });
 
   it("cancels the old target when receive data is cleared", () => {

@@ -92,6 +92,7 @@ type ReceiveOptions = {
   items?: unknown[];
   ready?: () => void;
   workers?: number;
+  tailInput?: boolean;
   report?: (data: Record<string, unknown>) => Promise<void>;
 };
 
@@ -156,13 +157,22 @@ export async function checkSlowReceive(
         deliveredMs: number;
         nextFrameMs?: number;
       }[] = [];
+      const tailControls: typeof controls = [];
+      let measuringTail = false;
       const record = (event: Event) => {
         if (!event.isTrusted || !(event.target instanceof Element)) return;
-        const action =
-          event.type === "input"
-            ? event.target.matches(".workbench-draft") && "input"
-            : event.target.closest("button")?.getAttribute("aria-label");
-        if (action !== "input" && action !== "Freeze" && action !== "Resume")
+        const draft = event.target.matches(".workbench-draft");
+        const action = draft
+          ? event.type
+          : event.target.closest("button")?.getAttribute("aria-label");
+        if (measuringTail) {
+          if (!draft || (action !== "keydown" && action !== "pointerdown"))
+            return;
+        } else if (
+          action !== "input" &&
+          action !== "Freeze" &&
+          action !== "Resume"
+        )
           return;
         const sample: (typeof controls)[number] = {
           action,
@@ -170,7 +180,7 @@ export async function checkSlowReceive(
           eventMs: event.timeStamp - started,
           deliveredMs: performance.now() - started,
         };
-        controls.push(sample);
+        (measuringTail ? tailControls : controls).push(sample);
         requestAnimationFrame(() => {
           sample.nextFrameMs = performance.now() - started;
         });
@@ -216,17 +226,27 @@ export async function checkSlowReceive(
       let frame = requestAnimationFrame(observe);
       return {
         count,
-        complete: () => fullPayloadNextFrameMs !== undefined,
+        beginTail() {
+          measuringTail = true;
+          document.addEventListener("keydown", record, true);
+          document.addEventListener("pointerdown", record, true);
+        },
+        complete: () =>
+          fullPayloadNextFrameMs !== undefined &&
+          tailControls.every((sample) => sample.nextFrameMs !== undefined),
         stop() {
           clearInterval(timer);
           window.removeEventListener("swb-test-receive", receive);
           cancelAnimationFrame(frame);
           document.removeEventListener("input", record, true);
           document.removeEventListener("click", record, true);
+          document.removeEventListener("keydown", record, true);
+          document.removeEventListener("pointerdown", record, true);
           return {
             deliveries,
             discontinuity,
             controls,
+            tailControls,
             framesMs,
             textProgress,
             fullPayloadMs,
@@ -280,13 +300,25 @@ export async function checkSlowReceive(
     atResume = await count();
     expect(atResume).toBeLessThan(totalChunks);
     await draft.pressSequentially(suffix);
+    if (options.tailInput) {
+      const box = await draft.boundingBox();
+      if (!box) throw new Error("Missing receive test draft");
+      await expect
+        .poll(count, { timeout: 15000, intervals: [50] })
+        .toBeGreaterThanOrEqual(totalChunks * 0.75);
+      await probe.evaluate((probe) => probe.beginTail());
+      await page.keyboard.type("x");
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    }
     await expect
       .poll(() => probe.evaluate((probe) => probe.complete()), {
         timeout: 25000,
       })
       .toBe(true);
     await expectReceiveFollowing(page);
-    await expect(draft).toHaveValue(prefix + during + suffix);
+    await expect(draft).toHaveValue(
+      prefix + during + suffix + (options.tailInput ? "x" : ""),
+    );
     rendering = await finishRendering();
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     rawSha256 = await expectRawBytes(page, bytes);
@@ -296,11 +328,19 @@ export async function checkSlowReceive(
     await cdp.detach();
     // 与长草稿诊断同口径。100 ms 仅作参考，性能验收另跑 T06。
     const referenceMs = 100;
+    const first = samples.deliveries[0]?.elapsedMs;
     const last = samples.deliveries.at(-1)?.elapsedMs;
     report = {
       scope:
         (items ? "Synthetic Chromium RX." : "Paired Chromium RX.") +
         " Latency covers event delivery to the next animation callback.",
+      expectedCodeUnits: expected.length,
+      deliverySpanMs:
+        first !== undefined && last !== undefined ? last - first : undefined,
+      firstBatchToTextMs:
+        first !== undefined && samples.fullPayloadMs !== undefined
+          ? samples.fullPayloadMs - first
+          : undefined,
       lastBatchToTextMs:
         last !== undefined && samples.fullPayloadMs !== undefined
           ? samples.fullPayloadMs - last
@@ -350,5 +390,18 @@ export async function checkSlowReceive(
         chunks > 0 && chunks < totalChunks && nextFrameMs !== undefined,
     ),
   ).toBe(true);
+  if (options.tailInput) {
+    expect(samples.tailControls.map(({ action }) => action)).toEqual([
+      "keydown",
+      "pointerdown",
+    ]);
+    for (const sample of samples.tailControls) {
+      expect(sample.chunks).toBeGreaterThanOrEqual(totalChunks * 0.75);
+      expect(sample.nextFrameMs).toBeDefined();
+    }
+    expect(samples.tailControls[0]!.eventMs).toBeLessThan(
+      samples.fullPayloadMs!,
+    );
+  }
   return report;
 }

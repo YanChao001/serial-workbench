@@ -230,6 +230,7 @@ try {
     try {
       const report = await checkSlowReceive(page, browser, {
         ready: () => process.stdout.write("receive-ready\n"),
+        tailInput: process.env.SWB_TEST_RECEIVE_TAIL_INPUT === "1",
         report: async (samples) => {
           timing = samples;
         },
