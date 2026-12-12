@@ -1472,6 +1472,68 @@ fn fault_opener(
     })
 }
 #[test]
+fn complete_volume_writes_submit_one_exact_frame_per_record() {
+    use serial_workbench_host::capture::writer::CaptureVolume;
+    use sha2::{Digest as _, Sha256};
+    use std::io::{self, Write};
+    use std::sync::{Arc, mpsc};
+
+    struct Volume(fs::File, mpsc::Sender<Vec<u8>>);
+    impl Write for Volume {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.write_all(bytes)?;
+            self.1.send(bytes.to_vec()).unwrap();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
+    impl CaptureVolume for Volume {
+        fn sync_all(&mut self) -> io::Result<()> {
+            self.0.sync_all()
+        }
+        fn length(&self) -> io::Result<u64> {
+            Ok(self.0.metadata()?.len())
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap().join("full-writes");
+    let (send, writes) = mpsc::channel();
+    let mut writer = CaptureWriter::create_with_storage(
+        &path,
+        vec![CaptureSource {
+            device_id: Some(support::id("controlled")),
+            ..source()
+        }],
+        CaptureLimits::default(),
+        Arc::new(move |file| Ok(Box::new(Volume(file, send.clone())))),
+    )
+    .unwrap();
+    assert_eq!(
+        writes.try_iter().collect::<Vec<_>>(),
+        [b"SWBR05\n".to_vec()]
+    );
+    for (ordinal, elapsed) in [(1, 0u64), (2, 123_456)] {
+        let record = CaptureRecord {
+            record_ordinal: ordinal.into(),
+            entry: entry(ordinal),
+        };
+        let json = serde_json::to_vec(&record).unwrap();
+        let mut frame = (json.len() as u32).to_le_bytes().to_vec();
+        frame.extend_from_slice(&elapsed.to_le_bytes());
+        frame.extend_from_slice(&json);
+        let checksum = Sha256::digest(&frame[4..]);
+        frame.extend_from_slice(&checksum);
+
+        writer.push(record.entry, 1_000 + elapsed).unwrap();
+        assert_eq!(writes.try_iter().collect::<Vec<_>>(), [frame]);
+    }
+    writer.finish().unwrap();
+}
+
+#[test]
 fn actual_partial_volume_write_failure_preserves_the_uncommitted_tail() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().canonicalize().unwrap().join("partial-disk");

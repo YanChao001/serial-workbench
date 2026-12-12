@@ -50,7 +50,9 @@ Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 �
 
 ## 异步写盘（LOG-06）
 
-用 `cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_storage_limits --test capture_recovery --test capture_api_host` 验证录制线程和独立 Raw 读者。慢写入夹具阻塞数据卷，在队列溢出前后核对读者仍按序收到事件、录制队列受限并释放额度。容量、预留空间与注入的磁盘已满错误分别验证。部分写入保留失败卷，校验仅恢复完整的已提交前缀。
+用 `cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_storage_limits --test capture_recovery --test capture_api_host` 验证录制线程和独立 Raw 读者。慢写入夹具阻塞数据卷，在队列溢出前后核对读者仍按序收到事件、录制队列受限并释放额度。容量、预留空间与注入的磁盘已满错误分别验证。
+
+用计数写入器核对卷头及相邻两条记录。底层接受全部字节时，每条记录一次提交，逐字节核对长度、录制时间、JSON 和摘要。短写由同一次 `write_all` 继续补齐。若中途失败，保留失败卷，独立校验仅恢复完整的已提交前缀。
 
 在磁盘同步处阻塞并注入失败。检查状态查询可报告写入 2 条、刷新 2 条、同步 1 条、独立验证 0 条，持久任务进度仍为 1 条，另一个读者仍能收到新事件。放行后检查停止回执为写盘失败，独立扫描仍只验证第一条。Windows 另外复验清单的只读与共享句柄保护。录制状态面板显示四种水位。 [Host 录制完整性](../../crates/host/tests/capture_integrity.rs) · [状态面板](../../src/features/workbench/capture-status.test.tsx)
 

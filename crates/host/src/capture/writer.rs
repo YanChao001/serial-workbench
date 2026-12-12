@@ -621,14 +621,21 @@ impl CaptureWriter {
             record_ordinal: ordinal,
             entry,
         };
-        let json = serde_json::to_vec(&record).map_err(|_| corrupt())?;
-        let recorded = self
-            .format
-            .uses_recorder_clock()
-            .then(|| self.timeline.at(observed));
-        let time = recorded.map(u64::to_le_bytes);
-        let time_bytes = time.as_ref().map_or(&[][..], |value| value.as_slice());
-        let size = self.record_size(json.len())?;
+        // 每条记录就地编码为完整帧，不跨记录缓冲。短写仍由 write_all 补齐。
+        let timed = self.format.uses_recorder_clock();
+        let header_len = if timed { 12 } else { 4 };
+        let mut frame = Vec::with_capacity(512);
+        frame.resize(header_len, 0);
+        serde_json::to_writer(&mut frame, &record).map_err(|_| corrupt())?;
+        let json_len = frame.len() - header_len;
+        let size = self.record_size(json_len)?;
+        frame[..4].copy_from_slice(&(json_len as u32).to_le_bytes());
+        let recorded = timed.then(|| self.timeline.at(observed));
+        if let Some(time) = recorded {
+            frame[4..header_len].copy_from_slice(&time.to_le_bytes());
+        }
+        let checksum = record_digest(recorded, &frame[header_len..]);
+        frame.extend_from_slice(&checksum);
         // 分卷沿用帧中保存的录制时间，磁盘采样和检查点仍按写入时刻推进。
         let volume_time = recorded.unwrap_or(now);
         let rotate = self.volume_size > self.format.magic().len() as u64
@@ -646,16 +653,8 @@ impl CaptureWriter {
         self.volume_clock.get_or_insert(volume_time);
         let offset = self.volume_size;
         let file = self.file.as_mut().ok_or_else(corrupt)?;
-        file.write_all(&(json.len() as u32).to_le_bytes())
-            .map_err(io_error)?;
-        file.write_all(time_bytes).map_err(io_error)?;
-        file.write_all(&json).map_err(io_error)?;
-        let checksum = record_digest(recorded, &json);
-        file.write_all(&checksum).map_err(io_error)?;
-        self.volume_hash.update((json.len() as u32).to_le_bytes());
-        self.volume_hash.update(time_bytes);
-        self.volume_hash.update(&json);
-        self.volume_hash.update(checksum);
+        file.write_all(&frame).map_err(io_error)?;
+        self.volume_hash.update(&frame);
         self.volume_size += size;
         self.total += size;
         let location = IndexEntry {
