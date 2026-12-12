@@ -195,14 +195,14 @@ export function UartWaveformTool({
 
   return (
     <form className="min-w-0 space-y-4" onSubmit={decode}>
+      <WorkbenchFileField
+        label={t("workbench.uart.captureFile")}
+        actionLabel={t("workbench.uart.choose")}
+        filename={capture?.name}
+        ariaDisabled={action.busy}
+        onChoose={choose}
+      />
       <fieldset className="min-w-0 space-y-3" disabled={action.busy}>
-        <WorkbenchFileField
-          label={t("workbench.uart.captureFile")}
-          actionLabel={t("workbench.uart.choose")}
-          filename={capture?.name}
-          disabled={action.busy}
-          onChoose={choose}
-        />
         {capture?.format === "csv" && (
           <label className="workbench-form-row">
             <span>{t("workbench.uart.sampleRate")}</span>
