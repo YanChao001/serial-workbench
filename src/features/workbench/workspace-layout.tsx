@@ -26,6 +26,7 @@ import type {
   SerialConfiguration,
   Operation,
   OpenParams,
+  RebindParams,
   WorkspaceDocument,
   SessionSnapshot,
   TerminalSettings,
@@ -55,7 +56,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { InfoIcon, LockKeyholeIcon } from "lucide-react";
+import { HistoryIcon, InfoIcon, LockKeyholeIcon } from "lucide-react";
 import type { WorkbenchLabels } from "./labels";
 import type { SendSourceMetadata } from "@/providers/host-context";
 import {
@@ -129,7 +130,9 @@ import {
 import {
   connectSessionTabs,
   enrichWorkspacePorts,
+  matchesRebind,
   reconcileWorkspaceTabs,
+  sameJsonValue,
   sameWorkspace,
 } from "./workspace-model";
 import { canWriteSession } from "./session-write";
@@ -148,6 +151,7 @@ import {
   historyPosition,
   historyTrimmedAfter,
   type HistoryPosition,
+  type HistoryStreamItem,
 } from "@/lib/receive-history";
 import {
   WorkspaceSendPanel,
@@ -298,7 +302,8 @@ type WorkbenchPanel =
   | "tasks"
   | "metrics"
   | "logs"
-  | "sendHistory";
+  | "sendHistory"
+  | "previousEpoch";
 const workbenchDialogSizes: Partial<
   Record<WorkbenchPanel, WorkbenchDialogSize>
 > = {
@@ -312,6 +317,7 @@ const workbenchDialogSizes: Partial<
   metrics: "large",
   logs: "large",
   sendHistory: "large",
+  previousEpoch: "large",
   diagnostics: "compact",
   framing: "large",
   offlineFixture: "large",
@@ -379,6 +385,7 @@ export type WorkbenchToolContext = {
   trackCapture: CaptureTracker;
   recentConnections: ReturnType<typeof useRecentConnections>;
   reviewDeviceBindingId?: string;
+  onDeviceRebound?: (selection: RebindParams) => void;
   selectedViewId?: string;
   session?: SessionSnapshot;
   configuration: SerialConfiguration;
@@ -442,6 +449,13 @@ export type WorkbenchToolContext = {
 type WorkbenchActionFailure = Omit<WorkbenchFailure, "message"> & {
   rfc2217?: Rfc2217OpenDiagnostic;
 };
+
+type ClearMarker = { source: string; position: HistoryPosition };
+function historyKey(item?: HistoryStreamItem) {
+  return item
+    ? streamSourceKey(item.kind === "source" ? item.event : item.gap)
+    : "";
+}
 
 export type WorkspaceLayoutProps = {
   receiveHistory?: StreamViewProps["historyLimits"];
@@ -885,6 +899,10 @@ export function WorkspaceLayout({
   }, [choiceScope, state.devices]);
   const [dialog, setDialog] = useState<WorkbenchPanel | null>(null);
   const [reviewDeviceBindingId, setReviewDeviceBindingId] = useState<string>();
+  const [confirmedRebind, setConfirmedRebind] = useState<{
+    scope: string;
+    selection: RebindParams;
+  }>();
   const [deviceListOpen, setDeviceListOpen] = useState(false);
   const recentConnections = useRecentConnections(
     host,
@@ -1001,8 +1019,9 @@ export function WorkspaceLayout({
   const dialogTrigger = useRef<HTMLElement | null>(null);
   const [broadcastMemory] = useState<BroadcastMemory>(() => new Map());
   const [clearThrough, setClearThrough] = useState<
-    ReadonlyMap<string, { source: string; position: HistoryPosition }>
+    ReadonlyMap<string, readonly ClearMarker[]>
   >(new Map());
+  const [openedHistory, setOpenedHistory] = useState<string>();
   const [viewModes, setViewModes] = useState<WindowViewModes>({});
   const [receiveBookmarks, setReceiveBookmarks] = useState<
     ReadonlyMap<string, readonly StreamBookmark[]>
@@ -2184,11 +2203,39 @@ export function WorkspaceLayout({
   const savedViewBinding = savedWorkspace?.bindings.find(
     (entry) => entry.bindingId === selectedBinding?.bindingId,
   );
-  const reboundDevice =
+  const rebindScope =
     session?.state === "disconnected" &&
     session.reconnect?.state === "requires_rebind" &&
-    savedViewBinding?.deviceId !== session.deviceId
-      ? resolveViewDevice(savedViewBinding, state.devices, state.devicesStale)
+    savedViewBinding
+      ? JSON.stringify([
+          captureOwnerScope,
+          session.sessionId,
+          session.sessionEpoch,
+          session.revision,
+          savedViewBinding.bindingId,
+        ])
+      : undefined;
+  // 同序列号设备并存时，用户可以明确选回原端口，保存后的设备 ID 仍相同。
+  const confirmation =
+    confirmedRebind?.scope === rebindScope
+      ? confirmedRebind?.selection
+      : undefined;
+  const candidate =
+    rebindScope && savedViewBinding && !state.devicesStale
+      ? state.devices.find(
+          (device) =>
+            device.hostId === savedViewBinding.hostId &&
+            device.deviceId === savedViewBinding.deviceId,
+        )
+      : undefined;
+  const reboundDevice =
+    candidate &&
+    savedViewBinding &&
+    savedViewBinding.portName === candidate.systemName &&
+    sameJsonValue(savedViewBinding.fingerprint, candidate.fingerprint) &&
+    (candidate.deviceId !== session?.deviceId ||
+      (confirmation && matchesRebind(savedViewBinding, confirmation)))
+      ? candidate
       : undefined;
   const viewDevice = selectedTab?.source?.device ?? selectedBinding;
   const boundDevice = resolveViewDevice(
@@ -2216,7 +2263,8 @@ export function WorkspaceLayout({
     isReplay ||
     isCapture ||
     connectionSession ||
-    (!deviceChoice && reboundDevice)
+    (reboundDevice &&
+      (!deviceChoice || deviceChoice === reboundDevice.deviceId))
       ? undefined
       : session?.state === "disconnected" &&
           session.reconnect &&
@@ -2688,12 +2736,27 @@ export function WorkspaceLayout({
     );
   }
   const cleared = clearThrough.get(selected ?? "");
-  const firstItem = stream?.items[0];
-  const streamIdentity =
-    firstItem?.kind === "source" ? firstItem.event : firstItem?.gap;
-  const historySource = streamIdentity ? streamSourceKey(streamIdentity) : "";
-  const marker =
-    cleared?.source === historySource ? cleared?.position : undefined;
+  const historySource = historyKey(stream?.items[0]);
+  const marker = cleared?.find(
+    (item) => item.source === historySource,
+  )?.position;
+  const previous =
+    !isReplay && !isCapture && !stream?.error
+      ? stream?.previousEpoch
+      : undefined;
+  const previousSource = historyKey(previous?.items[0]);
+  const previousClear = cleared?.find((item) => item.source === previousSource);
+  const previousItems = useMemo(
+    () => historyAfter(previous?.items ?? [], previousClear?.position),
+    [previous?.items, previousClear],
+  );
+  const historyScope = previousItems.length
+    ? JSON.stringify([captureOwnerScope, selected, previousSource])
+    : undefined;
+  useEffect(() => {
+    if (dialog === "previousEpoch" && openedHistory !== historyScope)
+      setDialog(null);
+  }, [dialog, openedHistory, historyScope]);
   const items = useMemo(
     () => historyAfter(stream?.items ?? [], marker),
     [stream?.items, marker],
@@ -3390,6 +3453,22 @@ export function WorkspaceLayout({
         ) : (
           <StreamView
             allowTerminalLinks={!isReplay && !isCapture}
+            toolbarStatus={
+              historyScope && (
+                <>
+                  <span className="workbench-toolbar-spacer" />
+                  <WorkbenchIconButton
+                    label={t("workbench.reconnect.history")}
+                    onClick={(event) => {
+                      setOpenedHistory(historyScope);
+                      showDialog("previousEpoch", event.currentTarget);
+                    }}
+                  >
+                    <HistoryIcon aria-hidden="true" />
+                  </WorkbenchIconButton>
+                </>
+              )
+            }
             mappedReceive={
               receiveRules && toolLabels?.mappedReceive
                 ? { rules: receiveRules, label: toolLabels.mappedReceive }
@@ -3490,13 +3569,16 @@ export function WorkspaceLayout({
             onOpenActivity={() => showDialog("activity")}
             onClearView={() =>
               setClearThrough((current) =>
-                new Map(current).set(selected ?? "", {
-                  source: historySource,
-                  position: historyPosition(
-                    stream?.items ?? [],
-                    stream?.removed,
-                  ),
-                }),
+                new Map(current).set(selected ?? "", [
+                  {
+                    source: historySource,
+                    position: historyPosition(
+                      stream?.items ?? [],
+                      stream?.removed,
+                    ),
+                  },
+                  ...(previousClear ? [previousClear] : []),
+                ]),
               )
             }
             captureActive={
@@ -3775,21 +3857,23 @@ export function WorkspaceLayout({
               ],
         )}
         title={
-          dialog
-            ? (toolLabels?.[dialog as WorkbenchTool] ??
-              (dialog === "serialBridge"
-                ? t("serialBridge.title")
-                : undefined) ??
-              labels[
-                dialog as
-                  | "capture"
-                  | "activity"
-                  | "tasks"
-                  | "metrics"
-                  | "logs"
-                  | "sendHistory"
-              ])
-            : ""
+          dialog === "previousEpoch"
+            ? `${t("workbench.reconnect.history")} · ${labels.readOnly}`
+            : dialog
+              ? (toolLabels?.[dialog as WorkbenchTool] ??
+                (dialog === "serialBridge"
+                  ? t("serialBridge.title")
+                  : undefined) ??
+                labels[
+                  dialog as
+                    | "capture"
+                    | "activity"
+                    | "tasks"
+                    | "metrics"
+                    | "logs"
+                    | "sendHistory"
+                ])
+              : ""
         }
         closeLabel={labels.closeView}
         returnFocus={dialogTrigger}
@@ -3938,6 +4022,29 @@ export function WorkspaceLayout({
               />
             )}
             {dialog === "logs" && <WorkbenchLogPanel />}
+            {dialog === "previousEpoch" &&
+              previous &&
+              openedHistory === historyScope && (
+                <div className="flex h-full min-h-0">
+                  <StreamView
+                    items={previousItems}
+                    trimmed={
+                      previous.removed
+                        ? historyTrimmedAfter(
+                            previous.removed,
+                            previousClear?.position,
+                          )
+                        : previous.trimmed && !previousClear
+                    }
+                    encoding={receiveEncoding}
+                    sendEncoding={sendEncoding}
+                    initialMode={selectedTab?.view?.receiveMode}
+                    terminalSettings={terminalSettings}
+                    presentationLabels={presentationLabels}
+                    labels={labels}
+                  />
+                </div>
+              )}
             {dialog === "liveComparison" && (
               <Suspense fallback={null}>
                 <LiveSessionComparison
@@ -3986,12 +4093,17 @@ export function WorkspaceLayout({
                 "activity",
                 "logs",
                 "sendHistory",
+                "previousEpoch",
                 "liveComparison",
               ].includes(dialog) &&
               renderTool?.(dialog as WorkbenchTool, {
                 trackCapture,
                 recentConnections,
                 reviewDeviceBindingId,
+                onDeviceRebound: rebindScope
+                  ? (selection) =>
+                      setConfirmedRebind({ scope: rebindScope, selection })
+                  : undefined,
                 selectedViewId: isCapture ? undefined : selectedTab?.id,
                 session: isCapture
                   ? undefined

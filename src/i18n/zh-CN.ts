@@ -3470,6 +3470,7 @@ export const zhCN = {
   "workbench.reconnect.stop": "停止重连",
   "workbench.reconnect.stopping": "正在停止重连",
   "workbench.reconnect.reviewDevice": "查看设备绑定",
+  "workbench.reconnect.history": "断线前的收发记录",
   "workbench.reconnect.settings": "自动重连",
   "workbench.reconnect.enable": "启用重连",
   "workbench.reconnect.initialDelay": "首次间隔（ms）",

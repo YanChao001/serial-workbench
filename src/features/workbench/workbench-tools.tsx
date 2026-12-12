@@ -530,6 +530,7 @@ export function WorkbenchTools({
           hostId={host.connection?.attachment.hostId}
           devicesStale={host.state.devicesStale}
           reviewBindingId={context.reviewDeviceBindingId}
+          onRebound={context.onDeviceRebound}
           workspace={base}
           recent={recent}
           labels={labels.devices}

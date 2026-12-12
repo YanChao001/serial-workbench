@@ -28,7 +28,7 @@ import { Info } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
-import { sameJsonValue } from "./workspace-model";
+import { matchesRebind, sameJsonValue } from "./workspace-model";
 import { resolveRecentDevice } from "./connection-presets";
 import { formatSerialLine } from "./serial-configuration";
 
@@ -93,6 +93,7 @@ export type DeviceLibraryProps = {
     signal?: AbortSignal,
   ) => Promise<WorkspaceDocumentResult>;
   onAcknowledged?: (result: WorkspaceDocumentResult) => void;
+  onRebound?: (selection: RebindParams) => void;
   recentLoading?: boolean;
   recentError?: string;
   onRetryRecent?: () => void;
@@ -130,6 +131,7 @@ function LibraryContent({
   onSaveFavorites,
   onRebindDevice,
   onAcknowledged,
+  onRebound,
   recentLoading,
   recentError,
   onRetryRecent,
@@ -282,6 +284,7 @@ function LibraryContent({
         throw new DOMException("Workspace changed", "AbortError");
       setConfirmed(result);
       onAcknowledged?.(result);
+      return matches(result);
     } finally {
       if (expectedReceipt.current === receipt)
         expectedReceipt.current = undefined;
@@ -310,22 +313,18 @@ function LibraryContent({
       throw new Error(labels.chooseDevice);
     const snapshot = selection;
     try {
-      await mutate(
+      const confirmedSelection = await mutate(
         (base, requestSignal) => onRebindDevice(base, snapshot, requestSignal),
         (saved) =>
           saved.document.value.bindings.some(
             (binding) =>
-              binding.bindingId === snapshot.bindingId &&
               binding.hostId === saved.scope.target.hostId &&
-              binding.deviceId === snapshot.deviceId &&
-              binding.portName === snapshot.expectedDevice.systemName &&
-              sameJsonValue(
-                binding.fingerprint,
-                snapshot.expectedDevice.fingerprint,
-              ),
+              matchesRebind(binding, snapshot),
           ),
         signal,
       );
+      if (confirmedSelection && latestSelection.current === snapshot)
+        onRebound?.(snapshot);
     } catch (reason) {
       if (
         nativeErrorCode(reason) === "REBIND_TARGET_CHANGED" &&

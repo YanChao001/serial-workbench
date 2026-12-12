@@ -3806,6 +3806,7 @@ export const en = {
   "workbench.reconnect.stop": "Stop reconnecting",
   "workbench.reconnect.stopping": "Stopping reconnect",
   "workbench.reconnect.reviewDevice": "Review device binding",
+  "workbench.reconnect.history": "History before disconnect",
   "workbench.reconnect.settings": "Auto reconnect",
   "workbench.reconnect.enable": "Enable reconnect",
   "workbench.reconnect.initialDelay": "First delay (ms)",

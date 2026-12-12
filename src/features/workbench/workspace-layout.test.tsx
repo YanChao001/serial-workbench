@@ -1625,6 +1625,63 @@ it("reviews the saved binding after an identity mismatch, then offers the newly 
   expect(adapter.open).toHaveBeenCalledOnce();
 });
 
+it("allows an explicit reopen on the same port only after its identity is confirmed and still matches", async () => {
+  const { adapter, document, first } = deviceSelectionFixture();
+  const tools = vi.fn(
+    (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
+  );
+  const content = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={document}
+      savedWorkspace={document}
+      workspaceId="default"
+      renderTool={tools}
+      toolLabels={workbenchToolLabels(createTranslator(en)).layout}
+    />
+  );
+  const view = render(content());
+  const open = { name: "Open COM5" };
+  fireEvent.click(screen.getByRole("button", open));
+  await screen.findByRole("button", { name: "Close session" });
+  adapter.state.sessions = [
+    {
+      ...session(),
+      state: "disconnected",
+      txGate: "disconnected",
+      reconnect: { state: "requires_rebind", attempts: "0" },
+    },
+  ];
+  view.rerender(content());
+  const review = { name: "Review device binding" };
+  expect(screen.queryByRole("button", open)).toBeNull();
+  fireEvent.click(screen.getByRole("button", review));
+  const context = tools.mock.lastCall![1];
+  const dialog = screen.getByRole("dialog", { name: "Devices" });
+  act(() =>
+    context.onDeviceRebound!({
+      bindingId: context.reviewDeviceBindingId!,
+      deviceId: first.deviceId,
+      expectedDevice: {
+        systemName: first.systemName,
+        fingerprint: first.fingerprint,
+      },
+    }),
+  );
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(screen.getByRole("button", open)).toBeEnabled();
+  adapter.state.devices = [
+    { ...first, fingerprint: { ...first.fingerprint, serialNumber: "OTHER" } },
+  ];
+  view.rerender(content());
+  expect(screen.queryByRole("button", open)).toBeNull();
+  expect(screen.getByRole("button", review)).toBeEnabled();
+  expect(adapter.open).toHaveBeenCalledOnce();
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+
 it("targets the chosen serial device for controls while another session view stays selected", async () => {
   const adapter = host();
   adapter.state.devices = [
@@ -2064,43 +2121,104 @@ it.each(["add", "remove", "replace"] as const)(
     expect(adapter.send).not.toHaveBeenCalled();
   },
 );
-it("clears only the current view and shows new data after the bounded reader trims the cleared marker", async () => {
-  const adapter = host();
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
-  const item = (
-    text: string,
-    seq: string,
-  ): import("@serial-workbench/contracts").StreamItem => ({
-    kind: "source",
-    event: {
-      hostId: "host",
-      instanceEpoch: "1",
-      sessionId: "session",
-      sessionEpoch: "1",
-      eventSeq: seq,
-      configurationRevision: "1",
-      time: {
-        clockId: "clock",
-        sourceMonoNs: seq,
-        receivedWallTime: "2026-11-08T00:00:00Z",
-        precision: {
-          source: "host_read",
-          resolutionNs: "1",
-          syncMethod: "none",
-        },
-      },
-      kind: "rx",
-      payload: {
-        bytesBase64: btoa(text),
-        byteStart: String(Number(seq) - 1),
-        byteEnd: seq,
+const receivedByte = (
+  text: string,
+  seq: string,
+  sessionEpoch = "1",
+): import("@serial-workbench/contracts").StreamItem => ({
+  kind: "source",
+  event: {
+    hostId: "host",
+    instanceEpoch: "1",
+    sessionId: "session",
+    sessionEpoch,
+    eventSeq: seq,
+    configurationRevision: "1",
+    time: {
+      clockId: "clock",
+      sourceMonoNs: seq,
+      receivedWallTime: "2026-11-08T00:00:00Z",
+      precision: {
+        source: "host_read",
+        resolutionNs: "1",
+        syncMethod: "none",
       },
     },
+    kind: "rx",
+    payload: {
+      bytesBase64: btoa(text),
+      byteStart: String(Number(seq) - 1),
+      byteEnd: seq,
+    },
+  },
+});
+it("keeps only uncleared history in a read-only dialog after reconnect and closes it on revocation", async () => {
+  const adapter = host();
+  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const content = () => (
+    <WorkspaceLayout host={adapter} labels={labels} toolLabels={toolLabels} />
+  );
+  const original = {
+    items: [receivedByte("A", "1")],
+    error: null,
+    trimmed: false,
+  };
+  adapter.state.streams = new Map([["session", original]]);
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  const clear = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Clear receive view" }));
+  clear();
+  const restored = {
+    items: [receivedByte("C", "1", "2")],
+    trimmed: false,
+    error: null,
+    previousEpoch: {
+      sessionEpoch: "1",
+      items: [...original.items, receivedByte("B", "2")],
+      trimmed: false,
+    },
+  };
+  adapter.state = {
+    ...adapter.state,
+    sessions: [{ ...session(), sessionEpoch: "2" }],
+    streams: new Map([["session", restored]]),
+  };
+  view.rerender(content());
+  expect(screen.getByRole("log")).toHaveTextContent("C");
+  clear();
+  const history = { name: "History before disconnect" };
+  fireEvent.click(screen.getByRole("button", history));
+  const dialog = await screen.findByRole("dialog", {
+    name: /History before disconnect.*Read only/,
   });
+  expect(within(dialog).getByRole("log")).toHaveTextContent("B");
+  expect(within(dialog).getByRole("log")).not.toHaveTextContent(/A|C/);
+  expect(within(dialog).queryByRole("button", { name: "Send" })).toBeNull();
   adapter.state.streams = new Map([
     [
       "session",
-      { items: [item("A", "1"), item("B", "2")], error: null, trimmed: false },
+      { items: [], trimmed: false, error: new Error("permission revoked") },
+    ],
+  ]);
+  view.rerender(content());
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", history)).toBeNull();
+  expect(adapter.open).toHaveBeenCalledOnce();
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+it("clears only the current view and shows new data after the bounded reader trims the cleared marker", async () => {
+  const adapter = host();
+  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  adapter.state.streams = new Map([
+    [
+      "session",
+      {
+        items: [receivedByte("A", "1"), receivedByte("B", "2")],
+        error: null,
+        trimmed: false,
+      },
     ],
   ]);
   const view = render(
@@ -2114,7 +2232,10 @@ it("clears only the current view and shows new data after the bounded reader tri
   adapter.state = {
     ...adapter.state,
     streams: new Map([
-      ["session", { items: [item("C", "3")], error: null, trimmed: true }],
+      [
+        "session",
+        { items: [receivedByte("C", "3")], error: null, trimmed: true },
+      ],
     ]),
   };
   view.rerender(

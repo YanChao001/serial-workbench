@@ -1,0 +1,430 @@
+/// <reference lib="dom" />
+import { expect, test, type Page } from "@playwright/test";
+import type {
+  DeviceDescriptor,
+  SessionSnapshot,
+  StreamItem,
+} from "@serial-workbench/contracts";
+import { session } from "../../src/features/workbench/test-fixtures";
+import { defaults } from "./json-fixtures";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+
+test.use({ trace: "off", screenshot: "off" });
+
+const device: DeviceDescriptor = {
+  hostId: "workbench-gui-host",
+  deviceId: "device",
+  systemName: "COM5",
+  fingerprint: {
+    transport: "serial",
+    evidence: "serialNumber",
+    serialNumber: "TEST-ADAPTER",
+    vid: 0x1a86,
+    pid: 0x7523,
+    topologyPath: "usb/1/5",
+  },
+  capabilities: session().capabilities,
+};
+
+async function openSerial(page: Page) {
+  await seedWorkbenchFixture(page, {
+    device,
+    watchSessionChanges: true,
+    watchDeviceDirectory: true,
+    manualSendReceipts: true,
+    workspace: {
+      ...defaults.workspace,
+      bindings: [
+        {
+          bindingId: "serial-binding",
+          hostId: device.hostId,
+          deviceId: device.deviceId,
+          portName: device.systemName,
+          fingerprint: device.fingerprint,
+          configuration: session().configuration,
+          reconnect: { enabled: true, maxDelayMs: "1000", maxAttempts: "3" },
+        },
+      ],
+      views: [
+        {
+          id: "serial-view",
+          bindingId: "serial-binding",
+          name: "Controller",
+          color: "#2266AA",
+          icon: "terminal",
+          pinned: false,
+          receiveMode: "text",
+          sendMode: "text",
+        },
+      ],
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open COM5" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const fixture = window.workbenchFixture;
+        return fixture.watchingSession && fixture.rawSubscriptions.length;
+      }),
+    )
+    .toBe(1);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toMatchObject([
+    {
+      deviceId: device.deviceId,
+      params: {
+        binding: { workspaceId: "default", bindingId: "serial-binding" },
+      },
+    },
+  ]);
+}
+
+async function changeSession(page: Page, snapshot: SessionSnapshot) {
+  expect(
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(value) as SessionSnapshot,
+        ),
+      JSON.stringify(snapshot),
+    ),
+  ).toBe(1);
+}
+
+const disconnected: SessionSnapshot = {
+  ...session(),
+  state: "disconnected",
+  txGate: "disconnected",
+  revision: "2",
+  reconnect: { state: "idle", attempts: "0" },
+};
+async function waitForRetry(
+  page: Page,
+  phase: "waiting" | "attempting" = "waiting",
+) {
+  await changeSession(page, disconnected);
+  await changeSession(page, {
+    ...disconnected,
+    revision: "3",
+    reconnect: { state: "waiting", attempts: "0" },
+  });
+  const stop = page.getByRole("button", { name: "Stop reconnecting" });
+  await expect(stop).toHaveAccessibleDescription("Waiting to retry");
+  if (phase === "attempting") {
+    await changeSession(page, {
+      ...disconnected,
+      revision: "4",
+      reconnect: { state: "attempting", attempts: "1" },
+    });
+    await expect(stop).toHaveAccessibleDescription("Reopening the port");
+  }
+  return stop;
+}
+
+function writes(page: Page) {
+  return page.evaluate(() =>
+    window.workbenchFixture.invocations
+      .filter((entry) => entry.actionId === "session.tx")
+      .map(({ target, params }) => [
+        target.sessionId,
+        target.sessionEpoch,
+        params.bytesBase64,
+      ]),
+  );
+}
+
+function rxSource() {
+  const source = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (source?.kind !== "source") throw new Error("Missing RX fixture");
+  return source.event;
+}
+function reopenedStream(): StreamItem[] {
+  const event = { ...rxSource(), sessionEpoch: "2" };
+  return [
+    {
+      kind: "source",
+      event: {
+        ...event,
+        eventSeq: "1",
+        kind: "lifecycle",
+        payload: { state: "open" },
+      },
+    },
+    {
+      kind: "source",
+      event: {
+        ...event,
+        eventSeq: "2",
+        kind: "rx",
+        payload: { bytesBase64: "UkVBRFkNCg==", byteStart: "0", byteEnd: "7" },
+      },
+    },
+  ];
+}
+
+test("same-device recovery keeps prior traffic read-only and sends only explicit writes to the new epoch", async ({
+  page,
+}) => {
+  await openSerial(page);
+  const previousReader = await page.evaluate(
+    () => window.workbenchFixture.rawSubscriptions[0],
+  );
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await draft.fill("STATUS?");
+  await send.click();
+  const first = ["session", "1", "U1RBVFVTPw=="];
+  await expect.poll(() => writes(page)).toEqual([first]);
+  expect(
+    await page.evaluate<number, unknown[]>(
+      (items) => window.workbenchFixture.emitRaw(items),
+      workbenchStreamItems(),
+    ),
+  ).toBe(1);
+  const log = page.getByRole("log");
+  await expect(log).toContainText("OK");
+  const late = {
+    kind: "source",
+    event: {
+      ...rxSource(),
+      kind: "rx",
+      eventSeq: "4",
+      payload: { bytesBase64: "TEFURQ==", byteStart: "4", byteEnd: "8" },
+    },
+  } satisfies StreamItem;
+  expect(
+    await page.evaluate<number, unknown[]>(
+      (items) =>
+        window.workbenchFixture.emitRaw(items, "session", undefined, true),
+      [late],
+    ),
+  ).toBe(1);
+  await waitForRetry(page, "attempting");
+  await expect(send).toBeDisabled();
+  await expect(log).toContainText("OK");
+  const before = await page.evaluate(
+    () => window.workbenchFixture.queryInputs.length,
+  );
+  const restored = { ...session(), sessionEpoch: "2", revision: "5" };
+  await changeSession(page, restored);
+  await expect
+    .poll(() =>
+      page.evaluate((old) => {
+        const readers = window.workbenchFixture.rawSubscriptions;
+        return (
+          window.workbenchFixture.watchingSession &&
+          readers.length === 1 &&
+          readers[0] !== old
+        );
+      }, previousReader),
+    )
+    .toBe(true);
+  const recovery = await page.evaluate(
+    (offset) =>
+      window.workbenchFixture.queryInputs
+        .slice(offset)
+        .filter(({ actionId }) =>
+          [
+            "state.scopes",
+            "state.snapshot",
+            "state.subscribe",
+            "stream.cursor",
+            "stream.subscribe",
+          ].includes(actionId),
+        )
+        .map(({ actionId, target, params }) => ({
+          actionId,
+          epoch: target.sessionEpoch,
+          after: params.after,
+        })),
+    before,
+  );
+  expect(recovery[0]?.actionId).toBe("state.scopes");
+  expect(
+    recovery.filter(({ actionId }) => actionId.startsWith("state.")),
+  ).toMatchObject([
+    { actionId: "state.scopes" },
+    { actionId: "state.snapshot", epoch: "2" },
+    { actionId: "state.subscribe", epoch: "2", after: { position: "5" } },
+  ]);
+  expect(
+    recovery.filter(({ actionId }) => actionId.startsWith("stream.")),
+  ).toMatchObject([
+    { actionId: "stream.cursor", epoch: "2" },
+    { actionId: "stream.subscribe", epoch: "2", after: { position: "0" } },
+  ]);
+  await changeSession(page, {
+    ...restored,
+    revision: "6",
+    reconnect: { state: "idle", attempts: "0" },
+  });
+  await page.evaluate(() => window.workbenchFixture.releaseRawBatch!());
+  expect(
+    await page.evaluate<number, unknown[]>(
+      (items) => window.workbenchFixture.emitRaw(items),
+      reopenedStream(),
+    ),
+  ).toBe(1);
+  await expect(log).toContainText("READY");
+  await expect(log).not.toContainText(/OK|LATE/);
+  const history = page.getByRole("button", {
+    name: "History before disconnect",
+  });
+  await history.click();
+  const dialog = page.getByRole("dialog", {
+    name: /History before disconnect.*Read only/,
+  });
+  await expect(dialog.getByRole("log")).toContainText("OK");
+  await expect(dialog.getByRole("log")).not.toContainText(/READY|LATE/);
+  await expect(
+    dialog.getByRole("button", { name: "Send", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(history).toBeFocused();
+  expect(await writes(page)).toEqual([first]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual(["device"]);
+  await draft.fill("B");
+  await send.click();
+  await expect
+    .poll(() => writes(page))
+    .toEqual([first, ["session", "2", "Qg=="]]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual([
+    first[2],
+    "Qg==",
+  ]);
+  await history.click();
+  await expect(dialog).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      fixture.deniedRawSessions.push("session");
+      return fixture.endRaw(
+        { code: "PERMISSION_DENIED", message: "Revoked", retryable: false },
+        "session",
+      );
+    }),
+  ).toBe(1);
+  await expect(dialog).toBeHidden();
+  await expect(history).toHaveCount(0);
+  await page.getByRole("button", { name: "Workspace menu" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Restore connection access" }),
+  ).toBeVisible();
+  expect(await writes(page)).toEqual([first, ["session", "2", "Qg=="]]);
+});
+
+for (const phase of ["waiting", "attempting"] as const) {
+  test(`stopping reconnect while ${phase} closes the original epoch once and never writes`, async ({
+    page,
+  }) => {
+    await openSerial(page);
+    const stop = await waitForRetry(page, phase);
+    await stop.click();
+    const stopping = page.getByRole("button", { name: "Stopping reconnect" });
+    await expect(stopping).toBeDisabled();
+    await expect(stopping).toHaveAttribute("aria-busy", "true");
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.workbenchFixture.finishSessionClose),
+      )
+      .toBe(true);
+    await page.evaluate(() => window.workbenchFixture.finishSessionClose!());
+    await expect(page.getByRole("button", { name: "Open COM5" })).toBeEnabled();
+    await expect(stop).toHaveCount(0);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(({ actionId }) => actionId === "session.close")
+          .map(({ target }) => target),
+      ),
+    ).toMatchObject([{ sessionId: "session", sessionEpoch: "1" }]);
+    expect(await writes(page)).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual(["device"]);
+  });
+}
+
+test("duplicate serial numbers keep TX disconnected until a matching binding is explicitly confirmed", async ({
+  page,
+}) => {
+  await openSerial(page);
+  await waitForRetry(page);
+  const duplicate = {
+    ...device,
+    deviceId: "duplicate",
+    systemName: "COM9",
+    fingerprint: { ...device.fingerprint, topologyPath: "usb/1/9" },
+  };
+  expect(
+    await page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      [device, duplicate],
+    ),
+  ).toBe(1);
+  await changeSession(page, {
+    ...disconnected,
+    revision: "4",
+    reconnect: {
+      state: "requires_rebind",
+      attempts: "0",
+      lastError: {
+        code: "REQUIRES_REBIND",
+        message: "Ambiguous identity",
+        retryable: false,
+      },
+    },
+  });
+  const review = page.getByRole("button", { name: "Review device binding" });
+  const open = page.getByRole("button", { name: "Open COM5" });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await expect(review).toHaveAccessibleDescription(
+    "Device identity needs confirmation",
+  );
+  await expect(open).toHaveCount(0);
+  await page
+    .getByRole("textbox", { name: "Send draft", exact: true })
+    .fill("B");
+  await expect(send).toBeDisabled();
+  await review.click();
+  const dialog = page.getByRole("dialog", { name: "Devices", exact: true });
+  const save = dialog.getByRole("button", { name: /^Save binding/ });
+  await expect(save).toBeDisabled();
+  await dialog
+    .getByRole("region", { name: "New device" })
+    .getByRole("combobox")
+    .click();
+  await page
+    .getByRole("option", { name: "COM5 · TEST-ADAPTER", exact: true })
+    .click();
+  await save.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.workspaceWrites))
+    .toMatchObject([
+      {
+        bindings: [
+          {
+            deviceId: device.deviceId,
+            fingerprint: device.fingerprint,
+            portName: "COM5",
+          },
+        ],
+      },
+    ]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeEnabled();
+  await expect(send).toBeDisabled();
+  expect(await writes(page)).toEqual([]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual(["device"]);
+});

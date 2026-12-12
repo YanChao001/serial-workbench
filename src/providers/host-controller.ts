@@ -308,7 +308,11 @@ export function createHostWorkspace(
     const previous = state.sessions.find(
       (value) => value.sessionId === session.sessionId,
     );
-    if (previous && BigInt(previous.revision) > BigInt(session.revision))
+    if (
+      previous &&
+      (BigInt(previous.sessionEpoch) > BigInt(session.sessionEpoch) ||
+        BigInt(previous.revision) > BigInt(session.revision))
+    )
       return;
     if (previous && previous.sessionEpoch !== session.sessionEpoch)
       invalidateActions();
@@ -340,7 +344,7 @@ export function createHostWorkspace(
           session,
         ],
       });
-      readers.update(session);
+      readers.update(session, previous);
     } finally {
       updatingSession = nested;
       if (!nested) notify();
@@ -2706,7 +2710,9 @@ export function createHostWorkspace(
     dispose() {
       lifetime.abort();
       clearTimeout(deferredNotification);
-      refreshStreamViews();
+      pendingStreamViews.clear();
+      state = { ...state, streams: new Map() };
+      snapshot = undefined;
       for (const projection of projections.values()) projection.close();
       readers.dispose();
       projections.clear();

@@ -1,5 +1,6 @@
 import type {
   DeviceDescriptor,
+  RebindParams,
   SessionSnapshot,
   TerminalSettings,
   WorkspaceDocument,
@@ -40,6 +41,20 @@ export function sameJsonValue(left: unknown, right: unknown): boolean {
         Object.hasOwn(rightObject, key) &&
         sameJsonValue(leftObject[key], rightObject[key]),
     )
+  );
+}
+/** 绑定提交与界面回显共用同一套已确认身份，不能只比较端口或设备 ID。 */
+export function matchesRebind(
+  binding: WorkspaceDocument["bindings"][number],
+  selection: RebindParams,
+) {
+  const expected = selection.expectedDevice;
+  return (
+    !!expected &&
+    binding.bindingId === selection.bindingId &&
+    binding.deviceId === selection.deviceId &&
+    binding.portName === expected.systemName &&
+    sameJsonValue(binding.fingerprint, expected.fingerprint)
   );
 }
 export function uniqueViewName(

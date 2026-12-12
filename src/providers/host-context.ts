@@ -94,14 +94,18 @@ export type HostInvocation = Pick<
 > &
   Required<Pick<Call, "executionMode">>;
 
-export type HostStreamView = {
-  sourceSubscriptionId?: string;
+type DisplayHistory = {
   items: readonly import("@/lib/receive-history").HistoryStreamItem[];
+  trimmed: boolean;
+  removed?: import("@/lib/receive-history").HistoryPosition;
+};
+export type HostStreamView = DisplayHistory & {
+  sourceSubscriptionId?: string;
   sourceItems?: readonly import("@serial-workbench/contracts").StreamItem[];
   error: Error | null;
-  trimmed: boolean;
   receiveIdleMs?: ReceiveIdleMs;
-  removed?: import("@/lib/receive-history").HistoryPosition;
+  /** 同设备自动恢复前的只读显示内容，不能用于当前代的订阅、选区动作或发送。 */
+  previousEpoch?: DisplayHistory & { sessionEpoch: string };
 };
 export type HostActionCheckInput = ActionCheckParams & { target: Target };
 export type HostActionAvailability = {
