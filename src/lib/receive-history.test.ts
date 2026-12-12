@@ -15,9 +15,11 @@ import {
 
 function record(
   sequence: number,
-  byteLength = 1,
+  bytes: number | string = 1,
   continuous = false,
 ): StreamItem {
+  const data = typeof bytes === "number" ? "x".repeat(bytes) : bytes;
+  const byteLength = data.length;
   const source = txItem("tx_intent");
   if (source.kind !== "source") throw new Error("Expected source fixture");
   return {
@@ -31,7 +33,7 @@ function record(
         sourceMonoNs: String(sequence * (continuous ? 1 : 200_000_000)),
       },
       payload: {
-        bytesBase64: btoa("x".repeat(byteLength)),
+        bytesBase64: btoa(data),
         byteStart: String((sequence - 1) * byteLength),
         byteEnd: String(sequence * byteLength),
       },
@@ -87,6 +89,53 @@ it("keeps both histories ordered through repeated eviction, compaction and a par
     });
   }
   expect(sequences(previous)).toEqual(["1", "2", "3", "4"]);
+});
+
+it("only re-encodes the incomplete Base64 group when a displayed RX segment grows", () => {
+  const history = new ReceiveHistoryBuffer();
+  const inputs = Array.from({ length: 192 }, (_, i) => {
+    const data = String.fromCharCode(i, 255 - i, 0, 255).repeat(64);
+    return { item: record(i + 1, data, true), data };
+  });
+  const encode = vi.spyOn(globalThis, "btoa");
+  try {
+    let received = "";
+    for (const { item, data } of inputs) {
+      history.append([item]);
+      received += data;
+      const [snapshot] = history.items();
+      if (snapshot?.kind !== "source" || snapshot.event.kind !== "rx")
+        throw new Error("Missing RX");
+      expect(atob(snapshot.event.payload.bytesBase64)).toBe(received);
+      expect(history.items()[0]).toBe(snapshot);
+    }
+    const work = encode.mock.calls.reduce(
+      (total, [data]) => total + data.length,
+      0,
+    );
+    expect(work).toBeLessThanOrEqual(received.length + 2 * inputs.length);
+  } finally {
+    encode.mockRestore();
+  }
+});
+
+it("invalidates the encoded prefix on a partial trim and preserves earlier snapshots", () => {
+  const history = new ReceiveHistoryBuffer();
+  history.append([record(1, "abcd", true)]);
+  const saved = history.items();
+  history.append([record(2, "efgh", true), record(3, "ijkl", true)]);
+  expect(history.items()[0]).toMatchObject({
+    event: { payload: { bytesBase64: btoa("abcdefghijkl") } },
+  });
+  history.setLimits({ maxRecords: 1, maxBytes: 7 });
+  history.setLimits(DEFAULT_RECEIVE_HISTORY);
+  history.append([record(4, "mnop", true)]);
+  expect(history.items()[0]).toMatchObject({
+    event: { payload: { byteStart: "5", bytesBase64: btoa("fghijklmnop") } },
+  });
+  expect(saved[0]).toMatchObject({
+    event: { payload: { bytesBase64: btoa("abcd") } },
+  });
 });
 
 it("keeps a continuous hardware burst below the configured data limit even when reads are fragmented", () => {

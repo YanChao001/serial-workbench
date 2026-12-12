@@ -70,7 +70,7 @@ type Segment = {
   event: RxEvent;
   parts: string[];
   length: number;
-  cached?: HistoryStreamItem;
+  cached?: HistoryStreamItem & { kind: "source"; event: RxEvent };
 };
 type Entry =
   | {
@@ -320,8 +320,16 @@ export class ReceiveHistoryBuffer {
         continue;
       }
       for (const segment of entry.segments) {
-        if (!segment.cached) {
+        if (!segment.cached || segment.parts.length > 1) {
+          // 首块是上次快照。Base64 每三个字节独立编码，只需重算不足一组的尾部和新增字节。
+          const groups = segment.cached
+            ? Math.floor(segment.parts[0]!.length / 3)
+            : 0;
+          const prefix =
+            segment.cached?.event.payload.bytesBase64.slice(0, groups * 4) ??
+            "";
           const binary = segment.parts.join("");
+          const bytesBase64 = prefix + btoa(binary.slice(groups * 3));
           segment.parts = [binary];
           segment.cached = {
             kind: "source",
@@ -329,7 +337,7 @@ export class ReceiveHistoryBuffer {
             receiveIdleMs: entry.receiveIdleMs,
             event: {
               ...segment.event,
-              payload: { ...segment.event.payload, bytesBase64: btoa(binary) },
+              payload: { ...segment.event.payload, bytesBase64 },
             },
           };
         }
@@ -467,7 +475,6 @@ export class ReceiveHistoryBuffer {
           byteEnd: String(BigInt(event.payload.byteStart) + BigInt(offset)),
         },
       };
-      segment.cached = undefined;
     }
     current.size += binary.length;
     this.retainedBytes += binary.length;
