@@ -948,7 +948,12 @@ impl NodePackageManager {
                 break permit;
             }
             let waits_for_recovery = match (&authority.mutation, recovering) {
-                (NodeMutation::Install(_) | NodeMutation::MarketInstall(_), Some(_)) => true,
+                (
+                    NodeMutation::Install(_)
+                    | NodeMutation::MarketInstall(_)
+                    | NodeMutation::ConfirmExecution(_),
+                    Some(_),
+                ) => true,
                 (NodeMutation::SetEnabled(params), Some(id)) => params.enabled && params.id == id,
                 _ => false,
             };
