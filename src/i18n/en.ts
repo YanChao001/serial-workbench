@@ -632,8 +632,6 @@ export const en = {
   "workbench.clearDraft": "Clear send draft",
   "workbench.search": "Search bytes",
   "workbench.searchCase": "Match case",
-  "workbench.diagnostics.capacity":
-    "Permission records are full, so connection access cannot be confirmed. Keep diagnostic details instead of repeatedly retrying.",
   "workbench.diagnostics.port": "Port",
   "workbench.diagnostics.driver": "Driver",
   "workbench.diagnostics.state": "Connection",

@@ -577,8 +577,6 @@ export const zhCN = {
   "workbench.clearDraft": "清空发送草稿",
   "workbench.search": "查找字节",
   "workbench.searchCase": "区分大小写",
-  "workbench.diagnostics.capacity":
-    "授权记录容量已满，无法确认连接权限。请保留诊断信息，避免反复重试。",
   "workbench.diagnostics.port": "串口",
   "workbench.diagnostics.driver": "驱动",
   "workbench.diagnostics.state": "连接状态",

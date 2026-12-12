@@ -411,7 +411,7 @@ export function workbenchToolLabels(t: Translate) {
     sessionOpening: t("workbench.guide.sessionOpening"),
     sessionClosing: t("workbench.guide.sessionClosing"),
     sessionClosed: t("workbench.guide.sessionClosed"),
-    capacity: t("workbench.diagnostics.capacity"),
+    capacity: t("nativeError.limitExceeded"),
     port: t("workbench.diagnostics.port"),
     driver: t("workbench.diagnostics.driver"),
     connectionState: t("workbench.diagnostics.state"),
