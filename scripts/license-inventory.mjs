@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/license-inventory.mjs [dist] > inventory.json
+// node scripts/license-inventory.mjs [dist] [--registry] > inventory.json
 // 锁文件包含构建工具及其他平台依赖。声明、随附材料与实际分发范围分别核对。
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -13,6 +13,7 @@ import {
   validateNodePackageSignature,
 } from "../packages/contracts/src/generated/validators.mjs";
 import { parse as toml } from "smol-toml";
+import { runTar } from "./archive-tool.mjs";
 import { archiveReader } from "./bundled-archive.mjs";
 import { projectFile } from "./fs-utils.mjs";
 import { loadNodeRuntimeLibrary } from "./node-runtime-library-source.mjs";
@@ -74,6 +75,9 @@ export function npmInventory(lock, store) {
         source: item.resolution.tarball ?? "npm-registry",
         integrity: item.resolution.integrity ?? null,
         patch: data.patchedDependencies?.[id] ?? null,
+        os: item.os,
+        cpu: item.cpu,
+        libc: item.libc,
       });
     }
   }
@@ -117,6 +121,37 @@ export function npmInventory(lock, store) {
   });
 }
 
+const CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index";
+
+function registryFolders(folder) {
+  return directories(folder)
+    .filter((name) => /^(index\.crates\.io|github\.com)-[a-f0-9]+$/.test(name))
+    .map((name) => join(folder, name));
+}
+
+function crateManifest(bytes, name, version) {
+  // 只从已核对的字节读取清单，避免写入 Cargo 缓存或临时解包目录。
+  const { stdout } = runTar(
+    ["-xzOf", "-", "--", name + "-" + version + "/Cargo.toml"],
+    {
+      input: bytes,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  return toml(stdout.toString("utf8")).package;
+}
+
+function archivedManifest(folders, name, version, checksum) {
+  if (!checksum) return;
+  const base = name + "-" + version;
+  for (const folder of folders) {
+    const bytes = optional(() => readFileSync(join(folder, base + ".crate")));
+    if (!bytes || sha256(bytes) !== checksum) continue;
+    const pkg = crateManifest(bytes, name, version);
+    if (pkg?.name === name && pkg.version === version) return pkg;
+  }
+}
+
 export function cargoInventory(root, registry) {
   const rootManifest = toml(text(join(root, "Cargo.toml")));
   const workspace = rootManifest.workspace;
@@ -133,9 +168,8 @@ export function cargoInventory(root, registry) {
     }
     local.set(pkg.name + "@" + pkg.version, { source, pkg });
   }
-  const caches = directories(registry).filter((name) =>
-    /^(index\.crates\.io|github\.com)-[a-f0-9]+$/.test(name),
-  );
+  const sources = registryFolders(registry);
+  const archives = registryFolders(join(registry, "..", "cache"));
   return toml(text(join(root, "Cargo.lock"))).package.map(
     ({ name, version, source, checksum }) => {
       let pkg;
@@ -143,21 +177,22 @@ export function cargoInventory(root, registry) {
         const found = local.get(name + "@" + version);
         source = found?.source ?? "local";
         pkg = found?.pkg;
-      } else if (
-        source === "registry+https://github.com/rust-lang/crates.io-index"
-      ) {
-        for (const cache of caches) {
-          const file = join(
-            registry,
-            cache,
-            name + "-" + version,
-            "Cargo.toml",
-          );
+      } else if (source === CRATES_IO) {
+        for (const folder of sources) {
+          const file = join(folder, name + "-" + version, "Cargo.toml");
           const candidate = optional(() => toml(text(file)).package);
           if (candidate?.name === name && candidate.version === version) {
             pkg = candidate;
             break;
           }
+        }
+        if (!pkg) {
+          pkg = archivedManifest(archives, name, version, checksum);
+          if (pkg)
+            return describe(
+              { name, version, source, checksum, manifestSource: "crate" },
+              pkg,
+            );
         }
       }
       return describe(
@@ -328,6 +363,76 @@ export function bundledInventory(root) {
     .map((name) => bundledPackage(root, posix.join(folder, name)));
 }
 
+async function lookupDeclaration(item, npm, request) {
+  const { name, version } = item;
+  const url = npm
+    ? "https://registry.npmjs.org/" + name.replace("/", "%2f") + "/" + version
+    : "https://static.crates.io/crates/" +
+      name +
+      "/" +
+      name +
+      "-" +
+      version +
+      ".crate";
+  const record = {
+    name,
+    version,
+    url,
+    manifestSource: npm ? "npm-metadata" : "crate",
+    ...(npm ? { integrity: item.integrity } : { checksum: item.checksum }),
+  };
+  try {
+    const res = await request(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return { ...record, issue: "HTTP " + res.status };
+    let pkg;
+    if (npm) {
+      pkg = await res.json();
+      if (pkg?.dist?.integrity !== item.integrity)
+        return { ...record, issue: "integrity-mismatch" };
+    } else {
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (sha256(bytes) !== item.checksum)
+        return { ...record, issue: "checksum-mismatch" };
+      pkg = crateManifest(bytes, name, version);
+    }
+    if (pkg?.name !== name || pkg.version !== version)
+      return { ...record, issue: "identity-mismatch" };
+    const declared = describe(record, pkg);
+    return {
+      ...declared,
+      issue: declared.missing ? "declaration-missing" : null,
+    };
+  } catch (error) {
+    return { ...record, issue: error.message };
+  }
+}
+
+// 联网只补查公有注册表的缺项。独立保留结果，便于区分本机来源和注册表元数据。
+export async function supplementMissing(pnpm, cargo, request = fetch) {
+  const result = { pnpm: [], cargo: [] };
+  for (const item of pnpm) {
+    if (
+      item.missing === "manifest" &&
+      item.source === "npm-registry" &&
+      item.integrity &&
+      !item.patch
+    )
+      result.pnpm.push(await lookupDeclaration(item, true, request));
+  }
+  for (const item of cargo) {
+    if (
+      item.missing === "manifest" &&
+      item.source === CRATES_IO &&
+      item.checksum
+    )
+      result.cargo.push(await lookupDeclaration(item, false, request));
+  }
+  return result;
+}
+
 function summarize(packages) {
   return {
     total: packages.length,
@@ -352,8 +457,18 @@ if (
   const cargo = cargoInventory(root, join(home, "registry/src"));
   const node = loadNodeRuntimeRelease(root);
   const library = loadNodeRuntimeLibrary(root);
-  const notices = noticeInventory(root, process.argv[2]);
+  const args = process.argv.slice(2);
+  const supplement = args.at(-1) === "--registry";
+  if (supplement) args.pop();
+  if (args.length > 1 || args[0]?.startsWith("-"))
+    throw new Error(
+      "Usage: node scripts/license-inventory.mjs [dist] [--registry]",
+    );
+  const notices = noticeInventory(root, args[0]);
   const bundledNodePackages = bundledInventory(root);
+  const supplemental = supplement
+    ? await supplementMissing(pnpm, cargo)
+    : undefined;
   const inventory = {
     scope:
       "Local declarations for all locked packages, including tools and other platforms, and current bundled Node archives. Archive digests and source metadata checked locally. Signature verification remains with the Host. Verify actual distribution scope and license obligations separately.",
@@ -361,15 +476,28 @@ if (
       pnpm: digest(root, "pnpm-lock.yaml"),
       cargo: digest(root, "Cargo.lock"),
     },
-    webOutputChecked: Boolean(process.argv[2]),
+    webOutputChecked: Boolean(args[0]),
+    supplemental,
     summary: {
       pnpm: summarize(pnpm),
-      cargo: summarize(cargo),
+      cargo: {
+        ...summarize(cargo),
+        archivedManifests: cargo.filter(
+          (item) => item.manifestSource === "crate",
+        ).length,
+      },
       bundledNodePackages: {
         ...summarize(bundledNodePackages),
         issues: bundledNodePackages.filter((item) => item.issue).length,
       },
       noticeIssues: notices.filter((item) => item.issue).length,
+      supplemental: supplemental && {
+        pnpm: supplemental.pnpm.length,
+        cargo: supplemental.cargo.length,
+        issues: [...supplemental.pnpm, ...supplemental.cargo].filter(
+          (row) => row.issue,
+        ).length,
+      },
     },
     notices,
     bundledNodePackages,

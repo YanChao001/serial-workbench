@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import chart from "../crates/host/resources/node-packages/chart.json" with { type: "json" };
+import { runTar } from "./archive-tool.mjs";
 import { COMPONENTS, inspectComponents } from "./components-build.mjs";
 import { removeProjectPath } from "./fs-utils.mjs";
 import {
@@ -10,6 +18,7 @@ import {
   cargoInventory,
   noticeInventory,
   npmInventory,
+  supplementMissing,
 } from "./license-inventory.mjs";
 
 function fixture(t) {
@@ -62,7 +71,7 @@ test("pnpm inventory keeps tool records, scoped names and unresolved platform pa
     "importers: { .: {} }",
     "patchedDependencies: { 'pkg@2.0.0': patchHash }",
     "packages:",
-    "  pkg@2.0.0: {resolution: {integrity: h1}}",
+    "  pkg@2.0.0: {resolution: {integrity: h1}, os: [linux], cpu: [arm64], libc: [musl]}",
     "  blank@1.0.0: {resolution: {integrity: h2}}",
     "snapshots:",
     "  'pkg@2.0.0(peer@1.0.0)': {}",
@@ -89,8 +98,13 @@ test("pnpm inventory keeps tool records, scoped names and unresolved platform pa
   assert.match(result[2].reviewFiles[0].sha256, /^[0-9a-f]{64}$/);
   assert.equal(result[1].patch, "patchHash");
   assert.equal(result[1].integrity, "h1");
+  assert.deepEqual(result[1].os, ["linux"]);
+  assert.deepEqual(result[1].cpu, ["arm64"]);
+  assert.deepEqual(result[1].libc, ["musl"]);
   assert.throws(() => npmInventory(lock.replace("9.0", "10.0"), root), /v9/);
 });
+
+const cratesIo = "registry+https://github.com/rust-lang/crates.io-index";
 
 test("Cargo inventory separates inherited, patched, registry and unknown package sources", (t) => {
   const { root, write } = fixture(t);
@@ -110,14 +124,13 @@ test("Cargo inventory separates inherited, patched, registry and unknown package
     "cache/index.crates.io-abcdef/lib-3/Cargo.toml",
     '[package]\nname="lib"\nversion="3"\nlicense-file="LICENSE"',
   );
-  const registry = "registry+https://github.com/rust-lang/crates.io-index";
   write(
     "Cargo.lock",
     [
       '[[package]]\nname="app"\nversion="1"',
       '[[package]]\nname="vendor"\nversion="2"',
       '[[package]]\nname="lib"\nversion="3"\nsource="' +
-        registry +
+        cratesIo +
         '"\nchecksum="hash"',
       '[[package]]\nname="lib"\nversion="3"\nsource="registry+other"',
     ].join("\n"),
@@ -130,6 +143,125 @@ test("Cargo inventory separates inherited, patched, registry and unknown package
   assert.equal(rows[2].licenseFile, "LICENSE");
   assert.equal(rows[2].missing, null);
   assert.equal(rows[3].missing, "manifest");
+});
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function pack(
+  staging,
+  { name = "demo", version = "1.0.0", license = "MIT" } = {},
+) {
+  const entry = "demo-1.0.0/Cargo.toml";
+  staging.write(
+    entry,
+    `[package]\nname="${name}"\nversion="${version}"\nlicense="${license}"`,
+  );
+  return runTar(["-czf", "-", "-C", staging.root, "--", entry]).stdout;
+}
+
+test("Cargo inventory reads only locked crates.io archives with matching package identities", (t) => {
+  const { root, write } = fixture(t);
+  const staging = fixture(t);
+  write("Cargo.toml", "[workspace]\nmembers = []");
+  const files = () => readdirSync(root, { recursive: true }).sort();
+  function inspect(bytes, checksum = sha256(bytes), source = cratesIo) {
+    write("registry/cache/index.crates.io-abcdef/demo-1.0.0.crate", bytes);
+    write(
+      "Cargo.lock",
+      `[[package]]\nname="demo"\nversion="1.0.0"\nsource="${source}"\n` +
+        (checksum ? `checksum="${checksum}"` : ""),
+    );
+    const before = files();
+    const [row] = cargoInventory(root, join(root, "registry/src"));
+    assert.deepEqual(files(), before);
+    return row;
+  }
+
+  const original = pack(staging);
+  const verified = inspect(original);
+  assert.equal(verified.missing, null);
+  assert.equal(verified.license, "MIT");
+  assert.equal(verified.manifestSource, "crate");
+
+  const forged = pack(staging, { license: "Apache-2.0" });
+  for (const [reason, row] of [
+    ["checksum mismatch", inspect(forged, sha256(original))],
+    ["wrong package name", inspect(pack(staging, { name: "other" }))],
+    ["wrong package version", inspect(pack(staging, { version: "2.0.0" }))],
+    ["missing checksum", inspect(original, null)],
+    ["other registry", inspect(original, sha256(original), "registry+other")],
+  ]) {
+    assert.equal(row.missing, "manifest", reason);
+    assert.equal(row.license, null, reason);
+  }
+});
+
+test("registry supplements isolate failures and leave local inventory unchanged", async (t) => {
+  const archive = pack(fixture(t));
+  const version = "1.0.0";
+  const integrity =
+    "sha512-" + createHash("sha512").update("pkg").digest("base64");
+  const npm = {
+    version,
+    source: "npm-registry",
+    integrity,
+    missing: "manifest",
+  };
+  const pnpm = [
+    { ...npm, name: "altered" },
+    { ...npm, name: "offline" },
+    { ...npm, name: "matched" },
+    { ...npm, name: "installed", missing: null, license: "MIT" },
+    { ...npm, name: "custom", source: "file:custom.tgz" },
+    { ...npm, name: "patched", patch: "patchHash" },
+    { ...npm, name: "unlocked", integrity: null },
+  ];
+  const crate = {
+    version,
+    source: cratesIo,
+    checksum: sha256(archive),
+    missing: "manifest",
+  };
+  const cargo = [
+    { ...crate, name: "demo" },
+    { ...crate, name: "private", source: "registry+other" },
+    { ...crate, name: "unchecked", checksum: null },
+  ];
+  const original = structuredClone({ pnpm, cargo });
+  const requests = [];
+  async function request(url, options) {
+    const name = new URL(url).pathname.split("/").at(-2);
+    requests.push([name, options?.redirect]);
+    if (name === "offline") throw new Error("offline");
+    if (name === "demo") return new Response(archive);
+    return Response.json({
+      name,
+      version,
+      dist: { integrity: name === "altered" ? "sha512-other" : integrity },
+      license: "ISC",
+    });
+  }
+
+  const result = await supplementMissing(pnpm, cargo, request);
+  assert.deepEqual({ pnpm, cargo }, original);
+  assert.deepEqual(requests.sort(), [
+    ["altered", "error"],
+    ["demo", "error"],
+    ["matched", "error"],
+    ["offline", "error"],
+  ]);
+  const byName = new Map(result.pnpm.map((row) => [row.name, row]));
+  assert.equal(result.pnpm.length, 3);
+  assert.ok(byName.get("altered").issue);
+  assert.ok(byName.get("offline").issue);
+  assert.equal(byName.get("matched").issue, null);
+  assert.equal(byName.get("matched").license, "ISC");
+  assert.equal(byName.get("matched").manifestSource, "npm-metadata");
+  assert.equal(result.cargo.length, 1);
+  assert.equal(result.cargo[0].name, "demo");
+  assert.equal(result.cargo[0].issue, null);
+  assert.equal(result.cargo[0].license, "MIT");
+  assert.equal(result.cargo[0].manifestSource, "crate");
 });
 
 test("notice checks distinguish source, missing and changed web files from untested output", (t) => {
