@@ -2764,6 +2764,20 @@ cargo test --locked -p serial-workbench-host --lib official_dfu_util_query_uses_
 
 Windows 本机实测签名包通过版本和空列表核对，并以同一入口验证实际权限、旧 revision、未知探测和来源撤销。程序归档和输入签名摘要见交付记录。 [交付 PR #175](https://github.com/YanChao001/serial-workbench/pull/175)
 
+### 固件配方末页补齐（AUTO-18／XFER-07）
+
+SDK `0.4` 的 Windows 独立签名工具用 `cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff windows_signed_recipe_counts_staged_padding_and_reports_original_firmware -- --exact` 验证。先给出不足的确认范围，核对无暂存、探测或交出，原串口仍可发送。足量范围写入时，独立进程须读到 17 字节原件和 15 个 `0xff`，并报告 32 字节。Host 回执与原件长度、摘要及确认区间对照。
+
+官方 BOSSA 新包沿用 Windows 签发步骤，版本为 0.3.0，声明 256 字节对齐。指定 `SWB_SIGNED_BOSSAC_ARCHIVE` 和 `SWB_SIGNED_BOSSAC_RECEIPT` 后运行 `official_bossac_probes_and_fails_cleanly_on_an_absent_port`。用 `SWB_SIGNED_LEGACY_BOSSAC_ARCHIVE` 和 `SWB_SIGNED_LEGACY_BOSSAC_RECEIPT` 分别提供原版 0.1.0、0.2.0 归档与收据，运行 `official_legacy_bossac_probes_and_keeps_implicit_padding`。两项为 Windows Host 的 `--lib` 忽略测试，均核对 4 字节原件和补齐后的 256 字节。Linux tty0tty 与两架构 macOS 原生 PTY 核对真实 BOSSA 进程的整片擦除范围、写入、独立读回、取消与交还。
+
+安装兼容验收使用相同隔离配置，以旧 Host 安装并重启读回 SDK `0.3` 原包，再用新 Host 安装 SDK `0.4` 的签名包。旧 Host 应拒绝未来格式并保留原件。用新版卸载 0.4 包后恢复格式 3，旧版须能重启并读出同一份旧安装数据。另用混合签名目录和隔离 HTTPS 检查 SDK 筛选、错标归档拒绝及同代际补齐规则变化后的执行信任。 [配方及分发契约](./contracts/node-extension-v0.md#外部工具与配方)
+
+Windows 候选 `d577a23b5090b140f61c7666753c6f8874dc1527` 的独立签名工具实测 17 字节输入、32 字节暂存与真实子进程验证，拒绝不完整范围时原串口仍可发送。新版 BOSSA 0.3.0 和原签名 0.1.0、0.2.0 均实际探测工具版本，并核对从 4 到 256 字节的暂存结果。SDK `0.3` 的旧 Host 拒绝直接安装实际签名的 BOSSA 0.3.0。新版安装后重启读到格式 4，旧版返回 `FUTURE_FORMAT` 并保留原登记和文件。新版卸载后，格式从 4 回到 3，旧 Host 重启再次读到原登记正文和 109 个相同文件。整个过程的格式为 `3 → 4 → 3`，修订为 `13 → 14 → 15`。收据见 `.cache/signed-firmware-padding/sdk04-proof-b0i1b_tc/receipt.json`。 [交付 PR #368](https://github.com/YanChao001/serial-workbench/pull/368)
+
+候选 `37af9f11131ed0366e36977f07887185eb4c20b7` 的 Apple Silicon 与 Intel macOS 原生 BOSSA 签名包均核对版本 0.3.0、SDK `0.4`、256 字节对齐和 512 KiB 整片范围。实际 PTY 复验 377 字节写入与独立读回、损坏读回以及首个 256 字节提交后取消。独立 SAM-BA 对端检查待提交的末页中有 135 个 `0xff`。三个场景均归还串口。Linux tty0tty 同候选复验了 BOSSA 三个场景、独立 Flash 边界、短确认范围拒绝和旧 esptool 回归。Windows 在此候选之后只调整旧 esptool 专用测试的初始化值。 [Apple Silicon 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48938138033/artifacts/16601825475) · [Intel macOS 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48938138783/artifacts/16601622305) · [Linux 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48938138772/artifacts/16601880634)
+
+签名市场的混合目录、隔离 HTTPS、离线整理和三项安装回归均通过。当签名目录把声明补齐的 SDK `0.4` 归档错标为 `0.3` 时，Host 拒绝安装。补齐规则从无到有、数值变化及移除均清除旧执行信任。五项烧录工作台无头回归通过。实物板卡和正式市场继续验收。
+
 ### Windows USB DFU 烧录与独立读回（AUTO-18／XFER-07）
 
 使用上一节签名流程构建 Windows 参考包。已有的 0.2.0 软件验收在无设备的隔离 Windows profile 运行。采用对应源码参考描述符和实际受监督的签名工具夹具，验证非均匀扇区、无权限及错误固件拒绝、重复请求、同路径独占、写后设备变化、读回摘要不符、截短读回、取消、撤权和确认退出后的租约释放。独立运行已验签的官方程序，验证空列表及目标缺席时写入在派发前被拒绝。夹具模拟 Flash 存储。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176) · [参考几何](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json) · [上游 DfuSe 地址选项](https://dfu-util.sourceforge.net/dfuse.html)
