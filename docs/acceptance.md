@@ -160,6 +160,8 @@ Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless she
 
 在 `ci.yml` 的手动运行中选择 `paired_workbench=true`，一次提交覆盖 Windows x64、Ubuntu x64 和两种架构的 macOS。各作业先执行现有 Host 配对与授权测试，再构建本平台实际使用的桌面和组件。
 
+首轮 Ubuntu 和 Apple Silicon 在 Host 交接前退出。Unix 上 Node 启动子进程时的默认流基于 socketpair，而 Host 只通过实际继承管道交接凭据。夹具在自己的私有目录创建 FIFO，打开读写句柄后移除路径，再启动 Host。`node --test e2e/host-startup-handoff.test.mjs` 核对 stdout 的实际类型、完整帧交付和提前退出。
+
 用 `node e2e/paired-workbench-acceptance.mjs <当前 Rust 目标> <新证据目录>` 验证同源 E2E 构建。验收绑定 Git 提交、原生目标、Host、CLI、MCP、固定 Node 和实际服务的浏览器资源。无头浏览器保持工作台页面打开，由 CLI 更新共享设置。分别核对在线更新和断开期间更新，恢复 Control 和 Raw 后核对原 Host、原授权身份、会话代次及 Virtual Echo。专项要求 MCP 跟随、暂停、编辑保护与接管断开清理都有成功回执。
 
 Windows 原生作业在同一份构建上运行桌面配对及撤权，再用相同命令附加 `--verify-native` 复核原生收据。取证归档保留摘要、明确的断言结果和脱敏诊断。一次性码、重连凭据与测试配置目录只用于隔离运行。

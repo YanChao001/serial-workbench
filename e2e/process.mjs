@@ -21,6 +21,8 @@ export function spawnOwned(
   } = {},
 ) {
   const detached = process.platform !== "win32";
+  const privateDescriptor = typeof privateStdout === "number";
+  const hasPrivateStdout = privateDescriptor || privateStdout;
   let log;
   if (logPath) {
     mkdirSync(dirname(logPath), { recursive: true });
@@ -46,15 +48,19 @@ export function spawnOwned(
     detached,
     windowsHide: true,
     stdio:
-      log || privateStdout || pipeStdin
+      log || hasPrivateStdout || pipeStdin
         ? [
             pipeStdin ? "pipe" : "ignore",
-            log || privateStdout ? "pipe" : "inherit",
+            privateDescriptor
+              ? privateStdout
+              : log || hasPrivateStdout
+                ? "pipe"
+                : "inherit",
             log ? "pipe" : "inherit",
           ]
         : "inherit",
   });
-  if (log && !privateStdout) child.stdout?.pipe(log, { end: false });
+  if (log && !hasPrivateStdout) child.stdout?.pipe(log, { end: false });
   child.stderr?.pipe(log, { end: false });
   const exited = new Promise((done) => {
     child.once("error", (error) => {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,7 +8,10 @@ import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 import { chromium, expect } from "@playwright/test";
-import { readHostStartupHandoff } from "./host-startup-handoff.mjs";
+import {
+  readHostStartupHandoff,
+  spawnHostWithHandoff,
+} from "./host-startup-handoff.mjs";
 import { startMcpFixture } from "./mcp-fixture.mjs";
 import { checkManualRecording } from "./paired-manual-recording.mjs";
 import { checkMultiportBroadcast } from "./paired-multiport-broadcast.mjs";
@@ -56,18 +58,7 @@ async function requireSucceeded(operation) {
     .toBe("succeeded");
 }
 
-const hostLog = createWriteStream(join(output, "host.log"), { flags: "wx" });
-const host = spawn(
-  hostExecutable,
-  ["--profile", profile, "--browser-pair-stdio", resolve(assetsPath)],
-  {
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
-  },
-);
-host.stderr.pipe(hostLog);
-const completed = once(host, "exit");
-void completed.catch(() => {});
+let startup;
 let browser;
 let page;
 let result;
@@ -330,10 +321,18 @@ function recordWire(socket, direction, observed) {
   });
 }
 try {
+  startup = await spawnHostWithHandoff(
+    hostExecutable,
+    ["--profile", profile, "--browser-pair-stdio", resolve(assetsPath)],
+    root,
+  );
+  const { host, stdout, completed } = startup;
+  const hostLog = createWriteStream(join(output, "host.log"), { flags: "wx" });
+  host.stderr.pipe(hostLog);
   const entry = await Promise.race([
-    readHostStartupHandoff(host.stdout, "browser handoff"),
-    completed.then(([code]) => {
-      throw new Error(`Host exited before pairing (${code})`);
+    readHostStartupHandoff(stdout, "browser handoff"),
+    completed.then(([code, signal]) => {
+      throw new Error(`Host exited before pairing (${code ?? signal})`);
     }),
     setTimeout(15_000, undefined, { ref: false }).then(() => {
       throw new Error("Host browser handoff timed out");
@@ -1212,7 +1211,18 @@ try {
     .slice(0, 6);
   await writeFile(
     join(output, "failure-receipt.json"),
-    JSON.stringify({ stage, locations }, null, 2) + "\n",
+    JSON.stringify(
+      {
+        stage,
+        locations,
+        ...(stage === "host-start" && {
+          hostExit: startup?.host.exitCode ?? null,
+          hostSignal: startup?.host.signalCode ?? null,
+        }),
+      },
+      null,
+      2,
+    ) + "\n",
   );
   if (page && !page.isClosed()) {
     const url = new URL(page.url());
@@ -1242,20 +1252,26 @@ try {
 } finally {
   await browser?.close();
   for (const assistant of assistants) await assistant.stop();
-  let stopped = host.exitCode !== null;
-  if (!stopped) {
-    try {
-      const receipt = await cli("host", "stop");
-      stopped = receipt.stopped === true;
-    } catch (error) {
-      process.stderr.write(
-        `Could not stop the fixture Host through IPC: ${error.message}\n`,
-      );
-    } finally {
-      if (!stopped) host.kill();
+  let stopped = false;
+  let code;
+  if (startup) {
+    const { host, stdout, completed } = startup;
+    stopped = host.exitCode !== null;
+    if (!stopped && host.pid && host.signalCode === null) {
+      try {
+        const receipt = await cli("host", "stop");
+        stopped = receipt.stopped === true;
+      } catch (error) {
+        process.stderr.write(
+          `Could not stop the fixture Host through IPC: ${error.message}\n`,
+        );
+      } finally {
+        if (!stopped) host.kill();
+      }
     }
+    [code] = await completed.catch(() => []);
+    stdout.destroy();
   }
-  const [code] = await completed;
   assert.equal(dirname(root), temporary);
   await rm(root, { recursive: true });
   if (result) {

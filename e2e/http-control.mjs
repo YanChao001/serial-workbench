@@ -10,7 +10,10 @@ import { addAbortSignal } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { fileSha256 } from "../scripts/artifact-lib.mjs";
-import { readHostStartupHandoff } from "./host-startup-handoff.mjs";
+import {
+  readHostStartupHandoff,
+  spawnHostWithHandoff,
+} from "./host-startup-handoff.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 
 const [hostPath, cliPath, evidencePath] = process.argv.slice(2);
@@ -49,20 +52,29 @@ async function operator(...args) {
 
 async function start() {
   const log = join(evidence, "host-" + (instances.length + 1) + ".log");
-  const owned = spawnOwned(
+  const instance = { log };
+  const { stdout, completed } = await spawnHostWithHandoff(
     host,
     ["--profile", profile, "--http-control-stdio"],
-    {
-      logPath: log,
-      privateStdout: true,
+    root,
+    (executable, args, { stdio }) => {
+      instance.owned = spawnOwned(executable, args, {
+        logPath: log,
+        privateStdout: stdio[1] === "pipe" ? true : stdio[1],
+      });
+      instances.push(instance);
+      return instance.owned.child;
     },
   );
-  const instance = { owned, log };
-  instances.push(instance);
-  const entry = await readHostStartupHandoff(
-    addAbortSignal(AbortSignal.timeout(15_000), owned.child.stdout),
-    "HTTP bootstrap",
-  );
+  const entry = await Promise.race([
+    readHostStartupHandoff(
+      addAbortSignal(AbortSignal.timeout(15_000), stdout),
+      "HTTP bootstrap",
+    ),
+    completed.then(([code, signal]) => {
+      throw new Error(`Host exited before HTTP bootstrap (${code ?? signal})`);
+    }),
+  ]);
   const url = new URL(entry.url);
   assert.equal(url.origin, "http://127.0.0.1:" + url.port);
   assert.ok(
@@ -258,10 +270,21 @@ try {
   await rm(root, { recursive: true });
   console.log("HTTP control process receipt saved.");
 } catch (error) {
-  console.error(
-    "HTTP control failed during " + phase + ". Profile preserved at " + profile,
-  );
+  if (instances.some(({ owned }) => owned.child.pid)) {
+    console.error(
+      "HTTP control failed during " +
+        phase +
+        ". Profile preserved at " +
+        profile,
+    );
+  } else {
+    console.error("HTTP control failed during " + phase + ".");
+  }
   throw error;
 } finally {
   await Promise.all(instances.map(({ owned }) => stopOwned(owned)));
+  if (!instances.some(({ owned }) => owned.child.pid)) {
+    assert.equal(dirname(root), temporary);
+    await rm(root, { recursive: true });
+  }
 }

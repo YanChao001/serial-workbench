@@ -92,6 +92,9 @@ jobs:
             pnpm exec playwright install --only-shell chromium
           fi
 
+      - name: 复验凭据交接使用私有管道
+        run: node --test e2e/host-startup-handoff.test.mjs
+
       - name: 核对 Host 配对、接管授权和撤销
         id: host-tests
         shell: bash
