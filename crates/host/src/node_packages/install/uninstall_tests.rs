@@ -306,7 +306,7 @@ fn future_installation_or_journal_keeps_quarantine_untouched() {
                     &document_id(),
                     0.into(),
                     serde_json::from_value(serde_json::json!({
-                        "formatVersion":"3","future":{"preserve":true}
+                        "formatVersion":"4","future":{"preserve":true}
                     }))
                     .unwrap(),
                 )
@@ -408,7 +408,7 @@ fn firmware_marker_manifest() -> serde_json::Value {
 fn adaptive_installation_format_preserves_legacy_records_and_recovers_final_removal() {
     use crate::{node_packages::NodePackageInstallReceipt, test_support::node_package};
     use serde_json::json;
-    use serial_workbench_core::SchemaValue;
+    use serial_workbench_core::{NodeLinuxToolLaunch, SchemaValue};
 
     let profile = Profile::isolated("node-adaptive-installation-format-");
     let store = Store::open(profile.path()).unwrap();
@@ -461,8 +461,20 @@ fn adaptive_installation_format_preserves_legacy_records_and_recovers_final_remo
     recent_manifest["id"] = json!("example.recent");
     recent_manifest["hostProtocolVersion"] = json!("0.2");
     let recent = install(recent_manifest, trusted.revision);
-    let removed = uninstall(&marker, recent.revision);
+    let mut named_manifest = firmware_marker_manifest();
+    named_manifest["id"] = json!("example.named");
+    named_manifest["contributes"]["toolRecipes"][0]["id"] = json!("example.named.flash");
+    named_manifest["hostProtocolVersion"] = json!("0.3");
+    named_manifest["platformResources"][0]["linuxLaunch"] = json!(NodeLinuxToolLaunch::NamedImage);
+    let named = install(named_manifest, recent.revision);
+    assert_eq!(format(), "3");
+    let removed = uninstall(&marker, named.revision);
+    assert_eq!(format(), "3");
+    let removed = uninstall(&named, removed.revision);
     assert_eq!(format(), "2");
+    assert_eq!(installer.snapshot().unwrap().packages.len(), 2);
+    assert!(!named.code_directory().exists());
+    assert!(recent.code_directory().is_dir());
 
     *store.lose_schema_receipt_once.lock().unwrap() = Some(cancel.clone());
     let removed = uninstall(&recent, removed.revision);
@@ -478,6 +490,60 @@ fn adaptive_installation_format_preserves_legacy_records_and_recovers_final_remo
     );
     assert!(!recent.code_directory().exists());
     assert!(legacy.code_directory().is_dir());
+}
+
+#[test]
+fn signed_upgrade_reconfirms_a_new_named_linux_tool_in_the_same_sdk() {
+    use serde_json::json;
+    use serial_workbench_core::NodeLinuxToolLaunch;
+
+    let profile = Profile::isolated("node-upgrade-named-linux-tool-");
+    let store = Store::open(profile.path()).unwrap();
+    let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut revision = 0.into();
+    for (version, named, needs_confirmation) in [
+        ("1.0.0", false, true),
+        ("1.1.0", true, true),
+        ("1.2.0", true, false),
+        ("1.3.0", false, false),
+        ("1.4.0", true, true),
+    ] {
+        let mut manifest = firmware_marker_manifest();
+        manifest["version"] = json!(version);
+        manifest["hostProtocolVersion"] = json!("0.3");
+        if named {
+            manifest["platformResources"][0]["linuxLaunch"] =
+                json!(NodeLinuxToolLaunch::NamedImage);
+        }
+        let installed = install_signed_fixture(&installer, manifest, revision, &cancel);
+        let package = &installed.package;
+        let id = &package.manifest.id;
+        let digest = &package.archive_sha256;
+        assert_eq!(package.enabled, !needs_confirmation, "{version}");
+        if needs_confirmation {
+            assert!(package.execution_trust.is_none(), "{version}");
+            assert_eq!(
+                installer
+                    .set_enabled(id, true, installed.revision, digest)
+                    .unwrap_err()
+                    .code,
+                "PERMISSION_DENIED",
+                "{version}"
+            );
+            let confirmed = installer
+                .confirm_execution_trust(id, installed.revision, digest)
+                .unwrap();
+            revision = installer
+                .set_enabled(id, true, confirmed.revision, digest)
+                .unwrap()
+                .revision;
+        } else {
+            let trust = package.execution_trust.as_ref().unwrap();
+            assert_eq!(&trust.archive_sha256, digest, "{version}");
+            revision = installed.revision;
+        }
+    }
 }
 
 #[test]

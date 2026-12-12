@@ -168,12 +168,16 @@ pub enum NodePackageSchemaVersion {
 }
 
 /// 清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema, Type,
+)]
 pub enum NodePackageHostProtocolVersion {
     #[serde(rename = "0.1")]
-    V0_1,
+    V0_1 = 1,
     #[serde(rename = "0.2")]
-    V0_2,
+    V0_2 = 2,
+    #[serde(rename = "0.3")]
+    V0_3 = 3,
 }
 
 impl NodePackageHostProtocolVersion {
@@ -181,6 +185,7 @@ impl NodePackageHostProtocolVersion {
         match value {
             "0.1" => Some(Self::V0_1),
             "0.2" => Some(Self::V0_2),
+            "0.3" => Some(Self::V0_3),
             _ => None,
         }
     }
@@ -250,6 +255,13 @@ pub enum NodePackageResourceKind {
     Data,
 }
 
+/// Linux 工具映像的受监护启动方式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum NodeLinuxToolLaunch {
+    NamedImage,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodePackageResource {
@@ -266,6 +278,14 @@ pub struct NodePackageResource {
     #[schemars(with = "Id")]
     #[specta(type = Id, optional)]
     pub runtime_ref: Option<Id>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodeLinuxToolLaunch")]
+    #[specta(type = NodeLinuxToolLaunch, optional)]
+    pub linux_launch: Option<NodeLinuxToolLaunch>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -883,18 +903,25 @@ impl NodePackageRegistration {
 }
 
 impl NodePackageManifest {
-    /// 含新字段的早期验收包可在新版 Host 读取，但写盘和市场必须识别实际兼容边界。
+    /// 早期带固件首字节规则的验收包可继续读取。写盘和市场按声明与所用能力的最高代际处理。
     pub fn required_host_protocol_version(&self) -> NodePackageHostProtocolVersion {
+        let mut required = self.host_protocol_version;
         if self
             .contributes
             .tool_recipes
             .iter()
             .any(|recipe| recipe.reject_firmware_first_byte.is_some())
         {
-            NodePackageHostProtocolVersion::V0_2
-        } else {
-            self.host_protocol_version
+            required = required.max(NodePackageHostProtocolVersion::V0_2);
         }
+        if self
+            .platform_resources
+            .iter()
+            .any(|resource| resource.linux_launch.is_some())
+        {
+            required = required.max(NodePackageHostProtocolVersion::V0_3);
+        }
+        required
     }
 
     pub fn validate(&self) -> HostResult<()> {
@@ -940,6 +967,18 @@ impl NodePackageManifest {
                 || !resource_keys.insert((&resource.id, resource.target))
                 || resource.kind == NodePackageResourceKind::NativeAddon
                     && resource.runtime_ref.as_ref() != Some(&self.runtime_ref)
+            {
+                return Err(invalid_metadata());
+            }
+            if resource.linux_launch.is_some()
+                && (self.host_protocol_version < NodePackageHostProtocolVersion::V0_3
+                    || resource.target != NodePackageTarget::LinuxX64
+                    || resource.kind != NodePackageResourceKind::Tool
+                    || !self
+                        .contributes
+                        .tool_recipes
+                        .iter()
+                        .any(|recipe| recipe.tool_id == resource.id))
             {
                 return Err(invalid_metadata());
             }

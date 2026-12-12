@@ -4,7 +4,7 @@
 
 ## 1. 协议与类型来源
 
-所有 wire 字段使用 camelCase。外部 Host RPC 按 [Host 协议](./host-v0.md#附着版本与目录)精确协商 `"1.0"`。已签名扩展清单用 `hostProtocolVersion` 声明所需 SDK 兼容值，当前 Host 支持 `"0.1"` 和 `"0.2"`。插件通过公开 SDK 使用宿主会话、动作与查询。所有 u64 计数、revision、epoch、seq、offset、duration 使用无符号十进制字符串，禁止经过 JavaScript number 中转。包版本、manifest schema、Host 协议与私有数据 schema 分别版本化。
+所有 wire 字段使用 camelCase。外部 Host RPC 按 [Host 协议](./host-v0.md#附着版本与目录)精确协商 `"1.0"`。已签名扩展清单用 `hostProtocolVersion` 声明所需 SDK 兼容值，当前 Host 支持 `"0.1"`、`"0.2"` 和 `"0.3"`。插件通过公开 SDK 使用宿主会话、动作与查询。所有 u64 计数、revision、epoch、seq、offset、duration 使用无符号十进制字符串，禁止经过 JavaScript number 中转。包版本、manifest schema、Host 协议与私有数据 schema 分别版本化。
 
 通用信封与权限见 [Host 契约](./host-v0.md)，Operation 终态与数据流见[流与操作](./stream-and-operations-v0.md)。Node SDK 与 Web UI 桥共用 Rust DTO 生成的类型和运行时校验，包括 manifest 与动态贡献。
 
@@ -14,23 +14,23 @@
 
 当前 manifest schema 为 `0.1`。加载器和打包器使用同一 Rust DTO 生成的 schema，接受与拒绝用例见 [Node 包测试](../../crates/core/tests/node_packages.rs)。验证拒绝未知字段、重复键、缺失引用、重复贡献 ID、绝对路径、父目录跳转、链接、重解析点及大小写冲突的包路径。
 
-| 字段                         | 类型与约束                                                                                                                                                                          |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`              | 必需，精确字符串 `"0.1"`。                                                                                                                                                          |
-| `id`                         | 必需，稳定的发布者命名空间与包名；升级保持相同 ID，ID 自述不证明发布者身份。                                                                                                        |
-| `version`                    | 必需，发布包版本；安装同 ID 的升级必须高于当前版本，不借版本号建立信任。                                                                                                            |
-| `displayName`、`description` | 必需的显示文本，不参与授权。                                                                                                                                                        |
-| `license`、`notices`         | 必需，许可标识及包内许可／第三方声明路径列表。`notices` 至少含一个路径，路径唯一。                                                                                                  |
-| `hostProtocolVersion`        | 必需，支持 `"0.1"` 和 `"0.2"`。当前 Host 拒绝未知兼容值。使用固件首字节限制的市场发行须声明 `"0.2"`。                                                                               |
-| `runtimeRef`                 | 必需，引用应用发行组件清单中的 runtime 身份；精确版本与 ABI 约束按 runtime 分发基线校验。                                                                                           |
-| `main`                       | 必需，包内预构建 ESM JavaScript 后台入口，导出 `register`。                                                                                                                         |
-| `webUi`                      | 可选，`{entry}`，指向包内 HTML；其所有执行资源随包提供。                                                                                                                            |
-| `dependencies`               | 必需数组，逐项 `{name,version,path,license}`，只允许包内已经解析并锁定的依赖，不允许浮动标签、URL 拉取或宿主 npm 全局解析。无依赖时为空。                                           |
-| `platformResources`          | 必需数组，逐项 `{id,target,path,kind,version,runtimeRef?}`；`kind` 为 `nativeAddon\|tool\|data`，target 使用发行基线目标标识。native addon 必须锁定 runtime/ABI，工具锁定实际版本。 |
-| `activation`                 | 必需数组，元素为 `startup` 或声明的贡献 ID；只在启用且信任有效时触发，多个请求合并为同一激活。                                                                                      |
-| `permissions`                | 必需，声明 Host API 权限/目标 scope、代码执行用途及外部工具需求；调用时仍复核当前授权，声明本身不授予权限。                                                                         |
-| `contributes`                | 必需，包含 `actions`、`queries`、`transports`、`parsers`、`views`、`themes`、`configuration` 数组；未提供的类别为空。                                                               |
-| `dataSchemaVersion`          | 必需，插件私有持久状态版本；安装包与数据分目录，拒绝向较新格式写入。                                                                                                                |
+| 字段                         | 类型与约束                                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion`              | 必需，精确字符串 `"0.1"`。                                                                                                                                                                       |
+| `id`                         | 必需，稳定的发布者命名空间与包名；升级保持相同 ID，ID 自述不证明发布者身份。                                                                                                                     |
+| `version`                    | 必需，发布包版本；安装同 ID 的升级必须高于当前版本，不借版本号建立信任。                                                                                                                         |
+| `displayName`、`description` | 必需的显示文本，不参与授权。                                                                                                                                                                     |
+| `license`、`notices`         | 必需，许可标识及包内许可／第三方声明路径列表。`notices` 至少含一个路径，路径唯一。                                                                                                               |
+| `hostProtocolVersion`        | 必需，支持 `"0.1"`、`"0.2"`、`"0.3"`。市场包按所用能力声明兼容值。固件首字节限制从 `"0.2"` 起支持，Linux 具名启动从 `"0.3"` 起支持。                                                             |
+| `runtimeRef`                 | 必需，引用应用发行组件清单中的 runtime 身份；精确版本与 ABI 约束按 runtime 分发基线校验。                                                                                                        |
+| `main`                       | 必需，包内预构建 ESM JavaScript 后台入口，导出 `register`。                                                                                                                                      |
+| `webUi`                      | 可选，`{entry}`，指向包内 HTML；其所有执行资源随包提供。                                                                                                                                         |
+| `dependencies`               | 必需数组，逐项 `{name,version,path,license}`，只允许包内已经解析并锁定的依赖，不允许浮动标签、URL 拉取或宿主 npm 全局解析。无依赖时为空。                                                        |
+| `platformResources`          | 必需数组，逐项 `{id,target,path,kind,version,runtimeRef?,linuxLaunch?}`。`kind` 为 `nativeAddon\|tool\|data`，target 使用发行基线目标标识。native addon 必须锁定 runtime/ABI，工具锁定实际版本。 |
+| `activation`                 | 必需数组，元素为 `startup` 或声明的贡献 ID；只在启用且信任有效时触发，多个请求合并为同一激活。                                                                                                   |
+| `permissions`                | 必需，声明 Host API 权限/目标 scope、代码执行用途及外部工具需求；调用时仍复核当前授权，声明本身不授予权限。                                                                                      |
+| `contributes`                | 必需，包含 `actions`、`queries`、`transports`、`parsers`、`views`、`themes`、`configuration` 数组；未提供的类别为空。                                                                            |
+| `dataSchemaVersion`          | 必需，插件私有持久状态版本；安装包与数据分目录，拒绝向较新格式写入。                                                                                                                             |
 
 每项业务贡献引用[公共目录项](./host-v0.md)的 `actionId,kind,inputSchema,outputSchema,targetKinds,executionLocation,permissions,stateScopes,eventTypes,cancellation,revealTarget`。GUI、CLI 和 MCP 通过同一目录访问获准的动作、查询、设置、插件管理和工作区操作。变更来源密钥与执行信任另需本地用户控制身份。视图引用目录动作与共享状态，纯主题资源声明资源 schema 与配置入口。动态注册限于已校验 manifest 声明的子集。
 
@@ -54,11 +54,13 @@ Rust 来源为 [`node_package.rs`](../../crates/core/src/node_package.rs)。包 
 
 Windows 以及具备工具监护能力的 Linux 和 macOS 本机控制调用可用 `session.toolHandoff` 启动已签名、安装、启用并获执行信任的同目标串口工具。可选的 `contributes.toolRecipes` 由包的完整性清单签名覆盖，无需等待 Node 后台登记。配方 ID 使用包 ID 前缀，`toolId` 对应已声明并授权的 `platformResources` 工具。配方要求声明 `firmware-flash` 执行用途。Linux 使用签名的 ELF 映像和封存输入路径。macOS 使用当前架构的薄 Mach-O 和可验证的强化运行时签名。
 
+SDK `"0.3"` 可在由串口配方引用的 Linux x64 `tool` 资源上声明 `linuxLaunch: "namedImage"`，供需要在运行中按真实路径重读映像的 ELF 使用。工作目录与文件名由 Host 确定，映像长度和摘要来自已验签的归档文件记录。监护从同一只读描述符复核路径身份、读租约和签名内容，再执行工具。省略该字段时使用封存映像，既有官方 esptool 归档按固定映像身份兼容。USB DFU 和 OpenOCD 继续使用封存映像。 [运行边界](../architecture.md#通用受控工具交接)
+
 本机控制客户端可用 `session.toolRecipes` 查询当前会话的配方。缺少受监督的串口工具执行者时，查询仍返回当前安装修订及空列表，`session.toolHandoff` 在接纳操作前返回 `UNSUPPORTED_CAPABILITY`。
 
 配方提供单固件的擦除单元 `sectorSize`、可用地址上限 `addressLimit`、离线探测参数与预期输出行、写入参数、进度和校验规则。执行整片擦除的工具应以完整容量作为一个擦除单元，并只允许零偏移。可选的 `usbIds` 声明 1 至 16 个非零、不重复的 `{vid,pid}`。声明后，只有同时匹配其中一对标识和可靠串口序列号的原生设备才会显示配方，并在交接前复核。旧配方沿用原有的原生串口资格规则。
 
-可选的 `rejectFirmwareFirstByte` 为 `0` 至 `255` 的整数。固定固件的首字节等于声明值时，Host 在暂存及运行探测前返回 `FIRMWARE_FORMAT_UNSUPPORTED`，原串口会话继续可用。旧 esptool 请求及已知 esptool 工具识别仍要求原始二进制，遇到 `:` 继续返回 `FIRMWARE_BINARY_REQUIRED`。市场发行须将包含此字段的清单标为 SDK `"0.2"`。此前按 `"0.1"` 本地签发的测试包仍可由当前 Host 读取和验证。
+可选的 `rejectFirmwareFirstByte` 为 `0` 至 `255` 的整数。固定固件的首字节等于声明值时，Host 在暂存及运行探测前返回 `FIRMWARE_FORMAT_UNSUPPORTED`，原串口会话继续可用。旧 esptool 请求及已知 esptool 工具识别仍要求原始二进制，遇到 `:` 继续返回 `FIRMWARE_BINARY_REQUIRED`。市场发行须将包含此字段的清单标为 SDK `"0.2"` 或更高兼容值。此前按 `"0.1"` 本地签发的测试包仍可由当前 Host 读取和验证。
 
 写入参数包含一次 `serialPort` 和一个固件占位符。`firmwareFile` 支持固定前后缀和暂存绝对路径。`firmwareFileName` 在 Windows 提供私有工作目录下的固定 ASCII 固件名，在 Linux 提供封存输入的 ASCII 描述符路径。`offsetHex` 最多出现一次，省略时只接受零偏移。原有内联配置通过 `*_CFGFILE` 传递。也可用 `configurationResource` 和一个 `configurationFile` 参数引用同包同目标的 `data` 资源，大小上限 2 MiB。Host 暂存经签名摘要核对的独立副本。
 
@@ -114,11 +116,11 @@ Windows 以及具备工具监护能力的 Linux 和 macOS 本机控制调用可�
 
 Host 库层实现位于 [`node_packages/install.rs`](../../crates/host/src/node_packages/install.rs)。调用方在有界阻塞任务中消费已验证归档，先读取现有安装文档并检查 revision/格式，再解包至独立暂存目录、分块核对实际字节并同步文件。代码以唯一对象目录无覆盖发布，SQLite 条件提交后才成为可见安装版本；未提交对象不能用于激活。安装不执行后台、依赖钩子或 npm，也不访问插件私有数据。
 
-所属命名空间为 `host-v0/node-packages/`。`objects/<UUID>` 保存已发布代码，`staging/<UUID>` 保留原始输入、安装收据及失败的暂存内容。原子提交使用现有 Store 的 `node-packages:installed` 文档和 revision。已安装清单均兼容旧 Host 时写入格式 `"1"`。任一清单声明 SDK `"0.2"` 或使用固件首字节限制时写入格式 `"2"`。当前 Host 可读取两种格式，旧 Host 遇到格式 `"2"` 会返回 `FUTURE_FORMAT` 并保留原件。卸载最后一个要求格式 `"2"` 的包时，安装记录在同次原子提交中恢复格式 `"1"`。目录操作复用已打开父目录的 PathGuard，拒绝链接、重解析点和路径替换。旧代码对象在升级或失败后保留，后续清理不能连带删除用户数据。文件与目录同步、取消和解压预算由实际安装任务承担。CAS 成功后，迟到的取消和诊断错误不改写已提交结果。
+所属命名空间为 `host-v0/node-packages/`。`objects/<UUID>` 保存已发布代码，`staging/<UUID>` 保留原始输入、安装收据及失败的暂存内容。原子提交使用现有 Store 的 `node-packages:installed` 文档和 revision。按已安装清单所需最高 SDK 代际写入格式 `"1"`、`"2"` 或 `"3"`。旧 Host 遇到未来格式会返回 `FUTURE_FORMAT` 并保留原件。移除最高代际的最后一个包时，同次原子提交按剩余包所需代际写盘。目录操作复用已打开父目录的 PathGuard，拒绝链接、重解析点和路径替换。旧代码对象在升级或失败后保留，后续清理不能连带删除用户数据。文件与目录同步、取消和解压预算由实际安装任务承担。CAS 成功后，迟到的取消和诊断错误不改写已提交结果。
 
 首次安装保持停用、无执行信任，即使来源验签成功。执行信任确认绑定当前归档摘要、权限声明和已验证来源；启停、确认、撤权都要求当前 revision 和摘要。`enabled` 是持久启用意图，不表示后台已经注册成功。只有可信 Host 的本地用户控制身份可确认执行信任，RPC边界见[执行信任确认](#执行信任确认)；确认不授予设备或其他 Host API scope。
 
-升级要求严格更高的 SemVer precedence。同一已验证 source/keyId/实际公钥指纹、相同协议/runtime 且新权限声明未扩大时，才可继承旧执行信任和启用意图；Host API 声明按 permission 与 target kind 的实际配对比较，不受数组分组影响。未验证本地新版、来源/密钥/runtime 变化或范围扩大均保持停用并重新确认。撤销执行信任同时清除启用意图，保留来源验证、代码和私有数据。停用、撤权或升级先关闭新任务与效果的接纳，结算旧 owner 的实际工作，再提交变更。
+升级要求严格更高的 SemVer precedence。同一已验证 source/keyId/实际公钥指纹、相同协议/runtime 且新权限声明未扩大时，才可继承旧执行信任和启用意图。具名执行资源按工具 ID 与目标比较，新增该方式需重新确认。Host API 声明按 permission 与 target kind 的实际配对比较，不受数组分组影响。未验证本地新版、来源/密钥/runtime 变化或范围扩大均保持停用并重新确认。撤销执行信任同时清除启用意图，保留来源验证、代码和私有数据。停用、撤权或升级先关闭新任务与效果的接纳，结算旧 owner 的实际工作，再提交变更。
 
 来源仓库位于 [`source_store.rs`](../../crates/host/src/node_packages/source_store.rs)，复用 Store 的 `node-packages:sources` 文档与 revision CAS，`formatVersion` 为 U64 字符串 `"1"`，写入上限 1 MiB。每组 source/keyId 只有一个当前认可公钥；替换或撤销后保留历史公钥与指纹，历史记录不再用于新的可信验证。读取复核真实公钥、指纹、唯一性和弱密钥，损坏时拒绝覆盖，未来格式保持原件。
 
@@ -140,7 +142,7 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 `node.market.search` 是 Host 目标的本机用户控制查询。输入为 `{text,after?,catalogDigest?}`，续页同时使用返回的 `nextAfter` 和 `catalogDigest`。每页最多 20 个插件。结果 `node_market_search` 包含当前兼容的正式版本，附签名目录中声明的来源标识、归档摘要与评分出处。目录和签名端点来自当前 Host profile。使用目录时核验签名、有效期和已保存的目录检查点，尚未生效或已过期返回 `INTEGRITY_FAILED`。续页时重新验证目录，摘要变化返回 `REVISION_CONFLICT`。 [目录实现](../../crates/host/src/marketplace.rs) · [本机配置](../development.md#宿主市场来源)
 
-同一签名目录可以保留 `"0.1"` 和 `"0.2"` 的发行项。Host 先按 SDK 兼容值和运行时筛选，再按包版本排序。仅支持 `"0.1"` 的 Host 仍可选择已有发行。下载后，Host 比对签名归档中的 SDK 值与目录项，并确认该值满足清单所用能力。声明不符时拒绝安装。
+同一签名目录可以保留 `"0.1"`、`"0.2"` 和 `"0.3"` 的发行项。Host 先按 SDK 兼容值和运行时筛选，再按包版本排序。旧 Host 仍可选择各自支持的发行。下载后，Host 比对签名归档中的 SDK 值与目录项，并确认该值满足清单所用能力。声明不符时拒绝安装。
 
 `node.market.install` 是 Host 目标的本机用户控制操作。输入为 `{catalogDigest,packageId,version,archiveSha256}`，调用须提交安装列表的 `expectedRevision`，缺省执行模式为 `independent`。调用不携带下载 URL、文件路径或来源公钥。Host 从重新验证的目录解析位置，确认所选版本和本机已批准的归档签名来源，再下载并验包。成功终态沿用 `node_package_installed` 回执。撤权和取消按原管理操作结算，重复的原请求沿用已接纳操作。 [本机命令](../development.md#宿主市场来源)
 

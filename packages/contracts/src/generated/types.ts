@@ -3765,6 +3765,9 @@ export type NodeHostApiScope = {
   targetKinds: ResourceKind[];
 };
 
+/**  Linux 工具映像的受监护启动方式。 */
+export type NodeLinuxToolLaunch = "namedImage";
+
 export type NodeMarketInstallParams = {
   catalogDigest: Digest;
   packageId: NodePackageId;
@@ -3985,7 +3988,7 @@ export type NodePackageFile = {
 };
 
 /**  清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。 */
-export type NodePackageHostProtocolVersion = "0.1" | "0.2";
+export type NodePackageHostProtocolVersion = "0.1" | "0.2" | "0.3";
 
 export type NodePackageId = string;
 
@@ -4140,6 +4143,7 @@ export type NodePackageResource_Deserialize = {
   kind: NodePackageResourceKind;
   version: string;
   runtimeRef?: Id;
+  linuxLaunch?: NodeLinuxToolLaunch;
 };
 
 export type NodePackageResource_Serialize = {
@@ -4149,6 +4153,7 @@ export type NodePackageResource_Serialize = {
   kind: NodePackageResourceKind;
   version: string;
   runtimeRef?: Id;
+  linuxLaunch?: NodeLinuxToolLaunch;
 };
 
 export type NodePackageRuntimeParams = {

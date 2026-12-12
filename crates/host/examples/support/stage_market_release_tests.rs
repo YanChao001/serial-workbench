@@ -53,13 +53,38 @@ impl Fixture {
         .unwrap();
 
         let plugin_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
-        let releases = [("1.1.0", "0.2", "node-26.13.0"), ("1.0.0", "0.1", "node-24.0.0")]
+        let releases = [("1.1.0", "0.3", "node-26.13.0"), ("1.0.0", "0.1", "node-24.0.0")]
             .into_iter().map(|(version, protocol, runtime)| {
                 let mut manifest = node_package::manifest();
                 manifest["version"] = json!(version);
                 manifest["hostProtocolVersion"] = json!(protocol);
                 manifest["runtimeRef"] = json!(runtime);
                 let mut files = node_package::payloads();
+                if protocol == "0.3" {
+                    let tool = "bin/fixture-tool";
+                    manifest["platformResources"] = json!([{
+                        "id": "fixture-tool",
+                        "target": "x86_64-unknown-linux-gnu",
+                        "path": tool,
+                        "kind": "tool",
+                        "version": "1.0.0",
+                        "linuxLaunch": "namedImage"
+                    }]);
+                    manifest["permissions"]["executionPurposes"] = json!(["firmware-flash"]);
+                    manifest["permissions"]["externalTools"] = json!(["fixture-tool"]);
+                    manifest["contributes"]["toolRecipes"] = json!([{
+                        "id": "example.terminal.flash",
+                        "toolId": "fixture-tool",
+                        "sectorSize": 256,
+                        "addressLimit": 65536,
+                        "probeArguments": ["version"],
+                        "probeOutputLine": "Fixture tool 1.0.0",
+                        "writeArguments": [{"kind": "serialPort"}, {"kind": "firmwareFileName"}],
+                        "progress": {"kind": "percent", "prefix": "Progress "},
+                        "verifiedOutputLine": "Fixture verified"
+                    }]);
+                    files.insert(tool.into(), b"marketplace tool archive fixture".to_vec());
+                }
                 files.insert("manifest.json".into(), serde_json::to_vec(&manifest).unwrap());
                 let archive = node_package::archive(&node_package::with_metadata(files, true));
                 let sha256 = digest(&archive);
@@ -133,7 +158,15 @@ fn stages_exact_signed_index_and_every_archive_including_an_older_runtime() {
     fixture.publish();
     let release = fixture.run(None).unwrap();
     assert_eq!(release.receipt.sequence, 2.into());
-    assert_eq!(release.receipt.archives.len(), 2);
+    assert_eq!(
+        release
+            .receipt
+            .archives
+            .iter()
+            .map(|archive| archive.version.as_str())
+            .collect::<Vec<_>>(),
+        ["1.1.0", "1.0.0"]
+    );
     assert_eq!(
         release.receipt.catalog_sha256.as_str(),
         digest(&fs::read(fixture.source.join(INDEX)).unwrap())

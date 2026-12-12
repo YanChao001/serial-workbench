@@ -352,6 +352,218 @@
       }
     },
     {
+      "name": "node-package-manifest-linux-named-image-null",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "toolRecipes": [
+            {
+              "addressLimit": 134217728,
+              "configuration": {
+                "content": "[esptool]\n",
+                "environmentVariable": "ESPTOOL_CFGFILE"
+              },
+              "id": "swb.reference.esptool.single-image",
+              "probeArguments": ["version"],
+              "probeOutputLine": "5.7.0",
+              "progress": {
+                "kind": "hexAddress",
+                "prefix": "Writing at 0x"
+              },
+              "rejectFirmwareFirstByte": 58,
+              "sectorSize": 4096,
+              "toolId": "esptool",
+              "verifiedOutputLine": "Hash of data verified.",
+              "writeArguments": [
+                {
+                  "kind": "literal",
+                  "value": "--chip"
+                },
+                {
+                  "kind": "literal",
+                  "value": "auto"
+                },
+                {
+                  "kind": "literal",
+                  "value": "--port"
+                },
+                {
+                  "kind": "serialPort"
+                },
+                {
+                  "kind": "literal",
+                  "value": "write-flash"
+                },
+                {
+                  "kind": "offsetHex"
+                },
+                {
+                  "kind": "firmwareFile",
+                  "prefix": "",
+                  "suffix": ""
+                }
+              ]
+            }
+          ],
+          "transports": [],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "GPL-2.0-or-later",
+            "name": "Espressif esptool",
+            "path": "third-party/esptool/LICENSE",
+            "version": "5.7.0"
+          }
+        ],
+        "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
+        "displayName": "Espressif Firmware Flash",
+        "hostProtocolVersion": "0.3",
+        "id": "swb.reference.esptool",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["esptool"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "path": "bin/esptool.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "5.7.0"
+          },
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "linuxLaunch": null,
+            "path": "bin/esptool",
+            "target": "x86_64-unknown-linux-gnu",
+            "version": "5.7.0"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.3.4"
+      }
+    },
+    {
+      "name": "node-package-manifest-linux-named-image-unknown",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "toolRecipes": [
+            {
+              "addressLimit": 134217728,
+              "configuration": {
+                "content": "[esptool]\n",
+                "environmentVariable": "ESPTOOL_CFGFILE"
+              },
+              "id": "swb.reference.esptool.single-image",
+              "probeArguments": ["version"],
+              "probeOutputLine": "5.7.0",
+              "progress": {
+                "kind": "hexAddress",
+                "prefix": "Writing at 0x"
+              },
+              "rejectFirmwareFirstByte": 58,
+              "sectorSize": 4096,
+              "toolId": "esptool",
+              "verifiedOutputLine": "Hash of data verified.",
+              "writeArguments": [
+                {
+                  "kind": "literal",
+                  "value": "--chip"
+                },
+                {
+                  "kind": "literal",
+                  "value": "auto"
+                },
+                {
+                  "kind": "literal",
+                  "value": "--port"
+                },
+                {
+                  "kind": "serialPort"
+                },
+                {
+                  "kind": "literal",
+                  "value": "write-flash"
+                },
+                {
+                  "kind": "offsetHex"
+                },
+                {
+                  "kind": "firmwareFile",
+                  "prefix": "",
+                  "suffix": ""
+                }
+              ]
+            }
+          ],
+          "transports": [],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "GPL-2.0-or-later",
+            "name": "Espressif esptool",
+            "path": "third-party/esptool/LICENSE",
+            "version": "5.7.0"
+          }
+        ],
+        "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
+        "displayName": "Espressif Firmware Flash",
+        "hostProtocolVersion": "0.3",
+        "id": "swb.reference.esptool",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["esptool"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "path": "bin/esptool.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "5.7.0"
+          },
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "linuxLaunch": "unrecognized",
+            "path": "bin/esptool",
+            "target": "x86_64-unknown-linux-gnu",
+            "version": "5.7.0"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.3.4"
+      }
+    },
+    {
       "name": "node-package-manifest-rejected-first-byte-null",
       "schema": "NodePackageManifest",
       "value": {
@@ -425,7 +637,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.2",
+        "hostProtocolVersion": "0.3",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -446,6 +658,7 @@
           {
             "id": "esptool",
             "kind": "tool",
+            "linuxLaunch": "namedImage",
             "path": "bin/esptool",
             "target": "x86_64-unknown-linux-gnu",
             "version": "5.7.0"
@@ -453,7 +666,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.3"
+        "version": "0.3.4"
       }
     },
     {
@@ -530,7 +743,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.2",
+        "hostProtocolVersion": "0.3",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -551,6 +764,7 @@
           {
             "id": "esptool",
             "kind": "tool",
+            "linuxLaunch": "namedImage",
             "path": "bin/esptool",
             "target": "x86_64-unknown-linux-gnu",
             "version": "5.7.0"
@@ -558,7 +772,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.3"
+        "version": "0.3.4"
       }
     },
     {
@@ -635,7 +849,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.2",
+        "hostProtocolVersion": "0.3",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -656,6 +870,7 @@
           {
             "id": "esptool",
             "kind": "tool",
+            "linuxLaunch": "namedImage",
             "path": "bin/esptool",
             "target": "x86_64-unknown-linux-gnu",
             "version": "5.7.0"
@@ -663,7 +878,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.3"
+        "version": "0.3.4"
       }
     },
     {
@@ -740,7 +955,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.2",
+        "hostProtocolVersion": "0.3",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -761,6 +976,7 @@
           {
             "id": "esptool",
             "kind": "tool",
+            "linuxLaunch": "namedImage",
             "path": "bin/esptool",
             "target": "x86_64-unknown-linux-gnu",
             "version": "5.7.0"
@@ -768,7 +984,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.3"
+        "version": "0.3.4"
       }
     },
     {
@@ -12471,7 +12687,7 @@
         ],
         "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
         "displayName": "Espressif Firmware Flash",
-        "hostProtocolVersion": "0.2",
+        "hostProtocolVersion": "0.3",
         "id": "swb.reference.esptool",
         "license": "Apache-2.0",
         "main": "dist/main.mjs",
@@ -12492,6 +12708,7 @@
           {
             "id": "esptool",
             "kind": "tool",
+            "linuxLaunch": "namedImage",
             "path": "bin/esptool",
             "target": "x86_64-unknown-linux-gnu",
             "version": "5.7.0"
@@ -12499,7 +12716,113 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.3.3"
+        "version": "0.3.4"
+      }
+    },
+    {
+      "name": "node-package-manifest-linux-named-image",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "toolRecipes": [
+            {
+              "addressLimit": 134217728,
+              "configuration": {
+                "content": "[esptool]\n",
+                "environmentVariable": "ESPTOOL_CFGFILE"
+              },
+              "id": "swb.reference.esptool.single-image",
+              "probeArguments": ["version"],
+              "probeOutputLine": "5.7.0",
+              "progress": {
+                "kind": "hexAddress",
+                "prefix": "Writing at 0x"
+              },
+              "rejectFirmwareFirstByte": 58,
+              "sectorSize": 4096,
+              "toolId": "esptool",
+              "verifiedOutputLine": "Hash of data verified.",
+              "writeArguments": [
+                {
+                  "kind": "literal",
+                  "value": "--chip"
+                },
+                {
+                  "kind": "literal",
+                  "value": "auto"
+                },
+                {
+                  "kind": "literal",
+                  "value": "--port"
+                },
+                {
+                  "kind": "serialPort"
+                },
+                {
+                  "kind": "literal",
+                  "value": "write-flash"
+                },
+                {
+                  "kind": "offsetHex"
+                },
+                {
+                  "kind": "firmwareFile",
+                  "prefix": "",
+                  "suffix": ""
+                }
+              ]
+            }
+          ],
+          "transports": [],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "GPL-2.0-or-later",
+            "name": "Espressif esptool",
+            "path": "third-party/esptool/LICENSE",
+            "version": "5.7.0"
+          }
+        ],
+        "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
+        "displayName": "Espressif Firmware Flash",
+        "hostProtocolVersion": "0.3",
+        "id": "swb.reference.esptool",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["esptool"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "path": "bin/esptool.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "5.7.0"
+          },
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "linuxLaunch": "namedImage",
+            "path": "bin/esptool",
+            "target": "x86_64-unknown-linux-gnu",
+            "version": "5.7.0"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.3.4"
       }
     },
     {

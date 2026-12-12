@@ -1,9 +1,6 @@
-use super::{NAMED_ESPTOOL_IMAGE, control_closed, invalid_launch};
-use crate::{
-    linux_exec_image,
-    reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256},
-};
-use serial_workbench_core::{Digest, HostError};
+use super::{NAMED_TOOL_IMAGE, NamedImageProof, control_closed, invalid_launch};
+use crate::linux_exec_image;
+use serial_workbench_core::HostError;
 use std::{
     fs::{self, File, OpenOptions},
     io,
@@ -23,20 +20,30 @@ pub(super) struct NamedImage {
 }
 
 impl NamedImage {
-    pub(super) fn verify(descriptor: RawFd, control: RawFd) -> io::Result<Self> {
+    pub(super) fn verify(
+        descriptor: RawFd,
+        control: RawFd,
+        proof: &NamedImageProof,
+    ) -> io::Result<Self> {
+        let flags = unsafe { libc::fcntl(descriptor, libc::F_GETFL) };
+        if flags < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if flags & (libc::O_ACCMODE | libc::O_PATH) != libc::O_RDONLY {
+            return Err(invalid_launch());
+        }
         // Reopening gives the monitor its own file description and lease lifetime.
         let file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NONBLOCK)
             .open(format!("/proc/self/fd/{descriptor}"))?;
-        verify_path(&file)?;
+        verify_path(&file, proof.size)?;
         let signal_mask = block_lease_signal()?;
         let fd = file.as_raw_fd();
         if unsafe { libc::fcntl(fd, libc::F_SETLEASE, libc::F_RDLCK) } < 0 {
             return Err(io::Error::last_os_error());
         }
-        let digest = Digest::try_from(LINUX_IMAGE_SHA256).map_err(|_| invalid_launch())?;
-        linux_exec_image::copy_verified(&file, LINUX_IMAGE_BYTES, &digest, &mut io::sink(), || {
+        linux_exec_image::copy_verified(&file, proof.size, &proof.sha256, &mut io::sink(), || {
             if matches!(control_closed(control, 0), Ok(false)) && lease_intact(fd) {
                 Ok(())
             } else {
@@ -47,7 +54,7 @@ impl NamedImage {
             }
         })
         .map_err(|_| invalid_launch())?;
-        verify_path(&file)?;
+        verify_path(&file, proof.size)?;
         Ok(Self { file, signal_mask })
     }
 
@@ -76,11 +83,18 @@ impl AsRawFd for NamedImage {
     }
 }
 
-fn verify_path(file: &File) -> io::Result<()> {
+fn verify_path(file: &File, size: u64) -> io::Result<()> {
+    let uid = unsafe { libc::geteuid() };
+    let directory = fs::metadata(".")?;
     let opened = file.metadata()?;
-    let named = fs::symlink_metadata(NAMED_ESPTOOL_IMAGE)?;
-    if !opened.is_file()
-        || opened.len() != LINUX_IMAGE_BYTES
+    let named = fs::symlink_metadata(NAMED_TOOL_IMAGE)?;
+    if !directory.is_dir()
+        || directory.uid() != uid
+        || directory.mode() & 0o7777 != 0o700
+        || !opened.is_file()
+        || opened.uid() != uid
+        || opened.nlink() != 1
+        || opened.len() != size
         || opened.mode() & 0o7777 != 0o500
         || !named.is_file()
         || (opened.dev(), opened.ino()) != (named.dev(), named.ino())

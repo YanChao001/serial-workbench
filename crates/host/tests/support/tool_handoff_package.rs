@@ -29,6 +29,13 @@ pub(super) struct SignedHandoffFixture {
     recipe_id: Option<Id>,
 }
 
+#[derive(Default)]
+struct ArchivePolicy {
+    recipe: bool,
+    reject_first_byte: Option<u8>,
+    named_linux_image: bool,
+}
+
 impl SignedHandoffFixture {
     #[cfg(windows)]
     pub(super) fn install(store: &Store, control_dir: &Path, locator: &str, recipe: bool) -> Self {
@@ -56,8 +63,11 @@ impl SignedHandoffFixture {
             directory,
             "bin/serial-probe.exe",
             executable,
-            recipe,
-            reject_first_byte,
+            ArchivePolicy {
+                recipe,
+                reject_first_byte,
+                ..ArchivePolicy::default()
+            },
         )
     }
 
@@ -70,7 +80,36 @@ impl SignedHandoffFixture {
         recipe: bool,
     ) -> Self {
         Self::install_archive_with_policy(
-            store, profile, directory, resource, executable, recipe, None,
+            store,
+            profile,
+            directory,
+            resource,
+            executable,
+            ArchivePolicy {
+                recipe,
+                ..ArchivePolicy::default()
+            },
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn install_named_linux_recipe(
+        store: &Store,
+        profile: &Path,
+        resource: &str,
+        executable: Vec<u8>,
+    ) -> Self {
+        Self::install_archive_with_policy(
+            store,
+            profile,
+            profile.into(),
+            resource,
+            executable,
+            ArchivePolicy {
+                recipe: true,
+                named_linux_image: true,
+                ..ArchivePolicy::default()
+            },
         )
     }
 
@@ -80,8 +119,7 @@ impl SignedHandoffFixture {
         directory: PathBuf,
         resource: &str,
         executable: Vec<u8>,
-        recipe: bool,
-        reject_first_byte: Option<u8>,
+        policy: ArchivePolicy,
     ) -> Self {
         let package_id = NodePackageId::try_from("example.tool-handoff").unwrap();
         let tool_id = id("serial-probe");
@@ -95,8 +133,14 @@ impl SignedHandoffFixture {
             "kind":"tool",
             "version":"1.0.0"
         }]);
+        if policy.named_linux_image {
+            manifest["hostProtocolVersion"] = json!("0.3");
+            manifest["platformResources"][0]["linuxLaunch"] = json!("namedImage");
+        }
         manifest["permissions"]["externalTools"] = json!([tool_id]);
-        let recipe_id = recipe.then(|| id("example.tool-handoff.single-image"));
+        let recipe_id = policy
+            .recipe
+            .then(|| id("example.tool-handoff.single-image"));
         if let Some(recipe_id) = &recipe_id {
             manifest["permissions"]["executionPurposes"] = json!(["firmware-flash"]);
             manifest["contributes"]["toolRecipes"] = json!([{
@@ -115,7 +159,7 @@ impl SignedHandoffFixture {
                 "progress": {"kind": "percent", "prefix": "Programmed "},
                 "verifiedOutputLine": "Fixture readback verified"
             }]);
-            if let Some(byte) = reject_first_byte {
+            if let Some(byte) = policy.reject_first_byte {
                 manifest["contributes"]["toolRecipes"][0]["rejectFirmwareFirstByte"] = json!(byte);
             }
         }

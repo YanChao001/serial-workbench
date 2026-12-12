@@ -155,7 +155,7 @@ impl PreparedSerialTool {
         } else {
             "serial-tool-"
         });
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             use std::os::unix::fs::PermissionsExt;
             directory.permissions(std::fs::Permissions::from_mode(0o700));

@@ -163,7 +163,7 @@ fi
 cargo test --locked -p serial-workbench-host --test tool_handoff --no-run
 cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1 \
   | tee "$receipt_dir/linux-tool-owner.log"
-grep -F 'test result: ok. 4 passed; 0 failed' "$receipt_dir/linux-tool-owner.log"
+grep -F 'test result: ok. 10 passed; 0 failed' "$receipt_dir/linux-tool-owner.log"
 
 for scenario in write corrupt cancel; do
   start_dfu_peer "$scenario" "$fixture_dir/$scenario.flash"

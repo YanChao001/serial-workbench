@@ -4,12 +4,13 @@ use super::{
 use crate::{
     files::FixedFile,
     linux_exec_image::{self, tool_snapshot_error as snapshot_error},
-    linux_tool_owner::{NAMED_ESPTOOL_IMAGE, ToolCommand},
+    linux_tool_owner::{NAMED_TOOL_IMAGE, NamedImageProof, ToolCommand, ToolImage},
     node_packages::VerifiedExternalTool,
-    reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256},
     tool_process::ToolOutput,
 };
-use serial_workbench_core::{Digest, HostError, HostResult, NodeSerialToolRecipe};
+use serial_workbench_core::{
+    Digest, HostError, HostResult, NodeLinuxToolLaunch, NodeSerialToolRecipe,
+};
 use std::{
     ffi::{OsStr, OsString},
     fs::{File, OpenOptions},
@@ -25,6 +26,7 @@ use std::{
 
 pub(super) struct ToolFiles {
     executable: File,
+    named_image: Option<NamedImageProof>,
     name: OsString,
     pub(super) firmware: PathBuf,
     pub(super) config: PathBuf,
@@ -44,19 +46,22 @@ impl ToolFiles {
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<(Self, Digest)> {
         let image = File::open(tool.path()).map_err(staging)?;
-        let executable = if tool.size().get() == LINUX_IMAGE_BYTES
-            && tool.sha256().as_str() == LINUX_IMAGE_SHA256
-        {
-            let path = directory.join(NAMED_ESPTOOL_IMAGE);
-            copy_named_input(
-                &image,
-                tool.size().get(),
-                tool.sha256(),
-                &path,
-                0o500,
-                &check,
-            )?;
-            open_named_input(&path)?
+        let named_image = tool.linux_launch().map(|launch| match launch {
+            NodeLinuxToolLaunch::NamedImage => NamedImageProof {
+                size: tool.size().get(),
+                sha256: tool.sha256().clone(),
+            },
+        });
+        let executable = if let Some(proof) = &named_image {
+            let path = directory.join(NAMED_TOOL_IMAGE);
+            let created =
+                copy_named_input(&image, proof.size, &proof.sha256, &path, 0o500, &check)?;
+            let file = open_named_input(&path)?;
+            let opened = file.metadata().map_err(|_| integrity_failed())?;
+            if (created.dev(), created.ino()) != (opened.dev(), opened.ino()) {
+                return Err(integrity_failed());
+            }
+            file
         } else {
             linux_exec_image::verified_copy(
                 &image,
@@ -128,6 +133,7 @@ impl ToolFiles {
         Ok((
             Self {
                 executable,
+                named_image,
                 name: tool.path().file_name().ok_or_else(invalid)?.into(),
                 firmware,
                 config,
@@ -157,8 +163,15 @@ impl ToolFiles {
                 crate::tool_process::stop_reason(deadline, cancel).map_or(Ok(()), Err)
             })?;
         }
+        let image = match &self.named_image {
+            Some(proof) => ToolImage::Named {
+                file: &self.executable,
+                proof,
+            },
+            None => ToolImage::Sealed(&self.executable),
+        };
         ToolCommand {
-            image: &self.executable,
+            image,
             name: &self.name,
             directory,
             inputs: &self.inputs,

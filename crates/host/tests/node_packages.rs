@@ -3655,7 +3655,7 @@ fn future_installation_format_is_preserved_before_any_staging_write() {
             &document_id,
             0.into(),
             serde_json::from_value(json!({
-                "formatVersion":"3", "futureField":{"preserve":"original"}
+                "formatVersion":"4", "futureField":{"preserve":"original"}
             }))
             .unwrap(),
         )
