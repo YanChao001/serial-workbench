@@ -3,7 +3,14 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createConnection } from "node:net";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { addAbortSignal } from "node:stream";
@@ -30,7 +37,7 @@ assert.equal(
   "Use Host and CLI from the same build",
 );
 await mkdir(evidence);
-const temporary = resolve(tmpdir());
+const temporary = await realpath(tmpdir());
 const root = await mkdtemp(join(temporary, "swb-http-control-"));
 const profile = join(root, "profile");
 const instances = [];

@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -30,7 +37,7 @@ assert.ok(
 const hostExecutable = resolve(hostPath);
 const output = resolve(outputPath);
 await mkdir(output, { recursive: true });
-const temporary = resolve(tmpdir());
+const temporary = await realpath(tmpdir());
 const root = await mkdtemp(join(temporary, "swb-browser-"));
 const profile = join(root, "profile");
 const cli = async (...args) => {
@@ -59,12 +66,23 @@ async function requireSucceeded(operation) {
 }
 
 let startup;
+let startupStderr = "";
 let browser;
 let page;
 let result;
 let pairingCode;
 let stage = "host-start";
 const assistants = [];
+const publicStartupErrors = new Set([
+  "INVALID_ARGUMENT",
+  "STORAGE_UNAVAILABLE",
+  "PERMISSION_DENIED",
+  "UNAUTHENTICATED",
+  "LIMIT_EXCEEDED",
+  "HOST_BUSY",
+  "HOST_START_FAILED",
+  "NODE_RUNTIME_UNAVAILABLE",
+]);
 
 async function startAssistant(clientId) {
   const assistant = await startMcpFixture({
@@ -329,6 +347,10 @@ try {
   const { host, stdout, completed } = startup;
   const hostLog = createWriteStream(join(output, "host.log"), { flags: "wx" });
   host.stderr.pipe(hostLog);
+  host.stderr.on("data", (chunk) => {
+    if (stage === "host-start")
+      startupStderr = (startupStderr + chunk.toString("utf8")).slice(-512);
+  });
   const entry = await Promise.race([
     readHostStartupHandoff(stdout, "browser handoff"),
     completed.then(([code, signal]) => {
@@ -1141,6 +1163,7 @@ try {
     rejectedInvalidTicket: true,
     consumedTicketRejectedInAnotherBrowser: true,
     browserAttachedToCliHost: true,
+    temporaryDirectoryHadAlias: temporary !== resolve(tmpdir()),
     cliObservedWorkspaceSavedByBrowser: true,
     cliObservedSettingsSavedByBrowser: true,
     virtualEchoRxBeforeAndAfterReload: true,
@@ -1209,16 +1232,31 @@ try {
         : [];
     })
     .slice(0, 6);
+  let hostStartupFailure;
+  if (stage === "host-start") {
+    const exit = startup
+      ? await Promise.race([
+          startup.completed.catch(() => null),
+          setTimeout(250, null, { ref: false }),
+        ])
+      : null;
+    const hostErrorCode = startupStderr
+      .split("\n")
+      .map((line) => line.split(":", 1)[0])
+      .find((code) => publicStartupErrors.has(code));
+    hostStartupFailure = {
+      hostExit: exit?.[0] ?? startup?.host.exitCode ?? null,
+      hostSignal: exit?.[1] ?? startup?.host.signalCode ?? null,
+      ...(hostErrorCode && { hostErrorCode }),
+    };
+  }
   await writeFile(
     join(output, "failure-receipt.json"),
     JSON.stringify(
       {
         stage,
         locations,
-        ...(stage === "host-start" && {
-          hostExit: startup?.host.exitCode ?? null,
-          hostSignal: startup?.host.signalCode ?? null,
-        }),
+        ...hostStartupFailure,
       },
       null,
       2,

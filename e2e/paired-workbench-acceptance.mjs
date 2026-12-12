@@ -173,6 +173,7 @@ try {
 
 const receipt = JSON.parse(readFileSync(pairedReceiptPath, "utf8"));
 assert.equal(receipt.hostExit, 0);
+assert.equal(typeof receipt.temporaryDirectoryHadAlias, "boolean");
 for (const check of [
   "rejectedInvalidTicket",
   "consumedTicketRejectedInAnotherBrowser",
