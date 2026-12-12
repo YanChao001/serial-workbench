@@ -16,6 +16,7 @@ import { encodeSend, formatHex } from "@serial-workbench/host-client";
 import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { SendPanel, type SendPanelProps } from "./send-panel";
+import * as remap from "./character-remap";
 import type { SendPreprocessQuery } from "./send-preprocess";
 import { labels, operation, session } from "./test-fixtures";
 import type { TextSendPreview } from "@/lib/text-encoding";
@@ -1027,21 +1028,93 @@ it("previews and sends the same custom HEX suffix and blocks invalid suffix byte
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(send).toHaveBeenCalledOnce();
 });
-it("keeps an explicit file picker available while ordinary sends are read-only", () => {
-  const pick = vi.fn();
-  render(
-    <SendPanel
-      session={{ ...session(), readOnly: true }}
-      labels={labels}
-      draft="AT"
-      onDraftChange={vi.fn()}
-      onSend={vi.fn()}
-      onSendFile={pick}
-    />,
-  );
-  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Send file" }));
-  expect(pick).toHaveBeenCalledOnce();
+it.each([
+  [{ readOnly: true }, labels.readOnly],
+  [{ txGate: "configuration_pending" }, labels.configurationPending],
+  [
+    { txGate: "control_unknown", controlState: "unknown" },
+    labels.controlUnknown,
+  ],
+] as const)(
+  "blocks direct text and file sends during %s while retaining the draft and transfer details",
+  (change, reason) => {
+    const props = {
+      session: session(),
+      labels,
+      draft: "AT",
+      onDraftChange: vi.fn(),
+      onSend: vi.fn(),
+      onSendFile: vi.fn(),
+      onOpenTransfer: vi.fn(),
+      transferLabel: "Transfer details",
+    };
+    const view = render(
+      <SendPanel {...props} session={{ ...props.session, ...change }} />,
+    );
+    const draft = screen.getByRole("textbox", { name: labels.draft });
+    expect(draft).not.toHaveAttribute("readonly");
+    fireEvent.keyDown(draft, { key: "Enter", ctrlKey: true });
+    for (const name of [labels.send, labels.sendFile]) {
+      const action = screen.getByRole("button", { name });
+      expect(action).toBeDisabled();
+      expect(action).toHaveAccessibleDescription(reason);
+      fireEvent.click(action);
+    }
+    fireEvent.click(screen.getByRole("button", { name: props.transferLabel }));
+    expect(props.onOpenTransfer).toHaveBeenCalledOnce();
+    view.rerender(<SendPanel {...props} />);
+    expect(screen.getByRole("button", { name: labels.sendFile })).toBeEnabled();
+    expect(screen.getByRole("button", { name: labels.send })).toBeEnabled();
+    expect(props.onSendFile).not.toHaveBeenCalled();
+    expect(props.onSend).not.toHaveBeenCalled();
+  },
+);
+
+it("does not submit a pending mapping when the TX gate closes before admission", async () => {
+  let finish!: () => void;
+  const digest = vi
+    .spyOn(remap, "characterRemapTransform")
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              id: "terminal.character-remap",
+              version: "1",
+              configurationDigest: "0".repeat(64),
+            });
+        }),
+    );
+  const props: SendPanelProps = {
+    session: session(),
+    labels,
+    draft: "AT",
+    onDraftChange: vi.fn(),
+    onSend: vi.fn().mockResolvedValue(operation()),
+    sendRemap: {
+      newline: "keep",
+      backspace: "keep",
+      letterCase: "lower",
+      replacements: [],
+    },
+  };
+  try {
+    const view = render(<SendPanel {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: labels.send }));
+    expect(digest).toHaveBeenCalledOnce();
+    view.rerender(
+      <SendPanel
+        {...props}
+        session={{ ...session(), txGate: "configuration_pending" }}
+      />,
+    );
+    view.rerender(<SendPanel {...props} />);
+    await act(async () => finish());
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: labels.send })).toBeEnabled();
+  } finally {
+    digest.mockRestore();
+  }
 });
 it("updates the receipt from the shared Host operation after admission", async () => {
   const accepted = { ...operation(), state: "queued" as const };

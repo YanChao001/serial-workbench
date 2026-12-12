@@ -584,13 +584,18 @@ export function SendPanel({
     );
   }, [preview]);
   useEffect(() => () => previewCallback.current?.(null), []);
-  const disabled =
+  const sessionBlocked =
     draftReadOnly ||
     readOnly ||
     closing ||
-    permissionAllowed === false ||
     !session ||
     !canWriteSession(session);
+  const disabled = sessionBlocked || permissionAllowed === false;
+  // 映射摘要在接纳前异步计算。门控失效后再恢复，仍须用户重新发起。
+  const admissionVersion = useRef(0);
+  useLayoutEffect(() => {
+    admissionVersion.current++;
+  }, [sessionScope, session?.revision, disabled]);
   const disabledReason = closing
     ? labels.closing
     : draftReadOnly
@@ -632,6 +637,7 @@ export function SendPanel({
     )
       return;
     const controller = new AbortController();
+    const version = admissionVersion.current;
     pending.current = controller;
     setSendState((current) => ({
       scope: sessionScope,
@@ -648,7 +654,7 @@ export function SendPanel({
         ? [await characterRemapTransform(sourceText.mapping)]
         : undefined;
       if (!isCurrent()) return;
-      if (scopeSignal?.aborted) {
+      if (scopeSignal?.aborted || version !== admissionVersion.current) {
         setSendState((current) =>
           current.scope === sessionScope
             ? { ...current, busy: false }
@@ -1014,17 +1020,11 @@ export function SendPanel({
         <WorkbenchIconButton
           label={labels.sendFile}
           onClick={onSendFile}
-          disabled={
-            draftReadOnly ||
-            !session ||
-            session.state !== "open" ||
-            fileProtocolOwnsSession(session) ||
-            !onSendFile ||
-            fileBusy
-          }
+          disabled={sessionBlocked || !onSendFile || fileBusy}
+          aria-describedby={sessionBlocked ? `${id}-send-reason` : undefined}
           tooltip={
-            session && fileProtocolOwnsSession(session)
-              ? labels.fileProtocolConflict
+            sessionBlocked
+              ? disabledReason
               : !onSendFile
                 ? labels.fileUnavailable
                 : labels.sendFile
@@ -1076,6 +1076,8 @@ export function SendPanel({
       session,
       readOnly,
       draftReadOnly,
+      sessionBlocked,
+      disabledReason,
       fileBusy,
       onSendFile,
       emptyDraft,

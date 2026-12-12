@@ -1,6 +1,7 @@
 import type { HostContextValue } from "@/providers/host-context";
 import type { WriteWaitMode } from "@/lib/generated/bindings";
 import { sendWaitMs } from "./send-wait";
+import { canWriteSession } from "./session-write";
 import type {
   CaptureStartParams,
   FileTransferParams,
@@ -38,7 +39,10 @@ export function createWorkbenchFileActions(
     };
     return { host, session, target };
   }
-  function sameSession(before: ReturnType<typeof sessionTarget>) {
+  function sameSession(
+    before: ReturnType<typeof sessionTarget>,
+    file?: ObjectRef,
+  ) {
     const latest = sessionTarget(before.session.sessionId);
     if (
       before.target.hostId !== latest.target.hostId ||
@@ -46,7 +50,18 @@ export function createWorkbenchFileActions(
       before.host.connection?.generation !== latest.host.connection?.generation
     )
       throw new Error("EPOCH_MISMATCH");
+    if (file && file.hostId !== latest.target.hostId)
+      throw new Error("HOST_MISMATCH");
     return latest;
+  }
+  function requireFileSend({ session }: ReturnType<typeof sessionTarget>) {
+    if (canWriteSession(session)) return;
+    if (session.readOnly) throw { code: "READ_ONLY" };
+    if (session.txGate === "configuration_pending")
+      throw { code: "CONFIGURATION_PENDING" };
+    if (session.txGate === "control_unknown") throw { code: "CONTROL_UNKNOWN" };
+    if (session.txGate !== "ready") throw { code: "BACKEND_DISCONNECTED" };
+    throw { code: "FILE_PROTOCOL_CONFLICT" };
   }
   function fileWriteWait(
     { session, target }: ReturnType<typeof sessionTarget>,
@@ -58,23 +73,6 @@ export function createWorkbenchFileActions(
       Number(bytes < 4096n ? bytes : 4096n),
       waitMode(target.hostId, session.deviceId),
     );
-  }
-  async function select(
-    sessionId: string,
-    role: "source" | "captureTarget",
-    signal?: AbortSignal,
-  ) {
-    signal?.throwIfAborted();
-    const before = sessionTarget(sessionId);
-    const selected = await (role === "captureTarget"
-      ? before.host.pickFile(role, signal, before.session.sessionId)
-      : before.host.pickFile(role, signal));
-    signal?.throwIfAborted();
-    if (!selected) return null;
-    const latest = sameSession(before);
-    if (selected.reference.hostId !== latest.target.hostId)
-      throw new Error("HOST_MISMATCH");
-    return { ...latest, selected };
   }
   async function openRecording(
     actionId: "replay.open" | "replay.peer.open",
@@ -151,6 +149,7 @@ export function createWorkbenchFileActions(
     async send(sessionId: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
       const before = sessionTarget(sessionId);
+      requireFileSend(before);
       if (before.host.connection?.lanRoute) {
         const transfer = before.host.lanFileTransfer;
         if (!transfer) throw { code: "UNSUPPORTED_CAPABILITY" };
@@ -161,6 +160,8 @@ export function createWorkbenchFileActions(
         }
         try {
           signal?.throwIfAborted();
+          const latest = sameSession(before);
+          requireFileSend(latest);
           await transfer.send(
             source.ticket,
             {
@@ -169,7 +170,7 @@ export function createWorkbenchFileActions(
               chunkBytes: "4096",
               bytesPerSecond: "1048576",
               interChunkMs: "0",
-              writeWaitMs: fileWriteWait(sameSession(before), source.length),
+              writeWaitMs: fileWriteWait(latest, source.length),
             },
             signal,
           );
@@ -178,9 +179,12 @@ export function createWorkbenchFileActions(
         }
         return;
       }
-      const selection = await select(sessionId, "source", signal);
-      if (!selection) return;
-      const { host, target, selected } = selection;
+      const selected = await before.host.pickFile("source", signal);
+      signal?.throwIfAborted();
+      if (!selected) return;
+      const latest = sameSession(before, selected.reference);
+      requireFileSend(latest);
+      const { host, target } = latest;
       const params: FileTransferParams = {
         sourceRef: selected.reference,
         offset: "0",
@@ -188,7 +192,7 @@ export function createWorkbenchFileActions(
         chunkBytes: "4096",
         bytesPerSecond: "1048576",
         interChunkMs: "0",
-        writeWaitMs: fileWriteWait(selection, selected.length),
+        writeWaitMs: fileWriteWait(latest, selected.length),
       };
       await host.invoke(
         {
@@ -213,9 +217,14 @@ export function createWorkbenchFileActions(
           },
           signal,
         );
-      const selection = await select(sessionId, "captureTarget", signal);
-      if (!selection) return;
-      const { host, target, selected } = selection;
+      const selected = await currentSession.host.pickFile(
+        "captureTarget",
+        signal,
+        sessionId,
+      );
+      signal?.throwIfAborted();
+      if (!selected) return;
+      const { host, target } = sameSession(currentSession, selected.reference);
       const params: CaptureStartParams = {
         targetRef: selected.reference,
         sessionRefs: [target],

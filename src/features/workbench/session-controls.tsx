@@ -171,8 +171,26 @@ function ControlsForm({
   const id = useId();
   const [draft, setDraft] = useState(session.configuration);
   const [submitted, setSubmitted] = useState(session.configuration);
+  const [lastConfiguration, setLastConfiguration] = useState(
+    session.configuration,
+  );
+  if (
+    CONFIG_FIELDS.some(
+      (field) => session.configuration[field] !== lastConfiguration[field],
+    )
+  ) {
+    // 同一会话可由其他视图配置，只让未编辑的字段跟随最新确认值。
+    const next = { ...session.configuration };
+    for (const field of CONFIG_FIELDS)
+      if (draft[field] !== submitted[field])
+        Object.assign(next, { [field]: draft[field] });
+    setDraft(next);
+    setSubmitted(session.configuration);
+    setLastConfiguration(session.configuration);
+  }
   const [breakDuration, setBreakDuration] = useState("100");
-  const [writeWait, setWriteWait] = useState(session.configuration.writeWaitMs);
+  const [customWriteWait, setWriteWait] = useState<string>();
+  const writeWait = customWriteWait ?? session.configuration.writeWaitMs;
   const [queueWait, setQueueWait] = useState("1000");
   const [throughOperation, setThroughOperation] = useState("");
   const [direction, setDirection] = useState<PurgeParams["direction"]>("both");
@@ -194,18 +212,25 @@ function ControlsForm({
       pending.current?.abort();
     };
   }, []);
+  const pendingConfiguration = session.txGate === "configuration_pending";
   const blocked =
     disabled ||
     session.readOnly ||
     session.state !== "open" ||
-    !target ||
-    session.txGate !== "ready" ||
+    (session.txGate !== "ready" &&
+      !(mode === "parameters" && pendingConfiguration)) ||
     session.controlState === "unknown";
   const invalid = !validSerialConfiguration(draft);
   const dirty = CONFIG_FIELDS.some(
     (field) => draft[field] !== submitted[field],
   );
-  const hostId = target?.hostId;
+  const hostId =
+    target?.kind === "session" &&
+    target.id === session.sessionId &&
+    target.sessionId === session.sessionId &&
+    target.sessionEpoch === session.sessionEpoch
+      ? target.hostId
+      : undefined;
   const actionTarget = useMemo<Target | undefined>(
     () =>
       hostId === undefined
@@ -239,7 +264,7 @@ function ControlsForm({
     locallyBusy ||
     sessionOperations.some((operation) => isOperationActive(operation.state));
   const inputs = useMemo<readonly HostActionCheckInput[]>(() => {
-    if (!actionTarget || disabled || session.state !== "open") return [];
+    if (!actionTarget || blocked) return [];
     const actions: ControlAction[] = [];
     if (mode === "parameters")
       return invalid
@@ -285,8 +310,7 @@ function ControlsForm({
     throughOperation,
     queueWait,
     mode,
-    disabled,
-    session.state,
+    blocked,
   ]);
   const [availability, setAvailability] = useState<{
     inputs: readonly HostActionCheckInput[];
@@ -305,16 +329,6 @@ function ControlsForm({
     };
   }, [inputs, watchActions]);
   function canAct(action: ControlAction) {
-    if (action.actionId === "session.control") {
-      const { line } = action.params;
-      const { flowControl } = session.configuration;
-      if (
-        !session.capabilities[line] ||
-        (line === "rts" && flowControl === "rtsCts") ||
-        (line === "dtr" && flowControl === "dsrDtr")
-      )
-        return false;
-    }
     if (
       blocked ||
       busy ||
@@ -427,7 +441,13 @@ function ControlsForm({
           operationId: terminal.operationId,
           executionHostId: terminal.executionHostId,
         };
-      if (terminal.state !== "succeeded")
+      if (
+        terminal.state !== "succeeded" &&
+        !(
+          action.actionId === "session.configure" &&
+          terminal.state === "unknown"
+        )
+      )
         throw { code: "INVALID_OPERATION_RESULT" };
       if (action.actionId === "session.configure") {
         if (
@@ -443,32 +463,33 @@ function ControlsForm({
             code: "INVALID_OPERATION_RESULT",
           };
         const receipt = terminal.result.value;
+        const applied = CONFIG_FIELDS.filter((field) => {
+          const matches = receipt.fields.filter(
+            (value) => value.field === field,
+          );
+          const actual = matches[0];
+          const readback = receipt.readback[field];
+          const requested = action.params.requested[field];
+          return (
+            matches.length === 1 &&
+            actual?.status === "applied" &&
+            (actual.actual ?? readback) === requested &&
+            (readback === undefined || readback === requested)
+          );
+        });
         if (
-          CONFIG_FIELDS.every((field) =>
-            receipt.fields.some(
-              (value) =>
-                value.field === field &&
-                value.status === "applied" &&
-                value.actual === action.params.requested[field],
-            ),
-          )
+          terminal.state === "succeeded" &&
+          receipt.txGate === "ready" &&
+          applied.length === CONFIG_FIELDS.length
         ) {
           onConfigurationApplied?.({ ...action.params.requested });
         }
         setSubmitted((previous) => {
           const confirmed = { ...previous };
-          for (const field of CONFIG_FIELDS) {
-            const result = receipt.fields.find(
-              (value) => value.field === field,
-            );
-            if (
-              result?.status === "applied" &&
-              result.actual === action.params.requested[field]
-            )
-              Object.assign(confirmed, {
-                [field]: action.params.requested[field],
-              });
-          }
+          for (const field of applied)
+            Object.assign(confirmed, {
+              [field]: action.params.requested[field],
+            });
           return confirmed;
         });
         return terminal;
@@ -538,7 +559,9 @@ function ControlsForm({
       <div className="workbench-tool-page flex-1 space-y-4">
         {session.readOnly && <p role="status">{labels.readOnly}</p>}
         {session.txGate !== "ready" && (
-          <p role="status">{labels.gates[session.txGate]}</p>
+          <p role="status" id={`${id}-gate`}>
+            {labels.gates[session.txGate]}
+          </p>
         )}
         {mode === "parameters" && (
           <fieldset disabled={disabled || session.readOnly}>
@@ -571,7 +594,7 @@ function ControlsForm({
             </TabsList>
             <TabsContent value="controls" className="space-y-4">
               <>
-                <fieldset disabled={disabled || session.readOnly || busy}>
+                <fieldset disabled={blocked || busy}>
                   <legend>{labels.controlLines}</legend>
                   <div className="grid min-w-0 gap-2 @sm/workbench-tool:grid-cols-2">
                     {(["dtr", "rts"] as const).map((line) => (
@@ -657,7 +680,7 @@ function ControlsForm({
                         label={labels.purgeDirection}
                         value={direction}
                         onValueChange={setDirection}
-                        disabled={disabled || session.readOnly || busy}
+                        disabled={blocked || busy}
                         options={(["rx", "tx", "both"] as const).map(
                           (value) => ({
                             value,
@@ -672,7 +695,7 @@ function ControlsForm({
                         label={labels.purgeScope}
                         value={scope}
                         onValueChange={setScope}
-                        disabled={disabled || session.readOnly || busy}
+                        disabled={blocked || busy}
                         options={(
                           ["application", "driver", "both"] as const
                         ).map((value) => ({
@@ -802,8 +825,11 @@ function ControlsForm({
           </Button>
           <Button
             size="sm"
+            aria-describedby={
+              session.txGate !== "ready" ? `${id}-gate` : undefined
+            }
             disabled={
-              !dirty ||
+              (!dirty && !pendingConfiguration) ||
               !canAct({
                 actionId: "session.configure",
                 params: { requested: draft },

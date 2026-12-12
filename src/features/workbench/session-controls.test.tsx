@@ -621,6 +621,121 @@ it("clears the current request fault after a successful retry while preserving t
   expect(getUserLog()[0]?.count).toBe(1);
 });
 
+it.each(["succeeded", "unknown"] as const)(
+  "allows explicit reapplication of the entire configuration after a %s pending receipt, without remembering it",
+  async (state) => {
+    const current = {
+      ...session(),
+      txGate: "configuration_pending" as const,
+      revision: "8",
+    };
+    const requested = current.configuration;
+    const result: Operation = {
+      ...operation(),
+      target,
+      actionId: "session.configure",
+      state,
+      result: {
+        kind: "configuration",
+        value: {
+          requested,
+          fields: CONFIG_FIELDS.map((field) => ({
+            field,
+            status:
+              field === "parity"
+                ? state === "unknown"
+                  ? "unknown"
+                  : "rejected"
+                : "applied",
+            actual: field === "parity" ? undefined : requested[field],
+          })),
+          readback: { baudRate: requested.baudRate },
+          revision: "9",
+          boundaryEventSeq: "3",
+          txGate: "configuration_pending",
+        },
+      },
+    };
+    const props = {
+      session: current,
+      target,
+      labels: controlLabels,
+      operations: [],
+      invoke: vi
+        .fn()
+        .mockResolvedValue({ ...result, state: "queued", result: undefined }),
+      watchActions: allowControlActions,
+      waitForOperation: vi.fn().mockResolvedValue(result),
+      onConfigurationApplied: vi.fn(),
+    };
+    const view = render(<SessionControls {...props} />);
+    const button = screen.getByRole("button", {
+      name: controlLabels.applyConfiguration,
+    });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(
+      controlLabels.gates.configuration_pending,
+    );
+    expect(props.invoke).not.toHaveBeenCalled();
+    await userEvent.setup().click(button);
+    await waitFor(() => expect(props.waitForOperation).toHaveBeenCalledOnce());
+    expect(props.invoke).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedRevision: "8",
+        actionId: "session.configure",
+        target,
+        params: { requested },
+      }),
+      expect.any(AbortSignal),
+    );
+    expect(props.onConfigurationApplied).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(button).toBeEnabled();
+    view.rerender(
+      <SessionControls {...props} session={{ ...current, readOnly: true }} />,
+    );
+    expect(button).toBeDisabled();
+    view.rerender(<SessionControls {...props} mode="controls" />);
+    expect(
+      screen.getByRole("button", { name: controlLabels.dtrOn }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: controlLabels.drain }),
+    ).toBeDisabled();
+    expect(props.invoke).toHaveBeenCalledOnce();
+  },
+);
+
+it("refreshes confirmed values from another view without overwriting local parameter edits", () => {
+  const { props, rerender } = setup(session(), "parameters");
+  const baud = screen.getByLabelText("Baud rate");
+  fireEvent.change(baud, { target: { value: "57600" } });
+  const updated = {
+    ...props.session,
+    revision: "2",
+    configurationRevision: "2",
+    configuration: {
+      ...props.session.configuration,
+      baudRate: "38400",
+      readWaitMs: "33",
+    },
+  };
+  rerender(
+    <SessionControls
+      {...props}
+      session={updated}
+      waitForOperation={async (value) => value}
+    />,
+  );
+  expect(baud).toHaveValue("57600");
+  expect(screen.getByLabelText("Read wait (ms)")).toHaveValue("33");
+  fireEvent.click(screen.getByRole("button", { name: "Reset configuration" }));
+  expect(baud).toHaveValue("38400");
+  expect(
+    screen.getByRole("button", { name: "Apply configuration" }),
+  ).toBeDisabled();
+});
+
 it("blocks invalid numeric models and respects configuration and unknown control gates", () => {
   const { invoke, props, rerender } = setup(session(), "parameters");
   fireEvent.change(screen.getByLabelText("Baud rate"), {

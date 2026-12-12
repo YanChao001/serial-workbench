@@ -137,6 +137,13 @@ it("leaves a LAN source unsubmitted after cancellation or session replacement", 
     .mockImplementationOnce(async () => {
       host.state = {
         ...host.state,
+        sessions: [{ ...session(), readOnly: true }],
+      };
+      return source;
+    })
+    .mockImplementationOnce(async () => {
+      host.state = {
+        ...host.state,
         sessions: [{ ...session(), sessionEpoch: "2" }],
       };
       return source;
@@ -150,10 +157,38 @@ it("leaves a LAN source unsubmitted after cancellation or session replacement", 
   await expect(
     actions.send("session", controller.signal),
   ).rejects.toMatchObject({ name: "AbortError" });
+  await expect(actions.send("session")).rejects.toMatchObject({
+    code: "READ_ONLY",
+  });
+  host.state = { ...host.state, sessions: [session()] };
   await expect(actions.send("session")).rejects.toThrow("EPOCH_MISMATCH");
   expect(send).not.toHaveBeenCalled();
-  expect(release.mock.calls).toEqual([["4"], ["4"]]);
+  expect(release.mock.calls).toEqual([["4"], ["4"], ["4"]]);
 });
+
+it.each([
+  [{ readOnly: true }, "READ_ONLY"],
+  [{ txGate: "control_unknown" }, "CONTROL_UNKNOWN"],
+  [{ txGate: "configuration_pending" }, "CONFIGURATION_PENDING"],
+] as const)(
+  "rechecks %s before and after picking a file for immediate TX",
+  async (change, code) => {
+    const host = port();
+    const actions = createWorkbenchFileActions(() => host);
+    const selected = await host.pickFile("source");
+    const pick = vi
+      .mocked(host.pickFile)
+      .mockClear()
+      .mockImplementation(async () => {
+        host.state = { ...host.state, sessions: [{ ...session(), ...change }] };
+        return selected;
+      });
+    await expect(actions.send("session")).rejects.toMatchObject({ code });
+    await expect(actions.send("session")).rejects.toMatchObject({ code });
+    expect(pick).toHaveBeenCalledOnce();
+    expect(host.invoke).not.toHaveBeenCalled();
+  },
+);
 
 it("captures to the chosen target with a real session reference and never starts after chooser cancellation", async () => {
   const host = port(),
