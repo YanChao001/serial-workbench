@@ -164,7 +164,8 @@ function searchLane(
     group.chunks.push(chunk.bytes);
     group.length += chunk.bytes.length;
   }
-  let encoding = false;
+  let invalidEncoding = false;
+  let incompleteTail = false;
   const codec =
     (direction === "rx" ? options.encoding : options.transmitEncoding) ??
     "utf-8";
@@ -190,7 +191,7 @@ function searchLane(
           throw new Error("Noncanonical encoding");
       }
     } catch {
-      encoding = true;
+      invalidEncoding = true;
       continue;
     }
     const offsets = new Uint32Array(text.length + 1);
@@ -204,6 +205,8 @@ function searchLane(
       i += length;
       offsets[i] = byteOffset;
     }
+    // 流式解码会暂存末尾的半个字符。保留已解码前缀的匹配，但不能据此过滤整段。
+    if (byteOffset !== bytes.length) incompleteTail = true;
     pattern.lastIndex = 0;
     let found: RegExpExecArray | null;
     let origin = 0;
@@ -254,12 +257,8 @@ function searchLane(
       });
     }
   }
-  return {
-    matches,
-    ...(encoding
-      ? matches.length
-        ? { partial: true }
-        : { error: "encoding" }
-      : {}),
-  };
+  if (invalidEncoding && !matches.length) return { matches, error: "encoding" };
+  return invalidEncoding || incompleteTail
+    ? { matches, partial: true }
+    : { matches };
 }
