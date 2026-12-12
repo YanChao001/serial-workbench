@@ -1625,7 +1625,7 @@ async fn check_native_linux_recipe(
     if scenario == NativeSerialScenario::EsptoolCancel {
         assert_eq!(recipe.tool_version, "5.7.0");
         let hex = profile.path().join("hex named as binary.bin");
-        // This Intel HEX image contains a byte at 0x20000, outside the confirmed 0x10000 sector.
+        // This Intel HEX image contains a byte at 0x20000, outside the confirmed first sector.
         fs::write(&hex, b":020000040002F8\n:01000000AB54\n:00000001FF\n").unwrap();
         let mut rejected_params = params.clone();
         rejected_params.recipe.as_mut().unwrap().source_ref =

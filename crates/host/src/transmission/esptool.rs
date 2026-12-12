@@ -3,7 +3,7 @@
 use super::invalid;
 use crate::{
     node_packages::VerifiedExternalTool,
-    reference_esptool::{WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256},
+    reference_esptool::image::{WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256},
 };
 use serial_workbench_core::{
     HostError, HostResult, Id, NodeSerialToolArgument, NodeSerialToolConfiguration,

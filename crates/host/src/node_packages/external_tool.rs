@@ -3,7 +3,7 @@ use super::{
     VerifiedNodePackageSource, failure, install::InstalledNodePackage,
 };
 #[cfg(target_os = "linux")]
-use crate::reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256};
+use crate::reference_esptool::image::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256};
 use serial_workbench_core::{
     DeviceFingerprint, Digest, HostResult, Id, NodePackageFile, NodePackageId,
     NodePackageResourceKind, NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary,
