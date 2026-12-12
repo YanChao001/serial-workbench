@@ -2602,6 +2602,8 @@ cargo run --locked -p serial-workbench-host --example sign_reference_esptool -- 
 
 从 `249ea337` 接续的共享执行器在 Windows x64 通过原签名 0.1.0 和 0.2.0 包的安装及官方探针。旧回执用原字段进行 JSON 往返。模拟子进程核对完整行与 EOF 尾行、进度、写后校验、非零退出和取消。另通过五项交接回归及一项走本机 IPC 的隔离 COM 集成测试，确认输入拒绝后原会话可用，以及成功交接后设备重新可写。同一执行器也通过原签名 AVRDUDE 内存干跑和 BOSSA 在端口不存在时的失败回归。Linux x64、macOS Apple Silicon 和 Intel 的 Host 与测试目标通过交叉编译检查。日志和签名收据在 `.cache/esptool-shared-runner/`。实际旧任务的跨 Host 重启读取、板卡烧录和正式发行继续验收。
 
+旧任务重启专项使用相同的原始包和来源收据。以 `cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff windows_legacy_esptool_receipt_survives_host_restart -- --ignored --exact --test-threads=1` 运行 Windows 集成测试。跨版本对照可将 `SWB_WINDOWS_LEGACY_ESPTOOL_HOST` 指向用基线源码和相同夹具功能构建的 Host。首次启动使用基线进程，第二次使用当前构建。夹具先证明所用 COM 未映射到实际设备，在隔离配置提交旧请求并等待官方进程失败结算。原会话交还后再次发送。重启后原客户端分别按操作 ID 和原请求读取完整旧回执，同一操作员身份下未登记固件的另一客户端应收到拒绝。 [原生 IPC 用例](../crates/host/tests/tool_handoff.rs)
+
 实机在已安排的隔离 Windows 环境验证。按实际板卡与构建产物核对完整擦除区间和偏移，登记固件的固定文件引用。在当前本机控制会话以独立操作提交 `session.toolHandoff`，由 `recipe` 字段选择已启用的 esptool 签名配方。记录板卡型号、设备身份、固件摘要、擦除区间、操作 ID、进度、进程退出码、写后校验以及新会话代次。分别复验用户取消、写入期间断连和设备身份不匹配。结束后用已知启动证据确认运行状态。校验缺失、进程未退出或重开失败时，按同一操作回执记录实际证据。
 
 接续的通用工具验收按 [AUTO-18 架构](./architecture.md#通用受控工具交接)执行。记录同一版 Host 和桌面的程序摘要、两个签名包各自的来源和版本、设备要求及实际授权。依次验证按目录发现、显式确认、进度、取消、失败、交还、同源升级、撤权与卸载。当前首版收据继续证明其已覆盖的软件范围。通用契约、另一配方和真板另外记账。

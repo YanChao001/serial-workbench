@@ -49,7 +49,11 @@ use std::{sync::Arc, time::Duration};
 use support::{Profile, id};
 use tokio::sync::oneshot;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
 impl tool_handoff_package::SignedHandoffFixture {
     fn install_reference(
         store: &serial_workbench_host::storage::Store,
@@ -59,10 +63,13 @@ impl tool_handoff_package::SignedHandoffFixture {
         use sha2::{Digest as _, Sha256};
         use std::fs;
 
-        let archive =
-            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_ARCHIVE")).unwrap()).unwrap();
-        let receipt =
-            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_RECEIPT")).unwrap()).unwrap();
+        let read_fixture = |kind| {
+            let variable = format!("SWB_SIGNED_{tool}_{kind}");
+            let path = std::env::var_os(&variable).unwrap_or_else(|| panic!("set {variable}"));
+            fs::read(path).unwrap_or_else(|error| panic!("cannot read {variable}: {error}"))
+        };
+        let archive = read_fixture("ARCHIVE");
+        let receipt = read_fixture("RECEIPT");
         let receipt: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
         assert_eq!(
             receipt["archiveSha256"],
@@ -207,14 +214,339 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
 }
 
 #[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+const WINDOWS_FIRMWARE_LOCATOR: &str = "COM4294967294";
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+#[tokio::test]
+#[ignore = "requires the original signed Windows esptool 0.1.0 archive and approval receipt"]
+async fn windows_legacy_esptool_receipt_survives_host_restart() {
+    use sha2::{Digest as _, Sha256};
+    use std::{fs, path::Path};
+    use tool_handoff_package::SignedHandoffFixture;
+    use windows_sys::Win32::{
+        Foundation::{ERROR_FILE_NOT_FOUND, GetLastError},
+        Storage::FileSystem::QueryDosDeviceW,
+    };
+
+    const OPERATOR: &str = "legacy-esptool-operator";
+    const FIRMWARE: [u8; 3] = [1, 2, 3];
+    const OFFSET: u32 = 0x10000;
+    const ERASE_END: u32 = OFFSET + 4096;
+    const ARCHIVE_SHA256: &str = "a0a6469470d211d06e399d89bb951a8732ea2fbc754921e8587e17b2f893f9a6";
+
+    // The Host fixture only opens a lock file. The real tool must see an absent native COM port.
+    let name = WINDOWS_FIRMWARE_LOCATOR
+        .encode_utf16()
+        .chain([0])
+        .collect::<Vec<_>>();
+    let mut paths = [0u16; 1024];
+    let count = unsafe { QueryDosDeviceW(name.as_ptr(), paths.as_mut_ptr(), paths.len() as u32) };
+    let error = unsafe { GetLastError() };
+    assert_eq!(count, 0, "isolated COM name is mapped to a Windows device");
+    assert_eq!(error, ERROR_FILE_NOT_FOUND);
+
+    let root = tempfile::Builder::new()
+        .prefix("starter-e2e-")
+        .tempdir()
+        .unwrap();
+    let workspace = root.path();
+    let profile = workspace.join("host-profile");
+    fs::File::create(workspace.join("firmware-device.lock")).unwrap();
+    let firmware_path = workspace.join("firmware.bin");
+    fs::write(&firmware_path, FIRMWARE).unwrap();
+
+    let seed = HostServer::prepare(&profile).await.unwrap();
+    let fixture =
+        SignedHandoffFixture::install_reference(&seed.store(), &profile, "LEGACY_ESPTOOL");
+    drop(seed);
+
+    let current_executable = Path::new(env!("CARGO_BIN_EXE_serial-workbench-host"));
+    let baseline = std::env::var_os("SWB_WINDOWS_LEGACY_ESPTOOL_HOST");
+    let initial_executable = baseline.as_deref().map_or(current_executable, Path::new);
+    let (host, control) =
+        start_windows_legacy_host(workspace, initial_executable, OPERATOR, "initial").await;
+    let initial_pid = control.local_process_id();
+    let initial_epoch = control.attachment().instance_epoch;
+    let actor = control.attachment().actor_id.clone();
+    let (data, host_target, session) = open_windows_firmware_session(&control, &profile).await;
+    let source = register_firmware(&control, &host_target, &firmware_path).await;
+    let mut params = fixture.params(45_000, Some(source.clone()));
+    assert!(params.recipe.is_none());
+    assert_eq!(params.package_id.as_str(), "swb.reference.esptool");
+    assert_eq!(params.tool_id.as_str(), "esptool");
+    let reply = control
+        .request(RpcRequest::Query(query(
+            &control,
+            "node.packages.list",
+            &host_target,
+            json!({}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = reply else {
+        panic!("installed package list unavailable: {reply:?}");
+    };
+    let RpcResult::Query(QueryResult::NodePackages(packages)) = *result else {
+        panic!("unexpected package list: {result:?}");
+    };
+    let package = packages
+        .packages
+        .iter()
+        .find(|package| package.id == params.package_id)
+        .expect("legacy package missing after startup");
+    assert_eq!(package.version.as_deref(), Some("0.1.0"));
+    assert_eq!(package.archive_sha256.as_str(), ARCHIVE_SHA256);
+    assert!(package.enabled && package.source_verified && package.execution_approved);
+    params.expected_install_revision = packages.revision;
+    params.esptool = Some(EsptoolFlashParams {
+        source_ref: source.clone(),
+        offset: OFFSET,
+        confirmed_erase_start: OFFSET,
+        confirmed_erase_end: ERASE_END,
+    });
+
+    let request = call(
+        &control,
+        "session.toolHandoff",
+        &session,
+        serde_json::to_value(params).unwrap(),
+    );
+    let selector = OperationGetParams::ByRequest {
+        actor_id: request.actor_id.clone(),
+        request_id: request.request_id.clone(),
+        request_context: request.request_context.clone(),
+    };
+    let reply = control.request(RpcRequest::Invoke(request)).await.unwrap();
+    let handoff = settle_with_timeout(&control, accepted(reply), Duration::from_secs(55)).await;
+    let recorded = inspect_operation(&control, &handoff).await;
+    assert_eq!(recorded.state, OperationState::Failed, "{recorded:?}");
+    assert!(recorded.started_at.is_some());
+    assert_eq!(recorded.error.as_ref().unwrap().code, "TOOL_FAILED");
+    let Some(ActionResult::ToolHandoff(receipt)) = &recorded.result else {
+        panic!("missing legacy receipt: {recorded:?}");
+    };
+    assert!(receipt.exit_code.is_some_and(|code| code != 0));
+    assert!(!receipt.ownership_unconfirmed);
+    assert!(receipt.recipe.is_none());
+    let legacy = receipt.esptool.as_ref().expect("missing esptool result");
+    assert_eq!(
+        serde_json::to_value(legacy).unwrap(),
+        json!({
+            "sourceRef": source,
+            "firmwareSha256": format!("{:x}", Sha256::digest(FIRMWARE)),
+            "offset": OFFSET,
+            "byteLength": FIRMWARE.len(),
+            "eraseStart": OFFSET,
+            "eraseEnd": ERASE_END,
+            "processStarted": true,
+            "writeVerified": false,
+        })
+    );
+    let reopened = receipt
+        .reopened
+        .as_ref()
+        .expect("isolated COM did not reopen");
+    assert_windows_firmware_returned(&control, &data, &host_target, &session, reopened).await;
+    drop((data, control));
+    stop_native_host(host).await;
+
+    let (host, control) =
+        start_windows_legacy_host(workspace, current_executable, OPERATOR, "restarted").await;
+    assert_ne!(control.local_process_id(), initial_pid);
+    assert_eq!(control.attachment().host_id, host_target.host_id);
+    assert_eq!(
+        control.attachment().instance_epoch,
+        initial_epoch.checked_next().unwrap()
+    );
+    assert_eq!(control.attachment().actor_id, actor);
+    assert_eq!(inspect_operation(&control, &recorded).await, recorded);
+
+    let target = operation_target(&recorded);
+    let reply = control
+        .request(RpcRequest::Query(query(
+            &control,
+            "operation.get",
+            &target,
+            serde_json::to_value(selector).unwrap(),
+        )))
+        .await
+        .unwrap();
+    // Avoid printing the historical request context in failure output.
+    let RpcReply::Success { result, .. } = reply else {
+        panic!("original client could not recover its request after restart");
+    };
+    let RpcResult::Query(QueryResult::Operation(found)) = *result else {
+        panic!("query by historical request did not return an operation");
+    };
+    assert_eq!(found.operation, recorded);
+
+    let other = connect_windows_firmware_control(
+        &profile,
+        "legacy-esptool-other",
+        Some(current_executable),
+    )
+    .await
+    .unwrap();
+    assert_eq!(other.attachment().actor_id, actor);
+    assert_ne!(other.attachment().client_id, control.attachment().client_id);
+    let reply = other
+        .request(RpcRequest::Query(query(
+            &other,
+            "operation.get",
+            &target,
+            json!({"operationId":target.id}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Failure { error, .. } = reply else {
+        panic!("a different local control client read the firmware receipt");
+    };
+    assert_eq!(error.code, "PERMISSION_DENIED");
+    drop((other, control));
+    stop_native_host(host).await;
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+async fn start_windows_legacy_host(
+    workspace: &std::path::Path,
+    executable: &std::path::Path,
+    actor: &str,
+    phase: &str,
+) -> (tokio::process::Child, HostClient) {
+    use std::{fs, process::Stdio};
+    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    let profile = workspace.join("host-profile");
+    let log = workspace.join(format!("host-{phase}.log"));
+    let mut host = tokio::process::Command::new(executable)
+        .args(["--owned-run-stdio", "--profile"])
+        .arg(&profile)
+        .env("SWB_FIRMWARE_E2E", "1")
+        .env("STARTER_TEST_DATA_DIR", workspace)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(fs::File::create(&log).unwrap()))
+        .creation_flags(CREATE_NO_WINDOW)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let pid = host.id().unwrap();
+    let control = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Some(status) = host.try_wait().unwrap() {
+                panic!(
+                    "{phase} Host exited: {status}; {}",
+                    fs::read_to_string(&log).unwrap_or_default()
+                );
+            }
+            if let Ok(control) =
+                connect_windows_firmware_control(&profile, actor, Some(executable)).await
+                && control.local_process_id() == pid
+            {
+                break control;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "{phase} Host did not attach: {}",
+            fs::read_to_string(&log).unwrap_or_default()
+        )
+    });
+    (host, control)
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+async fn connect_windows_firmware_control(
+    profile: &std::path::Path,
+    actor: &str,
+    executable: Option<&std::path::Path>,
+) -> HostResult<HostClient> {
+    let mut options = ConnectOptions::new(profile.into(), id(actor), ClientKind::Desktop);
+    options.user_control_credential = Some(read_user_control_credential(profile)?);
+    options.expected_host_executable = executable.map(std::path::Path::to_path_buf);
+    HostClient::connect(options).await
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+async fn open_windows_firmware_session(
+    control: &HostClient,
+    profile: &std::path::Path,
+) -> (HostClient, Target, Target) {
+    let data = HostClient::connect(ConnectOptions::new(
+        profile.into(),
+        id("handoff-owner"),
+        ClientKind::Cli,
+    ))
+    .await
+    .unwrap();
+    let host_id = control.attachment().host_id.clone();
+    let host = Target {
+        kind: ResourceKind::try_from("host").unwrap(),
+        id: host_id.clone(),
+        host_id,
+        session_id: None,
+        session_epoch: None,
+    };
+    let descriptor = native_tty(control, &host, WINDOWS_FIRMWARE_LOCATOR).await;
+    let device = Target {
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: descriptor.device_id,
+        ..host.clone()
+    };
+    allow_write(control, &data, &host, &device).await;
+    let reply = invoke(
+        &data,
+        "device.open",
+        &device,
+        json!({"configuration": SerialConfiguration::default()}),
+    )
+    .await;
+    let result = settle(&data, accepted(reply)).await;
+    let Some(ActionResult::Opened(opened)) = result.result else {
+        panic!("simulated COM did not open: {result:?}");
+    };
+    let session = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..device
+    };
+    (data, host, session)
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+async fn assert_windows_firmware_returned(
+    control: &HostClient,
+    data: &HostClient,
+    host: &Target,
+    session: &Target,
+    reopened: &OpenResult,
+) {
+    assert_eq!(reopened.session_id, session.id);
+    assert_eq!(
+        reopened.session_epoch,
+        session.session_epoch.unwrap().checked_next().unwrap()
+    );
+    let returned = Target {
+        session_epoch: Some(reopened.session_epoch),
+        ..session.clone()
+    };
+    allow_write(control, data, host, &returned).await;
+    assert_tx_remains_usable(data, &returned).await;
+}
+
+#[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
 #[tokio::test]
 async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
     use sha2::{Digest as _, Sha256};
     use std::{fs, os::windows::fs::OpenOptionsExt};
-    use tool_handoff_package::SignedHandoffFixture;
+    use tool_handoff_package::{ArchivePolicy, SignedHandoffFixture};
     use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
 
-    const LOCATOR: &str = "COM4294967294";
     const REJECTED: [u8; 3] = [b'Q', 2, 3];
     const ALLOWED: [u8; 3] = [b':', 2, 3];
     let root = tempfile::Builder::new()
@@ -223,12 +555,17 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
         .unwrap();
     let profile = root.path().join("host-profile");
     let mut server = HostServer::prepare(&profile).await.unwrap();
-    let fixture = SignedHandoffFixture::install_with_policy(
+    let fixture = SignedHandoffFixture::install_windows_probe(
         &server.store(),
         &profile.join("tool-fixture"),
-        LOCATOR,
-        true,
-        Some(REJECTED[0]),
+        WINDOWS_FIRMWARE_LOCATOR,
+        ArchivePolicy {
+            recipe: true,
+            reject_first_byte: Some(REJECTED[0]),
+            host_protocol: Some(NodePackageHostProtocolVersion::V0_3),
+            tool_id: Some("esptool"),
+            ..ArchivePolicy::default()
+        },
     );
     // Both the simulated COM provider and the real tool process arbitrate the same Windows file.
     fs::hard_link(
@@ -251,50 +588,10 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
             })
             .await
     });
-    let mut control_options =
-        ConnectOptions::new(profile.clone(), id("handoff-operator"), ClientKind::Desktop);
-    control_options.user_control_credential = Some(read_user_control_credential(&profile).unwrap());
-    let control = HostClient::connect(control_options).await.unwrap();
-    let data = HostClient::connect(ConnectOptions::new(
-        profile.clone(),
-        id("handoff-owner"),
-        ClientKind::Cli,
-    ))
-    .await
-    .unwrap();
-    let host_id = control.attachment().host_id.clone();
-    let host_target = Target {
-        kind: ResourceKind::try_from("host").unwrap(),
-        id: host_id.clone(),
-        host_id,
-        session_id: None,
-        session_epoch: None,
-    };
-    let descriptor = native_tty(&control, &host_target, LOCATOR).await;
-    let device = Target {
-        kind: ResourceKind::try_from("device").unwrap(),
-        id: descriptor.device_id,
-        ..host_target.clone()
-    };
-    allow_write(&control, &data, &host_target, &device).await;
-    let reply = invoke(
-        &data,
-        "device.open",
-        &device,
-        json!({"configuration": SerialConfiguration::default()}),
-    )
-    .await;
-    let opened = settle(&data, accepted(reply)).await;
-    let Some(ActionResult::Opened(opened)) = opened.result else {
-        panic!("simulated COM open failed: {opened:?}");
-    };
-    let session = Target {
-        kind: ResourceKind::try_from("session").unwrap(),
-        id: opened.session_id.clone(),
-        session_id: Some(opened.session_id),
-        session_epoch: Some(opened.session_epoch),
-        ..device
-    };
+    let control = connect_windows_firmware_control(&profile, "handoff-operator", None)
+        .await
+        .unwrap();
+    let (data, host_target, session) = open_windows_firmware_session(&control, &profile).await;
 
     let disallowed_file = root.path().join("unsupported.bin");
     fs::write(&disallowed_file, REJECTED).unwrap();
@@ -319,7 +616,7 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
         panic!("expected one signed Windows recipe: {list:?}");
     };
     assert_eq!(recipe.archive_sha256, params.archive_sha256);
-    assert_eq!(recipe.tool_id.as_str(), "serial-probe");
+    assert_eq!(recipe.tool_id.as_str(), "esptool");
     params.expected_install_revision = list.install_revision;
     let reply = invoke(
         &control,
@@ -386,17 +683,7 @@ async fn windows_signed_recipe_rejects_first_byte_before_handoff() {
         format!("{:x}", Sha256::digest(ALLOWED))
     );
     let reopened = receipt.reopened.expect("simulated COM did not reopen");
-    assert_eq!(reopened.session_id, session.id);
-    assert_eq!(
-        reopened.session_epoch,
-        opened.session_epoch.checked_next().unwrap()
-    );
-    let returned = Target {
-        session_epoch: Some(reopened.session_epoch),
-        ..session
-    };
-    allow_write(&control, &data, &host_target, &returned).await;
-    assert_tx_remains_usable(&data, &returned).await;
+    assert_windows_firmware_returned(&control, &data, &host_target, &session, &reopened).await;
 
     drop((data, control));
     stop.send(()).unwrap();
@@ -479,6 +766,7 @@ async fn check_signed_linux_probe(named_image: bool) {
         ArchivePolicy {
             recipe: true,
             named_linux_image: named_image,
+            host_protocol: named_image.then_some(NodePackageHostProtocolVersion::V0_3),
             ..ArchivePolicy::default()
         },
     );
@@ -708,7 +996,11 @@ async fn start_signed_usb_host(
     (host, client, target)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(windows, debug_assertions, feature = "firmware-e2e")
+))]
 async fn stop_native_host(mut host: tokio::process::Child) {
     drop(host.stdin.take());
     assert!(
@@ -1333,7 +1625,8 @@ async fn check_native_linux_recipe(
     if scenario == NativeSerialScenario::EsptoolCancel {
         assert_eq!(recipe.tool_version, "5.7.0");
         let hex = profile.path().join("hex named as binary.bin");
-        fs::write(&hex, b":00000001FF\n").unwrap();
+        // This Intel HEX image contains a byte at 0x20000, outside the confirmed 0x10000 sector.
+        fs::write(&hex, b":020000040002F8\n:01000000AB54\n:00000001FF\n").unwrap();
         let mut rejected_params = params.clone();
         rejected_params.recipe.as_mut().unwrap().source_ref =
             register_firmware(&control, &host_target, &hex).await;
@@ -1347,7 +1640,7 @@ async fn check_native_linux_recipe(
         let rejected = settle(&control, accepted(reply)).await;
         assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
         assert!(rejected.started_at.is_none());
-        assert_eq!(rejected.error.unwrap().code, "FIRMWARE_BINARY_REQUIRED");
+        assert_eq!(rejected.error.unwrap().code, "FIRMWARE_FORMAT_UNSUPPORTED");
         assert!(rejected.result.is_none());
         allow_write(&control, &data, &host_target, &session).await;
         assert_tx_remains_usable(&data, &session).await;

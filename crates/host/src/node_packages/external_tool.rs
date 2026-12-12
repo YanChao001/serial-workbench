@@ -67,6 +67,18 @@ impl VerifiedExternalTool {
         &self.recipes
     }
 
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(crate) fn serial_recipe_legacy_firmware_first_byte(
+        &self,
+        recipe: &NodeSerialToolRecipe,
+    ) -> HostResult<Option<u8>> {
+        crate::reference_esptool::legacy_firmware_first_byte(
+            self._installation.package().manifest.host_protocol_version,
+            &self.file,
+            recipe,
+        )
+    }
+
     #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn is_usb_probe_tool(&self) -> bool {
         !self.open_ocd_probes.is_empty() || !self.usb_dfu_probes.is_empty()
