@@ -3,14 +3,14 @@ use super::{
     VerifiedNodePackageSource, failure, install::InstalledNodePackage,
 };
 #[cfg(target_os = "linux")]
-use crate::reference_esptool::image::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256};
+use crate::reference_esptool::legacy_linux_launch;
+#[cfg(target_os = "linux")]
+use serial_workbench_core::NodeLinuxToolLaunch;
 use serial_workbench_core::{
     DeviceFingerprint, Digest, HostResult, Id, NodePackageFile, NodePackageId,
     NodePackageResourceKind, NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary,
     U64,
 };
-#[cfg(target_os = "linux")]
-use serial_workbench_core::{NodeLinuxToolLaunch, NodePackageHostProtocolVersion};
 #[cfg(any(windows, target_os = "linux"))]
 use serial_workbench_core::{
     NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OpenOcdAdaptersParams,
@@ -515,13 +515,9 @@ impl NodePackageInstaller {
             .clone();
         let path = installation.code_directory().join(resource.path.as_str());
         #[cfg(target_os = "linux")]
-        let linux_launch = resource.linux_launch.or_else(|| {
-            // 已签发的官方 esptool 归档早于具名启动声明。
-            (package.manifest.host_protocol_version < NodePackageHostProtocolVersion::V0_3
-                && file.size.get() == LINUX_IMAGE_BYTES
-                && file.sha256.as_str() == LINUX_IMAGE_SHA256)
-                .then_some(NodeLinuxToolLaunch::NamedImage)
-        });
+        let linux_launch = resource
+            .linux_launch
+            .or_else(|| legacy_linux_launch(package.manifest.host_protocol_version, &file));
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let version = resource.version.clone();
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

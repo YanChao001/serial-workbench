@@ -28,7 +28,7 @@ Linux x64 的官方 esptool 5.7.0 默认签名配方已通过输入格式拒绝�
 
 SDK `0.4` 将 Arduino Due 的末页补齐迁入签名配方。Windows 已实测安装记录 `3 → 4 → 3`、执行信任和旧包。Linux tty0tty 和两架构 macOS 的原生 PTY 核对了擦除范围、补齐、独立读回与交还。USB DFU 在新装、升级与离线发布时逐个核对目标平台和工具版本。历史签名安装仍可管理，并可在当前平台符合要求时查询。 [固件补齐 PR #368](https://github.com/YanChao001/serial-workbench/pull/368) · [DFU 平台准入 PR #369](https://github.com/YanChao001/serial-workbench/pull/369) · [DFU 验收记录](./acceptance.md#usb-dfu-签名工具平台准入auto-18xfer-07)
 
-下一项集中旧 Espressif 请求、回执及制品的兼容处理，减少通用烧录执行器对单一厂商的依赖。随后核对 OpenOCD 写入前的实际工具版本。
+Espressif 的旧 Windows 请求在交接入口解析，历史回执由兼容模块生成。Linux 旧包的具名启动按固定官方映像兼容。现行烧录按签名扩展声明继续运行。下一项核对 OpenOCD 写入前的实际工具版本。 [esptool 兼容边界 PR #370](https://github.com/YanChao001/serial-workbench/pull/370)
 
 BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 Arduino Due 的 512 KiB 整片确认、末页补齐、独立读回、取消和串口交还。实物板卡与正式分发继续验收。 [BOSSA 专项验收](./acceptance.md#linux-bossa-签名参考包auto-18xfer-07) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
 
