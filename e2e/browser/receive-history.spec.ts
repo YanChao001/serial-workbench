@@ -915,6 +915,74 @@ test("numbers display records and restores an exact copied event through filteri
     .toBe(1);
 });
 
+test("an incomplete RX character preserves records until a fresh search after resume", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const rx = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (rx?.kind !== "source") throw new Error("Missing RX fixture");
+  const packet = (index: number, offset: number, bytes: Buffer) => ({
+    kind: "source",
+    event: {
+      ...rx.event,
+      eventSeq: String(30 + index),
+      time: {
+        ...rx.event.time,
+        sourceMonoNs: String((index + 1) * 1_000_000_000),
+      },
+      payload: {
+        bytesBase64: bytes.toString("base64"),
+        byteStart: String(offset),
+        byteEnd: String(offset + bytes.length),
+      },
+    },
+  });
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    [
+      packet(0, 0, Buffer.from("quiet\n")),
+      packet(1, 6, Buffer.from([0x41, 0xe4, 0xb8])),
+    ],
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const log = terminal.getByRole("log");
+  await expect(log).toContainText("quiet");
+  await expect(log.locator('[data-offset="6"]')).toContainText("A");
+  await terminal.getByRole("button", { name: "Search bytes" }).click();
+  const query = terminal.getByRole("textbox", { name: "Search bytes" });
+  const result = terminal
+    .locator(".workbench-stream-search")
+    .getByRole("status");
+  await query.fill("中");
+  await expect(result).toHaveText(en["workbench.searchPartial"]);
+  await chooseFilter(page, "Match visibility", "Matching records only");
+  await expect(log).toContainText("quiet");
+  await expect(log.locator('[data-offset="6"]')).toContainText("A");
+
+  await page.evaluate(
+    (item) => window.workbenchFixture.emitRaw([item]),
+    packet(2, 9, Buffer.from([0xad])),
+  );
+  await terminal
+    .getByRole("button", { name: en["workbench.resume"], exact: true })
+    .click();
+  await expect(log).toContainText("中");
+  await query.press("Enter");
+  await expect(result).toContainText("1/1");
+  await chooseFilter(page, "Match visibility", "Matching records only");
+  await expect(log).not.toContainText("quiet");
+  await expect(log).toContainText("中");
+});
+
 test("filters regex matches across receive records and isolates transmit search and view", async ({
   page,
 }) => {
