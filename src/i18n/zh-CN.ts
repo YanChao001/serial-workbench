@@ -1,5 +1,5 @@
-import { zhRecovery } from "./zh-recovery";
-import { zhShell } from "./zh-shell";
+import { zhRecovery } from "./zh-recovery.ts";
+import { zhShell } from "./zh-shell.ts";
 
 /** 默认语言也是词条键的唯一来源。 */
 export const zhCN = {

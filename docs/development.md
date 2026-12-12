@@ -58,6 +58,8 @@ React Provider 的组件模块只导出组件，Context、工厂和 Hook 放在�
 
 Vite 只从工作台的 [index.html](../index.html) 发现前端依赖。独立插件页面、验收产物及编译目录使用各自入口。文件监听以当前检出为界排除编译产物和缓存，位于上级 `.cache` 的隔离检出也可热更新。HTML 收到后会立即提供中英启动状态，脚本挂载时由实际界面替换。排查桌面启动延迟时，用终端中的 Cargo/Vite 输出区分窗口出现前的构建耗时，再在应用日志比较 `window-created`、`window-reveal-fallback` 与 `frontend-ready`。 [依赖预构建](../scripts/vite-linked-packages.ts) · [桌面阶段记录](../src-tauri/src/desktop.rs)
 
+中英文仍分别维护在[默认词典](../src/i18n/zh-CN.ts)和[英文词典](../src/i18n/en.ts)，键名、占位符需一致，排列顺序可不同。[构建插件](../scripts/vite-locales.ts)仅在一次性构建时按键合并，两种语言仍可即时切换。开发和监听模式保留原模块。修改词典入口时，运行 `node --test scripts/vite-locales.test.mjs` 核对两种构建的全部译文。
+
 应用的 Tailwind 工具类从 `src/` 和根目录 `index.html` 生成。若新增位于这两处之外并使用应用样式的模板，在共享样式入口登记其来源。独立插件页面继续随插件加载自己的样式。 [样式入口](../src/index.css) · [Tailwind 源文件配置](https://tailwindcss.com/docs/detecting-classes-in-source-files#explicitly-registering-sources)
 
 ## Host、CLI 与 MCP

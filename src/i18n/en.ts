@@ -1,6 +1,6 @@
 import type { Messages } from "./zh-CN";
-import { enRecovery } from "./en-recovery";
-import { enShell } from "./en-shell";
+import { enRecovery } from "./en-recovery.ts";
+import { enShell } from "./en-shell.ts";
 
 /** 与默认语言保持相同词条；缺词或拼错键会在类型检查中报错。 */
 export const en = {

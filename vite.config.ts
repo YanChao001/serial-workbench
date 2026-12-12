@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { packedLocales } from "./scripts/vite-locales.ts";
 import {
   shouldIgnoreDevWatchPath,
   linkedPackagesDevConfig,
@@ -24,6 +25,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
       ...(linked ? [linked.plugin] : []),
       react(),
       tailwindcss(),
+      packedLocales(import.meta.dirname),
       {
         name: "project-license-files",
         apply: "build",
