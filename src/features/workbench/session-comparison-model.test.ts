@@ -224,6 +224,63 @@ function record({
   return { recordOrdinal, entry: { kind: "event", value } };
 }
 
+test("a known byte-free reader gap discards the partial frame and resumes at the next alignment", () => {
+  const first = rx(10, "1", 0, [1, 2, 3]);
+  const gap = {
+    ...origin,
+    reason: "capture_overflow" as const,
+    missingEventRange: { start: "11", end: "12" },
+  };
+  function replay(known: boolean) {
+    const records: CaptureRecord[] = [
+      record(first),
+      {
+        recordOrdinal: "2",
+        entry: {
+          kind: "reader_gap",
+          value: known ? { ...gap, missingByteRanges: [] } : gap,
+        },
+      },
+      record(rx(12, "3", 3, [4, 5, 6])),
+    ];
+    return replayComparisonFrames(records, first, firstByte, 2);
+  }
+  expect(replay(false)?.frames).toHaveLength(1);
+  const resumed = replay(true);
+  expect(resumed?.gap).toBe(true);
+  expect(resumed?.frames).toMatchObject([
+    { position: 1n, bytes: Uint8Array.of(1, 2), time: { segment: 0 } },
+    { position: 3n, bytes: Uint8Array.of(5, 6), time: { segment: 1 } },
+  ]);
+});
+
+test("a replay frame cannot overlap a second missing RX interval", () => {
+  const first = rx(10, "1", 0, [1, 2]);
+  const records: CaptureRecord[] = [
+    record(first),
+    {
+      recordOrdinal: "2",
+      entry: {
+        kind: "reader_gap",
+        value: {
+          ...origin,
+          reason: "capture_overflow",
+          missingEventRange: { start: "11", end: "13" },
+          missingByteRanges: [2n, 6n].map((offset) => ({
+            direction: "rx" as const,
+            start: String(firstByte + offset),
+            end: String(firstByte + offset + 2n),
+          })),
+        },
+      },
+    },
+    record(rx(13, "3", 6, [7, 8])),
+  ];
+  expect(
+    replayComparisonFrames(records, first, firstByte, 2)?.frames,
+  ).toHaveLength(1);
+});
+
 test("replay projections retain split frame provenance and skip missing physical positions", () => {
   const first = rx(5, "40", 0, [1]);
   const records: CaptureRecord[] = [

@@ -68,14 +68,20 @@ export function createFixedReceiveScan(
     if (item.kind === "reader_gap") {
       if (!frameStart || streamSourceKey(item.gap) !== sourceKey) return;
       noteGap();
-      if (!item.gap.missingByteRanges?.length) {
+      const ranges = item.gap.missingByteRanges;
+      if (!ranges) {
         stop = "boundary";
         return;
       }
-      const skipped = item.gap.missingByteRanges.find(
-        (range) => range.direction === "rx",
-      );
-      if (skipped) nextByte = parseU64(skipped.end);
+      for (const range of ranges) {
+        if (range.direction !== "rx") continue;
+        const end = parseU64(range.end);
+        if (end === undefined) {
+          stop = "boundary";
+          return;
+        }
+        if (nextByte === undefined || end > nextByte) nextByte = end;
+      }
       return;
     }
     if (item.kind !== "source" || streamSourceKey(item.event) !== sourceKey)
