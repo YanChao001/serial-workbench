@@ -9,21 +9,37 @@ use tokio::{
     time::timeout,
 };
 
+#[derive(Clone, Copy)]
+enum Scenario {
+    Reconnect,
+    Configuration,
+}
+
 #[tokio::test]
 #[ignore = "Requires dist-web and local headless Chromium"]
 async fn paired_browser_reconnects_to_controlled_peer() {
+    run(Scenario::Reconnect).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires dist-web and local headless Chromium"]
+async fn paired_browser_confirms_partial_configuration_from_ipc() {
+    run(Scenario::Configuration).await;
+}
+
+async fn run(scenario: Scenario) {
     // COM42 是 Provider 构造的目录项。测试只挂载内存对端，绝不走系统串口。
     let (fixture, peer, probe, gate) = reconnect_fixture().await;
     let result = std::panic::AssertUnwindSafe(timeout(
         Duration::from_secs(75),
-        exercise(&fixture, &peer, &probe, &gate),
+        exercise(&fixture, &peer, &probe, &gate, scenario),
     ))
     .catch_unwind()
     .await;
     gate.release();
     fixture.finish().await;
     match result {
-        Ok(value) => value.expect("Paired reconnect timed out"),
+        Ok(value) => value.expect("Paired serial scenario timed out"),
         Err(error) => std::panic::resume_unwind(error),
     }
 }
@@ -33,12 +49,13 @@ async fn stage(output: &mut Lines<BufReader<ChildStdout>>, expected: &str) {
     assert_eq!(line.as_deref(), Some(expected), "Browser stage {expected}");
 }
 
-async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate) {
+async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, scenario: Scenario) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let output = PathBuf::from(
-        std::env::var_os("SWB_TEST_RECONNECT_BROWSER_OUTPUT")
-            .expect("Reconnect evidence directory"),
-    );
+    let key = match scenario {
+        Scenario::Reconnect => "SWB_TEST_RECONNECT_BROWSER_OUTPUT",
+        Scenario::Configuration => "SWB_TEST_CONFIGURATION_BROWSER_OUTPUT",
+    };
+    let output = PathBuf::from(std::env::var_os(key).expect(key));
     std::fs::create_dir_all(&output).unwrap();
     let assets = root
         .join("dist-web")
@@ -57,6 +74,10 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate) {
         )
         .unwrap();
     let old = open_bound_serial(f).await;
+    let initial = match scenario {
+        Scenario::Reconnect => None,
+        Scenario::Configuration => Some(snapshot(f, &old).await),
+    };
     let profile = f._dir.path();
     let mut options = ConnectOptions::new(
         profile.to_path_buf(),
@@ -90,7 +111,8 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate) {
         .unwrap();
     let descriptor = json!({
         "url":entry.url, "pairingCode":entry.pairing_code,
-        "sessionId":old.id, "epoch":old.session_epoch
+        "sessionId":old.id, "epoch":old.session_epoch,
+        "configurationCheck":initial.as_ref().map(|session| &session.configuration)
     });
     browser
         .stdin
@@ -100,9 +122,48 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate) {
         .await
         .unwrap();
     let mut stages = BufReader::new(browser.stdout.take().unwrap()).lines();
-    stage(&mut stages, "first-write").await;
+    let (expected, evidence) = if let Some(initial) = initial {
+        let confirmation = confirm_configuration(f, &old, initial, peer, probe, &mut stages).await;
+        (vec![b"CHECK".as_slice()], confirmation)
+    } else {
+        let recovery = reconnect(f, old, peer, probe, gate, &mut stages).await;
+        (vec![b"FIRST".as_slice(), b"SECOND".as_slice()], recovery)
+    };
+    assert!(
+        browser.wait().await.unwrap().success(),
+        "Paired browser failed"
+    );
+    let opens = f.provider.opens.load(Ordering::SeqCst);
+    assert_eq!(
+        opens,
+        match scenario {
+            Scenario::Reconnect => 2,
+            Scenario::Configuration => 1,
+        }
+    );
+    let writes = probe.writes.lock().unwrap();
+    let actual: Vec<_> = writes
+        .iter()
+        .map(|(_, bytes, _)| bytes.as_slice())
+        .collect();
+    assert_eq!(actual, expected);
+    let mut receipt = evidence;
+    receipt["opens"] = json!(opens);
+    receipt["writes"] = json!(writes.len());
+    std::fs::write(output.join("host-receipt.json"), receipt.to_string()).unwrap();
+}
+
+async fn reconnect(
+    f: &Fixture,
+    old: Target,
+    peer: &PeerInput,
+    probe: &Probe,
+    gate: &Gate,
+    stages: &mut Lines<BufReader<ChildStdout>>,
+) -> serde_json::Value {
+    stage(stages, "first-write").await;
     peer.try_send(Some(b"before\r\n")).unwrap();
-    stage(&mut stages, "before-visible").await;
+    stage(stages, "before-visible").await;
     peer.try_send(None).unwrap();
     gate.entered().await;
     // 第二次打开正被测试闸门阻塞。控制通道必须仍能独立查询当前目标。
@@ -112,9 +173,9 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate) {
         .expect("Control stalled during reconnect");
     let control_ms = start.elapsed().as_millis();
     assert_eq!(scope.target, old);
-    stage(&mut stages, "retry-visible").await;
+    stage(stages, "retry-visible").await;
     gate.release();
-    stage(&mut stages, "history-available").await;
+    stage(stages, "history-available").await;
     let new = session_scope(f, &old.id).await.target;
     assert_eq!(
         new,
@@ -125,19 +186,97 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate) {
     );
     assert_eq!(probe.writes.lock().unwrap().len(), 1);
     peer.try_send(Some(b"after\r\n")).unwrap();
+    json!({
+        "oldEpoch": old.session_epoch, "newEpoch": new.session_epoch,
+        "controlQueryMs": control_ms
+    })
+}
+
+async fn snapshot(f: &Fixture, target: &Target) -> SessionSnapshot {
+    let QueryResult::Session(snapshot) = f.read(target, "session.get").await else {
+        panic!("Expected current session");
+    };
+    assert_eq!(snapshot.session_id, target.id);
+    assert_eq!(Some(snapshot.session_epoch), target.session_epoch);
+    snapshot
+}
+
+async fn confirm_configuration(
+    f: &Fixture,
+    target: &Target,
+    initial: SessionSnapshot,
+    peer: &PeerInput,
+    probe: &Probe,
+    stages: &mut Lines<BufReader<ChildStdout>>,
+) -> serde_json::Value {
+    stage(stages, "draft-ready").await;
+    probe.partial_configuration.store(true, Ordering::SeqCst);
+    let requested = SerialConfiguration {
+        parity: Parity::Even,
+        ..initial.configuration.clone()
+    };
+    let operation = f
+        .invoke(
+            target,
+            "session.configure",
+            json!({"requested": requested}),
+            Some(initial.revision),
+        )
+        .await;
+    assert_eq!(operation.state, OperationState::Succeeded);
+    let Some(ActionResult::Configuration(receipt)) = operation.result else {
+        panic!("Expected partial configuration receipt");
+    };
+    assert_eq!(receipt.requested, requested);
     assert!(
-        browser.wait().await.unwrap().success(),
-        "Paired browser failed"
+        receipt
+            .fields
+            .iter()
+            .any(|field| field.field == "parity" && field.status == FieldStatus::Rejected)
     );
-    let opens = f.provider.opens.load(Ordering::SeqCst);
-    assert_eq!(opens, 2);
-    let writes = probe.writes.lock().unwrap();
-    assert_eq!(writes.len(), 2);
-    assert_eq!(writes[0].1, b"FIRST");
-    assert_eq!(writes[1].1, b"SECOND");
-    let receipt = json!({
-        "opens": opens, "oldEpoch": old.session_epoch, "newEpoch": new.session_epoch,
-        "controlQueryMs": control_ms, "writes": writes.len()
-    });
-    std::fs::write(output.join("host-receipt.json"), receipt.to_string()).unwrap();
+    assert_eq!(json!(receipt.readback), json!(initial.configuration));
+    assert_eq!(receipt.tx_gate, TxGate::ConfigurationPending);
+    // 自动重连遇到未确认配置时还要发布 stopped。等这次独立投影完成再取浏览器应提交的版本。
+    let pending = timeout(Duration::from_secs(5), async {
+        loop {
+            let current = snapshot(f, target).await;
+            if current
+                .reconnect
+                .as_ref()
+                .is_some_and(|status| status.state == ReconnectState::Stopped)
+            {
+                break current;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Pending configuration did not stop automatic reconnect");
+    assert_eq!(pending.tx_gate, TxGate::ConfigurationPending);
+    assert_eq!(pending.configuration, initial.configuration);
+    assert!(receipt.revision > initial.configuration_revision);
+    assert_eq!(pending.configuration_revision, receipt.revision);
+    assert!(pending.revision >= pending.configuration_revision);
+    // RX 只作同步信号。写入仍须等浏览器按读回值重新确认全部字段。
+    probe.partial_configuration.store(false, Ordering::SeqCst);
+    peer.try_send(Some(b"check-config\r\n")).unwrap();
+    stage(
+        stages,
+        &format!("configuration-confirmed {}", pending.revision.get()),
+    )
+    .await;
+    let confirmed = snapshot(f, target).await;
+    assert!(confirmed.configuration_revision > pending.revision);
+    assert!(confirmed.revision >= confirmed.configuration_revision);
+    assert_eq!(confirmed.configuration, initial.configuration);
+    assert_eq!(confirmed.tx_gate, TxGate::Ready);
+    assert!(probe.writes.lock().unwrap().is_empty());
+    peer.try_send(Some(b"write-ready\r\n")).unwrap();
+    json!({
+        "epoch": target.session_epoch, "requestedParity": requested.parity,
+        "readback": receipt.readback, "pendingRevision": pending.revision,
+        "pendingConfigurationRevision":pending.configuration_revision,
+        "confirmedRevision": confirmed.revision, "confirmedConfigurationRevision":confirmed.configuration_revision,
+        "txGate": confirmed.tx_gate
+    })
 }

@@ -4,7 +4,7 @@
 
 [端口枚举与友好名](#端口枚举与友好名conn-01) · [串口热插拔](#串口热插拔conn-02) · [设备身份与重绑定](#设备身份与重绑定conn-03conn-18) · [收藏与最近连接](#收藏与最近连接conn-04) · [多端口并行](#多端口并行conn-05)
 
-[自动重连](#自动重连conn-07) · [连接故障与系统引导](#连接故障与系统引导conn-08conn-09) · [连接时序编排](#连接时序编排conn-10) · [虚拟串口对](#虚拟串口对conn-11)
+[自动重连](#自动重连conn-07) · [在线配置恢复](#在线配置恢复conn-16) · [连接故障与系统引导](#连接故障与系统引导conn-08conn-09) · [连接时序编排](#连接时序编排conn-10) · [虚拟串口对](#虚拟串口对conn-11)
 
 ## 端口枚举与友好名（CONN-01）
 
@@ -85,6 +85,16 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 2026-12-09 Windows x64 候选 `e5d0c97a` 通过 46 项 Rust、351 项 Vitest 与 43 项 Chromium 用例。真实 Host IPC 用原生目录的受控 COM42 验证显式打开仅执行一次，按已保存的配置登记重连，快照为待命、重试次数为 0。工作台验证 440 px 视口的独立浮层和已保存策略接线，组件另覆盖等待、正在重试、停止时的精确代次以及确认重绑后改用新端口。实机拔插、显示缓冲贯穿实机断线、双 Host LAN 和正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/322)
 
 本机证据位于 `.cache/conn-07-reconnect-20261209-0440/`。`host-reconnect.log` 的 SHA-256 为 `261d7e53374cc3ca376a1921ecac7b8a8b7ea06407db9a5a952fd6b86d64f7d3`，`units-delivery.log` 为 `720caf03eba44405a8e3abc77f873b1353692950010b14c0e56a1e5b90b6e341`，`browser-final.log` 为 `1fb38ec45442156b1e1ba47c8b1a08ec0d7192e67b83fe7097d7b77a389b6843`，使用的 `web-final/index.html` 为 `cdb2d1ee545ec504362c25ca19f65a28f3ed1a3854bf7eb7cd03a96cd96a48c6`。
+
+## 在线配置恢复（CONN-16）
+
+沿用[配对浏览器联测](#自动重连conn-07)环境，将 `SWB_TEST_CONFIGURATION_BROWSER_OUTPUT` 设为另一个独立收据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_confirms_partial_configuration_from_ipc -- --ignored --exact --test-threads=1`。
+
+1. 浏览器输入草稿，另一 IPC 客户端请求偶校验。受控设备只拒绝校验位。即使操作终态为成功，也须检查字段状态、读回值和 `txGate`。参数待确认时禁止发送，草稿仍可编辑。
+2. 记录配置边界与会话修订。自动重连停止也会推进会话修订。浏览器以最新会话修订重新提交完整读回值，允许直接确认未改动的字段。
+3. 核对会话代次与持口不变，恢复可写后只在用户再次提交时写入。另用组件测试检查选择文件时变为只读、切换代次、配置变为待确认以及 LAN 票据释放。
+
+2026-12-13 Windows 复验通过。配置边界为 3，浏览器使用会话修订 4 重提读回值，确认后为 5。设备打开一次，确认前无写入，对端最终仅收到一次 `CHECK`。真实设备不支持指定参数、驱动读回和控制线响应需另测。
 
 ## 连接故障与系统引导（CONN-08／CONN-09）
 
