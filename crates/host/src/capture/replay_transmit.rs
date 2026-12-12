@@ -100,7 +100,7 @@ pub(super) fn accepted_bytes(
     };
     let mut source = None;
     for intent in intents {
-        if let Some(receipt) = intent.receipt {
+        if let Some(mut receipt) = intent.receipt {
             let bytes = STANDARD
                 .decode(intent.bytes.as_str())
                 .map_err(|_| inconsistent())?;
@@ -108,25 +108,17 @@ pub(super) fn accepted_bytes(
             let end = receipt.byte_end.get();
             if receipt.bytes_base64 != intent.bytes
                 || end.checked_sub(start) != Some(bytes.len() as u64)
-                || receipt.outcome == TxOutcome::Rejected && !receipt.accepted_ranges.is_empty()
             {
                 return Err(inconsistent());
             }
-            let mut previous = 0;
+            crate::stream::validate_tx_receipt(&receipt).map_err(|_| inconsistent())?;
+            // 只重排本次预览持有的副本，不改动录制中的原始回执。
+            receipt
+                .accepted_ranges
+                .sort_unstable_by_key(|range| range.start);
             for range in &receipt.accepted_ranges {
                 let low = range.start.get();
                 let high = range.end.get();
-                if low < previous
-                    || high <= low
-                    || high > bytes.len() as u64
-                    || receipt
-                        .unknown_ranges
-                        .iter()
-                        .any(|unknown| unknown.start.get() < high && unknown.end.get() > low)
-                {
-                    return Err(inconsistent());
-                }
-                previous = high;
 
                 let start = (start + low).max(
                     selection

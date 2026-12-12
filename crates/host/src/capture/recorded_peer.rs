@@ -274,23 +274,15 @@ fn confirm(pending: &mut HashMap<Id, TxIntent>, receipt: &TxReceipt) -> HostResu
     let intent = pending
         .remove(&receipt.operation_id)
         .ok_or_else(ineligible)?;
-    let full_end = receipt
-        .accepted_ranges
-        .iter()
-        .try_fold(U64::from(0), |end, range| {
-            (range.start == end && range.end > range.start).then_some(range.end)
-        });
     if receipt.outcome != TxOutcome::Accepted
-        || !receipt.unknown_ranges.is_empty()
         || receipt.backend_error.is_some()
         || receipt.bytes_base64 != intent.bytes_base64
         || receipt.byte_start != intent.byte_start
         || receipt.byte_end != intent.byte_end
-        || full_end.map(U64::get) != intent.byte_end.get().checked_sub(intent.byte_start.get())
     {
         return Err(ineligible());
     }
-    Ok(())
+    crate::stream::validate_tx_receipt(receipt).map_err(|_| ineligible())
 }
 
 fn ineligible() -> HostError {

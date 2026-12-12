@@ -1,7 +1,6 @@
 use super::*;
 use futures_util::FutureExt;
 use serde::Deserialize;
-use serial_workbench_client::RawConnection;
 use serial_workbench_host::capture::{
     format::{Manifest, fingerprint, read_json, record_time},
     replay::ReplayReader,
@@ -329,24 +328,6 @@ async fn read(
         success(raw.request(RpcRequest::Query(request)).await.unwrap())
     else {
         panic!("Expected Raw replay page");
-    };
-    page
-}
-
-async fn live_raw(host: &Fixture, raw: &RawConnection, live: &Target) -> StreamReadResult {
-    let request = host.query(
-        &host.user,
-        "stream.read",
-        live.clone(),
-        json!({
-            "sessionId":live.id, "sessionEpoch":live.session_epoch,
-            "startEventSeq":"1", "maxEvents":"100", "maxBytes":"262144",
-        }),
-    );
-    let RpcResult::Query(QueryResult::StreamRead(page)) =
-        success(raw.request(RpcRequest::Query(request)).await.unwrap())
-    else {
-        panic!("Expected separate live Raw session");
     };
     page
 }

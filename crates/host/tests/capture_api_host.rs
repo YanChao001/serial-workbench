@@ -1,6 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use serial_workbench_client::{ConnectOptions, HostClient};
+use serial_workbench_client::{ConnectOptions, HostClient, RawConnection};
 use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
@@ -38,6 +38,8 @@ mod serial_loopback_capture;
 #[path = "support/serial_replay_transmit.rs"]
 mod serial_replay_transmit;
 mod support;
+#[path = "support/tx_capture.rs"]
+mod tx_capture;
 
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
@@ -351,11 +353,14 @@ impl Fixture {
         metadata.file_ref
     }
     async fn open(&self) -> Target {
+        self.open_device("virtual:echo").await
+    }
+    async fn open_device(&self, device: &str) -> Target {
         let operation = self
             .action(
                 &self.user,
                 "device.open",
-                self.target("device", "virtual:echo"),
+                self.target("device", device),
                 json!({"configuration":SerialConfiguration::default()}),
             )
             .await;
@@ -482,6 +487,24 @@ impl Fixture {
         self.dir
     }
 }
+async fn live_raw(host: &Fixture, raw: &RawConnection, live: &Target) -> StreamReadResult {
+    let request = host.query(
+        &host.user,
+        "stream.read",
+        live.clone(),
+        json!({
+            "sessionId":live.id, "sessionEpoch":live.session_epoch,
+            "startEventSeq":"1", "maxEvents":"100", "maxBytes":"262144",
+        }),
+    );
+    let RpcResult::Query(QueryResult::StreamRead(page)) =
+        success(raw.request(RpcRequest::Query(request)).await.unwrap())
+    else {
+        panic!("Expected separate live Raw session");
+    };
+    page
+}
+
 fn success(reply: RpcReply) -> RpcResult {
     let RpcReply::Success { result, .. } = reply else {
         panic!("expected success: {reply:?}")

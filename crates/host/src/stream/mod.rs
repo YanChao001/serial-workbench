@@ -12,7 +12,7 @@ mod provenance;
 mod reader;
 mod ring;
 pub use reader::{PreparedRawBatch, RawSubscription};
-pub(crate) use ring::{Budget, Lease as RawMemoryLease, validate_settlement};
+pub(crate) use ring::{Budget, Lease as RawMemoryLease, validate_settlement, validate_tx_receipt};
 use ring::{SourceEvent, SourceInner, SourceState};
 
 #[derive(Clone)]

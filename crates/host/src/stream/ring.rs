@@ -718,44 +718,60 @@ fn encoded(bytes: &[u8], encode: bool) -> HostResult<Bytes> {
     }
 }
 pub(crate) fn validate_settlement(value: &TxSettlement, length: usize) -> HostResult<()> {
-    if value.accepted_ranges.len() + value.unknown_ranges.len() > length {
+    validate_tx_ranges(
+        value.outcome,
+        &value.accepted_ranges,
+        &value.unknown_ranges,
+        length as u64,
+    )?;
+    if let Some(error) = &value.backend_error {
+        json_len(error, 4096)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_tx_receipt(receipt: &TxReceipt) -> HostResult<()> {
+    let length = receipt
+        .byte_end
+        .get()
+        .checked_sub(receipt.byte_start.get())
+        .ok_or_else(invalid)?;
+    validate_tx_ranges(
+        receipt.outcome,
+        &receipt.accepted_ranges,
+        &receipt.unknown_ranges,
+        length,
+    )
+}
+
+// 后端可以按任意顺序报告区间，Raw 与录制回放都按相同的相对偏移校验。
+fn validate_tx_ranges(
+    outcome: TxOutcome,
+    accepted: &[ByteRange],
+    unknown: &[ByteRange],
+    length: u64,
+) -> HostResult<()> {
+    if (accepted.len() + unknown.len()) as u64 > length {
         return Err(limit());
     }
-    let mut ranges: Vec<_> = value
-        .accepted_ranges
-        .iter()
-        .chain(&value.unknown_ranges)
-        .collect();
-    ranges.sort_by_key(|range| range.start.get());
+    let mut ranges: Vec<_> = accepted.iter().chain(unknown).collect();
+    ranges.sort_unstable_by_key(|range| range.start);
     let mut end = 0;
     for range in ranges {
-        if range.start.get() < end || range.start >= range.end || range.end.get() > length as u64 {
+        if range.start.get() < end || range.start >= range.end || range.end.get() > length {
             return Err(invalid());
         }
         end = range.end.get();
     }
-    let accepted: u64 = value
-        .accepted_ranges
-        .iter()
-        .map(|r| r.end.get() - r.start.get())
-        .sum();
-    match value.outcome {
-        TxOutcome::Accepted if accepted != length as u64 || !value.unknown_ranges.is_empty() => {
-            return Err(invalid());
-        }
-        TxOutcome::Rejected if accepted != 0 || !value.unknown_ranges.is_empty() => {
-            return Err(invalid());
-        }
-        TxOutcome::Partial
-            if accepted == 0 || accepted == length as u64 || !value.unknown_ranges.is_empty() =>
-        {
-            return Err(invalid());
-        }
-        TxOutcome::Unknown if value.unknown_ranges.is_empty() => return Err(invalid()),
-        _ => {}
-    }
-    if let Some(error) = &value.backend_error {
-        json_len(error, 4096)?;
+    let count: u64 = accepted.iter().map(|r| r.end.get() - r.start.get()).sum();
+    let valid = match outcome {
+        TxOutcome::Accepted => count == length && unknown.is_empty(),
+        TxOutcome::Rejected => count == 0 && unknown.is_empty(),
+        TxOutcome::Partial => count > 0 && count < length && unknown.is_empty(),
+        TxOutcome::Unknown => !unknown.is_empty(),
+    };
+    if !valid {
+        return Err(invalid());
     }
     Ok(())
 }

@@ -105,6 +105,29 @@ fn recorded_peer_waits_for_complete_fragmented_requests_and_keeps_response_order
 }
 
 #[test]
+fn recorded_peer_accepts_complete_writes_reported_out_of_order() {
+    let mut records = transcript();
+    let CaptureEntry::Event(event) = &mut records[3].entry else {
+        panic!("expected event");
+    };
+    let RawPayload::Tx(receipt) = &mut event.payload else {
+        panic!("expected receipt");
+    };
+    receipt.accepted_ranges = vec![
+        ByteRange {
+            start: 1.into(),
+            end: 2.into(),
+        },
+        ByteRange {
+            start: 0.into(),
+            end: 1.into(),
+        },
+    ];
+    let mut peer = create(records).unwrap();
+    assert_eq!(peer.submit(&[1, 2]).unwrap().completed_turns, 1);
+}
+
+#[test]
 fn recorded_peer_rejects_an_entire_mismatched_submission_before_advancing() {
     let mut peer = create(transcript()).unwrap();
     let mismatch = peer.submit(&[0x01, 0x00]).err().unwrap();

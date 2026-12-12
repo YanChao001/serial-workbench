@@ -1876,6 +1876,31 @@ fn rejected_write(error: HostError) -> BackendWrite {
     }
 }
 
+fn unknown_write(length: usize, error: HostError) -> BackendWrite {
+    BackendWrite {
+        accepted_ranges: vec![],
+        unknown_ranges: vec![ByteRange {
+            start: 0.into(),
+            end: (length as u64).into(),
+        }],
+        error: Some(error),
+    }
+}
+
+fn complete_write(
+    snapshot: &Mutex<SessionSnapshot>,
+    reply: oneshot::Sender<BackendResult<BackendWrite>>,
+    result: BackendResult<BackendWrite>,
+) {
+    // 必须在交回结果前关闭发送入口，避免排队请求在未知写入之后继续执行。
+    if !matches!(&result, Ok(write) if write.unknown_ranges.is_empty())
+        && let Ok(mut state) = snapshot.lock()
+    {
+        state.tx_gate = TxGate::ControlUnknown;
+    }
+    let _ = reply.send(result);
+}
+
 struct PendingWriteReply {
     job: Box<dyn PendingWrite>,
     reply: oneshot::Sender<BackendResult<BackendWrite>>,
@@ -1982,15 +2007,8 @@ fn owner_loop(
                 Err(error) => pending_write.wait.normalize_error(&mut error.error),
                 _ => {}
             }
-            if (result
-                .as_ref()
-                .is_ok_and(|result| !result.unknown_ranges.is_empty())
-                || result.is_err())
-                && let Ok(mut state) = snapshot.lock()
-            {
-                state.tx_gate = TxGate::ControlUnknown;
-            }
-            let _ = writing.take().expect("pending write").reply.send(result);
+            let reply = writing.take().expect("pending write").reply;
+            complete_write(&snapshot, reply, result);
         }
         if writing.is_some() && write_cleanup_expired {
             let PendingWriteReply {
@@ -1999,24 +2017,15 @@ fn owner_loop(
                 wait,
                 ..
             } = writing.take().expect("pending write");
-            if let Ok(mut state) = snapshot.lock() {
-                state.tx_gate = TxGate::ControlUnknown;
-            }
-            let _ = reply.send(Ok(BackendWrite {
-                accepted_ranges: vec![],
-                unknown_ranges: vec![ByteRange {
-                    start: 0.into(),
-                    end: (length as u64).into(),
-                }],
-                error: Some(HostError::new(
-                    if wait.timed_out {
-                        "WRITE_TIMEOUT"
-                    } else {
-                        "CONTROL_UNKNOWN"
-                    },
-                    "Write backend did not retain a bounded settlement",
-                )),
-            }));
+            let error = HostError::new(
+                if wait.timed_out {
+                    "WRITE_TIMEOUT"
+                } else {
+                    "CONTROL_UNKNOWN"
+                },
+                "Write backend did not retain a bounded settlement",
+            );
+            complete_write(&snapshot, reply, Ok(unknown_write(length, error)));
         }
         if let Some(pending_drain) = &mut pending
             && let Some(mut result) = pending_drain.job.poll()
@@ -2264,11 +2273,12 @@ fn owner_loop(
                         })
                     }
                     Err(error) => {
-                        let _ = send.send(Ok(BackendWrite {
+                        let write = BackendWrite {
                             accepted_ranges: error.accepted_ranges,
                             unknown_ranges: error.unknown_ranges,
                             error: Some(*error.error),
-                        }));
+                        };
+                        complete_write(&snapshot, send, Ok(write));
                     }
                 }
             }
@@ -2418,17 +2428,7 @@ fn owner_loop(
         let _ = request.reply.send(Ok(rejected_write(unavailable())));
     }
     if let Some(PendingWriteReply { reply, length, .. }) = writing.take() {
-        if let Ok(mut state) = snapshot.lock() {
-            state.tx_gate = TxGate::ControlUnknown;
-        }
-        let _ = reply.send(Ok(BackendWrite {
-            accepted_ranges: vec![],
-            unknown_ranges: vec![ByteRange {
-                start: 0.into(),
-                end: (length as u64).into(),
-            }],
-            error: Some(unavailable()),
-        }));
+        complete_write(&snapshot, reply, Ok(unknown_write(length, unavailable())));
     }
     if let Some(PendingDrainReply { reply, .. }) = pending.take() {
         if let Ok(mut state) = snapshot.lock() {
