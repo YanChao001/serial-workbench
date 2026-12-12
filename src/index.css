@@ -349,7 +349,8 @@ html[data-font-size="lg"] {
 }
 /* 工具浮层的操作区位于被动通知之上。通知自己的详情沿用通知层。 */
 body:has(
-    [data-slot="popover-content"][data-state="open"]:not(
+    > :where([data-radix-popper-content-wrapper])
+      > [data-slot="popover-content"][data-state="open"]:not(
         .app-notification-details
       )
   )
@@ -610,7 +611,7 @@ html[data-motion="reduced"] .app-scroll-region {
     inset-inline-start var(--app-sidebar-transition),
     --app-scrollbar-opacity 280ms ease 450ms;
 }
-.app-shell:has(.app-sidebar[data-resizing="true"])
+.app-shell:has(> .app-sidebar[data-resizing="true"])
   :is(.app-main, .window-reading-surface) {
   transition: none;
 }
