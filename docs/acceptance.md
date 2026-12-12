@@ -457,6 +457,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 异常写入用同一已验证固定 Node 运行时。先运行 `pnpm plugin-sdk:fixture`，再运行 `cargo test --locked -j 1 -p serial-workbench-host --test client_parity native_node_dynamic_transport_preserves_mapped_tx_on_partial_and_unknown_writes -- --ignored --test-threads=1`。签名 TCP 夹具为映射的 CRLF 只递送第一个字节，为下一条消息递送完整字节后丢弃写入确认。逐项核对实际对端字节、Host 结算、原稿、Raw 意图、封存录制和同请求号重读。发送详情回归覆盖非零 TX 偏移、超出 JavaScript 安全整数的偏移，以及部分接纳、结果未知和后端未接纳字节各自的文案。
 
+候选 `20c78f65` 的生产 Chromium 五项字符映射用例通过。Windows Host 通过原稿授权及撤权、部分写入和结果未知用例。签名 TCP 对端分别收到 `0D` 和 `510D0A`，与 Raw 和封存数据一致，同键回查保持原操作。Windows 和 Linux 的真实配对归档复核了两条原始 RX、独立对端字节、写入区间 `[0,8)`、原稿和录制。 [浏览器作业](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083/job/150439870380) · [Windows Host 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083/job/150442017692) · [Windows 归档](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083/artifacts/16593420136) · [Linux 归档](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083/artifacts/16592706873)
+
 再通过应用规则的入口启动独立串口对端完成实机验收。比较 RX 映射显示和同段原始录制，核对缺口、分片、撤权及视图切换。比较发送前预览、独立对端实际收到的字节、Raw TX、写入回执和受授权的原稿及变换记录。分别复验空结果、不可编码、超限、取消、部分写入和场景切换，协议字节与 HEX 发送继续按其原有入口发送。
 
 ### 不可信终端序列（SEC-08）
