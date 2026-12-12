@@ -501,6 +501,7 @@ impl Drop for CaptureGateRelease {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum VolumeGate {
     SlowWrite,
+    SlowSync,
     FailWrite,
     FailSync,
 }
@@ -524,7 +525,10 @@ impl GatedVolume {
 }
 impl std::io::Write for GatedVolume {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if self.mode != VolumeGate::FailSync && self.pause() && self.mode == VolumeGate::FailWrite {
+        if matches!(self.mode, VolumeGate::SlowWrite | VolumeGate::FailWrite)
+            && self.pause()
+            && self.mode == VolumeGate::FailWrite
+        {
             return Err(std::io::Error::other("gated capture write failure"));
         }
         std::io::Write::write(self.file.as_mut().unwrap(), bytes)
@@ -535,7 +539,10 @@ impl std::io::Write for GatedVolume {
 }
 impl crate::capture::writer::CaptureVolume for GatedVolume {
     fn sync_all(&mut self) -> std::io::Result<()> {
-        if self.mode == VolumeGate::FailSync && self.pause() {
+        if matches!(self.mode, VolumeGate::SlowSync | VolumeGate::FailSync)
+            && self.pause()
+            && self.mode == VolumeGate::FailSync
+        {
             return Err(std::io::Error::other("gated capture sync failure"));
         }
         self.file.as_ref().unwrap().sync_all()
@@ -566,6 +573,59 @@ fn gated_volume_opener(
             mode,
         }))
     })
+}
+
+#[tokio::test]
+async fn capture_checkpoint_waits_a_full_interval_after_slow_sync() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let gate = Arc::new(crate::test_support::Gate::default());
+    let armed = Arc::new(AtomicBool::new(false));
+    let opener = gated_volume_opener(
+        gate.clone(),
+        armed.clone(),
+        Arc::default(),
+        VolumeGate::SlowSync,
+    );
+    let f = Fixture::with_storage(CaptureLimits::default(), opener).await;
+    let _release = CaptureGateRelease(gate.clone());
+    let (owner, live) = f.start(false).await;
+
+    // 第一条已刷新，数据卷同步跨过一整个周期。其余两条仍在同一写入器后排队。
+    armed.store(true, Ordering::SeqCst);
+    f.h.clock.advance_ms(1_000);
+    f.tx("AQ==").await;
+    gate.entered().await;
+    let blocked = tokio::time::timeout(Duration::from_secs(5), f.status(&live))
+        .await
+        .expect("capture status blocked on volume sync")
+        .watermarks;
+    f.h.clock.advance_ms(1_100);
+    gate.release();
+    assert_eq!(blocked.flushed.get(), 1);
+    assert_eq!(blocked.synced.get(), 0);
+
+    // 第三条已写入，第二条若错误地立即触发检查点，此时必已同步完成。
+    f.written(&live, 3).await;
+    let resumed = f.status(&live).await.watermarks;
+    f.h.clock.advance_ms(1_000);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = f.status(&live).await;
+            assert_eq!(status.state, CaptureState::Recording);
+            if status.watermarks.synced.get() == 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .expect("idle checkpoint did not sync the remaining two records");
+    let (stop, settled) = f.stop(&owner, &live).await;
+    f.h.host.shutdown().await.unwrap();
+    assert_eq!(stop.state, OperationState::Succeeded);
+    assert_eq!(settled.state, OperationState::Succeeded);
+    assert_eq!(resumed.synced.get(), 1);
 }
 
 #[tokio::test]

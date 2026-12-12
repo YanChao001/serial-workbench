@@ -56,7 +56,7 @@ Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 �
 
 在磁盘同步处阻塞并注入失败。检查状态查询可报告写入 2 条、刷新 2 条、同步 1 条、独立验证 0 条，持久任务进度仍为 1 条，另一个读者仍能收到新事件。放行后检查停止回执为写盘失败，独立扫描仍只验证第一条。Windows 另外复验清单的只读与共享句柄保护。录制状态面板显示四种水位。 [Host 录制完整性](../../crates/host/tests/capture_integrity.rs) · [状态面板](../../src/features/workbench/capture-status.test.tsx)
 
-运行 `cargo test --locked -p serial-workbench-host --lib capture_checkpoint_ -- --test-threads=1` 验证两处状态交接。停止时即使全部记录已同步，等待最终同步也应显示 `finalizing`。阻塞第三卷首写，`capture.status` 应已显示前两卷同步的 6 条记录。注入首写失败后，任务进度和独立恢复前缀均为 6，保留原始写盘错误与原件。运行中的任务进度按批更新，可能稍晚于状态查询。
+运行 `cargo test --locked -p serial-workbench-host --lib capture_checkpoint_ -- --test-threads=1` 验证检查点的计时和状态交接。用手动时钟阻塞首条记录的同步并推进 1.1 秒。放行后写入三条时只应同步一条，空闲再满一秒必须同步三条。按大小触发的检查点、分卷和最终封存无需等待该时间间隔。停止时即使全部记录已同步，等待最终同步也应显示 `finalizing`。阻塞第三卷首写，`capture.status` 应已显示前两卷同步的 6 条记录。注入首写失败后，任务进度和独立恢复前缀均为 6，保留原始写盘错误与原件。运行中的任务进度按批更新，可能稍晚于状态查询。
 
 物理串口复用 [Windows 串口持续收发与录制](#windows-串口持续收发与录制)，保存最终四种水位并与封存回放逐事件对照。故障注入与实际文件系统耗尽各自取证。
 

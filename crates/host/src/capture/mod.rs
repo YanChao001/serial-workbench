@@ -468,7 +468,7 @@ impl CaptureService {
         tokio::task::spawn_blocking(move || {
             let outcome = {
                 let mut writer = writer;
-                writer.report_checkpoint_status(summary_tx.clone());
+                writer.track_checkpoints(summary_tx.clone(), clock.clone());
                 let mut failure = None;
                 let mut last_synced = U64::from(0);
                 let mut save_progress = |synced: U64| -> HostResult<()> {

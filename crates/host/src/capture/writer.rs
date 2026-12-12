@@ -57,6 +57,11 @@ struct StorageSample {
     low_space: bool,
 }
 
+struct LiveCheckpoints {
+    status: watch::Sender<CaptureSummary>,
+    clock: Arc<dyn Clock>,
+}
+
 pub struct CaptureWriter {
     path: PathBuf,
     format: CaptureFormat,
@@ -79,7 +84,7 @@ pub struct CaptureWriter {
     index_bytes: u64,
     checkpoint_bytes: u64,
     checkpoint_ns: u64,
-    checkpoint_status: Option<watch::Sender<CaptureSummary>>,
+    live: Option<LiveCheckpoints>,
     storage_sample: Option<StorageSample>,
     storage_stop: Option<CaptureStorageStop>,
     _guard: Option<crate::files::references::PathGuard>,
@@ -201,7 +206,7 @@ impl CaptureWriter {
             index_bytes: if format.uses_volume_index() { 0 } else { 128 },
             checkpoint_bytes: 0,
             checkpoint_ns: 0,
-            checkpoint_status: None,
+            live: None,
             storage_sample: None,
             storage_stop: None,
             _guard: Some(guard),
@@ -370,7 +375,7 @@ impl CaptureWriter {
             index_bytes,
             checkpoint_bytes: total,
             checkpoint_ns: 0,
-            checkpoint_status: None,
+            live: None,
             storage_sample: None,
             storage_stop: None,
             _guard: Some(guard),
@@ -645,7 +650,7 @@ impl CaptureWriter {
                 }));
         self.ensure_capacity(size, 1, u64::from(rotate), now)?;
         if rotate {
-            self.checkpoint()?;
+            self.checkpoint_and_reset_interval(now)?;
             self.file.take();
             self.volume_index.take();
             self.new_volume()?;
@@ -679,8 +684,7 @@ impl CaptureWriter {
         if self.total.saturating_sub(self.checkpoint_bytes) >= 1024 * 1024
             || now.saturating_sub(self.checkpoint_ns) >= 1_000_000_000
         {
-            self.checkpoint()?;
-            self.checkpoint_ns = now;
+            self.checkpoint_and_reset_interval(now)?;
         }
         Ok(())
     }
@@ -693,20 +697,31 @@ impl CaptureWriter {
         if self.manifest.watermarks.written > self.manifest.watermarks.synced
             && now.saturating_sub(self.checkpoint_ns) >= 1_000_000_000
         {
-            self.checkpoint()?;
-            self.checkpoint_ns = now;
+            self.checkpoint_and_reset_interval(now)?;
         }
         Ok(())
     }
-    pub(crate) fn report_checkpoint_status(&mut self, sender: watch::Sender<CaptureSummary>) {
-        self.checkpoint_status = Some(sender);
+
+    pub(crate) fn track_checkpoints(
+        &mut self,
+        status: watch::Sender<CaptureSummary>,
+        clock: Arc<dyn Clock>,
+    ) {
+        self.live = Some(LiveCheckpoints { status, clock });
+    }
+
+    fn checkpoint_and_reset_interval(&mut self, now: u64) -> HostResult<()> {
+        self.checkpoint()?;
+        // 慢同步本身不计入下一个检查点间隔。离线写入沿用调用方提供的时间。
+        self.checkpoint_ns = self.live.as_ref().map_or(now, |live| live.clock.mono_ns());
+        Ok(())
     }
 
     fn publish_checkpoint_status(&self) {
         if self.manifest.state != CaptureState::Failed
-            && let Some(status) = &self.checkpoint_status
+            && let Some(live) = &self.live
         {
-            status.send_replace(self.summary());
+            live.status.send_replace(self.summary());
         }
     }
 
