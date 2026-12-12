@@ -903,6 +903,24 @@ mod tests {
     }
 
     #[test]
+    fn domain_timeout_exit_distinguishes_failure_from_interruption() {
+        for code in [
+            "QUEUE_TIMEOUT",
+            "WRITE_TIMEOUT",
+            "NODE_RUNTIME_START_TIMEOUT",
+        ] {
+            let timeout = HostError::new(code, "Deadline elapsed");
+            let error = outcome(OperationState::Failed, None, Some(&timeout)).unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(output::exit_code(&error), 5);
+
+            let error = outcome(OperationState::Interrupted, None, Some(&timeout)).unwrap_err();
+            assert_eq!(error.code, "BATCH_UNCONFIRMED");
+            assert_eq!(output::exit_code(&error), 7);
+        }
+    }
+
+    #[test]
     fn configuration_exit_distinguishes_rejected_fields_from_unconfirmed_results() {
         let configuration = |status, tx_gate| {
             let requested = SerialConfiguration::default();
@@ -978,10 +996,17 @@ mod tests {
                 accepted_ranges: vec![],
                 unknown_ranges: vec![],
                 peer_acknowledged: False,
-                backend_error: None,
+                backend_error: (outcome != TxOutcome::Accepted)
+                    .then(|| HostError::new("WRITE_TIMEOUT", "Serial write wait expired")),
             })
         };
         for (state, tx, code, exit) in [
+            (
+                OperationState::Succeeded,
+                TxOutcome::Rejected,
+                "WRITE_TIMEOUT",
+                5,
+            ),
             (
                 OperationState::Succeeded,
                 TxOutcome::Partial,
