@@ -21,16 +21,20 @@ for (const mode of ["production", "web-preview"]) {
       plugin.apply({ build: { watch: {} } }, { command: "build", mode }),
       false,
     );
-    const result = await build({
+    const common = {
       root,
       configFile: false,
       mode,
       publicDir: false,
       logLevel: "silent",
       plugins: [plugin],
+    };
+    const registry = resolve(root, "src/i18n/registry.ts");
+    const result = await build({
+      ...common,
       build: {
         write: false,
-        lib: { entry: resolve(root, "src/i18n/registry.ts"), formats: ["es"] },
+        lib: { entry: registry, formats: ["es"] },
       },
     });
     const { output } = Array.isArray(result) ? result[0] : result;
@@ -43,5 +47,35 @@ for (const mode of ["production", "web-preview"]) {
     assert.deepEqual(getLocale("en").messages, en);
     assert.deepEqual(getLocale("zh").messages, zhCN);
     assert.equal(getLocale("unknown").messages, getLocale("zh").messages);
+
+    // 注册表和翻译兜底独立打包时，仍应从同一分块取得中文词典。
+    const split = await build({
+      ...common,
+      build: {
+        write: false,
+        rolldownOptions: loaded.config.build.rolldownOptions,
+        lib: {
+          entry: {
+            registry,
+            translate: resolve(root, "src/i18n/translate.ts"),
+          },
+          formats: ["es"],
+        },
+      },
+    });
+    const chunks = (Array.isArray(split) ? split[0] : split).output.filter(
+      (item) => item.type === "chunk",
+    );
+    const locales = chunks.filter((chunk) =>
+      chunk.moduleIds.some((id) =>
+        id.replaceAll("\\", "/").endsWith("/src/i18n/zh-CN.ts"),
+      ),
+    );
+    assert.equal(locales.length, 1);
+    const entries = chunks.filter((chunk) => chunk.isEntry);
+    assert.equal(entries.length, 2);
+    for (const chunk of entries) {
+      assert.ok(chunk.imports.includes(locales[0].fileName));
+    }
   });
 }
