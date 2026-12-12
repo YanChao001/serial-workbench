@@ -2650,6 +2650,8 @@ Windows 本机用 0.3.0 双平台参考包完成签名安装、执行信任和�
 
 在隔离 Linux 运行 `cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1`。验证独立复制的 ELF 可以通过具名描述符启动并重读原字节。以错误长度或摘要、替换 inode、额外链接、权限差异及已有写句柄复验启动拒绝。用 `linux-usb-dfu` 和 `linux-openocd` 复验封存映像、工具退出和设备预约。
 
+候选 `094ce1a13cc3f145bfb69137e33cffc9d02a8dca` 在 Ubuntu x64 通过两份独立签名串口工具的原生交接，每条链路核对工具的 29 字节和交还后 Host 的 3 字节。官方默认包声明 SDK `0.3`，ROM 对照包声明 `0.2`。分别从对端保存的 4 MiB Flash 核对固件、完整擦除范围和邻接内容。同一候选的 USB DFU 完成 10 项进程监护，实际写入和独立读回 16,387 字节，并通过读回损坏、并发预约拒绝、取消及重试。OpenOCD 同候选通过封存和实际隔离 USB 复验。实体板卡和正式发行继续取证。 [串口原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933497182/artifacts/16599418673) · [DFU 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933496381/artifacts/16599232672) · [OpenOCD 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933495329/artifacts/16599736487) · [交付 PR #366](https://github.com/YanChao001/serial-workbench/pull/366)
+
 ### Windows AVRDUDE 串口单固件烧录（XFER-07）
 
 使用 AVRDUDE 8.2 官方 MSVC x64 归档，SHA-256 为 `e2a89a921e1b2fe675a319248ea968c7e28c7edc44c5fd836e2879a3e094c9cf`。从相同上游标签取 `COPYING`，打包器校验许可及归档的固定摘要，收录原始 `avrdude.exe`、`avrdude.conf` 和许可。该包通过批准来源按需装入，适用 Windows x64 与 Arduino Uno 的 ATmega328P Optiboot。选择 raw BIN，零起始偏移，最大 32,256 字节。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2) · [上游 COPYING](https://github.com/avrdudes/avrdude/blob/v8.2/COPYING) · [参考清单](../packages/plugin-sdk/examples/reference-avrdude/manifest.json)
@@ -2861,6 +2863,10 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 候选 `29b7a08d30b58875dedf410d3b61990010ece2e2` 在 Ubuntu x64 通过五项探针与目标校验及三个隔离 USB 场景。成功场景写入并独立读回 257 字节，核对 16 KiB 擦除范围和相邻 Flash；错误芯片在擦除前被拒绝，故意损坏读回触发 `TOOL_WRITE_UNVERIFIED`。取消场景在首个 2 字节写入后暂停，第二个 Host 收到 `DEVICE_BUSY`，取消后原 Host 重新提交并完成读回。验收工件包含候选提交、签名包摘要、三个场景的 Flash 映像和 USB 操作轨迹。 [Linux USB 验收工件](https://github.com/YanChao001/serial-workbench/actions/runs/48598029085/artifacts/16428919448)
 
 候选 `089e74577c0e2c6a25ed117afd4d09203e22d103` 通过 Linux 与 Windows 原生工作台复验。Linux 在隔离 X11 桌面用 GTK 选择签名包和 257 字节固件，分别核对回焦。确认窗初始焦点为取消，Esc 关闭时 Host 没有新增烧录操作。提交后工作台显示写入已验证，Host 发布唯一成功终态。下载的 1 MiB Flash 工件与签名收据独立核对通过，USB 轨迹覆盖 16 KiB 擦除与 257 字节写入，两次独立读请求共取回 257 字节，擦除范围外字节保持初值。Windows 同候选通过 65,537 字节写入、独立读回和中途取消，并核对独立的写入和读回进程及工作台回焦。两平台在确认窗稳定后保留截图。 [Linux 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617463694/artifacts/16439504200) · [Windows 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617455164/artifacts/16439152717) · [交付 PR #351](https://github.com/YanChao001/serial-workbench/pull/351)
+
+候选 `094ce1a13cc3f145bfb69137e33cffc9d02a8dca` 使用锁定的 Ubuntu GCC `11.4.0-1ubuntu1~22.04.4` 在两个独立目录重建。ELF 长度 3,679,512，摘要为 `ecd3f07f7eca787bf1a184e2cfcbe9e496ed59e2a14cf5a9003ac4e493c08836`。签发的 OpenOCD 扩展版本为 0.4.1，封存映像通过实际 Host 的 ST-LINK 探测、写入和读回、读回损坏、取消及重新预约。 [OpenOCD 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933495329/artifacts/16599736487) · [签发输入](../packages/plugin-sdk/examples/reference-openocd/build-inputs.json)
+
+同一候选的隔离 X11 工作台通过两次真实 GTK 选择、回焦和 Esc 取消确认。实际提交后，Host 在没有串口会话的情况下只结算一次成功。对端轨迹和独立 1 MiB Flash 复核了 257 字节写入和读回、16 KiB 擦除范围及邻区初值。桌面加载的 0.4.1 签名包内 ELF 与新锁一致。 [Linux 原生工作台工件](https://github.com/YanChao001/serial-workbench/actions/runs/48933640563/artifacts/16598578674)
 
 ### Host 数据库提交中断恢复（SESS-06）
 
