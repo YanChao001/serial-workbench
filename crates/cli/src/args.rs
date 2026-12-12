@@ -10,6 +10,7 @@ use std::{
 pub const HELP: &str = "Usage: serial-workbench-cli <command> [--profile <directory>] [--json]
 
 Commands:
+  config show
   catalog
   run --mode attach|offline --batch-json <file> --timeout-ms <ms>
     [--context-out <new-file> | --request-context-json <file>]
@@ -57,6 +58,8 @@ Commands:
   serial-bridge --params-json <file>
   host stop [--request-id <uuid>]
 
+Config show previews local CLI startup settings without connecting to a Host or creating a profile.
+Profile priority: --profile, SWB_PROFILE, platform default. SWB_LOG_LEVEL defaults to info.
 All results are JSON. Fixture commands use local files and do not accept a profile or LAN route. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
 Authorize, revoke, virtual-pair, DFU, OpenOCD and market commands, LAN and serial bridge management, and host stop use local user-control credentials.
 LAN and serial bridge settings accept the Core LanAccessParams and SerialBridgeParams JSON, respectively.
@@ -79,6 +82,7 @@ pub struct Args {
     pub command: Command,
 }
 pub enum Command {
+    ConfigShow,
     Catalog,
     VirtualPairList,
     VirtualPairStatus(Id),
@@ -303,6 +307,13 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             Command::Batch(Box::new(crate::batch::Options::new(
                 mode, timeout, batch, output, saved,
             )?))
+        }
+        ["config", "show"] => {
+            allowed(&options, &[])?;
+            if lan_route.is_some() {
+                return Err(invalid("Config show only describes local CLI settings"));
+            }
+            Command::ConfigShow
         }
         ["catalog"] => {
             allowed(&options, &[])?;
@@ -658,7 +669,14 @@ fn file<T: serde::de::DeserializeOwned>(
     if bytes.len() > serial_workbench_ipc::frame::MAX_FRAME_BYTES {
         return Err(invalid(format!("{key} file exceeds the IPC frame budget")));
     }
-    serde_json::from_slice(&bytes).map_err(|error| invalid(format!("Invalid {key} JSON: {error}")))
+    // 反序列化错误可能包含用户输入的键名或值，只返回文件选项与错误位置。
+    serde_json::from_slice(&bytes).map_err(|error| {
+        invalid(format!(
+            "Invalid {key} JSON at line {} column {}",
+            error.line(),
+            error.column()
+        ))
+    })
 }
 fn control_action(domain: &str) -> Option<BuiltinAction> {
     match domain {

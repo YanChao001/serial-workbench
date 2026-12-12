@@ -120,7 +120,7 @@ swb_dir="$(mktemp -d)" && "$swb_cli" --profile "$swb_dir" catalog --json
 
 需要在同一 Host 上区分多个 MCP 客户端时，为各自的 MCP 配置追加 `--client-id <名称>`。名称用字母、数字及 `._:-`，作为该客户端的授权身份和工作台「活动」中的选择项。已有未命名的配置沿用 `serial-workbench-mcp`。新增名称首次连接按新身份注册，由本地用户按实际目标授权。
 
-Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。相对路径绑定启动 cwd，变量和 `~` 保持原样。Windows 盘符相对或根相对路径会被拒绝。日志写 stderr，CLI JSON 和 MCP 协议写 stdout。`SWB_LOG_LEVEL` 的可用级别及默认值由[启动配置](../crates/ipc/src/startup_config.rs)维护，`startup.config.get` 可查看脱敏来源。
+Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。相对路径绑定启动 cwd，变量和 `~` 保持原样。Windows 盘符相对或根相对路径会被拒绝。日志写 stderr，CLI JSON 和 MCP 协议写 stdout。`SWB_LOG_LEVEL` 的可用级别及默认值由[启动配置](../crates/ipc/src/startup_config.rs)维护，`serial-workbench-cli config show --json` 可在启动 Host 前预览本次 CLI 的脱敏配置来源。`startup.config.get` 查询已运行的 Host，两者可有不同启动参数。
 
 ### 宿主市场来源
 
@@ -252,7 +252,7 @@ serial-workbench-cli --profile <独立或已停止的本机目录> run --mode of
 
 两条命令任选其一。示例成功时，报告的 `ok` 为 `true`，`steps[0].result.kind` 为 `devices`。离线批次正常关闭自有 Host 时，`offlineHostExit` 为 `graceful`。[CLI 集成用例](../crates/cli/tests/commands.rs)
 
-每个批次包含 1 到 64 步。目标可用 `{"kind":"host"}` 指向经认证的当前 Host，也可使用完整 Host RPC Target。`{"openedBy":0}` 使用第 0 步返回的会话 ID 和代次。写入步骤为 `invoke`，须提供唯一的 `requestId`、动作、目标和参数，可选原调用支持的 `expectedRevision`、`leaseId`、`executionMode`。写入批次用 `--context-out new-context.json` 保存新上下文，复验同一批次用 `--request-context-json saved-context.json`。原上下文和请求 ID 是恢复查询依据，同一 Host 代次内可重试原参数。离线 Host 每次启动使用新的代次，重启后用旧上下文查询原操作。
+每个批次包含 1 到 64 步。目标可用 `{"kind":"host"}` 指向经认证的当前 Host，也可使用完整 Host RPC Target。`{"openedBy":0}` 使用第 0 步返回的会话 ID 和代次。写入步骤为 `invoke`，须提供唯一的 `requestId`、动作、目标和参数，可选原调用支持的 `expectedRevision`、`leaseId`、`executionMode`。写入批次用 `--context-out new-context.json` 保存新上下文，复验同一批次用 `--request-context-json saved-context.json`。CLI 先写入并同步同目录临时文件，成功后再发布到新路径。失败可以原名重试，同名文件已存在时保留原件。原上下文和请求 ID 是恢复查询依据，同一 Host 代次内可重试原参数。离线 Host 每次启动使用新的代次，重启后用旧上下文查询原操作。
 
 同一批次中的录制搜索开始、后续页和停止共用本次 Raw 通道。普通控制查询可以穿插执行。批次退出释放通道，下一批次需要重新开始搜索。
 

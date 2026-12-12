@@ -2,11 +2,18 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[无头批次与退出契约](#无头批次与退出契约auto-11auto-17) · [命令序列](#命令序列io-10) · [响应匹配与重试](#响应匹配与重试io-16) · [自动应答](#自动应答proto-14) · [规则触发](#规则触发auto-07)
+[启动配置预览](#启动配置预览auto-15) · [无头批次与退出契约](#无头批次与退出契约auto-11auto-17) · [命令序列](#命令序列io-10) · [响应匹配与重试](#响应匹配与重试io-16) · [自动应答](#自动应答proto-14) · [规则触发](#规则触发auto-07)
 
 [日历定时任务](#日历定时任务auto-08) · [手工发送录制](#手工发送录制auto-04) · [测试用例与断言](#测试用例与断言auto-05) · [测试套件与报告](#测试套件与报告auto-06) · [参数化与数据驱动](#参数化与数据驱动auto-09)
 
 [用户脚本运行](#用户脚本运行auto-01) · [脚本编辑器](#脚本编辑器auto-02) · [用户脚本调试](#用户脚本调试auto-03) · [有序会话钩子](#有序会话钩子)
+
+## 启动配置预览（AUTO-15）
+
+运行 `serial-workbench-cli config show --json` 查看本次 CLI 的配置来源。命令只解析[共享启动配置](../development.md#mcp-与共享配置)，不访问 profile、不连接或启动 Host，也不接受 LAN 路由。查询运行中 Host 的配置仍用 `startup.config.get`。两个进程的启动参数和环境可以不同。
+
+- 按 `--profile`、`SWB_PROFILE`、平台默认目录的优先级核对 `profileSource`。返回的 `profileReference` 固定为 `host:profile`，不公开路径。核对 `SWB_LOG_LEVEL` 对应的 `logLevel` 和 `logLevelSource`，未设置时应为 `info` 和 `default`。
+- 用无效覆盖、未知字段和未来版本批次核对退出码 2 与 `INVALID_ARGUMENT`。反序列化错误只报告文件选项和行列，保留原文件。运行 `cargo test --locked -p serial-workbench-cli --test startup_config` 复验。工作区文档的迁移、冲突及恢复另按[工作区专项](./clients.md#工作区打开与恢复sess-02)核对。
 
 ## 无头批次与退出契约（AUTO-11／AUTO-17）
 
