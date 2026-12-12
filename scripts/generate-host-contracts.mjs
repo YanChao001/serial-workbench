@@ -121,7 +121,7 @@ function validatorCompiler(schemas, { forHost = false } = {}) {
     code: { source: true, esm: true },
   });
   const names = Object.keys(schemas).sort();
-  const pooled = poolContractSchemas(schemas);
+  const pooled = poolContractSchemas(schemas, { reuseRoots: forHost });
   if (pooled)
     ajv.addSchema(forHost ? withTaggedUnions(pooled.schema) : pooled.schema);
   for (const name of names) {

@@ -96,7 +96,7 @@ function definitionName(reference) {
 }
 
 /** 共用完全相同的 Rust 定义；冲突及其依赖仍保留在原 root 命名空间。 */
-export function poolContractSchemas(schemas) {
+export function poolContractSchemas(schemas, { reuseRoots = false } = {}) {
   let scopedIds = false;
   for (const schema of Object.values(schemas))
     mapSchema(schema, (node) => {
@@ -196,33 +196,40 @@ export function poolContractSchemas(schemas) {
     }),
   );
   const available = Object.fromEntries(definitions);
+  const common = Object.fromEntries(
+    [...shared]
+      .sort()
+      .map((name) => [
+        name,
+        rewrite(
+          definitions.get(name),
+          available,
+          `${sharedPrefix}/${pointer(name)}`,
+        ),
+      ]),
+  );
+  // 先重写局部引用，再比较入口与同名定义。签名视图保留独立入口。
+  const entries = Object.entries(roots).map(([name, schema]) => {
+    let prefix = rootPrefix;
+    if (reuseRoots && shared.has(name) && record(schema)) {
+      const { $schema, title, ...shape } = schema;
+      if (
+        $schema === "http://json-schema.org/draft-07/schema#" &&
+        title === name &&
+        JSON.stringify(shape) === JSON.stringify(common[name])
+      )
+        prefix = sharedPrefix;
+    }
+    return [name, `${SHARED_SCHEMA}${prefix}/${pointer(name)}`];
+  });
   return {
-    // 所有入口在一个 Ajv root 下编译，引用缓存才能跨导出入口复用。
     schema: {
       $id: SHARED_SCHEMA,
       definitions: {
         roots: { definitions: roots },
-        shared: {
-          definitions: Object.fromEntries(
-            [...shared]
-              .sort()
-              .map((name) => [
-                name,
-                rewrite(
-                  definitions.get(name),
-                  available,
-                  `${sharedPrefix}/${pointer(name)}`,
-                ),
-              ]),
-          ),
-        },
+        shared: { definitions: common },
       },
     },
-    entries: Object.fromEntries(
-      Object.keys(schemas).map((name) => [
-        name,
-        `${SHARED_SCHEMA}${rootPrefix}/${pointer(name)}`,
-      ]),
-    ),
+    entries: Object.fromEntries(entries),
   };
 }

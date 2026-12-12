@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
+import { poolContractSchemas } from "./contract-schema-pool.mjs";
 import {
   buildArtifacts,
   generateHostContracts,
@@ -208,6 +209,36 @@ test("shared Rust definitions stay within the browser validator code budget", as
   assert.ok(
     bytes < 160_000,
     `Repeated schemas must not multiply startup parsing and source-map payloads (actual ${bytes} bytes)`,
+  );
+});
+
+test("Host entries share only identical rewritten definitions and leave view roots independent", () => {
+  const field = { type: "string", maxLength: 4 };
+  const item = { type: "array", items: { $ref: "#/definitions/Field" } };
+  const schemas = {
+    Field: { ...field, maxLength: 3 },
+    Item: {
+      $schema: "http://json-schema.org/draft-07/schema#",
+      title: "Item",
+      ...item,
+      definitions: { Field: field },
+    },
+    Other: {
+      $ref: "#/definitions/Item",
+      definitions: { Item: item, Field: field },
+    },
+  };
+  const host = poolContractSchemas(schemas, { reuseRoots: true });
+  assert.match(host.entries.Item, /shared\/definitions\/Item$/);
+  assert.match(host.entries.Field, /roots\/definitions\/Field$/);
+  assert.match(
+    poolContractSchemas(schemas).entries.Item,
+    /roots\/definitions\/Item$/,
+  );
+  schemas.Item.definitions.Field = { ...field, maxLength: 5 };
+  assert.match(
+    poolContractSchemas(schemas, { reuseRoots: true }).entries.Item,
+    /roots\/definitions\/Item$/,
   );
 });
 
