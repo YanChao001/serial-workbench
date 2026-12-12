@@ -98,7 +98,13 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 同日各做两轮调度对照。基线累计布局 4.18–4.71 秒，末批延迟 286–322 毫秒。合并到后台任务后布局降至 2.57–3.59 秒，末批延迟却达 1.89–3.85 秒。限制在两次动画回调内合并后布局为 2.62–3.09 秒，末批仍需 441–588 毫秒。两种方案均未采用。
 
-**真实 Host 持续接收（PERF-02）。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_RECEIVE_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_receives_while_control_stays_responsive -- --ignored --exact --test-threads=1`。内存对端按 20 ms 目标间隔送入同一份样本，独立 IPC 客户端查询 `session.metrics`。浏览器四倍降速，冻结显示期间继续输入，恢复后核对正文、末行和 HEX。读 `host-receipt.json` 中的控制响应与实际送入时刻，读 `browser-receipt.json` 中从最后一批消息到正文完整出现的时长。两端时钟分别计算，单次查询的 2 秒超时只用于识别卡死。T06 的队列、录制与长稳另验。
+**真实 Host 持续接收（PERF-02）。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_RECEIVE_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_receives_while_control_stays_responsive -- --ignored --exact --test-threads=1`。内存对端按 20 ms 目标间隔送入同一份样本，独立 IPC 客户端查询 `session.metrics`。浏览器四倍降速，冻结显示期间继续输入，恢复后核对正文、末行和 HEX。读 `host-receipt.json` 中的控制响应与实际送入时刻，读 `browser-receipt.json` 中从最后一批消息到正文完整出现的时长。两端时钟分别计算，单次查询的 2 秒超时只用于识别卡死。完整 T06 负载与长稳另验。
+
+**同负载并行录制。** 将 `SWB_TEST_CAPTURE_BROWSER_OUTPUT` 设为新的收据目录绝对路径，将上一条命令中的用例名换成 `paired_browser_reconnect::paired_browser_records_while_control_stays_responsive`。浏览器在首批到达后开始输入，通过空格键冻结和恢复，全部按键必须在投递期间发生。若操作断言失败，查看 `receive-timing.json` 中各次输入对应的批数和时点。
+
+对照 `host-receipt.json` 的 `recording` 与浏览器收据。检查停止请求接纳、停止操作终态和原录制终态的分别用时。独立验证并分页读回 192 条记录，四项水位均为 192，来源、字节区间及 SHA-256 与输入和浏览器一致。录制停止后释放队列，浏览器退出后读者预算回到基线。会话未关，源缓冲仍保留。
+
+Windows 三轮并行录制均通过，控制查询 P95 为 7.19–14.50 ms，停止请求在 17–22 ms 接纳，两笔终态均在 308 ms 左右或更早观察到。浏览器末批到正文完整仍需 2.16–5.76 秒。另一次与全量浏览器回归并行时为 6.51 秒。以上是本地单机观测值，不作为长稳或硬件指标。
 
 Windows 首两轮均收齐 49,152 B、摘要一致、无发送。控制查询 P95 为 15.36 和 9.97 ms。末批到正文显示分别为 8,074 和 4,275 ms，首轮还并行运行了其他浏览器测试。该结果暴露慢视图追赶延迟，不能仅以字节完整判定呈现性能。
 

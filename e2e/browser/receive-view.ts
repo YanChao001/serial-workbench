@@ -244,8 +244,8 @@ export async function checkSlowReceive(
       expected,
     },
   );
-  const prefix = "sta";
-  const during = items ? "" : "t";
+  const prefix = items ? "sta" : "s";
+  const during = items ? "" : "tat";
   const suffix = items ? "tus" : "us";
   const count = () => probe.evaluate((probe) => probe.count());
   let atFreeze: number | undefined;
@@ -257,11 +257,15 @@ export async function checkSlowReceive(
   let report: Record<string, unknown>;
   try {
     options.ready?.();
-    await expect(payload).toContainText("SWBtrace");
-    await draft.pressSequentially(prefix);
-    await expect(draft).toHaveValue(prefix);
-    await freeze.click();
+    // 首批到达即可在已聚焦的发送栏输入，不能等接收区排版完才开始测响应。
+    await expect.poll(count).toBeGreaterThan(0);
+    await Promise.all([
+      page.keyboard.type(prefix),
+      expect(payload).toContainText("SWBtrace"),
+    ]);
+    await freeze.press("Space");
     await expect(resume).toHaveAttribute("aria-pressed", "true");
+    await expect(draft).toHaveValue(prefix);
     const frozen = await payload.textContent();
     atFreeze = await count();
     if (during) {
@@ -271,7 +275,7 @@ export async function checkSlowReceive(
     await expect.poll(count).toBeGreaterThan(atFreeze);
     await expect(page.locator(".workbench-pending-count")).toBeVisible();
     expect(await payload.textContent()).toBe(frozen);
-    await resume.click();
+    await resume.press("Space");
     await expect(freeze).toHaveAttribute("aria-pressed", "false");
     atResume = await count();
     expect(atResume).toBeLessThan(totalChunks);

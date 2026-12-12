@@ -1,8 +1,5 @@
 use super::*;
 
-#[path = "browser_control.rs"]
-mod ipc;
-
 pub(super) const CLIENT: &str = "controlled-mcp";
 
 async fn set_read_only(f: &Fixture, target: &Target, read_only: bool) -> SessionSnapshot {

@@ -11,14 +11,19 @@ use tokio::{
 
 #[path = "paired_browser_access.rs"]
 mod access;
+#[path = "browser_control.rs"]
+mod ipc;
 #[path = "paired_browser_receive.rs"]
 mod receive;
+#[path = "paired_browser_recording.rs"]
+mod recording;
 
 #[derive(Clone, Copy)]
 enum Scenario {
     Reconnect,
     Configuration,
     Receive,
+    Recording,
     Access,
 }
 
@@ -44,6 +49,12 @@ async fn paired_browser_receives_while_control_stays_responsive() {
 #[ignore = "Requires dist-web and local headless Chromium"]
 async fn paired_browser_observes_read_only_takeover_and_revocation() {
     run(Scenario::Access).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires dist-web and local headless Chromium"]
+async fn paired_browser_records_while_control_stays_responsive() {
+    run(Scenario::Recording).await;
 }
 
 async fn run(scenario: Scenario) {
@@ -74,6 +85,7 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         Scenario::Reconnect => "SWB_TEST_RECONNECT_BROWSER_OUTPUT",
         Scenario::Configuration => "SWB_TEST_CONFIGURATION_BROWSER_OUTPUT",
         Scenario::Receive => "SWB_TEST_RECEIVE_BROWSER_OUTPUT",
+        Scenario::Recording => "SWB_TEST_CAPTURE_BROWSER_OUTPUT",
         Scenario::Access => "SWB_TEST_ACCESS_BROWSER_OUTPUT",
     };
     let output = PathBuf::from(std::env::var_os(key).expect(key));
@@ -96,15 +108,17 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         .unwrap();
     let old = open_bound_serial(f).await;
     let initial = match scenario {
-        Scenario::Reconnect | Scenario::Receive | Scenario::Access => None,
+        Scenario::Reconnect | Scenario::Receive | Scenario::Recording | Scenario::Access => None,
         Scenario::Configuration => Some(snapshot(f, &old).await),
     };
     let profile = f._dir.path();
-    let mut options = ConnectOptions::new(
-        profile.to_path_buf(),
-        id("pairing-control"),
-        ClientKind::Desktop,
-    );
+    // 写入登记文件的普通连接必须与本机选择该目录的控制连接同名。二者仍是不同身份。
+    let control_id = if matches!(scenario, Scenario::Recording) {
+        f.client.attachment().client_id.clone()
+    } else {
+        id("pairing-control")
+    };
+    let mut options = ConnectOptions::new(profile.to_path_buf(), control_id, ClientKind::Desktop);
     options.user_control_credential = Some(read_user_control_credential(profile).unwrap());
     let control = HostClient::connect(options).await.unwrap();
     let RpcResult::BrowserAccess(BrowserAccessResult {
@@ -122,6 +136,12 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         panic!("Expected local browser pairing");
     };
 
+    let recording = if matches!(scenario, Scenario::Recording) {
+        Some(recording::start(f, &old, &control).await)
+    } else {
+        None
+    };
+    let receive_check = matches!(scenario, Scenario::Receive | Scenario::Recording);
     let mut browser = tokio::process::Command::new("node")
         .arg(root.join("e2e/paired-browser-reconnect.mjs"))
         .arg(&output)
@@ -133,7 +153,7 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
     let descriptor = json!({
         "url":entry.url, "pairingCode":entry.pairing_code,
         "sessionId":old.id, "epoch":old.session_epoch,
-        "receiveCheck":matches!(scenario, Scenario::Receive),
+        "receiveCheck":receive_check,
         "accessClient":matches!(scenario, Scenario::Access).then_some(access::CLIENT),
         "configurationCheck":initial.as_ref().map(|session| &session.configuration)
     });
@@ -145,9 +165,14 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         .await
         .unwrap();
     let mut stages = BufReader::new(browser.stdout.take().unwrap()).lines();
-    let (expected, evidence) = if matches!(scenario, Scenario::Receive) {
+    let (expected, mut evidence) = if receive_check {
         stage(&mut stages, "receive-ready").await;
-        (vec![], receive::exercise(f, &old, peer).await)
+        let report = if let Some(recording) = &recording {
+            recording.exercise(f, &old, peer, &control).await
+        } else {
+            receive::exercise(f, &old, peer).await
+        };
+        (vec![], report)
     } else if matches!(scenario, Scenario::Access) {
         let result = access::exercise(f, &old, peer, probe, &control, &mut stages).await;
         (
@@ -165,18 +190,24 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         browser.wait().await.unwrap().success(),
         "Paired browser failed"
     );
-    if matches!(scenario, Scenario::Receive) {
+    if receive_check {
         let browser: serde_json::Value =
             serde_json::from_slice(&std::fs::read(output.join("browser-receipt.json")).unwrap())
                 .unwrap();
         assert_eq!(browser["rawSha256"], evidence["rawSha256"]);
+    }
+    if let Some(recording) = recording {
+        evidence["recording"]["afterBrowserExit"] = recording.after_exit(f, &control).await;
     }
     let opens = f.provider.opens.load(Ordering::SeqCst);
     assert_eq!(
         opens,
         match scenario {
             Scenario::Reconnect => 2,
-            Scenario::Configuration | Scenario::Receive | Scenario::Access => 1,
+            Scenario::Configuration
+            | Scenario::Receive
+            | Scenario::Recording
+            | Scenario::Access => 1,
         }
     );
     let writes = probe.writes.lock().unwrap();
@@ -185,10 +216,9 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         .map(|(_, bytes, _)| bytes.as_slice())
         .collect();
     assert_eq!(actual, expected);
-    let mut receipt = evidence;
-    receipt["opens"] = json!(opens);
-    receipt["writes"] = json!(writes.len());
-    std::fs::write(output.join("host-receipt.json"), receipt.to_string()).unwrap();
+    evidence["opens"] = json!(opens);
+    evidence["writes"] = json!(writes.len());
+    std::fs::write(output.join("host-receipt.json"), evidence.to_string()).unwrap();
 }
 
 async fn reconnect(

@@ -6,7 +6,7 @@ use tokio::time::{MissedTickBehavior, interval};
 #[path = "fixed_frame.rs"]
 mod fixed_frame;
 
-const CHUNKS: usize = 192;
+pub(super) const CHUNKS: usize = 192;
 const CHUNK_BYTES: usize = 256;
 const TOTAL: usize = CHUNKS * CHUNK_BYTES;
 const PERIOD: Duration = Duration::from_millis(20);

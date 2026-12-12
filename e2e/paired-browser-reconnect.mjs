@@ -226,12 +226,26 @@ try {
     const { checkSlowReceive } = await import("./browser/receive-view.ts");
     await page.waitForFunction(() => !!window.receiveSubscription);
     await page.evaluate(() => document.fonts.ready);
-    const report = await checkSlowReceive(page, browser, {
-      ready: () => process.stdout.write("receive-ready\n"),
-    });
-    assert.deepEqual(writes, []);
-    assert.deepEqual(subscriptions, [epoch]);
-    return report;
+    let timing;
+    try {
+      const report = await checkSlowReceive(page, browser, {
+        ready: () => process.stdout.write("receive-ready\n"),
+        report: async (samples) => {
+          timing = samples;
+        },
+      });
+      assert.deepEqual(writes, []);
+      assert.deepEqual(subscriptions, [epoch]);
+      return report;
+    } catch (error) {
+      // 失败时保留输入与投递时点，避免生成看似完整的成功收据。
+      if (timing)
+        await writeFile(
+          join(output, "receive-timing.json"),
+          JSON.stringify(timing),
+        );
+      throw error;
+    }
   }
   async function access() {
     await draft.fill("WEB");
