@@ -15,6 +15,7 @@ static SOURCE: LazyLock<Vec<u8>> = LazyLock::new(|| {
 #[tokio::test]
 #[ignore = "Controlled IPC and disk workload, ten seconds per rate"]
 async fn records_and_reads_three_payload_rates() {
+    let mut missed = Vec::new();
     for size in [3_000, 6_000, 12_000] {
         let (fixture, peer, probe, gate) = reconnect_fixture().await;
         let result = std::panic::AssertUnwindSafe(timeout(
@@ -31,7 +32,11 @@ async fn records_and_reads_three_payload_rates() {
         };
         assert!(probe.writes.lock().unwrap().is_empty());
         println!("controlled_capture_rate {receipt}");
+        if receipt["cadenceMet"] != true {
+            missed.push(size * 100);
+        }
     }
+    assert!(missed.is_empty(), "Input cadence missed at {missed:?} B/s");
 }
 
 async fn measure(f: &Fixture, peer: PeerInput, size: usize) -> serde_json::Value {
@@ -54,33 +59,44 @@ async fn measure(f: &Fixture, peer: PeerInput, size: usize) -> serde_json::Value
         for (index, bytes) in source.chunks_exact(size).enumerate() {
             let deadline = start + PERIOD * (index as u32 + 1);
             std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
-            match peer.try_send(Some(bytes)) {
-                Ok(()) => {}
-                Err(TrySendError::Full(batch)) => {
-                    full += 1;
-                    peer.send(batch).expect("Peer disconnected while waiting");
+            let mut waited = false;
+            loop {
+                match peer.try_send(Some(bytes)) {
+                    Ok(()) => break,
+                    Err(TrySendError::Full(_)) => {
+                        // 不在阻塞线程无限等待。超过下个供数时点仍满，立即报告未交付批次。
+                        assert!(
+                            deadline.elapsed() < PERIOD,
+                            "Input still full at next deadline: batch {index}, {size} bytes per batch"
+                        );
+                        waited = true;
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    Err(TrySendError::Disconnected(_)) => panic!("Peer disconnected"),
                 }
-                Err(TrySendError::Disconnected(_)) => panic!("Peer disconnected"),
             }
+            full += usize::from(waited);
             latest = latest.max(deadline.elapsed());
         }
         (start.elapsed(), latest, full)
     });
     let (sent, counters, raw_digest) = tokio::join!(
-        producer,
+        async { producer.await.unwrap() },
         receive::observe(f, &target, start, source.len()),
         read_raw(f, &target, &raw, source),
     );
-    let (elapsed, late, full) = sent.unwrap();
+    let (elapsed, late, full) = sent;
     let (sealed, _) = capture.stop_and_verify(f, &target, &control, CHUNKS).await;
     assert_eq!(digest, raw_digest);
     assert_eq!(sealed["rawSha256"], digest);
     assert_eq!(sealed["rxBytes"], source.len());
     drop(raw);
-    capture.after_exit(f, &control).await;
+    let released = capture.after_exit(f, &control).await;
     json!({
         "targetBytesPerSecond": size * 100, "sourceBytes": source.len(),
         "sourceDurationUs": elapsed.as_micros(), "fullSlots": full,
+        "actualBytesPerSecond": (source.len() as f64 / elapsed.as_secs_f64()).round() as u64,
+        "cadenceMet": full == 0 && late < PERIOD, "afterRelease": released,
         "maxLateUs": late.as_micros(), "rawSha256": raw_digest,
         "receivedBytes": counters["rxBytes"], "recording": sealed,
         "controlSamples": counters["control"].as_array().unwrap().len(),
