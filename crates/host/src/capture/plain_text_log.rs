@@ -1,4 +1,6 @@
-use super::format::{CaptureSource, SettlementKey, SourceIdentity, corrupt, io_error};
+use super::format::{
+    CaptureSource, MessageIdentity, SettlementKey, SourceIdentity, corrupt, io_error,
+};
 use base64::Engine as _;
 use serial_workbench_core::*;
 use std::{collections::HashSet, fmt::Write as _, io::Write};
@@ -17,6 +19,7 @@ struct LineStream {
     direction: Direction,
     receipt_only: bool,
     continuity: Option<(U64, Id, U64)>,
+    message: Option<MessageIdentity>,
     pending: Option<LogLine>,
 }
 
@@ -29,12 +32,30 @@ struct LogLine {
     bytes: Vec<u8>,
 }
 
-struct Data<'a> {
-    direction: Direction,
+pub(super) struct Data<'a> {
+    pub(super) direction: Direction,
     encoded: &'a Bytes,
-    start: U64,
-    end: U64,
+    pub(super) start: U64,
+    pub(super) end: U64,
+    message: Option<&'a MessageFragment>,
     receipt_only: bool,
+}
+
+impl Data<'_> {
+    pub(super) fn decode(&self) -> HostResult<(Vec<u8>, Option<MessageIdentity>)> {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(self.encoded.as_str())
+            .map_err(|_| corrupt())?;
+        if self.end.get().checked_sub(self.start.get()) != Some(bytes.len() as u64) {
+            return Err(corrupt());
+        }
+        let message = self
+            .message
+            .cloned()
+            .map(|fragment| MessageIdentity::from_fragment(fragment, self.start.get(), bytes.len()))
+            .transpose()?;
+        Ok((bytes, message))
+    }
 }
 
 impl PlainLog {
@@ -175,6 +196,7 @@ impl PlainLog {
                             encoded: &receipt.bytes_base64,
                             start: receipt.byte_start,
                             end: receipt.byte_end,
+                            message: None,
                             receipt_only: true,
                         },
                     )?;
@@ -196,6 +218,7 @@ impl PlainLog {
             if stream.source == *source && direction.is_none_or(|which| which == stream.direction) {
                 stream.flush(output, self.options.encoding, "partial")?;
                 stream.continuity = None;
+                stream.message = None;
             }
         }
         Ok(())
@@ -207,20 +230,16 @@ impl PlainLog {
         source: SourceIdentity,
         event: &RawEvent,
         ordinal: U64,
-        Data {
+        data: Data<'_>,
+    ) -> HostResult<()> {
+        let (bytes, message) = data.decode()?;
+        let Data {
             direction,
-            encoded,
             start,
             end,
             receipt_only,
-        }: Data<'_>,
-    ) -> HostResult<()> {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(encoded.as_str())
-            .map_err(|_| corrupt())?;
-        if end.get().checked_sub(start.get()) != Some(bytes.len() as u64) {
-            return Err(corrupt());
-        }
+            ..
+        } = data;
         let position = self
             .streams
             .iter()
@@ -235,12 +254,14 @@ impl PlainLog {
                     direction,
                     receipt_only,
                     continuity: None,
+                    message: None,
                     pending: None,
                 });
                 self.streams.len() - 1
             });
         let stream = &mut self.streams[position];
         if stream.receipt_only != receipt_only
+            || stream.message != message
             || stream
                 .continuity
                 .as_ref()
@@ -253,6 +274,7 @@ impl PlainLog {
             stream.flush(output, self.options.encoding, "partial")?;
         }
         stream.receipt_only = receipt_only;
+        stream.message = message;
         stream.continuity = Some((
             event.configuration_revision,
             event.time.clock_id.clone(),
@@ -265,6 +287,19 @@ impl PlainLog {
             }
             _ => (&event.time.received_wall_time, "received"),
         };
+        let new_line = |start| LogLine {
+            time: time.clone(),
+            time_basis: basis,
+            first_record: ordinal,
+            last_record: ordinal,
+            start,
+            bytes: Vec::new(),
+        };
+        // 空报文有独立的录制序号与时间，但不占用字节或产生换行符。
+        if bytes.is_empty() && stream.message.is_some() {
+            stream.pending = Some(new_line(start.get()));
+            return stream.flush(output, self.options.encoding, "empty-message");
+        }
         for (index, byte) in bytes.into_iter().enumerate() {
             // UTF-8 的码点最多四字节。到达预算时等到下一个开头，或结算无效的连续字节。
             if byte != b'\n'
@@ -277,14 +312,9 @@ impl PlainLog {
             {
                 stream.flush(output, self.options.encoding, "continued")?;
             }
-            let line = stream.pending.get_or_insert_with(|| LogLine {
-                time: time.clone(),
-                time_basis: basis,
-                first_record: ordinal,
-                last_record: ordinal,
-                start: start.get() + index as u64,
-                bytes: Vec::new(),
-            });
+            let line = stream
+                .pending
+                .get_or_insert_with(|| new_line(start.get() + index as u64));
             line.last_record = ordinal;
             line.bytes.push(byte);
             if byte == b'\n' {
@@ -339,10 +369,22 @@ impl LineStream {
     }
 }
 
-fn event_bytes(event: &RawEvent) -> Option<Data<'_>> {
-    let (direction, encoded, start, end) = match &event.payload {
-        RawPayload::Rx(rx) => (Direction::Rx, &rx.bytes_base64, rx.byte_start, rx.byte_end),
-        RawPayload::TxIntent(tx) => (Direction::Tx, &tx.bytes_base64, tx.byte_start, tx.byte_end),
+pub(super) fn event_bytes(event: &RawEvent) -> Option<Data<'_>> {
+    let (direction, encoded, start, end, message) = match &event.payload {
+        RawPayload::Rx(rx) => (
+            Direction::Rx,
+            &rx.bytes_base64,
+            rx.byte_start,
+            rx.byte_end,
+            rx.message.as_ref(),
+        ),
+        RawPayload::TxIntent(tx) => (
+            Direction::Tx,
+            &tx.bytes_base64,
+            tx.byte_start,
+            tx.byte_end,
+            None,
+        ),
         _ => return None,
     };
     Some(Data {
@@ -350,6 +392,7 @@ fn event_bytes(event: &RawEvent) -> Option<Data<'_>> {
         encoded,
         start,
         end,
+        message,
         receipt_only: false,
     })
 }

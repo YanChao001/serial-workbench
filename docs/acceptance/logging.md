@@ -12,6 +12,8 @@
 
 在录制工具的「回放与修复」中选择已封存录制，将导出格式设为「文本日志（TXT）」。用包含跨块文字及无效字节的样本检查逻辑行可直接搜索。验证接收时间、源时间及其回退标记、收发方向、转义与原始字节范围。切换到 CSV 或 JSONL 时核对 TXT 设置与目标文件分别保存。脱敏录制的 TXT 只包含已变换正文与省略记录。 [TXT 格式](../contracts/capture-container-v0.md) · [录制工具检查](../../src/features/workbench/capture-tools.test.tsx)
 
+用 `cargo test --locked -p serial-workbench-host --lib -- capture::text_export::final_fix_tests:: replay_search_joins_only_contiguous_fragments_of_the_same_message` 验证消息边界。同一报文的两个连续分片 `E4` 和 `B8 AD` 可解出“中”。独立报文须分别解码。两条空报文即使起始位置相同，也要分别保留序号与零长区间。TXT 核对 `empty-message` 和字节转义，JSONL 与 CSV 逐条比对正文和来源。回放搜索不得越过空分片或消息类型变化。
+
 Windows x64 实现候选 `547f31de0220d1707d32000ee52ad45e44e3c893` 通过 `cargo test --locked -p serial-workbench-host --lib capture::text_export` 的 9 项和 `cargo test --locked -p serial-workbench-host --test capture_api_host` 的 23 项，后者有 14 项依默认配置跳过。通过实际 Host 保存及独立文件读回核对 TXT 字节、方向过滤、源时间回退与脱敏。另用中英文无头 Chromium 在 1240 和 420 px 窗口检查格式及选项，截图在本机 `.cache/log02-ui-results/`。两个 Rust 日志的 SHA-256 依次为 `69dc2407965ae0aed38632c380aadebbd769a71c01c91681a35c8ea0ef59c3c5` 和 `d5cb347eb847b92c3a0c497230b55229eb239ec4b33e3cbec9c2f331da27546b`。各平台原生保存对话框、物理串口及正式发行按适用范围续验。 [交付 PR #289](https://github.com/YanChao001/serial-workbench/pull/289)
 
 ## 结构化日志（LOG-03）

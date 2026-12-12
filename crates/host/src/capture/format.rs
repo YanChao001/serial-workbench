@@ -157,6 +157,39 @@ pub(crate) fn breaks_continuity(entry: &CaptureEntry) -> bool {
     }
 }
 
+/// 字节连续性由调用方核对。只有同一非空消息的连续分片能跨记录解码或搜索。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct MessageIdentity {
+    id: Id,
+    kind: String,
+    byte_origin: u64,
+    length: U64,
+    empty: bool,
+}
+
+impl MessageIdentity {
+    pub(super) fn from_fragment(
+        fragment: MessageFragment,
+        start: u64,
+        byte_len: usize,
+    ) -> HostResult<Self> {
+        let offset = fragment.fragment_offset.get();
+        if offset
+            .checked_add(byte_len as u64)
+            .is_none_or(|end| end > fragment.message_length.get())
+        {
+            return Err(corrupt());
+        }
+        Ok(Self {
+            id: fragment.message_id,
+            kind: fragment.message_type,
+            byte_origin: start.checked_sub(offset).ok_or_else(corrupt)?,
+            length: fragment.message_length,
+            empty: byte_len == 0,
+        })
+    }
+}
+
 pub(crate) fn record_digest(observed: Option<u64>, json: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     if let Some(time) = observed {

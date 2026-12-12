@@ -1,6 +1,9 @@
-use super::{format::*, plain_text_log::PlainLog, verify::open_export_source};
+use super::{
+    format::*,
+    plain_text_log::{PlainLog, event_bytes},
+    verify::open_export_source,
+};
 use crate::files::references::{PathGuard, PendingFile};
-use base64::Engine as _;
 use serial_workbench_core::*;
 use std::{
     io::{BufWriter, Write},
@@ -129,22 +132,9 @@ fn export_bound<T>(
                 row["eventSeq"] = serde_json::json!(event.event_seq);
                 row["configurationRevision"] = serde_json::json!(event.configuration_revision);
                 row["eventTime"] = serde_json::json!(event.time);
-                let payload = match &event.payload {
-                    RawPayload::Rx(rx) => {
-                        Some((Direction::Rx, &rx.bytes_base64, rx.byte_start, rx.byte_end))
-                    }
-                    RawPayload::TxIntent(tx) => {
-                        Some((Direction::Tx, &tx.bytes_base64, tx.byte_start, tx.byte_end))
-                    }
-                    _ => None,
-                };
-                if let Some((direction, bytes, start, end)) = payload {
-                    let bytes = base64::engine::general_purpose::STANDARD
-                        .decode(bytes.as_str())
-                        .map_err(|_| corrupt())?;
-                    if end.get().checked_sub(start.get()) != Some(bytes.len() as u64) {
-                        return Err(corrupt());
-                    }
+                if let Some(data) = event_bytes(event) {
+                    let (bytes, message) = data.decode()?;
+                    let (direction, start, end) = (data.direction, data.start, data.end);
                     let index = decoders
                         .iter()
                         .position(|(key, stream_direction, _)| {
@@ -155,7 +145,8 @@ fn export_bound<T>(
                             decoders.len() - 1
                         });
                     let decoder = &mut decoders[index].2;
-                    if (decoder.byte_end.is_some_and(|previous| previous != start)
+                    if (decoder.message != message
+                        || decoder.byte_end.is_some_and(|previous| previous != start)
                         || decoder
                             .configuration_revision
                             .is_some_and(|revision| revision != event.configuration_revision))
@@ -177,6 +168,7 @@ fn export_bound<T>(
                         byte_end: end,
                     };
                     add_byte_range(&mut row, direction, start, end);
+                    decoder.message = message;
                     row = decoder.push(row, bytes, span);
                 } else {
                     match &event.payload {
@@ -337,6 +329,7 @@ struct TextDecoder {
     row: Option<serde_json::Value>,
     byte_end: Option<U64>,
     configuration_revision: Option<U64>,
+    message: Option<MessageIdentity>,
 }
 impl TextDecoder {
     fn push(
@@ -397,6 +390,7 @@ impl TextDecoder {
     fn flush(&mut self) -> Option<serde_json::Value> {
         self.byte_end = None;
         self.configuration_revision = None;
+        self.message = None;
         if self.pending.is_empty() {
             return None;
         }

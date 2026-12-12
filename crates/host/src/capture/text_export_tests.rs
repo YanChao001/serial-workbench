@@ -1,5 +1,6 @@
 use super::*;
 use crate::capture::writer::{CaptureLimits, CaptureWriter};
+use base64::Engine as _;
 use serde_json::{Value, json};
 
 fn source(session: &str, epoch: u64) -> CaptureSource {
@@ -148,6 +149,130 @@ fn plain_log(entries: Vec<CaptureEntry>, options: PlainTextExportOptions) -> Str
     )
     .unwrap();
     std::fs::read_to_string(target).unwrap()
+}
+
+#[test]
+fn structured_export_respects_empty_messages_and_fragment_boundaries() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let capture = root.join("source");
+    let mut writer =
+        CaptureWriter::create(&capture, vec![source("s", 1)], CaptureLimits::default()).unwrap();
+    for entry in [
+        message(1, 0, b"\xe4", "first", 0, 1),
+        message(2, 1, b"", "zero", 0, 0),
+        message(3, 1, b"\xb8\xad", "last", 0, 2),
+        message(4, 3, b"\xe4", "split", 0, 3),
+        message(5, 4, b"\xb8\xad", "split", 1, 3),
+    ] {
+        writer.push(entry, 0).unwrap();
+    }
+    writer.finish().unwrap();
+    let jsonl = root.join("text.jsonl");
+    let csv = root.join("text.csv");
+    export_text(&capture, &jsonl).unwrap();
+    export_text_observed(&capture, &csv, TextExportFormat::Csv, |_| {}).unwrap();
+    let rows: Vec<Value> = std::fs::read_to_string(jsonl)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(text(&rows), "���中");
+    let empty = rows.iter().find(|row| row["eventSeq"] == "2").unwrap();
+    assert_eq!(empty["text"], "");
+    assert_eq!(empty["byteStart"], "1");
+    assert_eq!(empty["byteEnd"], "1");
+    assert_eq!(
+        rows.last().unwrap()["sourceSpans"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let csv = std::fs::read_to_string(csv).unwrap();
+    let mut lines = csv.lines();
+    let columns: Vec<_> = lines.next().unwrap().split(',').collect();
+    for row in &rows {
+        let cells = read_csv_cells(lines.next().unwrap());
+        for key in ["eventSeq", "byteStart", "byteEnd"] {
+            let index = columns.iter().position(|column| *column == key).unwrap();
+            assert_eq!(cells[index], row[key].as_str().unwrap());
+        }
+        let index = columns
+            .iter()
+            .position(|column| *column == "textJson")
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&cells[index]).unwrap(),
+            row["text"]
+        );
+    }
+    assert!(lines.next().is_none());
+}
+
+#[test]
+fn plain_log_preserves_empty_messages_at_shared_offsets() {
+    let log = plain_log(
+        vec![
+            message(1, 0, b"\xe4", "first", 0, 1),
+            message(2, 1, b"", "zero-a", 0, 0),
+            message(3, 1, b"", "zero-b", 0, 0),
+            message(4, 1, b"\xb8\xad\n", "last", 0, 3),
+        ],
+        PlainTextExportOptions::default(),
+    );
+    let lines: Vec<_> = log.lines().collect();
+    assert_eq!(lines.len(), 5, "{log}");
+    assert!(lines[1].ends_with(r"records=1..1 bytes=[0, 1) time=received partial | \xE4"));
+    for index in [2, 3] {
+        assert!(lines[index].contains(&format!(
+            "records={index}..{index} bytes=[1, 1) time=received empty-message"
+        )));
+    }
+    assert!(lines[4].ends_with(r"records=4..4 bytes=[1, 4) time=received line | \xB8\xAD"));
+}
+
+#[test]
+fn plain_log_decodes_only_contiguous_fragments_of_one_message() {
+    let log = plain_log(
+        vec![
+            message(1, 0, b"\xe4", "first", 0, 1),
+            message(2, 1, b"\xb8\xad\n", "next", 0, 3),
+            message(3, 4, b"\xe4", "split", 0, 4),
+            message(4, 5, b"\xb8\xad\n", "split", 1, 4),
+        ],
+        PlainTextExportOptions::default(),
+    );
+    let lines: Vec<_> = log.lines().collect();
+    assert_eq!(lines.len(), 4, "{log}");
+    assert!(lines[1].ends_with(r"partial | \xE4"));
+    assert!(lines[2].ends_with(r"line | \xB8\xAD"));
+    assert!(lines[3].ends_with("records=3..4 bytes=[4, 8) time=received line | 中"));
+}
+
+fn message(
+    seq: u64,
+    start: usize,
+    bytes: &[u8],
+    id: &str,
+    offset: u64,
+    length: u64,
+) -> CaptureEntry {
+    let mut entry = event("s", 1, seq, "rx", start, bytes);
+    let CaptureEntry::Event(event) = &mut entry else {
+        unreachable!()
+    };
+    let RawPayload::Rx(rx) = &mut event.payload else {
+        unreachable!()
+    };
+    rx.message = Some(MessageFragment {
+        message_id: Id::try_from(id).unwrap(),
+        message_type: "datagram".into(),
+        fragment_offset: offset.into(),
+        message_length: length.into(),
+    });
+    entry
 }
 
 #[test]

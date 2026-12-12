@@ -90,13 +90,6 @@ impl Needle {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
-struct MessageIdentity {
-    id: Id,
-    byte_origin: u64,
-    length: U64,
-}
-
 #[derive(Clone)]
 struct StreamMatch {
     configuration: U64,
@@ -278,20 +271,7 @@ impl ReplaySearch {
             return Err(corrupt());
         }
         let message = message
-            .map(|fragment| {
-                let offset = fragment.fragment_offset.get();
-                if offset
-                    .checked_add(bytes.len() as u64)
-                    .is_none_or(|end| end > fragment.message_length.get())
-                {
-                    return Err(corrupt());
-                }
-                Ok(MessageIdentity {
-                    id: fragment.message_id,
-                    byte_origin: start.get().checked_sub(offset).ok_or_else(corrupt)?,
-                    length: fragment.message_length,
-                })
-            })
+            .map(|fragment| MessageIdentity::from_fragment(fragment, start.get(), bytes.len()))
             .transpose()?;
         let limit = self.streams.len() == MAX_STREAM_DIRECTIONS;
         let key = (
@@ -812,11 +792,24 @@ mod tests {
             });
             entry
         }
+        let mut changed_type = fragment(6, 8, b"A", "fourth", 2, 3);
+        let CaptureEntry::Event(event) = &mut changed_type else {
+            unreachable!()
+        };
+        let RawPayload::Rx(rx) = &mut event.payload else {
+            unreachable!()
+        };
+        rx.message.as_mut().unwrap().message_type = "binary".into();
         let (_directory, reader) = recording([
             fragment(1, 0, b"AB", "first", 0, 2),
             fragment(2, 2, b"A", "second", 0, 1),
             fragment(3, 3, b"AB", "third", 0, 3),
             fragment(4, 5, b"A", "third", 2, 3),
+            fragment(5, 6, b"AB", "fourth", 0, 3),
+            changed_type,
+            fragment(7, 9, b"AB", "fifth", 0, 3),
+            fragment(8, 11, b"", "fifth", 2, 3),
+            fragment(9, 11, b"A", "fifth", 2, 3),
         ]);
         let mut search = reader.archive.start_search(b"ABA".to_vec(), None).unwrap();
         let found = reader.archive.search_page(&mut search, || Ok(())).unwrap();
