@@ -62,6 +62,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 在一个工作区保存两个串口视图和不同线路参数，依次显式连接。检查每个标签各自的状态和固定边界，切换查看并分别发送不同内容。按 Host 请求和回执核对会话 ID、代次和载荷。关闭一端时检查另一端仍连通，确认两路有效线路参数分别读回。观察某一路重新连接时的标签和选中状态。 [工作区浏览器验收](../../e2e/browser/workspace-workflow.spec.ts) · [Host IPC 验收](../../crates/host/tests/device_runtime_host.rs)
 
+冻结第一路接收区，再编辑草稿、追加数据和重命名工作区，确认冻结内容不变。将同一视图改绑至另一条同代次会话，检查标题和接收区一起切换，旧字节与选区不再显示，且没有额外打开或发送请求。 [视图回归](../../src/features/workbench/workspace-layout.test.tsx)
+
 **双客户端配置仲裁。** 运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host two_ipc_clients_arbitrate_one_revision_without_blocking_the_other_serial_port -- --exact --test-threads=1`。测试只使用内存对端。两个客户端按同一修订向第一路分别请求 38,400 和 57,600 波特。阻塞首份配置回执期间，第二路按 19,200 波特独立收发。放行后核对仅一笔配置实际生效，另一笔在派发前以 `interrupted` 和 `REVISION_CONFLICT` 结算，双方读回与实际应用记录一致。Windows 已连续通过三轮。
 
 在适用系统以两只可独立控制的串口对端重复收发、关闭和重新连接。附着两个客户端并对同一会话并发修改配置，核对统一修订仲裁，再通过独立读回确认实际线路参数。对端回执、跨平台和发行证据分别登记。

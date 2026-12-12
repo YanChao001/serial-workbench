@@ -3030,17 +3030,18 @@ export function WorkspaceLayout({
     ready: !disabled && state.status === "ready",
     watchActions: watchAvailableActions,
   });
-  const chartScope = JSON.stringify([
+  const receiveScope = JSON.stringify([
+    nativeOwnershipKey,
     workspaceKey,
+    workspaceSelection,
     selected,
     sessionId,
     session?.sessionEpoch,
-    host.connection?.generation,
   ]);
-  const activeChartScope = useRef(chartScope);
-  activeChartScope.current = chartScope;
+  const activeReceiveScope = useRef(receiveScope);
+  activeReceiveScope.current = receiveScope;
   const currentChartLink =
-    chartLink?.scope === chartScope ? chartLink : undefined;
+    chartLink?.scope === receiveScope ? chartLink : undefined;
   const panelHeight = savedWorkspace?.layout.panelHeight;
   useLayoutEffect(() => {
     workbenchRoot.current
@@ -3492,7 +3493,7 @@ export function WorkspaceLayout({
                 ? { rules: receiveRules, label: toolLabels.mappedReceive }
                 : undefined
             }
-            key={`${selected ?? "unconnected"}:${session?.sessionEpoch ?? ""}`}
+            key={receiveScope}
             items={items}
             chartSourceItems={sourceItems}
             chartReveal={currentChartLink?.reveal}
@@ -3524,7 +3525,7 @@ export function WorkspaceLayout({
               session?.state === "open" &&
               !disabled
                 ? (selection, trigger) => {
-                    setChartLink({ scope: chartScope, selection });
+                    setChartLink({ scope: receiveScope, selection });
                     showDialog("framing", trigger);
                   }
                 : undefined
@@ -4385,11 +4386,11 @@ export function WorkspaceLayout({
                   void beforeReplace().then((allowed) => {
                     if (
                       !allowed ||
-                      activeChartScope.current !== chartScope ||
+                      activeReceiveScope.current !== receiveScope ||
                       stillCurrent?.() === false
                     )
                       return;
-                    setChartLink({ scope: chartScope, reveal: source });
+                    setChartLink({ scope: receiveScope, reveal: source });
                     setDialog(null);
                   }),
                 openError:

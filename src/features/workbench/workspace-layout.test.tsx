@@ -2129,12 +2129,13 @@ const receivedByte = (
   text: string,
   seq: string,
   sessionEpoch = "1",
+  sessionId = "session",
 ): import("@serial-workbench/contracts").StreamItem => ({
   kind: "source",
   event: {
     hostId: "host",
     instanceEpoch: "1",
-    sessionId: "session",
+    sessionId,
     sessionEpoch,
     eventSeq: seq,
     configurationRevision: "1",
@@ -2155,6 +2156,67 @@ const receivedByte = (
       byteEnd: seq,
     },
   },
+});
+it("releases a frozen snapshot when the same view switches to another session at the same epoch", async () => {
+  const { adapter, document, secondSession } = deviceSelectionFixture();
+  const stream = (text: string, source = session()) => ({
+    items: [receivedByte(text, "1", source.sessionEpoch, source.sessionId)],
+    trimmed: false,
+    error: null,
+  });
+  adapter.state.streams = new Map([
+    ["session", stream("A")],
+    [secondSession.sessionId, stream("B", secondSession)],
+  ]);
+  const content = (workspace: WorkspaceDocument, workspaceRevision: string) => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={workspace}
+      workspaceRevision={workspaceRevision}
+    />
+  );
+  const view = render(content(document, "1"));
+  fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
+  await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("A"));
+  fireEvent.click(screen.getByRole("tab", { name: "COM14 secondary" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open COM14" }));
+  await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("B"));
+  fireEvent.click(screen.getByRole("tab", { name: "COM5 primary" }));
+  fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
+  const frozen = screen.getByRole("log");
+  fireEvent.change(screen.getByRole("textbox", { name: "Send input" }), {
+    target: { value: "draft" },
+  });
+  adapter.state.streams = new Map(adapter.state.streams).set("session", {
+    ...stream("A"),
+    items: [receivedByte("A", "1"), receivedByte("C", "2")],
+  });
+  view.rerender(content({ ...document, name: "Renamed" }, "2"));
+  expect(screen.getByRole("log")).toBe(frozen);
+  expect(frozen).toHaveTextContent("A");
+  expect(frozen).not.toHaveTextContent("C");
+  expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+
+  const primary = document.views[0]!;
+  const secondary = document.views[1]!;
+  view.rerender(
+    content(
+      {
+        ...document,
+        views: [{ ...primary, bindingId: secondary.bindingId }, secondary],
+      },
+      "3",
+    ),
+  );
+  expect(
+    screen.getByRole("combobox", { name: labels.devices }),
+  ).toHaveTextContent("COM14");
+  expect(screen.getByRole("log")).toHaveTextContent("B");
+  expect(screen.getByRole("log")).not.toHaveTextContent("A");
+  expect(screen.getByRole("button", { name: "Freeze" })).toBeInTheDocument();
+  expect(adapter.open).toHaveBeenCalledTimes(2);
+  expect(adapter.send).not.toHaveBeenCalled();
 });
 it("keeps only uncleared history in a read-only dialog after reconnect and closes it on revocation", async () => {
   const adapter = host();
