@@ -74,6 +74,8 @@ Windows x64 无头 Chromium 用基线 `5fafacd9` 复现右侧读流撤权时，�
 
 在寄存器监视读取保持表，观察连续读回的值与质量。从第二行进入写入，检查确认前保持零发送、地址与线上的字一致，确认后显示真正匹配的设备应答。设备拒绝或超时按原状态显示，输入寄存器保持只读。宽窄窗核对表头、滚动和焦点。
 
+在预检期间停止监视或折叠面板，确认不再派发读取。已派发的操作仍等原回执。切换线路配置后保留草稿，清除旧读数和时间线统计，晚到的回复不更新新表。将有重试的单播读改为写入或广播，检查重试为零且原始帧不变。 [事务回归](../../src/features/workbench/modbus-transaction.test.tsx)
+
 本地软件回归使用 `node --test scripts/reference-framing.test.mjs scripts/product-framing.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs` 对照参考分帧处理器和字段管线。`pnpm test:ui e2e/browser/framing-tool.spec.ts --workers=1` 核对 420 × 460 和 1240 × 760 窗口、绝对字节回查，以及模拟对端返回的匹配写回应答和设备异常。实物用 Modbus 对端核对选址、写回应答与独立读回。独立原生窗口及正式安装后复跑该场景和 T10 的带单位金样。 [验收方案与功能映射](../requirements.md#附件验收方案与功能映射)
 
 Windows x64 无头 Chromium 的基线 `9ae8f480` 收到正确的 FC16 写回应答后，寄存器表及第二行值 `1` 消失。候选 `9c21a49d` 保留该行并标为先前读回值，显示关联的 RX 响应范围 `[12, 20)`。确认前无额外发送。明确确认后，线缆请求为 PDU 地址 102、寄存器字 `5678 1234`。下一次 FC03 独立读取才使该行更新为 `305419896`。写入拒绝及响应超时保留读数与质量，并分别显示异常码和超时。切换至输入寄存器清除旧表、隐藏写入入口。

@@ -354,6 +354,7 @@ export function WorkbenchTools({
       return undefined;
     return {
       target,
+      configurationRevision: context.session.configurationRevision,
       startEventSeq: modbusStartEventSeq(context.items, target),
       invoke,
       waitForOperation: host.waitForOperation,
@@ -1430,6 +1431,8 @@ export function WorkbenchTools({
     const sessionAccess = protocolSessionAccess();
     const modbusTimeline = sessionAccess && {
       ...sessionAccess,
+      invoke: host.invoke,
+      requireAllowed,
       available: catalog.some(
         (spec) =>
           spec.actionId === modbusTimelineAction &&

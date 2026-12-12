@@ -1,4 +1,11 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link } from "react-router-dom";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
@@ -6,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { bytesToBase64 } from "@/lib/base64";
-import { nativeErrorText } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
@@ -22,9 +28,9 @@ import {
 } from "./modbus-timeline-model";
 import {
   runModbusTransaction,
+  useModbusAction,
   type ModbusTransactionAccess,
 } from "./modbus-transaction";
-import { useToolAction } from "./transfer-capture-actions";
 
 const transports = [
   { value: "rtu", label: "RTU" },
@@ -184,13 +190,39 @@ export default function ModbusTimelineTool({
     }
   >();
   const previousSamples = useRef<{ key: string; values: bigint[] }>(undefined);
-  const action = useToolAction((reason) => nativeErrorText(reason, t));
+  const action = useModbusAction(access);
+  const frame = useMemo(() => {
+    try {
+      const bytes = parseHex(request);
+      const { broadcast, packet } = decodeModbusFrame(
+        transport,
+        "request",
+        bytes,
+      );
+      const code = packet.pdu.functionCode;
+      return {
+        requestBase64: bytesToBase64(bytes),
+        canRetry: !broadcast && code >= 1 && code <= 4,
+      };
+    } catch {
+      return undefined;
+    }
+  }, [request, transport]);
+  const retries = frame?.canRetry ? retry : "0";
+  useLayoutEffect(() => {
+    setReport(undefined);
+    previousSamples.current = undefined;
+  }, [action.scope]);
   useUnsavedWork({
     id,
     label: t("workbench.timeline.title"),
     dirty: request.trim().length > 0,
     retainAfterUnmount: false,
-    discard: () => setRequest(""),
+    discard: () => {
+      action.invalidate();
+      setRequest("");
+      setReport(undefined);
+    },
   });
 
   function useExample() {
@@ -209,20 +241,16 @@ export default function ModbusTimelineTool({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!access.available || action.busy) return;
-    let requestBase64: string;
-    try {
-      const bytes = parseHex(request);
-      decodeModbusFrame(transport, "request", bytes);
-      requestBase64 = bytesToBase64(bytes);
-    } catch {
+    if (!frame) {
       setIssue(true);
       input.current?.focus();
       return;
     }
     setIssue(false);
+    const { requestBase64 } = frame;
     const timeoutMs = Number(timeout);
     const lateMs = Number(late);
-    void action.run(async (signal) => {
+    void action.run(async (signal, valid) => {
       setReport(undefined);
       const timeline = await runModbusTransaction(
         access,
@@ -232,10 +260,11 @@ export default function ModbusTimelineTool({
           ...(transport === "tcp" && { unitRouting: routing }),
           responseTimeoutMs: timeoutMs,
           lateResponseWaitMs: lateMs,
-          retryLimit: Number(retry),
+          retryLimit: Number(retries),
         },
-        signal,
+        { signal, current: valid },
       );
+      if (!timeline || valid.aborted) return;
       const first = timeline.attempts[0];
       let jitter: bigint | undefined;
       let samples = 0;
@@ -384,7 +413,7 @@ export default function ModbusTimelineTool({
                   id={`${id}-late`}
                   type="number"
                   required
-                  min={transport !== "tcp" && retry !== "0" ? 50 : 0}
+                  min={transport !== "tcp" && retries !== "0" ? 50 : 0}
                   max={3000}
                   value={late}
                   onChange={(event) => setLate(event.target.value)}
@@ -396,7 +425,8 @@ export default function ModbusTimelineTool({
                 </label>
                 <OptionsSelect<"0" | "1" | "2">
                   id={`${id}-retry`}
-                  value={retry}
+                  disabled={!frame?.canRetry}
+                  value={retries}
                   onValueChange={setRetry}
                   options={[
                     { value: "0", label: "0" },
