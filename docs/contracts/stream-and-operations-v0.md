@@ -47,10 +47,12 @@ Host 持久记录 Operation。客户端的 AbortSignal、传输超时和关闭�
 | `succeeded`        | 负责人取得可确定的领域结果                     | 无；仍须检查领域 outcome/接受范围                         |
 | `failed`           | 已确定失败，结果保留此前已知副作用             | 无                                                        |
 | `cancelled`        | 负责人已停止剩余工作并完成清理                 | 无；结果保留取消前的发送/写盘事实                         |
-| `interrupted`      | 重启/worker 消失中断任务，已知副作用均已记录   | 无；有未确定副作用必须用 unknown                          |
+| `interrupted`      | 派发前中断或执行者退出，已知副作用均已记录     | 无；有未确定副作用必须用 unknown                          |
 | `unknown`          | 执行已停止或失去负责人，至少一段副作用无法确定 | 无；追加核实证据，不能重新执行原请求                      |
 
 后五种为结算终态。终态不可回 queued/running，复核作为关联的独立查询/操作记录，原历史保留。unknown 是已结算的不确定结果，不是可安全重试信号。cancel_requested 不提前释放句柄、租约或 worker 配额。取消与完成竞态以负责人的真实回执定终态；取消到达前已完成仍 succeeded。
+
+排队时已接纳的线路配置在派发前复查修订。若另一操作已更新配置，本次以 `interrupted` 和 `REVISION_CONFLICT` 结算，没有开始时间或配置回执。客户端应读取当前配置并保留待改草稿。
 
 进行中的 TX 可先持久化尚未知晓范围的恢复证据；即使此时 result 含 unknown 范围，queued/running/cancel_requested 仍未结算。客户端以 Operation 实际终态决定结果告警，不能提前把该恢复证据当作发送未知或失败。
 

@@ -62,9 +62,11 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 在一个工作区保存两个串口视图和不同线路参数，依次显式连接。检查每个标签各自的状态和固定边界，切换查看并分别发送不同内容。按 Host 请求和回执核对会话 ID、代次和载荷。关闭一端时检查另一端仍连通，确认两路有效线路参数分别读回。观察某一路重新连接时的标签和选中状态。 [工作区浏览器验收](../../e2e/browser/workspace-workflow.spec.ts) · [Host IPC 验收](../../crates/host/tests/device_runtime_host.rs)
 
+**双客户端配置仲裁。** 运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host two_ipc_clients_arbitrate_one_revision_without_blocking_the_other_serial_port -- --exact --test-threads=1`。测试只使用内存对端。两个客户端按同一修订向第一路分别请求 38,400 和 57,600 波特。阻塞首份配置回执期间，第二路按 19,200 波特独立收发。放行后核对仅一笔配置实际生效，另一笔在派发前以 `interrupted` 和 `REVISION_CONFLICT` 结算，双方读回与实际应用记录一致。Windows 已连续通过三轮。
+
 在适用系统以两只可独立控制的串口对端重复收发、关闭和重新连接。附着两个客户端并对同一会话并发修改配置，核对统一修订仲裁，再通过独立读回确认实际线路参数。对端回执、跨平台和发行证据分别登记。
 
-2026-12-09 Windows x64 候选 `2f943499` 通过 24 项 Rust、171 项 Vitest 与 48 项 Chromium 用例。Host IPC 使用受控 COM42、COM43 同时打开 9,600 和 19,200 波特会话，分别读回实际配置。一次关闭后原会话进入关闭状态，另一会话仍打开且配置一致。浏览器在 1,240 px 和 440 px 下核对各端状态、独立发送和关闭请求的会话代次。组件覆盖一端重连时另一端维持连接及选择。双实物串口、多个客户端的配置仲裁和发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/323)
+2026-12-09 Windows x64 候选 `2f943499` 通过 24 项 Rust、171 项 Vitest 与 48 项 Chromium 用例。Host IPC 使用受控 COM42、COM43 同时打开 9,600 和 19,200 波特会话，分别读回实际配置。一次关闭后原会话进入关闭状态，另一会话仍打开且配置一致。浏览器在 1,240 px 和 440 px 下核对各端状态、独立发送和关闭请求的会话代次。组件覆盖一端重连时另一端维持连接及选择。双实物串口的配置仲裁和发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/323)
 
 本机证据位于 `.cache/conn-05-multiport-20261209-0450/`。`host-final.log` 的 SHA-256 为 `763588e726c7a3e66e1d243400ae09c6c0362f6d5834f3c9dea0c4b2f95e7ad3`，`unit.log` 为 `8ba8c1ff1d64ab9b61d151f54230be961c6ee61df5d48f5fc7765d25c570b048`，`browser-final.log` 为 `213fd1e98adb90e992232ce2c55762ee88714ae7f8672109e828b3fd3f8fd7e2`，使用的 `web/index.html` 为 `ef90829ba1c0506c0ffe0445d4c9d174bdd9b4cec1468c933ab79123214c2eee`。
 

@@ -93,10 +93,12 @@ impl Gate {
     }
 }
 type ReadSource = Box<dyn Fn(usize, Duration) -> BackendResult<ReadBlock> + Send + Sync>;
+type ConfigurationObserver = Box<dyn Fn(&SerialConfiguration) + Send + Sync>;
 
 #[derive(Default)]
 pub struct Probe {
     pub read_source: Option<ReadSource>,
+    pub on_configured: Option<ConfigurationObserver>,
     pub drain_hold: AtomicBool,
     pub drain_started: AtomicBool,
     pub write_cancelled: Mutex<Option<Arc<AtomicBool>>>,
@@ -605,6 +607,9 @@ impl Transport for ScriptedTransport {
         self.configuration = config.clone();
         if partial {
             self.configuration.parity = old_parity;
+        }
+        if let Some(observe) = &self.probe.on_configured {
+            observe(&self.configuration);
         }
         let actual = serde_json::to_value(&self.configuration).unwrap();
         let fields = requested
