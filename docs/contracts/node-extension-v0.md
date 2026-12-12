@@ -100,6 +100,8 @@ SDK `"0.4"` 的串口配方可声明 `firmwarePaddingAlignment`。它是 2 至 4
 
 `debug.openOcdProfiles` 从当前安装快照返回签名来源有效、有执行信任且明确允许写入的档案。`debug.openOcdFlash` 沿用本机控制权限，并使用独立操作。提交固定固件引用以及已确认的目标、探针、IDCODE、UID 和擦除范围。Host 在取得探针预留后重新核对身份、保护位和扇区边界，并根据固定映像长度校验确认范围。 [参数与结果 DTO](../../crates/core/src/device.rs)
 
+Host 对本次暂存的签名工具单独执行固定 `--version`，并在完成后复核权限和操作期限。实际版本不符时返回 `TOOL_VERSION_MISMATCH`，不会暂存固件、预约探针或派发写入。通过后用同一份暂存工具执行写入和读回，分别核对版本输出及完成标记。
+
 写入工具退出后，Host 保留探针预留，在独立进程中复核同一芯片、读回已写区间并校验字节数和 SHA-256。回执区分启动写入、写入完成、读回结果和设备归属。超时、取消、授权变化或进程退出无法确认时保留已观察到的事实。 [设计取舍](../architecture.md#windows-openocd-固定固件写入auto-18xfer-07) · [专项验收](../acceptance.md#windows-openocd-固定固件写入auto-18xfer-07)
 
 ### 完整性与来源

@@ -210,7 +210,12 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
     };
     use ed25519_dalek::SigningKey;
     use serial_workbench_core::{ContextToken, FilePurpose, RegisterFileParams};
-    use std::{cell::RefCell, fs, process::Command, time::Duration};
+    use std::{
+        cell::{Cell, RefCell},
+        fs,
+        process::Command,
+        time::Duration,
+    };
 
     let workspace = Profile::isolated("signed-openocd-flash-");
     let profile = workspace.path();
@@ -334,6 +339,7 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
             .open_tool_firmware(&source_ref, &actor, || Ok(()))
             .unwrap();
         let progress = RefCell::new(Vec::new());
+        let dispatched = Cell::new(false);
         let outcome = flash_with_inventory(
             FlashInput {
                 tool: &tool,
@@ -348,14 +354,17 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
                 cancel: &cancel,
             },
             || Ok(()),
-            || Ok(()),
+            || {
+                dispatched.set(true);
+                Ok(())
+            },
             |completed| progress.borrow_mut().push(completed),
             |check| {
                 check()?;
                 Ok((vec![selection.target.adapter.clone()], false))
             },
         );
-        (outcome, progress.into_inner())
+        (outcome, progress.into_inner(), dispatched.get())
     };
 
     let mut read_only = probe.clone();
@@ -363,10 +372,31 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
         flash_size_kib: 1024,
         enable_flash: false,
     });
-    let ((receipt, result), _) = run(&read_only);
+    let ((receipt, result), _, dispatched) = run(&read_only);
     assert!(receipt.is_none());
     assert_eq!(result.unwrap_err().code, "UNSUPPORTED_CAPABILITY");
+    assert!(!dispatched);
     assert!(!fixture.join("trace").exists());
+
+    let flash = fixture.join("simulated-flash");
+    let original = b"unchanged simulated flash";
+    fs::write(&flash, original).unwrap();
+    let wrong_version = fixture.join("wrong-version");
+    fs::write(&wrong_version, b"").unwrap();
+    let ((receipt, result), progress, dispatched) = run(probe);
+    assert_eq!(result.unwrap_err().code, "TOOL_VERSION_MISMATCH");
+    assert!(receipt.is_none());
+    assert!(progress.is_empty());
+    assert!(!dispatched);
+    assert_eq!(fs::read(flash).unwrap().as_slice(), original.as_slice());
+    let trace_path = fixture.join("trace");
+    let trace = fs::read_to_string(&trace_path).unwrap();
+    let mut lines = trace.lines();
+    let pid = lines.next().unwrap().strip_prefix("version ").unwrap();
+    assert!(pid.parse::<u32>().is_ok());
+    assert!(lines.next().is_none());
+    fs::remove_file(wrong_version).unwrap();
+    fs::remove_file(&trace_path).unwrap();
 
     let stage = StagedOpenOcd::new(&tool, profile, || Ok(())).unwrap();
     let setup = setup_for_adapter(&selection.target.adapter, 1024).unwrap();
@@ -386,9 +416,10 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
     );
     drop(stage);
 
-    let ((receipt, result), progress) = run(probe);
+    let ((receipt, result), progress, dispatched) = run(probe);
     result.unwrap();
     let receipt = receipt.unwrap();
+    assert!(dispatched);
     assert_eq!(progress, [70, 100]);
     assert!(receipt.write_started && receipt.write_completed && receipt.write_verified);
     assert!(receipt.device_revalidated && !receipt.ownership_unconfirmed);
@@ -396,19 +427,23 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
         receipt.readback_sha256.as_ref(),
         Some(&receipt.firmware_sha256)
     );
-    let trace = fs::read_to_string(fixture.join("trace")).unwrap();
-    let (inspect, flash_trace) = trace.trim().split_once('\n').unwrap();
+    let trace = fs::read_to_string(trace_path).unwrap();
+    let events = trace.lines().collect::<Vec<_>>();
+    let [inspect, preflight, writer, reader] = events.as_slice() else {
+        panic!("Unexpected OpenOCD process trace: {trace}");
+    };
     assert!(inspect.starts_with("inspect "));
-    let (writer, reader) = flash_trace.split_once('\n').unwrap();
+    assert!(preflight.starts_with("version "));
     assert_ne!(
         writer.strip_prefix("write ").unwrap().trim(),
         reader.strip_prefix("readback ").unwrap()
     );
 
     fs::write(fixture.join("corrupt-readback"), b"").unwrap();
-    let ((receipt, result), progress) = run(probe);
+    let ((receipt, result), progress, dispatched) = run(probe);
     assert_eq!(result.unwrap_err().code, "TOOL_WRITE_UNVERIFIED");
     let receipt = receipt.unwrap();
+    assert!(dispatched);
     assert_eq!(progress, [70]);
     assert!(receipt.write_completed && !receipt.write_verified && !receipt.device_revalidated);
     assert_ne!(

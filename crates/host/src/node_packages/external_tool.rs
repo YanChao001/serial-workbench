@@ -13,9 +13,9 @@ use serial_workbench_core::{
 };
 #[cfg(any(windows, target_os = "linux"))]
 use serial_workbench_core::{
-    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OpenOcdAdaptersParams,
-    OpenOcdProfileList, OpenOcdProfileSummary, UsbDfuProfileList, UsbDfuProfileSummary,
-    UsbDfuTargetsParams, usb_dfu_tool_supported,
+    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OPENOCD_TOOL_VERSION,
+    OpenOcdAdaptersParams, OpenOcdProfileList, OpenOcdProfileSummary, UsbDfuProfileList,
+    UsbDfuProfileSummary, UsbDfuTargetsParams, usb_dfu_tool_supported,
 };
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use serial_workbench_core::{NodePackageResource, NodeSerialToolRecipe};
@@ -406,7 +406,7 @@ impl NodePackageInstaller {
                 };
                 let Some(tool) = manifest
                     .tool_for_target(&probe.tool_id, platform)
-                    .filter(|resource| resource.version == "0.12.0")
+                    .filter(|resource| resource.version == OPENOCD_TOOL_VERSION)
                 else {
                     continue;
                 };
