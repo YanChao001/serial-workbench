@@ -76,6 +76,8 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 
 本次四目标的签名负载与既有慢盘、Raw 停止专项共同完成软件验收。慢读者的缺口不会改变快速读者和录制的数据。暂停数据卷写入后，录制到达独立队列上限会停止并释放额度，采集及快速读者继续收取。选择 Raw 停止策略时可观察到 `READER_OVERFLOW`。当前公开订阅以 `UNSUPPORTED_CAPABILITY` 拒绝源端流控请求，设备流控仍由用户明确配置。上述两个专项已在 `20c78f65` 的四目标 Rust 日志中独立查到通过，相关流与录制代码和用例逐文件等同于本次候选。本机以当前候选复验 `stream_budget` 和 `capture_integrity`，65 项通过，百万条压力用例沿用默认跳过。实体线路流控与正式发行继续验收。 [四目标策略日志](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083) · [订阅契约](../contracts/stream-and-operations-v0.md#原始事件与独立-reader)
 
+**发送预留与接收历史。** 以 Stop 和 DropWithGap 两种读者各保留一字节未读 RX。单源或全局预算无法容纳新发送时，若清空本源也无济于事，预留应返回 `LIMIT_EXCEEDED`，该字节仍可读。覆盖预留未提交、已提交、回执已结算但后端仍持有数据，以及另一会话占用全局预算。释放后重试应能按原策略回收历史。见[读者用例](../../crates/host/src/stream/reader.rs)。
+
 **缺口计账。** 用 `cargo test --locked -p serial-workbench-host --lib stream::reader::tests -- --test-threads=1` 覆盖慢读者。仅合并同方向的连续区间，空读和已脱敏的 TX 不计入丢失字节。分段超过读者预留空间或批次上限时仍给出精确事件范围，省略字节范围。连事件缺口都放不下时按 `READER_OVERFLOW` 结束，检查预算归还。回放遇缺口一律丢弃半帧。字节损失已知为空时从下一个对齐位置继续，范围未知时停在边界。[回放用例](../../src/features/workbench/session-comparison-model.test.ts)
 
 ### Windows 签名解析器组合负载复验

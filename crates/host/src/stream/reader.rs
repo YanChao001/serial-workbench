@@ -896,6 +896,11 @@ mod tests {
                 ..StreamLimits::default()
             },
         );
+        register_source(&hub, target);
+        hub
+    }
+
+    fn register_source(hub: &StreamHub, target: &Target) -> StreamSource {
         hub.register_source(
             StreamKey {
                 session_id: target.id.clone(),
@@ -903,8 +908,7 @@ mod tests {
             },
             target.clone(),
         )
-        .unwrap();
-        hub
+        .unwrap()
     }
 
     #[tokio::test]
@@ -1131,6 +1135,86 @@ mod tests {
             remaining.batch().items[0],
             StreamItem::Source { .. }
         ));
+    }
+
+    async fn assert_unread_rx(reader: &RawSubscription) {
+        let prepared = reader.try_next().await.unwrap().unwrap();
+        let StreamItem::Source { event } = &prepared.batch().items[0] else {
+            panic!("expected the original RX event")
+        };
+        let RawPayload::Rx(rx) = &event.payload else {
+            panic!("expected RX before any TX intent")
+        };
+        assert_eq!(rx.bytes_base64.as_str(), "AQ==");
+    }
+
+    #[tokio::test]
+    async fn rejected_tx_reservation_preserves_unread_rx() {
+        let h = Harness::new().await;
+        let (_, source, reader, meta) = open_reader(&h, 1024 * 1024, OverflowPolicy::Stop).await;
+        source
+            .append_rx(meta.clone(), Arc::from([1]), None)
+            .unwrap();
+        // 两笔最大 TX 的结算预留已经超过单源预算，清空历史也无济于事。
+        let bytes: Arc<[u8]> = vec![0; TX_MAX_BYTES].into();
+        let reserve = || source.reserve_tx_intent(meta.clone(), bytes.clone());
+        let first = reserve().unwrap();
+        assert_eq!(reserve().err().unwrap().code, "LIMIT_EXCEEDED");
+        let intent = source.commit_tx_intent(first, id("pending")).unwrap();
+        assert_eq!(reserve().err().unwrap().code, "LIMIT_EXCEEDED");
+        let write = intent.write_payload();
+        source
+            .complete_tx(
+                &intent,
+                meta.clone(),
+                TxSettlement {
+                    outcome: TxOutcome::Accepted,
+                    accepted_ranges: vec![ByteRange {
+                        start: 0.into(),
+                        end: (TX_MAX_BYTES as u64).into(),
+                    }],
+                    unknown_ranges: vec![],
+                    backend_error: None,
+                },
+            )
+            .unwrap();
+        drop(intent);
+        assert_eq!(reserve().err().unwrap().code, "LIMIT_EXCEEDED");
+        assert_unread_rx(&reader).await;
+        drop(reader);
+        // 后端释放最后一个引用后，正常滚动回收已结算的意图和回执。
+        drop(write);
+        reserve().unwrap();
+    }
+
+    #[tokio::test]
+    async fn rejected_tx_reservation_preserves_unread_rx_under_global_pressure() {
+        let h = Harness::new().await;
+        let target = h.open("raw-reader").await;
+        let hub = StreamHub::new(
+            h.store.identity().unwrap(),
+            h.auth.clone(),
+            StreamLimits {
+                total_source_bytes: StreamLimits::default().source_bytes,
+                ..StreamLimits::default()
+            },
+        );
+        register_source(&hub, &target);
+        let other = register_source(&hub, &h.open("other-source").await);
+        let (_, source, reader, meta) =
+            subscribe(&h, &hub, target, 65_536, OverflowPolicy::DropWithGap).await;
+        source
+            .append_rx(meta.clone(), Arc::from([1]), None)
+            .unwrap();
+        let bytes: Arc<[u8]> = vec![0; TX_MAX_BYTES].into();
+        let held = other
+            .reserve_tx_intent(meta.clone(), bytes.clone())
+            .unwrap();
+        let reserve = || source.reserve_tx_intent(meta.clone(), bytes.clone());
+        assert_eq!(reserve().err().unwrap().code, "LIMIT_EXCEEDED");
+        assert_unread_rx(&reader).await;
+        drop(held);
+        reserve().unwrap();
     }
 
     #[tokio::test]

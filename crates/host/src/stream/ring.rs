@@ -60,8 +60,37 @@ impl Drop for Lease {
 }
 pub(crate) struct Allocation {
     pub(crate) bytes: Arc<[u8]>,
-    _local: Lease,
+    local: Lease,
     _global: Lease,
+}
+// 预留、意图句柄与后端写入共同持有一次。源环和读者只持有 Allocation，
+// 最后一个外部持有者释放后，意图与回执即可随历史一起回收。
+pub(crate) struct TxPin {
+    allocation: Arc<Allocation>,
+    // 按字段顺序先释放分配，再扣减占用，析构时无需重新获取源锁。
+    _guard: PinnedBytes,
+}
+struct PinnedBytes {
+    total: Arc<AtomicUsize>,
+    bytes: usize,
+}
+impl TxPin {
+    fn new(allocation: Arc<Allocation>, pinned_bytes: Arc<AtomicUsize>) -> Arc<Self> {
+        let bytes = allocation.local.bytes;
+        pinned_bytes.fetch_add(bytes, Ordering::AcqRel);
+        Arc::new(Self {
+            allocation,
+            _guard: PinnedBytes {
+                total: pinned_bytes,
+                bytes,
+            },
+        })
+    }
+}
+impl Drop for PinnedBytes {
+    fn drop(&mut self) {
+        self.total.fetch_sub(self.bytes, Ordering::AcqRel);
+    }
 }
 pub(crate) struct SourceEvent {
     pub(crate) seq: u64,
@@ -99,7 +128,7 @@ pub(crate) struct SourceInner {
     pub(crate) global: Arc<Budget>,
     pub(crate) state: Mutex<SourceState>,
     pub(crate) changed: tokio::sync::Notify,
-    pub(crate) _metadata: (Lease, Lease),
+    pub(crate) metadata: (Lease, Lease),
 }
 pub(crate) struct SourceState {
     pub(crate) ring: LinkedList<Arc<SourceEvent>>,
@@ -110,6 +139,7 @@ pub(crate) struct SourceState {
     pub(crate) end: Option<SessionEndReason>,
     backend_end: Option<SessionEndReason>,
     pub(crate) pending_tx: usize,
+    pinned_tx_bytes: Arc<AtomicUsize>,
     pub(crate) tx_evidence_gap: bool,
     pub(crate) readers: Vec<std::sync::Weak<super::reader::ReaderInner>>,
 }
@@ -124,6 +154,7 @@ impl SourceState {
             end: None,
             backend_end: None,
             pending_tx: 0,
+            pinned_tx_bytes: Arc::new(AtomicUsize::new(0)),
             tx_evidence_gap: false,
             readers: vec![],
         }
@@ -151,6 +182,14 @@ impl SourceState {
         }
         None
     }
+    fn can_reclaim_for(&self, source: &SourceInner, cost: usize) -> bool {
+        // 即使清空本源，也无法释放固定开销、仍在持有的发送数据和其他源的占用。
+        let fixed = source.metadata.0.bytes + self.pinned_tx_bytes.load(Ordering::Acquire);
+        let reclaimable = source.budget.used().saturating_sub(fixed);
+        let global_floor = source.global.used().saturating_sub(reclaimable);
+        cost <= source.budget.limit.saturating_sub(fixed)
+            && cost <= source.global.limit.saturating_sub(global_floor)
+    }
     fn allocation(
         &mut self,
         source: &SourceInner,
@@ -169,11 +208,15 @@ impl SourceState {
                 Ok((local, global)) => {
                     return Ok(Arc::new(Allocation {
                         bytes,
-                        _local: local,
+                        local,
                         _global: global,
                     }));
                 }
                 Err(error) => {
+                    // 其他源可能已占用刚腾出的全局额度，每次淘汰前都要复核。
+                    if !self.can_reclaim_for(source, cost) {
+                        return Err(error);
+                    }
                     let Some(evicted) = self.ring.pop_front() else {
                         return Err(error);
                     };
@@ -260,7 +303,7 @@ impl StreamSource {
                 settled: false,
             },
             meta,
-            allocation,
+            pin: TxPin::new(allocation, state.pinned_tx_bytes.clone()),
             event_cost,
         })
     }
@@ -275,7 +318,7 @@ impl StreamSource {
         let mut state = self.0.state.lock().map_err(|_| busy())?;
         let end = state
             .tx
-            .checked_add(prepared.allocation.bytes.len() as u64)
+            .checked_add(prepared.pin.allocation.bytes.len() as u64)
             .ok_or_else(limit)?;
         state.next.checked_add(1).ok_or_else(limit)?;
         // A reserved, durably accepted intent remains audit evidence after close.
@@ -288,7 +331,7 @@ impl StreamSource {
                 start: state.tx,
                 end,
             },
-            allocation: prepared.allocation,
+            allocation: prepared.pin.allocation.clone(),
             cost: prepared.event_cost,
         });
         state.tx = end;
@@ -300,6 +343,7 @@ impl StreamSource {
             source: self.0.clone(),
             event,
             evidence: Mutex::new(TxEvidence::Pending(prepared.pending)),
+            pin: prepared.pin,
         })
     }
     pub fn initial_cursor(&self) -> Cursor {
