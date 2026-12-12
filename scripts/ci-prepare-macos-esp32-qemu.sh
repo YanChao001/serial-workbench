@@ -41,7 +41,7 @@ readonly binary="$fixture/qemu/bin/qemu-system-xtensa"
 
 prepare_dependencies() {
   local formula
-  local -a dependencies=(coreutils glib libgcrypt libslirp ninja pixman pkgconf)
+  local -a dependencies=(glib libgcrypt ninja pixman pkgconf)
   command -v brew
   for formula in "${dependencies[@]}"; do
     if [[ -z $(brew list --versions "$formula") ]]; then
@@ -51,7 +51,7 @@ prepare_dependencies() {
   if (( $# )); then
     HOMEBREW_NO_AUTO_UPDATE=1 brew install "$@"
   fi
-  command -v gtimeout ninja pkg-config python3
+  command -v ninja pkg-config python3
   xcrun clang --version
   python3 --version
   brew list --versions "${dependencies[@]}"
@@ -72,7 +72,7 @@ prepare_release_roms() {
 
 build_stub() (
   local source="$fixture/source" tools="$fixture/tools"
-  gtimeout --kill-after=5s 120s git clone --quiet --depth 1 --branch "$tag" "$qemu_repository.git" "$source"
+  GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$tag" "$qemu_repository.git" "$source"
   local actual_revision
   actual_revision=$(git -C "$source" rev-parse HEAD)
   if [[ $actual_revision != "$revision" ]]; then
@@ -88,7 +88,7 @@ build_stub() (
   cd "$source"
   GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='url.https://github.com/qemu/.insteadOf' \
     GIT_CONFIG_VALUE_0='https://gitlab.com/qemu-project/' \
-    gtimeout --kill-after=5s 180s "$tools/bin/meson" subprojects download \
+    "$tools/bin/meson" subprojects download \
     dtc keycodemapdb berkeley-softfloat-3 berkeley-testfloat-3
 
   # Use the Darwin Meson changes from this revision's configure-macos.sh.
@@ -96,8 +96,8 @@ build_stub() (
     -e "s/project('qemu', \['c'\],/project('qemu', ['c', 'objc'],/" \
     -e "s/common_user_inc = \[\]/common_user_inc = ['include', 'build']/" meson.build
   local configure_status=0
-  gtimeout --kill-after=5s 180s ./configure --target-list=xtensa-softmmu --without-default-features \
-    --disable-docs --disable-download --enable-fdt=internal --enable-pixman --enable-slirp --enable-gcrypt \
+  ./configure --target-list=xtensa-softmmu --without-default-features \
+    --disable-docs --disable-download --enable-fdt=internal --enable-pixman --disable-slirp --enable-gcrypt \
     --enable-stack-protector --python="$tools/bin/python" || configure_status=$?
   if (( configure_status )); then
     if [[ -f build/meson-logs/meson-log.txt ]]; then
@@ -105,7 +105,7 @@ build_stub() (
     fi
     exit "$configure_status"
   fi
-  gtimeout --kill-after=15s 12m ninja -C build qemu-system-xtensa
+  ninja -C build qemu-system-xtensa
   mkdir -p -- "$fixture/qemu/bin"
   install -m 0755 build/qemu-system-xtensa "$binary"
   local binary_arch
@@ -116,10 +116,10 @@ build_stub() (
   fi
   xcrun otool -L "$binary"
   shasum -a 256 "$binary"
-  gtimeout --kill-after=5s 20s "$binary" --version
+  "$binary" --version
 )
 
 prepare_dependencies 2>&1 | tee "$report/qemu-dependencies.log"
 prepare_release_roms 2>&1 | tee "$report/qemu-inputs.log"
 build_stub 2>&1 | tee "$report/qemu-build.log"
-gtimeout --kill-after=5s 20s python3 "$qtest" "$binary" 2>&1 | tee "$report/qemu-uart-qtest.log"
+python3 "$qtest" "$binary" 2>&1 | tee "$report/qemu-uart-qtest.log"
