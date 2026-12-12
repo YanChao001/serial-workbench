@@ -54,6 +54,8 @@ Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 �
 
 在磁盘同步处阻塞并注入失败。检查状态查询可报告写入 2 条、刷新 2 条、同步 1 条、独立验证 0 条，持久任务进度仍为 1 条，另一个读者仍能收到新事件。放行后检查停止回执为写盘失败，独立扫描仍只验证第一条。Windows 另外复验清单的只读与共享句柄保护。录制状态面板显示四种水位。 [Host 录制完整性](../../crates/host/tests/capture_integrity.rs) · [状态面板](../../src/features/workbench/capture-status.test.tsx)
 
+运行 `cargo test --locked -p serial-workbench-host --lib capture_checkpoint_ -- --test-threads=1` 验证两处状态交接。停止时即使全部记录已同步，等待最终同步也应显示 `finalizing`。阻塞第三卷首写，`capture.status` 应已显示前两卷同步的 6 条记录。注入首写失败后，任务进度和独立恢复前缀均为 6，保留原始写盘错误与原件。运行中的任务进度按批更新，可能稍晚于状态查询。
+
 物理串口复用 [Windows 串口持续收发与录制](#windows-串口持续收发与录制)，保存最终四种水位并与封存回放逐事件对照。故障注入与实际文件系统耗尽各自取证。
 
 Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录制 API、完整性、恢复、存储限额和 Windows 元数据保护共 71 项，另有 15 项按默认配置跳过。状态及回放面板的 Vitest 共 30 项通过。Host 和界面测试日志 SHA-256 分别为 `ebc6d89cdc4703a6f2990bde8c01829aa8365719d934df5736adafa294057115`、`e585303ccd64b1c12e9f48b9660c79d7e75a6c98014371bce00dcea5bb6822f8`。 [交付 PR #292](https://github.com/YanChao001/serial-workbench/pull/292)
@@ -124,7 +126,15 @@ cargo test --locked -p serial-workbench-host --test capture_api_host windows_ser
 
 ## 会话崩溃恢复（SESS-06）
 
-复用[签名定时发送的异常退出用例](./automation.md#日历定时任务auto-08)及它的隔离 Host 和固定 Node 布局。先在 Virtual Echo 录制 `00 FF 52 58 0D 0A` 的双向原始字节，保存包含录制引用的工作区。接收到录制任务的已同步进度后，武装一项未来发送，再终止测试启动的 Host。用同一 profile 重启，跨过旧时隙及宽限期，核对旧任务仍为 `unknown`，新会话零写入、零回显。
+**单独验证录制恢复。** 将 `SWB_TEST_VIRTUAL_CRASH_RECEIPT` 指向已有目录下未占用的 JSON 绝对路径，运行以下命令。
+
+```sh
+cargo test --offline --locked -p serial-workbench-host --test startup_main calendar_process_recovery::capture_process_recovery::virtual_echo_recovers_after_process_loss -- --ignored --exact --test-threads=1
+```
+
+测试在临时目录启动仅含 Virtual Echo 的 Host 子进程，核对进程归属后中断录制，再用同一目录重启。核对实例换代、工作区引用、三个已验证记录、另存副本及原件摘要。可将生成的文件用作下方 `SWB_TEST_SESSION_CRASH_RECEIPT`。此项不枚举物理设备，生产启动和定时任务仍由下一场景覆盖。
+
+**联合验证生产 Host 与签名任务。** 复用[签名定时发送的异常退出用例](./automation.md#日历定时任务auto-08)及它的隔离 Host 和固定 Node 布局。先在 Virtual Echo 录制 `00 FF 52 58 0D 0A` 的双向原始字节，保存包含录制引用的工作区。接收到录制任务的已同步进度后，武装一项未来发送，再终止测试启动的 Host。用同一 profile 重启，跨过旧时隙及宽限期，核对旧任务仍为 `unknown`，新会话零写入、零回显。
 
 从原工作区 revision 读取保存的录制引用。状态与只读尾部均报告未完成，完整同步的前缀仍通过容器校验。核对历史 Host 和会话代次、实际收发字节与 TX 操作 ID。显式恢复到新目录后，核对新副本的记录与原前缀一致，清单记录原指纹，逐字节复查原清单、索引和数据卷。恢复前后新会话仍无收发，显式安排新任务后才出现一笔收发。四目标里程碑 Rust 作业随运行时收据上传 `session-crash-recovery/receipt.json`。
 
