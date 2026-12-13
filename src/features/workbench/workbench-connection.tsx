@@ -69,7 +69,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { WorkbenchLabels } from "./labels";
-import { formatSerialLine } from "./serial-configuration";
+import {
+  formatSerialLine,
+  sameSerialConfiguration,
+} from "./serial-configuration";
 import type { ConnectionPreset, connectionPresets } from "./connection-presets";
 import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
@@ -246,6 +249,22 @@ export function WorkbenchConnection({
   const parameterSummary = formatSerialLine(configuration);
   const parameterPurpose = toolLabels?.parameters ?? labels.status;
   const unmatchedSelection = "unmatched/device";
+  function findPreset(key: string) {
+    return (
+      presets.favorites.find((item) => item.key === key) ??
+      presets.history.find((item) => item.key === key)
+    );
+  }
+  function selectedValue() {
+    if (!activePreset)
+      return deviceId || (unmatchedDeviceName ? unmatchedSelection : "");
+    const preset = findPreset(activePreset);
+    if (preset?.device.deviceId !== deviceId) return unmatchedSelection;
+    // 保留预设下的参数草稿，允许重选同一项恢复原值。
+    return sameSerialConfiguration(preset.configuration, configuration)
+      ? activePreset
+      : unmatchedSelection;
+  }
   return (
     <header
       ref={header}
@@ -291,14 +310,9 @@ export function WorkbenchConnection({
         <>
           <Select
             open={deviceListOpen && !disabled}
-            value={
-              activePreset ??
-              (deviceId || (unmatchedDeviceName ? unmatchedSelection : ""))
-            }
+            value={selectedValue()}
             onValueChange={(value) => {
-              const preset = groups
-                .flatMap((group) => group.entries)
-                .find((item) => item.key === value);
+              const preset = findPreset(value);
               if (!preset) onDeviceChange(value);
               else if (!presetUnavailable(preset))
                 onDeviceChange(preset.device.deviceId, preset);

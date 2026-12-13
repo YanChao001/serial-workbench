@@ -26,6 +26,14 @@ export const CONFIG_FIELDS = [
   "writeWaitMs",
   "reconnectBackoffMs",
 ] as const;
+
+export function sameSerialConfiguration(
+  left: SerialConfiguration,
+  right: SerialConfiguration,
+) {
+  return CONFIG_FIELDS.every((field) => left[field] === right[field]);
+}
+
 export const BAUD_PRESETS = [
   "1200",
   "2400",
