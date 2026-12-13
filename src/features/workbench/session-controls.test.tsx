@@ -364,7 +364,7 @@ function setupConfigurationApply(
           status: "applied" as const,
           actual: requested[field],
         })),
-        readback: {},
+        readback: { ...requested },
         revision: "2",
         boundaryEventSeq: "9",
         txGate: "ready" as const,
@@ -420,11 +420,11 @@ function setupConfigurationApply(
   };
 }
 
-async function pendingConfigurationApply() {
+async function pendingConfigurationApply(baudRate = "57600") {
   const current = session();
   const control = setupConfigurationApply(current, {
     ...current.configuration,
-    baudRate: "57600",
+    baudRate,
   });
   fireEvent.change(screen.getByLabelText("Baud rate"), {
     target: { value: control.requested.baudRate },
@@ -434,13 +434,18 @@ async function pendingConfigurationApply() {
 }
 
 it.each([
-  { dataBits: "5", parity: "mark", stopBits: "onePointFive" },
-  { dataBits: "6", parity: "space", stopBits: "two" },
-  { dataBits: "7", parity: "even", stopBits: "one" },
-  { dataBits: "8", parity: "odd", stopBits: "two" },
-  { dataBits: "8", parity: "none", stopBits: "one" },
+  {
+    dataBits: "5",
+    parity: "mark",
+    stopBits: "onePointFive",
+    flowControl: "rtsCts",
+  },
+  { dataBits: "6", parity: "space", stopBits: "two", flowControl: "dsrDtr" },
+  { dataBits: "7", parity: "even", stopBits: "one", flowControl: "xonXoff" },
+  { dataBits: "8", parity: "odd", stopBits: "two", flowControl: "none" },
+  { dataBits: "8", parity: "none", stopBits: "one", flowControl: "none" },
 ] as const)(
-  "submits the displayed line settings $dataBits / $parity / $stopBits",
+  "submits the displayed line settings $dataBits / $parity / $stopBits / $flowControl",
   async (line) => {
     const current = session();
     current.configuration = {
@@ -448,6 +453,7 @@ it.each([
       dataBits: line.dataBits === "8" ? "7" : "8",
       parity: line.parity === "none" ? "even" : "none",
       stopBits: line.stopBits === "one" ? "two" : "one",
+      flowControl: line.flowControl === "none" ? "rtsCts" : "none",
     };
     const requested = { ...current.configuration, ...line };
     const control = setupConfigurationApply(current, requested);
@@ -455,6 +461,7 @@ it.each([
       [controlLabels.dataBits, line.dataBits],
       [controlLabels.parity, controlLabels[line.parity]],
       [controlLabels.stopBits, controlLabels[line.stopBits]],
+      [controlLabels.flowControl, controlLabels[line.flowControl]],
     ] as const;
     for (const [label, text] of choices) await selectOption(label, text);
     for (const [label, text] of choices) {
@@ -480,12 +487,23 @@ it.each([
   },
 );
 
-it("remembers parameters only after every requested field has a matching applied terminal receipt", async () => {
-  const { requested, onConfigurationApplied, settle } =
-    await pendingConfigurationApply();
-  await settle();
-  expect(onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(requested);
-});
+it.each(["1", "1500000", "18446744073709551615"])(
+  "sends exact custom baud %s and remembers it only after confirmation",
+  async (baudRate) => {
+    const { requested, invoke, onConfigurationApplied, settle } =
+      await pendingConfigurationApply(baudRate);
+    expect(screen.getByLabelText("Baud rate")).toHaveValue(baudRate);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        actionId: "session.configure",
+        params: { requested },
+      }),
+      expect.any(AbortSignal),
+    );
+    await settle();
+    expect(onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(requested);
+  },
+);
 
 it("accepts the current configuration receipt after an unrelated session revision", async () => {
   const { requested, onConfigurationApplied, publish, settle } =
@@ -948,12 +966,14 @@ it("refreshes confirmed values from another view without overwriting local param
 
 it("blocks invalid numeric models and respects configuration and unknown control gates", () => {
   const { invoke, props, rerender } = setup(session(), "parameters");
-  fireEvent.change(screen.getByLabelText("Baud rate"), {
-    target: { value: "0" },
-  });
-  expect(
-    screen.getByRole("button", { name: "Apply configuration" }),
-  ).toBeDisabled();
+  const baud = screen.getByLabelText("Baud rate");
+  const apply = screen.getByRole("button", { name: "Apply configuration" });
+  for (const value of ["0", "18446744073709551616"]) {
+    fireEvent.change(baud, { target: { value } });
+    expect(baud).toBeInvalid();
+    expect(apply).toBeDisabled();
+    fireEvent.click(apply);
+  }
   rerender(
     <SessionControls
       waitForOperation={async (value) => value}
@@ -1067,13 +1087,39 @@ it("uses real typed control, finite BREAK, purge, drain and boundary actions", a
   ).toBeVisible();
 });
 
-it("disables read-only and flow-owned line controls and displays shared BREAK uncertainty", () => {
-  const current = session();
-  const { props, rerender } = setup({
-    ...current,
-    configuration: { ...current.configuration, flowControl: "rtsCts" },
-  });
-  expect(screen.getByRole("button", { name: "RTS on" })).toBeDisabled();
+it("locks only the line owned by the current flow mode and releases it on change", () => {
+  const { invoke, props, rerender } = setup();
+  for (const [flowControl, owned] of [
+    ["rtsCts", "RTS"],
+    ["dsrDtr", "DTR"],
+    ["xonXoff", null],
+    ["none", null],
+  ] as const) {
+    rerender(
+      <SessionControls
+        {...props}
+        waitForOperation={async (value) => value}
+        session={{
+          ...props.session,
+          configuration: { ...props.session.configuration, flowControl },
+        }}
+      />,
+    );
+    for (const line of ["DTR", "RTS"]) {
+      for (const level of ["on", "off"]) {
+        const button = screen.getByRole("button", { name: `${line} ${level}` });
+        if (line === owned) {
+          expect(button).toBeDisabled();
+          fireEvent.click(button);
+        } else expect(button).toBeEnabled();
+      }
+    }
+    expect(invoke).not.toHaveBeenCalled();
+  }
+});
+
+it("disables read-only line controls and displays shared BREAK uncertainty", () => {
+  const { props, rerender } = setup();
   const receipt = {
     ...operation(),
     target,
