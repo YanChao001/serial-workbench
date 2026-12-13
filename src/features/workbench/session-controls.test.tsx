@@ -387,6 +387,7 @@ function setupConfigurationApply(
     invoke: vi.fn().mockResolvedValue(admitted),
     watchActions: allowControlActions,
     waitForOperation,
+    onCancelOperation: vi.fn().mockResolvedValue(undefined),
     onConfigurationApplied,
   };
   const view = render(<SessionControls {...props} />);
@@ -416,7 +417,18 @@ function setupConfigurationApply(
     apply,
     onConfigurationApplied,
     publish,
-    settle: () => act(async () => finish(terminal)),
+    admitted,
+    onCancelOperation: props.onCancelOperation,
+    project(operations: Operation[], session = current) {
+      view.rerender(
+        <SessionControls
+          {...props}
+          session={session}
+          operations={operations}
+        />,
+      );
+    },
+    settle: (result: Operation = terminal) => act(async () => finish(result)),
   };
 }
 
@@ -931,6 +943,84 @@ it.each(["succeeded", "unknown"] as const)(
       screen.getByRole("button", { name: controlLabels.drain }),
     ).toBeDisabled();
     expect(props.invoke).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["cancelled", "succeeded", "unknown"] as const)(
+  "requests cancellation of the admitted configuration and follows the %s result",
+  async (state) => {
+    const control = await pendingConfigurationApply();
+    const { admitted, requested, project } = control;
+    const accepted: Operation = {
+      ...admitted,
+      state: "running",
+      revision: "2",
+    };
+    project([{ ...accepted, operationId: "unrelated" }, accepted]);
+    const apply = screen.getByRole("button", {
+      name: controlLabels.applyConfiguration,
+    });
+    const cancel = screen.getByRole("button", {
+      name: controlLabels.cancelConfiguration,
+    });
+    fireEvent.click(cancel);
+    const states = controlLabels.operationText.states;
+    await screen.findByText(states.cancel_requested);
+    expect(control.onCancelOperation).toHaveBeenCalledWith(
+      accepted,
+      expect.any(AbortSignal),
+    );
+    expect(cancel).toBeDisabled();
+    expect(apply).toBeDisabled();
+    expect(screen.queryByText(states.cancelled)).not.toBeInTheDocument();
+
+    const terminal: Operation = { ...accepted, state, revision: "3" };
+    if (state !== "cancelled")
+      terminal.result = {
+        kind: "configuration",
+        value: {
+          requested,
+          fields: CONFIG_FIELDS.map((field) =>
+            field === "baudRate"
+              ? { field, status: state === "unknown" ? "unknown" : "rejected" }
+              : { field, status: "applied", actual: requested[field] },
+          ),
+          readback: { ...session().configuration },
+          revision: "2",
+          boundaryEventSeq: "3",
+          txGate: "configuration_pending",
+        },
+      };
+    const pending: SessionSnapshot = {
+      ...session(),
+      revision: "3",
+      configurationRevision: "2",
+      txGate: "configuration_pending",
+    };
+    await control.settle(terminal);
+    project([terminal], state === "cancelled" ? session() : pending);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Baud rate")).toHaveValue("57600");
+    expect(apply).toBeEnabled();
+    expect(control.invoke).toHaveBeenCalledOnce();
+    expect(control.onConfigurationApplied).not.toHaveBeenCalled();
+    if (state === "cancelled") {
+      expect(screen.getByText(states.cancelled)).toBeInTheDocument();
+      return;
+    }
+    expect(
+      screen.getByText(controlLabels.pendingConfigurationHint),
+    ).toBeVisible();
+    fireEvent.click(screen.getByText(controlLabels.configurationReceipt));
+    const receipt = screen.getByRole("table", {
+      name: controlLabels.configurationReceipt,
+    });
+    expect(receipt).toHaveTextContent("57600");
+    expect(receipt).toHaveTextContent(
+      state === "unknown" ? controlLabels.unknown : controlLabels.rejected,
+    );
+    project([terminal], { ...pending, configurationRevision: "3" });
+    expect(receipt).not.toBeInTheDocument();
   },
 );
 

@@ -39,6 +39,7 @@ import {
   describeControlReceipt,
   SessionControlReceipts,
 } from "./session-control-receipts";
+import { OperationActions } from "./operation-actions";
 import type { OperationText } from "./operation-text";
 import { SessionInputSamples } from "./session-inputs";
 import { SessionQueueWait, type ReadQueue } from "./session-queue-wait";
@@ -62,6 +63,8 @@ export type SessionControlsLabels = Record<
   | "writeWaitMs"
   | "reconnectBackoffMs"
   | "applyConfiguration"
+  | "cancelConfiguration"
+  | "pendingConfigurationHint"
   | "resetConfiguration"
   | "invalidConfiguration"
   | "controlLines"
@@ -144,6 +147,10 @@ export type SessionControlsProps = {
   onWriteWaitModeChange?: (
     value: import("@/lib/generated/bindings").WriteWaitMode,
   ) => void;
+  onCancelOperation?: (
+    operation: Operation,
+    signal?: AbortSignal,
+  ) => Promise<void>;
   onConfigurationApplied?: (
     configuration: SessionSnapshot["configuration"],
   ) => void;
@@ -189,6 +196,7 @@ function ControlsForm({
   invoke,
   waitForOperation,
   watchActions,
+  onCancelOperation,
   onConfigurationApplied,
   writeWaitMode,
   onWriteWaitModeChange,
@@ -226,6 +234,7 @@ function ControlsForm({
   const [direction, setDirection] = useState<PurgeParams["direction"]>("both");
   const [scope, setScope] = useState<PurgeParams["scope"]>("both");
   const [locallyBusy, setBusy] = useState(false);
+  const [configurationId, setConfigurationId] = useState<string>();
   const [pendingLine, setPendingLine] = useState<ControlParams>();
   const [error, setError] = useState<{
     code: string;
@@ -293,6 +302,27 @@ function ControlsForm({
   const busy =
     locallyBusy ||
     sessionOperations.some((operation) => isOperationActive(operation.state));
+  const configurations =
+    mode === "parameters"
+      ? sessionOperations.filter(
+          (entry) =>
+            entry.actionId === "session.configure" &&
+            entry.executionHostId === actionTarget?.hostId,
+        )
+      : [];
+  // 取消只针对本面板接纳的操作，恢复依据当前配置修订，也适用于其他客户端的更改。
+  const submittedOperation = configurations.find(
+    (entry) => entry.operationId === configurationId,
+  );
+  const showRecovery = mode === "parameters" && pendingConfiguration && !busy;
+  const pendingReceipt = showRecovery
+    ? configurations.find(
+        (entry) =>
+          entry.result?.kind === "configuration" &&
+          entry.result.value.txGate === "configuration_pending" &&
+          entry.result.value.revision === session.configurationRevision,
+      )
+    : undefined;
   const inputs = useMemo<readonly HostActionCheckInput[]>(() => {
     if (!actionTarget || blocked) return [];
     const actions: ControlAction[] = [];
@@ -433,6 +463,7 @@ function ControlsForm({
       : controller.signal;
     setBusy(true);
     if (action.actionId === "session.control") setPendingLine(action.params);
+    if (action.actionId === "session.configure") setConfigurationId(undefined);
     setError(undefined);
     try {
       const operation = await invoke(
@@ -445,7 +476,9 @@ function ControlsForm({
         combined,
       );
       combined.throwIfAborted();
-      if (operation.error)
+      if (action.actionId === "session.configure")
+        setConfigurationId(operation.operationId);
+      else if (operation.error)
         throw {
           code: operation.error.code,
           operationId: operation.operationId,
@@ -470,6 +503,12 @@ function ControlsForm({
         terminal.target.sessionEpoch !== actionTarget.sessionEpoch
       )
         throw { code: "INVALID_OPERATION_RESULT" };
+      if (
+        action.actionId === "session.configure" &&
+        terminal.state === "cancelled" &&
+        (!terminal.error || terminal.error.code === "CANCELLED")
+      )
+        return terminal;
       if (terminal.error)
         throw {
           code: terminal.error.code,
@@ -618,6 +657,25 @@ function ControlsForm({
           <p role="status" id={`${id}-gate`}>
             {labels.gates[session.txGate]}
           </p>
+        )}
+        {submittedOperation?.state === "cancelled" && (
+          <p role="status">{labels.operationText.states.cancelled}</p>
+        )}
+        {showRecovery && (
+          <div className="space-y-2 text-sm">
+            <p>{labels.pendingConfigurationHint}</p>
+            {pendingReceipt && (
+              <details>
+                <summary className="cursor-pointer font-medium">
+                  {labels.configurationReceipt}
+                </summary>
+                <SessionControlReceipts
+                  operations={[pendingReceipt]}
+                  labels={labels}
+                />
+              </details>
+            )}
+          </div>
         )}
         {mode === "parameters" && (
           <fieldset disabled={disabled || session.readOnly}>
@@ -883,6 +941,24 @@ function ControlsForm({
       </div>
       {mode === "parameters" && (
         <div className="workbench-tool-footer">
+          {onCancelOperation &&
+            submittedOperation &&
+            isOperationActive(submittedOperation.state) && (
+              <OperationActions
+                operation={submittedOperation}
+                watchActions={watchActions}
+                disabled={disabled}
+                labels={{
+                  operation: labels.configuration,
+                  cancel: labels.cancelConfiguration,
+                  cancelRequested: labels.operationText.states.cancel_requested,
+                }}
+                formatError={labels.failure}
+                onCancel={(_, signal) =>
+                  onCancelOperation(submittedOperation, signal)
+                }
+              />
+            )}
           <Button
             size="sm"
             variant="outline"

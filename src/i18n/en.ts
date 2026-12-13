@@ -1330,6 +1330,9 @@ export const en = {
   "workbench.tools.writeWaitFixed": "Fixed timeout (advanced)",
   "workbench.tools.reconnectBackoffMs": "Reconnect backoff (ms)",
   "workbench.tools.applyConfiguration": "Apply configuration",
+  "workbench.tools.cancelConfiguration": "Request cancellation",
+  "workbench.tools.pendingConfigurationHint":
+    "Sending is paused until all settings are confirmed. Review and reapply the full configuration.",
   "workbench.tools.resetConfiguration": "Reset configuration",
   "workbench.tools.invalidConfiguration":
     "Enter positive integers within the supported range",

@@ -480,6 +480,7 @@ export function WorkbenchTools({
         invoke={invoke}
         waitForOperation={host.waitForOperation}
         watchActions={watchActions}
+        onCancelOperation={onCancelOperation}
         onConfigurationApplied={context.onConfigurationChange}
       />
     ) : (

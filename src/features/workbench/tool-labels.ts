@@ -26,6 +26,8 @@ export function workbenchToolLabels(t: Translate) {
     writeWaitMs: t("workbench.tools.writeWaitMs"),
     reconnectBackoffMs: t("workbench.tools.reconnectBackoffMs"),
     applyConfiguration: t("workbench.tools.applyConfiguration"),
+    cancelConfiguration: t("workbench.tools.cancelConfiguration"),
+    pendingConfigurationHint: t("workbench.tools.pendingConfigurationHint"),
     resetConfiguration: t("workbench.tools.resetConfiguration"),
     invalidConfiguration: t("workbench.tools.invalidConfiguration"),
     controlLines: t("workbench.tools.controlLines"),
