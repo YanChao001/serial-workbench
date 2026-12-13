@@ -168,6 +168,7 @@ import {
 } from "./manual-recording-controls";
 import { CredentialSendControl } from "./credential-send-control";
 import { createDraftStore } from "./draft-store";
+import { useViewSend } from "./view-send";
 import { restoreViewDraftIdentity, viewDraftKey } from "./draft-identity";
 import { resolveViewDevice } from "./view-device";
 import { ActivityPanel } from "./activity-panel";
@@ -1473,6 +1474,11 @@ export function WorkspaceLayout({
       ),
     };
   }
+  const viewSend = useViewSend(
+    JSON.stringify([nativeOwnershipKey, workspaceKey, workspaceSelection]),
+    selected,
+    tabNameSources,
+  );
   const isReplay = !!sessionId && replayIds.has(sessionId);
   const isReplayPeer = isReplay && sessionId?.startsWith("replay-peer-");
   const remoteReplay = Boolean(lanConnection && isReplay && !isReplayPeer);
@@ -3800,6 +3806,7 @@ export function WorkspaceLayout({
           preprocessDraftOwners={preprocessDraftOwners}
           preprocessScope={nativeOwnershipKey}
           preprocessQuery={preprocessQuery}
+          viewSend={viewSend}
           waitForSend={host.waitForOperation}
           holdSend={
             writableViewScope && target

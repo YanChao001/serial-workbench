@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -81,6 +82,7 @@ import {
 import { TxReceiptFacts } from "./tx-receipt-facts";
 import { confirmedSessionWrite } from "./send-history-model";
 import { useHoldSend } from "./use-hold-send";
+import { createViewSend, type ViewSend } from "./view-send";
 import {
   appendSendChecksum,
   DEFAULT_SEND_CHECKSUM,
@@ -180,6 +182,7 @@ export type SendPanelProps = {
     source?: SendSourceMetadata,
     expectedRevision?: string,
   ) => Promise<Operation>;
+  viewSend?: ViewSend;
   waitForSend?: HostContextValue["waitForOperation"];
   holdSend?: {
     scope: string;
@@ -270,6 +273,7 @@ export function SendPanel({
   onDraftChange,
   labels,
   onSend,
+  viewSend,
   waitForSend,
   holdSend,
   globalSendPreview,
@@ -353,16 +357,12 @@ export function SendPanel({
       : DEFAULT_SEND_CHECKSUM;
   if (checksumState.owner !== checksumOwner)
     setChecksumState({ owner: checksumOwner, value: DEFAULT_SEND_CHECKSUM });
-  const [sendState, setSendState] = useState<{
-    scope: string | null;
-    busy: boolean;
-    receipt?: Operation;
-    error?: string;
-    errorCode?: string;
-    errorEventKey?: string;
-  }>({ scope: null, busy: false });
-  const currentSend = sendState.scope === sessionScope ? sendState : undefined;
-  const admittedReceipt = currentSend?.receipt;
+  const tracker = useMemo(
+    () => viewSend ?? createViewSend(sessionScope),
+    [viewSend, sessionScope],
+  );
+  const currentSend = useSyncExternalStore(tracker.subscribe, tracker.snapshot);
+  const admittedReceipt = currentSend.receipt;
   const receiptId = admittedReceipt?.operationId;
   const admittedRevision = parseU64(admittedReceipt?.revision);
   const receipt =
@@ -376,7 +376,7 @@ export function SendPanel({
       );
     }) ?? admittedReceipt;
   const busy =
-    !!currentSend?.busy ||
+    !!currentSend.pending ||
     (!waitForSend && !!receipt && isOperationActive(receipt.state));
   const txReceipt =
     receipt?.result?.kind === "tx" ? receipt.result.value : undefined;
@@ -390,10 +390,10 @@ export function SendPanel({
         : receipt.state,
       labels,
     );
-  const error = currentSend?.error;
+  const error = currentSend.error;
   const errorCode =
     error !== undefined
-      ? currentSend?.errorCode
+      ? currentSend.errorCode
       : (receipt?.error?.code ?? txReceipt?.backendError?.code);
   const outcome =
     txReceipt?.outcome ??
@@ -418,26 +418,23 @@ export function SendPanel({
       : undefined;
   const noticeMessage = error ?? receiptFault;
   const noticeEventKey = error
-    ? currentSend?.errorEventKey
+    ? currentSend.errorEventKey
     : receiptFault && receipt
       ? operationFailureKey(receipt)
       : undefined;
-  const pending = useRef<AbortController | null>(null);
+  const preparing = useRef<AbortController | null>(null);
   useEffect(() => {
     setReceiptOpen(false);
     setConversionError(undefined);
     setEscapeError(undefined);
-    setSendState((current) =>
-      current.scope === sessionScope
-        ? current
-        : { scope: sessionScope, busy: false },
-    );
+  }, [tracker]);
+  useLayoutEffect(() => {
     return () => {
-      // 结束旧会话代次的等待；Host 已提交操作仍由真实回执决定结果。
-      pending.current?.abort();
-      pending.current = null;
+      // 切走时撤销尚未提交的变换。已交给 Host 的请求继续由原视图跟踪。
+      if (!viewSend || preparing.current) tracker.stopWaiting();
+      preparing.current = null;
     };
-  }, [sessionScope]);
+  }, [tracker, viewSend]);
   const endingKind = ending.kind;
   const basePreview = useMemo<SendPreview>(() => {
     let field: "draft" | "ending" = "ending";
@@ -637,21 +634,17 @@ export function SendPanel({
       disabled ||
       preview.invalid ||
       busy ||
-      pending.current ||
+      tracker.snapshot().pending ||
       !prepared?.byteLength ||
       scopeSignal?.aborted
     )
       return;
     const controller = new AbortController();
     const version = admissionVersion.current;
-    pending.current = controller;
-    setSendState((current) => ({
-      scope: sessionScope,
-      busy: true,
-      receipt: current.scope === sessionScope ? current.receipt : undefined,
-    }));
+    preparing.current = controller;
+    tracker.update({ pending: controller, receipt: admittedReceipt });
     const isCurrent = () =>
-      !controller.signal.aborted && pending.current === controller;
+      !controller.signal.aborted && tracker.snapshot().pending === controller;
     let admitted: Operation | undefined;
     try {
       const sourceText = preview.source;
@@ -661,15 +654,12 @@ export function SendPanel({
         : undefined;
       if (!isCurrent()) return;
       if (scopeSignal?.aborted || version !== admissionVersion.current) {
-        setSendState((current) =>
-          current.scope === sessionScope
-            ? { ...current, busy: false }
-            : current,
-        );
+        tracker.update({ receipt: admittedReceipt });
         return;
       }
       const source =
         sourceText && transforms ? { sourceText, transforms } : undefined;
+      preparing.current = null;
       admitted =
         scopeSignal || preprocess.enabled
           ? await onSend(bytes, controller.signal, source, session?.revision)
@@ -678,7 +668,7 @@ export function SendPanel({
             : await onSend(bytes, controller.signal);
       if (!isCurrent()) return;
       if (waitForSend && isOperationActive(admitted.state)) {
-        setSendState({ scope: sessionScope, busy: true, receipt: admitted });
+        tracker.update({ pending: controller, receipt: admitted });
         // 停止连发手势不影响已接纳写入的回执等待。
         const settled = await waitForSend(
           admitted,
@@ -693,25 +683,21 @@ export function SendPanel({
           throw new ContractValidationError();
         admitted = settled;
       }
-      setSendState({ scope: sessionScope, busy: false, receipt: admitted });
+      tracker.update({ receipt: admitted });
       return admitted;
     } catch (reason) {
       const code = nativeErrorCode(reason);
       if (isCurrent())
-        setSendState((current) => ({
-          scope: sessionScope,
-          busy: false,
-          receipt:
-            admitted ??
-            (current.scope === sessionScope ? current.receipt : undefined),
+        tracker.update({
+          receipt: admitted ?? admittedReceipt,
           error: admitted
             ? labels.sendWaitFailed
             : (formatError?.({ code }) ?? `${labels.send}: ${labels.failed}`),
           errorCode: code,
           errorEventKey: operationFailureEventKey(reason),
-        }));
+        });
     } finally {
-      if (pending.current === controller) pending.current = null;
+      if (preparing.current === controller) preparing.current = null;
     }
   }
   const canHold =

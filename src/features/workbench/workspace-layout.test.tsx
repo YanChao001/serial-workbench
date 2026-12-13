@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { Toaster } from "sonner";
 import type {
   ActivitySummary,
+  Operation,
   WorkspaceDocument,
 } from "@serial-workbench/contracts";
 import {
@@ -3580,6 +3581,130 @@ it("restores client drafts without sending and keeps duplicate views independent
     "STATUS?",
   );
 });
+function deferredOperation() {
+  let resolve!: (value: Operation) => void;
+  const promise = new Promise<Operation>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+async function openSendView(adapter: WorkbenchHost) {
+  const content = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialDrafts={{ "session-session": "Hello" }}
+    />
+  );
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: /Open Virtual serial/ }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  return {
+    send: () => screen.getByRole("button", { name: labels.send }),
+    draft: () => screen.getByRole("textbox", { name: labels.draft }),
+    receipt: () =>
+      within(screen.getByRole("region", { name: labels.send })).getByRole(
+        "button",
+        { name: labels.receipt },
+      ),
+    duplicate: () =>
+      fireEvent.click(screen.getByRole("button", { name: "New view" })),
+    select: (index: number) =>
+      fireEvent.click(screen.getAllByRole("tab")[index]!),
+    refresh: () => view.rerender(content()),
+  };
+}
+
+it("keeps admission, terminal wait and the actual receipt with the sending view", async () => {
+  const adapter = host();
+  const ui = await openSendView(adapter);
+  const admission = deferredOperation();
+  const terminal = deferredOperation();
+  const send = vi.mocked(adapter.send);
+  send.mockReturnValueOnce(admission.promise);
+  send.mockResolvedValueOnce(operation("other-view"));
+  vi.mocked(adapter.waitForOperation).mockReturnValueOnce(terminal.promise);
+  fireEvent.click(ui.send());
+  const [target, , signal] = send.mock.calls[0]!;
+  const queued: Operation = {
+    ...operation("first-view"),
+    actionId: "session.tx",
+    target,
+    state: "queued",
+  };
+  ui.duplicate();
+  expect(signal?.aborted).toBe(false);
+  fireEvent.change(ui.draft(), { target: { value: "second" } });
+  await act(async () => {
+    fireEvent.click(ui.send());
+  });
+  expect(send.mock.calls[1]?.[1]).toEqual(new TextEncoder().encode("second"));
+  ui.select(0);
+  expect(ui.draft()).toHaveValue("Hello");
+  expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+  fireEvent.keyDown(ui.draft(), { key: "Enter", ctrlKey: true });
+  expect(send).toHaveBeenCalledTimes(2);
+
+  ui.select(1);
+  await act(async () => admission.resolve(queued));
+  expect(adapter.waitForOperation).toHaveBeenCalledWith(
+    queued,
+    signal,
+    "terminal",
+  );
+  expect(ui.send()).toBeEnabled();
+  ui.select(0);
+  expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+  ui.select(1);
+  const record = txItem("tx", "0", "partial");
+  if (record.kind !== "source" || record.event.kind !== "tx")
+    throw new Error("Expected a TX receipt");
+  const settled: Operation = {
+    ...queued,
+    state: "succeeded",
+    revision: "2",
+    result: {
+      kind: "tx",
+      value: { ...record.event.payload, operationId: queued.operationId },
+    },
+  };
+  await act(async () => terminal.resolve(settled));
+  const receiptButton = ui.receipt;
+  fireEvent.click(receiptButton());
+  const receipt = () => screen.findByRole("status", { name: labels.receipt });
+  expect(await receipt()).toHaveTextContent("other-view");
+  fireEvent.click(receiptButton());
+  ui.select(0);
+  expect(ui.send()).toBeEnabled();
+  fireEvent.click(receiptButton());
+  expect(await receipt()).toHaveTextContent(queued.operationId);
+  expect(await receipt()).toHaveTextContent(labels.partial);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("retires an inactive view's pending request when the session epoch changes", async () => {
+  const adapter = host();
+  const ui = await openSendView(adapter);
+  const admission = deferredOperation();
+  const send = vi.mocked(adapter.send);
+  send.mockReturnValueOnce(admission.promise);
+  fireEvent.click(ui.send());
+  const signal = send.mock.calls[0]![2];
+  ui.duplicate();
+  expect(signal?.aborted).toBe(false);
+  adapter.state = {
+    ...adapter.state,
+    sessions: [{ ...session(), sessionEpoch: "2" }],
+  };
+  ui.refresh();
+  expect(signal?.aborted).toBe(true);
+  ui.select(0);
+  await act(async () => admission.resolve(operation("old-epoch")));
+  expect(ui.send()).toBeEnabled();
+  expect(ui.receipt()).toBeDisabled();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 function mcpQuery(
   id: string,
   client: string,
