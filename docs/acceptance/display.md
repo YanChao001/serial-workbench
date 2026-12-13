@@ -80,6 +80,10 @@ Windows x64 无头 Chromium 用基线 `88e62e22` 复现分帧列表在用户点�
 
 ## 接收视图冻结（DISP-11）
 
+**回看与选择（DISP-10）。** 拖动滚动条向上回看，分别让新数据和松手先于滚动事件到达。视图应停在阅读位置，提示新到记录数。缩放后若仍在底部，保持跟随。不换行正文获得焦点后，PageUp 可回看，PageDown 滚到底部恢复跟随。横向移动和子控件自身的滚动不改变跟随状态。
+
+**持续追加。** 正向或反向选中一条正文，连续追加两段，原选区内容应不变。重新全选可读完整正文。[组件测试](../../src/features/workbench/receive-text.test.tsx)和[无头场景](../../e2e/browser/receive-layout-cost.spec.ts)覆盖文本节点内部及容器末尾两种选区边界。
+
 Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按[实时图表复跑步骤](./charts.md#实时字段图表viz-02)设置 `SWB_LIVE_CHART_FREEZE_TERMINAL=1`，关闭源码跳转专项。真实 Host 通过签名 TCP 插件接收独立回环对端的数据，显示缓存为 1 MiB。冻结后只显示偏移 0 的 `SWBtrace` 及 8 B 计数。负载结束时仍保留这份快照，状态区提示待显示更新与缓存裁剪。恢复显示后，跳到缓存开头，首条 RX 记录的可访问字节偏移为 7,213,568，恰为 8,262,144 减去 1,048,576。缓存裁剪提示仍可见，读者或录制队列缺口提示未出现。
 
 独立 Raw 读回连续的 506 个 RX 事件和 8,262,144 个字节，SHA-256 为 `2cee420f2ea20a3c1ce1e240db9b0a3afbcddf20ed4cdad124684ebc8ceaf83e`。录制正常封存，来源连续、容器完整，写入、落盘与验证水位均为 506。本轮收据在 `.cache/live-chart-benchmark/disp11-freeze-acceptance-20261208-075239/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `91400ee0f7b4c0cb0947907bbf8c459ab5561e033e9eae4f8b95e845b8075c7a` 和 `49b9137ebbd771f10bfeffb5ea2e0ec4e8beca3f876bd3a4ea3baa1fccbd7b4b`。

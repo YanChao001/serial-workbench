@@ -2,12 +2,24 @@ import { memo, useLayoutEffect, useRef } from "react";
 
 const RECEIVE_TEXT_NODE_MIN = 256;
 
+function selectionEndsAfterLastChild(element: HTMLSpanElement) {
+  const selection = element.ownerDocument.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  // A range ending after the node would also select any text appended inside it.
+  const range = selection.getRangeAt(0);
+  return (
+    range.endContainer === element &&
+    range.endOffset === element.childNodes.length
+  );
+}
+
 function appendReceiveText(element: HTMLSpanElement, suffix: string) {
   const last = element.lastChild;
   let start = 0;
   if (
     last instanceof Text &&
-    (last.length < RECEIVE_TEXT_NODE_MIN || !last.data.endsWith("\n"))
+    (last.length < RECEIVE_TEXT_NODE_MIN || !last.data.endsWith("\n")) &&
+    !selectionEndsAfterLastChild(element)
   ) {
     const lineEnd = suffix.indexOf(
       "\n",

@@ -162,6 +162,25 @@ function selectReceivePayload(page: Page) {
   });
 }
 
+test("selecting the entire receive payload excludes future batches", async ({
+  page,
+}) => {
+  await openReceiveFixture(page);
+  await displayBurst(page, Buffer.from("Hello"), 0, "Hello");
+  await page.locator(payloadSelector).evaluate((element) => {
+    const selection = document.getSelection();
+    if (!selection) throw new Error("Expected selectable receive text");
+    selection.setBaseAndExtent(element, element.childNodes.length, element, 0);
+  });
+  const selection = () =>
+    page.evaluate(() => document.getSelection()?.toString());
+  expect(await selection()).toBe("Hello");
+  await displayBurst(page, Buffer.from("World"), 5, "HelloWorld");
+  await displayBurst(page, Buffer.from("again"), 10, "HelloWorldagain");
+  expect(await selection()).toBe("Hello");
+  expect(await selectReceivePayload(page)).toBe("HelloWorldagain");
+});
+
 for (const [name, bytes] of [
   ["short multilingual UTF-8", multilingualBytes(1024)],
   ["large multilingual UTF-8", multilingualBytes(largeBurstSize)],

@@ -37,6 +37,80 @@ function nativeTaskQueue() {
 describe("ReceiveText staged append", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  function renderGreeting() {
+    const followAfterAppend = vi.fn();
+    const view = (text: string) => (
+      <ReceiveText
+        text={text}
+        unwrapped={false}
+        stageEligible
+        followAfterAppend={followAfterAppend}
+      />
+    );
+    const { container, rerender } = render(view("Hello"));
+    return {
+      container,
+      payload: container.firstElementChild!,
+      update: (text: string) => rerender(view(text)),
+    };
+  }
+
+  it.each(["forward", "backward"])(
+    "keeps a %s selection of the payload from growing with incoming text",
+    (direction) => {
+      const { payload, update } = renderGreeting();
+      const selection = document.getSelection()!;
+      const range = document.createRange();
+      range.selectNodeContents(payload);
+      selection.removeAllRanges();
+      try {
+        if (direction === "forward") selection.addRange(range);
+        else selection.setBaseAndExtent(payload, range.endOffset, payload, 0);
+        expect(selection.toString()).toBe("Hello");
+
+        update("HelloWorld");
+        expect(payload.textContent).toBe("HelloWorld");
+        expect(selection.toString()).toBe("Hello");
+        expect(selection.anchorOffset).toBe(direction === "forward" ? 0 : 1);
+        expect(selection.focusOffset).toBe(direction === "forward" ? 1 : 0);
+
+        const tail = payload.lastChild;
+        update("HelloWorld!");
+        expect(payload.lastChild).toBe(tail);
+        expect(selection.toString()).toBe("Hello");
+      } finally {
+        selection.removeAllRanges();
+      }
+    },
+  );
+
+  it.each(["none", "caret", "outer"])(
+    "continues the same text node with selection state %s",
+    (state) => {
+      const { payload, container, update } = renderGreeting();
+      const first = payload.firstChild;
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      try {
+        if (state === "caret")
+          selection.setBaseAndExtent(payload, 1, payload, 1);
+        if (state === "outer")
+          selection.setBaseAndExtent(container, 0, container, 1);
+        update("HelloWorld");
+        expect(payload.lastChild).toBe(first);
+        expect(payload.textContent).toBe("HelloWorld");
+        if (state === "caret") {
+          expect(selection.isCollapsed).toBe(true);
+          expect(selection.anchorNode).toBe(payload);
+          expect(selection.anchorOffset).toBe(1);
+        }
+        if (state === "outer") expect(selection.toString()).toBe("HelloWorld");
+      } finally {
+        selection.removeAllRanges();
+      }
+    },
+  );
+
   it("keeps a cross-node selection exact when CRLF and combining marks arrive in parts", () => {
     const queue = nativeTaskQueue();
     const props = {

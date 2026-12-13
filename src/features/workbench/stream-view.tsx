@@ -180,6 +180,19 @@ function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
 
+type ScrollIntent =
+  | { top: number; direction: "up" | "down" }
+  | { top: number; direction: "drag"; review: () => void };
+
+function movedUp(element: HTMLElement, intent: ScrollIntent | null) {
+  return (
+    intent !== null &&
+    intent.direction !== "down" &&
+    element.scrollTop < intent.top - 0.5 &&
+    !atStreamEnd(element)
+  );
+}
+
 const RECEIVE_DIRECTION_GLYPH = "↓";
 
 const StreamRowMetadata = memo(function StreamRowMetadata({
@@ -488,10 +501,8 @@ export function StreamView({
   >(undefined);
   const content = useRef<HTMLDivElement>(null);
   const followInset = useRef(0);
-  const scrollIntent = useRef<{
-    top: number;
-    direction: "up" | "down" | "drag";
-  } | null>(null);
+  const scrollIntent = useRef<ScrollIntent | null>(null);
+  const followingActive = useRef(true);
   const touchY = useRef<number | null>(null);
   const [longRecordReading] = useState(
     () => new Map<string, LongRecordReading>(),
@@ -637,8 +648,23 @@ export function StreamView({
         : snapshot;
     });
   }, [historyMaxRecords, historyMaxBytes]);
+  // 拖动时 scrollTop 可能先于 scroll 事件改变。追加和松手都不能抹掉这次上滚。
+  const reviewPendingDrag = useCallback(() => {
+    const log = viewport.current;
+    const intent = scrollIntent.current;
+    if (
+      !followingActive.current ||
+      !log ||
+      intent?.direction !== "drag" ||
+      !movedUp(log, intent)
+    )
+      return false;
+    intent.review();
+    return true;
+  }, []);
   useEffect(() => {
     const release = (event: Event) => {
+      if (event.type === "pointerup") reviewPendingDrag();
       if (
         event.type !== "pointerup" ||
         scrollIntent.current?.direction === "drag"
@@ -654,7 +680,7 @@ export function StreamView({
       window.removeEventListener("pointercancel", release, true);
       window.removeEventListener("blur", release);
     };
-  }, []);
+  }, [reviewPendingDrag]);
   useStreamNotices(items, labels.gapHelp, replay ? undefined : labels);
   const pendingBoundary = useMemo(
     () => (frozen ? new Set(frozen.map(streamItemIdentity)) : reviewed),
@@ -670,7 +696,6 @@ export function StreamView({
   );
   const fixedPage = fixedPageKey !== undefined;
   const following = !fixedPage && !frozen && !reviewed;
-  const followingActive = useRef(true);
   const reviewHistory = () => {
     if (frozen || fixedPage) return;
     setReviewed((current) => current ?? new Set(items.map(streamItemIdentity)));
@@ -1092,7 +1117,7 @@ export function StreamView({
   }, [rawSearchOpen]);
   const followToEnd = useCallback(() => {
     const element = viewport.current;
-    if (!followingActive.current || !element) return;
+    if (!followingActive.current || !element || reviewPendingDrag()) return;
     const viewportHeight = element.clientHeight;
     if (viewportHeight === 0) return;
     const scrollHeight = element.scrollHeight;
@@ -1118,7 +1143,7 @@ export function StreamView({
     // 新补齐量不足一个 CSS 像素，浏览器会将目标钳制到末尾。
     element.scrollTop = scrollHeight + 1;
     if (scrollIntent.current) scrollIntent.current.top = element.scrollTop;
-  }, []);
+  }, [reviewPendingDrag]);
   useLayoutEffect(() => {
     followingActive.current = following;
     if (following && !showAnsi) followToEnd();
@@ -2619,8 +2644,17 @@ export function StreamView({
               }
             }}
             onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) return;
+              if (event.defaultPrevented) return;
               const element = event.currentTarget;
+              const target = event.target;
+              const verticalPayloadKey =
+                target instanceof HTMLElement &&
+                target.matches('span[data-unwrapped="true"]') &&
+                ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(
+                  event.key,
+                ) &&
+                target.scrollHeight <= target.clientHeight;
+              if (target !== element && !verticalPayloadKey) return;
               if (
                 (rowWindow.enabled || fixedPage) &&
                 (event.key === "Home" || event.key === "End")
@@ -2658,6 +2692,7 @@ export function StreamView({
               scrollIntent.current = {
                 top: event.currentTarget.scrollTop,
                 direction: "drag",
+                review: reviewHistory,
               };
             }}
             onTouchStart={(event) => {
@@ -2692,10 +2727,7 @@ export function StreamView({
               if (fixedPageHasRows && !fixedPageScroll.current.restoring)
                 fixedPageScroll.current.position = element.scrollTop;
               rowWindow.sync(element);
-              const upward =
-                scrollIntent.current !== null &&
-                scrollIntent.current.direction !== "down" &&
-                element.scrollTop < scrollIntent.current.top - 0.5;
+              const upward = movedUp(element, scrollIntent.current);
               const downward =
                 scrollIntent.current !== null &&
                 scrollIntent.current.direction !== "up" &&
