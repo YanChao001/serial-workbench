@@ -384,27 +384,49 @@ it("expands escapes without sending and appends the selected suffix once on send
   );
 });
 
-it("keeps the source and selects the full incomplete escape for correction", () => {
-  const change = vi.fn();
-  const original = "中\\xF";
-  render(
-    <SendPanel
-      draft={original}
-      onDraftChange={change}
-      labels={labels}
-      onSend={vi.fn()}
-    />,
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: labels.expandSendEscapes }),
-  );
-  const input = screen.getByRole("textbox", { name: "Send input" });
-  expect(input).toHaveValue(original);
-  expect(input).toHaveProperty("selectionStart", 1);
-  expect(input).toHaveProperty("selectionEnd", 4);
-  expect(input).toHaveFocus();
-  expect(change).not.toHaveBeenCalled();
-});
+it.each([
+  {
+    issue: "incomplete escape",
+    original: "中\\xF",
+    start: 1,
+    message: labels.invalidSendEscape,
+  },
+  {
+    issue: "oversized expansion",
+    original: "A".repeat(21_845) + "\\r",
+    start: 21_845,
+    message: labels.escapedDraftTooLong,
+  },
+])(
+  "selects the $issue and describes it without a toast until edited",
+  ({ original, start, message }) => {
+    const change = vi.fn();
+    render(
+      <SendPanel
+        draft={original}
+        onDraftChange={change}
+        labels={labels}
+        onSend={vi.fn()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.expandSendEscapes }),
+    );
+    const input = screen.getByRole("textbox", { name: "Send input" });
+    expect(input).toHaveValue(original);
+    expect(input).toHaveProperty("selectionStart", start);
+    expect(input).toHaveProperty("selectionEnd", original.length);
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(message);
+    expect(change).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "OK" } });
+    expect(change).toHaveBeenCalledWith("OK");
+    expect(input).not.toHaveAttribute("aria-invalid", "true");
+    expect(input).not.toHaveAttribute("aria-describedby");
+  },
+);
 
 it("shows the exact invalid HEX position and selects it without queuing a send", () => {
   const send = vi.fn();

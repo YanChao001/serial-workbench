@@ -565,6 +565,10 @@ export function SendPanel({
                   ? labels.invalidHexEndingAt
                   : labels.invalidHexDraftAt
                 ).replace("{position}", String(hexPosition));
+  const escapeMessage =
+    escapeError?.kind === "limit"
+      ? labels.escapedDraftTooLong
+      : labels.invalidSendEscape;
   const conversionMessage =
     conversionError === "INVALID_HEX"
       ? labels.invalidHex
@@ -1227,6 +1231,11 @@ export function SendPanel({
           {previewError}
         </p>
       )}
+      {escapeError && (
+        <p id={`${id}-escape`} className="sr-only">
+          {escapeMessage}
+        </p>
+      )}
       <span id={`${id}-send-reason`} className="sr-only">
         {sendButtonHint}
       </span>
@@ -1245,13 +1254,7 @@ export function SendPanel({
         noticeKey={`draft-escape:${escapeError?.kind ?? "none"}:${escapeError?.start ?? ""}`}
         level="error"
       >
-        {escapeError && (
-          <p id={`${id}-escape`} role="alert">
-            {escapeError.kind === "limit"
-              ? labels.escapedDraftTooLong
-              : labels.invalidSendEscape}
-          </p>
-        )}
+        {escapeError && <p role="alert">{escapeMessage}</p>}
       </WorkbenchNotice>
       <WorkbenchNotice
         noticeKey={`draft-conversion:${conversionError ?? "none"}`}
