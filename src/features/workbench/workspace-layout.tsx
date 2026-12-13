@@ -80,7 +80,6 @@ import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
 import type { SessionTemplateConnection } from "./session-template-tool";
 import type { BroadcastMemory } from "./broadcast-send-tool";
-import { SendHistoryTool } from "./send-history-tool";
 import { PluginTransportParameters } from "./plugin-transport-parameters";
 import { TcpConnectionParameters } from "./tcp-connection-parameters";
 import { UdpConnectionParameters } from "./udp-connection-parameters";
@@ -190,6 +189,9 @@ import {
 } from "./window-layout-template";
 import "./workbench.css";
 
+const SendHistoryTool = lazy(async () => ({
+  default: (await import("./send-history-tool")).SendHistoryTool,
+}));
 const ReplayComparisonDialog = lazy(() => import("./replay-comparison-dialog"));
 const ReplayPeerPanel = lazy(async () => ({
   default: (await import("./replay-peer-panel")).ReplayPeerPanel,
