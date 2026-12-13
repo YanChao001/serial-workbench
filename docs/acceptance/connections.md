@@ -95,6 +95,10 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 在另一只适配器占用同名端口、目录失效、设备移除、会话已打开和 Host 切换的条件下重复选择。历史只有端口名时不用于匹配另一只设备。失效收藏通过「设备 → 已保存」核对身份后重绑定。旧历史缺少端口名仍可读取。 [Host 保存测试](../../crates/host/tests/device_identity.rs) · [浏览器验收](../../e2e/browser/workspace-workflow.spec.ts)
 
+**预设变化与恢复。** 运行[四目标预检](../testing.md#运行时预检)的 `connection-presets`。本机用 `cargo test --locked -p serial-workbench-host --test device_identity` 核对身份规则。再运行 [Host 集成测试](../../crates/host/tests/device_runtime_host.rs)中的 `host_directory_refresh`、`host_favorites_and_rebind` 和 `rebind_compares` 三例。隔离 Host 用同一临时目录重启，读回 19,200 波特的最近连接，以及 57,600 波特的重绑收藏和完整修订。两次重启均不应自动打开端口。
+
+[组件回归](../../src/features/workbench/workspace-layout.test.tsx)中保持原端口在线，分别删除、改绑收藏或更新线路参数，旧选择应变为未匹配。另一客户端已打开只读会话时，附着请求应与显示的实际配置一致。用浏览器夹具让不同序列号的适配器接管同名端口，核对旧收藏不能打开。显式重绑后重新选择收藏并打开，只允许向新设备提交一次原配置，全程不发送数据。
+
 2026-12-09 Windows x64 的 45 项 Rust 和 331 项组件测试通过。隔离真实 Host 使用虚拟回环完成打开、保存收藏、进程停止和重新配对。1,240 px 窗口保存 19,200 波特的收藏，重启后在 420 px 窗口同时显示该收藏及 9,600 波特的历史。选择历史后，显式打开按原参数提交一次，预选期间没有打开请求，工作区修订保持为 2。实际串口换口、剩余适用平台和正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/321)
 
 界面候选 `501a67c6` 的 42 项 Chromium 用例通过。1,050 px 英文暗色和 420 px 中文浅色中，端口选择器和工具栏保持原位置，收藏项和最近项各自恢复所有线路配置。扩展回归在主线复现模板两组参数错行和插件草稿断言未跟上 Native 窗口标记的问题。候选恢复宽窗参数并排对照和窄窗纵向阅读，同时验证插件打开前后 Native 草稿标记由有到无。

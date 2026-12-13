@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { defaults, type DeviceDescriptor } from "@serial-workbench/contracts";
-import { connectionPresets, resolveRecentDevice } from "./connection-presets";
+import {
+  connectionPresets,
+  currentConnectionPreset,
+  resolveRecentDevice,
+} from "./connection-presets";
 import { session } from "./test-fixtures";
 
 const port = {
@@ -52,6 +56,50 @@ test("a recent connection survives a directory rebuild using the original locati
         fingerprint: { transport: "virtual", evidence: "unreliable" },
       },
     ]),
+  ).toBeUndefined();
+});
+
+test("a selected history entry follows its Host and device, without silently switching to newer parameters", () => {
+  const list = { revision: "1", entries: [entry] };
+  const selected = connectionPresets(undefined, list, [port], "local")
+    .history[0]!;
+  const refreshed = (
+    device: DeviceDescriptor,
+    configuration = entry.configuration,
+  ) =>
+    connectionPresets(
+      undefined,
+      {
+        revision: "2",
+        entries: [{ ...entry, deviceId: device.deviceId, configuration }],
+      },
+      [device],
+      device.hostId,
+    );
+  const renamed = { ...port, systemName: "COM12" };
+  expect(currentConnectionPreset(refreshed(renamed), selected)?.device).toEqual(
+    renamed,
+  );
+  expect(
+    currentConnectionPreset(refreshed({ ...port, hostId: "remote" }), selected),
+  ).toBeUndefined();
+  expect(
+    currentConnectionPreset(
+      refreshed({ ...port, deviceId: "replacement" }),
+      selected,
+    ),
+  ).toBeUndefined();
+  expect(
+    currentConnectionPreset(
+      refreshed(port, {
+        ...entry.configuration,
+        readWaitMs: "4321",
+      }),
+      selected,
+    ),
+  ).toBeUndefined();
+  expect(
+    currentConnectionPreset({ favorites: [], history: [] }, selected),
   ).toBeUndefined();
 });
 

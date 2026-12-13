@@ -100,6 +100,13 @@ impl Fixture {
     }
     async fn with_provider(second_port: bool, opener: Option<TransportOpener>) -> Self {
         let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        Self::start(dir, second_port, opener).await
+    }
+    async fn start(
+        dir: tempfile::TempDir,
+        second_port: bool,
+        opener: Option<TransportOpener>,
+    ) -> Self {
         let mut server = HostServer::bind(dir.path()).await.unwrap();
         let store = server.store();
         let auth = server.auth();
@@ -313,9 +320,13 @@ impl Fixture {
             ..WorkspaceDocument::default()
         }
     }
-    async fn finish(self) {
+    async fn shutdown(self) -> tempfile::TempDir {
         self.stop.send(()).unwrap();
         self.running.await.unwrap().unwrap();
+        self._dir
+    }
+    async fn finish(self) {
+        drop(self.shutdown().await);
     }
 }
 fn success(reply: RpcReply) -> RpcResult {
@@ -343,11 +354,15 @@ async fn host_directory_refresh_publishes_real_provider_snapshot_and_open_record
             .any(|device| device.device_id == id("virtual:echo"))
     );
     let target = f.target("device", serial.device_id.as_str());
+    let configuration = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(19200)).unwrap(),
+        ..SerialConfiguration::default()
+    };
     let opened = f
         .invoke(
             &target,
             "device.open",
-            json!({"configuration":SerialConfiguration::default()}),
+            json!({"configuration":configuration}),
             None,
         )
         .await;
@@ -364,6 +379,7 @@ async fn host_directory_refresh_publishes_real_provider_snapshot_and_open_record
     assert_eq!(recent.entries.len(), 1);
     assert_eq!(recent.entries[0].device_id, target.id);
     assert_eq!(recent.entries[0].port_name.as_deref(), Some("COM42"));
+    assert_eq!(recent.entries[0].configuration, configuration);
     let query = f.query(
         &f.host(),
         "state.snapshot",
@@ -387,13 +403,20 @@ async fn host_directory_refresh_publishes_real_provider_snapshot_and_open_record
         .await;
     assert_eq!(forged.state, OperationState::Failed);
     assert_eq!(f.provider.opens.load(Ordering::SeqCst), 1);
-    f.finish().await;
+
+    let restarted = Fixture::start(f.shutdown().await, false, None).await;
+    let restored = restarted.read(&restarted.host(), "recent.list").await;
+    assert_eq!(restored, QueryResult::Recent(recent));
+    assert_eq!(restarted.provider.opens.load(Ordering::SeqCst), 0);
+    restarted.finish().await;
 }
 
 #[tokio::test]
 async fn host_favorites_and_rebind_share_document_cas_and_preserve_binding_preferences() {
     let f = Fixture::new().await;
-    let workspace = f.workspace();
+    let mut workspace = f.workspace();
+    workspace.bindings[0].configuration.baud_rate =
+        PositiveU64::try_from(U64::from(57600)).unwrap();
     WorkspaceService::new(f.store.clone(), id("bench"))
         .save(0.into(), workspace.clone())
         .unwrap();
@@ -470,7 +493,18 @@ async fn host_favorites_and_rebind_share_document_cas_and_preserve_binding_prefe
         saved.document
     );
     assert_eq!(f.provider.opens.load(Ordering::SeqCst), 0);
-    f.finish().await;
+
+    let restarted = Fixture::start(f.shutdown().await, false, None).await;
+    let QueryResult::Workspace(restored) = restarted.read(&target, "workspace.read").await else {
+        panic!("workspace")
+    };
+    assert_eq!(
+        restored.document.value.favorite_binding_ids,
+        vec![id("binding")]
+    );
+    assert_eq!(restored.document, saved.document);
+    assert_eq!(restarted.provider.opens.load(Ordering::SeqCst), 0);
+    restarted.finish().await;
 }
 
 #[tokio::test]

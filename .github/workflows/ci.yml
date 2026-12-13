@@ -67,7 +67,7 @@ on:
           - x86_64-apple-darwin
         required: true
       runtime_preflight_suite:
-        description: 定向范围（SQLite 启动、远程串口、LAN、UDP 和百万条回放可选全部目标）
+        description: 定向范围（各专项的适用目标见 docs/testing.md 运行时预检）
         type: choice
         default: all
         options:
@@ -88,6 +88,7 @@ on:
           - udp-interfaces
           - replay-million
           - slow-receive
+          - connection-presets
           - credential-sequence
           - macos-signature
           - macos-tool-owner

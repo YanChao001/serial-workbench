@@ -1232,6 +1232,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ["验证签名 UDP 的广播、组播和单播", "udp-interfaces"],
     ["验证百万条回放、搜索、滚动与并行录制", "replay-million"],
     ["验证慢视图下的完整录制和中途停录", "slow-receive"],
+    ["验证收藏与最近连接的恢复和重绑", "connection-presets"],
     ["定向验证 macOS 进程签名", "macos-signature"],
     ["验证 Debian 实际离线安装与参考包", "linux-offline-installer"],
     ["验证 macOS DMG 实际离线安装与参考包", "macos-offline-installer"],
@@ -1658,6 +1659,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "udp-interfaces",
     "replay-million",
     "slow-receive",
+    "connection-presets",
     "sqlite-startup",
     "host-signed-t06",
   ]) {
@@ -1670,7 +1672,12 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
   }
   for (const [target, suite, platform] of [
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
-    ...["slow-receive", "sqlite-startup", "host-signed-t06"].flatMap((suite) =>
+    ...[
+      "slow-receive",
+      "connection-presets",
+      "sqlite-startup",
+      "host-signed-t06",
+    ].flatMap((suite) =>
       matrix.include.map(({ target, platform }) => [target, suite, platform]),
     ),
     ["x86_64-unknown-linux-gnu", "linux-capture-enospc", "ubuntu-22.04"],

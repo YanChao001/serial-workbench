@@ -5,6 +5,7 @@ import type {
   SerialConfiguration,
   WorkspaceDocument,
 } from "@serial-workbench/contracts";
+import { sameSerialConfiguration } from "./serial-configuration";
 import { resolveViewDevice } from "./view-device";
 
 export type ConnectionPreset = {
@@ -14,6 +15,30 @@ export type ConnectionPreset = {
   bindingId?: string;
   name?: string;
 };
+
+export function findConnectionPreset(
+  presets: ReturnType<typeof connectionPresets>,
+  key: string,
+) {
+  return (
+    presets.favorites.find((item) => item.key === key) ??
+    presets.history.find((item) => item.key === key)
+  );
+}
+
+export function currentConnectionPreset(
+  presets: ReturnType<typeof connectionPresets>,
+  selected: ConnectionPreset,
+) {
+  // 对比选择时的预设和最新目录，不把用户临时修改的线路草稿当作预设变化。
+  const current = findConnectionPreset(presets, selected.key);
+  if (
+    current?.device.hostId === selected.device.hostId &&
+    current.device.deviceId === selected.device.deviceId &&
+    sameSerialConfiguration(current.configuration, selected.configuration)
+  )
+    return current;
+}
 
 export function resolveRecentDevice(
   entry: RecentConnection,

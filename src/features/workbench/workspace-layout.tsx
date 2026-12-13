@@ -65,7 +65,11 @@ import {
   type WorkbenchDialogSize,
 } from "./workbench-dialog";
 import { WorkbenchConnection } from "./workbench-connection";
-import { connectionPresets, type ConnectionPreset } from "./connection-presets";
+import {
+  connectionPresets,
+  currentConnectionPreset,
+  type ConnectionPreset,
+} from "./connection-presets";
 import { useRecentConnections } from "./use-recent-connections";
 import {
   reconnectBlocksOpen,
@@ -889,11 +893,6 @@ export function WorkspaceLayout({
   ]);
   const scopedChoice =
     deviceSelection?.owner === choiceScope ? deviceSelection : undefined;
-  const deviceChoice =
-    scopedChoice &&
-    state.devices.some((device) => device.deviceId === scopedChoice.deviceId)
-      ? scopedChoice.deviceId
-      : "";
   useEffect(() => {
     setDeviceChoice((choice) =>
       choice &&
@@ -927,6 +926,18 @@ export function WorkspaceLayout({
       ),
     [savedWorkspace, recentConnections.value, state.devices, hostId],
   );
+  const activePreset = scopedChoice?.preset
+    ? currentConnectionPreset(presets, scopedChoice.preset)
+    : undefined;
+  // 已选预设失效时保留未匹配提示，普通端口仍按当前目录选择。
+  const deviceChoice = scopedChoice?.preset
+    ? (activePreset?.device.deviceId ?? "")
+    : scopedChoice &&
+        state.devices.some(
+          (device) => device.deviceId === scopedChoice.deviceId,
+        )
+      ? scopedChoice.deviceId
+      : "";
   const [revealedOperationId, setRevealedOperationId] = useState<string>();
   const suiteSessions = useContext(TestSuiteSessionsContext);
   const [suiteDraft, setSuiteDraft] = useState<TestSuiteWorkspace["draft"]>({
@@ -1964,7 +1975,7 @@ export function WorkspaceLayout({
     ]);
   }
   function presetFor(id: string) {
-    return deviceChoice === id ? scopedChoice?.preset : undefined;
+    return activePreset?.device.deviceId === id ? activePreset : undefined;
   }
   function savedViewBindingId(viewId: string) {
     return savedWorkspace?.views.find((view) => view.id === viewId)?.bindingId;
@@ -2077,13 +2088,11 @@ export function WorkspaceLayout({
       configurationEdits.current.get(configurationKey) ?? 0;
     try {
       const connect = host.trustedConnect ?? host.open;
-      const configuration =
-        existing && !existing.readOnly
-          ? existing.configuration
-          : (template ?? {
-              ...(startup?.configuration ?? requestedConfiguration(deviceId)),
-              ...transportConfiguration,
-            });
+      const configuration = existing?.configuration ??
+        template ?? {
+          ...(startup?.configuration ?? requestedConfiguration(deviceId)),
+          ...transportConfiguration,
+        };
       const binding =
         !existing && transportParams === undefined
           ? reconnectBindingForOpen(deviceId, configuration, startup)
@@ -3226,7 +3235,7 @@ export function WorkspaceLayout({
         deviceListOpen={deviceListOpen}
         onDeviceListOpenChange={setDeviceListOpen}
         presets={presets}
-        activePreset={presetFor(deviceId)?.key}
+        activePreset={activePreset}
         presetUnavailable={(preset) =>
           state.devicesStale ||
           state.sessions.some(

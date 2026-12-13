@@ -66,6 +66,15 @@ function preset(name: string): WorkspaceDocument {
   };
 }
 
+const savedConfiguration = {
+  ...session().configuration,
+  baudRate: "19200",
+  dataBits: "7",
+  parity: "even",
+  flowControl: "xonXoff",
+  readWaitMs: "30",
+} as const;
+
 for (const mode of ["saved", "recent"] as const) {
   test(`connection picker restores ${mode} parameters and waits for an explicit open`, async ({
     page,
@@ -79,14 +88,6 @@ for (const mode of ["saved", "recent"] as const) {
       capabilities: session().capabilities,
     } satisfies DeviceDescriptor;
     const workspace = preset("Bench");
-    const savedConfiguration = {
-      ...session().configuration,
-      baudRate: "19200",
-      dataBits: "7",
-      parity: "even",
-      flowControl: "xonXoff",
-      readWaitMs: "30",
-    } as const;
     const recentConfiguration = {
       ...session().configuration,
       baudRate: "57600",
@@ -218,6 +219,126 @@ for (const mode of ["saved", "recent"] as const) {
   });
 }
 
+test("a favorite requires explicit rebinding when another adapter takes its port", async ({
+  page,
+}) => {
+  const workspace = preset("Bench");
+  const binding = workspace.bindings[0]!;
+  const original = {
+    hostId: binding.hostId,
+    deviceId: binding.deviceId,
+    systemName: "COM7",
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "ADAPTER-A",
+    },
+    capabilities: session().capabilities,
+  } satisfies DeviceDescriptor;
+  const replacement = {
+    ...original,
+    deviceId: "replacement",
+    fingerprint: { ...original.fingerprint, serialNumber: "ADAPTER-B" },
+  };
+  workspace.bindings[0] = {
+    ...binding,
+    portName: original.systemName,
+    fingerprint: original.fingerprint,
+    configuration: savedConfiguration,
+  };
+  workspace.favoriteBindingIds = [binding.bindingId];
+  // 打开回执属于 B。先在首次附着前发布 A，随后只通过目录订阅换设备。
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    hostStart: "pending",
+    watchDeviceDirectory: true,
+    device: replacement,
+    openedConfiguration: savedConfiguration,
+    workspace,
+  });
+  await page.goto("./#/");
+  await page.evaluate((device) => {
+    window.workbenchFixture.publishDeviceDirectory([device]);
+    window.workbenchFixture.releaseHost();
+  }, original);
+  const choose = page.getByRole("combobox", { name: "Choose device" });
+  const favorite = page.getByRole("option", {
+    name: /Controller.*COM7.*19200/,
+  });
+  const selectFavorite = async () => {
+    await choose.click();
+    await favorite.click();
+    await expect(page.getByRole("listbox")).toBeHidden();
+    await expect(choose).toHaveText("COM7");
+    await expect(
+      page.getByRole("button", { name: "Connection parameters", exact: true }),
+    ).toHaveAccessibleDescription(/^19200 /);
+  };
+  await expect(choose).toHaveText("COM7");
+  await selectFavorite();
+  expect(
+    await page.evaluate(
+      (device) => window.workbenchFixture.publishDeviceDirectory([device]),
+      replacement,
+    ),
+  ).toBe(1);
+  await expect(choose).toHaveText("COM7 · Unmatched");
+  await expect(
+    page.getByRole("button", { name: "Open", exact: true }),
+  ).toBeDisabled();
+  await choose.click();
+  await expect(
+    page.getByRole("option", { name: "COM7", exact: true }),
+  ).toBeEnabled();
+  await expect(favorite).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  const writes = () =>
+    page.evaluate(() => window.workbenchFixture.workspaceWrites);
+  expect(await requests()).toEqual([]);
+  expect(await writes()).toEqual([]);
+
+  await page.getByRole("button", { name: "Devices", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Devices", exact: true });
+  await dialog.getByRole("tab", { name: "Saved", exact: true }).click();
+  const saved = dialog.getByRole("region", { name: "Saved device" });
+  await expect(saved).toContainText("ADAPTER-A");
+  await dialog
+    .getByRole("region", { name: "New device" })
+    .getByRole("combobox")
+    .click();
+  await page.getByRole("option", { name: "COM7 · ADAPTER-B" }).click();
+  await dialog.getByRole("button", { name: /^Save binding/ }).click();
+  await expect(saved).toContainText("ADAPTER-B");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await selectFavorite();
+  expect(await requests()).toEqual([]);
+  expect(await writes()).toEqual([
+    {
+      ...workspace,
+      bindings: [
+        {
+          ...workspace.bindings[0]!,
+          deviceId: replacement.deviceId,
+          fingerprint: replacement.fingerprint,
+        },
+      ],
+    },
+  ]);
+  await page.getByRole("button", { name: "Open COM7", exact: true }).click();
+  await expect.poll(requests).toEqual([
+    {
+      deviceId: replacement.deviceId,
+      params: { configuration: savedConfiguration },
+    },
+  ]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("the reconnect settings stay in an overlay and the saved policy reaches an explicit open", async ({
   page,
 }, info) => {
@@ -237,8 +358,14 @@ test("the reconnect settings stay in an overlay and the saved policy reaches an 
   await seedWorkbenchFixture(page, { device, workspace });
   await page.goto("./#/");
   const editor = await openWorkspace(page);
-  const bounds = await editor.boundingBox();
   await expect(editor.getByText("COM5", { exact: true })).toBeVisible();
+  // 首次可见时弹窗可能还在从 95% 放大，等入场完成再测浮层是否改变布局。
+  await editor.evaluate(async (element) => {
+    await Promise.allSettled(
+      element.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  const bounds = await editor.boundingBox();
   await editor
     .getByRole("button", { name: "Auto reconnect", exact: true })
     .click();
