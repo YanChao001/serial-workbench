@@ -21,12 +21,14 @@ export function AppSidebar({
   routes,
   onWidthPreview,
   workspaceWidth,
+  maxWidth = SIDEBAR_MAX_WIDTH,
   onWorkspaceWidthChange,
 }: {
   routes: readonly AppNavigationItem[];
   /** 拖动期间同步内容区留白，最终宽度仍由设置持久化。 */
   onWidthPreview?: (width: number | null) => void;
   workspaceWidth?: number;
+  maxWidth?: number;
   onWorkspaceWidthChange?: (width: number) => void;
 }) {
   const { t } = useI18n();
@@ -77,7 +79,15 @@ export function AppSidebar({
     [cancelResizeFrame, onWidthPreview],
   );
   const collapsed = settings.sidebarCollapsed;
-  const restingWidth = workspaceWidth ?? settings.sidebarWidth;
+  const preferredWidth = workspaceWidth ?? settings.sidebarWidth;
+  const restingWidth = Math.min(preferredWidth, maxWidth);
+  useLayoutEffect(() => {
+    // 侧栏上限变化时取消未提交的拖动，保留原始偏好供放宽后恢复。
+    if (!drag.current) return;
+    drag.current = null;
+    cancelResizeFrame();
+    setPreviewWidth(null);
+  }, [cancelResizeFrame, maxWidth]);
   const width = previewWidth ?? restingWidth;
   useLayoutEffect(() => {
     onWidthPreview?.(previewWidth);
@@ -106,12 +116,15 @@ export function AppSidebar({
     if (tooltipTarget.current?.id === id) tooltipTarget.current = null;
   };
   const boundedWidth = (value: number) =>
-    Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, value)));
-  const resize = (value: number) => {
-    const next = boundedWidth(value);
-    if (next === restingWidth) return;
+    Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(maxWidth, value)));
+  const commitWidth = (next: number) => {
+    if (next === preferredWidth) return;
     if (onWorkspaceWidthChange) onWorkspaceWidthChange(next);
     else update({ sidebarWidth: next });
+  };
+  const resize = (value: number) => {
+    const next = boundedWidth(value);
+    if (next !== restingWidth) commitWidth(next);
   };
   const preview = (value: number) => {
     const next = boundedWidth(value);
@@ -124,7 +137,8 @@ export function AppSidebar({
     drag.current = null;
     cancelResizeFrame();
     setPreviewWidth(null);
-    if (commit) resize(state.preview);
+    if (commit && state.preview !== boundedWidth(state.width))
+      resize(state.preview);
   };
   const workspaceRoutes = routes.filter(
     (route) => route.navigationPlacement !== "footer",
@@ -264,14 +278,19 @@ export function AppSidebar({
           aria-label={t("layout.resizeSidebar")}
           aria-controls="app-sidebar"
           aria-valuemin={SIDEBAR_MIN_WIDTH}
-          aria-valuemax={SIDEBAR_MAX_WIDTH}
+          aria-valuemax={maxWidth}
           aria-valuenow={width}
           aria-valuetext={`${width}px`}
           title={t("layout.resetSidebarWidth")}
           className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize touch-none outline-none focus-visible:bg-primary/30"
-          onDoubleClick={() => resize(SIDEBAR_DEFAULT_WIDTH)}
+          onDoubleClick={() => commitWidth(SIDEBAR_DEFAULT_WIDTH)}
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitWidth(SIDEBAR_DEFAULT_WIDTH);
+              return;
+            }
             const step = event.shiftKey ? 32 : 8;
             const next =
               event.key === "ArrowLeft"
@@ -281,10 +300,8 @@ export function AppSidebar({
                   : event.key === "Home"
                     ? SIDEBAR_MIN_WIDTH
                     : event.key === "End"
-                      ? SIDEBAR_MAX_WIDTH
-                      : event.key === "Enter"
-                        ? SIDEBAR_DEFAULT_WIDTH
-                        : null;
+                      ? maxWidth
+                      : null;
             if (next === null) return;
             event.preventDefault();
             resize(next);
