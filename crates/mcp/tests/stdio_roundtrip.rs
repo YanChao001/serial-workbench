@@ -10,7 +10,10 @@ use serial_workbench_host::{
     device::{TransportOpener, virtual_backend::VirtualTransport},
     ipc::HostServer,
 };
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::sync::{mpsc, oneshot};
 
 struct Notifications(mpsc::Sender<()>);
@@ -320,7 +323,7 @@ async fn with_virtual_session<F: Future<Output = ()> + Send + 'static>(
         session_id: None,
         session_epoch: None,
     };
-    // 两个用例均只允许打开注入的逻辑回显端，不启动系统串口发现。
+    // 只允许打开注入的逻辑回显端，不启动系统串口发现。
     let host = Host::with_runtime(
         server.store(),
         auth.clone(),
@@ -465,22 +468,32 @@ async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery()
     .await;
 }
 
-#[tokio::test]
-async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_blocks_tx() {
-    use serde_json::json;
-    use std::sync::{Mutex, atomic::AtomicBool};
+#[derive(Debug, PartialEq, Eq)]
+enum EchoEffect {
+    Configure,
+    Control,
+    Write(Vec<u8>),
+}
 
-    struct PartialConfiguration {
+type ConfigurationGate = (oneshot::Sender<()>, std::sync::mpsc::Receiver<()>);
+
+fn observed_echo(
+    gate: Option<ConfigurationGate>,
+) -> (TransportOpener, Arc<Mutex<Vec<EchoEffect>>>) {
+    use std::sync::atomic::AtomicBool;
+
+    struct ObservedEcho {
         echo: VirtualTransport,
-        gate: Option<(oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>,
-        writes: Arc<Mutex<Vec<Vec<u8>>>>,
+        gate: Option<ConfigurationGate>,
+        effects: Arc<Mutex<Vec<EchoEffect>>>,
     }
 
-    impl Transport for PartialConfiguration {
+    impl Transport for ObservedEcho {
         fn configure(
             &mut self,
             requested: &SerialConfiguration,
         ) -> BackendResult<ConfigApplication> {
+            self.effects.lock().unwrap().push(EchoEffect::Configure);
             let Some((entered, release)) = self.gate.take() else {
                 return self.echo.configure(requested);
             };
@@ -508,7 +521,10 @@ async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_bl
             cancelled: Arc<AtomicBool>,
             closing: Arc<AtomicBool>,
         ) -> BackendResult<Box<dyn PendingWrite>> {
-            self.writes.lock().unwrap().push(bytes.to_vec());
+            self.effects
+                .lock()
+                .unwrap()
+                .push(EchoEffect::Write(bytes.to_vec()));
             self.echo.begin_write(bytes, wait, cancelled, closing)
         }
         fn capabilities(&self) -> TransportCapabilities {
@@ -518,6 +534,12 @@ async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_bl
             self.echo.read(limit, wait)
         }
         fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
+            if !matches!(
+                command,
+                ControlCommand::QueueStatus | ControlCommand::ModemStatus
+            ) {
+                self.effects.lock().unwrap().push(EchoEffect::Control);
+            }
             self.echo.control(command)
         }
         fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
@@ -528,19 +550,29 @@ async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_bl
         }
     }
 
+    let effects = Arc::new(Mutex::new(Vec::new()));
+    let open = Mutex::new(Some((gate, effects.clone())));
+    let opener: TransportOpener = Arc::new(move |_, config| {
+        let (gate, effects) = open.lock().unwrap().take().expect("unexpected second open");
+        Ok(Box::new(ObservedEcho {
+            echo: VirtualTransport::new(config.clone()),
+            gate,
+            effects,
+        }))
+    });
+    (opener, effects)
+}
+
+#[tokio::test]
+async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_blocks_tx() {
+    use EchoEffect::{Configure, Write};
+    use serde_json::json;
+
     let (entered, applying) = oneshot::channel();
     let (resume, release) = std::sync::mpsc::channel();
-    let gate = Mutex::new(Some((entered, release)));
-    let writes = Arc::new(Mutex::new(Vec::new()));
-    let recorded = writes.clone();
+    let (opener, effects) = observed_echo(Some((entered, release)));
     with_virtual_session(
-        Arc::new(move |_, config| {
-            Ok(Box::new(PartialConfiguration {
-                echo: VirtualTransport::new(config.clone()),
-                gate: Some(gate.lock().unwrap().take().expect("unexpected second open")),
-                writes: recorded.clone(),
-            }))
-        }),
+        opener,
         vec!["device.modify".into(), "content.read".into()],
         move |tools, session, revision| async move {
             let actual = SerialConfiguration {
@@ -587,7 +619,7 @@ async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_bl
             };
             assert_eq!(rejected.outcome, TxOutcome::Rejected);
             assert_eq!(rejected.backend_error.unwrap().code, "CONFIGURATION_PENDING");
-            assert!(writes.lock().unwrap().is_empty());
+            assert_eq!(effects.lock().unwrap().as_slice(), &[Configure]);
 
             let current = tools.snapshot(&session).await;
             let confirm = tools.invoke(&session, "session.configure", json!({"requested":receipt.readback}), Some(current.revision)).await;
@@ -596,10 +628,73 @@ async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_bl
             assert!(confirmed.configuration_revision > current.revision);
             assert_eq!(confirmed.configuration, actual);
             assert_eq!(confirmed.tx_gate, TxGate::Ready);
-            assert!(writes.lock().unwrap().is_empty());
+            assert_eq!(effects.lock().unwrap().as_slice(), &[Configure, Configure]);
             let sent = tools.invoke(&session, "session.tx", tx, None).await;
             assert!(matches!(sent.result, Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Accepted));
-            assert_eq!(writes.lock().unwrap().as_slice(), &[b"OK".to_vec()]);
+            assert_eq!(effects.lock().unwrap().as_slice(), &[Configure, Configure, Write(b"OK".to_vec())]);
+        },
+    ).await;
+}
+
+#[tokio::test]
+async fn sdk_stdio_read_only_blocks_writes_and_controls_until_explicit_release() {
+    use serde_json::json;
+
+    let (opener, effects) = observed_echo(None);
+    with_virtual_session(
+        opener,
+        vec!["device.modify".into(), "content.read".into()],
+        move |tools, session, revision| async move {
+            let lock = tools.invoke(
+                &session,
+                "session.setReadOnly",
+                json!({"readOnly":true}),
+                Some(revision),
+            ).await;
+            assert_eq!(lock.state, OperationState::Succeeded, "{lock:?}");
+            let locked = tools.snapshot(&session).await;
+            assert!(locked.read_only);
+            assert_eq!(locked.revision, revision.checked_next().unwrap());
+
+            let tx = json!({"bytesBase64":"T0s=","writeWaitMs":"1000"});
+            let blocked = tools.invoke(&session, "session.tx", tx.clone(), None).await;
+            assert_eq!(blocked.state, OperationState::Interrupted, "{blocked:?}");
+            let Some(ActionResult::Tx(receipt)) = blocked.result else {
+                panic!("Expected rejected TX receipt");
+            };
+            assert_eq!(receipt.outcome, TxOutcome::Rejected);
+            assert_eq!(receipt.backend_error.unwrap().code, "READ_ONLY");
+            assert!(receipt.accepted_ranges.is_empty() && receipt.unknown_ranges.is_empty());
+
+            let requested = SerialConfiguration { parity: Parity::Even, ..locked.configuration.clone() };
+            for (action, params, expected) in [
+                ("session.control", json!({"line":"dtr","value":true}), None),
+                ("session.break", json!({"durationMs":"10"}), None),
+                ("session.configure", json!({"requested":requested}), Some(locked.revision)),
+            ] {
+                let rejected = tools.invoke(&session, action, params, expected).await;
+                assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
+                assert!(rejected.result.is_none());
+                assert_eq!(rejected.error.unwrap().code, "READ_ONLY", "{action}");
+            }
+
+            let current = tools.snapshot(&session).await;
+            assert_eq!(current, locked);
+            assert!(effects.lock().unwrap().is_empty());
+            let release = tools.invoke(
+                &session,
+                "session.setReadOnly",
+                json!({"readOnly":false}),
+                Some(current.revision),
+            ).await;
+            assert_eq!(release.state, OperationState::Succeeded, "{release:?}");
+            let ready = tools.snapshot(&session).await;
+            assert!(!ready.read_only);
+            assert_eq!(ready.revision, current.revision.checked_next().unwrap());
+            assert!(effects.lock().unwrap().is_empty());
+            let sent = tools.invoke(&session, "session.tx", tx, None).await;
+            assert!(matches!(sent.result, Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Accepted));
+            assert_eq!(effects.lock().unwrap().as_slice(), &[EchoEffect::Write(b"OK".to_vec())]);
         },
     ).await;
 }
