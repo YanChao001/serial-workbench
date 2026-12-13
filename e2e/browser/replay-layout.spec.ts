@@ -1361,6 +1361,11 @@ test("consecutive replay steps complete a split UTF-8 character", async ({
   await step.click();
   await expect(receive).toContainText("🚀B");
   await expect(receive).not.toContainText("\uFFFD");
+  const metadata = receive.locator(".workbench-stream-meta");
+  await expect(metadata).toContainText(en["workbench.tools.replay"]);
+  await expect(receive.locator(".workbench-direction")).not.toContainText(
+    en["workbench.tools.replay"],
+  );
 });
 
 test("attached read-only replay steps, changes speed and stops before its breakpoint", async ({
