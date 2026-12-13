@@ -112,6 +112,10 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 对照 `host-receipt.json` 的 `recording` 与浏览器收据。检查停止请求接纳、停止操作终态和原录制终态的分别用时。独立验证并分页读回 192 条记录，四项水位均为 192，来源、字节区间及 SHA-256 与输入和浏览器一致。录制停止后释放队列，浏览器退出后读者预算回到基线。会话未关，源缓冲仍保留。
 
+**持续接收中途停录。** 复用并行录制命令和新的收据目录，改跑 `paired_browser_reconnect::paired_browser_stops_recording_during_receive`。写入至少 96 批时，独立 IPC 客户端请求停录。接纳及原录制、停止两笔终态共用 8 秒防阻塞时限。两笔操作须指向同一录制、固定版本和摘要。按实际封存批数读回连续前缀，核对四项水位和 SHA-256，允许停录在途的批次写入。
+
+查看 `stop-during-receive/` 下的收据。两笔终态到达后，对端还须送入新数据。要求同一会话代次的后续采样满足 `bytesSentByStop < rxProgressAfterStop.rxBytes < 49152`，最终浏览器完整收到 192 批，录制队列和读者占用分别回到基线。浏览器在供数期间编辑、冻结和恢复。该测试不测界面停录按钮时延。
+
 **投递与呈现分段计时。** 只在负载前后校准。每次用测试进程的单调时钟包住一次页面 `performance.now()` 采样，前后各五次。每组取往返最短的一次，两组偏移的最小下界与最大上界组成 `hostMinusPageMs`。从 `host-receipt.json` 的 `clockSamples` 可复算估计范围。未计入页面计时取整、过程漂移或线程抢占，区间仅供定位。
 
 供数起点取内存对端成功入队后的打点，按每批末字节匹配页面收到并解析的 WebSocket 消息。页面首次观察到完整 DOM 记为正文完整，此后的动画回调另记为 `lastToNextFrameMs`。两者均不能证明物理屏幕已显示。Windows 上四倍降速、192 批并行录制的四轮复验如下，单位为毫秒。

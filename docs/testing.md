@@ -182,6 +182,7 @@ Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/
 | `lan-addresses`       | 四目标   | 双栈回环与本机链路本地地址的角色互换和断线恢复。[IPv6 专项](./acceptance/lan.md#ipv6-链路本地地址net-09)                                                                                                                                                                          |
 | `udp-interfaces`      | 四目标   | 签名 UDP 单播、IPv4 广播和双栈组播。[UDP 专项](./acceptance/network.md#udpnet-02)                                                                                                                                                                                                 |
 | `replay-million`      | 四目标   | 对同一封存归档依次验证常速和四倍降速下的滚动、搜索与并行录制。[百万条验收](./acceptance/archive.md#百万条归档与并行录制复验)                                                                                                                                                      |
+| `slow-receive`        | 四目标   | [慢视图接收](./acceptance/charts.md#连续接收正文布局viz-02disp-15)期间分别完整录制和中途停录。核对 `slow-receive/` 和子目录 `stop-during-receive/` 的 Host、浏览器收据。                                                                                                          |
 | `host-signed-t06`     | 四目标   | 逐目标核对 `host-signed-t06-<target>-attempt-<n>` 中的候选、报告和遥测。Linux 另查断网观测。[T06 专项](./acceptance/host.md#四目标签名解析器组合负载)                                                                                                                             |
 
 常规产物在 `runtime-preflight-<target>`。网络桥界面可单独运行 `pnpm test:ui e2e/browser/serial-bridge.spec.ts --workers=1`。

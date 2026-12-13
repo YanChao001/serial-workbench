@@ -86,6 +86,7 @@ on:
           - lan-addresses
           - udp-interfaces
           - replay-million
+          - slow-receive
           - credential-sequence
           - macos-signature
           - macos-tool-owner

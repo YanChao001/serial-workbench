@@ -273,7 +273,13 @@ export async function checkSlowReceive(
   const prefix = items ? "sta" : "s";
   const during = items ? "" : "tat";
   const suffix = items ? "tus" : "us";
-  const count = () => probe.evaluate((probe) => probe.count());
+  // 按输入源的批次间隔检查进度，避免轮询退避挤占供数期间的操作时间。
+  const expectMoreChunks = (after: number) =>
+    expect
+      .poll(() => probe.evaluate((probe) => probe.count()), {
+        intervals: [receiveIntervalMs],
+      })
+      .toBeGreaterThan(after);
   let rawSha256: string | undefined;
   let rendering: Awaited<ReturnType<typeof finishRendering>> | undefined;
   const stop = () => probe.evaluate((probe) => probe.stop());
@@ -282,22 +288,26 @@ export async function checkSlowReceive(
   try {
     options.ready?.();
     // 首批到达即可在已聚焦的发送栏输入，不能等接收区排版完才开始测响应。
-    await expect.poll(count).toBeGreaterThan(0);
+    await expectMoreChunks(0);
     await Promise.all([
       page.keyboard.type(prefix),
       expect(payload).toContainText("SWBtrace"),
     ]);
     await freeze.press("Space");
-    await expect(resume).toHaveAttribute("aria-pressed", "true");
-    await expect(draft).toHaveValue(prefix);
+    await Promise.all([
+      expect(resume).toHaveAttribute("aria-pressed", "true"),
+      expect(draft).toHaveValue(prefix),
+    ]);
     const frozen = await payload.textContent();
-    const frozenAt = await count();
+    const frozenAt = await probe.evaluate((probe) => probe.count());
     if (during) {
       await draft.pressSequentially(during);
       await expect(draft).toHaveValue(prefix + during);
     }
-    await expect.poll(count).toBeGreaterThan(frozenAt);
-    await expect(page.locator(".workbench-pending-count")).toBeVisible();
+    await Promise.all([
+      expectMoreChunks(frozenAt),
+      expect(page.locator(".workbench-pending-count")).toBeVisible(),
+    ]);
     expect(await payload.textContent()).toBe(frozen);
     await resume.press("Space");
     // 先连续操作，再验证按钮状态。等待布局和跨进程读数会把按键推迟到接收结束后。
