@@ -167,6 +167,68 @@ function reopenedStream(): StreamItem[] {
   ];
 }
 
+async function restoreSession(page: Page, previousReader: string | undefined) {
+  const restored = { ...session(), sessionEpoch: "2", revision: "5" };
+  await changeSession(page, restored);
+  await expect
+    .poll(() =>
+      page.evaluate((old) => {
+        const { watchingSession, rawSubscriptions } = window.workbenchFixture;
+        return (
+          watchingSession &&
+          rawSubscriptions.length === 1 &&
+          rawSubscriptions[0] !== old
+        );
+      }, previousReader),
+    )
+    .toBe(true);
+  return restored;
+}
+
+test("saving the layout uses the live configuration after same-device recovery", async ({
+  page,
+}) => {
+  await openSerial(page);
+  const parameters = page.getByRole("button", {
+    name: "Connection parameters",
+    exact: true,
+  });
+  await expect(parameters).toHaveAccessibleDescription(/^115200 /);
+  const previousReader = await page.evaluate(
+    () => window.workbenchFixture.rawSubscriptions[0],
+  );
+  await waitForRetry(page, "attempting");
+  const restored = await restoreSession(page, previousReader);
+  const configuration = { ...restored.configuration, baudRate: "57600" };
+  await changeSession(page, {
+    ...restored,
+    revision: "6",
+    configurationRevision: "2",
+    configuration,
+  });
+  await expect(parameters).toHaveAccessibleDescription(/^57600 /);
+  await page
+    .getByRole("button", { name: "Save current layout", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.workspaceWrites.at(-1)?.bindings,
+      ),
+    )
+    .toMatchObject([
+      {
+        bindingId: "serial-binding",
+        deviceId: device.deviceId,
+        configuration,
+      },
+    ]);
+  expect(await writes(page)).toEqual([]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual(["device"]);
+});
+
 test("same-device recovery keeps prior traffic read-only and sends only explicit writes to the new epoch", async ({
   page,
 }) => {
@@ -210,20 +272,7 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   const before = await page.evaluate(
     () => window.workbenchFixture.queryInputs.length,
   );
-  const restored = { ...session(), sessionEpoch: "2", revision: "5" };
-  await changeSession(page, restored);
-  await expect
-    .poll(() =>
-      page.evaluate((old) => {
-        const readers = window.workbenchFixture.rawSubscriptions;
-        return (
-          window.workbenchFixture.watchingSession &&
-          readers.length === 1 &&
-          readers[0] !== old
-        );
-      }, previousReader),
-    )
-    .toBe(true);
+  const restored = await restoreSession(page, previousReader);
   const recovery = await page.evaluate(
     (offset) =>
       window.workbenchFixture.queryInputs

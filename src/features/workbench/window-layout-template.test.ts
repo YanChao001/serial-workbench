@@ -300,6 +300,34 @@ it("saves the real current serial configuration of an attached saved view", () =
   );
   expect(result.bindings[0]?.configuration.baudRate).toBe("230400");
   expect(result.bindings[0]).toMatchObject({ portName: "COM5" });
+  const source = { session: { ...session(), sessionEpoch: "9" }, device };
+  const tab = { id: "saved", view, sessionId: "session", source };
+  const reconnected = { ...current, sessionEpoch: "10" };
+  const capture = (live = reconnected, port = device) =>
+    snapshotWindowLayout(
+      base,
+      [tab],
+      [live],
+      [port],
+      defaults.settings.terminal,
+      {},
+    ).bindings[0]?.configuration;
+  expect(capture()).toEqual(current.configuration);
+  expect(capture({ ...reconnected, sessionEpoch: "8" })).toEqual(
+    source.session.configuration,
+  );
+  expect(capture(reconnected, { ...device, hostId: "another-host" })).toEqual(
+    source.session.configuration,
+  );
+  expect(
+    capture(
+      { ...reconnected, deviceId: "replacement" },
+      { ...device, deviceId: "replacement" },
+    ),
+  ).toEqual(source.session.configuration);
+  expect(capture({ ...reconnected, sessionId: "other" })).toEqual(
+    source.session.configuration,
+  );
   const edited = {
     ...base,
     bindings: [

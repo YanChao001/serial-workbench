@@ -37,24 +37,25 @@ export function snapshotWindowLayout(
   const views: WorkspaceView[] = [];
   for (const tab of tabs) {
     let view = tab.view ?? document.views.find((view) => view.id === tab.id);
-    const session =
-      sessions.find(
-        (session) =>
-          session.sessionId === tab.sessionId &&
-          (!tab.source ||
-            (session.sessionEpoch === tab.source.session.sessionEpoch &&
-              devices.some(
-                (device) =>
-                  device.deviceId === session.deviceId &&
-                  device.hostId === tab.source?.device.hostId,
-              ))),
-      ) ?? tab.source?.session;
-    const device =
+    const { source } = tab;
+    const current = sessions.find((item) => item.sessionId === tab.sessionId);
+    const port =
+      current &&
       devices.find(
-        (device) =>
-          device.deviceId === session?.deviceId &&
-          (!tab.source || device.hostId === tab.source.device.hostId),
-      ) ?? tab.source?.device;
+        (item) =>
+          item.deviceId === current.deviceId &&
+          (!source || item.hostId === source.device.hostId),
+      );
+    // 重连会递增代次。仅同一 Host、设备和会话可以取代标签保留的快照。
+    const matchesSource =
+      current &&
+      port &&
+      (!source ||
+        (current.sessionId === source.session.sessionId &&
+          current.deviceId === source.device.deviceId &&
+          BigInt(current.sessionEpoch) >= BigInt(source.session.sessionEpoch)));
+    const session = matchesSource ? current : source?.session;
+    const device = matchesSource ? port : source?.device;
     if (!view && session && device) {
       const added = addSessionView(
         { ...result, views: [] },
