@@ -110,7 +110,7 @@ import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import type { CommandLibrarySource } from "./command-library";
 import { WorkbenchCommands } from "./workbench-commands";
-import { CaptureTailPanel, type CaptureTailReader } from "./capture-tail-panel";
+import type { CaptureTailReader } from "./capture-tail-panel";
 import { captureTab, workspaceTabs } from "./capture-tabs";
 import {
   useCaptureOperations,
@@ -177,7 +177,7 @@ import {
   type CaptureStatusReader,
   type CaptureStopper,
 } from "./capture-status";
-import { ReplayPanel, type ReplayPanelProps } from "./replay-panel";
+import type { ReplayPanelProps } from "./replay-panel";
 import { useReplayComparison } from "./use-replay-comparison";
 import type { StreamPresentationLabels } from "./stream-presentation";
 import type { OperationInputReader } from "./operation-input";
@@ -189,6 +189,12 @@ import "./workbench.css";
 
 const SendHistoryTool = lazy(async () => ({
   default: (await import("./send-history-tool")).SendHistoryTool,
+}));
+const CaptureTailPanel = lazy(async () => ({
+  default: (await import("./capture-tail-panel")).CaptureTailPanel,
+}));
+const ReplayPanel = lazy(async () => ({
+  default: (await import("./replay-panel")).ReplayPanel,
 }));
 const ReplayComparisonDialog = lazy(() => import("./replay-comparison-dialog"));
 const ReplayPeerPanel = lazy(async () => ({
@@ -3133,6 +3139,7 @@ export function WorkspaceLayout({
       return;
     frame?.style.removeProperty("height");
   }, [panelHeight, workspaceKey, workspaceSelection]);
+  const panelFallback = <p role="status">{t("common.loading")}</p>;
   const panelStyle =
     panelHeight !== undefined
       ? ({
@@ -3493,25 +3500,31 @@ export function WorkspaceLayout({
         }
       >
         {selectedTab?.captureRef ? (
-          <CaptureTailPanel
+          <Suspense
             key={captureScope + selectedTab.id}
-            reference={selectedTab.captureRef}
-            scopeKey={captureScope}
-            ready={!disabled}
-            read={readCaptureTail}
-            watchActions={watchAvailableActions}
-            labels={labels}
-            terminalSettings={terminalSettings}
-            presentationLabels={presentationLabels}
-          />
+            fallback={panelFallback}
+          >
+            <CaptureTailPanel
+              reference={selectedTab.captureRef}
+              scopeKey={captureScope}
+              ready={!disabled}
+              read={readCaptureTail}
+              watchActions={watchAvailableActions}
+              labels={labels}
+              terminalSettings={terminalSettings}
+              presentationLabels={presentationLabels}
+            />
+          </Suspense>
         ) : isReplayPeer && replayPeer && target ? (
-          <Suspense>
+          <Suspense
+            fallback={panelFallback}
+            key={JSON.stringify([
+              nativeOwnershipKey,
+              target.id,
+              target.sessionEpoch,
+            ])}
+          >
             <ReplayPeerPanel
-              key={JSON.stringify([
-                nativeOwnershipKey,
-                target.id,
-                target.sessionEpoch,
-              ])}
               target={target}
               recordingName={selectedTab?.recordingName ?? labels.replay}
               closed={session?.state === "closed"}
@@ -3519,40 +3532,44 @@ export function WorkspaceLayout({
             />
           </Suspense>
         ) : isReplay && replay && session ? (
-          <ReplayPanel
+          <Suspense
             key={`${session.sessionId}:${session.sessionEpoch}`}
-            {...replay}
-            recordingName={
-              selectedTab?.recordingName ||
-              selectedTab?.view?.name ||
-              labels.replay
-            }
-            searchEncoding={receiveEncoding ?? undefined}
-            highlightRules={highlightRules}
-            onHighlightRulesChange={setHighlightRules}
-            terminalSettings={terminalSettings}
-            presentationLabels={presentationLabels}
-            session={session}
-            labels={labels}
-            disabled={disabled || session.state !== "open"}
-            remoteAccess={
-              lanConnection && {
-                hostId: lanConnection.attachment.hostId,
-                watchActions: watchAvailableActions,
+            fallback={panelFallback}
+          >
+            <ReplayPanel
+              {...replay}
+              recordingName={
+                selectedTab?.recordingName ||
+                selectedTab?.view?.name ||
+                labels.replay
               }
-            }
-            comparison={
-              labels.replayComparison
-                ? {
-                    label: labels.replayComparison(comparison.count),
-                    count: comparison.count,
-                    stage: (side, sample) =>
-                      comparison.stage(session, side, sample),
-                    open: comparison.show,
-                  }
-                : undefined
-            }
-          />
+              searchEncoding={receiveEncoding ?? undefined}
+              highlightRules={highlightRules}
+              onHighlightRulesChange={setHighlightRules}
+              terminalSettings={terminalSettings}
+              presentationLabels={presentationLabels}
+              session={session}
+              labels={labels}
+              disabled={disabled || session.state !== "open"}
+              remoteAccess={
+                lanConnection && {
+                  hostId: lanConnection.attachment.hostId,
+                  watchActions: watchAvailableActions,
+                }
+              }
+              comparison={
+                labels.replayComparison
+                  ? {
+                      label: labels.replayComparison(comparison.count),
+                      count: comparison.count,
+                      stage: (side, sample) =>
+                        comparison.stage(session, side, sample),
+                      open: comparison.show,
+                    }
+                  : undefined
+              }
+            />
+          </Suspense>
         ) : (
           <StreamView
             allowTerminalLinks={!isReplay && !isCapture}

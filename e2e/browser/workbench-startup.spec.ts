@@ -66,6 +66,9 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   for (const tool of [
     "workbench-tools-",
     "metrics-panel-",
+    "capture-tail-panel-",
+    "replay-panel-",
+    "replay-peer-panel-",
     "send-history-tool-",
     "tcp-connection-parameters-",
     "udp-connection-parameters-",

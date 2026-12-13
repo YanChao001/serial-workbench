@@ -915,6 +915,52 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
   await captureEvidence(page, info, "explicit-ref-reopened-1120");
 });
 
+test("closing a recording before its panel loads only reads the remaining tab", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    workspace,
+    captureTails: {
+      results: {
+        [refA.id]: tail(refA, "REMAINING_BODY"),
+        [refB.id]: tail(refB, "CLOSED_BODY"),
+      },
+    },
+  });
+  let release!: () => void;
+  const allowed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/assets/capture-tail-panel-*.js", async (route) => {
+    await allowed;
+    await route.continue();
+  });
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  try {
+    await page.goto("./#/");
+    await recording(page, 2).click();
+    await expect(page.getByRole("tabpanel").getByRole("status")).toHaveText(
+      "Loading…",
+    );
+    await page.getByRole("button", { name: "Close view", exact: true }).click();
+    await expect(recording(page, 1)).toHaveAttribute("aria-selected", "true");
+    await draft.fill("KEEP EDITING");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.captureTailRequests),
+    ).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(panel(page)).toContainText("REMAINING_BODY");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("KEEP EDITING");
+  const reads = await page.evaluate(
+    () => window.workbenchFixture.captureTailRequests,
+  );
+  expect(reads.length).toBeGreaterThan(0);
+  for (const read of reads) expect(read.query.target.id).toBe(refA.id);
+});
+
 test("permission loss hides delivered and late recording bodies until a fresh allowed Raw read", async ({
   page,
 }, info) => {
