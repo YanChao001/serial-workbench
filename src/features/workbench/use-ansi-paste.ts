@@ -24,6 +24,7 @@ type PasteNotice = {
     | "unconfirmed"
     | "cancelFailed";
   accepted?: string;
+  unknown?: string;
 };
 
 type PasteRun = {
@@ -102,20 +103,31 @@ export function useAnsiPaste(
     setNotice({ scope, phase: "sending" });
     try {
       const accepted = await run.admission;
-      const settled = await target.wait(accepted, controller.signal);
+      const settled = await target.wait(
+        accepted,
+        controller.signal,
+        "terminal",
+      );
       run.settled = true;
       if (active.current !== run) return;
-      const count =
+      const receipt =
         settled.result?.kind === "file_transfer"
-          ? settled.result.value.accepted
+          ? settled.result.value
           : undefined;
       const phase =
-        settled.state === "succeeded" && count === String(bytes.length)
+        settled.state === "succeeded" &&
+        receipt?.accepted === String(bytes.length) &&
+        receipt.unknown === "0"
           ? "sent"
           : settled.state === "cancelled"
             ? "cancelled"
             : "failed";
-      setNotice({ scope, phase, accepted: count });
+      setNotice({
+        scope,
+        phase,
+        accepted: receipt?.accepted,
+        unknown: receipt?.unknown,
+      });
     } catch {
       if (active.current === run) setNotice({ scope, phase: "unconfirmed" });
     } finally {

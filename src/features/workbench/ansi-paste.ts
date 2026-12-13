@@ -20,7 +20,11 @@ const PASTE_INTERVAL_MS = 20;
 
 export type AnsiPasteTarget = {
   start(bytes: Uint8Array): Promise<Operation>;
-  wait(operation: Operation, signal: AbortSignal): Promise<Operation>;
+  wait(
+    operation: Operation,
+    signal: AbortSignal,
+    until: "terminal",
+  ): Promise<Operation>;
   cancel(operation: Operation): Promise<void>;
 };
 

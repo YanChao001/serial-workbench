@@ -190,6 +190,11 @@ export type WorkbenchFixture = {
   releaseDebugRead: () => void;
   clientStateReads: number;
   sentBytes: string[];
+  pasteOutcome?: {
+    state: "cancelled" | "unknown";
+    accepted: string;
+    unknown: string;
+  };
   savedTextExports: { name: string; content: string }[];
   sampleProjectExports: ("peer" | "arduinoSketch")[];
   holdNextSampleProjectExport: boolean;
@@ -3861,6 +3866,7 @@ export async function seedWorkbenchFixture(
                   throw new Error("Expected paste bytes");
                 const length = String(atob(bytes).length);
                 const operationId = `ui-paste-${call.requestId}`;
+                const outcome = fixture.pasteOutcome;
                 return {
                   ok: true,
                   result: {
@@ -3871,12 +3877,13 @@ export async function seedWorkbenchFixture(
                       target: call.target,
                       requestId: call.requestId,
                       executionMode: "independent",
+                      state: outcome?.state ?? "succeeded",
                       result: {
                         kind: "file_transfer",
                         value: {
                           requested: length,
-                          accepted: length,
-                          unknown: "0",
+                          accepted: outcome?.accepted ?? length,
+                          unknown: outcome?.unknown ?? "0",
                           receiptsRef: {
                             hostId: call.target.hostId,
                             kind: "transfer_receipts",
