@@ -4218,8 +4218,7 @@ export function WorkspaceLayout({
                 templateConnection:
                   dialog === "sessionTemplates"
                     ? {
-                        deviceId: device?.deviceId,
-                        deviceName: device?.systemName,
+                        device,
                         eligible: supportsSessionTemplates(
                           device?.fingerprint.transport,
                         ),

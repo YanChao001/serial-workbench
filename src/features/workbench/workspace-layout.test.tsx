@@ -1631,9 +1631,28 @@ it("reviews the saved binding after an identity mismatch, then offers the newly 
 
 it("allows an explicit reopen on the same port only after its identity is confirmed and still matches", async () => {
   const { adapter, document, first } = deviceSelectionFixture();
+  adapter.connectionSequenceIntent = vi.fn();
+  const { layout } = workbenchToolLabels(workbenchI18n.t);
   const tools = vi.fn(
     (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
   );
+  async function expectToolOpen(canOpen: boolean) {
+    for (const [name, key] of [
+      [layout.sessionTemplates, "templateConnection"],
+      [layout.connectionSequence, "connectionSequence"],
+    ] as const) {
+      const menu = screen.getByRole("button", { name: "Workspace menu" });
+      menu.focus();
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+      const item = await screen.findByRole("menuitem", { name });
+      item.focus();
+      fireEvent.keyDown(item, { key: "Enter" });
+      const dialog = await screen.findByRole("dialog", { name });
+      expect(tools.mock.lastCall![1][key]?.canOpen).toBe(canOpen);
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    }
+  }
   const content = () => (
     <WorkspaceLayout
       host={adapter}
@@ -1642,7 +1661,7 @@ it("allows an explicit reopen on the same port only after its identity is confir
       savedWorkspace={document}
       workspaceId="default"
       renderTool={tools}
-      toolLabels={workbenchToolLabels(createTranslator(en)).layout}
+      toolLabels={layout}
     />
   );
   const view = render(content());
@@ -1660,6 +1679,7 @@ it("allows an explicit reopen on the same port only after its identity is confir
   view.rerender(content());
   const review = { name: "Review device binding" };
   expect(screen.queryByRole("button", open)).toBeNull();
+  await expectToolOpen(false);
   fireEvent.click(screen.getByRole("button", review));
   const context = tools.mock.lastCall![1];
   const dialog = screen.getByRole("dialog", { name: "Devices" });
@@ -1676,13 +1696,16 @@ it("allows an explicit reopen on the same port only after its identity is confir
   fireEvent.keyDown(dialog, { key: "Escape" });
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(screen.getByRole("button", open)).toBeEnabled();
+  await expectToolOpen(true);
   adapter.state.devices = [
     { ...first, fingerprint: { ...first.fingerprint, serialNumber: "OTHER" } },
   ];
   view.rerender(content());
   expect(screen.queryByRole("button", open)).toBeNull();
   expect(screen.getByRole("button", review)).toBeEnabled();
+  await expectToolOpen(false);
   expect(adapter.open).toHaveBeenCalledOnce();
+  expect(adapter.connectionSequenceIntent).not.toHaveBeenCalled();
   expect(adapter.send).not.toHaveBeenCalled();
 });
 

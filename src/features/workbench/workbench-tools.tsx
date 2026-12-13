@@ -429,7 +429,8 @@ export function WorkbenchTools({
           configuration={context.configuration}
           session={context.session}
           error={
-            context.openError?.deviceId === context.templateConnection.deviceId
+            context.openError?.deviceId ===
+            context.templateConnection.device?.deviceId
               ? context.openError?.message
               : undefined
           }
