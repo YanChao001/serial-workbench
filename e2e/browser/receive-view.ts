@@ -166,6 +166,12 @@ export async function checkSlowReceive(
         nextFrameMs?: number;
       }[] = [];
       const tailControls: typeof controls = [];
+      const freezeFocus: {
+        checkMs: number;
+        startMs: number;
+        endMs: number;
+        focused: boolean;
+      }[] = [];
       let measuringTail = false;
       const record = (event: Event) => {
         if (!event.isTrusted || !(event.target instanceof Element)) return;
@@ -234,6 +240,28 @@ export async function checkSlowReceive(
       let frame = requestAnimationFrame(observe);
       return {
         count,
+        focusFreeze(
+          toggle: HTMLElement | SVGElement,
+          editor: HTMLElement | SVGElement,
+          prefix: string,
+        ) {
+          const checkMs = performance.now() - started;
+          if (
+            !(editor instanceof HTMLTextAreaElement) ||
+            editor.value !== prefix ||
+            !document
+              .querySelector(payloadSelector)
+              ?.textContent?.includes("SWBtrace")
+          )
+            return false;
+          // 保持原来的聚焦时机，用同一时钟判断切焦是否落在首键与下一帧之间。
+          const startMs = performance.now() - started;
+          toggle.focus();
+          const endMs = performance.now() - started;
+          const focused = document.activeElement === toggle;
+          freezeFocus.push({ checkMs, startMs, endMs, focused });
+          return focused;
+        },
         beginTail() {
           if (count() < totalChunks * 0.75) return false;
           measuringTail = true;
@@ -257,6 +285,7 @@ export async function checkSlowReceive(
             deliveries,
             discontinuity,
             controls,
+            freezeFocus,
             tailControls,
             framesMs,
             textProgress,
@@ -297,17 +326,9 @@ export async function checkSlowReceive(
     await Promise.all([
       page.keyboard.type(prefix),
       page.waitForFunction(
-        ({ selector, toggle, editor, prefix }) => {
-          if (
-            !(editor instanceof HTMLTextAreaElement) ||
-            editor.value !== prefix ||
-            !document.querySelector(selector)?.textContent?.includes("SWBtrace")
-          )
-            return false;
-          toggle.focus();
-          return document.activeElement === toggle;
-        },
-        { selector: payloadSelector, toggle, editor, prefix },
+        ({ probe, toggle, editor, prefix }) =>
+          probe.focusFreeze(toggle, editor, prefix),
+        { probe, toggle, editor, prefix },
         { timeout: 5000, polling: receiveIntervalMs },
       ),
     ]);
@@ -433,6 +454,13 @@ export async function checkSlowReceive(
     await options.report?.(report);
   }
   expect(samples.discontinuity).toBe(false);
+  const focus = samples.freezeFocus.at(-1);
+  if (!focus?.focused) throw new Error("Missing freeze focus timing");
+  expect(focus.checkMs).toBeLessThanOrEqual(focus.startMs);
+  expect(focus.startMs).toBeLessThanOrEqual(focus.endMs);
+  expect(focus.endMs).toBeLessThanOrEqual(
+    samples.controls[prefix.length]!.deliveredMs,
+  );
   if (items)
     expect(
       samples.deliveries.every(({ subscribers }) => subscribers === 1),
