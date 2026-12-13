@@ -1591,6 +1591,7 @@ export const zhCN = {
   "workbench.tools.hex": "HEX",
   "workbench.tools.sidebarWidth": "保存的侧栏宽度",
   "workbench.tools.panelHeight": "保存的面板高度",
+  "workbench.tools.compactPanel": "自动（紧凑）",
   "workbench.tools.save": "保存",
   "workbench.tools.removeWorkspace": "删除工作区",
   "workbench.tools.removeWorkspaceHelp":

@@ -3566,12 +3566,14 @@ export type LayoutTemplate_Deserialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
   panelHeight: number;
+  panelHeightCustom?: boolean;
 };
 
 export type LayoutTemplate_Serialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
   panelHeight: number;
+  panelHeightCustom?: boolean;
 };
 
 export type Lease = {

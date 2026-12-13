@@ -1716,6 +1716,7 @@ export const en = {
   "workbench.tools.hex": "HEX",
   "workbench.tools.sidebarWidth": "Saved sidebar width",
   "workbench.tools.panelHeight": "Saved panel height",
+  "workbench.tools.compactPanel": "Automatic (compact)",
   "workbench.tools.save": "Save",
   "workbench.tools.removeWorkspace": "Delete workspace",
   "workbench.tools.removeWorkspaceHelp":

@@ -1,3 +1,4 @@
+import { defaults } from "@serial-workbench/contracts";
 import type {
   DeviceDescriptor,
   RebindParams,
@@ -8,6 +9,29 @@ import type {
 } from "@serial-workbench/contracts";
 import type { SessionTab } from "./session-tabs";
 import { resolveViewDevice } from "./view-device";
+
+/** 旧工作区的默认高度表示紧凑布局，只有手动选中相同数值时才需要额外标记。 */
+export function restorePanelHeight(layout: WorkspaceDocument["layout"]) {
+  return layout.panelHeightCustom ||
+    layout.panelHeight !== defaults.workspace.layout.panelHeight
+    ? layout.panelHeight
+    : undefined;
+}
+
+export function withPanelHeight(
+  layout: WorkspaceDocument["layout"],
+  height: number,
+): WorkspaceDocument["layout"] {
+  const { panelHeightCustom: _custom, ...rest } = layout;
+  const panelHeight = Math.round(height);
+  return {
+    ...rest,
+    panelHeight,
+    ...(panelHeight === defaults.workspace.layout.panelHeight
+      ? { panelHeightCustom: true }
+      : {}),
+  };
+}
 
 /** DTO object key order may change across the native JSON round trip. */
 export function sameWorkspace(

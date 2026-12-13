@@ -616,44 +616,40 @@ test("saved send panel includes wrapped controls after resizing and reopening", 
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   const panel = page.getByRole("region", { name: "Send", exact: true });
   const frame = panel.locator(".workbench-draft-frame");
-  const resize = async (delta: number) => {
+  const save = page.getByRole("button", {
+    name: "Save current layout",
+    exact: true,
+  });
+  await expect(save).toBeEnabled();
+  const height = (box: Locator) =>
+    box.evaluate((element) => element.getBoundingClientRect().height);
+  // 默认文档的 240 没有自定义标记，首次打开仍用紧凑高度。
+  await expect(frame).toHaveCSS(
+    "height",
+    await frame.evaluate((element) => getComputedStyle(element).minHeight),
+  );
+  const overhead = Math.round((await height(panel)) - (await height(frame)));
+  expect(overhead).toBeGreaterThan(36);
+  const resizeTo = async (total: number) => {
     const initial = await frame.boundingBox();
     if (!initial) throw new Error("Missing resizable draft");
+    const delta = total - Math.round(await height(panel));
     const x = initial.x + initial.width - 3;
     const y = initial.y + initial.height - 3;
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y + delta);
     await page.mouse.up();
-    return initial.height + delta;
+    expect(await height(frame)).toBeCloseTo(initial.height + delta, 0);
+    expect(Math.round(await height(panel))).toBe(total);
   };
-  const height = (box: Locator) =>
-    box.evaluate((element) => element.getBoundingClientRect().height);
-  const resized = await resize(92);
-  expect(await height(frame)).toBeCloseTo(resized, 0);
-  const total = Math.round(await height(panel));
-  expect(total - resized).toBeGreaterThan(36);
-  expect(
-    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
-  ).toEqual([]);
-  await page
-    .getByRole("button", { name: "Save current layout", exact: true })
-    .click();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.workspaceWrites.map(
-          (value) => value.layout.panelHeight,
-        ),
-      ),
-    )
-    .toEqual([total]);
-  const checkLayout = async () => {
+  const checkLayout = async (total: number) => {
+    const draftHeight = total - overhead;
     await expect
       .poll(() => frame.evaluate((element) => element.style.height))
       .toBe("");
     await expect
-      .poll(async () => Math.abs((await height(frame)) - resized))
+      .poll(async () => Math.abs((await height(frame)) - draftHeight))
       .toBeLessThanOrEqual(1);
     expect(Math.abs((await height(panel)) - total)).toBeLessThanOrEqual(1);
     await expect(frame).toBeInViewport({ ratio: 1 });
@@ -664,18 +660,32 @@ test("saved send panel includes wrapped controls after resizing and reopening", 
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);
   };
-  await checkLayout();
-  await page.reload();
-  await checkLayout();
+  const writes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.workspaceWrites.map(({ layout }) => layout),
+    );
+  for (const total of [240, 244]) {
+    await resizeTo(total);
+    expect(await writes()).toEqual([]);
+    await save.click();
+    await expect.poll(writes).toHaveLength(1);
+    const [saved] = await writes();
+    expect(saved?.panelHeight).toBe(total);
+    if (total === 240) expect(saved).toHaveProperty("panelHeightCustom", true);
+    else expect(saved).not.toHaveProperty("panelHeightCustom");
+    await checkLayout(total);
+    await page.reload();
+    await checkLayout(total);
+  }
   await page.screenshot({ path: info.outputPath("restored-send.png") });
   await page.setViewportSize({ width: 420, height: 360 });
   await expect(page.locator(".workbench-receive-frame")).toBeVisible();
   await expect(frame).toBeInViewport({ ratio: 1 });
+  expect(await height(panel)).toBeLessThan(244);
   await page.setViewportSize({ width: 420, height: 610 });
-  await checkLayout();
-  const reduced = await resize(-16);
-  expect(await height(frame)).toBeCloseTo(reduced, 0);
-  expect(await height(panel)).toBeCloseTo(total - 16, 0);
+  await checkLayout(244);
+  await resizeTo(228);
+  expect(await writes()).toEqual([]);
 });
 
 test("narrow send tools stay reachable before and after keyboard focus", async ({

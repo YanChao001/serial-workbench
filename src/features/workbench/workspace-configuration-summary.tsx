@@ -6,6 +6,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
+import { restorePanelHeight } from "./workspace-model";
 
 export function WorkspaceConfigurationSummary({
   hostId,
@@ -37,6 +38,7 @@ export function WorkspaceConfigurationSummary({
     if (mode === "hex" || encoding === undefined) return label;
     return `${label} ${encoding === null ? t("workbench.encodingAuto") : ENCODING_NAMES[encoding]}`;
   }
+  const panelHeight = restorePanelHeight(workspace.layout);
   const workspaceName =
     (mode === "import" ? targetName : workspace.name) ||
     t("workbench.configuration.unnamedWorkspace");
@@ -59,7 +61,10 @@ export function WorkspaceConfigurationSummary({
         </summary>
         <p>
           {t("workbench.tools.sidebarWidth")} {workspace.layout.sidebarWidth} px
-          · {t("workbench.tools.panelHeight")} {workspace.layout.panelHeight} px
+          · {t("workbench.tools.panelHeight")}{" "}
+          {panelHeight === undefined
+            ? t("workbench.tools.compactPanel")
+            : `${panelHeight} px`}
         </p>
       </details>
       {workspace.views.length > 0 && (

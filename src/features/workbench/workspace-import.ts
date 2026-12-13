@@ -1,4 +1,5 @@
 import type { WorkspaceDocument } from "@serial-workbench/contracts";
+import { restorePanelHeight, sameJsonValue } from "./workspace-model";
 
 /** 仅选择 Host 查询，文件内容和版本继续由 Host 校验。 */
 export function isWorkspaceConfiguration(json: string): boolean {
@@ -24,33 +25,6 @@ export type WorkspaceImportChange = {
   after?: unknown;
 };
 
-function sameValue(before: unknown, after: unknown): boolean {
-  if (Object.is(before, after)) return true;
-  if (Array.isArray(before) && Array.isArray(after))
-    return (
-      before.length === after.length &&
-      before.every((value, index) => sameValue(value, after[index]))
-    );
-  if (
-    before &&
-    after &&
-    typeof before === "object" &&
-    typeof after === "object"
-  ) {
-    const left = Object.entries(before);
-    const right = Object.entries(after);
-    return (
-      left.length === right.length &&
-      left.every(
-        ([key, value]) =>
-          Object.hasOwn(after, key) &&
-          sameValue(value, Reflect.get(after, key)),
-      )
-    );
-  }
-  return false;
-}
-
 /** 候选已由 Host 校验；这里只比较草稿与候选，不解析或验证导入格式。 */
 export function diffWorkspaceImport(
   draft: WorkspaceDocument,
@@ -63,7 +37,7 @@ export function diffWorkspaceImport(
     before: unknown,
     after: unknown,
   ) {
-    if (!sameValue(before, after))
+    if (!sameJsonValue(before, after))
       changes.push({ section, key, kind: "changed", before, after });
   }
   function collection<T>(
@@ -98,8 +72,18 @@ export function diffWorkspaceImport(
     candidate.favoriteBindingIds,
     (id) => id,
   );
-  for (const key of ["sidebarWidth", "panelHeight"] as const)
-    compare("layout", key, draft.layout[key], candidate.layout[key]);
+  compare(
+    "layout",
+    "sidebarWidth",
+    draft.layout.sidebarWidth,
+    candidate.layout.sidebarWidth,
+  );
+  compare(
+    "layout",
+    "panelHeight",
+    restorePanelHeight(draft.layout),
+    restorePanelHeight(candidate.layout),
+  );
   collection(
     "captures",
     draft.captures,

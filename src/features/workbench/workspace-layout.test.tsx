@@ -2348,6 +2348,52 @@ it("saves the current window layout only on explicit save and keeps later runtim
   );
   expect(screen.getAllByRole("tab")).toHaveLength(2);
 });
+it("keeps a newer drag when the saved panel height arrives late", async () => {
+  const adapter = host();
+  const original = workspacePreset(adapter, "9600");
+  const save = vi.fn().mockResolvedValue(undefined);
+  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const content = (document: WorkspaceDocument) => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      workspaceKey="late-panel"
+      initialWorkspace={document}
+      savedWorkspace={document}
+      toolLabels={tools}
+      onSaveWindowLayout={save}
+    />
+  );
+  const mounted = render(content(original));
+  const panel = screen.getByRole("region", { name: "Send" });
+  const frame = panel.querySelector<HTMLElement>(".workbench-draft-frame")!;
+  const bounds = vi.spyOn(panel, "getBoundingClientRect");
+  const submit = screen.getByRole("button", { name: "Save current layout" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  frame.style.height = "176px";
+  bounds.mockReturnValue(new DOMRect(0, 0, 380, 240));
+  fireEvent.click(submit);
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const first = save.mock.calls[0]![0] as WorkspaceDocument;
+  expect(first.layout).toMatchObject({
+    panelHeight: 240,
+    panelHeightCustom: true,
+  });
+  frame.style.height = "164px";
+  bounds.mockReturnValue(new DOMRect(0, 0, 380, 228));
+  mounted.rerender(content(first));
+  expect(frame.style.height).toBe("164px");
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  const second = save.mock.calls[1]![0] as WorkspaceDocument;
+  expect(second.layout.panelHeight).toBe(228);
+  expect(second.layout).not.toHaveProperty("panelHeightCustom");
+  mounted.rerender(content(second));
+  expect(frame.style.height).toBe("");
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+
 it("keeps formats edited while a layout save waits for its late receipt", async () => {
   const adapter = host();
   const original = workspacePreset(adapter, "9600");

@@ -16,6 +16,9 @@ pub struct LayoutTemplate {
     #[specta(optional)]
     pub sidebar_width_custom: bool,
     pub panel_height: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub panel_height_custom: bool,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -60,6 +63,7 @@ impl Default for WorkspaceDocument {
                 sidebar_width: DEFAULT_SIDEBAR_WIDTH.into(),
                 sidebar_width_custom: false,
                 panel_height: 240,
+                panel_height_custom: false,
             },
             captures: Vec::new(),
         }
@@ -105,7 +109,23 @@ pub struct WorkspaceSaveParams {
 
 #[cfg(test)]
 mod tests {
-    use super::WorkspaceDocument;
+    use super::{LayoutTemplate, WorkspaceDocument};
+
+    #[test]
+    fn panel_height_distinguishes_legacy_default_from_explicit_240() {
+        let mut saved = serde_json::json!({"sidebarWidth": 224, "panelHeight": 240});
+        let mut layout: LayoutTemplate = serde_json::from_value(saved.clone()).unwrap();
+        assert!(!layout.panel_height_custom);
+        assert_eq!(serde_json::to_value(&layout).unwrap(), saved);
+
+        layout.panel_height_custom = true;
+        saved["panelHeightCustom"] = true.into();
+        assert_eq!(serde_json::to_value(&layout).unwrap(), saved);
+        assert_eq!(
+            serde_json::from_value::<LayoutTemplate>(saved).unwrap(),
+            layout
+        );
+    }
 
     #[test]
     fn unnamed_workspace_is_valid_and_round_trips_without_a_display_name() {

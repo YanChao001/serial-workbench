@@ -120,4 +120,7 @@ it("keeps selections from two equally named signed packages with the same action
   expect(
     await screen.findByRole("list", { name: "Script dependencies" }),
   ).toHaveTextContent("org.example.motor v1.0.0");
+  expect(
+    screen.getByText(/Saved panel height Automatic \(compact\)/),
+  ).toBeInTheDocument();
 });

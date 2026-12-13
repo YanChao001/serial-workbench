@@ -132,8 +132,10 @@ import {
   enrichWorkspacePorts,
   matchesRebind,
   reconcileWorkspaceTabs,
+  restorePanelHeight,
   sameJsonValue,
   sameWorkspace,
+  withPanelHeight,
 } from "./workspace-model";
 import { canWriteSession } from "./session-write";
 import { CONFIG_FIELDS, sameSerialConfiguration } from "./serial-configuration";
@@ -1064,6 +1066,7 @@ export function WorkspaceLayout({
     selection: number | undefined;
     document: WorkspaceDocument;
     formats: WindowViewModes;
+    draftHeight: string | undefined;
   } | null>(null);
   const previousWorkspace = useRef({
     key: workspaceKey,
@@ -2897,10 +2900,7 @@ export function WorkspaceLayout({
       resizedHeight && resizedHeight > 0
         ? {
             ...savedLayout,
-            layout: {
-              ...savedLayout.layout,
-              panelHeight: Math.round(resizedHeight),
-            },
+            layout: withPanelHeight(savedLayout.layout, resizedHeight),
           }
         : savedLayout;
     const submission = {
@@ -2913,6 +2913,7 @@ export function WorkspaceLayout({
         savedWorkspace ?? initialWorkspace,
       ),
       formats: viewModes,
+      draftHeight: frame?.style.height,
     };
     submittedLayout.current = submission;
     const aborted = await act(async (signal) => {
@@ -3098,15 +3099,25 @@ export function WorkspaceLayout({
     if (!receiveScope && chartLink?.scope === receiveViewKey)
       setChartLink(undefined);
   }, [chartLink, receiveScope, receiveViewKey]);
-  const panelHeight = savedWorkspace?.layout.panelHeight;
+  const panelHeight =
+    savedWorkspace && restorePanelHeight(savedWorkspace.layout);
   useLayoutEffect(() => {
-    workbenchRoot.current
-      ?.querySelector<HTMLElement>(".workbench-draft-frame")
-      ?.style.removeProperty("height");
+    const frame = workbenchRoot.current?.querySelector<HTMLElement>(
+      ".workbench-draft-frame",
+    );
+    const submitted = submittedLayout.current;
+    // 同一工作区等待保存期间的下一次拖动仍归用户，旧回执不能清除。
+    if (
+      submitted &&
+      submitted.key === workspaceKey &&
+      submitted.selection === workspaceSelection &&
+      frame?.style.height !== submitted.draftHeight
+    )
+      return;
+    frame?.style.removeProperty("height");
   }, [panelHeight, workspaceKey, workspaceSelection]);
   const panelStyle =
-    panelHeight !== undefined &&
-    panelHeight !== defaults.workspace.layout.panelHeight
+    panelHeight !== undefined
       ? ({
           "--workbench-panel-height": `${panelHeight}px`,
         } as CSSProperties)
