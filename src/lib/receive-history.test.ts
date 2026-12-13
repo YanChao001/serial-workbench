@@ -137,6 +137,20 @@ it("keeps empty messages at the same RX offset distinct across clear and continu
   expect(history.trimmed).toBe(false);
 });
 
+it("does not restore an evicted empty packet as the first byte's timestamp", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 1, maxBytes: 2 },
+    { preserveSource: true },
+  );
+  history.append([
+    record(1, "a", true),
+    emptyMessage(2, 1),
+    record(3, "bc", true, 1),
+  ]);
+  expect(sequences(history.items())).toEqual(["3"]);
+  expect(history.items()[0]?.receiveStart).toBeUndefined();
+});
+
 it("evicts empty messages by sequence without treating late TX receipts as removed RX", () => {
   const history = new ReceiveHistoryBuffer(
     { maxRecords: 3, maxBytes: 16 },

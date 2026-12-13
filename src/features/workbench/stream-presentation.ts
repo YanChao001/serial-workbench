@@ -235,10 +235,13 @@ export function presentStreamTimes(
       time.clockId,
     ]);
     const ns = BigInt(time.sourceMonoNs);
-    // 每一块都参与时钟回退检测和相对时间计算，包括合并行的内部块。
+    // 压实段的首块决定起点与回退边界，显示时间和行间隔仍取段尾。
+    const start = item.receiveStart
+      ? BigInt(item.receiveStart.sourceMonoNs)
+      : ns;
     let clock = clocks.get(key);
-    if (!clock || ns < clock.last) {
-      clock = { origin: ns, last: ns };
+    if (!clock || start < clock.last) {
+      clock = { origin: start, last: ns };
       clocks.set(key, clock);
     }
     clock.last = ns;

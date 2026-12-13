@@ -63,6 +63,7 @@ export function subscribeReceiveHistoryLimits(listener: () => void) {
 export type HistoryStreamItem = StreamItem & {
   displayRecord?: string;
   receiveIdleMs?: ReceiveIdleMs;
+  receiveStart?: ReceiveStart;
   displayTime?: EventTime;
 };
 export type HistoryPosition = {
@@ -71,8 +72,10 @@ export type HistoryPosition = {
   txEnd: string;
 };
 type RxEvent = Extract<RawEvent, { kind: "rx" }>;
+type ReceiveStart = { sourceMonoNs: string; byteEnd: string };
 type Segment = {
   event: RxEvent;
+  receiveStart?: ReceiveStart;
   parts: string[];
   length: number;
   cached?: HistoryStreamItem & { kind: "source"; event: RxEvent };
@@ -110,6 +113,9 @@ function receiveRecordId(event: RxEvent): string {
     event.eventSeq,
     event.payload.byteStart,
   ]);
+}
+function retainedStart(start: ReceiveStart | undefined, byteStart: string) {
+  return start && BigInt(start.byteEnd) > BigInt(byteStart) ? start : undefined;
 }
 function shiftedMessage(
   message: RxEvent["payload"]["message"],
@@ -189,6 +195,7 @@ function collectAfter(
           );
           result.push({
             ...item,
+            receiveStart: retainedStart(item.receiveStart, position.rxEnd),
             event: {
               ...event,
               payload: {
@@ -304,6 +311,7 @@ export class ReceiveHistoryBuffer {
             item.event,
             item.displayRecord,
             item.receiveIdleMs,
+            item.receiveStart,
           );
           continue;
         }
@@ -376,6 +384,7 @@ export class ReceiveHistoryBuffer {
             kind: "source",
             displayRecord: entry.id,
             receiveIdleMs: entry.receiveIdleMs,
+            receiveStart: segment.receiveStart,
             event: {
               ...segment.event,
               payload: { ...segment.event.payload, bytesBase64 },
@@ -421,17 +430,49 @@ export class ReceiveHistoryBuffer {
       this.sourceBytes -= size;
       this.sources.removeFirst();
     }
+    if (changed) this.restoreFirstTime();
     return changed;
+  }
+
+  private restoreFirstTime() {
+    // 容量裁掉整个首块时，只在 Raw 窗口仍保留同一起点时补取时间。
+    // 无须复制每块的时间表，也不遍历完整历史。
+    const entry = this.entries.first;
+    const segment = entry?.kind === "rx" && entry.segments[0];
+    const raw = this.sources.first;
+    if (
+      !segment ||
+      segment.receiveStart ||
+      raw?.kind !== "source" ||
+      raw.event.kind !== "rx"
+    )
+      return;
+    const { event } = raw;
+    if (
+      isEmptyMessage(event) ||
+      event.payload.byteStart !== segment.event.payload.byteStart ||
+      BigInt(event.payload.byteEnd) >= BigInt(segment.event.payload.byteEnd) ||
+      streamSourceKey(event) !== streamSourceKey(segment.event) ||
+      event.time.clockId !== segment.event.time.clockId
+    )
+      return;
+    segment.receiveStart = {
+      sourceMonoNs: event.time.sourceMonoNs,
+      byteEnd: event.payload.byteEnd,
+    };
+    segment.cached = undefined;
   }
   private appendReceive(
     event: RxEvent,
     recordId?: string,
     recordedIdleMs?: ReceiveIdleMs,
+    receiveStart?: ReceiveStart,
   ) {
     let entry = this.activeReceive;
     const last = entry?.segments.at(-1)?.event;
     const elapsed = last
-      ? BigInt(event.time.sourceMonoNs) - BigInt(last.time.sourceMonoNs)
+      ? BigInt(receiveStart?.sourceMonoNs ?? event.time.sourceMonoNs) -
+        BigInt(last.time.sourceMonoNs)
       : -1n;
     const message = event.payload.message;
     if (
@@ -443,9 +484,10 @@ export class ReceiveHistoryBuffer {
       last.time.precision.resolutionNs !== event.time.precision.resolutionNs ||
       last.payload.byteEnd !== event.payload.byteStart ||
       !continuesMessage(last, event) ||
+      elapsed < 0n ||
       (recordId
         ? recordId !== entry?.id
-        : elapsed < 0n || elapsed > BigInt(this.receiveIdleMs) * 1_000_000n)
+        : elapsed > BigInt(this.receiveIdleMs) * 1_000_000n)
     ) {
       entry = {
         kind: "rx",
@@ -478,10 +520,17 @@ export class ReceiveHistoryBuffer {
               message: shiftedMessage(event.payload.message, offset),
             },
           },
+          receiveStart: offset === 0 ? receiveStart : undefined,
           parts: [],
           length: 0,
         };
         current.segments.push(segment);
+      } else {
+        // 段内单调时间不回退。压实前只保留首块时间和有效字节边界。
+        segment.receiveStart ??= {
+          sourceMonoNs: segment.event.time.sourceMonoNs,
+          byteEnd: segment.event.payload.byteEnd,
+        };
       }
       const part = binary.slice(
         offset,
@@ -563,6 +612,10 @@ export class ReceiveHistoryBuffer {
                 message: shiftedMessage(segment.event.payload.message, count),
               },
             };
+            segment.receiveStart = retainedStart(
+              segment.receiveStart,
+              segment.event.payload.byteStart,
+            );
             segment.cached = undefined;
           }
           excess -= count;

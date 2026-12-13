@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
+import { historyAfter, ReceiveHistoryBuffer } from "@/lib/receive-history";
 import {
   compactStreamTime,
   presentStreamTimes,
@@ -164,6 +165,76 @@ it("keeps hidden blocks in the clock history without measuring against them", ()
   expect(times[3]).toMatchObject({ relativeNs: "20", intervalNs: null });
   expect(times[5]).toMatchObject({ relativeNs: "10", intervalNs: null });
   expect(times[6]).toMatchObject({ relativeNs: "17", intervalNs: "7" });
+});
+
+function chunk(index: number, elapsed: number, session = "session") {
+  const item = source(String(9_007_199_254_740_993n + BigInt(elapsed)));
+  if (item.kind !== "source" || item.event.kind !== "rx")
+    throw new Error("Expected an RX fixture");
+  item.event.sessionId = session;
+  item.event.eventSeq = String(index + 1);
+  item.event.time.precision.resolutionNs = "1";
+  item.event.payload = {
+    byteStart: String(index * 2),
+    byteEnd: String(index * 2 + 2),
+    bytesBase64: "QUI=",
+  };
+  return item;
+}
+
+it("keeps compacted RX origins and detects a clock reset hidden by a later chunk", () => {
+  const history = new ReceiveHistoryBuffer();
+  history.append([chunk(0, 10), chunk(1, 14), chunk(2, 5)]);
+  const frozen = history.items();
+  history.append([
+    chunk(3, 15),
+    chunk(4, 200_000_015),
+    chunk(5, 200_000_024),
+    chunk(0, 200_000_025, "other"),
+    chunk(1, 200_000_032, "other"),
+  ]);
+  expect(presentStreamTimes(frozen)[1]?.relativeNs).toBe("0");
+  const displayed = history.items();
+  expect(presentStreamTimes(displayed)).toMatchObject([
+    { relativeNs: "4", intervalNs: null },
+    { relativeNs: "10", intervalNs: null },
+    { relativeNs: "200000019", intervalNs: "200000009" },
+    { relativeNs: "7", intervalNs: null },
+  ]);
+  const rebuilt = new ReceiveHistoryBuffer();
+  rebuilt.append(displayed);
+  expect(presentStreamTimes(rebuilt.items())).toEqual(
+    presentStreamTimes(displayed),
+  );
+});
+
+it("drops the RX time anchor only when its last byte is cleared or trimmed", () => {
+  const history = new ReceiveHistoryBuffer();
+  history.append([chunk(0, 10), chunk(1, 14)]);
+  const displayed = history.items();
+  for (const removed of [1, 2]) {
+    const relativeNs = removed === 1 ? "4" : "0";
+    const cleared = historyAfter(displayed, {
+      eventSeq: "1",
+      rxEnd: String(removed),
+      txEnd: "0",
+    });
+    expect(presentStreamTimes(cleared)[0]?.relativeNs).toBe(relativeNs);
+    history.setLimits({ maxRecords: 1, maxBytes: 4 - removed });
+    expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe(relativeNs);
+  }
+  expect(presentStreamTimes(displayed)[0]?.relativeNs).toBe("4");
+});
+
+it("uses the first retained raw time when trimming a compacted RX prefix", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 8, maxBytes: 5 },
+    { preserveSource: true },
+  );
+  history.append([chunk(0, 10), chunk(1, 15), chunk(2, 22), chunk(3, 28)]);
+  expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe("13");
+  history.append([chunk(4, 35)]);
+  expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe("13");
 });
 
 it("subtracts U64 timestamps without losing nanoseconds above Number precision", () => {
