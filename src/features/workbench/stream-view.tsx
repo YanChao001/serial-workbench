@@ -650,12 +650,9 @@ export function StreamView({
         maxBytes: historyMaxBytes ?? DEFAULT_RECEIVE_HISTORY.maxBytes,
       });
       history.append(snapshot.display);
-      return history.trimmed
-        ? {
-            display: history.items(),
-            source: historyAfter(snapshot.source, history.removed),
-          }
-        : snapshot;
+      if (!history.trimmed) return snapshot;
+      const source = historyAfter(snapshot.source, history.removed);
+      return { display: history.items(source[0]), source };
     });
   }, [historyMaxRecords, historyMaxBytes]);
   // 拖动时 scrollTop 可能先于 scroll 事件改变。追加和松手都不能抹掉这次上滚。

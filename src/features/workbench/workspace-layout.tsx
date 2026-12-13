@@ -2863,13 +2863,14 @@ export function WorkspaceLayout({
     if (dialog === "previousEpoch" && openedHistory !== historyScope)
       setDialog(null);
   }, [dialog, openedHistory, historyScope]);
-  const items = useMemo(
-    () => historyAfter(stream?.items ?? [], marker),
-    [stream?.items, marker],
-  );
   const sourceItems = useMemo(
     () => stream?.sourceItems && historyAfter(stream.sourceItems, marker),
     [stream?.sourceItems, marker],
+  );
+  const firstRetainedSource = sourceItems?.[0];
+  const items = useMemo(
+    () => historyAfter(stream?.items ?? [], marker, firstRetainedSource),
+    [stream?.items, marker, firstRetainedSource],
   );
   const changeViewFormat = (patch: WindowViewModes[string]) =>
     setViewModes((current) => ({

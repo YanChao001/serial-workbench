@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
-import { historyAfter, ReceiveHistoryBuffer } from "@/lib/receive-history";
+import {
+  historyAfter,
+  historyPosition,
+  ReceiveHistoryBuffer,
+} from "@/lib/receive-history";
 import {
   compactStreamTime,
   presentStreamTimes,
@@ -235,6 +239,41 @@ it("uses the first retained raw time when trimming a compacted RX prefix", () =>
   expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe("13");
   history.append([chunk(4, 35)]);
   expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe("13");
+});
+
+it("keeps the first post-clear RX time as the compacted segment grows", () => {
+  const history = new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+  history.append([chunk(0, 10)]);
+  const marker = historyPosition(history.items());
+  const visible = () => {
+    const raw = historyAfter(history.sourceItems(), marker);
+    return historyAfter(history.items(), marker, raw[0]);
+  };
+  history.append([chunk(1, 15), chunk(2, 22)]);
+  const frozen = visible();
+  history.append([chunk(3, 28)]);
+  expect(presentStreamTimes(frozen)).toMatchObject([
+    { relativeNs: "7", intervalNs: null },
+  ]);
+  expect(presentStreamTimes(visible())).toMatchObject([
+    { relativeNs: "13", intervalNs: null },
+  ]);
+  expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe("18");
+});
+
+it("ignores absent or mismatched raw time anchors after clearing RX", () => {
+  const history = new ReceiveHistoryBuffer();
+  history.append([chunk(0, 10)]);
+  const marker = historyPosition(history.items());
+  history.append([chunk(1, 15), chunk(2, 22), chunk(3, 28)]);
+  const epoch = chunk(1, 15);
+  epoch.event.sessionEpoch = "2";
+  const clock = chunk(1, 15);
+  clock.event.time.clockId = "other";
+  for (const raw of [undefined, epoch, clock, chunk(2, 22)]) {
+    const shown = historyAfter(history.items(), marker, raw);
+    expect(presentStreamTimes(shown)[0]?.relativeNs).toBe("0");
+  }
 });
 
 it("subtracts U64 timestamps without losing nanoseconds above Number precision", () => {

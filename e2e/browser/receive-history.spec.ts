@@ -2134,6 +2134,24 @@ test("a fragmented continuous burst stays complete below the data budget and cle
   await expect(log.locator(".workbench-payload")).toHaveText(
     "0123456789abcdef",
   );
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  await receive.getByRole("button", { name: "Display options" }).click();
+  await page.getByRole("radio", { name: "Relative", exact: true }).click();
+  const ms = page.getByRole("radio", { name: "ms", exact: true });
+  await ms.click();
+  await ms.press("Escape");
+  const time = log.locator('[data-direction="rx"] time');
+  await expect(time).toHaveText("0 ms");
+  for (const index of [5001, 5002]) {
+    await page.evaluate(
+      (items: unknown[]) => window.workbenchFixture.emitRaw(items),
+      [fragment(index)],
+    );
+    await expect(log.locator(".workbench-payload")).toHaveText(
+      "0123456789abcdef".repeat(index - 4999),
+    );
+    await expect(time).toHaveText(`${index - 5000} ms`);
+  }
   await expect(
     page.getByText(en["workbench.historyTrimmed"], { exact: true }),
   ).toHaveCount(0);
