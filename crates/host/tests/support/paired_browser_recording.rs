@@ -98,9 +98,9 @@ pub(super) async fn start(f: &Fixture, target: &Target, control: &HostClient) ->
     }
 }
 
-async fn settled(f: &Fixture, id: &Id, issued: Instant) -> (CaptureStatusResult, u128) {
+async fn wait_terminal(f: &Fixture, id: &Id) -> Operation {
     // IPC 查询录制操作详情还需文件内容授权。沿用 Fixture 的测试观察者核对两笔真实终态。
-    let op = timeout(Duration::from_secs(8), async {
+    timeout(Duration::from_secs(8), async {
         loop {
             let current = f.store.get(&f.operator, id).unwrap();
             if current.state.is_terminal() {
@@ -110,7 +110,11 @@ async fn settled(f: &Fixture, id: &Id, issued: Instant) -> (CaptureStatusResult,
         }
     })
     .await
-    .expect("Capture operation did not settle");
+    .expect("Capture operation did not settle")
+}
+
+async fn settled(f: &Fixture, id: &Id, issued: Instant) -> (CaptureStatusResult, u128) {
+    let op = wait_terminal(f, id).await;
     let elapsed = issued.elapsed().as_micros();
     assert_eq!(op.state, OperationState::Succeeded, "{:?}", op.error);
     let Some(ActionResult::CaptureStatus(status)) = op.result else {
@@ -122,7 +126,7 @@ async fn settled(f: &Fixture, id: &Id, issued: Instant) -> (CaptureStatusResult,
 }
 
 impl Recording {
-    async fn written(&self, f: &Fixture, minimum: usize) -> u64 {
+    async fn written(&self, f: &Fixture, control: &HostClient, minimum: usize) -> u64 {
         timeout(Duration::from_secs(8), async {
             loop {
                 let request = f.query(
@@ -135,7 +139,16 @@ impl Recording {
                 else {
                     panic!("Expected recording status")
                 };
-                assert_eq!(status.summary.state, CaptureState::Recording);
+                if status.summary.state != CaptureState::Recording {
+                    let op = wait_terminal(f, &self.owner).await;
+                    let peak = metrics(f, control).await.capture_queue.peak_bytes.get();
+                    panic!(
+                        "Capture ended before {minimum}: {:?}, watermarks={:?}, stop={:?}, queue peak={peak} B, owner={:?}, error={:?}",
+                        status.summary.state, status.summary.watermarks,
+                        status.summary.storage.and_then(|storage| storage.stop_reason),
+                        op.state, op.error.map(|error| (error.code, error.message))
+                    );
+                }
                 let written = status.summary.watermarks.written.get();
                 if written >= minimum as u64 {
                     break written;
@@ -157,7 +170,7 @@ impl Recording {
     ) -> serde_json::Value {
         let (mut report, (midpoint, paired)) =
             tokio::join!(receive::exercise(f, target, peer, origin), async {
-                let written = self.written(f, CHUNKS / 2).await;
+                let written = self.written(f, control, CHUNKS / 2).await;
                 assert!(written < CHUNKS as u64);
                 (written, metrics(f, control).await)
             });
@@ -181,7 +194,7 @@ impl Recording {
     ) -> (serde_json::Value, HostMetrics) {
         // 每次内存对端读取对应一条 RX，最后一次 session.metrics 可能早于录制队列写完。
         let wait = Instant::now();
-        self.written(f, chunks).await;
+        self.written(f, control, chunks).await;
         let wait_us = wait.elapsed().as_micros();
         let request = ipc::invoke_request(
             &f.client,
