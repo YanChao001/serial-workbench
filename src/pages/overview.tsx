@@ -449,6 +449,7 @@ export default function Overview({
       replayNextRecord: t("workbench.replayNextRecord"),
       atEnd: t("workbench.atEnd"),
       sessionMetrics: t("workbench.sessionMetrics"),
+      lineSettings: t("workbench.lineSettings"),
       connectionDuration: t("workbench.connectionDuration"),
       rxBytes: t("workbench.rxBytes"),
       txAcceptedBytes: t("workbench.txAcceptedBytes"),

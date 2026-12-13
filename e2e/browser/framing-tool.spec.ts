@@ -441,6 +441,25 @@ test("long framing results keep a summary and render only the requested preview 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(status).toBeFocused();
+
+  await status.press("Enter");
+  await expect(frames).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      fixture.deniedRawSessions.push("session");
+      return fixture.endRaw(
+        { code: "PERMISSION_DENIED", message: "Revoked", retryable: false },
+        "session",
+      );
+    }),
+  ).toBe(1);
+  await expect(frames).toHaveCount(0);
+  await expect(
+    metrics.getByText("115200 / 8N1", { exact: true }),
+  ).toBeVisible();
+  await expect(metrics.getByText("222 B/s", { exact: true })).toBeVisible();
+  expect(await scans()).toBe(2);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

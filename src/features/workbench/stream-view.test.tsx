@@ -793,14 +793,15 @@ it("freezes rendering while new Host items continue arriving, then resumes lates
   fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
   view.rerender(<StreamView items={[first, second]} labels={labels} />);
   expect(screen.queryByText("World")).not.toBeInTheDocument();
-  const totals = screen.getByRole("group", {
-    name: labels.displayedRxBytes,
-  }).parentElement;
+  const rx = screen.getByRole("group", { name: labels.displayedRxBytes });
+  expect(rx).toHaveTextContent("5 B");
+  const totals = rx.parentElement;
   expect(totals).toHaveTextContent("Display paused");
   expect(totals).toHaveTextContent("Pending updates: 1");
   expect(screen.queryByText("+1")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Resume" }));
   expect(totals).not.toHaveTextContent("Display paused");
+  expect(rx).toHaveTextContent("10 B");
   expect(screen.getByText("HelloWorld")).toBeInTheDocument();
 });
 it("applies a reduced retention limit to a paused view and explains normal display eviction", async () => {

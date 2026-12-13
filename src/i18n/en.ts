@@ -1226,6 +1226,7 @@ export const en = {
   "workbench.peerUnconfirmed": "No device acknowledgement provided",
   "workbench.peerConfirmed": "Device acknowledged",
   "workbench.sessionMetrics": "Serial session",
+  "workbench.lineSettings": "Baud rate / format",
   "workbench.connectionDuration": "Current connection",
   "workbench.rxBytes": "Received data across reconnects",
   "workbench.txAcceptedBytes": "Accepted send data across reconnects",

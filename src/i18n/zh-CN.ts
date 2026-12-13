@@ -1128,6 +1128,7 @@ export const zhCN = {
   "workbench.peerUnconfirmed": "设备确认未提供",
   "workbench.peerConfirmed": "设备已确认",
   "workbench.sessionMetrics": "串口会话",
+  "workbench.lineSettings": "波特率 / 帧格式",
   "workbench.connectionDuration": "本次连接时长",
   "workbench.rxBytes": "跨重连累计接收",
   "workbench.txAcceptedBytes": "跨重连累计接纳发送",

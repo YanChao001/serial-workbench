@@ -576,10 +576,15 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
     exact: true,
   });
   const received = metricValue(session, en["workbench.rxBytes"]);
+  const line = metricValue(session, en["workbench.lineSettings"]);
   const rate = metricValue(session, en["workbench.rxBytesPerSecond"]);
   const memory = metricValue(dialog, en["workbench.rss"]);
   await expect(rate).toBeVisible();
   await expect(rate).toHaveText("222 B/s");
+  await expect(line).toHaveText("115200 / 8N1");
+  expect(
+    await session.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
   await expect(received).toHaveAttribute("title", observations.metrics.rxBytes);
   await expect(memory).toHaveAttribute("title", "104857600");
 
@@ -592,6 +597,7 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
   await expect(session.locator("p")).toBeVisible();
   await expect(received).toHaveCount(0);
   await expect(rate).toHaveCount(0);
+  await expect(line).toHaveCount(0);
   await expect(memory).toHaveText("104.86 MB");
 
   // 恢复会话采样，同时让 Host 返回另一实例的数据。两个读数独立失效。
@@ -609,6 +615,7 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
     };
   }, observations);
   await expect(rate).toHaveText("444 B/s");
+  await expect(line).toHaveText("115200 / 8N1");
   await expect(received).toHaveAttribute("title", "9007199254742443");
   await expect(memory).toHaveCount(0);
   await expect(dialog.locator(".workbench-metrics > p")).toHaveText(
