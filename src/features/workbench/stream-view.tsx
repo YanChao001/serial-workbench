@@ -169,7 +169,7 @@ import {
   type StreamLocationKind,
 } from "./stream-location";
 import { ReceiveHistoryControls } from "./receive-history-controls";
-import { ReceiveText } from "./receive-text";
+import { ReceiveText, shouldStageReceiveText } from "./receive-text";
 import {
   DEFAULT_RECEIVE_HISTORY,
   RECEIVE_IDLE_MS,
@@ -1174,26 +1174,69 @@ export function StreamView({
     element.scrollTop = scrollHeight + 1;
     if (scrollIntent.current) scrollIntent.current.top = element.scrollTop;
   }, [reviewPendingDrag]);
+  const highlightEnabled =
+    !showAnsi &&
+    mode !== "hex" &&
+    highlightRules.some((rule) => rule.enabled && rule.pattern);
+  const stageTail =
+    !replay &&
+    !showAnsi &&
+    !showMapped &&
+    following &&
+    !searchOpen &&
+    mode === "text" &&
+    !highlightEnabled;
+  const tail = rows.at(-1);
+  const followAfterLayout = useMemo(
+    () =>
+      stageTail &&
+      tail?.kind === "rx" &&
+      !tail.longRecord &&
+      shouldStageReceiveText(tail.text, 0),
+    [stageTail, tail],
+  );
+  const layoutObserver = useRef<ResizeObserver | null>(null);
   useLayoutEffect(() => {
     followingActive.current = following;
-    if (following && !showAnsi) followToEnd();
-  }, [displayed, following, followToEnd, searchOpen, showAnsi, showMapped]);
-  useEffect(() => {
     if (showAnsi || !following || !viewport.current || !content.current) return;
     let frame: number | undefined;
     const observer = new ResizeObserver(() => {
+      if (followAfterLayout) {
+        if (layoutObserver.current === observer) followToEnd();
+        return;
+      }
       frame ??= requestAnimationFrame(() => {
         frame = undefined;
         followToEnd();
       });
     });
+    if (followAfterLayout) layoutObserver.current = observer;
     observer.observe(viewport.current);
     observer.observe(content.current);
     return () => {
+      layoutObserver.current = null;
       observer.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [following, followToEnd, showAnsi]);
+  }, [following, followAfterLayout, followToEnd, showAnsi]);
+  const followAfterAppend = useCallback(() => {
+    const observer = layoutObserver.current;
+    const body = content.current;
+    if (!observer || !body) return followToEnd();
+    // 长正文追加后等浏览器排版再量高度。重新观察也覆盖等高替换。
+    observer.unobserve(body);
+    observer.observe(body);
+  }, [followToEnd]);
+  useLayoutEffect(() => {
+    if (following && !showAnsi) followAfterAppend();
+  }, [
+    displayed,
+    following,
+    followAfterAppend,
+    searchOpen,
+    showAnsi,
+    showMapped,
+  ]);
   const find = useCallback(
     async (direction = 1) => {
       setSearched(true);
@@ -1489,10 +1532,6 @@ export function StreamView({
       cancelAnimationFrame(frame);
     };
   }, [match, rowWindow.enabled]);
-  const highlightEnabled =
-    !showAnsi &&
-    mode !== "hex" &&
-    highlightRules.some((rule) => rule.enabled && rule.pattern);
   const highlightTexts = useMemo(
     () =>
       highlightEnabled
@@ -1775,15 +1814,9 @@ export function StreamView({
                     text={row.text}
                     unwrapped={unwrapped}
                     stageEligible={
-                      !replay &&
-                      !showAnsi &&
-                      !showMapped &&
-                      following &&
-                      !searchOpen &&
-                      mode === "text" &&
-                      index === visibleRows.length - 1
+                      stageTail && index === visibleRows.length - 1
                     }
-                    followAfterAppend={followToEnd}
+                    followAfterAppend={followAfterAppend}
                   />
                 ) : (
                   <span
@@ -1844,11 +1877,8 @@ export function StreamView({
     labels,
     replay,
     fixedPage,
-    following,
-    followToEnd,
-    searchOpen,
-    showAnsi,
-    showMapped,
+    stageTail,
+    followAfterAppend,
     presentationLabels,
     times,
     displayed,

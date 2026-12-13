@@ -41,11 +41,13 @@ const RECEIVE_TEXT_FIRST_SLICE = 2048;
 const RECEIVE_TEXT_TAIL_SLICE = 12288;
 const RECEIVE_TEXT_STREAM_SLICE = 4096;
 
-function shouldStageReceiveText(text: string, offset: number) {
+export function shouldStageReceiveText(text: string, offset: number) {
   if (text.length - offset < 8192) return false;
-  const firstBreak = text.indexOf("\n", offset + RECEIVE_TEXT_FIRST_SLICE - 1);
-  if (firstBreak < 0 || firstBreak - offset >= 2 * RECEIVE_TEXT_FIRST_SLICE)
-    return false;
+  const breakWindow = text.slice(
+    offset + RECEIVE_TEXT_FIRST_SLICE - 1,
+    offset + 2 * RECEIVE_TEXT_FIRST_SLICE,
+  );
+  if (!breakWindow.includes("\n")) return false;
   let costly = 0;
   for (let i = offset; i < offset + 1024; i++) {
     const code = text.charCodeAt(i);
