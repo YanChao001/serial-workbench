@@ -123,6 +123,7 @@ export type WorkbenchFixture = {
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
   lanCommands: LanAccessParams[];
   setLanRecordingAllowed: (allowed: boolean) => void;
+  failLanRecording: () => void;
   finishLanRecording: () => void;
   setLanCaptureStorage: (
     storage: CaptureStatusResult["summary"]["storage"],
@@ -1045,6 +1046,7 @@ export async function seedWorkbenchFixture(
     let lanStopRequested = false;
     let lanCaptureStorage: CaptureStatusResult["summary"]["storage"];
     function lanRecordingStatus(complete: boolean): CaptureStatusResult {
+      const failed = lanRecordingOperation?.state === "failed";
       return {
         captureRef: {
           hostId: sharedDevice.hostId,
@@ -1055,7 +1057,7 @@ export async function seedWorkbenchFixture(
         ownerOperationId: lanRecordingOperation?.operationId,
         summary: {
           captureId: "owner-recording",
-          state: complete ? "complete" : "recording",
+          state: complete ? "complete" : failed ? "failed" : "recording",
           containerComplete: complete,
           sourceContinuous: true,
           ...(!complete && lanCaptureStorage
@@ -1797,6 +1799,28 @@ export async function seedWorkbenchFixture(
       },
       setLanCaptureStorage(storage) {
         lanCaptureStorage = storage;
+      },
+      failLanRecording() {
+        if (
+          lanRecordingOperation?.state !== "running" ||
+          lanRecordingOperation.target.sessionId !== sharedSession.sessionId ||
+          lanRecordingOperation.target.sessionEpoch !==
+            sharedSession.sessionEpoch ||
+          lanRecordingOperation.result?.kind !== "reference"
+        )
+          throw new Error("Expected a running LAN recording");
+        lanRecordingOperation = {
+          ...lanRecordingOperation,
+          state: "failed",
+          revision: "3",
+          settledAt: sentOperation.settledAt,
+          progress: { completed: "3", unit: "records" },
+          error: {
+            code: "CAPTURE_IO_FAILED",
+            message: "Private recording writer failure",
+            retryable: false,
+          },
+        };
       },
       finishLanRecording() {
         if (!lanRecordingOperation || !lanStopRequested)

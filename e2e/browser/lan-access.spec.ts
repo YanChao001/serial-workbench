@@ -9,6 +9,7 @@ import {
 import { defaults } from "./json-fixtures";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -603,9 +604,8 @@ test("local and LAN replays plot the same sealed recording", async ({
   );
 });
 
-test("desktop capture starts on the shared Host, resumes tracking and opens the sealed recording", async ({
-  page,
-}, info) => {
+async function startSharedCapture(page: Page, language: "en" | "zh") {
+  const text = language === "en" ? en : zhCN;
   await page.setViewportSize({ width: 1100, height: 720 });
   const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
   const fixed: ObjectRef = {
@@ -615,7 +615,7 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
     revision: "1",
   };
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language,
     lanOwner: owner,
     captureTails: {
       results: {
@@ -633,31 +633,36 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
     },
   });
   await page.goto("./#/");
-  const menu = page.getByRole("button", { name: "Workspace menu" });
+  const menu = page.getByRole("button", { name: text["workbench.tools.more"] });
   async function lanDialog() {
     await menu.click();
-    await page.getByRole("menuitem", { name: "LAN connection" }).click();
-    return page.getByRole("dialog", { name: "LAN connection" });
+    await page
+      .getByRole("menuitem", { name: text["lanConnection.title"] })
+      .click();
+    return page.getByRole("dialog", { name: text["lanConnection.title"] });
   }
   async function connect(saved = false) {
     const dialog = await lanDialog();
     if (saved)
-      await expect(dialog.getByLabel("Other computer’s address")).toHaveValue(
-        owner.address,
-      );
+      await expect(
+        dialog.getByLabel(text["lanConnection.address"]),
+      ).toHaveValue(owner.address);
     else
-      await dialog.getByLabel("Connection information").fill(
+      await dialog.getByLabel(text["lanConnection.invitation"]).fill(
         JSON.stringify({
           ...owner,
           fingerprint: "b".repeat(64),
         }),
       );
-    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: text["lanConnection.connect"], exact: true })
+      .click();
     await expect(dialog).toHaveCount(0);
   }
   async function openCapture() {
-    await page.getByRole("button", { name: "Capture", exact: true }).click();
-    return page.getByRole("dialog", { name: "Capture", exact: true });
+    const capture = { name: text["workbench.capture"], exact: true };
+    await page.getByRole("button", capture).click();
+    return page.getByRole("dialog", capture);
   }
   await connect();
   const device = page.locator(".workbench-device-select[data-lan]");
@@ -668,12 +673,18 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
   await expect(device.locator("[data-slot='select-value']")).toHaveText(
     "Shared UART",
   );
-  await expect(device).toContainText("LAN");
+  await expect(device).toContainText(text["lanConnection.source"]);
   await page
-    .getByRole("button", { name: "Open Shared UART", exact: true })
+    .getByRole("button", {
+      name: `${text["workbench.open"]} Shared UART`,
+      exact: true,
+    })
     .click();
   const initial = await openCapture();
-  const start = initial.getByRole("button", { name: "Start capture" });
+  const start = initial.getByRole("button", {
+    name: text["workbench.startCapture"],
+    exact: true,
+  });
   await expect(start).toBeDisabled();
   await page.evaluate(() =>
     window.workbenchFixture.setLanRecordingAllowed(true),
@@ -681,11 +692,73 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
   await expect(start).toBeEnabled();
   await start.click();
   await expect(
-    initial.getByRole("button", { name: "Stop capture" }),
+    initial.getByRole("button", { name: text["workbench.stopCapture"] }),
   ).toBeEnabled();
   await expect(start).toBeDisabled();
   await initial.press("Escape");
   await expect(initial).toHaveCount(0);
+  return { owner, lanDialog, connect, openCapture, text };
+}
+
+for (const language of ["en", "zh"] as const) {
+  test(`a failed LAN recording keeps its synced prefix without repeating notices in ${language}`, async ({
+    page,
+  }) => {
+    const { openCapture, text } = await startSharedCapture(page, language);
+    await page.evaluate(() => window.workbenchFixture.failLanRecording());
+
+    const records = text["workbench.operation.records"];
+    for (let visit = 0; visit < 2; visit++) {
+      const panel = await openCapture();
+      await expect(
+        panel.getByText(text["errors.IO"], { exact: true }),
+      ).toBeVisible();
+      await expect(
+        panel.getByText(text["workbench.operation.failed"], { exact: true }),
+      ).toBeVisible();
+      await expect(
+        panel.getByText(text["workbench.captureState.failed"], { exact: true }),
+      ).toBeVisible();
+      await expect(
+        panel.getByLabel(text["workbench.synced"], { exact: true }),
+      ).toHaveText(`3 ${records}`);
+      await expect(
+        panel.getByLabel(text["workbench.verified"], { exact: true }),
+      ).toHaveText(`0 ${records}`);
+      await expect(
+        panel
+          .locator("dl > div")
+          .filter({
+            has: page.getByText(text["workbench.containerComplete"], {
+              exact: true,
+            }),
+          })
+          .locator("dd"),
+      ).toHaveText(text["workbench.captureNo"]);
+      await expect(
+        panel.getByRole("button", { name: text["lanRecording.open"] }),
+      ).toHaveCount(0);
+      await expect(page.locator("body")).not.toContainText(
+        /Private recording writer failure|CAPTURE_IO_FAILED/,
+      );
+      await expect(
+        page
+          .locator("[data-sonner-toast]")
+          .filter({ hasText: text["errors.IO"] }),
+      ).toHaveCount(0);
+      await panel.press("Escape");
+      await expect(panel).toHaveCount(0);
+    }
+  });
+}
+
+test("desktop capture starts on the shared Host, resumes tracking and opens the sealed recording", async ({
+  page,
+}, info) => {
+  const { owner, lanDialog, connect, openCapture } = await startSharedCapture(
+    page,
+    "en",
+  );
   const editor = page.locator(".workbench-editor");
   const editorBounds = await editor.boundingBox();
   await page.evaluate(() =>

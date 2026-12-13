@@ -17,11 +17,12 @@ import type {
   Operation,
 } from "@serial-workbench/contracts";
 import { CapturePanel } from "./capture-panel";
-import { labels, operation } from "./test-fixtures";
+import { labels, operation, session } from "./test-fixtures";
 import { operationText } from "./operation-text";
 import { createTranslator } from "../../i18n/translate";
 import { en } from "../../i18n/en";
 import { zhCN } from "../../i18n/zh-CN";
+import { nativeErrorText } from "@/lib/native-error";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 
 vi.mock("sonner", () => ({ toast: { custom: vi.fn(), dismiss: vi.fn() } }));
@@ -72,6 +73,85 @@ it.each([en, zhCN])(
     );
     expect(detail).not.toHaveTextContent("internal-operation-id");
     expect(detail).not.toHaveTextContent("capture.verify");
+  },
+);
+
+it.each([en, zhCN])(
+  "keeps the localized remote recording failure alongside its synced prefix",
+  async (dictionary) => {
+    const t = createTranslator(dictionary);
+    const text = operationText(t, (code) => nativeErrorText({ code }, t));
+    const reference = { hostId: "host", kind: "capture", id: "partial" };
+    const { sessionId, sessionEpoch } = session();
+    const failed: Operation = {
+      ...operation("remote-capture"),
+      target: {
+        hostId: "host",
+        kind: "session",
+        id: sessionId,
+        sessionId,
+        sessionEpoch,
+      },
+      actionId: "lan.recording.start",
+      executionMode: "independent",
+      state: "failed",
+      progress: { completed: "82", unit: "records" },
+      result: { kind: "reference", value: { resultRef: reference } },
+      error: {
+        code: "CAPTURE_IO_FAILED",
+        message: "private writer message",
+        details: { path: "private recording path" },
+        retryable: false,
+      },
+    };
+    const read = vi.fn().mockResolvedValue({
+      captureRef: reference,
+      ownerOperationId: failed.operationId,
+      summary: {
+        captureId: reference.id,
+        state: "failed",
+        watermarks: {
+          written: "100",
+          flushed: "90",
+          synced: "82",
+          verified: "0",
+        },
+        containerComplete: false,
+        sourceContinuous: true,
+      },
+    } satisfies CaptureStatusResult);
+    const synced = t("workbench.synced");
+    const verified = t("workbench.verified");
+    render(
+      <CapturePanel
+        watchActions={allowControlActions}
+        operations={[]}
+        summaries={[]}
+        labels={{ ...labels, synced, verified, operationText: text }}
+        disabled={false}
+        readStatus={read}
+        remote={{
+          operations: [failed],
+          pending: false,
+          saveLabel: "Remote",
+          openLabel: "Open",
+          replayLabel: "Replay",
+          onOpen: vi.fn(),
+        }}
+      />,
+    );
+    expect(await screen.findByLabelText(synced)).toHaveTextContent(
+      `82 ${text.records}`,
+    );
+    expect(screen.getByLabelText(verified)).toHaveTextContent(
+      `0 ${text.records}`,
+    );
+    expect(read).toHaveBeenCalledWith(reference, expect.any(AbortSignal));
+    expect(screen.getByText(text.states.failed)).toBeVisible();
+    expect(screen.getByText(t("errors.IO"))).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/private|CAPTURE_IO_FAILED/);
+    expect(toast.custom).not.toHaveBeenCalled();
+    expect(getUserLog()).toEqual([]);
   },
 );
 

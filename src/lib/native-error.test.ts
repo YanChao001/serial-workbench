@@ -83,6 +83,7 @@ describe("native error presentation", () => {
     ["DEV_RUNTIME_MISMATCH", "nativeError.devRuntimeMismatch"],
     ["WRITE_TIMEOUT", "nativeError.writeTimeout"],
     ["READER_OVERFLOW", "nativeError.readerOverflow"],
+    ["CAPTURE_IO_FAILED", "errors.IO"],
     ["CONFIGURATION_CONFLICT", "nativeError.configurationConflict"],
     ["UNSUPPORTED_CAPABILITY", "errors.UNSUPPORTED"],
     ["ACCESS_DENIED", "nativeError.accessDenied"],

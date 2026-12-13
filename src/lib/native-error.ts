@@ -99,6 +99,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   TARGET_EXISTS: "nativeError.targetExists",
   CAPTURE_RECOVERY_TARGET_IN_SOURCE:
     "nativeError.captureRecoveryTargetInSource",
+  CAPTURE_IO_FAILED: "errors.IO",
   SOURCE_CHANGED: "nativeError.sourceChanged",
   STORAGE_IO: "errors.IO",
   STORAGE_CORRUPT: "errors.IO",

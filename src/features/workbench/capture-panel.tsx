@@ -100,10 +100,11 @@ export function CapturePanel({
   const canStart = useToolActionAvailability(startChecks, watchActions);
   const captures = remote
     ? remote.operations
-        .filter((operation) => operation.result === undefined)
-        .map((operation) => ({
+        // 写入失败仍保留录制引用，错误摘要和可核对的水位需要同时显示。
+        .filter(({ result, error }) => result === undefined || !!error)
+        .map(({ error, ...operation }) => ({
           ...operation,
-          errorCode: operation.error?.code,
+          errorCode: error?.code,
         }))
     : summaries.filter((operation) =>
         operation.actionId.startsWith("capture."),
