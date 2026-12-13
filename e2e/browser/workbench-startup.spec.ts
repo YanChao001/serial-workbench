@@ -63,12 +63,16 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   expect(scripts.some((file) => file?.startsWith("host-validators-"))).toBe(
     true,
   );
-  expect(scripts.some((file) => file?.startsWith("workbench-tools-"))).toBe(
-    false,
-  );
-  expect(scripts.some((file) => file?.startsWith("metrics-panel-"))).toBe(
-    false,
-  );
+  for (const tool of [
+    "workbench-tools-",
+    "metrics-panel-",
+    "send-history-tool-",
+  ]) {
+    expect(
+      scripts.some((file) => file?.startsWith(tool)),
+      tool,
+    ).toBe(false);
+  }
   await open.click();
   await expect(
     page.getByRole("button", { name: "Close session", exact: true }),
