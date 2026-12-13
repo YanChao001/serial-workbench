@@ -1139,6 +1139,87 @@ mod tests {
         assert!(error.is_none());
     }
 
+    #[tokio::test]
+    async fn private_pipe_reaps_cancel_and_keeps_prefix_on_disconnect() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::windows::named_pipe::ServerOptions,
+            time::timeout,
+        };
+
+        // 仅对端交给 Tokio。被测句柄使用串口的 OVERLAPPED 事件和取消路径。
+        let name = format!(r"\\.\pipe\swb-serial-io-{}", uuid::Uuid::new_v4());
+        let mut peer = ServerOptions::new()
+            .first_pipe_instance(true)
+            .max_instances(1)
+            .reject_remote_clients(true)
+            .create(&name)
+            .unwrap();
+        let client = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_OVERLAPPED)
+            .open(name)
+            .unwrap();
+        let wait = Duration::from_secs(5);
+        timeout(wait, peer.connect()).await.unwrap().unwrap();
+        let mut api = Win32Api(client.as_raw_handle());
+
+        // 对端尚未发送，零预算会在真实 ReadFile 提交后取消并回收请求。
+        let mut empty = [0; 8];
+        let cancelled = overlapped_io(
+            &mut api,
+            IoBuffer::Read(&mut empty),
+            Duration::ZERO,
+            None,
+            None,
+        );
+        assert!(matches!(
+            cancelled,
+            IoCompletion::Unconfirmed(ERROR_OPERATION_ABORTED)
+        ));
+
+        let request = [0, 0xff, 0x11, 0x13];
+        let sent = overlapped_io(&mut api, IoBuffer::Write(&request), wait, None, None);
+        let receipt = settle_write(0, request.len(), sent);
+        assert_eq!(
+            receipt.accepted_ranges,
+            [super::super::range(0, request.len())]
+        );
+        assert!(receipt.unknown_ranges.is_empty() && receipt.error.is_none());
+        let mut received = [0; 4];
+        timeout(wait, peer.read_exact(&mut received))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(received, request);
+
+        let reply = [0xfe, 0x0d, 0x0a, 0];
+        timeout(wait, peer.write_all(&reply))
+            .await
+            .unwrap()
+            .unwrap();
+        let mut peer = Some(peer);
+        let (block, error) = read_burst(16, wait, |bytes, budget| {
+            let result = overlapped_io(&mut api, IoBuffer::Read(bytes), budget, None, None);
+            if let Some(peer) = peer.take() {
+                peer.disconnect().unwrap();
+            }
+            result
+        })
+        .unwrap();
+        assert_eq!(&*block.bytes, &reply);
+        let error = error.expect("the burst must report the disconnect after its prefix");
+        let details = serde_json::to_value(&error.error.details).unwrap();
+        let code: u32 = details["osCode"].as_str().unwrap().parse().unwrap();
+        assert!(
+            [ERROR_BROKEN_PIPE, ERROR_PIPE_NOT_CONNECTED, ERROR_NO_DATA].contains(&code),
+            "{details}"
+        );
+    }
+
     #[test]
     fn continuous_reads_have_a_short_finite_first_byte_wait() {
         for (requested, actual) in [(0, 1), (1, 1), (5, 2), (20, 2), (500, 2)] {
