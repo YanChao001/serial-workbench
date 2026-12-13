@@ -1810,6 +1810,98 @@ it.each(["COM5", "COM14"])(
   },
 );
 
+it.each(["same", "replacement"])(
+  "reviews the selected port binding while reading another live session (%s)",
+  async (choice) => {
+    const { adapter, document, first, secondSession } =
+      deviceSelectionFixture();
+    const { layout } = workbenchToolLabels(workbenchI18n.t);
+    const tools = vi.fn(
+      (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
+    );
+    const replacement = { ...first, deviceId: "unbound", systemName: "COM7" };
+    const content = (saved = document) => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={saved}
+        savedWorkspace={saved}
+        workspaceId="default"
+        renderTool={tools}
+        toolLabels={layout}
+      />
+    );
+    const view = render(content());
+    const user = userEvent.setup();
+    const open = { name: "Open COM5" };
+    await user.click(screen.getByRole("button", open));
+    const other = screen.getByRole("tab", { name: "COM14 secondary" });
+    await user.click(other);
+    await user.click(screen.getByRole("button", { name: "Open COM14" }));
+    adapter.state.sessions = [
+      {
+        ...session(),
+        state: "disconnected",
+        reconnect: { state: "requires_rebind", attempts: "0" },
+      },
+      secondSession,
+    ];
+    adapter.state.devices = [...adapter.state.devices, replacement];
+    view.rerender(content());
+    const pick = async (name: string) => {
+      await user.click(
+        screen.getByRole("combobox", { name: layout.chooseDevice }),
+      );
+      await user.click(screen.getByRole("option", { name }));
+    };
+    await pick("COM7");
+    expect(screen.getByRole("button", { name: "Open COM7" })).toBeEnabled();
+    await pick("COM5");
+    expect(other).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", open)).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Review device binding" }),
+    );
+    const context = tools.mock.lastCall![1];
+    expect(context.reviewDeviceBindingId).toBe(document.views[0]!.bindingId);
+    const confirmed = choice === "same" ? first : replacement;
+    const updated = {
+      ...document,
+      bindings: document.bindings.map((binding) =>
+        binding.bindingId === context.reviewDeviceBindingId
+          ? {
+              ...binding,
+              deviceId: confirmed.deviceId,
+              portName: confirmed.systemName,
+            }
+          : binding,
+      ),
+    };
+    act(() => {
+      context.onDeviceRebound!({
+        bindingId: context.reviewDeviceBindingId!,
+        deviceId: confirmed.deviceId,
+        expectedDevice: {
+          systemName: confirmed.systemName,
+          fingerprint: confirmed.fingerprint,
+        },
+      });
+    });
+    view.rerender(content(updated));
+    const dialog = screen.getByRole("dialog", { name: "Devices" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    const reopen = { name: "Open " + confirmed.systemName };
+    expect(screen.getByRole("button", reopen)).toBeEnabled();
+    await user.click(screen.getByRole("tab", { name: "COM5 primary" }));
+    expect(adapter.open).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", reopen));
+    expect(adapter.open).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(adapter.open).mock.calls[2]![0]).toBe(confirmed.deviceId);
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
+
 it("targets the chosen serial device for controls while another session view stays selected", async () => {
   const adapter = host();
   adapter.state.devices = [

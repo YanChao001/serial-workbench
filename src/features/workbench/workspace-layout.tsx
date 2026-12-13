@@ -2020,8 +2020,10 @@ export function WorkspaceLayout({
     transportConfiguration?: Rfc2217SerialConfiguration,
     startup?: StartupConnection,
   ) {
+    const identity = rebindForDevice(deviceId, startup);
     if (
       connectionDefaultsLoading ||
+      (identity && identity.reboundDevice?.deviceId !== deviceId) ||
       (openBlockedByReconnect && reconnectSession?.deviceId === deviceId) ||
       state.sessions.some(
         (value) =>
@@ -2210,43 +2212,69 @@ export function WorkspaceLayout({
   }
   const disabled =
     !draftsReady || state.status !== "ready" || connectionDefaultsLoading;
-  const savedViewBinding = savedWorkspace?.bindings.find(
-    (entry) => entry.bindingId === selectedBinding?.bindingId,
-  );
-  const rebindScope =
-    session?.state === "disconnected" &&
-    session.reconnect?.state === "requires_rebind" &&
-    savedViewBinding
-      ? JSON.stringify([
-          captureOwnerScope,
-          session.sessionId,
-          session.sessionEpoch,
-          session.revision,
-          savedViewBinding.bindingId,
-        ])
-      : undefined;
-  // 同序列号设备并存时，用户可以明确选回原端口，保存后的设备 ID 仍相同。
-  const confirmation =
-    confirmedRebind?.scope === rebindScope
-      ? confirmedRebind?.selection
-      : undefined;
-  const candidate =
-    rebindScope && savedViewBinding && !state.devicesStale
-      ? state.devices.find(
-          (device) =>
-            device.hostId === savedViewBinding.hostId &&
-            device.deviceId === savedViewBinding.deviceId,
-        )
-      : undefined;
-  const reboundDevice =
-    candidate &&
-    savedViewBinding &&
-    savedViewBinding.portName === candidate.systemName &&
-    sameJsonValue(savedViewBinding.fingerprint, candidate.fingerprint) &&
-    (candidate.deviceId !== session?.deviceId ||
-      (confirmation && matchesRebind(savedViewBinding, confirmation)))
-      ? candidate
-      : undefined;
+  // 连接选择器可以指向另一个标签下的端口，重绑确认跟随目标及保存的绑定。
+  function rebindForDevice(id: string, startup?: StartupConnection) {
+    if (!id || !savedWorkspace) return;
+    const disconnected = state.sessions.find(
+      (value) =>
+        value.deviceId === id &&
+        value.state === "disconnected" &&
+        value.reconnect?.state === "requires_rebind",
+    );
+    if (
+      !disconnected ||
+      state.sessions.some(
+        (value) => value.deviceId === id && value.state === "open",
+      )
+    )
+      return;
+    const hostId =
+      state.devices.find((item) => item.deviceId === id)?.hostId ??
+      host.connection?.attachment.hostId ??
+      selectedTab?.source?.device.hostId;
+    const viewBinding =
+      session === disconnected
+        ? selectedBinding?.bindingId
+        : tabs.find(
+            (tab) => tab.sessionId === disconnected.sessionId && tab.view,
+          )?.view?.bindingId;
+    const preferred = startup
+      ? savedWorkspace.views.find((item) => item.id === startup.viewId)
+          ?.bindingId
+      : (presetFor(id)?.bindingId ?? viewBinding);
+    const matches = savedWorkspace.bindings.filter(
+      (entry) =>
+        entry.hostId === hostId &&
+        (entry.deviceId === id || entry.bindingId === viewBinding),
+    );
+    const binding =
+      matches.find((entry) => entry.bindingId === preferred) ?? matches[0];
+    if (!binding) return;
+    const scope = JSON.stringify([
+      captureOwnerScope,
+      disconnected.sessionId,
+      disconnected.sessionEpoch,
+      disconnected.revision,
+      binding.bindingId,
+    ]);
+    const candidate =
+      !state.devicesStale &&
+      state.devices.find(
+        (item) =>
+          item.hostId === binding.hostId && item.deviceId === binding.deviceId,
+      );
+    // 保存后设备 ID 可能不变，仍须核对本次确认的端口和完整指纹。
+    const reboundDevice =
+      candidate &&
+      binding.portName === candidate.systemName &&
+      sameJsonValue(binding.fingerprint, candidate.fingerprint) &&
+      (candidate.deviceId !== id ||
+        (confirmedRebind?.scope === scope &&
+          matchesRebind(binding, confirmedRebind.selection)))
+        ? candidate
+        : undefined;
+    return { disconnected, binding, scope, reboundDevice };
+  }
   const viewDevice = selectedTab?.source?.device ?? selectedBinding;
   const boundDevice = resolveViewDevice(
     viewDevice,
@@ -2254,38 +2282,48 @@ export function WorkspaceLayout({
     state.devicesStale,
     selectedTab?.view?.name,
   );
+  const fallbackId = viewDevice
+    ? (boundDevice?.deviceId ?? "")
+    : (state.devices[0]?.deviceId ?? "");
+  const requestedId = deviceChoice || session?.deviceId || fallbackId;
+  const rebind = rebindForDevice(requestedId);
   const deviceId = scopedChoice?.preset
     ? deviceChoice
     : deviceChoice ||
-      reboundDevice?.deviceId ||
+      rebind?.reboundDevice?.deviceId ||
       state.devices.find((device) => device.deviceId === session?.deviceId)
         ?.deviceId ||
-      (viewDevice
-        ? (boundDevice?.deviceId ?? "")
-        : (state.devices[0]?.deviceId ?? ""));
+      fallbackId;
   const device = state.devices.find((value) => value.deviceId === deviceId);
   const selectedOpenFailure =
     openError && failure?.deviceId === deviceId ? failure : undefined;
   const connectionSession = state.sessions.find(
     (value) => value.deviceId === deviceId && value.state === "open",
   );
-  const reconnectSession =
-    isReplay ||
-    isCapture ||
-    connectionSession ||
-    (reboundDevice &&
-      (!deviceChoice || deviceChoice === reboundDevice.deviceId))
-      ? undefined
-      : session?.state === "disconnected" &&
-          session.reconnect &&
-          (!deviceChoice || deviceChoice === session.deviceId)
-        ? session
-        : state.sessions.find(
-            (value) =>
-              value.deviceId === deviceId &&
-              value.state === "disconnected" &&
-              reconnectPending(value.reconnect),
-          );
+  const selectedRebind =
+    !deviceId || requestedId === deviceId ? rebind : rebindForDevice(deviceId);
+  function reconnectForSelection() {
+    if (isReplay || isCapture || connectionSession) return;
+    const pending = state.sessions.find(
+      (value) =>
+        value.deviceId === deviceId &&
+        value.state === "disconnected" &&
+        reconnectPending(value.reconnect),
+    );
+    if (pending) return pending;
+    if (selectedRebind)
+      return selectedRebind.reboundDevice?.deviceId === deviceId
+        ? undefined
+        : selectedRebind.disconnected;
+    if (rebind?.reboundDevice) return;
+    if (
+      session?.state === "disconnected" &&
+      session.reconnect &&
+      (!deviceChoice || deviceChoice === session.deviceId)
+    )
+      return session;
+  }
+  const reconnectSession = reconnectForSelection();
   const openBlockedByReconnect = reconnectBlocksOpen(
     reconnectSession?.reconnect,
   );
@@ -3330,7 +3368,7 @@ export function WorkspaceLayout({
           );
           const binding =
             matches?.find(
-              (item) => item.bindingId === savedViewBinding?.bindingId,
+              (item) => item.bindingId === selectedRebind?.binding.bindingId,
             ) ?? matches?.[0];
           showDialog("devices", trigger, undefined, binding?.bindingId);
         }}
@@ -4154,9 +4192,32 @@ export function WorkspaceLayout({
                 trackCapture,
                 recentConnections,
                 reviewDeviceBindingId,
-                onDeviceRebound: rebindScope
-                  ? (selection) =>
-                      setConfirmedRebind({ scope: rebindScope, selection })
+                onDeviceRebound: selectedRebind
+                  ? (selection) => {
+                      if (
+                        selection.bindingId !== selectedRebind.binding.bindingId
+                      )
+                        return;
+                      setConfirmedRebind({
+                        scope: selectedRebind.scope,
+                        selection,
+                      });
+                      if (
+                        scopedChoice &&
+                        scopedChoice.deviceId !== selection.deviceId
+                      ) {
+                        setDeviceChoice((current) =>
+                          current === scopedChoice &&
+                          current.deviceId ===
+                            selectedRebind.disconnected.deviceId
+                            ? {
+                                owner: current.owner,
+                                deviceId: selection.deviceId,
+                              }
+                            : current,
+                        );
+                      }
+                    }
                   : undefined,
                 selectedViewId: isCapture ? undefined : selectedTab?.id,
                 session: isCapture
