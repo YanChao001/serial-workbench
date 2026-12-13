@@ -423,6 +423,11 @@ export type WorkbenchToolContext = {
   };
   openConnectionSequence?: () => void;
   broadcastMemory?: BroadcastMemory;
+  pendingRepeat?: {
+    operation?: Operation;
+    remember: (operation: Operation) => void;
+    forget: (id: string) => void;
+  };
   revealedOperationId?: string;
   onConfigurationChange: (value: SerialConfiguration) => void;
   writeWaitMode: WriteWaitMode;
@@ -1045,6 +1050,24 @@ export function WorkspaceLayout({
   const [editing, setEditing] = useState(false);
   const dialogTrigger = useRef<HTMLElement | null>(null);
   const [broadcastMemory] = useState<BroadcastMemory>(() => new Map());
+  // 任务独立于工具面板。只在原 Host、原会话代次保留待确认的接纳凭据。
+  const [pendingRepeats] = useState(() => new Map<string, Operation>());
+  useEffect(() => {
+    if (!pendingRepeats.size || state.status !== "ready") return;
+    const live = new Set(
+      state.sessions
+        .filter((item) => item.state !== "closed")
+        .map((item) =>
+          JSON.stringify([
+            nativeOwnershipKey,
+            item.sessionId,
+            item.sessionEpoch,
+          ]),
+        ),
+    );
+    for (const scope of pendingRepeats.keys())
+      if (!live.has(scope)) pendingRepeats.delete(scope);
+  }, [nativeOwnershipKey, pendingRepeats, state.sessions, state.status]);
   const [clearThrough, setClearThrough] = useState<
     ReadonlyMap<string, readonly ClearMarker[]>
   >(new Map());
@@ -3139,6 +3162,14 @@ export function WorkspaceLayout({
       return;
     frame?.style.removeProperty("height");
   }, [panelHeight, workspaceKey, workspaceSelection]);
+  const repeatScope =
+    dialog === "repeatSend" && session
+      ? JSON.stringify([
+          nativeOwnershipKey,
+          session.sessionId,
+          session.sessionEpoch,
+        ])
+      : undefined;
   const panelFallback = <p role="status">{t("common.loading")}</p>;
   const panelStyle =
     panelHeight !== undefined
@@ -4357,6 +4388,17 @@ export function WorkspaceLayout({
                 onConfigurationChange: (value) =>
                   rememberConfiguration(deviceId, value),
                 writeWaitMode: waitModeFor(deviceId),
+                pendingRepeat: repeatScope
+                  ? {
+                      operation: pendingRepeats.get(repeatScope),
+                      remember: (operation) =>
+                        pendingRepeats.set(repeatScope, operation),
+                      forget: (id) => {
+                        if (pendingRepeats.get(repeatScope)?.operationId === id)
+                          pendingRepeats.delete(repeatScope);
+                      },
+                    }
+                  : undefined,
                 broadcastMemory:
                   dialog === "broadcastSend" ? broadcastMemory : undefined,
                 draftBytes:

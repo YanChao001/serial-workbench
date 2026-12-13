@@ -27,6 +27,7 @@ import {
 type Run =
   | { phase: "idle" | "starting" }
   | { phase: "running"; admitted: Operation }
+  | { phase: "unobserved"; admitted: Operation; code?: string }
   | { phase: "finished"; id: string; result: RepeatSendResult }
   | { phase: "failed"; id?: string; code?: string; cancelled: boolean };
 
@@ -110,16 +111,22 @@ export function RepeatSendTool({
   access,
   actionId,
   operations,
+  pending,
   draftBytes,
 }: {
   access?: Access;
   actionId?: RepeatSendActionId;
   operations: readonly Operation[];
+  pending?: import("./workspace-layout").WorkbenchToolContext["pendingRepeat"];
   draftBytes?: Uint8Array;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(initialRepeatSendDraft);
-  const [run, setRun] = useState<Run>({ phase: "idle" });
+  const [run, setRun] = useState<Run>(() =>
+    pending?.operation
+      ? { phase: "unobserved", admitted: pending.operation }
+      : { phase: "idle" },
+  );
   const [cancelId, setCancelId] = useState<string>();
   const [cancelError, setCancelError] = useState<string>();
   const request = useRef<AbortController | null>(null);
@@ -141,7 +148,7 @@ export function RepeatSendTool({
       )
     : undefined;
   const tracked =
-    run.phase === "running"
+    run.phase === "running" || run.phase === "unobserved"
       ? (operations.find(
           (op) =>
             op.operationId === run.admitted.operationId &&
@@ -149,8 +156,14 @@ export function RepeatSendTool({
         ) ?? run.admitted)
       : undefined;
   const current =
-    tracked && isOperationActive(tracked.state) ? tracked : active;
-  const busy = run.phase === "starting" || run.phase === "running" || !!current;
+    tracked && !isOperationActive(tracked.state)
+      ? undefined
+      : (tracked ?? active);
+  const busy =
+    run.phase === "starting" ||
+    run.phase === "running" ||
+    run.phase === "unobserved" ||
+    !!current;
   const prepared = prepareRepeatSend(draft, access?.startEventSeq ?? "1");
   const set = (field: keyof RepeatSendDraft, value: string) =>
     setDraft((previous) => ({ ...previous, [field]: value }));
@@ -169,35 +182,65 @@ export function RepeatSendTool({
     />
   );
 
-  function fail(error: unknown, id: string | undefined, signal: AbortSignal) {
-    if (signal.aborted) return;
-    setRun({
-      phase: "failed",
-      id,
-      code: nativeErrorCode(error),
-      cancelled:
-        typeof error === "object" &&
-        error !== null &&
-        "operationState" in error &&
-        error.operationState === "cancelled",
-    });
-  }
-
-  async function settle(
-    access: Access,
+  async function observe(
+    scope: Access,
     operation: Operation,
     signal: AbortSignal,
   ) {
-    const completed = await access.waitForOperation(operation, signal);
-    const result = await readRepeatResult(
-      operation,
-      completed,
-      access.target,
-      access.readFile,
-      signal,
-    );
-    if (!signal.aborted)
-      setRun({ phase: "finished", id: operation.operationId, result });
+    if (signal.aborted) return;
+    const id = operation.operationId;
+    pending?.remember(operation);
+    setRun({ phase: "running", admitted: operation });
+    let completed: Operation;
+    try {
+      completed = await scope.waitForOperation(operation, signal, "terminal");
+      if (signal.aborted) return;
+      if (
+        completed.operationId !== id ||
+        completed.actionId !== operation.actionId ||
+        !sameRepeatSend(completed, scope.target) ||
+        isOperationActive(completed.state)
+      )
+        throw new ContractValidationError("Invalid repeat send settlement");
+    } catch (error) {
+      if (!signal.aborted)
+        setRun({
+          phase: "unobserved",
+          admitted: operation,
+          code: nativeErrorCode(error),
+        });
+      return;
+    }
+
+    // 终态已确认。此后读取结果文件失败也不能把任务当成仍在发送。
+    pending?.forget(id);
+    if (completed.state !== "succeeded") {
+      setRun({
+        phase: "failed",
+        id,
+        code: completed.error?.code,
+        cancelled: completed.state === "cancelled",
+      });
+      return;
+    }
+    try {
+      const result = await readRepeatResult(
+        operation,
+        completed,
+        scope.target,
+        scope.readFile,
+        signal,
+      );
+      if (!signal.aborted) setRun({ phase: "finished", id, result });
+    } catch (error) {
+      if (!signal.aborted)
+        setRun({
+          phase: "failed",
+          id,
+          code: nativeErrorCode(error),
+          cancelled: false,
+        });
+    }
   }
 
   async function start() {
@@ -209,7 +252,6 @@ export function RepeatSendTool({
     setRun({ phase: "starting" });
     setCancelId(undefined);
     setCancelError(undefined);
-    let id: string | undefined;
     try {
       const accepted = await access.invoke(
         {
@@ -228,11 +270,33 @@ export function RepeatSendTool({
         throw new ContractValidationError(
           "Repeat send belongs to another session",
         );
-      id = accepted.operationId;
-      setRun({ phase: "running", admitted: accepted });
-      await settle(access, accepted, signal);
+      await observe(access, accepted, signal);
     } catch (error) {
-      fail(error, id, signal);
+      if (!signal.aborted)
+        setRun({
+          phase: "failed",
+          code: nativeErrorCode(error),
+          cancelled: false,
+        });
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  async function recheck() {
+    if (
+      !access ||
+      !tracked ||
+      request.current ||
+      stopRequest.current ||
+      run.phase !== "unobserved" ||
+      !sameRepeatSend(tracked, access.target)
+    )
+      return;
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      await observe(access, tracked, controller.signal);
     } finally {
       if (request.current === controller) request.current = null;
     }
@@ -253,14 +317,8 @@ export function RepeatSendTool({
     setCancelError(undefined);
     try {
       await access.cancel(current, controller.signal);
-      if (!controller.signal.aborted && run.phase !== "running") {
-        setRun({ phase: "running", admitted: current });
-        try {
-          await settle(access, current, controller.signal);
-        } catch (error) {
-          fail(error, id, controller.signal);
-        }
-      }
+      if (run.phase !== "running")
+        await observe(access, current, controller.signal);
     } catch (error) {
       if (!controller.signal.aborted) {
         setCancelId(undefined);
@@ -392,6 +450,16 @@ export function RepeatSendTool({
         >
           {t("repeatSend.start")}
         </Button>
+        {access && run.phase === "unobserved" && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void recheck()}
+          >
+            {t("commandSequence.retryObservation")}
+          </Button>
+        )}
         {access?.cancel && current && (
           <Button
             type="button"
@@ -412,7 +480,16 @@ export function RepeatSendTool({
       )}
       <div role="status" className="grid gap-1 text-sm">
         {run.phase === "starting" && <p>{t("repeatSend.submitting")}</p>}
-        {current && (
+        {run.phase === "unobserved" && (
+          <>
+            <p>{t("repeatSend.unobserved")}</p>
+            {run.code && <p>{nativeErrorText({ code: run.code }, t)}</p>}
+            <p className="wrap-anywhere text-muted-foreground">
+              {t("repeatSend.task", { id: run.admitted.operationId })}
+            </p>
+          </>
+        )}
+        {current && run.phase !== "unobserved" && (
           <>
             <p>
               {t(

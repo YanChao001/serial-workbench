@@ -588,7 +588,7 @@ test("records a confirmed resend from history and keeps previews silent", async 
     .getByRole("button", { name: "Record manual sends" });
   await recorder.click();
   await page.getByRole("button", { name: "Start recording" }).click();
-  await recorder.press("Escape");
+  await expect(recorder).toBeFocused();
 
   await page
     .getByRole("button", { name: "Workspace menu", exact: true })
@@ -672,7 +672,7 @@ test("records a completed file range after closing the transfer tool", async ({
   });
   await recorder.click();
   await page.getByRole("button", { name: "Start recording" }).click();
-  await recorder.press("Escape");
+  await expect(recorder).toBeFocused();
   await page
     .getByRole("button", { name: "Workspace menu", exact: true })
     .press("ArrowDown");

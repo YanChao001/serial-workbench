@@ -166,6 +166,82 @@ test("scheduled send recovers the accepted task on reopening and waits for actua
   ).toBe(1);
 });
 
+test("a lost scheduled send observation blocks restarting across reopen and rechecks only the original task", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action: builtinAction, state: "held" },
+  });
+  await openVirtualSerial(page);
+  const dialog = await openSchedule(page);
+  const input = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await input.fill("CA FE");
+  const start = dialog.getByRole("button", { name: "Start scheduled send" });
+  const retry = dialog.getByRole("button", { name: "Check task again" });
+  const stop = dialog.getByRole("button", { name: "Stop scheduled send" });
+  await page.evaluate(() => {
+    window.workbenchFixture.denyAutomationObservation = true;
+  });
+  await start.click();
+  await expect(dialog.getByRole("status")).toContainText("fixture-repeat");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.queryInputs.some(
+          (q) =>
+            q.actionId === "operation.get" &&
+            q.params.operationId === "fixture-repeat",
+        ),
+      ),
+    )
+    .toBe(true);
+  await expect(dialog.getByRole("status")).toContainText(
+    /not authorized|permissions/i,
+  );
+  await expect(start).toBeDisabled();
+  await expect(retry).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openSchedule(page);
+  await expect(dialog.getByRole("status")).toContainText("fixture-repeat");
+  await expect(input).toBeDisabled();
+  await expect(retry).toBeEnabled();
+  await page.evaluate(() => {
+    window.workbenchFixture.denyAutomationObservation = false;
+  });
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(dialog.getByRole("status")).toContainText(
+    "1 of 5 rounds confirmed",
+  );
+  await stop.click();
+  await waitForAutomationCancellation(page, "fixture-repeat");
+  await expect(input).toBeDisabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(dialog.getByRole("status")).toContainText(
+    "Host confirmed that the task stopped.",
+  );
+  await expect(input).toBeEnabled();
+  await input.fill("CA FE");
+  await expect(start).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openSchedule(page);
+  await expect(input).toBeEnabled();
+  await expect(retry).toBeHidden();
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      builtinRepeatSendAction,
+    ),
+  ).toBe(1);
+});
+
 test("scheduled send leaves device admission untouched when the selected actor is denied", async ({
   page,
 }) => {

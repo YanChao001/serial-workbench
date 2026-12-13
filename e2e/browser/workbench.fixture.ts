@@ -231,6 +231,7 @@ export type WorkbenchFixture = {
   calendarSessionRevision?: string;
   automationCursorScope?: string;
   automationObserveFailures: number;
+  denyAutomationObservation?: boolean;
   finishAutomationCancellation: () => void;
   automationRuleReplyHeld: "preflight" | "admission" | "cancelCheck" | null;
   emitRuleOperation: (markMatched?: boolean) => number;
@@ -4176,6 +4177,15 @@ export async function seedWorkbenchFixture(
                 query.actionId === "operation.get" &&
                 query.params.operationId === automationOperation.operationId
               ) {
+                if (fixture.denyAutomationObservation)
+                  return {
+                    ok: false,
+                    error: {
+                      code: "PERMISSION_DENIED",
+                      message: "Operation read denied",
+                      retryable: false,
+                    },
+                  };
                 if (fixture.automationObserveFailures > 0) {
                   fixture.automationObserveFailures--;
                   return {
