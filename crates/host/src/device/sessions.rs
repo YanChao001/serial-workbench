@@ -1993,6 +1993,18 @@ struct OwnerContext {
     runtime: Handle,
     replay_checks: Arc<Semaphore>,
 }
+
+const IDLE_MAILBOX_WAIT: Duration = Duration::from_millis(1);
+
+fn mailbox_wait_after_empty_read(elapsed: Duration) -> Duration {
+    // 非阻塞后端需要防空转，已等过的空读不再叠加 Windows 短计时器的开销。
+    if elapsed < IDLE_MAILBOX_WAIT {
+        IDLE_MAILBOX_WAIT
+    } else {
+        Duration::ZERO
+    }
+}
+
 fn owner_loop(
     mut backend: Box<dyn Transport>,
     receiver: mpsc::Receiver<BackendCommand>,
@@ -2014,7 +2026,7 @@ fn owner_loop(
     let mut pending: Option<PendingDrainReply> = None;
     let mut line_control: Option<PendingLineControlReply> = None;
     let mut close_reply = None;
-    let mut receive_ready = false;
+    let mut mailbox_wait = IDLE_MAILBOX_WAIT;
     loop {
         // 领域期限先请求取消；poll 仍优先收取已存在的完成证据。
         let write_cleanup_expired = writing.as_mut().is_some_and(|pending| {
@@ -2166,13 +2178,6 @@ fn owner_loop(
             }
             break;
         }
-        // 连续接收立即进入下一次读，避免 Windows 的短等待被系统时钟粒度放大。
-        // 每个读块前仍处理一个控制命令，空闲后恢复等待以防非阻塞后端空转。
-        let mailbox_wait = if receive_ready {
-            Duration::ZERO
-        } else {
-            Duration::from_millis(1)
-        };
         let ready = checking_replay
             .as_mut()
             .and_then(|check| check.poll(closing.load(Ordering::SeqCst)));
@@ -2195,6 +2200,7 @@ fn owner_loop(
             }
         });
         let replay_verified = checked.is_some();
+        // 即使不等待，每次读取前也给控制命令一次处理机会。
         let command = checked.map_or_else(|| receiver.recv_timeout(mailbox_wait), Ok);
         match command {
             Ok(BackendCommand::SampleInputs(sample)) => {
@@ -2414,12 +2420,10 @@ fn owner_loop(
             Ok(value) => value.configuration.read_wait_ms.get().min(20),
             Err(_) => break,
         };
-        let read = backend.read(16 * 1024, Duration::from_millis(wait_ms));
-        receive_ready = read
-            .as_ref()
-            .is_ok_and(|block| !block.bytes.is_empty() || block.message.is_some());
-        match read {
-            Ok(block) if receive_ready => {
+        let read_started = Instant::now();
+        match backend.read(16 * 1024, Duration::from_millis(wait_ms)) {
+            Ok(block) if !block.bytes.is_empty() || block.message.is_some() => {
+                mailbox_wait = Duration::ZERO;
                 observability
                     .lock()
                     .map_err(|_| unavailable())?
@@ -2447,6 +2451,7 @@ fn owner_loop(
                     }
                 }
             }
+            Ok(_) => mailbox_wait = mailbox_wait_after_empty_read(read_started.elapsed()),
             Err(error) => {
                 {
                     let mut metrics = observability.lock().map_err(|_| unavailable())?;
@@ -2461,7 +2466,6 @@ fn owner_loop(
                     break;
                 }
             }
-            _ => {}
         }
     }
     if let Some(request) = checking_replay.take() {
@@ -2618,6 +2622,17 @@ mod mailbox_tests {
     use super::*;
     use crate::{test_support as support, transmission::TransmissionService};
     use std::{future::Future, pin::Pin, task::Poll};
+
+    #[test]
+    fn empty_reads_wait_only_when_the_backend_returned_early() {
+        let idle = Duration::from_millis(1);
+        for elapsed in [Duration::ZERO, Duration::from_nanos(999_999)] {
+            assert_eq!(mailbox_wait_after_empty_read(elapsed), idle);
+        }
+        for elapsed in [idle, Duration::from_millis(20)] {
+            assert_eq!(mailbox_wait_after_empty_read(elapsed), Duration::ZERO);
+        }
+    }
 
     #[tokio::test]
     async fn continuous_receive_drains_without_an_idle_mailbox_wait_and_still_closes() {
