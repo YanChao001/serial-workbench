@@ -921,6 +921,22 @@ mod tests {
     }
 
     #[test]
+    fn device_open_exit_distinguishes_failure_from_unconfirmed_results() {
+        for (code, exit) in [("DEVICE_BUSY", 5), ("ACCESS_DENIED", 3)] {
+            let cause = HostError::new(code, "Device open failed");
+            let error = outcome(OperationState::Failed, None, Some(&cause)).unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(output::exit_code(&error), exit);
+
+            for state in [OperationState::Interrupted, OperationState::Unknown] {
+                let error = outcome(state, None, Some(&cause)).unwrap_err();
+                assert_eq!(error.code, "BATCH_UNCONFIRMED");
+                assert_eq!(output::exit_code(&error), 7);
+            }
+        }
+    }
+
+    #[test]
     fn configuration_exit_distinguishes_rejected_fields_from_unconfirmed_results() {
         let configuration = |status, tx_gate| {
             let requested = SerialConfiguration::default();

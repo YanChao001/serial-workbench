@@ -980,6 +980,65 @@ async fn headless_denial_stops_the_batch_and_preserves_the_saved_context() {
     f.finish().await;
 }
 
+#[tokio::test]
+async fn headless_device_open_reports_busy_and_access_denied_after_admission() {
+    for (code, exit) in [("DEVICE_BUSY", 5), ("ACCESS_DENIED", 3)] {
+        let f = Fixture::start(Some(Arc::new(move |device, _| {
+            assert_eq!(device.as_str(), "virtual:echo");
+            Err(HostError::new(code, "Device open failed").into())
+        })))
+        .await;
+        f.grant_device_access().await;
+        let request = uuid::Uuid::new_v4().to_string();
+        let open = headless_invoke(
+            "device.open",
+            json!({"hostId":f.host_id,"kind":"device","id":"virtual:echo"}),
+            json!({"configuration":SerialConfiguration::default()}),
+            &request,
+        );
+        let path = f.file(
+            "open.json",
+            json!({"schemaVersion":1, "steps":[open, headless_list()]}),
+        );
+        let context = f.directory.path().join("open-context.json");
+        let output = f
+            .cli(&[
+                "run",
+                "--mode",
+                "attach",
+                "--timeout-ms",
+                "10000",
+                "--batch-json",
+                path.to_str().unwrap(),
+                "--context-out",
+                context.to_str().unwrap(),
+            ])
+            .await;
+        let report = headless_report(&output, exit);
+        assert_eq!(report["error"]["code"], code);
+        assert_eq!(report["steps"].as_array().unwrap().len(), 1);
+        let step = &report["steps"][0];
+        assert_eq!(step["state"], "terminal");
+        assert_eq!(step["requestId"], request);
+        assert_eq!(step["operation"]["state"], "failed");
+        assert_eq!(step["operation"]["error"]["code"], code);
+
+        let recovered = f
+            .json(&[
+                "operation",
+                "get",
+                "--request-id",
+                &request,
+                "--request-context-json",
+                context.to_str().unwrap(),
+            ])
+            .await;
+        assert_eq!(operation(&recovered)["operationId"], step["operationId"]);
+        assert_eq!(operation(&recovered)["error"]["code"], code);
+        f.finish().await;
+    }
+}
+
 // 沿用虚拟设备的读写和读回，只让校验位固定为 none。
 struct FixedParity {
     inner: VirtualTransport,

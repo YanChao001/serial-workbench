@@ -10,6 +10,7 @@ pub fn exit_code(error: &HostError) -> u8 {
     match error.code.as_str() {
         "INVALID_ARGUMENT" | "LAN_SCOPE_REQUIRED" | "UNSUPPORTED_CAPABILITY" | "NOT_FOUND" => 2,
         "PERMISSION_DENIED"
+        | "ACCESS_DENIED"
         | "UNAUTHENTICATED"
         | "ACTOR_MISMATCH"
         | "LAN_AUTHENTICATION_FAILED" => 3,
@@ -30,6 +31,7 @@ pub fn exit_code(error: &HostError) -> u8 {
         "BATCH_UNCONFIRMED" => 7,
         "BATCH_CANCELLED" => 130,
         "HOST_BUSY"
+        | "DEVICE_BUSY"
         | "STORAGE_UNAVAILABLE"
         | "HOST_UNAVAILABLE"
         | "HOST_START_FAILED"
