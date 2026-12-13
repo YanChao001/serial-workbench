@@ -205,6 +205,11 @@ Windows 受控并行录制在编码调整前后各测三轮。控制查询和停
 
 Windows 另跑九次本地诊断。对同一构建加读数计时，用源码映射定位末段按键至下一次动画回调间超过 3 ms 的布局读取。三次长等待中，[末行跟随](../../src/features/workbench/stream-view.tsx)读取 `clientHeight` 分别占 218、302、58 ms。第一次由[分段追加](../../src/features/workbench/receive-text.tsx)触发，后两次由布局提交触发。诊断样本与上表分开，尚未定位 macOS 首键的调用栈。
 
+[PR #400](https://github.com/YanChao001/serial-workbench/pull/400) 的[长帧复验](https://github.com/YanChao001/serial-workbench/actions/runs/49137537869)在完整录制和中途停录两种场景中加入末段按键与指针。Intel Mac [首轮](https://github.com/YanChao001/serial-workbench/actions/runs/49137537869/job/151154784628)第 60 批冻结，到第 192 批才恢复，未满足持续供数条件。[同提交定向复验](https://github.com/YanChao001/serial-workbench/actions/runs/49137537869/job/151161504274)通过，未更改断言。四份 `input-timing.json` 均与本地重算一致，八组收据各核对 49,152 字节。与 #398 分轮统计。
+
+- 普通输入 48 次，macOS 有 7 次等待至少 100 ms。Intel Mac 第 111 批输入等待 701 ms，与一次 675 ms 的动画回调相交，其中强制排版占 660 ms。另一次首键等待 416.7 ms，记录到的输入脚本仅 15 ms。
+- Windows 末段按键等待 213.5 ms，事件送达前已排队 130.6 ms，相交的调度任务有 132 ms 强制排版。按键和指针另计，不能并入普通输入。下一轮对齐分段追加与末行跟随前后的测量，保留冻结、恢复、原文和末行位置断言。
+
 ### 优先响应输入的长正文追加
 
 工作台在支持任务优先级的浏览器中，对实时跟随且含较多控制或替代字符的大段普通 RX 文本，先按原有换行显示一小段。首次显示的大块文本仍在后台分段追加。已有正文需要追赶新数据时，改用 `user-visible` 优先级，每段从 4,096 个 UTF-16 代码单元处向后找换行。正文沿用相邻文本节点及原有字号、换行、选区和末行跟随。停止跟随、冻结或打开搜索时同步补足当前正文，清空、来源替换和卸载取消旧任务。独立块和字体别名对照仍有像素或选择差异，保留原字体和行内排版。 [呈现实现](../../src/features/workbench/receive-text.tsx) · [浏览器任务优先级](https://developer.mozilla.org/en-US/docs/Web/API/Scheduler/postTask)
