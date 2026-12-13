@@ -182,6 +182,43 @@ test("Host child validators retain cumulative errors and reset between calls", a
   assert.deepEqual(retained, before.errors);
 });
 
+test("merged Host diagnostics keep escaped paths, parent contexts and prior errors", async () => {
+  const pair = (path, prefix, value) => `{
+    const err2 = { instancePath: ${path}, schemaPath: "${prefix}/type", keyword: "type", params: { type: ${value} } };
+    if (vErrors === null) {
+      vErrors = [err2];
+    } else {
+      vErrors.push(err2);
+    }
+    errors++;
+  }`;
+  const source = `export function read(instancePath) {
+    let errors = 0, vErrors = null;
+    ${pair("instancePath", "#", '"object"')}
+    ${pair('instancePath + "/a~1b"', "#/properties/a~1b", '"number"')}
+    ${pair('instancePath + "/a~0b"', "#/properties/different", '"string"')}
+    return [errors, vErrors];
+  }`;
+  const output = shareHostValidationErrors(source);
+  assert.match(output, /__swbAdd_type\(vErrors,/);
+  assert.match(output, /__swbProperty_type\(vErrors,/);
+  const before = (await load(source)).read;
+  const after = (await load(output)).read;
+  assert.deepEqual(after("/outer"), before("/outer"));
+  assert.notEqual(after("/outer")[1], after("/outer")[1]);
+  // 参数求值可以改写 vErrors。保留先构造再追加的次序。
+  const dynamic = source.replace(
+    '"object"',
+    '(vErrors = [{ old: true }], "object")',
+  );
+  assert.deepEqual(
+    (await load(shareHostValidationErrors(dynamic))).read(""),
+    (await load(dynamic)).read(""),
+  );
+  const collision = source + " const __swbAdd_type = 0;";
+  assert.equal(shareHostValidationErrors(collision), collision);
+});
+
 test("Host field helpers preserve parent, root and field identity", async () => {
   const source = `export function inspect(data, instancePath, rootData, validate7) {
     return validate7(data.child, {

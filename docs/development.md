@@ -395,7 +395,7 @@ Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)�
 
 生成器在单一 Ajv 根下复用相同定义。发生冲突时，该定义及依赖保留原命名空间。出现独立 URI 或锚点时沿用原编译方式。完整校验器按类型合并可识别的 `JsonValue` 递归分支，沿用 Rust 安全整数边界。
 
-主校验器[复用诊断构造、错误累积和子字段上下文](../scripts/contract-error-factories.mjs)。只处理完整匹配的语法节点，保留其他代码和原有校验分支。生成后运行 `node --test scripts/contract-error-factories.test.mjs`。[差分测试](../scripts/contract-error-factories.test.mjs)遍历全部导出，用 Rust 夹具、启动默认值和边界样本对照 Ajv 的判定、错误路径、参数和顺序。升级生成依赖时另测冷启动和连续校验开销。Rust schema 和独立签名视图校验器保持原状。
+主校验器[复用诊断构造、错误累积和子字段上下文](../scripts/contract-error-factories.mjs)。只合并完整匹配的诊断构造、追加和计数语句。实例路径与 schema 路径的静态字段后缀完全一致时可复用，动态参数保留原求值顺序。错误计数和校验分支不变。生成后运行 `node --test scripts/contract-error-factories.test.mjs`。[差分测试](../scripts/contract-error-factories.test.mjs)遍历全部导出，用 Rust 夹具、启动默认值和边界样本对照 Ajv 的判定、错误路径、参数和顺序。升级生成依赖时另测冷启动和连续校验开销。Rust schema 和独立签名视图校验器保持原状。
 
 ## 身份、资源与依赖
 

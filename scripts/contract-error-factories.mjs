@@ -24,7 +24,7 @@ function property(node, key) {
 }
 
 // 仅匹配 Ajv 生成的完整诊断对象。路径和参数仍在原位置按原顺序求值。
-function diagnostic(object, file) {
+function diagnostic(object) {
   if (object.properties.length !== 4) return;
   const [a, b, c, d] = object.properties;
   const instance = property(a, "instancePath");
@@ -48,9 +48,8 @@ function diagnostic(object, file) {
   if (!key || !path.text.endsWith(suffix)) return;
   const value = property(params.properties[0], key);
   if (!value) return;
-  const prefix = JSON.stringify(path.text.slice(0, -suffix.length));
-  const call = `${factory(keyword)}((${instance.getText(file)}), ${prefix}, (${value.getText(file)}))`;
-  return { keyword, call };
+  const prefix = path.text.slice(0, -suffix.length);
+  return { keyword, instance, prefix, value };
 }
 
 function declaration(keyword) {
@@ -86,8 +85,92 @@ helpers.set(
 }`,
 );
 
+for (const keyword of parameters.keys()) {
+  const name = factory(keyword);
+  const add = "__swbAdd_" + keyword;
+  const field = "__swbProperty_" + keyword;
+  helpers.set(
+    add,
+    `function ${add}(errors, path, value, prefix = "#") {
+    return __swbAppend(errors, ${name}(path, prefix, value));
+  }`,
+  );
+  helpers.set(
+    field,
+    `function ${field}(errors, path, value, suffix) {
+    return __swbAppend(errors, ${name}(path + suffix, "#/properties" + suffix, value));
+  }`,
+  );
+}
+
+function appendedName(node, file) {
+  if (!ts.isIfStatement(node) || !node.elseStatement) return;
+  return /^if \(vErrors === null\) \{\s+vErrors = \[(err\d+)\];\s+\} else \{\s+vErrors\.push\(\1\);\s+\}$/.exec(
+    node.getText(file),
+  )?.[1];
+}
+
+// 只有完整的三句错误分支才能合并。带副作用的表达式仍在读取 vErrors 之前求值。
+function appendedDiagnostic(block, file) {
+  if (block.statements.length !== 3) return;
+  const [statement, append, count] = block.statements;
+  if (!ts.isVariableStatement(statement) || count.getText(file) !== "errors++;")
+    return;
+  const list = statement.declarationList;
+  if (!(list.flags & ts.NodeFlags.Const) || list.declarations.length !== 1)
+    return;
+  const { name, initializer } = list.declarations[0];
+  if (
+    !ts.isIdentifier(name) ||
+    !initializer ||
+    !ts.isObjectLiteralExpression(initializer) ||
+    appendedName(append, file) !== name.text
+  )
+    return;
+  const match = diagnostic(initializer);
+  if (!match) return;
+  const { keyword, instance, prefix, value } = match;
+  const literal =
+    ts.isStringLiteral(value) ||
+    ts.isNumericLiteral(value) ||
+    [
+      ts.SyntaxKind.TrueKeyword,
+      ts.SyntaxKind.FalseKeyword,
+      ts.SyntaxKind.NullKeyword,
+    ].includes(value.kind);
+  if (!literal && !(ts.isIdentifier(value) && /^key\d+$/.test(value.text)))
+    return;
+  let suffix;
+  if (
+    ts.isBinaryExpression(instance) &&
+    instance.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+    ts.isIdentifier(instance.left) &&
+    instance.left.text === "instancePath" &&
+    ts.isStringLiteral(instance.right)
+  ) {
+    suffix = instance.right.text;
+  } else if (!ts.isIdentifier(instance) || instance.text !== "instancePath")
+    return;
+
+  const shared = literal && suffix && prefix === "#/properties" + suffix;
+  const helper = shared ? "__swbProperty_" + keyword : "__swbAdd_" + keyword;
+  const args = [
+    shared ? "instancePath" : instance.getText(file),
+    value.getText(file),
+  ];
+  if (shared) args.push(JSON.stringify(suffix));
+  else if (prefix !== "#") args.push(JSON.stringify(prefix));
+  return {
+    target: block,
+    name: helper,
+    dependencies: ["__swbAppend", factory(keyword)],
+    call: `{ vErrors = ${helper}(vErrors, ${args.join(", ")}); errors++; }`,
+  };
+}
+
 // 只替换 esbuild 输出中完整的语法节点。模板、字段或转义有变时保留原实现。
 function fragment(node, file) {
+  if (ts.isBlock(node)) return appendedDiagnostic(node, file);
   if (
     ts.isVariableDeclaration(node) &&
     ts.isIdentifier(node.name) &&
@@ -95,26 +178,24 @@ function fragment(node, file) {
     node.initializer &&
     ts.isObjectLiteralExpression(node.initializer)
   ) {
-    const match = diagnostic(node.initializer, file);
-    if (match)
+    const match = diagnostic(node.initializer);
+    if (match) {
+      const { keyword, instance, prefix, value } = match;
+      const name = factory(keyword);
       return {
         target: node.initializer,
-        name: factory(match.keyword),
-        call: match.call,
+        name,
+        call: `${name}((${instance.getText(file)}), ${JSON.stringify(prefix)}, (${value.getText(file)}))`,
       };
+    }
   }
-  if (ts.isIfStatement(node) && node.elseStatement) {
-    const match =
-      /^if \(vErrors === null\) \{\s+vErrors = \[(err\d+)\];\s+\} else \{\s+vErrors\.push\(\1\);\s+\}$/.exec(
-        node.getText(file),
-      );
-    if (match)
-      return {
-        target: node,
-        name: "__swbAppend",
-        call: `vErrors = __swbAppend(vErrors, ${match[1]});`,
-      };
-  }
+  const appended = appendedName(node, file);
+  if (appended)
+    return {
+      target: node,
+      name: "__swbAppend",
+      call: `vErrors = __swbAppend(vErrors, ${appended});`,
+    };
   if (ts.isExpressionStatement(node)) {
     const match =
       /^vErrors = vErrors === null \? (validate\d+\.errors) : vErrors\.concat\(\1\);$/.exec(
@@ -175,6 +256,7 @@ export function shareHostValidationErrors(source) {
         parts.push(source.slice(end, match.target.getStart(file)), match.call);
         end = match.target.end;
         used.add(match.name);
+        for (const helper of match.dependencies ?? []) used.add(helper);
       }
     }
     ts.forEachChild(node, visit);
