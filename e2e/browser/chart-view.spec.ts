@@ -226,6 +226,71 @@ test("chart renders only retained samples and marks expired positions in the iso
   await expect(view.getByText("0 / 128 (0%)", { exact: true })).toBeVisible();
 });
 
+test("expired positions leave the ramp and sine visible without drawing across a gap", async ({
+  page,
+}, info) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  await view.getByText("Statistics", { exact: true }).click();
+  const plot = view.locator("#plot");
+  // 记录实际路径，每次重绘只取最后 128 个样本，排除先画的网格。
+  const path = await plot.evaluateHandle((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing plot context");
+    const commands: { x: number; y: number; start: boolean }[] = [];
+    const move = context.moveTo.bind(context);
+    const line = context.lineTo.bind(context);
+    context.moveTo = (x, y) => {
+      commands.push({ x, y, start: true });
+      move(x, y);
+    };
+    context.lineTo = (x, y) => {
+      commands.push({ x, y, start: false });
+      line(x, y);
+    };
+    return commands;
+  });
+  payloads.push(
+    read(
+      "0",
+      "1000000",
+      Array.from({ length: 64 }, (_, i) => sample(String(1000001 + i), i / 63)),
+    ),
+    read(
+      "1000064",
+      "1000065",
+      Array.from({ length: 64 }, (_, i) =>
+        sample(String(1000066 + i), Math.sin((i * Math.PI) / 32)),
+      ),
+    ),
+  );
+  await expect(view.getByRole("status")).toHaveText(
+    /128 samples.*Earlier data expired/,
+  );
+  await expect(view.locator("#statistics dd").last()).toContainText(
+    "1,000,001 / 1,000,129",
+  );
+  const points = await path.evaluate((commands) => commands.slice(-128));
+  expect(points.flatMap((point, i) => (point.start ? [i] : []))).toEqual([
+    0, 64,
+  ]);
+  const width = await plot.evaluate(
+    (canvas) => canvas.getBoundingClientRect().width,
+  );
+  expect(points[127]!.x - points[0]!.x).toBeGreaterThan(width * 0.75);
+  expect(points[64]!.x - points[63]!.x).toBeCloseTo(
+    2 * (points[1]!.x - points[0]!.x),
+  );
+  expect(points[0]!.y).toBeGreaterThan(points[63]!.y);
+  expect(points[80]!.y).toBeCloseTo(points[63]!.y);
+  expect(points[112]!.y).toBeGreaterThan(points[64]!.y);
+  await page
+    .locator('iframe[title="Plugin view"]')
+    .screenshot({ path: info.outputPath("retained-trace.png") });
+  await path.dispose();
+});
+
 test("isolated chart preserves microvolt samples, statistics and axis labels across locales", async ({
   page,
 }, info) => {

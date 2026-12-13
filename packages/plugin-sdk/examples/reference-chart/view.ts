@@ -66,6 +66,15 @@ const coordinates = new WeakMap<
   { position: bigint; x: number; y: number }
 >();
 
+function pointFor(sample: (typeof samples)[number]) {
+  let point = coordinates.get(sample);
+  if (!point) {
+    point = { position: BigInt(sample.position), x: 0, y: 0 };
+    coordinates.set(sample, point);
+  }
+  return point;
+}
+
 function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   const { width, height } = canvas.getBoundingClientRect();
   const scale = devicePixelRatio || 1;
@@ -88,8 +97,9 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     right = width - 16,
     top = 18,
     bottom = height - 31;
-  const first = trace.firstPosition;
-  const last = trace.lastPosition;
+  // 缺点统计包含首尾失效的位置，横轴只覆盖仍可绘制的点。内部断点保留原始间距。
+  const first = pointFor(samples[0]!).position;
+  const last = pointFor(samples[samples.length - 1]!).position;
   const span = Number(last - first) || 1;
   // 留白按绘图区高度计算，避免改变端点读数或在小量程下溢。
   const y = (fraction: number) =>
@@ -119,11 +129,7 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   context.beginPath();
   let previous: bigint | undefined;
   for (const sample of samples) {
-    let point = coordinates.get(sample);
-    if (!point) {
-      point = { position: BigInt(sample.position), x: 0, y: 0 };
-      coordinates.set(sample, point);
-    }
+    const point = pointFor(sample);
     point.x = left + (Number(point.position - first) / span) * (right - left);
     point.y = y(position(sample.voltage));
     if (previous === undefined || point.position !== previous + 1n)
@@ -195,8 +201,8 @@ function renderLocale(locale: ViewLocale) {
     voltage: zh ? "电压（V）" : "Voltage (V)",
     "statistics-label": zh ? "统计" : "Statistics",
     "statistics-scope": zh
-      ? "按当前图表的派生样本序号计数，包括过期序号和无效样本。发布前的丢失没有派生序号。"
-      : "Counts positions in the current derived sample range, including expired positions and invalid samples. Loss before publication has no derived position.",
+      ? "横轴覆盖首末有效点。缺点统计包括当前窗口内的过期序号和无效样本。发布前的丢失没有派生序号。"
+      : "The axis spans the first and last valid points. Missing points include expired positions and invalid samples in this window. Loss before publication has no derived position.",
   };
   for (const [id, label] of Object.entries(labels)) {
     const element = document.getElementById(id);
