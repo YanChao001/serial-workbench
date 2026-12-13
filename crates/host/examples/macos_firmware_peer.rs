@@ -1,5 +1,11 @@
 //! Owned PTYs and independent Flash evidence for the isolated macOS workbench.
 #[cfg(target_os = "macos")]
+#[path = "../tests/support/esp32_flash.rs"]
+mod esp32_flash;
+#[cfg(target_os = "macos")]
+#[path = "../tests/support/esp32_qemu.rs"]
+mod esp32_qemu;
+#[cfg(target_os = "macos")]
 #[path = "../tests/support/firmware_peer.rs"]
 mod firmware_peer;
 #[cfg(target_os = "macos")]
@@ -15,6 +21,8 @@ mod sam_ba_peer;
 #[cfg(target_os = "macos")]
 mod acceptance {
     use super::{
+        esp32_flash,
+        esp32_qemu::{DownloadMode, Esp32, relay_uart},
         firmware_peer::{self, Scenario, Tool},
         macos_pty::Terminal,
     };
@@ -192,6 +200,89 @@ mod acceptance {
         assert_eq!(received, echo);
     }
 
+    async fn resume_session(
+        directory: &Path,
+        job: &str,
+        primary: &mut Terminal,
+        payload: &str,
+        response: Option<&str>,
+    ) -> io::Result<()> {
+        let discarded = discard_tool_tail(&mut primary.master)?;
+        publish(
+            directory,
+            &format!("{job}-resumed"),
+            &json!({"event":"resumed", "job":job, "discardedToolBytes":discarded}),
+        )?;
+        let mut received = vec![0; payload.len()];
+        tokio::time::timeout(Duration::from_secs(40), primary.read(&mut received))
+            .await
+            .map_err(io::Error::other)??;
+        if received != payload.as_bytes() {
+            return Err(io::Error::other(
+                "The returned session sent different bytes",
+            ));
+        }
+        primary
+            .master
+            .write_all(response.map_or(received.as_slice(), str::as_bytes))?;
+        let mut returned = json!({"event":"returned", "job":job, "payload":payload});
+        if let Some(response) = response {
+            returned["response"] = json!(response);
+        }
+        publish(directory, &format!("{job}-returned"), &returned)
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    async fn esptool(directory: &Path, primary: &mut Terminal) -> io::Result<()> {
+        let job = "esptool-success";
+        let payload = request(directory, job, "request").await?;
+        let evidence = directory.join(job);
+        fs::create_dir(&evidence)?;
+        let mode = DownloadMode::Stub;
+        let (mut machine, uart) = Esp32::start_with_socket(&evidence, mode).await;
+        publish(
+            directory,
+            &format!("{job}-ready"),
+            &json!({"event":"ready", "job":job}),
+        )?;
+        let resume = tokio::select! {
+            result = request(directory, job, "resume-request") => result,
+            result = relay_uart(&primary.master, uart) => {
+                result?;
+                return Err(io::Error::other("ESP32 UART relay ended before the workbench resumed"));
+            }
+        };
+        if let Err(error) = resume {
+            machine.capture_stalled_download().await;
+            return Err(error);
+        }
+
+        let flash = machine.stop_and_read(mode).await;
+        let image = esp32_flash::firmware();
+        esp32_flash::verify(&flash, &image).map_err(io::Error::other)?;
+        let offset = esp32_flash::OFFSET;
+        let written = &flash[offset..offset + image.len()];
+        publish(
+            directory,
+            &format!("{job}-written"),
+            &json!({
+                "event":"written", "job":job, "hex":hex(written),
+                "eraseStart":offset, "eraseEnd":esp32_flash::ERASE_END,
+            }),
+        )?;
+        resume_session(
+            directory,
+            job,
+            primary,
+            &payload,
+            Some("FW-RETURN-macos-esptool-success"),
+        )
+        .await
+    }
+
     pub(super) async fn run(directory: &Path) -> io::Result<()> {
         let mut primary = Terminal::allocate();
         let unrelated = Terminal::allocate();
@@ -224,35 +315,18 @@ mod acceptance {
                 .await
                 .map_err(io::Error::other)?;
                 let written = proof.check(scenario, &tool.image());
-                let hex: String = written.iter().map(|byte| format!("{byte:02x}")).collect();
                 publish(
                     directory,
                     &format!("{job}-written"),
-                    &json!({"event":"written", "job":job, "hex":hex, "eraseEnd":tool.erase_end()}),
+                    &json!({"event":"written", "job":job, "hex":hex(&written), "eraseEnd":tool.erase_end()}),
                 )?;
                 request(directory, &job, "resume-request").await?;
-                let discarded = discard_tool_tail(&mut primary.master)?;
-                publish(
-                    directory,
-                    &format!("{job}-resumed"),
-                    &json!({"event":"resumed", "job":job, "discardedToolBytes":discarded}),
-                )?;
-                let mut resumed = vec![0; payload.len()];
-                tokio::time::timeout(Duration::from_secs(40), primary.read(&mut resumed))
-                    .await
-                    .map_err(io::Error::other)??;
-                if resumed != payload.as_bytes() {
-                    return Err(io::Error::other(
-                        "The returned session sent different bytes",
-                    ));
-                }
-                primary.master.write_all(&resumed)?;
-                publish(
-                    directory,
-                    &format!("{job}-returned"),
-                    &json!({"event":"returned", "job":job, "payload":payload}),
-                )?;
+                resume_session(directory, &job, &mut primary, &payload, None).await?;
             }
+        }
+        // 仅准备了 ESP32 仿真器的运行器才等待第七个请求。
+        if std::env::var_os("SWB_ESP32_QEMU_STUB").is_some() {
+            esptool(directory, &mut primary).await?;
         }
         std::future::pending().await
     }
