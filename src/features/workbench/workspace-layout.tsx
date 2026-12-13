@@ -84,20 +84,13 @@ import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
 import type { SessionTemplateConnection } from "./session-template-tool";
 import type { BroadcastMemory } from "./broadcast-send-tool";
-import { PluginTransportParameters } from "./plugin-transport-parameters";
-import { TcpConnectionParameters } from "./tcp-connection-parameters";
-import { UdpConnectionParameters } from "./udp-connection-parameters";
-import { WebsocketConnectionParameters } from "./websocket-connection-parameters";
 import { getPlatform } from "@/lib/platform";
 import {
   rfc2217OpenDiagnostic,
   rfc2217OpenDiagnosticText,
   type Rfc2217OpenDiagnostic,
 } from "./rfc2217-open-diagnostic";
-import {
-  Rfc2217ConnectionParameters,
-  type Rfc2217SerialConfiguration,
-} from "./rfc2217-connection-parameters";
+import type { Rfc2217SerialConfiguration } from "./rfc2217-connection-parameters";
 import {
   builtinRfc2217PackageId,
   builtinRfc2217ProviderId,
@@ -204,29 +197,45 @@ const ReplayPeerPanel = lazy(async () => ({
 }));
 const LiveSessionComparison = lazy(() => import("./live-session-comparison"));
 
+const PluginTransportParameters = lazy(async () => ({
+  default: (await import("./plugin-transport-parameters"))
+    .PluginTransportParameters,
+}));
 const transportForms = [
   {
     provider: builtinTcpProviderId,
     packageId: builtinTcpPackageId,
-    form: TcpConnectionParameters,
+    form: lazy(async () => ({
+      default: (await import("./tcp-connection-parameters"))
+        .TcpConnectionParameters,
+    })),
     title: "tcpConnection.title",
   },
   {
     provider: builtinRfc2217ProviderId,
     packageId: builtinRfc2217PackageId,
-    form: Rfc2217ConnectionParameters,
+    form: lazy(async () => ({
+      default: (await import("./rfc2217-connection-parameters"))
+        .Rfc2217ConnectionParameters,
+    })),
     title: "rfc2217Connection.title",
   },
   {
     provider: builtinUdpProviderId,
     packageId: builtinUdpPackageId,
-    form: UdpConnectionParameters,
+    form: lazy(async () => ({
+      default: (await import("./udp-connection-parameters"))
+        .UdpConnectionParameters,
+    })),
     title: "udpConnection.title",
   },
   {
     provider: builtinWebsocketProviderId,
     packageId: builtinWebsocketPackageId,
-    form: WebsocketConnectionParameters,
+    form: lazy(async () => ({
+      default: (await import("./websocket-connection-parameters"))
+        .WebsocketConnectionParameters,
+    })),
     title: "websocketConnection.title",
   },
 ] as const;
