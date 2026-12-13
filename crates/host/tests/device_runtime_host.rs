@@ -882,15 +882,24 @@ async fn bound_serial_open_registers_the_saved_reconnect_policy() {
 }
 
 async fn session_scope(f: &Fixture, session_id: &Id) -> StateScopeRef {
-    let QueryResult::Scopes(scopes) = f.read(&f.host(), "state.scopes").await else {
+    try_session_scope(f, session_id).await.unwrap()
+}
+
+async fn try_session_scope(f: &Fixture, session_id: &Id) -> HostResult<StateScopeRef> {
+    let query = f.query(&f.host(), "state.scopes", json!({}));
+    let result = match f.client.request(RpcRequest::Query(query)).await.unwrap() {
+        RpcReply::Success { result, .. } => *result,
+        RpcReply::Failure { error, .. } => return Err(error),
+    };
+    let RpcResult::Query(QueryResult::Scopes(scopes)) = result else {
         panic!("missing state scopes")
     };
     let expected = id(&format!("session:{session_id}"));
-    scopes
+    Ok(scopes
         .scopes
         .into_iter()
         .find(|scope| scope.scope_id == expected)
-        .unwrap()
+        .unwrap())
 }
 
 async fn watch_session(f: &Fixture, scope: &StateScopeRef) -> (Id, Cursor, SessionSnapshot) {
@@ -1232,9 +1241,12 @@ async fn native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx() {
             "BACKEND_DISCONNECTED",
         );
         let current = loop {
-            let scope = session_scope(&f, &old.id).await;
-            if scope.target != old {
-                break scope.target;
+            // 目录鉴权期间也可能换代。只重新查询目录，不重试任何写入。
+            match try_session_scope(&f, &old.id).await {
+                Ok(scope) if scope.target != old => break scope.target,
+                Ok(_) => {}
+                Err(error) if error.code == "EPOCH_MISMATCH" => {}
+                Err(error) => panic!("state.scopes failed: {error:?}"),
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         };
