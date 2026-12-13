@@ -1,7 +1,51 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { summarizeChartCompositorTrace } from "./paired-browser-rendering-trace.mjs";
+import {
+  summarizeChartCompositorTrace,
+  summarizeReceiveTrace,
+} from "./paired-browser-rendering-trace.mjs";
+
+test("receive trace clips nested work to both phases on the marked thread only", () => {
+  const mark = { name: "swb-receive-start", ts: 100000, pid: 1, tid: 2 };
+  const task = {
+    ...mark,
+    ph: "X",
+    name: "ThreadControllerImpl::RunTask",
+    ts: 110000,
+    dur: 30000,
+    args: { url: "omit" },
+  };
+  const report = {
+    pageStartMs: 21,
+    controls: [{ eventMs: 5, deliveredMs: 10, nextFrameMs: 20 }],
+    tailControls: [{ eventMs: 25, deliveredMs: 26, nextFrameMs: 31 }],
+  };
+  const trace = (...events) =>
+    gzipSync(JSON.stringify({ traceEvents: events }));
+  const read = (...events) =>
+    summarizeReceiveTrace(trace(...events), 11, report);
+  assert.throws(() => read(task), /start/);
+  assert.throws(() => read(mark, { ...task, tid: 3 }), /No main-thread/);
+  read(
+    mark,
+    task,
+    { ...task, name: "Layout", ts: 122000, dur: 5000 },
+    { ...task, name: "Layout", ts: 118000, dur: 6000 },
+    { ...task, name: "Paint", pid: 3 },
+    { ...task, name: "Paint", tid: 4 },
+    { ...task, name: "Paint", ph: "B" },
+    { ...task, name: "arbitrary-page-mark" },
+  );
+  assert.deepEqual(report.controls[0].mainThreadMs, {
+    queue: { task: 5, layout: 2 },
+    afterDelivery: { task: 10, layout: 7 },
+  });
+  assert.deepEqual(report.tailControls[0].mainThreadMs, {
+    queue: { task: 1 },
+    afterDelivery: { task: 4 },
+  });
+});
 
 test("joins compositor feedback only to exact renderer surface IDs", () => {
   function event(name, ts, pid, args) {

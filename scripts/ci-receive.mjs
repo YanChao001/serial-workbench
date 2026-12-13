@@ -2,25 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { overlapMs } from "../e2e/paired-browser-rendering-trace.mjs";
 import { binaryBytes, chunkBytes } from "../e2e/browser/receive-view.ts";
 
 const source = binaryBytes();
 const chunks = source.length / chunkBytes;
 const digest = (length) =>
   createHash("sha256").update(source.subarray(0, length)).digest("hex");
-
-// 按事件产生、送达和下次动画回调截断。重叠的脚本区间只计一次。
-function scriptOverlap(scripts, start, end) {
-  let cursor = start;
-  let elapsed = 0;
-  for (const { startFromEventMs, durationMs } of scripts) {
-    if (startFromEventMs >= end) break;
-    const until = Math.min(end, startFromEventMs + durationMs);
-    elapsed += Math.max(0, until - Math.max(cursor, startFromEventMs));
-    cursor = Math.max(cursor, until);
-  }
-  return elapsed;
-}
 
 export function inputTiming(sample, browser) {
   const { action, eventMs, deliveredMs, nextFrameMs } = sample;
@@ -56,19 +44,24 @@ export function inputTiming(sample, browser) {
         }));
   const scripts = frames
     ?.flatMap((frame) => frame.scripts)
-    .sort((a, b) => a.startFromEventMs - b.startFromEventMs);
+    .map(({ startFromEventMs: startMs, durationMs }) => ({
+      startMs,
+      durationMs,
+    }))
+    .sort((a, b) => a.startMs - b.startMs);
   const queueMs = deliveredMs - eventMs;
   const totalMs = nextFrameMs - eventMs;
   return {
     action,
     chunks: sample.chunks,
+    ...(sample.mainThreadMs && { mainThreadMs: sample.mainThreadMs }),
     queueMs,
     afterDeliveryMs: nextFrameMs - deliveredMs,
     totalMs,
     longFrameScriptOverlapMs: scripts
       ? {
-          queue: scriptOverlap(scripts, 0, queueMs),
-          afterDelivery: scriptOverlap(scripts, queueMs, totalMs),
+          queue: overlapMs(scripts, 0, queueMs),
+          afterDelivery: overlapMs(scripts, queueMs, totalMs),
         }
       : null,
     frames,

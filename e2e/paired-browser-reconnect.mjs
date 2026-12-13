@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
+import { startReceiveTrace } from "./paired-browser-rendering-trace.mjs";
 import { startFrameProbe } from "./paired-browser-frame-probe.mjs";
 
 // 只跟踪当前会话订阅的确认和接收区间。与输入、动画帧共用页面时钟，原消息仍由应用消费。
@@ -375,10 +376,17 @@ try {
     await page.waitForFunction(() => !!window.receiveSubscription);
     await page.evaluate(() => document.fonts.ready);
     await sampleClock();
-    const traceFrames = process.env.SWB_TEST_RECEIVE_LONG_FRAMES === "1";
-    if (traceFrames) await startFrameProbe(page, { sampleCallbacks: false });
+    const diagnostics =
+      process.env.SWB_TEST_RECEIVE_TASKS === "1"
+        ? await page.context().newCDPSession(page)
+        : undefined;
     let timing;
     try {
+      const finishTrace = diagnostics
+        ? await startReceiveTrace(page, diagnostics)
+        : undefined;
+      const traceFrames = process.env.SWB_TEST_RECEIVE_LONG_FRAMES === "1";
+      if (traceFrames) await startFrameProbe(page, { sampleCallbacks: false });
       const report = await checkSlowReceive(page, browser, {
         ready: () => process.stdout.write("receive-ready\n"),
         tailInput: process.env.SWB_TEST_RECEIVE_TAIL_INPUT === "1",
@@ -395,6 +403,7 @@ try {
       assert.deepEqual(writes, []);
       assert.deepEqual(subscriptions, [epoch]);
       await sampleClock();
+      await finishTrace?.(report);
       return report;
     } catch (error) {
       // 失败时保留输入与投递时点，避免生成看似完整的成功收据。
@@ -404,6 +413,8 @@ try {
           JSON.stringify(timing),
         );
       throw error;
+    } finally {
+      await diagnostics?.detach();
     }
   }
   async function access() {
