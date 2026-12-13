@@ -3528,6 +3528,8 @@ export const zhCN = {
   "workbench.diagnostics.driverBlocked": "系统阻止了串口驱动加载。",
   "workbench.diagnostics.accessDenied":
     "系统拒绝访问。当前证据无法确定具体原因。",
+  "workbench.diagnostics.reconnectPermissionDenied":
+    "自动重连授权已撤销。当前会话仍在线，下次断线后不会自动重连。",
   "workbench.diagnostics.permissionDenied":
     "本应用尚未获得当前设备或会话的访问权限。请返回连接工具栏，重新打开所选设备以确认授权。",
   "workbench.diagnostics.missingDevice":

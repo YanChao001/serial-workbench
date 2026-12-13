@@ -5,6 +5,7 @@ import type {
   SessionSnapshot,
   StreamItem,
 } from "@serial-workbench/contracts";
+import { en } from "../../src/i18n/en";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -135,6 +136,59 @@ function writes(page: Page) {
       ]),
   );
 }
+
+test("an online session reports revoked reconnect permission without reopening", async ({
+  page,
+}) => {
+  await openSerial(page);
+  await changeSession(page, {
+    ...session(),
+    revision: "2",
+    reconnect: {
+      state: "stopped",
+      attempts: "0",
+      lastError: {
+        code: "PERMISSION_DENIED",
+        message: "private reconnect detail",
+        retryable: false,
+      },
+    },
+  });
+  await page
+    .getByRole("button", { name: en["workbench.tools.more"], exact: true })
+    .click();
+  const name = en["workbench.tools.diagnostics"];
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(
+    dialog.getByText(en["workbench.diagnostics.connected"], { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(en["workbench.guide.stoppedReconnect"]),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(en["workbench.diagnostics.reconnectPermissionDenied"]),
+  ).toBeVisible();
+  await expect(dialog).not.toContainText(en["workbench.diagnostics.noIssues"]);
+  await expect(dialog).not.toContainText("private reconnect detail");
+  await expect(
+    dialog.getByRole("button", { name: en["workbench.diagnostics.retryOpen"] }),
+  ).toHaveCount(0);
+  const details = en["workbench.diagnostics.errorCode"];
+  const trigger = dialog.getByRole("button", { name: details });
+  await trigger.click();
+  const code = page.getByRole("textbox", { name: details });
+  await expect(code).toHaveValue("PERMISSION_DENIED");
+  await code.press("Escape");
+  await expect(code).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(1);
+  expect(await writes(page)).toEqual([]);
+});
 
 function rxSource() {
   const source = workbenchStreamItems().find(
