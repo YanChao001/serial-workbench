@@ -62,26 +62,61 @@ fn provider() -> SerialProvider {
 #[tokio::test]
 #[ignore = "Requires an isolated Windows VM with a provisioned com0com pair"]
 async fn com0com_transfers_and_releases_standard_ports() {
-    verify_standard_pair(port_names(COM0COM_PORTS)).await;
+    verify_standard_pair(port_names(COM0COM_PORTS), None).await;
 }
 
 #[tokio::test]
 #[ignore = "Requires an isolated Windows VM with two explicitly paired USB serial ports"]
 async fn usb_serial_pair_transfers_and_releases_standard_ports() {
-    verify_standard_pair(port_names(["SWB_COM_PAIR_PORT", "SWB_COM_PAIR_PEER"])).await;
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    assert_eq!(
+        std::env::var("RUNNER_ENVIRONMENT").as_deref(),
+        Ok("github-hosted")
+    );
+    let ids = ["SWB_COM_PAIR_SERIAL", "SWB_COM_PEER_SERIAL"].map(|key| {
+        let id = std::env::var(key).unwrap();
+        assert!(
+            id.strip_prefix("SL")
+                .is_some_and(|s| s.len() == 10 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        );
+        id
+    });
+    assert_ne!(ids[0], ids[1]);
+    verify_standard_pair(
+        port_names(["SWB_COM_PAIR_PORT", "SWB_COM_PAIR_PEER"]),
+        Some(ids),
+    )
+    .await;
 }
 
-async fn verify_standard_pair(ports: [String; 2]) {
-    let provider = provider();
+fn pair_devices(
+    provider: &SerialProvider,
+    ports: &[String; 2],
+    serials: Option<&[String; 2]>,
+) -> [DeviceDescriptor; 2] {
     let listed = provider.enumerate().unwrap();
-    let [left, right] = ports.each_ref().map(|name| {
+    let devices = [0, 1].map(|i| {
+        let name = &ports[i];
         let mut matches = listed.iter().filter(|device| device.system_name == *name);
         let device = matches.next().unwrap_or_else(|| panic!("Missing {name}"));
         assert!(matches.next().is_none(), "Duplicate Windows port {name}");
         assert_eq!(device.fingerprint.transport, DeviceTransportKind::Serial);
-        device
+        if let Some(ids) = serials {
+            assert_eq!(
+                device.fingerprint.serial_number.as_ref(),
+                Some(&ids[i]),
+                "Unexpected owner of {name}"
+            );
+        }
+        device.clone()
     });
-    assert_ne!(left.device_id, right.device_id);
+    assert_ne!(devices[0].device_id, devices[1].device_id);
+    devices
+}
+
+async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) {
+    let provider = provider();
+    let [left, right] = &pair_devices(&provider, &ports, serials.as_ref());
     let configuration = SerialConfiguration::default();
     let mut local = provider.open(left, &configuration).unwrap();
     // 同一 Host 的独立提供者不共享占用表，第二次打开必须由 Windows 拒绝。
@@ -156,7 +191,7 @@ async fn verify_standard_pair(ports: [String; 2]) {
             .success()
     );
     local.close().unwrap();
-    for device in [left, right] {
+    for device in &pair_devices(&provider, &ports, serials.as_ref()) {
         provider
             .open(device, &configuration)
             .unwrap()

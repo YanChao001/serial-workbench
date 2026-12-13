@@ -5,10 +5,18 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     throw 'USB serial acceptance requires a disposable GitHub-hosted Windows x64 VM.'
 }
 
+function Wait-FixtureExit([System.Diagnostics.Process]$Process, [int]$Seconds) {
+    if (!$Process.WaitForExit(1000 * $Seconds)) {
+        $Process.Kill($true)
+        [void]$Process.WaitForExit(5000)
+        throw "Timeout waiting for fixture process $($Process.Id)"
+    }
+}
+
 function Invoke-UsbIpSetup([string]$File) {
     $process = Start-Process -FilePath $File -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -WindowStyle Hidden -PassThru
     try {
-        if (!$process.WaitForExit(90000)) { throw "Timeout running $File" }
+        Wait-FixtureExit $process 90
         if ($process.ExitCode -ne 0) { throw "$File returned $($process.ExitCode)" }
     } finally {
         $process.Dispose()
@@ -36,6 +44,7 @@ function Get-ControllerDevices {
 }
 
 function Test-UsbSerialPair([string]$Helper) {
+    $ports = $null
     $before = [System.IO.Ports.SerialPort]::GetPortNames()
     $start = [System.Diagnostics.ProcessStartInfo]::new($Helper)
     $start.UseShellExecute = $false
@@ -58,7 +67,16 @@ function Test-UsbSerialPair([string]$Helper) {
             if ($name -cnotmatch '^COM[1-9][0-9]*$' -or $name -in $before -or $serial -cnotmatch '^SL[0-9A-F]{10}$') {
                 throw 'Unexpected or pre-existing endpoint'
             }
-            $matching = @($nodes | Where-Object { $_.PNPDeviceID.EndsWith("\$serial") -and $_.ConfigManagerErrorCode -eq 0 })
+            # CDC 接口可能是复合设备的子节点，序列号登记在父节点上。
+            $expected = "USB\VID_1209&PID_0001\$serial"
+            $matching = @($nodes | Where-Object {
+                if ($_.ConfigManagerErrorCode -ne 0) { return $false }
+                $instance = $_.PNPDeviceID
+                if ($instance -eq $expected) { return $true }
+                if ($instance -notlike 'USB\VID_1209&PID_0001&MI_00\*') { return $false }
+                $parent = Get-PnpDeviceProperty -InstanceId $instance -KeyName DEVPKEY_Device_Parent
+                return $parent.Data -eq $expected
+            })
             if ($matching.Count -ne 1) { throw "Missing healthy usbser device for $serial" }
             $instance = $matching[0].PNPDeviceID
             $key = "HKLM:\SYSTEM\CurrentControlSet\Enum\$instance\Device Parameters"
@@ -67,10 +85,20 @@ function Test-UsbSerialPair([string]$Helper) {
         }
         $env:SWB_COM_PAIR_PORT = $ports[0]
         $env:SWB_COM_PAIR_PEER = $ports[1]
+        $env:SWB_COM_PAIR_SERIAL = $pair.serials[0]
+        $env:SWB_COM_PEER_SERIAL = $pair.serials[1]
         $test = 'usb_serial_pair_transfers_and_releases_standard_ports'
-        $output = cargo test --locked -p serial-workbench-host --test com0com_native $test -- --ignored --exact --nocapture --test-threads=1
-        $code = $LASTEXITCODE
-        $output | Write-Host
+        $log = Join-Path $env:RUNNER_TEMP 'usb-pair-test.log'
+        $testArgs = 'test','--locked','-p','serial-workbench-host','--test','com0com_native',$test,'--','--ignored','--exact','--nocapture','--test-threads=1'
+        $native = Start-Process -FilePath 'cargo.exe' -ArgumentList $testArgs -WindowStyle Hidden -RedirectStandardOutput $log -PassThru
+        try {
+            Wait-FixtureExit $native 60
+            $code = $native.ExitCode
+        } finally {
+            $native.Dispose()
+            $output = Get-Content -LiteralPath $log
+            $output | Write-Host
+        }
         if ($code -ne 0 -or !($output -match 'test result: ok\. 1 passed; 0 failed;')) { throw "Failed or missing $test" }
     } finally {
         try {
@@ -78,17 +106,21 @@ function Test-UsbSerialPair([string]$Helper) {
                 $process.StandardInput.WriteLine('stop')
                 $process.StandardInput.Close()
             }
-            if (!$process.WaitForExit(30000)) { throw 'USB/IP helper shutdown timed out' }
+            Wait-FixtureExit $process 30
             if ($process.ExitCode -ne 0) { throw "USB/IP helper returned $($process.ExitCode)" }
         } finally {
             $process.Dispose()
             $env:SWB_COM_PAIR_PORT = $null
             $env:SWB_COM_PAIR_PEER = $null
+            $env:SWB_COM_PAIR_SERIAL = $null
+            $env:SWB_COM_PEER_SERIAL = $null
+            if ($ports) {
+                $after = [System.IO.Ports.SerialPort]::GetPortNames()
+                if ($ports[0] -in $after -or $ports[1] -in $after) { throw 'Pair still registered after detach' }
+                Write-Host 'Both temporary USB serial ports removed'
+            }
         }
     }
-    $after = [System.IO.Ports.SerialPort]::GetPortNames()
-    if ($ports[0] -in $after -or $ports[1] -in $after) { throw 'Pair still registered after detach' }
-    Write-Host 'Both temporary USB serial ports removed'
 }
 
 $helper = Join-Path $env:RUNNER_TEMP 'loom/debug/examples/swb_pair.exe'
@@ -110,12 +142,18 @@ try {
     Invoke-UsbIpSetup $installer
     if (!(Test-Path -LiteralPath $uninstaller)) { throw 'Missing USB/IP uninstaller' }
     Confirm-ControllerSignatures
-    Get-ControllerDevices | Format-Table | Out-Host
+    $controller = @(Get-ControllerDevices | Where-Object Service -eq 'usbip2_ude')
+    if ($controller.Count -ne 1 -or $controller[0].ConfigManagerErrorCode -ne 0) { throw 'Missing healthy USB/IP controller' }
+    Write-Host "Controller ready: $($controller[0].Name)"
     Test-UsbSerialPair $helper
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
         Invoke-UsbIpSetup $uninstaller
-        if (Get-ControllerDevices) { throw 'USB/IP controller still present after uninstall' }
-        Write-Host 'USB/IP uninstalled and controller absent'
+        $deadline = [datetime]::UtcNow.AddSeconds(10)
+        while ((Get-ControllerDevices) -or (Get-ChildItem -LiteralPath $store -Directory -Filter 'usbip2_*.inf_*')) {
+            if ([datetime]::UtcNow -ge $deadline) { throw 'USB/IP controller or driver package still present after uninstall' }
+            Start-Sleep -Milliseconds 500
+        }
+        Write-Host 'USB/IP uninstalled, controller and driver packages absent'
     }
 }
