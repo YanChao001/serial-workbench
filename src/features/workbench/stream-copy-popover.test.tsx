@@ -58,6 +58,33 @@ it("keeps the selection and format available to retry a failed clipboard write",
   expect(vi.mocked(copyText).mock.calls).toEqual([["41"], ["41"]]);
 });
 
+it("keeps byte copies available when original timestamps were evicted", async () => {
+  const user = userEvent.setup();
+  render(
+    <StreamCopyPopover
+      readSelection={() => selection}
+      readSample={() => ({ ...sample, timeUnavailable: "Time unavailable" })}
+      receiveEncoding="utf-8"
+      sendEncoding="utf-8"
+      labels={labels}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: labels.copySelection }));
+  const format = screen.getByRole("combobox", { name: labels.copyFormat });
+  const copy = screen.getByRole("button", { name: labels.copyButton });
+  await user.click(format);
+  await user.click(
+    screen.getByRole("option", { name: labels.copyFormatTimed }),
+  );
+  expect(copy).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("Time unavailable");
+  expect(copyText).not.toHaveBeenCalled();
+  await user.click(format);
+  await user.click(screen.getByRole("option", { name: "HEX" }));
+  await user.click(copy);
+  expect(copyText).toHaveBeenCalledWith("41");
+});
+
 it("does not save a selection that changed after preview, or report a cancelled save as completed", async () => {
   const user = userEvent.setup();
   const readSample = vi.fn((): StreamCopySample | undefined => sample);
