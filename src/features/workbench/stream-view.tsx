@@ -203,6 +203,7 @@ const RECEIVE_DIRECTION_GLYPH = "↓";
 const StreamRowMetadata = memo(function StreamRowMetadata({
   item,
   labels,
+  replayLabel,
   missingTime,
   timeFormat,
   timeUnit,
@@ -213,6 +214,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
 }: {
   item: HistoryStreamItem;
   labels: WorkbenchLabels;
+  replayLabel?: string;
   missingTime: string;
   timeFormat: StreamTimeFormat;
   timeUnit: StreamTimeUnit;
@@ -248,6 +250,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
       : timeUnit !== "ns";
   return (
     <div className="workbench-stream-meta">
+      {replayLabel}
       <time
         className="workbench-stream-time"
         dateTime={absolute}
@@ -1668,9 +1671,6 @@ export function StreamView({
           <span
             className={`workbench-direction ${row.kind === "tx" ? "text-primary" : replay ? "text-muted-foreground" : "text-foreground"}`}
           >
-            {replay && !fixedPage && presentationLabels
-              ? `${presentationLabels.replay} · `
-              : ""}
             {row.kind === "rx" &&
               !row.continuation &&
               (fixedPage ? (
@@ -1705,6 +1705,7 @@ export function StreamView({
             <StreamRowMetadata
               item={displayed[projected[row.displayIndex]!.itemIndex]!}
               labels={labels}
+              replayLabel={replay ? presentationLabels.replay : undefined}
               missingTime={presentationLabels.missingTime}
               timeFormat={timeFormat}
               timeUnit={timeUnit}

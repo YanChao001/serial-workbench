@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import type {
   CaptureRecord,
+  RawEvent,
   ReplayControlParams,
   ReplayReadParams,
   ReplayReadResult,
@@ -502,7 +503,7 @@ function byteStep(
   const item = txItem("tx_intent");
   if (item.kind !== "source" || item.event.kind !== "tx_intent")
     throw new Error("Missing TX fixture");
-  const event = { ...item.event, eventSeq: String(ordinal) };
+  const event = item.event;
   const payload = {
     bytesBase64: btoa(String.fromCharCode(...bytes)),
     byteStart: String(start),
@@ -512,6 +513,11 @@ function byteStep(
     direction === "rx"
       ? { ...event, kind: "rx" as const, payload }
       : { ...event, payload: { ...event.payload, ...payload } };
+  return eventStep(ordinal, value);
+}
+
+function eventStep(ordinal: number, event: RawEvent): ReplayReadResult {
+  const value = { ...event, eventSeq: String(ordinal) };
   return {
     readerGeneration: "1",
     nextRecord: String(ordinal + 1),
@@ -538,6 +544,7 @@ function renderSteps(read: ReplayReader, control: ReplayController = vi.fn()) {
     playbackSupported: true,
     disabled: false,
     labels,
+    presentationLabels: workbenchToolLabels(createTranslator(en)).presentation,
   };
   return { props, ...render(<ReplayPanel {...props} />) };
 }
@@ -547,6 +554,50 @@ async function stepReplay() {
     fireEvent.click(screen.getByRole("button", { name: labels.stepReplay }));
   });
 }
+
+it("shows a stepped configuration boundary without a live notice or serial log", async () => {
+  const item = txItem("tx");
+  if (item.kind !== "source") throw new Error("Missing source");
+  const boundary = eventStep(1, {
+    ...item.event,
+    sessionId: "replayed-configuration",
+    kind: "configuration_boundary",
+    payload: {
+      revision: "2",
+      certainty: "uncertain",
+      receiptRef: { hostId: "host", kind: "operation", id: "configure" },
+    },
+  });
+  const notify = vi.spyOn(toast, "custom");
+  renderSteps(vi.fn().mockResolvedValueOnce(boundary));
+  await stepReplay();
+  expect(screen.getByRole("log")).toHaveTextContent(
+    labels.configurationUncertain,
+  );
+  expect(notify).not.toHaveBeenCalled();
+  expect(getUserLog()).toEqual([]);
+});
+
+it("identifies identical TX and RX bytes by their direction and replay source", async () => {
+  const bytes = [0x4f, 0x4b];
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(byteStep(1, 0, bytes, "tx"))
+    .mockResolvedValueOnce(byteStep(2, 0, bytes, "rx"));
+  renderSteps(read);
+  for (const [direction, label] of [
+    ["tx", labels.transmitSource],
+    ["rx", labels.terminal],
+  ] as const) {
+    await stepReplay();
+    const log = screen.getByRole("log");
+    expect(log).not.toHaveAttribute("data-fixed-page");
+    const row = log.querySelector(`[data-direction="${direction}"]`);
+    expect(row?.querySelector(".workbench-direction")).toHaveTextContent(label);
+    expect(row).toHaveTextContent(labels.replay);
+    expect(row?.querySelector(".workbench-payload")).toHaveTextContent("OK");
+  }
+});
 
 it("continues replay text across steps without carrying previous rows, HEX or counters", async () => {
   const first = byteStep(1, 0, [65, 0xf0, 0x9f]);
@@ -1325,6 +1376,9 @@ it("browses and restores exact archive ordinals without moving playback", async 
       disabled={false}
       playbackSupported
       archiveAccess={archiveAccess}
+      presentationLabels={
+        workbenchToolLabels(createTranslator(en)).presentation
+      }
       read={read}
       readRecord={readRecord}
       control={control}
@@ -1437,6 +1491,9 @@ it("browses and restores exact archive ordinals without moving playback", async 
   );
   const log = screen.getByRole("log", { name: "Receive" });
   expect(log).toHaveTextContent(/PING.*NEXT/s);
+  expect(log).toHaveAttribute("data-fixed-page", "true");
+  expect(log).toHaveTextContent(labels.replay);
+  expect(log).toHaveTextContent(labels.terminal);
   expect(read.mock.lastCall?.[0].archive).toEqual({
     kind: "from",
     record: "43",

@@ -1055,7 +1055,7 @@ export function ReplayPanel({
         <StreamView
           key={playbackPage?.readerGeneration ?? "unread"}
           fixedPageKey={archivePage?.request}
-          replay={archiveMode}
+          replay
           playbackCursor={
             !archiveMode && page && records.length === page.records.length
               ? {
