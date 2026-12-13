@@ -185,3 +185,74 @@ test("Flash and resumed-byte receipts reject a stale case, wrong geometry and mi
     /Flash proof failed/,
   );
 });
+
+test("the six AVRDUDE and BOSSA jobs retain their erase ranges and echoes", (t) => {
+  const { directory, publish } = fixture(t);
+  for (const [tool, eraseEnd] of [
+    ["avrdude", 256],
+    ["bossac", 524288],
+  ]) {
+    for (const scenario of ["success", "failure", "cancel"]) {
+      const job = `${tool}-${scenario}`;
+      const payload = `FW-HANDOFF-macos-${job}`;
+      requestFirmwarePeer(directory, job, "request", payload);
+      publish(`${job}-written`, { job, event: "written", hex: "00", eraseEnd });
+      publish(`${job}-returned`, { job, event: "returned", payload });
+      const written = readFirmwarePeerEvent(directory, job, "written");
+      const returned = readFirmwarePeerEvent(directory, job, "returned");
+      assert.equal(written.eraseEnd, eraseEnd);
+      assert.equal(returned.payload, payload);
+    }
+  }
+});
+
+test("esptool accepts only success, proves both erased sectors and returns a distinct reply", (t) => {
+  const { directory, publish } = fixture(t);
+  const job = "esptool-success";
+  const payload = "FW-HANDOFF-macos-esptool-success";
+  const response = "FW-RETURN-macos-esptool-success";
+  for (const other of ["esptool-failure", "esptool-cancel"]) {
+    const otherPayload = `FW-HANDOFF-macos-${other}`;
+    assert.throws(
+      () => requestFirmwarePeer(directory, other, "request", otherPayload),
+      /Unknown/,
+    );
+  }
+  const read = (event) => readFirmwarePeerEvent(directory, job, event);
+  requestFirmwarePeer(directory, job, "request", payload);
+  publish(`${job}-ready`, { job, event: "ready" });
+  assert.equal(read("ready").job, job);
+  requestFirmwarePeer(directory, job, "resume-request", payload);
+  const image = Buffer.from(Array.from({ length: 4099 }, (_, i) => i % 251));
+  const written = {
+    job,
+    event: "written",
+    hex: image.toString("hex"),
+    eraseStart: 0x10000,
+    eraseEnd: 0x12000,
+  };
+  publish(`${job}-written`, written);
+  assert.deepEqual(read("written"), written);
+  for (const invalid of [
+    { eraseStart: undefined },
+    { eraseStart: 0 },
+    { eraseEnd: 0x11000 },
+    { hex: written.hex.slice(2) },
+  ]) {
+    publish(`${job}-written`, { ...written, ...invalid });
+    assert.throws(() => read("written"), /another case/);
+  }
+  publish(`${job}-resumed`, { job, event: "resumed", discardedToolBytes: 0 });
+  assert.equal(read("resumed").discardedToolBytes, 0);
+  const returned = { job, event: "returned", payload, response };
+  publish(`${job}-returned`, returned);
+  assert.deepEqual(read("returned"), returned);
+  for (const invalid of [
+    { payload: response },
+    { response: undefined },
+    { response: payload },
+  ]) {
+    publish(`${job}-returned`, { ...returned, ...invalid });
+    assert.throws(() => read("returned"), /another case/);
+  }
+});
