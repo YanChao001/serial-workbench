@@ -64,7 +64,17 @@ Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 �
 
 Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录制 API、完整性、恢复、存储限额和 Windows 元数据保护共 71 项，另有 15 项按默认配置跳过。状态及回放面板的 Vitest 共 30 项通过。Host 和界面测试日志 SHA-256 分别为 `ebc6d89cdc4703a6f2990bde8c01829aa8365719d934df5736adafa294057115`、`e585303ccd64b1c12e9f48b9660c79d7e75a6c98014371bce00dcea5bb6822f8`。 [交付 PR #292](https://github.com/YanChao001/serial-workbench/pull/292)
 
-同一候选在已授权的 Windows CH340 COM5 短接回环以 115200 8N1 无流控持续 120.084 秒，双向各 774,144 字节，378 个发送回执，无未知区间。封存 3,889 条记录，四种水位均为 3,889。独立 Node 读回核对卷摘要、记录摘要、索引和收发字节。Host 与独立读回收据 SHA-256 分别为 `e99bc2b818dbc0f67c327a1887124d82306f34276119e49bf628854d2a772899`、`d36e813b6214103e5b5438be668be632142b3fc79ac999fc6773c983d2ee482b`，本机证据在 `.cache/log06-com5-retry-20261208-112913/`。首次回环出现接收字节与样本不一致，日志 SHA-256 为 `65473aeae50c933728d168784ef05fe6c3f6422e11a2bbaaf1c397059c97b0cf`，复跑通过，首次差异原因待查。故障注入覆盖慢盘与写满错误。真实文件系统耗尽、其余适用平台和发行继续验收。
+同一候选在已授权的 Windows CH340 COM5 短接回环以 115200 8N1 无流控持续 120.084 秒，双向各 774,144 字节，378 个发送回执，无未知区间。封存 3,889 条记录，四种水位均为 3,889。独立 Node 读回核对卷摘要、记录摘要、索引和收发字节。Host 与独立读回收据 SHA-256 分别为 `e99bc2b818dbc0f67c327a1887124d82306f34276119e49bf628854d2a772899`、`d36e813b6214103e5b5438be668be632142b3fc79ac999fc6773c983d2ee482b`，本机证据在 `.cache/log06-com5-retry-20261208-112913/`。首次回环出现接收字节与样本不一致，日志 SHA-256 为 `65473aeae50c933728d168784ef05fe6c3f6422e11a2bbaaf1c397059c97b0cf`，复跑通过，首次差异原因待查。该次写满错误由故障注入产生。Linux 实际写满见下节。
+
+### 隔离文件系统写满（PERF-05）
+
+从[运行时预检](../testing.md#运行时预检)选择 `linux-capture-enospc` 和 `x86_64-unknown-linux-gnu`。只在 GitHub 托管的 Linux 作业中运行。[测试脚本](../../scripts/ci-capture-enospc.sh)创建独立的 4 MiB 内存文件系统，降权后运行单个用例，退出时检查卸载。
+
+第一条记录同步后，第二帧先通过容量检查。另一个文件随即占满剩余空间，要求数据卷本身写入返回 `ENOSPC`，Host 报告 `CAPTURE_IO_FAILED`，不归因于预留空间或录制限额。写入、刷新、同步各为 1，独立验证仍为 0。重开时只能读回第一条。源盘保持满载，另存到其他文件系统后复核副本字节和原件指纹。
+
+查看 `capture-enospc/source.txt` 和 `result.log`。核对候选与平台、命中 1 个用例、`recovered=1 unchanged=true clean=true` 和 `unmounted=true`。该场景验证 Linux 返回的真实空间不足错误。物理介质故障和整机断电单独验收。
+
+2026-12-13，[PR #383](https://github.com/YanChao001/serial-workbench/pull/383) 的 [Linux x64 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49108422235/job/151062418983)在 `1aeecd79` 上通过上述检查。Windows x64 用同一录制代码通过 5 个检查点与慢盘测试、38 个完整性测试和 5 个限额测试。[百万条合成 RX](./archive.md#先做定向检查)分为 8 卷，索引共 12,000,056 字节，写入 173.094 秒、封存 36.356 秒。打开后直读末条和反向 100 条分别用时 6.293 和 361.215 毫秒。以上为单次调试构建观测。结合[四目标持续负载](./host.md#四目标签名解析器组合负载)，当前沿用整帧写入、分卷索引及有界队列，压缩按需另验。
 
 ## 磁盘保护（LOG-11）
 
@@ -72,7 +82,7 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 
 用 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/workbench-tool-layout.spec.ts e2e/browser/m1b-observability.spec.ts --workers=2` 核对记录工具和配对路径。关闭录制面板后接收一次低空间通知，收发区位置保持稳定。重开面板检查可用空间、预留和卷数，终态的具体停止原因另由组件测试核对。 [浏览器回归](../../e2e/browser/lan-access.spec.ts) · [状态面板回归](../../src/features/workbench/capture-status.test.tsx)
 
-Windows x64 实现候选 `412644ddf07781ccaef2e2b6afa889d4a41be15d` 通过 69 项 Host、41 项组件及 17 项无头 Chromium 检查。Host 按默认条件跳过 16 项，浏览器跳过 1 项需另行启用的回放图表用例。两套契约生成检查与 TypeScript 检查通过。Host、组件和浏览器日志 SHA-256 分别为 `90a64d9f202d6c27a8f789687bfb463e0f3c8d85527253ebd465e00c2e547b50`、`e3cedabc00b68e226f046117b7d9ea8a2ff86287e417229e78a9faed0f3e87b3` 和 `fc997b2ba7993403a699369cd9c1417083c55295cf79cf413b0ffa5f0a14bd2d`。实际文件系统耗尽和四平台发行继续验收。 [交付 PR #295](https://github.com/YanChao001/serial-workbench/pull/295)
+Windows x64 实现候选 `412644ddf07781ccaef2e2b6afa889d4a41be15d` 通过 69 项 Host、41 项组件及 17 项无头 Chromium 检查。Host 按默认条件跳过 16 项，浏览器跳过 1 项需另行启用的回放图表用例。两套契约生成检查与 TypeScript 检查通过。Host、组件和浏览器日志 SHA-256 分别为 `90a64d9f202d6c27a8f789687bfb463e0f3c8d85527253ebd465e00c2e547b50`、`e3cedabc00b68e226f046117b7d9ea8a2ff86287e417229e78a9faed0f3e87b3` 和 `fc997b2ba7993403a699369cd9c1417083c55295cf79cf413b0ffa5f0a14bd2d`。Linux 实际写满见[隔离验收](#隔离文件系统写满perf-05)，四平台发行另验。 [交付 PR #295](https://github.com/YanChao001/serial-workbench/pull/295)
 
 ## 崩溃安全（LOG-12）
 
