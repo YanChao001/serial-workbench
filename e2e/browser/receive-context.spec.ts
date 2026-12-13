@@ -345,15 +345,28 @@ test("one displayed RX record keeps the original event of a byte selection insid
 test("a read-only record retains navigation without offering a write", async ({
   page,
 }) => {
-  const { hex, selectFirstTwo, menu } = await receive(page, true);
+  const { log, hex, selectFirstTwo, menu } = await receive(page, true);
+  const hint = "Select an open, writable session.";
+  const preview = menu.getByRole("menuitem", {
+    name: "Preview send selection",
+  });
   await selectFirstTwo();
   await hex.click({ button: "right", position: { x: 4, y: 7 } });
-  await expect(
-    menu.getByRole("menuitem", { name: "Preview send selection" }),
-  ).toBeDisabled();
+  await expect(preview).toBeDisabled();
+  await expect(preview).toHaveAccessibleDescription(hint);
+  await expect(menu.getByText(hint, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  await selectFirstTwo();
+  await log.press("Shift+F10");
+  await expect(menu).toHaveAccessibleDescription(hint);
+  await expect(preview).toBeDisabled();
   await expect(menu.getByRole("menuitem", { name: "Copy as" })).toBeEnabled();
   await expect(
     menu.getByRole("menuitem", { name: "Add time bookmark" }),
+  ).toBeEnabled();
+  await expect(
+    menu.getByRole("menuitem", { name: "Split at this record" }),
   ).toBeEnabled();
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],

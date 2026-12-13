@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactElement,
@@ -91,6 +92,7 @@ export function StreamContextMenu({
 }) {
   const [context, setContext] = useState<ScopedContext>();
   const [preview, setPreview] = useState<Preview>();
+  const hintId = useId();
   const openingPreview = useRef(false);
   const copyGeneration = useRef(0);
   useEffect(() => {
@@ -101,6 +103,22 @@ export function StreamContextMenu({
       setContext({ ...context, sendScope: undefined });
     }
   }, [context, sender?.scope, sourceAvailable]);
+
+  const sendSelection =
+    sourceAvailable &&
+    sender &&
+    context?.bytes &&
+    context.sendScope === sender.scope
+      ? { point: context.bytes, target: sender }
+      : undefined;
+  const sendHint = !sourceAvailable
+    ? labels.selectionUnavailable
+    : !sender
+      ? labels.contextWritableHint
+      : !context?.bytes
+        ? labels.contextHexHint
+        : labels.contextSendUnavailable;
+  const describedBy = sendSelection ? undefined : hintId;
 
   const formats = {
     text: labels.copyFormatText,
@@ -203,6 +221,7 @@ export function StreamContextMenu({
         </ContextMenuTrigger>
         <ContextMenuContent
           aria-label={labels.receiveContext}
+          aria-describedby={describedBy}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (!openingPreview.current)
@@ -230,25 +249,16 @@ export function StreamContextMenu({
             </ContextMenuSubContent>
           </ContextMenuSub>
           <ContextMenuItem
-            disabled={
-              !context?.bytes || !sender || context.sendScope !== sender.scope
-            }
+            disabled={!sendSelection}
+            aria-describedby={describedBy}
             onSelect={() => {
-              if (
-                !context?.bytes ||
-                !sender ||
-                context.sendScope !== sender.scope
-              )
-                return;
-              if (!exact(context.bytes)) {
+              if (!sendSelection) return;
+              if (!exact(sendSelection.point)) {
                 notifyMessage("info", labels.selectionUnavailable);
                 return;
               }
               openingPreview.current = true;
-              setPreview({
-                point: context.bytes,
-                target: sender,
-              });
+              setPreview(sendSelection);
             }}
           >
             {labels.contextSend}
@@ -265,9 +275,12 @@ export function StreamContextMenu({
           >
             {labels.contextSplit}
           </ContextMenuItem>
-          {!context?.bytes && (
-            <p className="max-w-52 px-2 py-1 text-xs text-muted-foreground">
-              {labels.contextHexHint}
+          {!sendSelection && (
+            <p
+              id={hintId}
+              className="max-w-52 px-2 py-1 text-xs text-muted-foreground"
+            >
+              {sendHint}
             </p>
           )}
         </ContextMenuContent>

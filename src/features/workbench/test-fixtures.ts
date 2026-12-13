@@ -370,6 +370,7 @@ export const labels: WorkbenchLabels = {
   receiveContext: en["workbench.receiveContext"],
   contextCopyAs: en["workbench.contextCopyAs"],
   contextHexHint: en["workbench.contextHexHint"],
+  contextWritableHint: en["workbench.replayTransmit.unwritable"],
   contextSend: en["workbench.contextSend"],
   contextSendConfirm: en["workbench.contextSendConfirm"],
   contextSending: en["workbench.contextSending"],

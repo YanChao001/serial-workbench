@@ -327,6 +327,7 @@ export type WorkbenchLabels = {
   | "receiveContext"
   | "contextCopyAs"
   | "contextHexHint"
+  | "contextWritableHint"
   | "contextSend"
   | "contextSendConfirm"
   | "contextSending"
