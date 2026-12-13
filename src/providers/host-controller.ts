@@ -99,7 +99,6 @@ function asQueryResult(value: unknown) {
   return reply.result;
 }
 const rawNotificationDelayMs = 32;
-const rawNotificationIdleMs = 100;
 type HostUserActions = {
   connectDevice: typeof hostConnectDevice;
   connectionSequenceIntent?: typeof hostConnectionSequenceIntent;
@@ -201,7 +200,6 @@ export function createHostWorkspace(
   let commandLibrary: HostContextValue["commandLibrary"];
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   let deferredStreamOnly = true;
-  let lastRawUpdateAt = -Infinity;
   let updatingSession = false;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
@@ -235,7 +233,7 @@ export function createHostWorkspace(
   };
   const readers = createSessionReaders(
     connection,
-    (sessionId, view, smallReceive, readView) => {
+    (sessionId, view, immediateReceive, readView) => {
       if (lifetime.signal.aborted) return;
       const previous = state.streams.get(sessionId);
       const rawDataUpdate =
@@ -252,16 +250,9 @@ export function createHostWorkspace(
         else next.delete(sessionId);
         streams = next;
       }
-      // 空闲后的首个小块立即发布，大块和密集输入仍按原间隔合并。
-      const now = performance.now();
-      const receivingContinuously =
-        rawDataUpdate && now - lastRawUpdateAt < rawNotificationIdleMs;
-      if (rawDataUpdate) lastRawUpdateAt = now;
       change(
         { streams },
-        rawDataUpdate && (!smallReceive || receivingContinuously)
-          ? rawNotificationDelayMs
-          : undefined,
+        rawDataUpdate && !immediateReceive ? rawNotificationDelayMs : undefined,
         rawDataUpdate,
       );
     },

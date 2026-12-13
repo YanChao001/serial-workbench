@@ -30,6 +30,7 @@ async function setupReader(
     maxReaderQueueBytes?: string;
     maxBatchBytes?: string;
   } = {},
+  secondSessionId?: string,
 ) {
   const sessionReply = parseReply({
     ok: true,
@@ -61,17 +62,20 @@ async function setupReader(
       ...limits,
     },
   };
-  const target = () => ({
+  const other = secondSessionId
+    ? { ...session, sessionId: secondSessionId, deviceId: "other-port" }
+    : undefined;
+  const target = (value = session) => ({
     hostId: attachment.hostId,
     kind: "session",
-    id: session.sessionId,
-    sessionId: session.sessionId,
-    sessionEpoch: session.sessionEpoch,
+    id: value.sessionId,
+    sessionId: value.sessionId,
+    sessionEpoch: value.sessionEpoch,
   });
-  const cursor = () => ({
+  const cursor = (id = session.sessionId) => ({
     hostId: attachment.hostId,
     instanceEpoch: attachment.instanceEpoch,
-    scopeId: "opaque-raw",
+    scopeId: id === secondSessionId ? "other-raw" : "opaque-raw",
     position: "0",
   });
   const stateCursor = () => ({
@@ -102,10 +106,20 @@ async function setupReader(
           ok: true,
           result: {
             kind: "scopes",
-            value: { scopes: [{ scopeId: "opaque-state", target: target() }] },
+            value: {
+              scopes: [
+                { scopeId: "opaque-state", target: target() },
+                ...(other
+                  ? [{ scopeId: "other-state", target: target(other) }]
+                  : []),
+              ],
+            },
           },
         };
-      if (query.actionId === "state.snapshot")
+      if (query.actionId === "state.snapshot") {
+        const secondary = query.params.scopeId === "other-state";
+        const snapshot = secondary ? other : session;
+        if (!snapshot) throw new Error("Unknown state scope");
         return {
           ok: true,
           result: {
@@ -113,12 +127,17 @@ async function setupReader(
             value: {
               hostId: attachment.hostId,
               instanceEpoch: attachment.instanceEpoch,
-              revision: session.revision,
-              cursor: stateCursor(),
-              state: JSON.parse(JSON.stringify(session)),
+              revision: snapshot.revision,
+              cursor: {
+                ...stateCursor(),
+                scopeId: secondary ? "other-state" : "opaque-state",
+                position: snapshot.revision,
+              },
+              state: JSON.parse(JSON.stringify(snapshot)),
             },
           },
         };
+      }
       if (query.actionId === "device.list")
         return {
           ok: true,
@@ -174,7 +193,12 @@ async function setupReader(
           ok: true,
           result: {
             kind: "stream_cursor",
-            value: { target: target(), cursor: cursor() },
+            value: {
+              target: target(
+                query.target.sessionId === secondSessionId ? other : session,
+              ),
+              cursor: cursor(query.target.sessionId),
+            },
           },
         });
       if (query.actionId === "stream.credit")
@@ -217,17 +241,18 @@ async function setupReader(
     if (parsed.body.type !== "rawBatch") throw new Error("raw fixture");
     const item = parsed.body.batch.items[0];
     if (!item || item.kind !== "source") throw new Error("source fixture");
+    const sessionId = delivery.query.target.sessionId ?? session.sessionId;
     const value: RawBatch = {
       subscriptionId: delivery.id,
-      previousCursor: { ...cursor(), position: previous },
-      cursor: { ...cursor(), position: next },
+      previousCursor: { ...cursor(sessionId), position: previous },
+      cursor: { ...cursor(sessionId), position: next },
       items: Array.from({ length: count }, (_, offset) => ({
         kind: "source",
         event: {
           ...item.event,
           hostId: attachment.hostId,
           instanceEpoch: attachment.instanceEpoch,
-          sessionId: session.sessionId,
+          sessionId,
           sessionEpoch: session.sessionEpoch,
           eventSeq: (BigInt(previous) + BigInt(offset) + 1n).toString(),
         },
@@ -299,6 +324,79 @@ describe("Raw history across automatic reconnect", () => {
     };
   }
 
+  it("publishes a quiet port's first small RX during another port's burst", async () => {
+    const other = "other-session";
+    const h = await setupReader({}, other);
+    const first = h.workspace.watchSession(h.session.sessionId, () => {});
+    const second = h.workspace.watchSession(other, () => {});
+    const changed = vi.fn();
+    const unsubscribe = h.workspace.subscribe(changed);
+    try {
+      await waitFor(() => {
+        const { streams } = h.workspace.getSnapshot().state;
+        expect(
+          streams.get(h.session.sessionId)?.sourceSubscriptionId,
+        ).toBeDefined();
+        expect(streams.get(other)?.sourceSubscriptionId).toBeDefined();
+      });
+      const a = h.deliveries.findIndex(
+        ({ query }) => query.target.sessionId === h.session.sessionId,
+      );
+      const b = h.deliveries.findIndex(
+        ({ query }) => query.target.sessionId === other,
+      );
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "performance"],
+      });
+      changed.mockClear();
+      h.batch(a, "0", "1");
+      h.batch(a, "1", "2");
+      expect(changed.mock.calls).toEqual([[true]]);
+      h.batch(b, "0", "1");
+      expect(changed.mock.calls).toEqual([[true], [true]]);
+      const { streams } = h.workspace.getSnapshot().state;
+      expect(streams.get(h.session.sessionId)?.items).toHaveLength(2);
+      expect(streams.get(other)?.items).toHaveLength(1);
+      vi.advanceTimersByTime(32);
+      expect(changed).toHaveBeenCalledTimes(2);
+      h.batch(b, "1", "2");
+      h.batch(a, "2", "3");
+      expect(changed).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(32);
+      expect(changed).toHaveBeenCalledTimes(3);
+    } finally {
+      unsubscribe();
+      first();
+      second();
+      h.workspace.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("publishes the first small RX immediately on a new session epoch", async () => {
+    const h = await setupReader();
+    const id = h.session.sessionId;
+    const stop = h.workspace.watchSession(id, () => {});
+    const changed = vi.fn();
+    const unsubscribe = h.workspace.subscribe(changed);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const read = () => h.workspace.getSnapshot().state.streams.get(id);
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+      h.batch(0, "0", "1");
+      h.updateSession(reopened(h.session));
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
+      changed.mockClear();
+      h.batch(1, "0", "1");
+      expect(changed.mock.calls).toEqual([[true]]);
+      expect(read()?.items).toHaveLength(1);
+    } finally {
+      clock.mockRestore();
+      unsubscribe();
+      stop();
+      h.workspace.dispose();
+    }
+  });
   it("re-resolves the session after EPOCH_MISMATCH and keeps only the preceding display without replaying writes or cursors", async () => {
     const h = await setupReader();
     const id = h.session.sessionId;

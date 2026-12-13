@@ -24,6 +24,7 @@ import {
   type ReceiveIdleMs,
 } from "./receive-history";
 const immediateReceiveBytes = 1024n;
+const rawNotificationIdleMs = 100;
 function failure(code: string, message: string) {
   return new HostRequestError({ code, message, retryable: false });
 }
@@ -69,7 +70,7 @@ export function createSessionReaders(
   onUpdate: (
     sessionId: string,
     view: HostStreamView | undefined,
-    smallReceive?: boolean,
+    immediateReceive?: boolean,
     readView?: () => HostStreamView,
   ) => void,
   pendingAuthorization?: (
@@ -239,12 +240,12 @@ export function createSessionReaders(
       }
       return view;
     };
-    const publish = (smallReceive = false, deferHistory = false) => {
+    const publish = (immediateReceive = false, deferHistory = false) => {
       if (!owned()) return;
       onUpdate(
         session.sessionId,
         deferHistory ? view : readView(),
-        smallReceive,
+        immediateReceive,
         deferHistory ? readView : undefined,
       );
       for (const notify of notifications) notify();
@@ -457,6 +458,8 @@ export function createSessionReaders(
         initialCreditBytes: credit.initialCreditBytes,
         overflowPolicy: "drop_with_gap",
       });
+      // 空闲时间属于本次订阅。其他端口和旧代的接收不能延后首个小块。
+      let lastRawUpdateAt = -Infinity;
       const channel = await connection.transport
         .openRawChannel(
           request,
@@ -493,8 +496,12 @@ export function createSessionReaders(
               first?.kind === "source" && first.event.kind === "rx"
                 ? first.event.payload
                 : undefined;
+            const now = performance.now();
+            const afterIdle = now - lastRawUpdateAt >= rawNotificationIdleMs;
+            lastRawUpdateAt = now;
             publish(
-              batch.items.length === 1 &&
+              afterIdle &&
+                batch.items.length === 1 &&
                 received !== undefined &&
                 BigInt(received.byteEnd) - BigInt(received.byteStart) <=
                   immediateReceiveBytes,
