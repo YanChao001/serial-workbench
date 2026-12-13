@@ -5,7 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
-for (const sample of [
+const samples = [
   {
     scale: 1,
     fontSize: 18,
@@ -34,8 +34,14 @@ for (const sample of [
     motion: "full",
     systemMotion: "reduce",
   },
-] as const) {
-  test.describe(`receive alignment ${sample.scale}x ${sample.motion}/${sample.systemMotion}`, () => {
+] as const;
+
+for (const sample of samples.flatMap((options) => [
+  { ...options, staged: false },
+  { ...options, staged: true },
+])) {
+  const content = sample.staged ? "staged" : "numeric";
+  test.describe(`receive alignment ${sample.scale}x ${sample.motion}/${sample.systemMotion} ${content}`, () => {
     test.use({
       deviceScaleFactor: sample.scale,
       reducedMotion: sample.systemMotion,
@@ -88,7 +94,8 @@ for (const sample of [
       );
       if (source?.kind !== "source") throw new Error("Missing source");
       const frames = await page.evaluate(
-        async (event) => {
+        async ({ event, staged }) => {
+          const pattern = staged ? "A\x01B0123456789ab\n" : "0123456789";
           const log = document.querySelector<HTMLElement>("[role='log']")!;
           const frames: {
             divider: number;
@@ -127,8 +134,8 @@ for (const sample of [
                   },
                   payload: {
                     bytesBase64: btoa(
-                      "0123456789"
-                        .repeat(Math.ceil(length / 10))
+                      pattern
+                        .repeat(Math.ceil(length / pattern.length))
                         .slice(0, length),
                     ),
                     byteStart: String(bytes),
@@ -187,45 +194,65 @@ for (const sample of [
                     ?.length ?? 0,
               });
             }
-            if (running) requestAnimationFrame(record);
+            if (running && !staged) requestAnimationFrame(record);
           };
-          requestAnimationFrame(record);
-          for (let index = 0; index < 100; index++) {
-            append(257);
+          // 分段追加本身可在动画回调中执行，量取排版后、绘制前的位置。
+          const observer = staged ? new ResizeObserver(record) : undefined;
+          if (observer) observer.observe(log.firstElementChild!);
+          else requestAnimationFrame(record);
+          const batches = staged ? 3 : 100;
+          for (let index = 0; index < batches; index++) {
+            append(staged ? 8192 : 257);
             await frame();
             await frame();
+            // 每个长批次都等到分段追加结束。短批次连续发送，只等最后一批。
+            if (staged || index === batches - 1) {
+              const deadline = performance.now() + 1000;
+              while (
+                frames.at(-1)?.bytesShown !== bytes &&
+                performance.now() < deadline
+              )
+                await frame();
+              if (frames.at(-1)?.bytesShown !== bytes)
+                throw new Error("Receive burst did not reach the viewport");
+            }
           }
-          // 最后一次接收的渲染可能落在后续帧。继续采样，直到末批字节可见。
-          const finalAppendDeadline = performance.now() + 1000;
-          while (
-            frames.at(-1)?.bytesShown !== bytes &&
-            performance.now() < finalAppendDeadline
-          ) {
-            await frame();
-          }
+          observer?.disconnect();
           running = false;
           await frame();
           return frames;
         },
         {
-          hostId: source.event.hostId,
-          instanceEpoch: source.event.instanceEpoch,
-          sessionId: source.event.sessionId,
-          sessionEpoch: source.event.sessionEpoch,
-          configurationRevision: source.event.configurationRevision,
-          time: source.event.time,
+          staged: sample.staged,
+          event: {
+            hostId: source.event.hostId,
+            instanceEpoch: source.event.instanceEpoch,
+            sessionId: source.event.sessionId,
+            sessionEpoch: source.event.sessionEpoch,
+            configurationRevision: source.event.configurationRevision,
+            time: source.event.time,
+          },
         },
       );
       await writeFile(
         info.outputPath("receive-frame-geometry.json"),
         JSON.stringify(frames),
       );
-      expect(frames.length).toBeGreaterThan(100);
+      if (sample.staged) {
+        expect(frames.some((frame) => frame.bytesShown % 8192 !== 0)).toBe(
+          true,
+        );
+      } else {
+        expect(frames.length).toBeGreaterThan(100);
+      }
       expect(
         frames.at(-1)?.bytesShown,
         "the actual receive display must keep growing throughout the sample",
-      ).toBe(8192 + 100 * 257);
+      ).toBe(sample.staged ? 4 * 8192 : 8192 + 100 * 257);
       expect(frames.every((frame) => frame.following === "true")).toBe(true);
+      expect(frames.every((frame) => Math.abs(frame.remaining) <= 1)).toBe(
+        true,
+      );
       await info.attach("receive-frame-geometry", {
         body: JSON.stringify(frames),
         contentType: "application/json",

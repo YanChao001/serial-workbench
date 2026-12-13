@@ -190,6 +190,8 @@ for (const [name, bytes] of [
     browser,
     page,
   }, info) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     const burstSize = bytes.length / burstCount;
     await openReceiveFixture(page);
 
@@ -209,7 +211,10 @@ for (const [name, bytes] of [
       );
       const finish = await startRenderingMeasurement(cdp);
       const result = await displayBurst(page, input, offset, expected);
-      return { ...result, ...(await finish()) };
+      const metrics = await finish();
+      await expectReceiveFollowing(page);
+      expect(errors).toEqual([]);
+      return { ...result, ...metrics };
     };
 
     const first = await measure(firstBytes, 0, firstText);
@@ -232,7 +237,6 @@ for (const [name, bytes] of [
       allText.slice(0, 3),
     );
     expect(await selectReceivePayload(page)).toBe(allText);
-    await expectReceiveFollowing(page);
     await cdp.detach();
     const geometry = await page.locator(payloadSelector).evaluate((element) => {
       const log = element.closest('[role="log"]')!;

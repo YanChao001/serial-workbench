@@ -1149,6 +1149,85 @@ function followViewport() {
   return { view, log, size, append };
 }
 
+it("follows costly text after layout without overriding a drag or freeze", () => {
+  const notifications = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly notify: () => void) {}
+      observe(target: Element) {
+        notifications.set(target, this.notify);
+      }
+      unobserve(target: Element) {
+        notifications.delete(target);
+      }
+      disconnect() {
+        for (const [target, notify] of notifications)
+          if (notify === this.notify) notifications.delete(target);
+      }
+    },
+  );
+  try {
+    const { view, log, size } = followViewport();
+    const body = log.firstElementChild!;
+    const update = (letter: string) => {
+      const text = (letter + "\x01B\r\n").repeat(2000);
+      const item: StreamItem = {
+        kind: "source",
+        event: {
+          ...first.event!,
+          kind: "rx",
+          payload: {
+            bytesBase64: btoa(text),
+            byteStart: "0",
+            byteEnd: String(text.length),
+          },
+        },
+      };
+      view.rerender(<StreamView items={[item]} labels={labels} />);
+    };
+
+    size.height = 1400;
+    update("A");
+    expect(log.scrollTop).toBe(800);
+    const initial = notifications.get(body)!;
+    act(initial);
+    expect(log.scrollTop).toBe(1200);
+
+    // Simulate a delivered observation with no further size change.
+    notifications.delete(body);
+    log.scrollTop = 1000;
+    update("C");
+    expect(log.scrollTop).toBe(1000);
+    act(notifications.get(body)!);
+    expect(log.scrollTop).toBe(1200);
+
+    fireEvent.pointerDown(log);
+    log.scrollTop = 740;
+    size.height = 1600;
+    act(initial);
+    fireEvent.pointerUp(window);
+    expect(log).toHaveAttribute("data-following", "false");
+    expect(log.scrollTop).toBe(740);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.returnToLatest }),
+    );
+    const resumed = notifications.get(body)!;
+    act(initial);
+    expect(log.scrollTop).toBe(740);
+    act(resumed);
+    expect(log.scrollTop).toBe(1400);
+
+    fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+    size.height = 1800;
+    act(resumed);
+    expect(log.scrollTop).toBe(1400);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each(["append", "release"])(
   "preserves an upward drag when %s precedes the scroll event",
   (beforeScroll) => {
