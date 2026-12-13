@@ -1,7 +1,7 @@
 use crate::lan_route::{enable, manage, open_virtual_echo, operator, paired_mcp, serve, stop};
 use crate::support::{self, Gate, ManualClock, Probe, Profile, WriteStep, id};
 use serde_json::{Value, json};
-use serial_workbench_client::HostClient;
+use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
 use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
@@ -11,7 +11,10 @@ use serial_workbench_host::{
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
@@ -56,18 +59,21 @@ fn query(client: &HostClient, action: &str, target: Target, params: Value) -> Qu
     }
 }
 
-async fn operation(client: &HostClient, accepted: &Operation) -> Operation {
-    let target = Target {
+fn operation_target(accepted: &Operation) -> Target {
+    Target {
         host_id: accepted.execution_host_id.clone(),
         kind: ResourceKind::try_from("operation").unwrap(),
         id: accepted.operation_id.clone(),
         session_id: None,
         session_epoch: None,
-    };
+    }
+}
+
+async fn operation(client: &HostClient, accepted: &Operation) -> Operation {
     let query = query(
         client,
         "operation.get",
-        target,
+        operation_target(accepted),
         json!({"operationId": accepted.operation_id}),
     );
     let RpcResult::Operation(result) = success(
@@ -79,6 +85,32 @@ async fn operation(client: &HostClient, accepted: &Operation) -> Operation {
         panic!("Expected the original LAN operation");
     };
     result.operation
+}
+
+async fn settled(client: &HostClient, accepted: &Operation) -> Operation {
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let receipt = operation(client, accepted).await;
+            if receipt.state.is_terminal() {
+                break receipt;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+async fn session_snapshot(client: &HostClient, session: &Target) -> SessionSnapshot {
+    let request = query(client, "session.get", session.clone(), json!({}));
+    let RpcResult::Query(QueryResult::Session(snapshot)) =
+        success(client.request(RpcRequest::Query(request)).await.unwrap())
+    else {
+        panic!("Expected a session snapshot");
+    };
+    assert_eq!(snapshot.session_id, session.id);
+    assert_eq!(Some(snapshot.session_epoch), session.session_epoch);
+    snapshot
 }
 
 async fn scripted_host(server: &HostServer, probe: Arc<Probe>) -> Host {
@@ -332,6 +364,206 @@ async fn lan_file_handoff_sends_one_range_and_discards_unsubmitted_uploads() {
 }
 
 #[tokio::test]
+async fn mcp_route_recovers_partial_configuration_without_reapplying() {
+    configuration_after_reconnect(false).await;
+}
+
+#[tokio::test]
+async fn mcp_route_cancels_inflight_configuration_without_hiding_partial_readback() {
+    configuration_after_reconnect(true).await;
+}
+
+async fn configuration_after_reconnect(cancel_during_apply: bool) {
+    let owner_profile = Profile::isolated("lan-config-owner-");
+    let caller_profile = Profile::isolated("lan-config-caller-");
+    let owner_server = HostServer::bind(owner_profile.path()).await.unwrap();
+    let auth = owner_server.auth();
+    let gate = Arc::new(Gate::default());
+    let applying = gate.clone();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let configured = calls.clone();
+    let probe = Arc::new(Probe {
+        on_configured: Some(Box::new(move |_| {
+            if configured.fetch_add(1, Ordering::SeqCst) == 0 && cancel_during_apply {
+                applying.hold();
+            }
+        })),
+        ..Default::default()
+    });
+    probe.partial_configuration.store(true, Ordering::SeqCst);
+    let owner = scripted_host(&owner_server, probe.clone()).await;
+    let session = open_virtual_echo(&owner, owner_server.identity().host_id.clone()).await;
+    let owner_task = serve(owner_server, owner);
+    let owner_operator = operator(owner_profile.path()).await;
+    let (remote, caller_task, address) = paired_mcp(
+        &owner_operator,
+        caller_profile.path(),
+        &session,
+        LanShareAccess::Operate,
+    )
+    .await;
+    let local = HostClient::connect(ConnectOptions::new(
+        owner_profile.path().to_owned(),
+        id("lan-config-desktop"),
+        ClientKind::Desktop,
+    ))
+    .await
+    .unwrap();
+    let user = auth
+        .authenticate_user_control(
+            &owner_operator.attachment().client_id,
+            &read_user_control_credential(owner_profile.path()).unwrap(),
+        )
+        .unwrap();
+    auth.authorize(
+        &user,
+        AuthorizeParams {
+            client_id: local.attachment().client_id.clone(),
+            permissions: vec![
+                "metadata.read".into(),
+                "content.read".into(),
+                "device.modify".into(),
+            ],
+            targets: vec![session.clone()],
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    let initial = session_snapshot(&remote, &session).await;
+    let requested = SerialConfiguration {
+        parity: Parity::Even,
+        ..initial.configuration.clone()
+    };
+    let mut call = action_call(
+        &remote,
+        "session.configure",
+        session.clone(),
+        json!({"requested":requested}),
+    );
+    call.expected_revision = Some(initial.revision);
+    let accepted = submit(&remote, call.clone()).await;
+    if cancel_during_apply {
+        // 后端已修改部分参数。收到取消请求不能抹掉稍后返回的实际读回值。
+        gate.entered().await;
+        let mut cancel = action_call(
+            &remote,
+            "operation.cancel",
+            operation_target(&accepted),
+            json!({"reason":"user"}),
+        );
+        cancel.execution_mode = None;
+        let observed = timeout(Duration::from_secs(3), async {
+            let reply = remote
+                .request(RpcRequest::OperationCancel(cancel))
+                .await
+                .unwrap();
+            if !matches!(reply, RpcReply::Success { .. }) {
+                return Err(reply);
+            }
+            loop {
+                let state = operation(&remote, &accepted).await.state;
+                if state == OperationState::CancelRequested || state.is_terminal() {
+                    break Ok(state);
+                }
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        gate.release();
+        assert_eq!(observed.unwrap().unwrap(), OperationState::CancelRequested);
+    }
+    let finished = settled(&remote, &accepted).await;
+    assert_eq!(finished.state, OperationState::Succeeded, "{finished:?}");
+    let Some(ActionResult::Configuration(receipt)) = &finished.result else {
+        panic!("Expected partial configuration receipt");
+    };
+    assert_eq!(receipt.requested, requested);
+    assert!(
+        receipt
+            .fields
+            .iter()
+            .any(|field| field.field == "parity" && field.status == FieldStatus::Rejected)
+    );
+    assert_eq!(json!(receipt.readback), json!(initial.configuration));
+    assert_eq!(receipt.tx_gate, TxGate::ConfigurationPending);
+    assert!(receipt.revision > initial.configuration_revision);
+
+    manage(&owner_operator, LanAccessParams::Disable {}).await;
+    timeout(Duration::from_secs(5), remote.wait_for_disconnect())
+        .await
+        .unwrap();
+    assert_eq!(enable(&owner_operator, &address).await, address);
+    let reconnected = remote.reconnect().await.unwrap();
+    assert_eq!(operation(&reconnected, &accepted).await, finished);
+    assert_eq!(submit(&reconnected, call).await, finished);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    for client in [&local, &reconnected] {
+        let pending = session_snapshot(client, &session).await;
+        assert_eq!(pending.configuration_revision, receipt.revision);
+        assert_eq!(pending.configuration, initial.configuration);
+        assert_eq!(pending.tx_gate, TxGate::ConfigurationPending);
+        let blocked = submit(client, tx_call(client, session.clone())).await;
+        assert_eq!(
+            support::receipt(&settled(client, &blocked).await).outcome,
+            TxOutcome::Rejected
+        );
+    }
+    assert!(probe.writes.lock().unwrap().is_empty());
+
+    // 本地端按最新版本确认读回值。远端只能在确认后发起一次新的写入。
+    let pending = session_snapshot(&local, &session).await;
+    probe.partial_configuration.store(false, Ordering::SeqCst);
+    let mut confirm = action_call(
+        &local,
+        "session.configure",
+        session.clone(),
+        json!({"requested":pending.configuration}),
+    );
+    confirm.expected_revision = Some(pending.revision);
+    let accepted = submit(&local, confirm).await;
+    assert_eq!(
+        settled(&local, &accepted).await.state,
+        OperationState::Succeeded
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    // 同一会话的操作授权不允许远端代取消本地操作者的请求。
+    let mut foreign = action_call(
+        &reconnected,
+        "operation.cancel",
+        operation_target(&accepted),
+        json!({"reason":"user"}),
+    );
+    foreign.execution_mode = None;
+    let denied = reconnected
+        .request(RpcRequest::OperationCancel(foreign))
+        .await
+        .unwrap();
+    assert!(matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"));
+    for client in [&local, &reconnected] {
+        let confirmed = session_snapshot(client, &session).await;
+        assert_eq!(confirmed.tx_gate, TxGate::Ready);
+        assert!(confirmed.configuration_revision > pending.revision);
+        assert_eq!(confirmed.configuration, initial.configuration);
+    }
+    assert!(probe.writes.lock().unwrap().is_empty());
+    let sent = submit(&reconnected, tx_call(&reconnected, session)).await;
+    assert_eq!(
+        support::receipt(&settled(&reconnected, &sent).await).outcome,
+        TxOutcome::Accepted
+    );
+    assert_eq!(probe.opens.load(Ordering::SeqCst), 1);
+    drop(reconnected);
+    drop(remote);
+    drop(local);
+    drop(owner_operator);
+    stop(caller_task).await;
+    stop(owner_task).await;
+    let writes = probe.writes.lock().unwrap();
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].1, [1, 2, 3, 4, 5]);
+}
+
+#[tokio::test]
 async fn mcp_route_recovers_partial_and_unknown_tx_receipts_without_writing_again() {
     for (unknown, outcome) in [(false, TxOutcome::Partial), (true, TxOutcome::Unknown)] {
         let owner_profile = Profile::isolated("lan-tx-owner-");
@@ -358,17 +590,7 @@ async fn mcp_route_recovers_partial_and_unknown_tx_receipts_without_writing_agai
         });
         let call = tx_call(&remote, session);
         let accepted = submit(&remote, call.clone()).await;
-        let finished = timeout(Duration::from_secs(5), async {
-            loop {
-                let receipt = operation(&remote, &accepted).await;
-                if receipt.state.is_terminal() {
-                    break receipt;
-                }
-                sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let finished = settled(&remote, &accepted).await;
         let receipt = support::receipt(&finished);
         assert_eq!(receipt.outcome, outcome);
         assert_eq!(

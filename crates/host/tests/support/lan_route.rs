@@ -76,9 +76,14 @@ pub(crate) async fn paired_mcp(
     let mut caller_server = HostServer::bind(caller_profile).await.unwrap();
     let caller_peer = caller_server.lan_endpoint().unwrap().peer();
     let caller_auth = caller_server.auth();
-    let caller = Host::new(caller_server.store(), caller_auth.clone())
-        .await
-        .unwrap();
+    let caller = Host::with_runtime(
+        caller_server.store(),
+        caller_auth.clone(),
+        Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap()),
+        serial_workbench_host::device::DeviceService::virtual_opener(),
+    )
+    .await
+    .unwrap();
     let caller_task = serve(caller_server, caller);
     let caller_operator = operator(caller_profile).await;
     let owner_peer = manage(owner_operator, LanAccessParams::Status {})

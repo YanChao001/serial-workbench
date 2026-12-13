@@ -2969,9 +2969,9 @@ impl Host {
         let actor = actor.clone();
         let target = target.clone();
         blocking(move || {
-            let readable = || auth.require(&actor, "metadata.read", &target);
-            if !actor.is_user_control() {
-                readable()?;
+            let authorization = auth.snapshot(&actor)?;
+            if !actor.is_user_control() && !authorization.is_lan_peer() {
+                authorization.require("metadata.read", &target)?;
             }
             // TransmissionService::cancel and Store::request_cancel check ownership again
             // before signalling or changing state.
@@ -2981,8 +2981,12 @@ impl Host {
                 "session.toolHandoff" | "usb.dfuFlash" | "debug.openOcdFlash"
             ) {
                 auth.require_control(&actor)
-            } else if actor.is_user_control() {
-                readable()
+            } else if authorization.is_lan_peer() && operation.target.kind.as_str() == "session" {
+                // LAN 共享限定到原会话，操作编号本身不是共享资源。
+                authorization.require("metadata.read", &operation.target)?;
+                authorization.require("device.modify", &operation.target)
+            } else if actor.is_user_control() || authorization.is_lan_peer() {
+                authorization.require("metadata.read", &target)
             } else {
                 Ok(())
             }
