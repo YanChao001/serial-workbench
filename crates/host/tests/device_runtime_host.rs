@@ -20,6 +20,9 @@ use std::{
 use tokio::sync::oneshot;
 #[path = "support/paired_browser_reconnect.rs"]
 mod paired_browser_reconnect;
+#[cfg(unix)]
+#[path = "support/pty_endpoint.rs"]
+mod pty_endpoint;
 mod support;
 use support::{Gate, ManualClock, Probe, id, scripted_opener};
 
@@ -245,8 +248,21 @@ impl Fixture {
         params: serde_json::Value,
         revision: Option<U64>,
     ) -> Operation {
+        let request = Self::invoke_request(client, target, action, params, revision);
+        let RpcResult::Operation(result) = success(client.request(request).await.unwrap()) else {
+            panic!("operation")
+        };
+        result.operation
+    }
+    fn invoke_request(
+        client: &HostClient,
+        target: &Target,
+        action: &str,
+        params: serde_json::Value,
+        revision: Option<U64>,
+    ) -> RpcRequest {
         let q = Self::query_as(client, target, action, params);
-        let call = Call {
+        RpcRequest::Invoke(Call {
             protocol_version: q.protocol_version,
             host_id: q.host_id,
             instance_epoch: q.instance_epoch,
@@ -261,13 +277,7 @@ impl Fixture {
             lease_id: None,
             execution_mode: None,
             workspace_startup: None,
-        };
-        let RpcResult::Operation(result) =
-            success(client.request(RpcRequest::Invoke(call)).await.unwrap())
-        else {
-            panic!("operation")
-        };
-        result.operation
+        })
     }
     async fn wait(&self, operation: &Operation) -> Operation {
         tokio::time::timeout(Duration::from_secs(5), async {
@@ -944,6 +954,19 @@ async fn receive_from_peer(
     peer: &PeerInput,
     bytes: &'static [u8],
 ) -> (Id, Cursor) {
+    receive_after_subscribe(f, raw, target, bytes, || {
+        peer.try_send(Some(bytes)).unwrap()
+    })
+    .await
+}
+
+async fn receive_after_subscribe(
+    f: &Fixture,
+    raw: &RawConnection,
+    target: &Target,
+    bytes: &[u8],
+    deliver: impl FnOnce(),
+) -> (Id, Cursor) {
     // 每次按当前会话目标取 cursor，订阅使用 Host 返回的 scope 和起点。
     let query = f.query(target, "stream.cursor", json!({}));
     let RpcResult::Query(QueryResult::StreamCursor(source)) =
@@ -965,7 +988,7 @@ async fn receive_from_peer(
     else {
         panic!("missing Raw subscription")
     };
-    peer.try_send(Some(bytes)).unwrap();
+    deliver();
     let frame = raw.next_event().await.unwrap().unwrap();
     let IpcMessage::RawBatch { batch } = frame.body else {
         panic!("expected Raw batch: {:?}", frame.body)
@@ -1148,6 +1171,106 @@ async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replayi
     f.finish().await;
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx() {
+    use serial_workbench_host::device::serial::SerialProvider;
+    use std::{
+        fs::File,
+        io::{Read, Write},
+        os::fd::AsRawFd,
+    };
+
+    async fn send(f: &Fixture, target: &Target, master: &mut File, byte: u8) {
+        let tx = f
+            .invoke(
+                target,
+                "session.tx",
+                json!({"bytesBase64":STANDARD.encode([byte]),"writeWaitMs":"1000"}),
+                None,
+            )
+            .await;
+        assert_eq!(support::receipt(&tx).outcome, TxOutcome::Accepted);
+        let mut ready = libc::pollfd {
+            fd: master.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        while unsafe { libc::poll(&mut ready, 1, 0) } == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_ne!(ready.revents & libc::POLLIN, 0);
+        let mut bytes = [0; 2];
+        let count = master.read(&mut bytes).unwrap();
+        assert_eq!(&bytes[..count], &[byte]);
+    }
+
+    // 受控目录提供稳定的绑定身份。串口打开、传输、主端挂断和清理均经过原生后端。
+    let (mut first, first_slave, original) = pty_endpoint::open();
+    let (mut second, second_slave, replacement) = pty_endpoint::open();
+    assert_ne!(original.system_name, replacement.system_name);
+    let provider = SerialProvider::new(original.host_id.clone());
+    let ports = Mutex::new([original, replacement].into_iter());
+    let opener: TransportOpener = Arc::new(move |id, configuration| {
+        let mut port = ports.lock().unwrap().next().expect("unexpected third open");
+        port.device_id.clone_from(id);
+        provider.open(&port, configuration)
+    });
+    let f = Fixture::with_provider(false, Some(opener)).await;
+    f.authorize(&f.client, &["content.read"]);
+    let old = open_bound_serial(&f).await;
+    drop(first_slave);
+    let raw = f.client.connect_raw().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(12), async {
+        send(&f, &old, &mut first, b'A').await;
+        let (subscription, before) =
+            receive_after_subscribe(&f, &raw, &old, b"1", || first.write_all(b"1").unwrap()).await;
+        drop(first);
+        assert_ended(
+            raw.next_event().await.unwrap().unwrap().body,
+            &subscription,
+            "BACKEND_DISCONNECTED",
+        );
+        let current = loop {
+            let scope = session_scope(&f, &old.id).await;
+            if scope.target != old {
+                break scope.target;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        drop(second_slave);
+        assert_eq!(
+            current,
+            Target {
+                session_epoch: Some(old.session_epoch.unwrap().checked_next().unwrap()),
+                ..old.clone()
+            }
+        );
+        let stale = Fixture::invoke_request(
+            &f.client,
+            &old,
+            "session.tx",
+            json!({"bytesBase64":STANDARD.encode(b"X"),"writeWaitMs":"1000"}),
+            None,
+        );
+        let RpcReply::Failure { error, .. } = f.client.request(stale).await.unwrap() else {
+            panic!("stale session TX was admitted")
+        };
+        assert_eq!(error.code, "EPOCH_MISMATCH");
+        assert!(error.operation_id.is_none());
+        send(&f, &current, &mut second, b'B').await;
+        let (_, after) =
+            receive_after_subscribe(&f, &raw, &current, b"2", || second.write_all(b"2").unwrap())
+                .await;
+        assert_ne!(before.scope_id, after.scope_id);
+        assert_eq!(f.provider.opens.load(Ordering::SeqCst), 2);
+    })
+    .await
+    .expect("PTY reconnect deadline");
+    drop(raw);
+    f.finish().await;
+}
+
 #[tokio::test]
 async fn bound_open_resolves_current_workspace_and_requires_its_read_permission() {
     let f = Fixture::new().await;
@@ -1177,24 +1300,8 @@ async fn bound_open_resolves_current_workspace_and_requires_its_read_permission(
         )
         .unwrap();
     let before = f.store.operation_metadata().unwrap();
-    let q = f.query(&target, "device.open", params);
-    let call = Call {
-        protocol_version: q.protocol_version,
-        host_id: q.host_id,
-        instance_epoch: q.instance_epoch,
-        actor_id: q.actor_id,
-        request_id: q.request_id,
-        request_context: f.client.attachment().request_context.clone(),
-        action_id: q.action_id,
-        target: q.target,
-        params: q.params,
-        reveal_target: q.reveal_target,
-        expected_revision: None,
-        lease_id: None,
-        execution_mode: None,
-        workspace_startup: None,
-    };
-    let reply = f.client.request(RpcRequest::Invoke(call)).await.unwrap();
+    let request = Fixture::invoke_request(&f.client, &target, "device.open", params, None);
+    let reply = f.client.request(request).await.unwrap();
     let RpcReply::Failure { error, .. } = reply else {
         panic!("expected admission denial: {reply:?}")
     };
