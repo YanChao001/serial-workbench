@@ -358,8 +358,14 @@ test("the reconnect settings stay in an overlay and the saved policy reaches an 
   await seedWorkbenchFixture(page, { device, workspace });
   await page.goto("./#/");
   const editor = await openWorkspace(page);
-  const bounds = await editor.boundingBox();
   await expect(editor.getByText("COM5", { exact: true })).toBeVisible();
+  // 首次可见时弹窗可能还在从 95% 放大，等入场完成再测浮层是否改变布局。
+  await editor.evaluate(async (element) => {
+    await Promise.allSettled(
+      element.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  const bounds = await editor.boundingBox();
   await editor
     .getByRole("button", { name: "Auto reconnect", exact: true })
     .click();
