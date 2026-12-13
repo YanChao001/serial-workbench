@@ -601,6 +601,18 @@ fn outcome(
                 return Err(unknown());
             }
         }
+        // 对端可以确认与请求相反的实际电平。保留确认回执，停止后续发送。
+        Some(ActionResult::Control(ControlReceipt {
+            requested,
+            status: ControlStatus::Confirmed,
+            actual: Some(actual),
+            ..
+        })) if state == OperationState::Succeeded && actual != requested => {
+            return Err(HostError::new(
+                "BATCH_OPERATION_FAILED",
+                "Confirmed control line value differs from the requested value",
+            ));
+        }
         Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Unknown => {
             return Err(unknown());
         }
@@ -980,6 +992,25 @@ mod tests {
         assert_eq!(output::exit_code(&error), 7);
         let error = outcome(OperationState::Cancelled, Some(&partial), None).unwrap_err();
         assert_eq!(output::exit_code(&error), 130);
+    }
+
+    #[test]
+    fn control_exit_checks_the_confirmed_line_value() {
+        for (line, requested) in [(ControlLine::Dtr, true), (ControlLine::Rts, false)] {
+            let control = |actual| {
+                ActionResult::Control(ControlReceipt {
+                    line,
+                    requested,
+                    status: ControlStatus::Confirmed,
+                    actual: Some(actual),
+                })
+            };
+            outcome(OperationState::Succeeded, Some(&control(requested)), None).unwrap();
+            let mismatch = control(!requested);
+            let error = outcome(OperationState::Succeeded, Some(&mismatch), None).unwrap_err();
+            assert_eq!(error.code, "BATCH_OPERATION_FAILED");
+            assert_eq!(output::exit_code(&error), 1);
+        }
     }
 
     #[test]

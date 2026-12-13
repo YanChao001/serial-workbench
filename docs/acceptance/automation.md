@@ -31,7 +31,7 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 单独核对设备打开失败时，运行 `cargo test --locked -p serial-workbench-cli --test commands headless_device_open_reports_busy_and_access_denied_after_admission -- --exact --test-threads=1`。测试 Host 只提供虚拟对端。接纳后分别返回 `DEVICE_BUSY` 和 `ACCESS_DENIED`，核对退出码 5 和 3、失败终态、单行报告、后续步骤未执行及原请求上下文重查。
 
-只验证配置部分成功时，可运行 `cargo test --locked -p serial-workbench-cli --test commands headless_partial_configuration_stops_before_tx_and_preserves_the_receipt -- --exact --test-threads=1`。真实 CLI 附着到测试 Host，虚拟对端接受 115200 波特率但拒绝偶校验。批次返回 1，保留原配置操作及读回值。用原请求上下文查回同一回执，下一步发送请求应查无操作，虚拟对端没有收到写入。
+运行 `cargo test --locked -p serial-workbench-cli --test commands stops_before_tx_and_preserves_the_receipt -- --test-threads=1`。真实 CLI 附着到测试 Host。第一例接受 115200 波特率但拒绝偶校验。第二例请求拉高 DTR，虚拟对端确认实际电平为低。两例均保留 Host 的 `succeeded` 回执和实际值，批次返回 1。用原请求上下文查回同一回执，下一步发送请求应查无操作，虚拟对端没有收到写入。
 
 批次参数和报告字段见[无头批次](../development.md#无头批次auto-11auto-17)。现场串口、四目标门禁和正式离线包按各自环境验收。
 

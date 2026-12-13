@@ -1039,13 +1039,13 @@ async fn headless_device_open_reports_busy_and_access_denied_after_admission() {
     }
 }
 
-// 沿用虚拟设备的读写和读回，只让校验位固定为 none。
-struct FixedParity {
+// 沿用虚拟设备的收发和读回，校验位固定为 none，DTR 固定为低电平。
+struct FixedSerialSettings {
     inner: VirtualTransport,
     write_started: Arc<AtomicBool>,
 }
 
-impl Transport for FixedParity {
+impl Transport for FixedSerialSettings {
     fn capabilities(&self) -> TransportCapabilities {
         self.inner.capabilities()
     }
@@ -1081,7 +1081,14 @@ impl Transport for FixedParity {
         Ok(application)
     }
 
-    fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
+    fn control(&mut self, mut command: ControlCommand) -> BackendResult<ControlResult> {
+        if let ControlCommand::SetLine {
+            line: ControlLine::Dtr,
+            value,
+        } = &mut command
+        {
+            *value = false;
+        }
         self.inner.control(command)
     }
 
@@ -1094,13 +1101,12 @@ impl Transport for FixedParity {
     }
 }
 
-#[tokio::test]
-async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receipt() {
+async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Value {
     let write_started = Arc::new(AtomicBool::new(false));
     let probe = write_started.clone();
     let f = Fixture::start(Some(Arc::new(move |device, configuration| {
         assert_eq!(device.as_str(), "virtual:echo");
-        Ok(Box::new(FixedParity {
+        Ok(Box::new(FixedSerialSettings {
             inner: VirtualTransport::new(configuration.clone()),
             write_started: probe.clone(),
         }))
@@ -1119,20 +1125,10 @@ async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receip
     let session = &operation(&opened)["result"]["value"];
     let target = json!({"hostId":f.host_id,"kind":"session","id":session["sessionId"],
         "sessionId":session["sessionId"],"sessionEpoch":session["sessionEpoch"]});
-    let configure_id = uuid::Uuid::new_v4().to_string();
+    let change_id = uuid::Uuid::new_v4().to_string();
     let tx_id = uuid::Uuid::new_v4().to_string();
-    let requested = SerialConfiguration {
-        baud_rate: PositiveU64::try_from(U64::from(115200)).unwrap(),
-        parity: Parity::Even,
-        ..Default::default()
-    };
-    let mut configure = headless_invoke(
-        "session.configure",
-        target.clone(),
-        json!({"requested":requested}),
-        &configure_id,
-    );
-    configure["expectedRevision"] = session["revision"].clone();
+    let mut change = headless_invoke(action, target.clone(), params, &change_id);
+    change["expectedRevision"] = session["revision"].clone();
     let tx = headless_invoke(
         "session.tx",
         target,
@@ -1140,10 +1136,10 @@ async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receip
         &tx_id,
     );
     let path = f.file(
-        "configure.json",
-        json!({"schemaVersion":1, "steps":[configure, tx]}),
+        "change.json",
+        json!({"schemaVersion":1, "steps":[change, tx]}),
     );
-    let context = f.directory.path().join("configure-context.json");
+    let context = f.directory.path().join("change-context.json");
     let context = context.to_str().unwrap();
     let output = f
         .cli(&[
@@ -1163,27 +1159,15 @@ async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receip
     assert_eq!(report["steps"].as_array().unwrap().len(), 1);
     let step = &report["steps"][0];
     assert_eq!(step["state"], "terminal");
-    assert_eq!(step["requestId"], configure_id);
+    assert_eq!(step["requestId"], change_id);
     assert_eq!(step["operation"]["state"], "succeeded");
-    let receipt = &step["operation"]["result"]["value"];
-    assert_eq!(receipt["txGate"], "configuration_pending");
-    assert_eq!(receipt["readback"]["baudRate"], "115200");
-    assert_eq!(receipt["requested"]["parity"], "even");
-    assert_eq!(receipt["readback"]["parity"], "none");
-    assert!(
-        receipt["fields"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|field| field["field"] == "parity" && field["status"] == "rejected")
-    );
 
     let recovered = f
         .json(&[
             "operation",
             "get",
             "--request-id",
-            &configure_id,
+            &change_id,
             "--request-context-json",
             context,
         ])
@@ -1207,6 +1191,41 @@ async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receip
     );
     assert!(!write_started.load(Ordering::SeqCst));
     f.finish().await;
+    step["operation"]["result"]["value"].clone()
+}
+
+#[tokio::test]
+async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receipt() {
+    let requested = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(115200)).unwrap(),
+        parity: Parity::Even,
+        ..Default::default()
+    };
+    let receipt =
+        assert_serial_change_stops_before_tx("session.configure", json!({"requested":requested}))
+            .await;
+    assert_eq!(receipt["txGate"], "configuration_pending");
+    assert_eq!(receipt["readback"]["baudRate"], "115200");
+    assert_eq!(receipt["requested"]["parity"], "even");
+    assert_eq!(receipt["readback"]["parity"], "none");
+    assert!(
+        receipt["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|field| field["field"] == "parity" && field["status"] == "rejected")
+    );
+}
+
+#[tokio::test]
+async fn headless_control_mismatch_stops_before_tx_and_preserves_the_receipt() {
+    let receipt =
+        assert_serial_change_stops_before_tx("session.control", json!({"line":"dtr","value":true}))
+            .await;
+    assert_eq!(receipt["line"], "dtr");
+    assert_eq!(receipt["requested"], true);
+    assert_eq!(receipt["status"], "confirmed");
+    assert_eq!(receipt["actual"], false);
 }
 
 #[tokio::test]
