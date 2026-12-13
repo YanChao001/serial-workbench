@@ -16,12 +16,15 @@ pub struct PreparedRawBatch {
     frame: WireFrame,
     bytes: usize,
     _lease: Lease,
-    delivery_bytes: usize,
-    delivery_reservation: Mutex<Option<Lease>>,
+    delivery: Option<IpcDelivery>,
     reservation: Arc<ReaderReservation>,
     pub(crate) stamp: Option<GrantStamp>,
     liveness: tokio::sync::watch::Receiver<bool>,
     reader: Weak<ReaderInner>,
+}
+struct IpcDelivery {
+    bytes: usize,
+    reservation: Mutex<Option<Lease>>,
 }
 struct ReaderReservation {
     _metadata: Lease,
@@ -38,6 +41,7 @@ pub(crate) struct ReaderInner {
     auth: AuthService,
     stamp: Option<GrantStamp>,
     policy: OverflowPolicy,
+    ipc_delivery: bool,
     queue_limit: usize,
     batch_limit: usize,
     budget: Arc<Budget>,
@@ -103,11 +107,12 @@ impl PreparedRawBatch {
         &self.frame
     }
     pub(crate) fn delivery_lease(&self) -> HostResult<RawMemoryLease> {
-        if let Some(reserved) = self.delivery_reservation.lock().map_err(|_| busy())?.take() {
+        let delivery = self.delivery.as_ref().ok_or_else(invalid)?;
+        if let Some(reserved) = delivery.reservation.lock().map_err(|_| busy())?.take() {
             return Ok(reserved);
         }
         // 重放也在入队前取得本次输出预算，不让 writer 在开始交付后再竞争内存。
-        self.reservation.budget.take(self.delivery_bytes)
+        self.reservation.budget.take(delivery.bytes)
     }
 }
 impl ReaderState {
@@ -403,22 +408,31 @@ impl RawSubscription {
                     batch: Box::new(batch),
                 },
             };
-            // Base64 字符不会被 JSON 转义。只计数空正文的帧，再加上精确的 Base64 长度。
-            let delivery_bytes = encoded_length(
-                &frame,
-                MAX_FRAME_BYTES
-                    .checked_sub(payload_length)
-                    .ok_or_else(limit)?,
-            )?
-            .checked_add(payload_length)
-            .and_then(|bytes| bytes.checked_mul(2))
-            // 保留原有编码分配余量和 IPC 槽位计费；容量仍来自同一 reader 预算。
-            .and_then(|bytes| bytes.checked_add(256 + 1024))
-            .ok_or_else(limit)?;
-            let delivery = match self.0.reserve_preparation(&mut state, delivery_bytes)? {
-                PreparationLease::Ready(delivery) => delivery,
-                PreparationLease::AwaitAck => return Ok(None),
-                PreparationLease::Retry => continue,
+            // 录制直接消费 RawBatch，入队前另付捕获预算，无需编码 IPC 帧。
+            let delivery = if self.0.ipc_delivery {
+                // Base64 字符不会被 JSON 转义。只计数空正文的帧，再加上精确的 Base64 长度。
+                let bytes = encoded_length(
+                    &frame,
+                    MAX_FRAME_BYTES
+                        .checked_sub(payload_length)
+                        .ok_or_else(limit)?,
+                )?
+                .checked_add(payload_length)
+                .and_then(|bytes| bytes.checked_mul(2))
+                // 保留原有编码分配余量和 IPC 槽位计费；容量仍来自同一 reader 预算。
+                .and_then(|bytes| bytes.checked_add(256 + 1024))
+                .ok_or_else(limit)?;
+                let reserved = match self.0.reserve_preparation(&mut state, bytes)? {
+                    PreparationLease::Ready(delivery) => delivery,
+                    PreparationLease::AwaitAck => return Ok(None),
+                    PreparationLease::Retry => continue,
+                };
+                Some(IpcDelivery {
+                    bytes,
+                    reservation: Mutex::new(Some(reserved)),
+                })
+            } else {
+                None
             };
             if let Item::Source(event) = &state.queue.front().ok_or_else(busy)?.item {
                 let IpcMessage::RawBatch { batch } = &mut frame.body else {
@@ -432,8 +446,7 @@ impl RawSubscription {
                 frame,
                 bytes: length,
                 _lease: lease,
-                delivery_bytes,
-                delivery_reservation: Mutex::new(Some(delivery)),
+                delivery,
                 reservation,
                 stamp: self.0.stamp.clone(),
                 liveness: state.liveness.subscribe(),
@@ -596,6 +609,7 @@ impl StreamHub {
         let auth = self.inner.auth.clone();
         let check_actor = actor.clone();
         let target = source.target.clone();
+        let ipc_delivery = recording_destination.is_none();
         let stamp = tokio::task::spawn_blocking(move || {
             let authorization = auth.snapshot(&check_actor)?;
             if let Some(destination) = recording_destination {
@@ -640,6 +654,7 @@ impl StreamHub {
             auth: self.inner.auth.clone(),
             stamp,
             policy: params.overflow_policy,
+            ipc_delivery,
             queue_limit: queue,
             batch_limit: self.inner.limits.batch_bytes,
             budget,
@@ -1231,6 +1246,135 @@ mod tests {
         assert_eq!(h.host.streams().memory_usage().reader_bytes, 0);
     }
 
+    // 16 个录制来源平分 4 MiB 的上游订阅预算。
+    const CAPTURE_WINDOW: u64 = 256 * 1024;
+
+    async fn raw_and_capture(
+        h: &Harness,
+    ) -> (StreamSource, RawSubscription, RawSubscription, SourceMeta) {
+        let destination = Target {
+            host_id: h.host_id.clone(),
+            kind: ResourceKind::try_from("host").unwrap(),
+            id: h.host_id.clone(),
+            session_id: None,
+            session_epoch: None,
+        };
+        let operator = h
+            .auth
+            .authenticate_user_control(
+                &id("operator"),
+                &ContextToken::try_from("test-user-control").unwrap(),
+            )
+            .unwrap();
+        h.auth
+            .authorize(
+                &operator,
+                AuthorizeParams {
+                    client_id: h.actor.client_id().clone(),
+                    permissions: vec!["workspace.modify".into()],
+                    targets: vec![destination.clone()],
+                    expires_at: None,
+                },
+            )
+            .unwrap();
+        let (target, source, raw, meta) =
+            open_reader(h, CAPTURE_WINDOW, OverflowPolicy::Stop).await;
+        let streams = h.host.streams();
+        let after = streams.current_cursor(&target).unwrap();
+        let capture = streams
+            .subscribe_capture(
+                &h.actor,
+                StreamSubscribeParams {
+                    scope_id: after.scope_id.clone(),
+                    after,
+                    queue_bytes: CAPTURE_WINDOW.into(),
+                    initial_credit_bytes: CAPTURE_WINDOW.into(),
+                    overflow_policy: OverflowPolicy::Stop,
+                },
+                destination,
+            )
+            .await
+            .unwrap();
+        (source, raw, capture, meta)
+    }
+
+    #[tokio::test]
+    async fn capture_reader_avoids_ipc_reservation_for_full_rx_chunks() {
+        let h = Harness::new().await;
+        let (source, raw, capture, meta) = raw_and_capture(&h).await;
+        source
+            .append_rx(meta, vec![0xff; 16_384].into(), None)
+            .unwrap();
+        let sent = raw.try_next().await.unwrap().unwrap();
+        let recorded = capture.try_next().await.unwrap().unwrap();
+        assert_eq!(recorded.batch().items, sent.batch().items);
+        assert_eq!(
+            recorded.encoded_batch_len(),
+            serde_json::to_vec(recorded.batch()).unwrap().len()
+        );
+        assert_eq!(
+            raw.0.budget.used(),
+            capture.0.budget.used() + sent.delivery.as_ref().unwrap().bytes
+        );
+        assert!(recorded.delivery_lease().is_err());
+    }
+
+    #[tokio::test]
+    async fn capture_reader_keeps_tx_and_receipt_when_ipc_frame_would_exceed_window() {
+        let h = Harness::new().await;
+        let (source, raw, capture, meta) = raw_and_capture(&h).await;
+        let length = 48 * 1024;
+        let intent = source
+            .append_tx_intent(meta.clone(), id("tx"), vec![1; length].into())
+            .unwrap();
+        source
+            .complete_tx(
+                &intent,
+                meta,
+                TxSettlement {
+                    outcome: TxOutcome::Accepted,
+                    accepted_ranges: vec![ByteRange {
+                        start: 0.into(),
+                        end: (length as u64).into(),
+                    }],
+                    unknown_ranges: vec![],
+                    backend_error: None,
+                },
+            )
+            .unwrap();
+        assert_eq!(raw.try_next().await.err().unwrap().code, "LIMIT_EXCEEDED");
+        let mut granted = CAPTURE_WINDOW;
+        for receipt in [false, true] {
+            let batch = capture.try_next().await.unwrap().unwrap();
+            let [StreamItem::Source { event }] = batch.batch().items.as_slice() else {
+                panic!("expected one recorded event")
+            };
+            match &event.payload {
+                RawPayload::TxIntent(payload) if !receipt => {
+                    assert_eq!(payload.byte_end.get(), length as u64)
+                }
+                RawPayload::Tx(payload) if receipt => {
+                    assert_eq!(payload.byte_end.get(), length as u64)
+                }
+                _ => panic!("expected TX intent followed by its receipt"),
+            }
+            capture.mark_sent(&batch).unwrap();
+            granted += batch.encoded_batch_len() as u64;
+            h.host
+                .streams()
+                .credit(
+                    &h.actor,
+                    StreamCreditParams {
+                        subscription_id: capture.id().clone(),
+                        ack_cursor: batch.batch().cursor.clone(),
+                        granted_bytes_total: granted.into(),
+                    },
+                )
+                .await
+                .unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn raw_delivery_reserves_the_exact_frame_with_payload_and_metadata() {
         let harness = Harness::new().await;
@@ -1268,7 +1412,10 @@ mod tests {
                 _ => assert!(matches!(event.payload, RawPayload::Tx(_))),
             }
             let serialized = serde_json::to_vec(prepared.frame()).unwrap();
-            assert_eq!(prepared.delivery_bytes, serialized.len() * 2 + 256 + 1024);
+            assert_eq!(
+                prepared.delivery.as_ref().unwrap().bytes,
+                serialized.len() * 2 + 256 + 1024
+            );
             let batch_bytes = serde_json::to_vec(prepared.batch()).unwrap().len();
             assert_eq!(prepared.encoded_batch_len(), batch_bytes);
             subscription.mark_sent(&prepared).unwrap();

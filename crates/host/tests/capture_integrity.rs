@@ -1283,15 +1283,19 @@ async fn capture_resource_is_distinct_from_location_and_finalized_ref_is_fixed()
     assert!(files.metadata(&capture, &h.actor).is_ok());
 }
 
-#[tokio::test]
-async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() {
+async fn start_reserved_capture(
+    h: &support::Harness,
+    sessions: Vec<Target>,
+) -> (
+    serial_workbench_host::capture::CaptureService,
+    ObjectRef,
+    std::path::PathBuf,
+) {
     use serial_workbench_host::{
         capture::{CaptureRuntime, CaptureService},
         files::FileService,
         storage::{Acceptance, canonical_digest},
     };
-    let h = support::Harness::new().await;
-    let session = h.open("reserved-reader").await;
     let user = h
         .auth
         .authenticate_user_control(
@@ -1301,17 +1305,11 @@ async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() 
         .unwrap();
     let identity = h.store.identity().unwrap();
     let files = FileService::new(h.store.clone(), h.auth.clone(), identity.clone());
+    let path = h.dir.path().canonicalize().unwrap().join("reserved");
     let location = files
         .register(
             RegisterFileParams {
-                path: h
-                    .dir
-                    .path()
-                    .canonicalize()
-                    .unwrap()
-                    .join("reserved")
-                    .to_string_lossy()
-                    .into_owned(),
+                path: path.to_string_lossy().into_owned(),
                 purpose: FilePurpose::CaptureTarget,
             },
             &user,
@@ -1322,7 +1320,7 @@ async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() 
             &user,
             AuthorizeParams {
                 client_id: h.actor.client_id().clone(),
-                permissions: vec!["workspace.modify".into()],
+                permissions: vec!["workspace.modify".into(), "metadata.read".into()],
                 targets: vec![Target {
                     host_id: location.host_id.clone(),
                     kind: location.kind.clone(),
@@ -1343,7 +1341,7 @@ async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() 
         devices: h.host.devices().clone(),
         clock: h.clock.clone(),
     });
-    let mut call = h.call(&session, "capture.start", serde_json::json!({}));
+    let mut call = h.call(&sessions[0], "capture.start", serde_json::json!({}));
     call.execution_mode = Some(ExecutionMode::Independent);
     let Acceptance::New(owner) = h
         .store
@@ -1357,7 +1355,7 @@ async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() 
     let reference = service
         .start(
             CaptureStartParams {
-                session_refs: vec![session],
+                session_refs: sessions,
                 target_ref: location,
                 mode: CaptureMode::Raw,
                 redaction_rules: None,
@@ -1371,6 +1369,14 @@ async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() 
         )
         .await
         .unwrap();
+    (service, reference, path)
+}
+
+#[tokio::test]
+async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() {
+    let h = support::Harness::new().await;
+    let session = h.open("reserved-reader").await;
+    let (service, reference, _) = start_reserved_capture(&h, vec![session]).await;
     let usage = service.memory_usage();
     service.stop(&reference, &h.actor).await.unwrap();
     assert!(
@@ -1379,6 +1385,82 @@ async fn capture_accounts_for_reader_reservations_before_any_record_is_queued() 
     );
     assert!(usage.queued_bytes <= 16 * 1024 * 1024);
     assert_eq!(service.memory_usage().queued_bytes, 0);
+}
+
+#[tokio::test]
+async fn sixteen_source_capture_preserves_large_tx_and_releases_reader_budgets() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use serial_workbench_host::capture::replay::ReplayReader;
+
+    let h = support::Harness::new().await;
+    let mut sessions = Vec::new();
+    for index in 0..16 {
+        sessions.push(h.open(&format!("recorder-{index}")).await);
+    }
+    let target = sessions.last().unwrap().clone();
+    let streams = h.host.streams();
+    let baseline = streams.memory_usage().reader_bytes;
+    let (service, reference, path) = start_reserved_capture(&h, sessions).await;
+    assert_eq!(
+        streams.memory_usage().reader_bytes,
+        baseline + 4 * 1024 * 1024
+    );
+
+    // 16 路平分上游预算，每路 256 KiB。受控端只确认写入，不产生回显。
+    let bytes = STANDARD.encode(vec![0xa5; 48 * 1024]);
+    let sent = h
+        .action(
+            &target,
+            "session.tx",
+            serde_json::json!({"bytesBase64": bytes, "writeWaitMs": "180000"}),
+        )
+        .await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{:?}", sent.error);
+    let receipt = support::receipt(&sent);
+    assert_eq!(receipt.outcome, TxOutcome::Accepted);
+    assert_eq!(receipt.bytes_base64.as_str(), bytes);
+
+    let progress = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let status = service.status(&reference, &h.actor).await.unwrap();
+            if status.watermarks.written.get() >= 2 || status.state != CaptureState::Recording {
+                break status;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let summary = service.stop(&reference, &h.actor).await.unwrap();
+    assert_eq!(progress.unwrap().watermarks.written.get(), 2);
+    assert_eq!(summary.state, CaptureState::Complete);
+    assert!(summary.container_complete && summary.source_continuous);
+    assert_eq!(summary.watermarks.verified.get(), 2);
+    assert_eq!(service.memory_usage().queued_bytes, 0);
+    assert_eq!(streams.memory_usage().reader_bytes, baseline);
+
+    let mut replay = ReplayReader::open(&path, ReplayMode::Fastest).unwrap();
+    let page = replay.read_limited(2, 256 * 1024, 0).unwrap();
+    assert!(page.at_end);
+    assert_eq!(page.records.len(), 2);
+    for (index, record) in page.records.into_iter().enumerate() {
+        let ReplayRecord::Inline { record, .. } = record else {
+            panic!("both records must fit in one replay page")
+        };
+        let CaptureEntry::Event(event) = record.entry else {
+            panic!("expected an original TX event")
+        };
+        assert_eq!(event.session_id, target.id);
+        assert_eq!(Some(event.session_epoch), target.session_epoch);
+        match (index, event.payload) {
+            (0, RawPayload::TxIntent(intent)) => {
+                assert_eq!(intent.operation_id, sent.operation_id);
+                assert_eq!(intent.bytes_base64, receipt.bytes_base64);
+            }
+            (1, RawPayload::Tx(recorded)) => assert_eq!(recorded.as_ref(), receipt),
+            _ => panic!("expected TX intent followed by its receipt"),
+        }
+    }
+    assert_eq!(h.write_count(), 1);
 }
 
 #[derive(Default)]
