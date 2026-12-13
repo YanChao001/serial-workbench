@@ -271,9 +271,14 @@ jobs:
             rebind_compares_the_confirmed_port_and_fingerprint_before_saving \
             --test-threads=1 2>&1 | tee "$output/host.log"
           grep -F 'test result: ok. 3 passed; 0 failed' "$output/host.log"
+          component_options=(--maxWorkers=2)
+          # Intel Mac 上整段多视图交互曾轮流超过 5 秒。串行运行，保留每个用例的耗时。
+          if [[ "$RUNTIME_TARGET" == "x86_64-apple-darwin" ]]; then
+            component_options=(--maxWorkers=1 --testTimeout=15000 --reporter=verbose)
+          fi
           pnpm test src/features/workbench/connection- src/features/workbench/view-device.test.ts \
             src/features/workbench/device-library.test.tsx src/features/workbench/workspace-layout.test.tsx \
-            src/features/workbench/workspace-startup.test.tsx --maxWorkers=2 2>&1 | tee "$output/components.log"
+            src/features/workbench/workspace-startup.test.tsx "${component_options[@]}" 2>&1 | tee "$output/components.log"
           pnpm test:browser e2e/browser/workspace-workflow.spec.ts e2e/browser/session-reconnect.spec.ts \
             e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
             e2e/browser/connection-notice.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"

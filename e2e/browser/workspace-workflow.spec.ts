@@ -1662,9 +1662,16 @@ test("reopens saved views and starts only the explicitly selected connection or 
     actionId: "example.startup.status",
   };
   const receipt = operation(crypto.randomUUID());
+  const panelHeight = 220;
+  workspace.layout = { sidebarWidth: 308, panelHeight };
+  const drafts = {
+    "shared-view": "UNSENT COM5",
+    "virtual-view": "UNSENT VIRTUAL",
+  };
   await seedWorkbenchFixture(page, {
     language: "en",
     hostStart: "pending",
+    drafts,
     workspace,
   });
   await page.goto("./#/");
@@ -1770,20 +1777,74 @@ test("reopens saved views and starts only the explicitly selected connection or 
     },
     { reference, receiptJson: JSON.stringify(receipt) },
   );
-  await expect(
-    page.getByRole("tab", { name: "COM5", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("tab", { name: "Virtual serial", exact: true }),
-  ).toBeVisible();
-  const dialog = await openWorkspace(page);
-  await dialog
-    .getByRole("button", { name: "Connections & scripts", exact: true })
-    .click();
+  async function checkRestoredViews() {
+    const send = page.getByRole("region", { name: "Send", exact: true });
+    const draft = send.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    await page
+      .getByRole("tab", { name: "Virtual serial", exact: true })
+      .click();
+    await expect(draft).toHaveValue(drafts["virtual-view"]);
+    await page.getByRole("tab", { name: "COM5", exact: true }).click();
+    await expect(draft).toHaveValue(drafts["shared-view"]);
+    // 工具栏随可用宽度换行，扣除实际占用后才是草稿框可恢复的高度。
+    await expect
+      .poll(() =>
+        send.evaluate((panel, savedHeight) => {
+          const frame = panel.querySelector(".workbench-draft-frame")!;
+          const style = getComputedStyle(frame);
+          const height = frame.getBoundingClientRect().height;
+          const overhead = panel.getBoundingClientRect().height - height;
+          const expected = Math.min(
+            parseFloat(style.maxHeight),
+            Math.max(parseFloat(style.minHeight), savedHeight - overhead),
+          );
+          return Math.abs(height - expected);
+        }, panelHeight),
+      )
+      .toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1060, height: 650 });
+    await expect(
+      page.getByRole("separator", { name: "Resize sidebar" }),
+    ).toHaveAttribute("aria-valuenow", String(workspace.layout.sidebarWidth));
+    await expect(page.locator("#app-sidebar")).toHaveCSS(
+      "width",
+      `${workspace.layout.sidebarWidth}px`,
+    );
+    await expect
+      .poll(async () => {
+        const height = await send.evaluate(
+          (el) => el.getBoundingClientRect().height,
+        );
+        return Math.abs(height - panelHeight);
+      })
+      .toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 420, height: 650 });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  }
   const startup = page.getByRole("dialog", {
     name: "Connections & scripts",
     exact: true,
   });
+  async function openStartup() {
+    const dialog = await openWorkspace(page);
+    await dialog
+      .getByRole("button", { name: "Connections & scripts", exact: true })
+      .click();
+  }
+  async function closeStartup() {
+    await startup.press("Escape");
+    await expect(startup).toBeHidden();
+    await page
+      .getByRole("dialog", { name: "Workspace", exact: true })
+      .press("Escape");
+  }
+  await checkRestoredViews();
+  await openStartup();
   await expect(
     startup.getByText("Install the signed package", { exact: true }),
   ).toBeVisible();
@@ -1848,7 +1909,10 @@ test("reopens saved views and starts only the explicitly selected connection or 
     }),
   ]);
   await evidence(page, info, "workspace-startup-script-narrow");
+  await closeStartup();
+  await checkRestoredViews();
 
+  await openStartup();
   await startup
     .getByRole("button", { name: "Connect COM5", exact: true })
     .click();
@@ -1876,9 +1940,8 @@ test("reopens saved views and starts only the explicitly selected connection or 
   expect(
     await page.evaluate(() => Reflect.get(window, "workspaceStartupLaunches")),
   ).toEqual(launches);
-  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
-    [],
-  );
+  await closeStartup();
+  await checkRestoredViews();
 });
 
 test("closing the startup panel leaves its late connection receipt with the Host", async ({
