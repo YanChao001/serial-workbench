@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 import { targetPlatform } from "./components-build.mjs";
 import {
   evidencePath,
+  latencyPercentiles,
   measurement,
-  percentile,
   validateEvidence,
 } from "./test-host-scenarios.mjs";
 
@@ -27,6 +27,13 @@ const requiredText = (value) =>
 function count(value, field) {
   assert.ok(Number.isSafeInteger(value) && value >= 0, "Invalid " + field);
   return value;
+}
+
+// 相减前的时间戳可能比间隔大得多，只补偿浮点表示带来的舍入误差。
+function withinGap(start, end, limit) {
+  const rounding = Number.EPSILON * Math.max(start, end);
+  const gap = end - start;
+  return gap >= -rounding && gap <= limit + rounding;
 }
 
 function checkPlan(plan) {
@@ -115,6 +122,7 @@ async function checkRun(root, run, planSha256, candidate) {
   const wallSeconds =
     (Date.parse(result.endedAt) - Date.parse(result.startedAt)) / 1000;
   assert.ok(wallSeconds >= duration, "Wall time shorter than 72h");
+  const expectedSamples = count(result.sampleCount, "sample count");
   const input = createReadStream(
     evidencePath(root, run.target + "/samples.jsonl"),
   );
@@ -126,12 +134,13 @@ async function checkRun(root, run, planSha256, candidate) {
   let first, last;
   try {
     for await (const line of lines) {
+      assert.ok(latencies.length < expectedSamples, "Invalid sample count");
       const sample = JSON.parse(line);
       assert.equal(sample.target, run.target, "Mismatched sample target");
       const elapsed = measurement(sample.elapsedSeconds, "elapsedSeconds");
-      const gap = elapsed - (last?.elapsedSeconds ?? 0);
       assert.ok(
-        (!last || gap > 0) && gap <= run.maxGapSeconds,
+        (!last || elapsed > last.elapsedSeconds) &&
+          withinGap(last?.elapsedSeconds ?? 0, elapsed, run.maxGapSeconds),
         "Missing or out-of-order sample",
       );
       for (const field of ["bytesObserved", "bytesSent"])
@@ -160,14 +169,14 @@ async function checkRun(root, run, planSha256, candidate) {
     input.destroy();
   }
   assert.ok(
-    first && latencies.length === result.sampleCount,
+    first && latencies.length === expectedSamples,
     "Invalid sample count",
   );
   assert.equal(hash.digest("hex"), result.samplesSha256, "Changed samples");
   const seconds = last.elapsedSeconds - first.elapsedSeconds;
   assert.ok(
-    seconds >= duration &&
-      Math.abs(wallSeconds - last.elapsedSeconds) <= run.maxGapSeconds,
+    seconds + Number.EPSILON * last.elapsedSeconds >= duration &&
+      withinGap(last.elapsedSeconds, wallSeconds, run.maxGapSeconds),
     "Expected 72h of continuous monotonic samples matching wall time",
   );
   const rx = last.bytesObserved - first.bytesObserved;
@@ -176,7 +185,7 @@ async function checkRun(root, run, planSha256, candidate) {
   const growth = {
     rssGrowthBytes: last.processTreeRssBytes - first.processTreeRssBytes,
     handleGrowth: last.processTreeHandles - first.processTreeHandles,
-    controlP95Ms: percentile(latencies, 0.95),
+    controlP95Ms: latencyPercentiles(latencies).p95,
   };
   const observed = { ...peak, ...growth };
   for (const field of budgets)

@@ -100,6 +100,53 @@ test("plan and raw three-platform verification stay distinct from acceptance", a
   await assert.rejects(checkSoak("--plan", root), /Missing platform linux/);
 });
 
+test("the 72h sample span must fit inside the declared run window", async (t) => {
+  const { root, samples, write } = fixture(t);
+  for (const sample of samples) sample.elapsedSeconds += 3600;
+  // Samples cover hours 1–73, but the run ended at hour 72.
+  write();
+  await assert.rejects(checkSoak("--release", root), /72h/);
+  write({ endedAt: "2026-01-04T01:00:00Z" });
+  const report = await checkSoak("--release", root);
+  assert.equal(report.runs[0].seconds, 259200);
+  write({ endedAt: "2026-01-04T02:00:00.001Z" });
+  await assert.rejects(checkSoak("--release", root), /72h/);
+  samples[0].elapsedSeconds += 0.001;
+  write({ endedAt: "2026-01-04T01:00:00Z" });
+  await assert.rejects(checkSoak("--release", root), /out-of-order/);
+});
+
+test("fractional timestamps tolerate rounding but not a real gap or a short run", async (t) => {
+  const { root, samples, write } = fixture(t);
+  for (const sample of samples) sample.elapsedSeconds += 3000.1;
+  const end = { endedAt: "2026-01-04T00:50:00.100Z" };
+  write(end);
+  await checkSoak("--release", root);
+  samples[1].elapsedSeconds += 0.001;
+  write(end);
+  await assert.rejects(checkSoak("--release", root), /out-of-order/);
+  samples[1].elapsedSeconds -= 0.001;
+  samples.at(-1).elapsedSeconds -= 0.001;
+  write(end);
+  await assert.rejects(checkSoak("--release", root), /72h/);
+});
+
+test("latency uses nearest rank and stops at the first undeclared sample", async (t) => {
+  const { root, plan, samples, write } = fixture(t);
+  for (const run of plan.runs) run.limits.controlP95Ms = 70;
+  for (const [i, sample] of samples.entries())
+    sample.controlLatencyMs = samples.length - i;
+  write();
+  const report = await checkSoak("--release", root);
+  assert.equal(report.runs[0].controlP95Ms, 70);
+  delete samples[2].cpuPercent;
+  write({ sampleCount: 2 });
+  await assert.rejects(
+    checkSoak("--release", root),
+    /Sample 3: Invalid sample count/,
+  );
+});
+
 test("rehearsals, stale plans, different releases and truncated samples cannot substitute for a fixed candidate", async (t) => {
   const { root, write } = fixture(t);
   for (const [patch, pattern] of [

@@ -113,7 +113,7 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 3. **各目标独立采集** `<target>/samples.jsonl`，每行记录 `target`、从启动起单调递增的 `elapsedSeconds`、累计收发字节 `bytesObserved` 和 `bytesSent`、`cpuPercent`、`controlLatencyMs`、`sourceQueueBytes`、`readerQueueBytes`、`captureQueueBytes`。完整进程树 `ownedProcesses` 按进程记录 `pid`、`role`、`rssBytes`、`handles`，另记合计 `processTreeRssBytes`、`processTreeHandles`。缺测留因，不能补零。
 4. **运行后**在各目标目录保留 `result.json`。写入 `mode: "release"`、`planSha256`、实测候选及从 `target` 至 `handleSource` 的实际信息、带时区的 `startedAt` 与 `endedAt`、`sampleCount`、原始采样文件的 `samplesSha256`。摘要统一用小写十六进制。
 
-用 `node scripts/check-soak.mjs --release <长稳目录>` 重算各平台首尾至少相隔 72 小时的采样、收发增量、峰值、增长和 P95。输出 `manual-review` 后，仍须对照事先留存的计划、发行包与运行日志，复核进程树覆盖、吞吐中断、重连、数据缺口和资源趋势。
+用 `node scripts/check-soak.mjs --release <长稳目录>` 核对各平台采样时段、收发增量、峰值、增长和 P95。首尾样本须在运行窗口内，至少相隔 72 小时。若启动后 1 小时才开始采样，运行时间至少须达 73 小时。开头、结尾与相邻样本间的空档都不能超过 `maxGapSeconds`。输出 `manual-review` 后，仍须对照事先留存的计划、发行包与运行日志，复核进程树覆盖、吞吐中断、重连、数据缺口和资源趋势。
 
 ## Host 数据库提交中断恢复（SESS-06）
 

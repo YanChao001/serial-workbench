@@ -95,7 +95,7 @@ export function parseOptions(args) {
   };
 }
 
-export { evidencePath, number as measurement, percentile };
+export { evidencePath, number as measurement };
 
 function evidencePath(root, path) {
   if (
@@ -128,8 +128,11 @@ function number(value, label) {
     throw new Error(`Invalid ${label}`);
   return value;
 }
-function percentile(values, q) {
-  return [...values].sort((a, b) => a - b)[Math.ceil(values.length * q) - 1];
+// 两种验收都传入独立的延迟数组。原位排序一次，按最近秩取各分位。
+export function latencyPercentiles(latencies) {
+  latencies.sort((a, b) => a - b);
+  const at = (q) => latencies[Math.ceil(latencies.length * q) - 1];
+  return { p50: at(0.5), p95: at(0.95), p99: at(0.99) };
 }
 
 export function validateEvidence(
@@ -258,16 +261,11 @@ export function validateEvidence(
   ])
     if (number(t[peak], peak) < Math.max(...samples.map((s) => s[field])))
       throw new Error(`Invalid queue peak ${peak}`);
-  const latencies = samples.map((s) => s.controlLatencyMs);
-  for (const [key, q] of [
-    ["p50", 0.5],
-    ["p95", 0.95],
-    ["p99", 0.99],
-  ])
-    if (
-      number(t.controlLatencyMs?.[key], `latency ${key}`) !==
-      percentile(latencies, q)
-    )
+  const percentiles = latencyPercentiles(
+    samples.map((s) => s.controlLatencyMs),
+  );
+  for (const [key, expected] of Object.entries(percentiles))
+    if (number(t.controlLatencyMs?.[key], `latency ${key}`) !== expected)
       throw new Error(`Latency percentile ${key} differs from samples`);
   if (
     number(t.bytesProduced, "produced bytes") <= 0 ||
