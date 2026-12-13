@@ -22,6 +22,8 @@ test("receive timing aligns both clocks, reports overlap without adding whole sc
     {
       startMs: 55,
       durationMs: 130,
+      renderStartMs: 58,
+      styleAndLayoutStartMs: 165,
       scripts: [
         {
           startMs: 59,
@@ -48,6 +50,8 @@ test("receive timing aligns both clocks, reports overlap without adding whole sc
   assert.deepEqual(result.frames, [
     {
       startFromEventMs: -5,
+      renderStartFromEventMs: -2,
+      styleAndLayoutStartFromEventMs: 105,
       durationMs: 130,
       scripts: [
         {
@@ -62,6 +66,23 @@ test("receive timing aligns both clocks, reports overlap without adding whole sc
   assert.equal(inputTiming(sample, timing).frames, null);
   assert.equal(inputTiming(sample, timing).longFrameScriptOverlapMs, null);
   assert.throws(() => inputTiming({ ...sample, nextFrameMs: 40 }, timing));
+});
+
+test("receive timing distinguishes absent rendering marks from a zero timestamp", () => {
+  const { frames } = inputTiming(sample, {
+    pageStartMs: 100,
+    frameProbe: {
+      pageStartMs: 120,
+      longFrames: [
+        { startMs: 0, durationMs: 70, renderStartMs: 0, scripts: [] },
+        { startMs: 70, durationMs: 50, scripts: [] },
+      ],
+    },
+  });
+  assert.equal(frames[0].renderStartFromEventMs, 10);
+  assert.equal(frames[0].styleAndLayoutStartFromEventMs, null);
+  assert.equal(frames[1].renderStartFromEventMs, null);
+  assert.equal(frames[1].styleAndLayoutStartFromEventMs, null);
 });
 
 test("receive timing clips unsorted overlapping scripts at delivery and the next frame", () => {

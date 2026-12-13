@@ -31,15 +31,25 @@ export function inputTiming(sample, browser) {
   // 两个观察器分别记时。只报告相交区间，不能把整帧或整个脚本都算作输入耗时。
   const overlap = ({ startMs, durationMs }) =>
     startMs + offset < nextFrameMs && startMs + offset + durationMs > eventMs;
+  // 渲染和样式布局时间戳是阶段起点，可能早于按键或晚于下次回调。
+  const relativeStart = (timestamp) => timestamp + offset - eventMs;
   const frames =
     frameProbe.longFrames === null
       ? null
       : frameProbe.longFrames.filter(overlap).map((frame) => ({
-          startFromEventMs: frame.startMs + offset - eventMs,
+          startFromEventMs: relativeStart(frame.startMs),
+          renderStartFromEventMs:
+            frame.renderStartMs === undefined
+              ? null
+              : relativeStart(frame.renderStartMs),
+          styleAndLayoutStartFromEventMs:
+            frame.styleAndLayoutStartMs === undefined
+              ? null
+              : relativeStart(frame.styleAndLayoutStartMs),
           durationMs: frame.durationMs,
           scripts: frame.scripts.filter(overlap).map((script) => ({
             invoker: script.invoker,
-            startFromEventMs: script.startMs + offset - eventMs,
+            startFromEventMs: relativeStart(script.startMs),
             durationMs: script.durationMs,
             forcedStyleAndLayoutMs: script.forcedStyleAndLayoutMs,
           })),
