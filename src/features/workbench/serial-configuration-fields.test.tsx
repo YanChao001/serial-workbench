@@ -15,11 +15,35 @@ import {
   type SerialConfiguration,
 } from "@serial-workbench/contracts";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
-import { BAUD_PRESETS } from "./serial-configuration";
+import {
+  BAUD_PRESETS,
+  CONFIG_FIELDS,
+  sameSerialConfiguration,
+} from "./serial-configuration";
 import { controlLabels } from "./session-controls.test-fixtures";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 afterEach(cleanup);
+
+it("compares all serial settings, including waits that are absent from the line summary", () => {
+  const initial = defaults.serialConfiguration;
+  const changes: SerialConfiguration = {
+    baudRate: "38400",
+    dataBits: "7",
+    flowControl: "xonXoff",
+    parity: "odd",
+    stopBits: "two",
+    readWaitMs: "25",
+    writeWaitMs: "750",
+    reconnectBackoffMs: "350",
+  };
+  expect([...CONFIG_FIELDS].sort()).toEqual(Object.keys(initial).sort());
+  expect(sameSerialConfiguration(initial, { ...initial })).toBe(true);
+  for (const field of CONFIG_FIELDS) {
+    const next = { ...initial, [field]: changes[field] };
+    expect(sameSerialConfiguration(initial, next), field).toBe(false);
+  }
+});
 
 function Example({
   changed = (_value: SerialConfiguration) => {},

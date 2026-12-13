@@ -46,6 +46,7 @@ import { SessionQueueWait, type ReadQueue } from "./session-queue-wait";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
 import {
   CONFIG_FIELDS,
+  sameSerialConfiguration,
   validDuration,
   validSerialConfiguration,
 } from "./serial-configuration";
@@ -212,11 +213,7 @@ function ControlsForm({
   const [lastConfiguration, setLastConfiguration] = useState(
     session.configuration,
   );
-  if (
-    CONFIG_FIELDS.some(
-      (field) => session.configuration[field] !== lastConfiguration[field],
-    )
-  ) {
+  if (!sameSerialConfiguration(session.configuration, lastConfiguration)) {
     // 同一会话可由其他视图配置，只让未编辑的字段跟随最新确认值。
     const next = { ...session.configuration };
     for (const field of CONFIG_FIELDS)
@@ -260,9 +257,7 @@ function ControlsForm({
       !(mode === "parameters" && pendingConfiguration)) ||
     session.controlState === "unknown";
   const invalid = !validSerialConfiguration(draft);
-  const dirty = CONFIG_FIELDS.some(
-    (field) => draft[field] !== submitted[field],
-  );
+  const dirty = !sameSerialConfiguration(draft, submitted);
   const hostId =
     target?.kind === "session" &&
     target.id === session.sessionId &&
@@ -544,11 +539,9 @@ function ControlsForm({
       if (action.actionId === "session.configure") {
         if (
           terminal.result?.kind !== "configuration" ||
-          CONFIG_FIELDS.some(
-            (field) =>
-              terminal.result?.kind !== "configuration" ||
-              terminal.result.value.requested[field] !==
-                action.params.requested[field],
+          !sameSerialConfiguration(
+            terminal.result.value.requested,
+            action.params.requested,
           )
         )
           throw {

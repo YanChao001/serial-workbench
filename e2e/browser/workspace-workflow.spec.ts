@@ -162,13 +162,37 @@ for (const mode of ["saved", "recent"] as const) {
       saved ? 1050 : 420,
     );
     await evidence(page, info, `connection-picker-${mode}`);
-    await (saved ? savedOption : recentOption).press("Enter");
+    const presetOption = saved ? savedOption : recentOption;
+    await presetOption.press("Enter");
     await expect(choose).toHaveText("COM7");
     await expect(menu).toBeHidden();
     await choose.click();
     await plain.click();
     await choose.click();
-    await (saved ? savedOption : recentOption).click();
+    await presetOption.click();
+
+    const parameters = page.getByRole("button", {
+      name: saved ? "Connection parameters" : "连接参数",
+      exact: true,
+    });
+    await parameters.click();
+    const baud = page.getByRole("combobox", {
+      name: saved ? "Baud rate" : "波特率",
+      exact: true,
+    });
+    await expect(baud).toHaveValue(saved ? "19200" : "57600");
+    await baud.fill("38400");
+    await baud.press("Escape");
+    await choose.click();
+    await expect(presetOption).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(parameters).toHaveAccessibleDescription(/^38400 /);
+    await choose.click();
+    await presetOption.click();
+    await expect(parameters).toHaveAccessibleDescription(
+      saved ? /^19200 / : /^57600 /,
+    );
     expect(
       await page.evaluate(() => ({
         opens: window.workbenchFixture.connectRequests,

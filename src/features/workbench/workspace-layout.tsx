@@ -136,7 +136,7 @@ import {
   sameWorkspace,
 } from "./workspace-model";
 import { canWriteSession } from "./session-write";
-import { CONFIG_FIELDS } from "./serial-configuration";
+import { CONFIG_FIELDS, sameSerialConfiguration } from "./serial-configuration";
 import { StreamView, type StreamViewProps } from "./stream-view";
 import type { StreamBookmark } from "./stream-location";
 import type {
@@ -1979,9 +1979,7 @@ export function WorkspaceLayout({
     const device = resolveViewDevice(binding, state.devices);
     if (
       binding?.reconnect.enabled &&
-      CONFIG_FIELDS.every(
-        (field) => binding.configuration[field] === configuration[field],
-      ) &&
+      sameSerialConfiguration(binding.configuration, configuration) &&
       device?.deviceId === id &&
       supportsAutomaticReconnect(device.fingerprint.transport)
     )
