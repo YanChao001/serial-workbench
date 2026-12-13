@@ -157,6 +157,8 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
         serde_json::from_value(serde_json::to_value(observed.readback).unwrap()).unwrap();
     assert_eq!(readback, configuration);
 
+    let start = Instant::now();
+    println!("configuration read back; starting independent .NET peer");
     let mut peer = tokio::process::Command::new("powershell.exe")
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", PEER])
         .env("SWB_COM_PAIR_PEER", &right.system_name)
@@ -167,11 +169,13 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
         .spawn()
         .unwrap();
     let mut readiness = BufReader::new(peer.stdout.take().unwrap()).lines();
-    let event = tokio::time::timeout(WAIT, readiness.next_line())
+    // 冷启动独立进程不占用串口的收发预算。
+    let event = tokio::time::timeout(Duration::from_secs(30), readiness.next_line())
         .await
-        .unwrap()
+        .expect("PowerShell peer did not report readiness")
         .unwrap();
     assert_eq!(event.as_deref(), Some("COM peer ready"));
+    println!("COM peer ready after {:?}", start.elapsed());
     let sent = request.len();
     let mut write = local
         .begin_write(
@@ -197,12 +201,19 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
         }]
     );
     assert!(result.unknown_ranges.is_empty() && result.error.is_none());
+    println!("accepted {sent} COM bytes after {:?}", start.elapsed());
     let mut received = Vec::new();
     while received.len() < reply.len() {
-        assert!(Instant::now() < deadline, "COM receive deadline exceeded");
+        assert!(
+            Instant::now() < deadline,
+            "COM receive deadline exceeded after {} of {} bytes",
+            received.len(),
+            reply.len()
+        );
         received.extend_from_slice(&local.read(64, Duration::from_millis(20)).unwrap().bytes);
     }
     assert_eq!(received, reply);
+    println!("reply matched after {:?}", start.elapsed());
 
     tokio::time::timeout(WAIT, peer.stdin.take().unwrap().write_all(b"release\n"))
         .await

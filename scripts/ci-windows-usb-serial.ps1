@@ -89,8 +89,9 @@ function Test-UsbSerialPair([string]$Helper) {
         $env:SWB_COM_PEER_SERIAL = $pair.serials[1]
         $test = 'usb_serial_pair_transfers_and_releases_standard_ports'
         $log = Join-Path $env:RUNNER_TEMP 'usb-pair-test.log'
+        $diagnostics = Join-Path $env:RUNNER_TEMP 'usb-pair-test.stderr.log'
         $testArgs = 'test','--locked','-p','serial-workbench-host','--test','com0com_native',$test,'--','--ignored','--exact','--nocapture','--test-threads=1'
-        $native = Start-Process -FilePath 'cargo.exe' -ArgumentList $testArgs -WindowStyle Hidden -RedirectStandardOutput $log -PassThru
+        $native = Start-Process -FilePath 'cargo.exe' -ArgumentList $testArgs -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $diagnostics -PassThru
         try {
             Wait-FixtureExit $native 60
             $code = $native.ExitCode
@@ -98,6 +99,7 @@ function Test-UsbSerialPair([string]$Helper) {
             $native.Dispose()
             $output = Get-Content -LiteralPath $log
             $output | Write-Host
+            Get-Content -LiteralPath $diagnostics | Write-Host
         }
         if ($code -ne 0 -or !($output -match 'test result: ok\. 1 passed; 0 failed;')) { throw "Failed or missing $test" }
     } finally {
