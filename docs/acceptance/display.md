@@ -36,6 +36,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 在 440 px 窗口打开具备会话指标权限的 Virtual Echo。底栏收发字节数统计当前显示的数据，冻结和过滤后仍按视图计算。用键盘聚焦底栏的「运行状态」，按 Enter 查看 Host 的会话累计量和速率，按 Escape 关闭并回到入口。未打开详情时不额外轮询。会话累计量跨重连保留。撤权、读取失败或指标来自其他 Host、实例或会话时，清除对应旧值并显示不可用。下一次有效采样应恢复显示。用 [m1b-observability](../../e2e/browser/m1b-observability.spec.ts) 核对窄窗、显示口径和焦点。
 
+**独立恢复。** 在上述窄窗中让 `session.metrics` 返回 `PERMISSION_DENIED`，旧累计量和 222 B/s 应消失，Host 内存仍显示 104.86 MB。恢复会话采样，同时让 `host.metrics` 返回其他实例的结果。会话显示新累计量和 444 B/s，Host 内存应清空并提示不可用。恢复正确实例后核对精确值 110,000,000 B，关闭弹窗后焦点回到底栏。此处使用受控响应。真实 Host 的[撤权与退出](./lan.md#多客户端写入仲裁net-11)另验累计字节。
+
 **写入错误计数。** 受控时钟推进到写入期限后，检查运行状态中的 `txWriteErrors`。后端及时返回取消并归为 `WRITE_TIMEOUT`，或 150 ms 清理期结束后由 Host 结算超时，两种情况都只计一次。用户主动取消不算写入错误。未确认范围仍按未知字节统计，迟到结果不再追加计数。见[设备线程测试](../../crates/host/src/device/sessions.rs)与[会话指标测试](../../crates/host/tests/session_observability.rs)。
 
 ## 接收区右键操作（UX-08）
