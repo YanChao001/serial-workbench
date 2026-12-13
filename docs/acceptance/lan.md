@@ -118,6 +118,8 @@ cargo test --locked --offline -j1 -p serial-workbench-host --lib native_node_bun
 cargo test --locked --offline -j1 -p serial-workbench-host --test client_parity native_node_dynamic_transport_rfc2217_requires_confirmed_serial_settings -- --ignored --nocapture
 ```
 
+`1fa4ff32` 的[四目标 RFC 2217 预检](https://github.com/YanChao001/serial-workbench/actions/runs/49070074719)覆盖参数不匹配、静默超时、拒绝时无线路请求、DTR 请求与实际值不同、RTS 回读和未确认后新代次重开。[Linux ser2net 与 PTY](https://github.com/YanChao001/serial-workbench/actions/runs/49070070859/job/150941402409)分别用 115200 和 38400 核对内核参数，逐字节核对 `00 ff 0d 0a 11` 与独立回复 `13 ff 00 0a fe`。这里确认的是系统参数和传输内容，物理线速留给仪器验证。
+
 在 Windows 上，随包签名 TCP 的客户端与服务端均和独立对端逐字节核对 5 字节，关闭会话后对端读到 EOF。RFC 2217 使用签名参考包，核对波特率不匹配及静默对端会关闭连接、协商成功后读回 7 字节、重开后取得新会话代次。两项的链路本地和默认 IPv4 回归均通过。日志在 `.cache/ipv6-link-local/` 的 `windows-scoped-tcp.log`、`windows-loopback-tcp.log`、`windows-scoped-rfc2217-retry.log` 和 `windows-loopback-rfc2217.log`。
 
 在两台独立机器上互换角色，检查纯 IPv6 环境中的实际串口和链路本地地址。断开链路后核对未确认写入及旧会话的实际状态。链路恢复后显式打开同一配对路由，校验当前 Host 与会话代次，再从已知游标恢复观察。通过 TCP 和 RFC 2217 连接的 IPv6 收发分别保留对端和 Raw 证据。同机回环、作用域解析和独立 IPv6 套接字用例提供软件证据。两台 Windows 实机、USB 串口及安装验证继续按 M6 执行。
@@ -225,6 +227,8 @@ B 从系统枚举中选择明示端口，按 115200 8N1、无流控打开，在�
 Windows 候选 `6592950` 通过 Host LAN 7 项、显式 COM5 实机 1 项、使用实机回放响应的无头 Chromium 16 项，复用 Virtual Echo 收据的同样本用例另行通过。实机样本产生 6 条记录，两次首条 RX 的源端时间相差 123 ms。Host 和浏览器机读收据的 SHA-256 分别为 `74cef2e543de95fa27b48827f848c257aa5f5c8b0131566616368abaf1d3c916` 与 `d3d35f42c2e49de2b498b4380a9fa69403434e8791547895617f1acab79d7dc4`。原始目录、收据与两条路径的图表位于 `.cache/lan-physical-replay/2a0a44c5/`。 [交付 PR #202](https://github.com/YanChao001/serial-workbench/pull/202)
 
 ### LAN MCP 断线恢复与串口回环
+
+[双 Host 配置回归](../../crates/host/tests/session_tx/lan_receipts.rs)（`db4a1f80`）在两个隔离 profile 中用真实 LAN 连接和受控串口后端验证部分配置。发起人申请取消时先看到 `CancelRequested`，最终回执仍包含拒绝字段与实际读回。显式断网重连后查询或重提原请求均未第二次改参，设备只打开一次。两端在待确认期间均不能写入。本地按最新修订确认后，远端新提交的发送只写一次，不能代取消本地请求。此处验证显式重连，设备重试次数与退避见[连接专项](./connections.md#自动重连conn-07)。
 
 在仓库根目录用以下命令构建同源 Host、CLI 和 MCP，使用新证据目录运行生产协议上的双 Host 场景。
 

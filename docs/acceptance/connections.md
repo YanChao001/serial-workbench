@@ -8,11 +8,31 @@
 
 ## 无硬件配置与设备回归
 
-2026-12-13，[PR #379](https://github.com/YanChao001/serial-workbench/pull/379) 在 Windows x64 使用注入设备目录、受控 Host 和无头 Chromium 验证下列软件行为。最终配置测试提交为 `3072ffbd`。
+2026-12-13，[PR #379](https://github.com/YanChao001/serial-workbench/pull/379) 在 Windows x64 使用注入设备目录、受控 Host 和无头 Chromium 验证下列软件行为。初次配置组合见 `3072ffbd`，后续按下列用例补测。
 
 - **CONN-02/03/18。** [身份与目录](../../crates/host/tests/device_identity.rs)和[运行时](../../crates/host/tests/device_runtime.rs)分别通过 23、29 项。检查拔出、重插、缺失和重复序列号、换口、跨 Host 同名。重绑在接纳后、提交前交换端口再换回，旧请求均被拒。420 和 1,240 px 下确认所选目标、比较依据和保存条件。
 - **CONN-05。** [Host IPC](../../crates/host/tests/device_runtime_host.rs)默认 12 项通过，另有 6 项单独运行。核对两个客户端竞争同一修订、另一端口独立发送与读回、关闭一路后另一路可用。工作台切换标签后分别核对发送目标。
+- **LINE-01。** [串口参数](../../src/features/workbench/serial-configuration-fields.test.tsx)和[会话操作](../../src/features/workbench/session-controls.test.tsx)覆盖常用档位、自定义、输入边界和提交回执。[Windows DCB](../../crates/host/src/device/serial/windows.rs)使用受控驱动检查 250000、上限、越界零调用，以及请求 1500000 确认读回 921600 的差异。实际线速用仪器另测。
 - **LINE-02/03/04。** [控件用例](../../src/features/workbench/session-controls.test.tsx)覆盖 5-Mark-1.5、6-Space-2、7-Even-1、8-Odd-2 和 8-None-1。每组核对三个控件、提交前零请求、唯一配置请求的目标与修订、最终读回一致才保存。[虚拟后端](../../crates/host/src/device/virtual_backend.rs)和 [Windows 参数映射](../../crates/host/src/device/serial/windows.rs)分别验证枚举与驱动调用参数。实际适配器支持的组合及线上波形留到 Windows 实测。
+
+- **LINE-05/06。** [Host 仲裁](../../crates/host/tests/control_state.rs)和[工作台控件](../../src/features/workbench/session-controls.test.tsx)分别核对无流控、RTS/CTS、DSR/DTR、XON/XOFF。占用的控制线在提交前被禁用，直接调用也在后端置线前被拒绝。Windows 受控 DCB 读回核对 XON、XOFF 为 `11`、`13`（十六进制）。其他系统的流控行为分目标核对。
+- **LINE-06。** [MCP stdio](../../crates/mcp/tests/stdio_roundtrip.rs) 的 `sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery` 启动真实子进程，使用注入的虚拟回显端。检查 DTR、RTS 的置位、流控占线冲突、释放后复位与终态读回。工作台只在即将打开串口时提示可能复位，复用会话或选择虚拟端口不提示。实际复位和电平留待接线测量。
+- **LINE-16。** [控制回执](../../crates/host/tests/control_state.rs)与[队列观察](../../crates/host/tests/session_observability.rs)共通过 23 项，覆盖在途写入、清空的方向和范围、未知缺口及历史不改写。驱动队列为零时，仍可出现排空取消或超时且结果未知。[只读浏览器夹具](../../e2e/browser/m1b-observability.spec.ts)从 37 B 变到 0 B 后停止查询，无清空、排空或等待应用队列的请求。[组件](../../src/features/workbench/session-queue-wait.test.tsx)另验超时、停止、换代和撤权。
+
+## 等待与超时（LINE-17）
+
+工作台与 MCP 按同一动作、同一会话代次核对。下表字段均以毫秒为单位。Host 的 `DurationMs` 用十进制字符串，首方 Node 的分帧和应答参数用整数。MCP 按当前授权和已启用包的动作目录传参。客户端停止等待后按原操作 ID 查终态，不自动补发。
+
+| 入口与字段                          | 起算点                                                           | 到期与取消                                                                                                                                                                                                                 |
+| ----------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 连接配置 `readWaitMs`               | 每次调用后端读取，单轮最多 20 毫秒                               | 空读后继续检查控制请求和关闭信号。后端可提前返回或合批，空读不代表断线。                                                                                                                                                   |
+| `session.tx.queueWaitMs`（可选）    | Host 登记已接纳的发送起，到取得队列执行权                        | 到期为 `interrupted`，发送回执为 `rejected`，错误码为 `QUEUE_TIMEOUT`。排队中取消为 `cancelled`，两者都不写设备。工作台手动发送未设置此项。队列面板的 `tx.waitBoundary` 从接纳起等指定前缀结算，超时或取消只结束这次等待。 |
+| `session.tx.writeWaitMs`            | 后端实际开始写入前，排队不扣减。工作台手发按线路估算或使用固定值 | 到期请求后端取消。核对 `WRITE_TIMEOUT`、已接受与未知范围。用户取消不撤回已写字节，全部已接受仍可成功，无法判定则为 `unknown`。                                                                                             |
+| 分帧 `idleTimeoutMs`                | 同一时钟及精度下，相邻非空 RX 块的源时间差                       | 间隔达到阈值才确认空闲。仅按空闲分帧时，扫描末尾无后续块的残段计入未完成字节。取消停止扫描，不改变 Raw。                                                                                                                   |
+| 自动化与 Modbus `responseTimeoutMs` | 同一源时钟下，完整写入的 `tx` 回执到匹配应答最后一块 RX          | 等于阈值仍准时。支持 `lateResponseWaitMs` 的动作可单列迟到应答，仍为 `response_timeout`。取消后停止后续步骤，由 Host 结算已接纳子操作。                                                                                    |
+| 已保存串口绑定 `reconnectBackoffMs` | 断线后旧持口和租约清理完成起，后续每次打开失败结算后重新计时     | 间隔翻倍至 `maxDelayMs`，最多尝试 `maxAttempts` 次。到期后重新核对身份才打开。显式停止、关闭或撤权后停止重试，换代不重发旧队列。                                                                                           |
+
+用[受控时钟](../../crates/host/tests/control_state.rs)让排队 5 毫秒到期，再让另一笔等待 15 毫秒后取得完整的 7 毫秒写入预算。用[分帧用例](../../scripts/reference-framing.test.mjs)和[应答用例](../../scripts/reference-automation.test.mjs)分别核对阈值、时钟变化与迟到结果。按[自动重连](#自动重连conn-07)复验退避、换代与停止。
 
 ## 端口枚举与友好名（CONN-01）
 
@@ -165,7 +185,7 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 | Linux tty0tty    | [隔离 VM](https://github.com/YanChao001/serial-workbench/actions/runs/49068150755/job/150935309069) 使用 `/dev/tnt0` 和 `/dev/tnt1`，检查权限拒绝、不同提供者竞争打开、双向报文、DTR/DSR、载波、RTS/CTS、关口重开与卸载。                                                                                                     | 实体线路电平和设备时钟                             |
 | Windows com0com  | [首次暂存](https://github.com/YanChao001/serial-workbench/actions/runs/49064887976/job/150924825387) 60 秒无返回。[改用非交互 SetupAPI 后](https://github.com/YanChao001/serial-workbench/actions/runs/49068154342/job/150935318435)，系统返回 `0xE0000242`，驱动目录签名的发布者尚未受信任。卸载退出码为 0，未发现残留设备。 | 仅在现有信任策略允许该驱动的独立环境复验端口和收发 |
 | Windows 异步 I/O | [私有管道回归](../../crates/host/src/device/serial/windows.rs) 使用真实重叠 I/O，验证取消未完成读取后可双向传输，断开时保留前缀及后续错误。                                                                                                                                                                                   | COM 驱动枚举、DCB 生效、流控和拔插                 |
-| Windows 原生窗口 | `f3191563` 用[纯虚拟模式](../testing.md#桌面边界)通过 33 项，含万字节发送、Host 重启重新订阅和窗口恢复。构建时另含 [#378](https://github.com/YanChao001/serial-workbench/pull/378) 的 macOS 对端原稿。                                                                                                                        | 系统串口路径和硬件                                 |
+| Windows 原生窗口 | `1fa4ff32` 用[纯虚拟模式](../testing.md#桌面边界)再次通过 33 项，含万字节发送、Host 重启重新订阅和窗口恢复。构建收据确认 `virtualOnly=true`。                                                                                                                                                                                 | 系统串口路径和硬件                                 |
 
 用 `cargo test --locked -p serial-workbench-host --lib private_pipe_reaps_cancel_and_keeps_prefix_on_disconnect` 复验 Windows 管道。Unix 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx` 验证两对私有 PTY。关闭第一主端后核对旧 Raw 订阅结束、新会话代次递增、拒绝旧代 TX 和新代收发。绑定身份由受控目录提供，不覆盖系统 USB 重识别。
 
