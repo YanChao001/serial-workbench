@@ -32,6 +32,8 @@ Windows、Linux 与 macOS 分别在同一 Host 连续拔插适配器。打开设
 
 在工作区保存两只同型号设备中的一只，打开「设备 → 已保存」。切换绑定只切换正在查看的原设备。选另一只后对照 USB 位置、序列号及实际可用的身份字段，核对窗口和保存按钮位置固定。候选暂时移除或身份信息变化后，即使原信息恢复，保存也应保持禁用，提示重新选择。仅驱动说明或其他设备变化时保留选择。[中英浏览器用例](../../e2e/browser/workbench-tool-layout.spec.ts)核对重新选择前零写入、键盘确认后只保存一次，全程不自动连接。保存前后检查工作区修订与串口打开请求，确认仅明确保存才更新绑定，并在下一次显式连接使用它。
 
+用受控目录分别在接纳回执发出后、工作区提交前暂停重绑。交换两台设备的端口再恢复，核对旧请求被拒绝、绑定和修订不变。重新选择后只提交一次，全程不打开设备。复验用 `cargo test --locked -p serial-workbench-host --lib rebind_rejects_a_port_swap_and_return -- --test-threads=1`。若界面未看到中间目录，也须以 Host 返回的设备缺失、目录失效或目标变化为准；迟到的失败不得清除用户的新选择。
+
 在目标系统对照操作系统的设备位置及 USB 标识。用同型号设备进行无序列号、重复序列号和换插口检查。有唯一序列号的设备沿用原位置证据并更换系统端口号，再让不同硬件占用旧端口。视图跟随可验证的原设备或保持未匹配。只按端口名保存的旧配置继续按同 Host 的位置预选。记录目录代次、身份依据与原会话状态，并确认外部 Host 的同名设备不参与。物理拔插与跨平台另取实机证据。
 
 软件验收运行 `cargo test --locked -p serial-workbench-host --test device_identity --test device_runtime_host` 和 `pnpm exec vitest run src/features/workbench/view-device.test.ts src/features/workbench/device-library.test.tsx`。旧位置或不同指纹须被 Host 拒绝并保留原工作区修订。使用 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts e2e/browser/workspace-workflow.spec.ts` 复验窄窗和宽窗对照。 [Host 侧验收](../../crates/host/tests/device_runtime_host.rs) · [预选回归](../../src/features/workbench/view-device.test.ts)

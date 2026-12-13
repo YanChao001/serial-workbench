@@ -3511,6 +3511,12 @@ impl DeviceService {
             .map(|runtime| runtime.clone())
             .map_err(|_| unavailable())
     }
+    pub(crate) fn watch_rebind(&self, device_id: &Id) -> HostResult<super::DeviceLocation> {
+        self.runtime_attachment()?
+            .ok_or_else(unavailable)?
+            .directory
+            .watch_rebind(device_id)
+    }
     pub fn list(&self) -> HostResult<DeviceList> {
         self.runtime_attachment()?
             .ok_or_else(unavailable)?

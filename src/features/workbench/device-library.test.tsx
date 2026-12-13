@@ -47,10 +47,12 @@ function renderFavorites(content: ReactNode) {
 
 function pendingResult() {
   let resolve!: (result: WorkspaceDocumentResult) => void;
-  const promise = new Promise<WorkspaceDocumentResult>((done) => {
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<WorkspaceDocumentResult>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 function props(): DeviceLibraryProps {
   return {
@@ -317,6 +319,52 @@ it.each(["identity change", "removal"])(
     expect(onRebindDevice).toHaveBeenCalledOnce();
   },
 );
+
+it.each(["DEVICE_NOT_FOUND", "DISCOVERY_STALE", "REBIND_TARGET_CHANGED"])(
+  "requires a fresh choice after %s even if the directory looks unchanged",
+  async (code) => {
+    const result = pendingResult();
+    const onRebindDevice = vi.fn().mockReturnValueOnce(result.promise);
+    const content = () => (
+      <DeviceLibrary {...props()} onRebindDevice={onRebindDevice} />
+    );
+    const view = renderFavorites(content());
+    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+    choose();
+    fireEvent.click(action);
+    await act(async () => result.reject({ code }));
+    view.rerender(content());
+    expect(action).toBeDisabled();
+    const candidate = within(
+      screen.getByRole("region", { name: deviceLabels.replacementDevice }),
+    );
+    expect(candidate.getByRole("status")).toHaveTextContent(
+      deviceLabels.rebindTargetChanged,
+    );
+    fireEvent.click(action);
+    expect(onRebindDevice).toHaveBeenCalledOnce();
+    choose();
+    expect(action).toBeEnabled();
+    expect(candidate.queryByRole("status")).toBeNull();
+  },
+);
+
+it("preserves a newer choice when the submitted device disappears", async () => {
+  const result = pendingResult();
+  const onRebindDevice = vi.fn().mockReturnValueOnce(result.promise);
+  renderFavorites(
+    <DeviceLibrary {...props()} onRebindDevice={onRebindDevice} />,
+  );
+  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+  choose();
+  fireEvent.click(action);
+  choose("device-b");
+  await act(async () => result.reject({ code: "DEVICE_NOT_FOUND" }));
+  expect(action).toBeEnabled();
+  expect(
+    screen.getByLabelText("Choose a device explicitly Binding 1"),
+  ).toHaveTextContent("COM2");
+});
 
 it("keeps a rebind choice across unrelated directory and metadata updates", async () => {
   const base = props();

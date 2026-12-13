@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   DeviceDescriptor,
   DeviceFingerprint,
@@ -148,7 +154,9 @@ function LibraryContent({
   >();
   const selection = choice && "expectedDevice" in choice ? choice : undefined;
   const latestSelection = useRef(selection);
-  latestSelection.current = selection;
+  useLayoutEffect(() => {
+    latestSelection.current = selection;
+  }, [selection]);
   const [confirmed, setConfirmed] = useState(workspace);
   const incomingRevision = workspace?.document.revision;
   const previousRevision = useRef(incomingRevision);
@@ -333,11 +341,16 @@ function LibraryContent({
       if (confirmedSelection && latestSelection.current === snapshot)
         onRebound?.(snapshot);
     } catch (reason) {
+      const code = nativeErrorCode(reason);
       if (
-        nativeErrorCode(reason) === "REBIND_TARGET_CHANGED" &&
-        latestSelection.current === snapshot
-      )
-        changeSelection(undefined);
+        latestSelection.current === snapshot &&
+        (code === "DEVICE_NOT_FOUND" ||
+          code === "DISCOVERY_STALE" ||
+          code === "REBIND_TARGET_CHANGED")
+      ) {
+        latestSelection.current = undefined;
+        setChoice({ bindingId: snapshot.bindingId });
+      }
       throw reason;
     }
     if (latestSelection.current === snapshot) changeSelection(undefined);

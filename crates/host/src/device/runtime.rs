@@ -96,8 +96,8 @@ type PluginCatalog = Arc<dyn Fn() -> HostResult<Vec<RegisteredTransport>> + Send
 
 struct DirectoryState {
     directory: DeviceDirectory,
-    // 仅跟踪接纳前的原生打开。调用取消或失败后，弱引用随下次打开或扫描回收。
-    opening: Vec<Weak<DeviceDescriptor>>,
+    // 打开和重绑都在提交前复查。调用结束后弱引用随下次选择或扫描回收。
+    locations: Vec<Weak<DeviceDescriptor>>,
     anchors: BTreeMap<Id, (DeviceDescriptor, usize)>,
     plugins: Vec<RegisteredTransport>,
     plugins_stale: bool,
@@ -106,7 +106,7 @@ struct DirectoryState {
 impl DirectoryState {
     fn invalidate_moved_devices(&mut self) {
         let list = self.directory.snapshot();
-        self.opening.retain(|pending| {
+        self.locations.retain(|pending| {
             let Some(selected) = pending.upgrade() else {
                 return false;
             };
@@ -134,28 +134,49 @@ impl DirectoryState {
         snapshot
     }
 }
-pub(super) struct OpeningLocation {
+pub(crate) struct DeviceLocation {
     runtime: Arc<RuntimeState>,
     selected: Arc<DeviceDescriptor>,
+    purpose: LocationPurpose,
 }
-impl OpeningLocation {
-    pub(super) fn check(&self) -> HostResult<()> {
+
+enum LocationPurpose {
+    Open,
+    Rebind,
+}
+
+impl DeviceLocation {
+    pub(crate) fn descriptor(&self) -> &DeviceDescriptor {
+        &self.selected
+    }
+
+    pub(crate) fn check(&self) -> HostResult<()> {
         if self.runtime.stopping.load(Ordering::SeqCst) {
             return Err(stopped());
         }
+        if self.selected.fingerprint.transport == DeviceTransportKind::Virtual {
+            return Ok(());
+        }
         let state = self.runtime.state.lock().map_err(|_| unavailable())?;
-        if state.directory.snapshot().stale {
+        if state.directory.snapshot().stale
+            || (matches!(self.purpose, LocationPurpose::Rebind) && state.plugins_stale)
+        {
             return Err(stale());
         }
-        // 同一个端口先被替换再恢复，也不能接受旧句柄。
+        // 位置一旦失效，即使端口随后恢复也不能继续使用旧确认。
         let request = Arc::downgrade(&self.selected);
-        if !state.opening.iter().any(|item| item.ptr_eq(&request)) {
-            return Err(HostError::new(
-                "DEVICE_NOT_FOUND",
-                "Device location changed while opening",
-            ));
+        if state.locations.iter().any(|item| item.ptr_eq(&request)) {
+            return Ok(());
         }
-        Ok(())
+        Err(match self.purpose {
+            LocationPurpose::Open => {
+                HostError::new("DEVICE_NOT_FOUND", "Device location changed while opening")
+            }
+            LocationPurpose::Rebind => HostError::new(
+                "REBIND_TARGET_CHANGED",
+                "Device location changed before saving the binding",
+            ),
+        })
     }
 }
 
@@ -219,7 +240,7 @@ impl DeviceRuntime {
             projections,
             state: Mutex::new(DirectoryState {
                 directory: DeviceDirectory::default(),
-                opening: Vec::new(),
+                locations: Vec::new(),
                 anchors: BTreeMap::new(),
                 plugins: Vec::new(),
                 plugins_stale: false,
@@ -413,7 +434,7 @@ impl DeviceRuntime {
         Ok(handoff)
     }
 
-    pub(super) fn watch_location(&self, device_id: &Id) -> HostResult<Option<OpeningLocation>> {
+    pub(super) fn watch_location(&self, device_id: &Id) -> HostResult<Option<DeviceLocation>> {
         if device_id.as_str() == VIRTUAL_ECHO {
             return Ok(None);
         }
@@ -427,13 +448,53 @@ impl DeviceRuntime {
             .iter()
             .find(|item| &item.device_id == device_id)
             .ok_or_else(missing)?;
-        let selected = Arc::new(device.clone());
-        state.opening.retain(|item| item.strong_count() != 0);
-        state.opening.push(Arc::downgrade(&selected));
-        Ok(Some(OpeningLocation {
+        let descriptor = device.clone();
+        Ok(Some(self.track_location(
+            &mut state,
+            descriptor,
+            LocationPurpose::Open,
+        )))
+    }
+
+    pub(super) fn watch_rebind(&self, device_id: &Id) -> HostResult<DeviceLocation> {
+        let mut state = self.inner.state.lock().map_err(|_| unavailable())?;
+        let directory = state.snapshot(&self.inner.identity.host_id);
+        let descriptor = directory
+            .devices
+            .into_iter()
+            .find(|device| &device.device_id == device_id)
+            .ok_or_else(missing)?;
+        match descriptor.fingerprint.transport {
+            DeviceTransportKind::Plugin => {
+                return Err(HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "Plugin transport bindings need explicit parameters",
+                ));
+            }
+            DeviceTransportKind::Serial | DeviceTransportKind::Pty if directory.stale => {
+                return Err(stale());
+            }
+            _ => {}
+        }
+        Ok(self.track_location(&mut state, descriptor, LocationPurpose::Rebind))
+    }
+
+    fn track_location(
+        &self,
+        state: &mut DirectoryState,
+        descriptor: DeviceDescriptor,
+        purpose: LocationPurpose,
+    ) -> DeviceLocation {
+        let selected = Arc::new(descriptor);
+        if selected.fingerprint.transport != DeviceTransportKind::Virtual {
+            state.locations.retain(|item| item.strong_count() != 0);
+            state.locations.push(Arc::downgrade(&selected));
+        }
+        DeviceLocation {
             runtime: self.inner.clone(),
             selected,
-        }))
+            purpose,
+        }
     }
     pub fn opener(self: &Arc<Self>) -> TransportOpener {
         let runtime = self.clone();

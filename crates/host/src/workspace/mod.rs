@@ -60,6 +60,15 @@ impl WorkspaceService {
         expected_revision: U64,
         value: WorkspaceDocument,
     ) -> HostResult<WorkspaceSnapshot> {
+        self.save_checked(expected_revision, value, || Ok(()))
+    }
+
+    pub(crate) fn save_checked(
+        &self,
+        expected_revision: U64,
+        value: WorkspaceDocument,
+        before_commit: impl FnOnce() -> HostResult<()>,
+    ) -> HostResult<WorkspaceSnapshot> {
         self.ensure_editable()?;
         if value.archived && self.workspace_id.as_str() == "default" {
             return Err(serial_workbench_core::HostError::new(
@@ -69,6 +78,7 @@ impl WorkspaceService {
         }
         value.validate()?;
         let (json, value) = encode(value)?;
+        before_commit()?;
         let saved = self.store.compare_and_swap_workspace(
             &self.id,
             expected_revision,

@@ -13,4 +13,5 @@ pub use reconnect::{ReconnectDecision, ReconnectGate, ReconnectResponsibility};
 pub use sessions::{BindingResolver, DeviceService, TransportOpener};
 
 mod runtime;
+pub(crate) use runtime::DeviceLocation;
 pub use runtime::{DeviceProvider, DeviceRuntime};

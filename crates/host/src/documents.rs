@@ -3,6 +3,7 @@
 mod command_archive_api;
 use crate::{
     auth::{AuthService, AuthenticatedActor},
+    device::DeviceLocation,
     files::FileService,
     settings::{SettingsService, export_document, import_document},
     state::ProjectionStore,
@@ -321,7 +322,7 @@ impl DocumentService {
         actor: &AuthenticatedActor,
         call: &Call,
         action: BuiltinAction,
-        descriptor: Option<DeviceDescriptor>,
+        location: Option<DeviceLocation>,
         operation_id: &Id,
     ) -> Settlement {
         let outcome = match action {
@@ -342,7 +343,7 @@ impl DocumentService {
                         None,
                     )
                 }),
-            _ => self.save(actor, call, action, descriptor),
+            _ => self.save(actor, call, action, location),
         };
         match outcome {
             Ok((result, error)) => Settlement {
@@ -453,7 +454,7 @@ impl DocumentService {
         actor: &AuthenticatedActor,
         call: &Call,
         action: BuiltinAction,
-        descriptor: Option<DeviceDescriptor>,
+        location: Option<DeviceLocation>,
     ) -> HostResult<(ActionResult, Option<HostError>)> {
         let reference = Self::reference(&call.target)?;
         let lock = self.document_lock(&reference)?;
@@ -474,7 +475,7 @@ impl DocumentService {
                         decode::<FavoritesSaveParams>(&call.params)?.binding_ids;
                 } else {
                     let params: RebindParams = decode(&call.params)?;
-                    let descriptor = descriptor.ok_or_else(invalid)?;
+                    let descriptor = location.as_ref().ok_or_else(invalid)?.descriptor();
                     if descriptor.device_id != params.device_id
                         || descriptor.host_id != call.target.host_id
                     {
@@ -494,10 +495,10 @@ impl DocumentService {
                         .iter_mut()
                         .find(|binding| binding.binding_id == params.binding_id)
                         .ok_or_else(invalid)?;
-                    binding.host_id = descriptor.host_id;
-                    binding.device_id = descriptor.device_id;
-                    binding.port_name = Some(descriptor.system_name);
-                    binding.fingerprint = descriptor.fingerprint;
+                    binding.host_id = descriptor.host_id.clone();
+                    binding.device_id = descriptor.device_id.clone();
+                    binding.port_name = Some(descriptor.system_name.clone());
+                    binding.fingerprint = descriptor.fingerprint.clone();
                 }
                 value.validate()?;
                 Document::Workspace(WorkspaceDocumentResult {
@@ -567,7 +568,12 @@ impl DocumentService {
                         Document::Workspace(mut result) => {
                             result.document =
                                 WorkspaceService::new(self.store.clone(), call.target.id.clone())
-                                    .save(expected, result.document.value)?;
+                                    .save_checked(expected, result.document.value, || {
+                                    if let Some(location) = &location {
+                                        location.check()?;
+                                    }
+                                    Ok(())
+                                })?;
                             Document::Workspace(result)
                         }
                     })
