@@ -44,7 +44,7 @@
 
 **贯穿各步。** 从第一个界面就验 UX-02/04/10/13/14 的键盘、缩放、屏读和中英。首个入口就核对权限、取消与回执。[SEC-06 许可清单](./acceptance/release.md#许可清单sec-06)默认离线，可显式补查缺少本地清单的公开依赖。[PERF-08 长稳核对](./acceptance/host.md#长稳证据perf-08)已可离线运行。选依赖时先核许可，候选确定前先用短测核实采样。前四步可用受控对端与虚拟设备，实机到位按 [T01–T14](./requirements.md#附件验收方案与功能映射)补[现场证据](#验收边界与未决问题)。
 
-**macOS 烧录。** [对端和事件校验已合入 #378](https://github.com/YanChao001/serial-workbench/pull/378)。两种架构的原六例通过。AUTO-18、XFER-07 的[扩展专项](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回)已通过。继续验证[第七个工作台场景](./acceptance/firmware.md#待接入的-macos-esptool-工作台场景)，核对签名包、整片读回、串口交还和独立收发。
+**macOS 烧录。** [对端和事件校验已合入 #378](https://github.com/YanChao001/serial-workbench/pull/378)。[两种架构的原生工作台](./acceptance/firmware.md#macos-esptool-工作台场景)各通过七例，覆盖 AVRDUDE、BOSSA 和 esptool，已核对签名包、选文件、整片读回、串口交还和独立收发。AUTO-18、XFER-07 仍需按[适用范围](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回)补板卡和正式分发证据。
 
 ### 验收统计
 

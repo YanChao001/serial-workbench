@@ -148,7 +148,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | `replay-transmit`、`replay-readonly`                                        | 四目标发送式或只读回放。`linux-replay-readonly` 只复验 Linux。 [发送式](./acceptance/replay.md#发送式回放保护log-14) · [只读](./acceptance/replay.md#只读回放控制) |
 | `windows-firmware`                                                          | Windows 双签名包烧录生命周期、USB DFU 和 OpenOCD 原生工作台。 [烧录专项](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)                          |
 | `linux-firmware`                                                            | Ubuntu x64 的原生工作台、真实 GTK 文件选择和双签名包烧录。 [Linux 烧录专项](./acceptance/firmware.md#linux-原生工作台烧录auto-18xfer-07)                           |
-| `macos-firmware`                                                            | macOS 两架构的原生文件选择、AVRDUDE、BOSSA 烧录及串口交还。 [Mac 烧录专项](./acceptance/firmware.md#macos-原生工作台烧录auto-18xfer-07)                            |
+| `macos-firmware`                                                            | macOS 两架构的原生文件选择、AVRDUDE、BOSSA、esptool 烧录及串口交还。 [Mac 烧录专项](./acceptance/firmware.md#macos-原生工作台烧录auto-18xfer-07)                   |
 | `linux-openocd`                                                             | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，烧录后从独立 ST-Link 对端核对 Flash。                                                                              |
 | `linux-usb-dfu`                                                             | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，通过独立 USB DFU 对端核对跨两个扇区的写入和读回。                                                                  |
 | `macos-input`                                                               | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                                            |
@@ -201,7 +201,7 @@ Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/
 | `macos-bossac`            | macOS   | 整片擦除确认、末页填充、读回损坏、取消及串口交还。[macOS BOSSA](./acceptance/firmware.md#macos-bossa-签名参考包auto-18xfer-07)                                                                                                                                                                      |
 | `macos-esptool-extension` | macOS   | 独立扩展、隔离对端、默认 stub 写入与整片读回。[原生 Host 证据](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回)                                                                                                                                                                     |
 
-macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `artifacts/runtime-preflight/<套件名>/`。原生工作台另选[原生预检](#原生预检)。暂停时 `macos-firmware` 覆盖 AVRDUDE 和 BOSSA，esptool 的桌面选文件和确认流程[仍待接入](./acceptance/firmware.md#待接入的-macos-esptool-工作台场景)。
+macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `artifacts/runtime-preflight/<套件名>/`。原生工作台另选[原生预检](#原生预检)。[macos-firmware 七个场景](./acceptance/firmware.md#macos-esptool-工作台场景)分别核对系统选文件、确认、独立读回和串口交还。
 
 #### 签名、安装与升级
 

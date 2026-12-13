@@ -186,14 +186,13 @@ PTY 及 Host 均由 runner 持有控制管道。Host 和桌面共用 PTY 分配�
 
 本批覆盖上表列出的原生工作台场景，交付与界面修正见 [PR #359](https://github.com/YanChao001/serial-workbench/pull/359)。AUTO-18、XFER-07 整项保持进行中，剩余适用平台、最低支持系统、Windows 实物板卡和正式分发继续验收。
 
-### 待接入的 macOS esptool 工作台场景
+### macOS esptool 工作台场景
 
-[扩展专项](#macos-esptool-默认-stub-写入与整片读回)已验证 Host 和隔离对端。[PR #378](https://github.com/YanChao001/serial-workbench/pull/378) 已合入 [Rust 对端](../../crates/host/examples/macos_firmware_peer.rs)和[事件校验](../../e2e/firmware-peer.mjs)。`node --test e2e/firmware-peer.test.mjs` 六项通过，覆盖擦除范围、完整报文及独立回复。[Intel 和 Apple Silicon 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49065273388)验证了原有 AVRDUDE、BOSSA 六例。第七例按下列步骤验收。
+[PR #378](https://github.com/YanChao001/serial-workbench/pull/378) 已合入 [Rust 对端](../../crates/host/examples/macos_firmware_peer.rs)和[事件校验](../../e2e/firmware-peer.mjs)。[原六例](https://github.com/YanChao001/serial-workbench/actions/runs/49065273388)保留 AVRDUDE、BOSSA 的写入、异常读回和取消。设置 `SWB_ESP32_QEMU_STUB` 时，[桌面预检](../../scripts/ci-macos-firmware.sh)通过[夹具](../../e2e/firmware-fixture.mjs)接入同架构的签名参考包和仿真器，追加 `esptool-success`。
 
-1. **核对仿真器。** 只有显式提供 `SWB_ESP32_QEMU_STUB` 才等待 `esptool-success`。保留不使用仿真器时的原六例。
-2. **准备同源输入。** [桌面预检脚本](../../scripts/ci-macos-firmware.sh)和[夹具](../../e2e/firmware-fixture.mjs)需接入对应架构的签名包、固件与 ESP32 仿真环境，复用[扩展专项](../../scripts/ci-macos-esptool-extension.sh)已验证的材料。核对输入摘要和候选身份。
-3. **接入工作台和收据。** 用[原生用例](../../e2e/specs/firmware.spec.mjs)选择文件，核对确认前没有交接操作，确认后只有一个操作。检查擦除范围、整片读回、串口交还和新会话代次。新对端回复与发送内容不同，分别比对 TX 和 RX，现有[同文回显检查](../../e2e/specs/workbench.mjs)只能覆盖原场景。
-4. **两种架构分别复验。** 更新汇总脚本的预期场景，按上方原生预检运行。分别核对原六例、新增的 esptool 成功场景及对端退出收据。扩展侧的拒绝和取消证据按原范围保留。
+[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49068306760/job/150935731886) 和 [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49068306760/job/150935732077) 各通过七例。第七例从[工作台](../../e2e/specs/firmware.spec.mjs)打开系统文件选择器，确认前没有交接，确认后只有一次操作。核对 4,099 字节固件、擦除范围 `[0x10000, 0x12000)` 和 4 MiB 整片读回。交还后会话代次增加一次，分别比对实际发出和独立回复的字节，最后确认控制通道已关闭。
+
+esptool 的拒绝与取消见[扩展专项](#macos-esptool-默认-stub-写入与整片读回)。测试使用隔离签名与模拟 Flash，实际板卡和正式分发单列验收。
 
 ## Windows BOSSA 串口单固件烧录（XFER-07）
 
