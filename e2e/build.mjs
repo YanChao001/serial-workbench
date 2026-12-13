@@ -46,6 +46,7 @@ function referenceTools(firmwareFixture, target) {
       ...REFERENCE_TOOLS,
       "sign_reference_avrdude",
       "sign_reference_bossac",
+      "sign_reference_esptool",
       "macos_firmware_peer",
     ];
   return [

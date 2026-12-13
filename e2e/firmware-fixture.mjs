@@ -1,13 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
+  accessSync,
+  constants,
   copyFileSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
   unlinkSync,
 } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { fileSha256 } from "../scripts/artifact-lib.mjs";
 import {
   prepareSignedReferenceEvidence,
@@ -356,41 +358,67 @@ export function prepareLinuxUsbFirmwareFixture(
   );
 }
 
-function prepareMacosFixtures(root, workspace, artifacts, build) {
+function prepareMacosFixtures(root, workspace, artifacts, build, env) {
   const peer = build.referenceTools.find(
     (file) => file.name === "macos_firmware_peer",
   );
   if (!peer) throw new Error("The owned macOS firmware peer is missing");
+  const images = [
+    { name: "avrdude", byteLength: 256, pageSize: 128, eraseEnd: 256 },
+    { name: "bossac", byteLength: 377, pageSize: 256, eraseEnd: 524288 },
+  ];
+  // 对端按环境变量是否存在等待第七例，不能只准备工具或只启动仿真器。
+  const esptool = [
+    env.SWB_ESP32_QEMU_STUB,
+    env.SWB_SIGNED_ESPTOOL_ARCHIVE,
+    env.SWB_SIGNED_ESPTOOL_RECEIPT,
+  ];
+  if (esptool.some((path) => path !== undefined)) {
+    if (!esptool.every((path) => path && isAbsolute(path)))
+      throw new Error(
+        "Set SWB_ESP32_QEMU_STUB, SWB_SIGNED_ESPTOOL_ARCHIVE and SWB_SIGNED_ESPTOOL_RECEIPT together using absolute paths.",
+      );
+    accessSync(env.SWB_ESP32_QEMU_STUB, constants.X_OK);
+    images.push({
+      name: "esptool",
+      byteLength: 4099,
+      pageSize: 4096,
+      eraseStart: 0x10000,
+      eraseEnd: 0x12000,
+    });
+  }
   const directory = join(artifacts, "macos-serial-peer");
   mkdirSync(directory, { mode: 0o700 });
   const inputs = {};
-  for (const [name, byteLength, pageSize, eraseEnd] of [
-    ["avrdude", 256, 128, 256],
-    ["bossac", 377, 256, 524288],
-  ]) {
+  for (const { name, byteLength, ...geometry } of images) {
     const prefix = `SWB_SIGNED_${name.toUpperCase()}`;
-    const fixture = readSignedReferenceFixture(
-      process.env[prefix + "_RECEIPT"],
-      name,
-    );
-    if (fixture.archive !== process.env[prefix + "_ARCHIVE"])
+    const fixture = readSignedReferenceFixture(env[prefix + "_RECEIPT"], name);
+    if (fixture.archive !== env[prefix + "_ARCHIVE"])
       throw new Error(
         `The macOS ${name} archive differs from its signing receipt`,
       );
     const signed = prepareSignedReferenceEvidence(fixture, workspace, name);
+    const reference = name === "esptool" ? "esptool/macos" : name;
     const manifest = JSON.parse(
       readFileSync(
         join(
           root,
-          `packages/plugin-sdk/examples/reference-${name}/manifest.json`,
+          `packages/plugin-sdk/examples/reference-${reference}/manifest.json`,
         ),
         "utf8",
       ),
     );
+    // AVRDUDE 在签名时将通用清单中的工具重定向到当前目标。
     const tool = manifest.platformResources.find(
-      (item) => item.kind === "tool",
+      ({ id, kind, target }) =>
+        id === name &&
+        kind === "tool" &&
+        (name === "avrdude" || target === build.target),
     );
-    if (!tool) throw new Error(`The ${name} reference tool is missing`);
+    if (!tool)
+      throw new Error(
+        `The ${name} reference tool is missing for ${build.target}`,
+      );
     const input = join(workspace, `firmware-${name}.bin`);
     const image = Buffer.from(
       Array.from({ length: byteLength }, (_, index) =>
@@ -411,16 +439,21 @@ function prepareMacosFixtures(root, workspace, artifacts, build) {
       toolVersion: tool.version,
       input,
       inputSha256: fileSha256(input),
-      pageSize,
-      eraseEnd,
+      ...geometry,
     };
   }
   return { peer, directory, inputs };
 }
 
-export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
+export function prepareFirmwareFixtures(
+  root,
+  workspace,
+  artifacts,
+  build,
+  macosEnv = process.env,
+) {
   if (build.target.endsWith("-apple-darwin")) {
-    return prepareMacosFixtures(root, workspace, artifacts, build);
+    return prepareMacosFixtures(root, workspace, artifacts, build, macosEnv);
   }
   const signer = build.referenceTools.find(
     (file) => file.name === "sign_firmware_e2e",

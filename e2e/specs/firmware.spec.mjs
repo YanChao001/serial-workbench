@@ -284,8 +284,10 @@ async function runFlash({
   input,
   offset,
   status,
+  statusTimeout = 30_000,
   label,
   mode,
+  response,
   cancel = false,
   errorCode,
   peer,
@@ -309,7 +311,10 @@ async function runFlash({
     ).setValue(offset);
   await byText("code", range, panel).waitForDisplayed();
   await click(fileButton("Review flash"));
-  await byText("code", range, "//*[@role='dialog']").waitForDisplayed();
+  const confirmation =
+    "//button[normalize-space()='Start flash']/ancestor::*[@role='dialog'][1]";
+  await byText("code", range, confirmation).waitForDisplayed();
+  await byText("p", basename(input), confirmation).waitForDisplayed();
   await browser.saveScreenshot(
     join(dir, "firmware-" + label + "-" + mode + "-confirm.png"),
   );
@@ -320,7 +325,7 @@ async function runFlash({
     else await flashStatus("Flashing 42%").waitForDisplayed();
     await click(fileButton("Cancel flash"));
   }
-  await flashStatus(status).waitForDisplayed({ timeout: 30000 });
+  await flashStatus(status).waitForDisplayed({ timeout: statusTimeout });
   if (errorCode) await byText("code", errorCode, panel).waitForDisplayed();
   await byText("p", "Serial port returned", panel).waitForDisplayed();
   await recipeSelect().waitForDisplayed();
@@ -330,8 +335,9 @@ async function runFlash({
     "The returned firmware form lost its selected flash tool",
   );
   await peer?.resume?.();
+  const written = await peer?.event("written");
   const observedBytes = peer
-    ? (await peer.event("written")).hex
+    ? written.hex
     : readFileSync(
         join(workspace, "tool-" + label + "-" + mode + ".txt"),
         "utf8",
@@ -345,15 +351,37 @@ async function runFlash({
   const payload = "FW-HANDOFF-" + label + "-" + mode;
   await (await sendDraft()).setValue(payload);
   await click($("button[aria-label='Send']"));
-  const resumed = await observe(
-    () => streamPayloadState(payload),
-    ({ acceptedTxRows, rxRows }) => acceptedTxRows === 1 && rxRows === 1,
-    "The returned serial session did not echo one write from the workbench",
-  );
-  if (peer) assert.equal((await peer.event("returned")).payload, payload);
+  const resumed = response
+    ? await observe(
+        async () => ({
+          received: await streamPayloadState(response),
+          sent: await streamPayloadState(payload),
+        }),
+        ({ sent, received }) =>
+          sent.acceptedTxRows === 1 && received.rxRows === 1,
+        "Missing accepted write or independent reply after handoff",
+      )
+    : await observe(
+        () => streamPayloadState(payload),
+        ({ acceptedTxRows, rxRows }) => acceptedTxRows === 1 && rxRows === 1,
+        "The returned serial session did not echo one write from the workbench",
+      );
+  const returned = await peer?.event("returned");
+  if (peer) assert.equal(returned.payload, payload);
+  if (response) {
+    assert.equal(returned.response, response);
+    assert.equal(resumed.sent.rows, 1);
+    assert.equal(resumed.received.rows, 1);
+  }
   return {
     status,
     resumed,
+    ...(response && {
+      payload: returned.payload,
+      response: returned.response,
+      eraseStart: written.eraseStart,
+      eraseEnd: written.eraseEnd,
+    }),
     ...(errorCode && { errorCode }),
     portReturned: true,
     selectedTool,
@@ -589,13 +617,16 @@ describeUnixSerial(
         avrdude,
         raw,
         bossac,
+        esptool,
         peer: executable,
         peerDirectory,
       } = JSON.parse(readFileSync(join(dir, "firmware-inputs.json"), "utf8"));
       const secondary = raw ?? bossac;
-      assert.notEqual(
-        avrdude.approval.publicKeySha256,
-        secondary.approval.publicKeySha256,
+      const fixtures = [avrdude, secondary];
+      if (esptool) fixtures.push(esptool);
+      assert.equal(
+        new Set(fixtures.map(({ approval }) => approval.publicKeySha256)).size,
+        fixtures.length,
       );
       await ready();
       await language("en");
@@ -607,6 +638,7 @@ describeUnixSerial(
 
       const installed = await installAndEnable(avrdude);
       const secondaryInstalled = await installAndEnable(secondary);
+      const esptoolInstalled = esptool && (await installAndEnable(esptool));
       const sessionTarget = async () => {
         const scopes = await hostQuery("state.scopes", "host");
         const [scope, ...others] = sessionScopes(scopes.value.scopes);
@@ -621,10 +653,10 @@ describeUnixSerial(
       });
       assert.deepEqual(
         discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
-        [avrdude.archiveSha256, secondary.archiveSha256].sort(),
+        fixtures.map((fixture) => fixture.archiveSha256).sort(),
       );
       await firmwareTab();
-      const choices = await recipes([avrdude, secondary].map(recipeLabel));
+      const choices = await recipes(fixtures.map(recipeLabel));
       await closeTransfer();
 
       const image = readFileSync(
@@ -684,6 +716,24 @@ describeUnixSerial(
               cancel: mode === "cancel",
             }));
           });
+      if (esptool) {
+        const bytes = readFileSync(esptool.input);
+        assert.equal(bytes.length, 4099);
+        assert.equal(fileSha256(esptool.input), esptool.inputSha256);
+        cases.push({
+          fixture: esptool,
+          tool: "esptool",
+          mode: "success",
+          input: basename(esptool.input),
+          label: "macos-esptool",
+          offset: "0x10000",
+          range: "[0x10000, 0x12000)",
+          expectedBytes: bytes.toString("hex"),
+          response: "FW-RETURN-macos-esptool-success",
+          status: "Write verified",
+          statusTimeout: 55_000,
+        });
+      }
       const receipts = {};
       for (const acceptance of cases) {
         const { mode } = acceptance;
@@ -770,6 +820,25 @@ describeUnixSerial(
             handoff.recipe.writeVerified,
             expectedState === "succeeded",
           );
+          if (acceptance.tool === "esptool") {
+            const { recipe } = handoff;
+            assert.equal(handoff.exitCode, 0);
+            assert.equal(recipe.packageId, esptool.packageId);
+            assert.equal(recipe.archiveSha256, esptool.archiveSha256);
+            assert.equal(
+              recipe.recipeId,
+              "swb.reference.esptool.macos.single-image",
+            );
+            assert.equal(recipe.toolId, "esptool");
+            assert.equal(recipe.toolVersion, esptool.toolVersion);
+            assert.equal(recipe.processStarted, true);
+            assert.equal(recipe.reopenErrorCode, undefined);
+            assert.equal(recipe.offset, esptool.eraseStart);
+            assert.equal(recipe.eraseStart, esptool.eraseStart);
+            assert.equal(recipe.eraseEnd, esptool.eraseEnd);
+            assert.equal(result.eraseStart, recipe.eraseStart);
+            assert.equal(result.eraseEnd, recipe.eraseEnd);
+          }
           const returned = await sessionTarget();
           assert.equal(returned.sessionId, session.sessionId);
           assert.equal(
@@ -808,9 +877,10 @@ describeUnixSerial(
             peer: fileSha256(executable),
             installed,
             secondaryInstalled,
+            esptoolInstalled,
             choices,
             receipts,
-            packages: [avrdude, secondary].map(
+            packages: fixtures.map(
               ({ packageId, version, archiveSha256, approval }) => ({
                 packageId,
                 version,

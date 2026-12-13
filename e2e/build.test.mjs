@@ -296,6 +296,7 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       "macos_firmware_peer",
       "sign_reference_avrdude",
       "sign_reference_bossac",
+      "sign_reference_esptool",
     ])
       assert.ok(
         firmware.some(
