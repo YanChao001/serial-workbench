@@ -4,12 +4,14 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import { useLocation } from "react-router-dom";
 import { AppSidebar } from "@/components/app-sidebar";
 import { TitleBar } from "@/components/title-bar";
 import { WindowBackground } from "@/components/window-background";
+import { SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/settings-model";
 import { useSettings } from "@/providers/settings";
 import { useCommands } from "@/providers/commands";
 import { ImmersiveNavigation } from "@/components/immersive-navigation";
@@ -20,6 +22,21 @@ import { useAppChrome } from "@/hooks/use-app-chrome";
 import "@/styles/app-navigation.css";
 import { CachedOutlet } from "./cached-outlet";
 import { WorkspaceSidebarContext } from "./workspace-sidebar-context";
+
+// 420px 窗口使用默认侧栏时，工作台仍能容纳草稿、行号和发送按钮。
+const WORKBENCH_MIN_WIDTH = 276;
+
+function subscribeViewport(listener: () => void) {
+  window.addEventListener("resize", listener);
+  return () => window.removeEventListener("resize", listener);
+}
+
+function workspaceSidebarLimit() {
+  return Math.max(
+    SIDEBAR_MIN_WIDTH,
+    Math.min(SIDEBAR_MAX_WIDTH, window.innerWidth - WORKBENCH_MIN_WIDTH),
+  );
+}
 
 /** 感知路由的应用布局；页面失败时保留导航能力 */
 export function AppShell() {
@@ -40,6 +57,16 @@ export function AppShell() {
   );
   const workspaceWidth =
     contentLayout === "workspace" ? workspaceSidebar : undefined;
+  const sidebarLimit = useSyncExternalStore(
+    subscribeViewport,
+    contentLayout === "workspace" && !settings.sidebarCollapsed
+      ? workspaceSidebarLimit
+      : () => SIDEBAR_MAX_WIDTH,
+  );
+  const sidebarWidth = Math.min(
+    workspaceWidth ?? settings.sidebarWidth,
+    sidebarLimit,
+  );
   const { fullscreen } = useCommands();
   const routes = APP_ROUTES.filter((route) => !route.hidden);
   const chrome = useAppChrome();
@@ -66,7 +93,7 @@ export function AppShell() {
         {
           "--app-sidebar-width": settings.sidebarCollapsed
             ? "var(--app-sidebar-collapsed-width)"
-            : `var(--app-sidebar-preview-width, ${workspaceWidth ?? settings.sidebarWidth}px)`,
+            : `var(--app-sidebar-preview-width, ${sidebarWidth}px)`,
         } as CSSProperties
       }
     >
@@ -79,6 +106,7 @@ export function AppShell() {
           routes={routes}
           onWidthPreview={previewSidebarWidth}
           workspaceWidth={workspaceWidth}
+          maxWidth={sidebarLimit}
           onWorkspaceWidthChange={
             workspaceWidth === undefined ? undefined : setWorkspaceSidebar
           }

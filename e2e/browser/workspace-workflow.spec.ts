@@ -1617,6 +1617,81 @@ test("a dark workspace keeps its connection and action menus compact", async ({
   await expect(workspaceSelect).toBeFocused();
 });
 
+test("narrow workbench preserves the preferred sidebar width and a readable draft", async ({
+  page,
+}, info) => {
+  const workspace = preset("Wide sidebar");
+  workspace.layout = { sidebarWidth: 308, panelHeight: 220 };
+  const text = "UNSENT 1234";
+  await page.setViewportSize({ width: 420, height: 650 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace,
+    drafts: { "shared-view": text },
+  });
+  await page.goto("./#/");
+  const sidebar = page.locator("#app-sidebar");
+  const handle = page.getByRole("separator", { name: "Resize sidebar" });
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const checkWidth = async (width: number, limit: number) => {
+    await expect(handle).toHaveAttribute("aria-valuemax", String(limit));
+    await expect(handle).toHaveAttribute("aria-valuenow", String(width));
+    await expect(handle).toHaveAttribute("aria-valuetext", `${width}px`);
+    await expect(sidebar).toHaveCSS("width", `${width}px`);
+    await expect(page.locator(".app-main")).toHaveCSS(
+      "inset-inline-start",
+      `${width}px`,
+    );
+    await expect(draft).toHaveValue(text);
+  };
+  await checkWidth(144, 144);
+  await expect(draft).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      draft.evaluate((element) => element.scrollHeight - element.clientHeight),
+    )
+    .toBeLessThanOrEqual(1);
+  await draft.press("Shift+Tab");
+  const clear = page.getByRole("button", { name: "Clear send draft" });
+  await expect(clear).toBeFocused();
+  await expect(clear).toBeInViewport({ ratio: 1 });
+  await clear.press("Tab");
+  await expect(draft).toBeFocused();
+  await evidence(page, info, "workspace-draft-narrow");
+
+  await handle.press("End");
+  await handle.press("ArrowRight");
+  await handle.click();
+  await page.setViewportSize({ width: 1060, height: 650 });
+  await checkWidth(308, 360);
+  const bounds = await handle.boundingBox();
+  if (!bounds) throw new Error("Missing sidebar separator");
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 48, y);
+  await checkWidth(260, 360);
+  await page.setViewportSize({ width: 420, height: 650 });
+  await checkWidth(144, 144);
+  await page.mouse.up();
+  await page.setViewportSize({ width: 1060, height: 650 });
+  await checkWidth(308, 360);
+
+  await page.setViewportSize({ width: 420, height: 650 });
+  await checkWidth(144, 144);
+  await handle.press("Enter");
+  await page.setViewportSize({ width: 1060, height: 650 });
+  await checkWidth(144, 360);
+  await handle.press("ArrowLeft");
+  await checkWidth(136, 360);
+  await handle.dblclick();
+  await checkWidth(144, 360);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("reopens saved views and starts only the explicitly selected connection or script", async ({
   page,
 }, info) => {
