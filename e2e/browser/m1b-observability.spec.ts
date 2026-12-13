@@ -617,7 +617,60 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
     name: en["workbench.metrics"],
     exact: true,
   });
-  await expect(dialog.getByText("222 B/s", { exact: true })).toBeVisible();
+  const session = dialog.getByRole("region", {
+    name: en["workbench.sessionMetrics"],
+    exact: true,
+  });
+  const received = metricValue(session, en["workbench.rxBytes"]);
+  const rate = metricValue(session, en["workbench.rxBytesPerSecond"]);
+  const memory = metricValue(dialog, en["workbench.rss"]);
+  await expect(rate).toBeVisible();
+  await expect(rate).toHaveText("222 B/s");
+  await expect(received).toHaveAttribute("title", observations.metrics.rxBytes);
+  await expect(memory).toHaveAttribute("title", "104857600");
+
+  await page.evaluate(() => {
+    window.workbenchFixture.sessionMetricsSample = "denied";
+  });
+  await expect(session.locator("p")).toHaveText(
+    en["workbench.metricUnavailable"],
+  );
+  await expect(session.locator("p")).toBeVisible();
+  await expect(received).toHaveCount(0);
+  await expect(rate).toHaveCount(0);
+  await expect(memory).toHaveText("104.86 MB");
+
+  // 恢复会话采样，同时让 Host 返回另一实例的数据。两个读数独立失效。
+  await page.evaluate(({ metrics, hostMetrics }) => {
+    window.workbenchFixture.sessionMetricsSample = {
+      ...metrics,
+      rxBytes: "9007199254742443",
+      rxBytesPerSecond: "444",
+      observedAt: "2026-11-08T12:00:04Z",
+      observedMonoNs: "2223456789",
+    };
+    window.workbenchFixture.hostMetricsSample = {
+      ...hostMetrics,
+      instanceEpoch: "2",
+    };
+  }, observations);
+  await expect(rate).toHaveText("444 B/s");
+  await expect(received).toHaveAttribute("title", "9007199254742443");
+  await expect(memory).toHaveCount(0);
+  await expect(dialog.locator(".workbench-metrics > p")).toHaveText(
+    en["workbench.metricUnavailable"],
+  );
+  await page.evaluate((sample) => {
+    window.workbenchFixture.hostMetricsSample = {
+      ...sample,
+      rssBytes: "110000000",
+    };
+  }, observations.hostMetrics);
+  await expect(memory).toBeVisible();
+  await expect(memory).toHaveAttribute("title", "110000000");
+  await expect(rate).toBeVisible();
+  await expect(rate).toHaveText("444 B/s");
+  await expect(dialog.locator(".workbench-metrics > p")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(inspect).toBeFocused();

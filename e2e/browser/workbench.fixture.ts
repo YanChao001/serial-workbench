@@ -166,6 +166,8 @@ export type WorkbenchFixture = {
     waiting: Promise<void>;
     release: () => void;
   };
+  sessionMetricsSample?: SessionMetrics | "denied";
+  hostMetricsSample?: HostMetrics;
   deniedRawSessions: string[];
   rawCursorGate?: Promise<void>;
   releaseRawCursor?: () => void;
@@ -4917,20 +4919,31 @@ export async function seedWorkbenchFixture(
                         retryable: false,
                       },
                     };
-              if (query.actionId === "session.metrics" && observationProfile)
+              if (query.actionId === "session.metrics" && observationProfile) {
+                const sample =
+                  fixture.sessionMetricsSample ?? observationProfile.metrics;
+                if (sample === "denied")
+                  return {
+                    ok: false,
+                    error: {
+                      code: "PERMISSION_DENIED",
+                      message: "Session metrics denied",
+                      retryable: false,
+                    },
+                  };
                 return {
                   ok: true,
-                  result: {
-                    kind: "session_metrics",
-                    value: observationProfile.metrics,
-                  },
+                  result: { kind: "session_metrics", value: sample },
                 };
+              }
               if (query.actionId === "host.metrics" && observationProfile)
                 return {
                   ok: true,
                   result: {
                     kind: "host_metrics",
-                    value: observationProfile.hostMetrics,
+                    value:
+                      fixture.hostMetricsSample ??
+                      observationProfile.hostMetrics,
                   },
                 };
               if (query.actionId === "file.metadata" && fileMetadata)
