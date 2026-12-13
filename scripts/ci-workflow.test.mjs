@@ -1260,6 +1260,22 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
 });
 
+test("connection preflight confines serial component execution to Intel macOS", () => {
+  const step = read(".github/workflows/runtime-preflight.yml")
+    .split(/^ {6}- name: /m)
+    .find((part) => part.startsWith("验证收藏与最近连接的恢复和重绑"));
+  assert.ok(step);
+  assert.ok(step.includes("component_options=(--maxWorkers=2)"));
+  assert.match(
+    step,
+    /if \[\[ "\$RUNTIME_TARGET" == "x86_64-apple-darwin" \]\]; then\s+component_options=\(--maxWorkers=1 --testTimeout=15000 --reporter=verbose\)\s+fi/,
+  );
+  assert.ok(
+    step.includes('workspace-startup.test.tsx "${component_options[@]}"'),
+  );
+  assert.ok(step.includes("--workers=1 --retries=0"));
+});
+
 test("macOS tool ownership preflight skips unrelated setup and keeps its evidence", () => {
   const suiteInput = ci
     .split("      runtime_preflight_suite:\n")[1]
