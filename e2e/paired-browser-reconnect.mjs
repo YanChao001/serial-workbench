@@ -277,6 +277,25 @@ try {
     await expect(
       receive.getByRole("radio", { name: "HEX", exact: true }),
     ).toBeChecked();
+    const options = receive.getByRole("button", { name: "Display options" });
+    await options.click();
+    const width = page.getByRole("combobox", { name: "HEX bytes per line" });
+    await width.click();
+    await page.getByRole("option", { name: "8", exact: true }).click();
+    await width.press("Escape");
+    await expect(options).toBeFocused();
+    const hexRows = (
+      await log.locator("[data-hex-source]").allTextContents()
+    ).flatMap((block) => block.split("\n"));
+    const rowBytes = hexRows.map((row) => row.split(" ").length);
+    assert.deepEqual(rowBytes, [8, 6, 8, 5]);
+    assert.equal(
+      hexRows.join(" ").replaceAll(" ", ""),
+      received.toString("hex").toUpperCase(),
+    );
+    await expect(hex).toBeChecked();
+    await expect(draft).toHaveValue(invalid);
+    await expect(button).toBeDisabled();
     await receive.getByRole("radio", { name: "Text", exact: true }).click();
     await expect(log).toContainText("check-config");
     await expect(log).toContainText("write-ready");
@@ -297,7 +316,7 @@ try {
     );
     await expect(button).toBeEnabled();
     assert.deepEqual(writes, []);
-    return { rawSha256, draftHex: valid };
+    return { rawSha256, rowBytes, draftHex: valid };
   }
   async function reconnect() {
     const nextEpoch = String(BigInt(epoch) + 1n);

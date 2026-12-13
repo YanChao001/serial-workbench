@@ -66,26 +66,17 @@ export async function expectRawBytes(page: Page, bytes: Buffer) {
   const terminal = page.getByRole("region", { name: "Receive", exact: true });
   await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
   const expectedSha256 = createHash("sha256").update(bytes).digest("hex");
-  const renderedBytes = async () =>
-    Buffer.from(
-      (
-        await terminal
-          .getByRole("log")
-          .locator("[data-hex-source]")
-          .allTextContents()
-      )
-        .join("")
-        .replace(/\s/g, ""),
-      "hex",
-    );
+  const payload = terminal.getByRole("log").locator("[data-hex-source]");
   await expect
-    .poll(async () => (await renderedBytes()).length)
-    .toBe(bytes.length);
-  const rawSha256 = createHash("sha256")
-    .update(await renderedBytes())
-    .digest("hex");
-  expect(rawSha256).toBe(expectedSha256);
-  return rawSha256;
+    .poll(async () => {
+      const hex = (await payload.allTextContents()).join("").replace(/\s/g, "");
+      // Buffer.from 遇到非 HEX 或半字节会静默截断，不能把正确前缀当作完整显示。
+      if (hex.length !== bytes.length * 2) return `HEX length: ${hex.length}`;
+      if (/[^0-9a-f]/i.test(hex)) return "Invalid HEX";
+      return createHash("sha256").update(Buffer.from(hex, "hex")).digest("hex");
+    })
+    .toBe(expectedSha256);
+  return expectedSha256;
 }
 
 type ReceiveOptions = {
