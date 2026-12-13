@@ -7,6 +7,47 @@ use crate::{
 use serde_json::json;
 use std::time::Duration;
 
+fn test_manager(
+    h: &support::Harness,
+    gates: crate::node_test_gates::NodeTestGates,
+) -> NodePackageManager {
+    let catalog = crate::registry::Registry::new(h.store.clone(), h.auth.clone())
+        .unwrap()
+        .runtime;
+    NodePackageManager::new(
+        h.store.clone(),
+        h.auth.clone(),
+        h.host.files().clone(),
+        catalog,
+        Arc::new(crate::clock::SystemClock::default()),
+        gates,
+    )
+}
+
+#[tokio::test]
+async fn settle_wakes_empty_recovery_without_cancelling_accepted_work() {
+    let h = support::Harness::new().await;
+    let gates = crate::node_test_gates::NodeTestGates::default();
+    let mut scan = gates.recovery_scan_completed.arm();
+    let manager = Arc::new(test_manager(&h, gates));
+    let changes = manager.runtime.subscribe();
+    let recovery = NodePackageManager::start_recovery(&manager);
+    // 首轮空扫描已完成，监督器尚未进入等待。关停通知不能丢失。
+    scan.entered().await;
+    manager.request_quiesce(false);
+    scan.release();
+    tokio::time::timeout(Duration::from_secs(2), recovery)
+        .await
+        .expect("idle recovery must exit without a catalog change")
+        .unwrap();
+    assert!(!changes.has_changed().unwrap());
+    assert!(!*manager.stop.borrow());
+    manager.request_quiesce(true);
+    manager.request_quiesce(false);
+    assert!(*manager.stop.borrow());
+    h.host.shutdown().await.unwrap();
+}
+
 #[test]
 fn queued_install_deadline_settles_without_dispatching_or_reading_the_archive() {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -54,17 +95,7 @@ fn queued_install_deadline_settles_without_dispatching_or_reading_the_archive() 
                 &operator,
             )
             .unwrap();
-        let catalog = crate::registry::Registry::new(h.store.clone(), h.auth.clone())
-            .unwrap()
-            .runtime;
-        let manager = NodePackageManager::new(
-            h.store.clone(),
-            h.auth.clone(),
-            h.host.files().clone(),
-            catalog,
-            Arc::new(crate::clock::SystemClock::default()),
-            crate::node_test_gates::NodeTestGates::default(),
-        );
+        let manager = test_manager(&h, crate::node_test_gates::NodeTestGates::default());
         let params = NodePackageInstallParams {
             archive_ref: reference,
             source: NodePackageInstallSource::Local,
