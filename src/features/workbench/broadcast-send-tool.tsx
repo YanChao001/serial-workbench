@@ -1,5 +1,9 @@
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
-import { TX_MAX_BYTES, type TxReceipt } from "@serial-workbench/contracts";
+import {
+  ContractValidationError,
+  TX_MAX_BYTES,
+  type TxReceipt,
+} from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -130,22 +134,18 @@ export default function BroadcastSendTool({
         (await host.checkAction({ actionId, target, params }, signal)).allowed,
       admit: (call) => host.invoke(call),
       observe: async (operation) => {
-        try {
-          return await host.waitForOperation(
-            operation,
-            undefined,
-            "succeeded",
-            250,
-          );
-        } catch (reason) {
-          const result = await connection.client.query(
-            connection.buildQuery("operation.get", connection.hostTarget, {
-              operationId: operation.operationId,
-            }),
-          );
-          if (result.kind !== "operation") throw reason;
-          return result.value.operation;
-        }
+        if (operation.state !== "unknown")
+          return host.waitForOperation(operation, undefined, "terminal", 250);
+
+        // 未知也是终态，用户手动复查时才向 Host 读一次原操作。
+        const result = await connection.client.query(
+          connection.buildQuery("operation.get", connection.hostTarget, {
+            operationId: operation.operationId,
+          }),
+        );
+        if (result.kind !== "operation")
+          throw new ContractValidationError("Invalid broadcast receipt");
+        return result.value.operation;
       },
       cancel: (operation) => requestOperationCancel(host, operation),
     });
