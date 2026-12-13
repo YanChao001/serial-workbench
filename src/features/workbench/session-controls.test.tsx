@@ -73,12 +73,88 @@ it("holds control buttons until the admitted operation actually finishes", async
     screen.getByText("Waiting for the device to confirm DTR on."),
   ).toHaveAttribute("role", "status");
   expect(screen.getByRole("button", { name: "DTR on" })).toBeDisabled();
-  await act(async () => finish({ ...accepted, state: "succeeded" }));
+  await act(async () =>
+    finish({
+      ...accepted,
+      state: "succeeded",
+      result: {
+        kind: "control",
+        value: {
+          line: "dtr",
+          requested: true,
+          actual: true,
+          status: "confirmed",
+        },
+      },
+    }),
+  );
   expect(
     screen.queryByText("Waiting for the device to confirm DTR on."),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "DTR on" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(getUserLog()).toEqual([]);
 });
+
+it.each([
+  { line: "dtr", requested: true, button: "DTR on" },
+  { line: "rts", requested: false, button: "RTS off" },
+] as const)(
+  "warns once when the device confirms the opposite $line level and keeps the actual receipt",
+  async ({ line, requested, button }) => {
+    const accepted: Operation = {
+      ...operation(`opposite-${line}`),
+      actionId: "session.control",
+      target,
+      state: "queued",
+    };
+    const terminal: Operation = {
+      ...accepted,
+      state: "succeeded",
+      result: {
+        kind: "control",
+        value: { line, requested, actual: !requested, status: "confirmed" },
+      },
+    };
+    const props = {
+      session: session(),
+      target,
+      labels: controlLabels,
+      invoke: vi.fn().mockResolvedValue(accepted),
+      waitForOperation: vi.fn().mockResolvedValue(terminal),
+      watchActions: allowControlActions,
+    };
+    const view = render(
+      <SessionControls mode="controls" {...props} operations={[]} />,
+    );
+    const action = screen.getByRole("button", { name: button });
+    fireEvent.click(action);
+    const expected = requested
+      ? "DTR · Requested: On (Not applied) · Actual: Off · Confirmed"
+      : "RTS · Requested: Off (Not applied) · Actual: On · Confirmed";
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    expect(action).toBeEnabled();
+    expect(props.invoke).toHaveBeenCalledOnce();
+    view.rerender(
+      <SessionControls mode="controls" {...props} operations={[terminal]} />,
+    );
+    openReceipts();
+    expect(screen.getByLabelText("Control receipt")).toHaveTextContent(
+      expected,
+    );
+    expect(screen.getByRole("region", { name: "Receipt" })).toHaveTextContent(
+      controlLabels.operationText.states.succeeded,
+    );
+    expect(getUserLog()).toEqual([
+      expect.objectContaining({
+        module: "serial",
+        level: "warning",
+        message: expected,
+        count: 1,
+      }),
+    ]);
+  },
+);
 
 it("keeps parameters separate from the connected controls and receipts", () => {
   const readInputs = vi.fn();

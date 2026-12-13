@@ -29,8 +29,16 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { OptionsSelect } from "@/components/options-select";
 import { nativeErrorCode } from "@/lib/native-error";
-import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
-import { SessionControlReceipts } from "./session-control-receipts";
+import {
+  notifyWorkbenchFailure,
+  operationFailureEventKey,
+  operationFailureKey,
+  WorkbenchNotice,
+} from "./workbench-notice";
+import {
+  describeControlReceipt,
+  SessionControlReceipts,
+} from "./session-control-receipts";
 import type { OperationText } from "./operation-text";
 import { SessionInputSamples } from "./session-inputs";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
@@ -465,6 +473,24 @@ function ControlsForm({
         )
       )
         throw { code: "INVALID_OPERATION_RESULT" };
+      if (
+        action.actionId === "session.control" &&
+        terminal.result?.kind === "control"
+      ) {
+        const receipt = terminal.result.value;
+        if (
+          receipt.line !== action.params.line ||
+          receipt.requested !== action.params.value
+        )
+          throw { code: "INVALID_OPERATION_RESULT" };
+        const { mismatch, message } = describeControlReceipt(receipt, labels);
+        if (mismatch)
+          notifyWorkbenchFailure(
+            operationFailureKey(terminal),
+            { module: "serial", level: "warning", message },
+            "preferred",
+          );
+      }
       if (action.actionId === "session.configure") {
         if (
           terminal.result?.kind !== "configuration" ||

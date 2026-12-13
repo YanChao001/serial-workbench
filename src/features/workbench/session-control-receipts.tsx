@@ -1,4 +1,5 @@
 import type {
+  ControlReceipt,
   Operation,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
@@ -48,6 +49,28 @@ function controlStatus(
     : status === "failed"
       ? labels.operationText.states.failed
       : labels.unknown;
+}
+
+export function describeControlReceipt(
+  { line, requested, actual, status }: ControlReceipt,
+  labels: SessionControlsLabels,
+) {
+  // “已确认”指读回的实际电平，未必是请求的电平。
+  const mismatch =
+    status === "confirmed" && actual !== undefined && actual !== requested;
+  const request = requested ? labels.on : labels.off;
+  const outcome = mismatch ? ` (${labels.rejected})` : "";
+  const effective =
+    actual === undefined ? labels.unknown : actual ? labels.on : labels.off;
+  return {
+    mismatch,
+    message: [
+      line.toUpperCase(),
+      `${labels.requested}: ${request}${outcome}`,
+      `${labels.actual}: ${effective}`,
+      controlStatus(status, labels),
+    ].join(" · "),
+  };
 }
 
 export function SessionControlReceipts({
@@ -183,15 +206,7 @@ export function SessionControlReceipts({
             )}
             {operation.result?.kind === "control" && (
               <p aria-label={labels.controlReceipt} className="text-xs">
-                {operation.result.value.line.toUpperCase()} · {labels.requested}
-                : {operation.result.value.requested ? labels.on : labels.off} ·{" "}
-                {labels.actual}:{" "}
-                {operation.result.value.actual === undefined
-                  ? labels.unknown
-                  : operation.result.value.actual
-                    ? labels.on
-                    : labels.off}{" "}
-                · {controlStatus(operation.result.value.status, labels)}
+                {describeControlReceipt(operation.result.value, labels).message}
               </p>
             )}
             {operation.result?.kind === "drained" && (
