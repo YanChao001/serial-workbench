@@ -1984,6 +1984,25 @@ impl BackendWait {
             error.message = "Serial operation wait expired".into();
         }
     }
+    fn normalize_write(
+        &self,
+        result: &mut BackendResult<BackendWrite>,
+        observability: &Mutex<SessionObservability>,
+    ) -> HostResult<()> {
+        let error = match result {
+            Ok(write) => write.error.as_mut(),
+            Err(error) => Some(error.error.as_mut()),
+        };
+        if let Some(error) = error {
+            // 领域超时也会请求原生取消，按回执的最终错误码计数。
+            self.normalize_error(error);
+            observability
+                .lock()
+                .map_err(|_| unavailable())?
+                .write_error(error);
+        }
+        Ok(())
+    }
 }
 struct OwnerContext {
     clock: Arc<dyn Clock>,
@@ -2042,23 +2061,9 @@ fn owner_loop(
         if let Some(pending_write) = &mut writing
             && let Some(mut result) = pending_write.job.poll()
         {
-            let error = match &result {
-                Ok(write) => write.error.as_ref(),
-                Err(error) => Some(error.error.as_ref()),
-            };
-            if let Some(error) = error {
-                observability
-                    .lock()
-                    .map_err(|_| unavailable())?
-                    .write_error(error);
-            }
-            match &mut result {
-                Ok(BackendWrite {
-                    error: Some(error), ..
-                }) => pending_write.wait.normalize_error(error),
-                Err(error) => pending_write.wait.normalize_error(&mut error.error),
-                _ => {}
-            }
+            pending_write
+                .wait
+                .normalize_write(&mut result, &observability)?;
             let reply = writing.take().expect("pending write").reply;
             complete_write(&snapshot, reply, result);
         }
@@ -2077,6 +2082,12 @@ fn owner_loop(
                 },
                 "Write backend did not retain a bounded settlement",
             );
+            if wait.timed_out {
+                observability
+                    .lock()
+                    .map_err(|_| unavailable())?
+                    .write_error(&error);
+            }
             complete_write(&snapshot, reply, Ok(unknown_write(length, error)));
         }
         if let Some(pending_drain) = &mut pending
@@ -3041,13 +3052,55 @@ mod mailbox_tests {
     }
 
     #[tokio::test]
+    async fn write_deadline_counts_a_prompt_native_cancel_but_not_user_cancellation() {
+        let h = support::Harness::new().await;
+        let target = h.open("write-cancel-metrics").await;
+        let session = h.host.devices().session(&target).unwrap();
+        for (cancelled, code, errors) in [(true, "CANCELLED", 0), (false, "WRITE_TIMEOUT", 1)] {
+            let mut wait = BackendWait {
+                deadline: backend_deadline(h.clock.as_ref(), Duration::from_millis(10)),
+                cancelled: Arc::new(AtomicBool::new(false)),
+                native_cancelled: Arc::new(AtomicBool::new(false)),
+                cleanup_at: None,
+                timed_out: false,
+            };
+            let mut job = support::pending_write_on_cancel(
+                rejected_write(HostError::new("CANCELLED", "Native write cancelled")),
+                Some(Arc::new(support::Gate::default())),
+                wait.native_cancelled.clone(),
+            );
+            assert!(job.poll().is_none());
+            wait.cancelled.store(cancelled, Ordering::SeqCst);
+            h.clock.advance_ms(10);
+            assert!(!wait.cleanup_expired(h.clock.as_ref(), false));
+            let mut result = job
+                .poll()
+                .expect("native cancellation must unblock the write");
+            wait.normalize_write(&mut result, &session.observability)
+                .unwrap();
+            assert_eq!(result.unwrap().error.unwrap().code, code);
+            assert_eq!(
+                h.host.devices().metrics(&target).unwrap().tx_write_errors,
+                U64::from(errors)
+            );
+        }
+        h.host.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn write_deadline_requests_cancel_then_settles_without_advancing_domain_clock_again() {
+        assert_expired_write_settles_once(3).await;
+        assert_expired_write_settles_once(1).await;
+    }
+
+    async fn assert_expired_write_settles_once(accepted: usize) {
         let h = support::Harness::new().await;
         let target = h.open("write-domain-deadline").await;
         let session = h.host.devices().session(&target).unwrap();
         let gate = Arc::new(support::Gate::default());
         h.probe.steps.lock().unwrap().push_back(support::WriteStep {
-            accepted: 3,
+            // 同时覆盖后端迟到的全部接受和部分写入超时。
+            accepted,
             unknown: false,
             gate: Some(gate.clone()),
             advance_ms: 0,
@@ -3084,6 +3137,7 @@ mod mailbox_tests {
             .as_ref()
             .unwrap()
             .load(Ordering::SeqCst);
+        let errors = h.host.devices().metrics(&target).unwrap().tx_write_errors;
         gate.release();
         assert!(
             cancellation_observed,
@@ -3105,7 +3159,13 @@ mod mailbox_tests {
             }]
         );
         assert_eq!(result.error.unwrap().code, "WRITE_TIMEOUT");
+        assert_eq!(errors, 1.into());
         assert_shutdown_preserves_closed_unknown_evidence(&h, &target).await;
+        assert_eq!(
+            h.host.devices().metrics(&target).unwrap().tx_write_errors,
+            errors,
+            "releasing the late write must not count the timeout again"
+        );
     }
 
     #[tokio::test]
