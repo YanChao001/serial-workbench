@@ -7,6 +7,7 @@ import type {
   CaptureTailResult,
   ObjectRef,
   Query,
+  TimePrecision,
   WorkspaceDocument,
 } from "@serial-workbench/contracts";
 import {
@@ -28,7 +29,15 @@ const refB: ObjectRef = {
   kind: "capture",
   id: "recording-b",
 };
-function tail(reference: ObjectRef, text: string): CaptureTailResult {
+function tail(
+  reference: ObjectRef,
+  text: string,
+  precision: TimePrecision = {
+    source: "host_read",
+    resolutionNs: "1",
+    syncMethod: "none",
+  },
+): CaptureTailResult {
   const historical = {
     hostId: "original-host",
     instanceEpoch: "9",
@@ -61,11 +70,7 @@ function tail(reference: ObjectRef, text: string): CaptureTailResult {
                 clockId: "old-clock",
                 sourceMonoNs: "123",
                 receivedWallTime: "2026-11-08T00:00:00Z",
-                precision: {
-                  source: "host_read",
-                  resolutionNs: "1",
-                  syncMethod: "none",
-                },
+                precision,
               },
               kind: "rx",
               payload: {
@@ -468,7 +473,12 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     drafts: { unconnected: "UNBOUND ORIGINAL" },
     captureTails: {
       results: {
-        [refA.id]: tail(refA, "SAVED_A_BODY"),
+        [refA.id]: tail(refA, "SAVED_A_BODY", {
+          source: "line_capture",
+          resolutionNs: "20",
+          syncMethod: "ptp",
+          offsetEstimateNs: "-9007199254740993",
+        }),
         [refB.id]: { ...tail(refB, "SAVED_B_BODY"), containerComplete: true },
       },
     },
@@ -806,6 +816,23 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     await expect(
       information.getByText("old-device @ 7", { exact: true }),
     ).toBeVisible();
+    const clock = information.locator("summary").filter({
+      hasText: "Source clock · Line capture",
+    });
+    await clock.press("Enter");
+    const clockValue = (label: string) =>
+      clock
+        .locator("..")
+        .getByText(label, { exact: true })
+        .locator("..")
+        .locator("dd");
+    await expect(clockValue("Offset uncertainty")).toBeVisible();
+    await expect(clockValue("Estimated offset")).toHaveText(
+      "-9007199254740993 ns",
+    );
+    await expect(clockValue("Offset uncertainty")).toHaveText("Unknown");
+    await clock.press("Enter");
+    await expect(clock).toBeFocused();
     const largeRecord = information.getByText(/Large record summary #44/);
     await largeRecord.scrollIntoViewIfNeeded();
     await expect(largeRecord).toBeInViewport({ ratio: 1 });
