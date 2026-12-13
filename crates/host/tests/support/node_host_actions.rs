@@ -87,9 +87,11 @@ pub(crate) fn spec() -> ActionSpec {
     spec.output_schema=serde_json::from_value(json!({"type":"object","properties":{"value":{"type":"number"},"calls":{"type":"integer"}},"required":["value","calls"],"additionalProperties":false})).unwrap();
     spec
 }
+pub(crate) const COMPUTE_PROGRAM: &[u8] = b"export function register(context) {let calls=0;context.actions.register('example.terminal.compute',call=>({value:call.params.value+0.25,calls:++calls}));return ()=>{};}";
+
 impl Fixture {
     pub(crate) async fn new() -> Self {
-        Self::program(spec(),b"export function register(context) {let calls=0;context.actions.register('example.terminal.compute',call=>({value:call.params.value+0.25,calls:++calls}));return ()=>{};}").await
+        Self::program(spec(), COMPUTE_PROGRAM).await
     }
     pub(crate) async fn program(spec: ActionSpec, source: &[u8]) -> Self {
         Self::installed_program(spec, source).await.enabled().await
