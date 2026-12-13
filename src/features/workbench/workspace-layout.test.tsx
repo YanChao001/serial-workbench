@@ -42,6 +42,7 @@ import { HostRequestError } from "@serial-workbench/host-client";
 import { createHostConnection } from "@/lib/host-client";
 import type { HostNativePort } from "@/lib/host-client";
 import type { AttachResult } from "@serial-workbench/contracts";
+import { createHostWorkspace } from "@/providers/host-controller";
 import { I18nContext } from "@/providers/i18n-context";
 import {
   CommandsContext,
@@ -1747,6 +1748,122 @@ it("allows an explicit reopen on the same port only after its identity is confir
   expect(adapter.send).not.toHaveBeenCalled();
 });
 
+function connectionDiagnostic(adapter: WorkbenchHost) {
+  const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+  const content = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      toolLabels={layout}
+      renderTool={(tool, context) =>
+        tool === "diagnostics" ? (
+          <DiagnosticPanel
+            {...context.diagnostic}
+            labels={diagnostics}
+            items={context.items}
+            openError={context.openError}
+          />
+        ) : null
+      }
+    />
+  );
+  return { layout, diagnostics, content };
+}
+
+it.each([
+  [
+    "/dev/ttyUSB0",
+    "ACCESS_DENIED",
+    "accessDenied",
+    ["linuxPermissions", "linuxGroup"],
+  ],
+  ["/dev/ttyS0", "ACCESS_DENIED", "accessDenied", ["systemCheck"]],
+  ["/dev/ttyUSB0", "PERMISSION_DENIED", "permissionDenied", []],
+] as const)(
+  "diagnoses %s %s on a paired browser without opening the port again",
+  async (systemName, code, cause, steps) => {
+    const adapter = host();
+    const device = {
+      ...adapter.state.devices[0]!,
+      systemName,
+      fingerprint: { transport: "serial", evidence: "unreliable" } as const,
+    };
+    adapter.state.devices = [device];
+    adapter.state.sessions = [];
+    const connection = {
+      ...(await namedSessionConnection()),
+      browser: {
+        closed: new AbortController().signal,
+        openViewConnection: vi.fn(),
+      },
+    };
+    const localConnect = vi.fn();
+    const workspace = createHostWorkspace(connection, {
+      connectDevice: localConnect,
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+    });
+    adapter.connection = connection;
+    adapter.trustedConnect = workspace.trustedConnect;
+    const invoke = vi
+      .spyOn(connection.client, "invoke")
+      .mockImplementation(async (call) => {
+        const error = {
+          code,
+          message: "Private open failure",
+          retryable: false,
+        };
+        if (code === "PERMISSION_DENIED") throw new HostRequestError(error);
+        return {
+          ...operation(),
+          actorId: call.actorId,
+          requestId: call.requestId,
+          actionId: call.actionId,
+          target: call.target,
+          state: "failed",
+          error,
+        };
+      });
+    const agent = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    try {
+      const user = userEvent.setup();
+      const { content, diagnostics } = connectionDiagnostic(adapter);
+      render(content());
+      await user.click(
+        screen.getByRole("button", { name: `Open ${systemName}` }),
+      );
+      await user.click(
+        await screen.findByRole("button", {
+          name: en["workbench.diagnostics.openFailure"],
+        }),
+      );
+      const dialog = within(
+        await screen.findByRole("dialog", { name: diagnostics.diagnostics }),
+      );
+      expect(dialog.getByText(diagnostics[cause])).toBeVisible();
+      expect(
+        dialog.queryAllByRole("listitem").map((item) => item.textContent),
+      ).toEqual(steps.map((step) => diagnostics[step]));
+      if (code === "PERMISSION_DENIED")
+        expect(
+          dialog.getByRole("button", { name: diagnostics.restoreAccess }),
+        ).toBeEnabled();
+      expect(invoke).toHaveBeenCalledOnce();
+      expect(invoke.mock.calls[0]![0]).toMatchObject({
+        actionId: "device.open",
+        target: { hostId: device.hostId, kind: "device", id: device.deviceId },
+      });
+      expect(localConnect).not.toHaveBeenCalled();
+      expect(adapter.open).not.toHaveBeenCalled();
+    } finally {
+      agent.mockRestore();
+      workspace.dispose();
+    }
+  },
+);
+
 it.each([
   ["DEVICE_BUSY", "portBusy", ["windowsFindOwner"]],
   ["ACCESS_DENIED", "accessDenied", ["windowsRelease", "windowsDeviceManager"]],
@@ -1769,7 +1886,7 @@ it.each([
   "explains %s and restores only the requested port on manual retry",
   async (code, cause, steps) => {
     const { adapter, first, second, secondSession } = deviceSelectionFixture();
-    const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+    const { content, layout, diagnostics } = connectionDiagnostic(adapter);
     const user = userEvent.setup();
     const port = {
       ...second,
@@ -1788,23 +1905,6 @@ it.each([
       )
       .mockResolvedValueOnce(secondSession);
     adapter.trustedConnect = connect;
-    const content = () => (
-      <WorkspaceLayout
-        host={adapter}
-        labels={labels}
-        toolLabels={layout}
-        renderTool={(tool, context) =>
-          tool === "diagnostics" ? (
-            <DiagnosticPanel
-              {...context.diagnostic}
-              labels={diagnostics}
-              items={context.items}
-              openError={context.openError}
-            />
-          ) : null
-        }
-      />
-    );
     const view = render(content());
     const inspect = { name: en["workbench.diagnostics.openFailure"] };
     const retry = { name: diagnostics.retryOpen };

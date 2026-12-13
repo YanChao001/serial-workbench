@@ -193,6 +193,49 @@ it.each([
   expect(screen.queryByText(code)).not.toBeInTheDocument();
 });
 
+it.each([
+  ["serial", "/dev/ttyUSB0", true],
+  ["serial", "/dev/ttyACM0", true],
+  ["serial", "/dev/ttyUSB12", true],
+  ["serial", "/dev/ttyUSB", false],
+  ["serial", "/dev/ttyACM0-old", false],
+  ["serial", "/dev/ttyS0", false],
+  ["serial", "/dev/tnt0", true, "tty0tty"],
+  ["serial", "/dev/tnt0", false],
+  ["serial", "/tmp/tnt0", false, "tty0tty"],
+  ["serial", "/tmp/ttyUSB0", false],
+  ["pty", "/dev/ttyUSB0", false],
+  ["plugin", "/dev/ttyACM0", false],
+] as const)(
+  "selects remote access guidance for %s %s (Linux %s) without a Host platform",
+  (transport, systemName, linux, driver?: string) => {
+    render(
+      <DiagnosticPanel
+        labels={labels}
+        items={[]}
+        openError={failure}
+        openTarget={{
+          device: {
+            deviceId: "failed-port",
+            hostId: "host",
+            systemName,
+            capabilities: session().capabilities,
+            driver,
+            fingerprint: { transport, evidence: "unreliable" },
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getAllByRole("listitem").map((step) => step.textContent),
+    ).toEqual(
+      linux
+        ? [labels.linuxPermissions, labels.linuxGroup]
+        : [labels.systemCheck],
+    );
+  },
+);
+
 it.each([en, zhCN])(
   "reports a resource limit without assuming which capacity was exhausted",
   async (messages) => {

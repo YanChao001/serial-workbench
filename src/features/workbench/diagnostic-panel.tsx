@@ -162,6 +162,11 @@ function portPlatform(
   if (device?.fingerprint.transport !== "serial") return;
   if (/^COM\d+$/i.test(device.systemName)) return "windows";
   if (device.systemName.startsWith("/dev/cu.")) return "macos";
+  if (
+    /^\/dev\/tty(?:USB|ACM)\d+$/.test(device.systemName) ||
+    (device.driver === "tty0tty" && /^\/dev\/tnt\d+$/.test(device.systemName))
+  )
+    return "linux";
 }
 
 function connectionSteps(
