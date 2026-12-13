@@ -182,8 +182,8 @@ test("Host child validators retain cumulative errors and reset between calls", a
   assert.deepEqual(retained, before.errors);
 });
 
-test("merged Host diagnostics keep escaped paths, parent contexts and prior errors", async () => {
-  const pair = (path, prefix, value) => `{
+function typeDiagnostic(path, prefix, value) {
+  return `{
     const err2 = { instancePath: ${path}, schemaPath: "${prefix}/type", keyword: "type", params: { type: ${value} } };
     if (vErrors === null) {
       vErrors = [err2];
@@ -192,11 +192,14 @@ test("merged Host diagnostics keep escaped paths, parent contexts and prior erro
     }
     errors++;
   }`;
+}
+
+test("merged Host diagnostics keep escaped paths, parent contexts and prior errors", async () => {
   const source = `export function read(instancePath) {
     let errors = 0, vErrors = null;
-    ${pair("instancePath", "#", '"object"')}
-    ${pair('instancePath + "/a~1b"', "#/properties/a~1b", '"number"')}
-    ${pair('instancePath + "/a~0b"', "#/properties/different", '"string"')}
+    ${typeDiagnostic("instancePath", "#", '"object"')}
+    ${typeDiagnostic('instancePath + "/a~1b"', "#/properties/a~1b", '"number"')}
+    ${typeDiagnostic('instancePath + "/a~0b"', "#/properties/different", '"string"')}
     return [errors, vErrors];
   }`;
   const output = shareHostValidationErrors(source);
@@ -216,6 +219,55 @@ test("merged Host diagnostics keep escaped paths, parent contexts and prior erro
     (await load(dynamic)).read(""),
   );
   const collision = source + " const __swbAdd_type = 0;";
+  assert.equal(shareHostValidationErrors(collision), collision);
+});
+
+test("Host diagnostics share only exact oneOf prefixes and matching suffixes", async () => {
+  const keep = [
+    "#/oneOf/01",
+    "#/oneOf/+1",
+    "#/oneOf/-0",
+    "#/oneOf/-1",
+    "#/oneOf/1e2",
+    "#/oneOf/9007199254740992",
+    "#/oneOf/9007199254740993",
+    "#/anyOf/0",
+    "#/oneOf/1/items",
+    "#/oneOf/2/properties/different",
+    "#/oneOf/03/properties/a~1b",
+  ];
+  const field = 'instancePath + "/a~1b"';
+  const source = `export function read(instancePath) {
+    let errors = 0, vErrors = null;
+    ${typeDiagnostic("instancePath", "#", '"object"')}
+    ${typeDiagnostic("instancePath", "#/oneOf/0", '"string"')}
+    ${typeDiagnostic("instancePath", "#/oneOf/9007199254740991", '"array"')}
+    ${typeDiagnostic(field, "#/properties/a~1b", '"number"')}
+    ${typeDiagnostic(field, "#/oneOf/0/properties/a~1b", '"integer"')}
+    ${typeDiagnostic(field, "#/oneOf/12/properties/a~1b", '"boolean"')}
+    ${keep.map((path) => typeDiagnostic(field, path, '"null"')).join("\n")}
+    return [errors, vErrors];
+  }`;
+  const output = shareHostValidationErrors(source);
+  assert.match(output, /__swbAdd_type\(vErrors, instancePath, "string", 0\)/);
+  assert.match(
+    output,
+    /__swbAdd_type\(vErrors, instancePath, "array", 9007199254740991\)/,
+  );
+  assert.match(
+    output,
+    /__swbProperty_type\(vErrors, instancePath, "integer", "\/a~1b", 0\)/,
+  );
+  assert.match(
+    output,
+    /__swbProperty_type\(vErrors, instancePath, "boolean", "\/a~1b", 12\)/,
+  );
+  for (const path of keep)
+    assert.ok(output.includes(JSON.stringify(path)), path);
+  const before = (await load(source)).read;
+  const after = (await load(output)).read;
+  assert.deepEqual(after("/outer"), before("/outer"));
+  const collision = source + "const __swbPrefix = 0;";
   assert.equal(shareHostValidationErrors(collision), collision);
 });
 

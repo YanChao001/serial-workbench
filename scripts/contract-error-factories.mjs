@@ -90,6 +90,12 @@ helpers.set(
   return value !== void 0 && func0.call(data, key);
 }`,
 );
+helpers.set(
+  "__swbPrefix",
+  `function __swbPrefix(prefix) {
+  return typeof prefix === "number" ? "#/oneOf/" + prefix : prefix;
+}`,
+);
 
 for (const keyword of parameters.keys()) {
   const name = factory(keyword);
@@ -98,13 +104,13 @@ for (const keyword of parameters.keys()) {
   helpers.set(
     add,
     `function ${add}(errors, path, value, prefix = "#") {
-    return __swbAppend(errors, ${name}(path, prefix, value));
+    return __swbAppend(errors, ${name}(path, __swbPrefix(prefix), value));
   }`,
   );
   helpers.set(
     field,
-    `function ${field}(errors, path, value, suffix) {
-    return __swbAppend(errors, ${name}(path + suffix, "#/properties" + suffix, value));
+    `function ${field}(errors, path, value, suffix, prefix = "#") {
+    return __swbAppend(errors, ${name}(path + suffix, __swbPrefix(prefix) + "/properties" + suffix, value));
   }`,
   );
 }
@@ -158,18 +164,25 @@ function appendedDiagnostic(block, file) {
   } else if (!ts.isIdentifier(instance) || instance.text !== "instancePath")
     return;
 
-  const shared = literal && suffix && prefix === "#/properties" + suffix;
+  // 仅当分支号可逐字还原时传数字，保留前导零、符号和超界路径原文。
+  const tail = literal && suffix && "/properties" + suffix;
+  const field = tail && prefix.endsWith(tail);
+  const base = field ? prefix.slice(0, -tail.length) : prefix;
+  const branch = /^#\/oneOf\/(0|[1-9]\d*)$/.exec(base)?.[1];
+  const numeric = branch !== undefined && Number.isSafeInteger(Number(branch));
+  const shared = field && (base === "#" || numeric);
   const helper = shared ? "__swbProperty_" + keyword : "__swbAdd_" + keyword;
   const args = [
     shared ? "instancePath" : instance.getText(file),
     value.getText(file),
   ];
   if (shared) args.push(JSON.stringify(suffix));
-  else if (prefix !== "#") args.push(JSON.stringify(prefix));
+  if (numeric) args.push(branch);
+  else if (!shared && prefix !== "#") args.push(JSON.stringify(prefix));
   return {
     target: block,
     name: helper,
-    dependencies: ["__swbAppend", factory(keyword)],
+    dependencies: ["__swbAppend", "__swbPrefix", factory(keyword)],
     call: `{ vErrors = ${helper}(vErrors, ${args.join(", ")}); errors++; }`,
   };
 }
