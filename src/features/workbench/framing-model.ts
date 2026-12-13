@@ -15,7 +15,8 @@ import {
   type ChartSourceSelection,
 } from "./stream-chart-selection";
 
-export const framingAction = "swb.reference.framing.scan";
+export { framingAction } from "./framing-action";
+
 export type FramingMode =
   "fixed" | "delimiter" | "length" | "markers" | "silence";
 export type FramingRange = Pick<FramingDraft, "startEventSeq" | "endEventSeq">;

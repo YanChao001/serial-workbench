@@ -77,6 +77,50 @@ export type ObservationFixture = {
   metrics: SessionMetrics;
   hostMetrics: HostMetrics;
 };
+// Controlled UI replies, deliberately distinct from real Host or hardware evidence.
+export const observations: ObservationFixture = {
+  inputs: {
+    sessionId: "session",
+    sessionEpoch: "1",
+    sampledAt: "2026-11-08T12:00:01Z",
+    sampledMonoNs: "123456789",
+    cts: true,
+    dsr: false,
+    ri: true,
+    cd: false,
+  },
+  metrics: {
+    sessionId: "session",
+    sessionEpoch: "1",
+    instanceEpoch: "1",
+    observedAt: "2026-11-08T12:00:02Z",
+    observedMonoNs: "223456789",
+    connectionDurationMs: "90001",
+    rxBytes: "9007199254741999",
+    txAcceptedBytes: "9007199254742000",
+    txUnknownBytes: "111",
+    rxReadErrors: "7",
+    txWriteErrors: "8",
+    rxBytesPerSecond: "222",
+    txAcceptedBytesPerSecond: "333",
+    rateWindowMs: "1000",
+    rateResolutionMs: "10",
+    lineErrorsAvailable: false,
+    frameCountsAvailable: false,
+  },
+  hostMetrics: {
+    hostId: "workbench-gui-host",
+    instanceEpoch: "1",
+    processId: "42",
+    observedAt: "2026-11-08T12:00:02Z",
+    rssBytes: "104857600",
+    rssPeakBytes: "125829120",
+    source: { usedBytes: "13", peakBytes: "20", limitBytes: "40" },
+    reader: { usedBytes: "3", peakBytes: "5", limitBytes: "10" },
+    captureQueue: { usedBytes: "7", peakBytes: "8", limitBytes: "16" },
+  },
+};
+
 export type CaptureTailFixture = {
   results: Record<string, CaptureTailResult>;
   deferred?: string[];

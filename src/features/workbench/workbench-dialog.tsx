@@ -215,6 +215,7 @@ export function WorkbenchPanels({
   readMetrics,
   readSessionMetrics,
   metricsTarget,
+  frameInspector,
   observationKey,
   readFileReceipts,
   readTransferProgress,
@@ -232,6 +233,7 @@ export function WorkbenchPanels({
   readMetrics?: MetricsReader;
   readSessionMetrics?: HostContextValue["sessionMetrics"];
   metricsTarget?: Target;
+  frameInspector?: ReactNode;
   observationKey?: string;
   readFileReceipts?: ReceiptReader;
   readTransferProgress?: HostContextValue["readTransferProgress"];
@@ -269,6 +271,7 @@ export function WorkbenchPanels({
         read={readMetrics}
         readSession={readSessionMetrics}
         target={metricsTarget}
+        frameInspector={frameInspector}
         contextKey={observationKey}
         labels={labels}
       />

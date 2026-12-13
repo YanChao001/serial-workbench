@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 import type { WorkbenchLabels } from "./labels";
@@ -9,10 +9,12 @@ import { WorkbenchNotice } from "./workbench-notice";
 export function SessionMetricsView({
   read,
   target,
+  frameInspector,
   labels,
 }: {
   read: HostContextValue["sessionMetrics"];
   target: Target;
+  frameInspector?: ReactNode;
   labels: WorkbenchLabels;
 }) {
   const { hostId, sessionId, sessionEpoch } = target;
@@ -125,7 +127,7 @@ export function SessionMetricsView({
           </div>
           <div>
             <dt>{labels.frameCounts}</dt>
-            <dd>{labels.metricUnavailable}</dd>
+            <dd>{frameInspector ?? labels.metricUnavailable}</dd>
           </div>
         </dl>
       )}

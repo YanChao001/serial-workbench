@@ -2674,7 +2674,7 @@ export const zhCN = {
   "workbench.framing.scanning": "正在扫描帧",
   "workbench.framing.invalid": "请核对事件区间、数值范围和完整的 HEX 字节。",
   "workbench.framing.results": "分帧结果",
-  "workbench.framing.summary": "帧数 {frames} · 未成帧字节 {bytes}",
+  "workbench.framing.summary": "帧数 {frames} · 未成帧字节 {bytes} · 本页",
   "workbench.framing.range":
     "字节 {byteStart} 至 {byteEnd}（不含），事件 {eventStart} 至 {eventEnd}（不含）",
   "workbench.framing.next": "下一页帧",
