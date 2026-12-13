@@ -117,6 +117,23 @@ function receiveRecordId(event: RxEvent): string {
 function retainedStart(start: ReceiveStart | undefined, byteStart: string) {
   return start && BigInt(start.byteEnd) > BigInt(byteStart) ? start : undefined;
 }
+// 清屏或容量裁剪移除了原首块时，只从同一起点的 Raw 记录恢复时间。
+function rawReceiveStart(segment: RxEvent, raw: StreamItem | undefined) {
+  if (raw?.kind !== "source" || raw.event.kind !== "rx") return;
+  const { event } = raw;
+  if (
+    isEmptyMessage(event) ||
+    event.payload.byteStart !== segment.payload.byteStart ||
+    BigInt(event.payload.byteEnd) >= BigInt(segment.payload.byteEnd) ||
+    streamSourceKey(event) !== streamSourceKey(segment) ||
+    event.time.clockId !== segment.time.clockId
+  )
+    return;
+  return {
+    sourceMonoNs: event.time.sourceMonoNs,
+    byteEnd: event.payload.byteEnd,
+  };
+}
 function shiftedMessage(
   message: RxEvent["payload"]["message"],
   offset: number,
@@ -176,8 +193,31 @@ export function historyPosition(
 export function historyAfter(
   items: readonly HistoryStreamItem[],
   position?: HistoryPosition,
+  firstRetainedSource?: StreamItem,
 ): readonly HistoryStreamItem[] {
-  return position ? collectAfter(items, position) : items;
+  if (!position) return items;
+  return restoreSnapshotTime(
+    collectAfter(items, position),
+    firstRetainedSource,
+  );
+}
+
+// 只替换新快照的第一项，不修改其他视图仍在引用的压实记录。
+function restoreSnapshotTime(
+  retained: HistoryStreamItem[],
+  firstRetainedSource?: StreamItem,
+) {
+  const first = retained[0];
+  if (
+    firstRetainedSource &&
+    first?.kind === "source" &&
+    first.event.kind === "rx" &&
+    !first.receiveStart
+  ) {
+    const receiveStart = rawReceiveStart(first.event, firstRetainedSource);
+    if (receiveStart) retained[0] = { ...first, receiveStart };
+  }
+  return retained;
 }
 function collectAfter(
   items: Iterable<HistoryStreamItem>,
@@ -361,7 +401,7 @@ export class ReceiveHistoryBuffer {
     return true;
   }
 
-  items(): readonly HistoryStreamItem[] {
+  items(firstRetainedSource?: StreamItem): readonly HistoryStreamItem[] {
     const items: HistoryStreamItem[] = [];
     for (const entry of this.entries) {
       if (entry.kind === "record") {
@@ -394,7 +434,9 @@ export class ReceiveHistoryBuffer {
         items.push(segment.cached);
       }
     }
-    return items;
+    return firstRetainedSource
+      ? restoreSnapshotTime(items, firstRetainedSource)
+      : items;
   }
   sourceItems(): readonly StreamItem[] {
     return this.trimmed
@@ -435,31 +477,12 @@ export class ReceiveHistoryBuffer {
   }
 
   private restoreFirstTime() {
-    // 容量裁掉整个首块时，只在 Raw 窗口仍保留同一起点时补取时间。
-    // 无须复制每块的时间表，也不遍历完整历史。
     const entry = this.entries.first;
     const segment = entry?.kind === "rx" && entry.segments[0];
-    const raw = this.sources.first;
-    if (
-      !segment ||
-      segment.receiveStart ||
-      raw?.kind !== "source" ||
-      raw.event.kind !== "rx"
-    )
-      return;
-    const { event } = raw;
-    if (
-      isEmptyMessage(event) ||
-      event.payload.byteStart !== segment.event.payload.byteStart ||
-      BigInt(event.payload.byteEnd) >= BigInt(segment.event.payload.byteEnd) ||
-      streamSourceKey(event) !== streamSourceKey(segment.event) ||
-      event.time.clockId !== segment.event.time.clockId
-    )
-      return;
-    segment.receiveStart = {
-      sourceMonoNs: event.time.sourceMonoNs,
-      byteEnd: event.payload.byteEnd,
-    };
+    if (!segment || segment.receiveStart) return;
+    const start = rawReceiveStart(segment.event, this.sources.first);
+    if (!start) return;
+    segment.receiveStart = start;
     segment.cached = undefined;
   }
   private appendReceive(

@@ -12,6 +12,7 @@ import type { StreamItem } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import * as base64 from "@/lib/base64";
+import { ReceiveHistoryBuffer } from "@/lib/receive-history";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { StreamView } from "./stream-view";
@@ -804,6 +805,44 @@ it("freezes rendering while new Host items continue arriving, then resumes lates
   expect(rx).toHaveTextContent("10 B");
   expect(screen.getByText("HelloWorld")).toBeInTheDocument();
 });
+it("uses the first retained RX time when a frozen row is shortened", () => {
+  const history = new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+  history.append(
+    ["A", "B", "C"].map((letter, index): StreamItem => ({
+      kind: "source",
+      event: {
+        ...first.event!,
+        kind: "rx",
+        eventSeq: String(index + 1),
+        time: { ...first.event!.time, sourceMonoNs: String(10 + 7 * index) },
+        payload: {
+          bytesBase64: btoa(letter),
+          byteStart: String(index),
+          byteEnd: String(index + 1),
+        },
+      },
+    })),
+  );
+  const display = (maxBytes: number) => (
+    <StreamView
+      items={history.items()}
+      chartSourceItems={history.sourceItems()}
+      labels={labels}
+      presentationLabels={presentationLabels}
+      historyLimits={{ maxRecords: 10, maxBytes }}
+    />
+  );
+  const view = render(display(3));
+  fireEvent.click(screen.getByRole("button", { name: labels.encodingHelp }));
+  fireEvent.click(screen.getByRole("radio", { name: "Relative" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+  expect(screen.getByText("14 ns")).toBeVisible();
+  view.rerender(display(2));
+  expect(screen.getByText("BC")).toBeVisible();
+  expect(screen.getByText("7 ns")).toBeVisible();
+});
+
 it("applies a reduced retention limit to a paused view and explains normal display eviction", async () => {
   const separated: StreamItem = {
     ...second,
