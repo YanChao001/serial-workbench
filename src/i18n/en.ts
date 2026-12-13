@@ -1663,11 +1663,11 @@ export const en = {
   "workbench.tools.removeView": "Remove view",
   "workbench.tools.availableSerialPorts": "Select serial port",
   "workbench.tools.readWaitHint":
-    "The default is 20 ms for idle reads and cancellation checks. Available data is delivered immediately; a smaller value increases idle wakeups.",
+    "Each read waits up to 20 ms by default, also the per-read limit. Drivers can batch data. Shorter waits check for cancellation and closure more often.",
   "workbench.tools.writeWaitHint":
-    "This is a write deadline, not a delay between sends. The default is 1000 ms. Automatic sends calculate their deadline from the byte count and baud rate; 20 ms is too short for many low-speed writes.",
+    "Timing starts when the backend begins writing. Queue time is separate. The default is 1000 ms. Automatic mode uses the byte count and line settings.",
   "workbench.tools.reconnectHint":
-    "The initial retry delay defaults to 500 ms and grows after failures. It applies only when automatic reconnection is enabled. A shorter delay opens the device more frequently.",
+    "Automatic retries start after disconnect cleanup. The initial delay defaults to 500 ms and doubles after each failed open up to the configured limit.",
   "workbench.tools.createWorkspace": "Create",
   "workbench.tools.saveWorkspaceAs": "Save copy",
   "workbench.tools.workspaceCopySuffix": "copy",
@@ -2805,7 +2805,7 @@ export const en = {
   "repeatSend.startTimeout": "Start condition timeout (ms)",
   "repeatSend.stopHex": "Stop after receiving (HEX)",
   "repeatSend.expectHex": "Expected reply after each send (HEX)",
-  "repeatSend.replyTimeout": "Reply timeout (ms)",
+  "repeatSend.replyTimeout": "Reply timeout after write (ms)",
   "repeatSend.preview": "{count} bytes per round",
   "repeatSend.invalidHex":
     "Enter complete HEX bytes. Each field supports up to 256 bytes.",
@@ -2865,7 +2865,7 @@ export const en = {
   "workbench.framing.header": "Header (HEX)",
   "workbench.framing.footer": "Footer (HEX)",
   "workbench.framing.escape": "Escape byte (HEX)",
-  "workbench.framing.idle": "Idle interval (ms)",
+  "workbench.framing.idle": "Gap between RX blocks (ms)",
   "workbench.framing.limit": "Maximum frame length (bytes)",
   "workbench.framing.scan": "Scan frames",
   "workbench.learning.title": "Protocol learning",
@@ -3036,7 +3036,7 @@ export const en = {
   "workbench.timeline.send": "Send request",
   "workbench.timeline.pending":
     "Waiting for the Host to settle this transaction",
-  "workbench.timeline.timeout": "Response timeout (ms)",
+  "workbench.timeline.timeout": "Response timeout after write (ms)",
   "workbench.timeline.lateWindow": "Late window (ms)",
   "workbench.timeline.retry": "Read retries",
   "workbench.timeline.invalidRequest":

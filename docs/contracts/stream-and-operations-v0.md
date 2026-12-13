@@ -110,15 +110,17 @@ TX 结果为 `TxReceipt={operationId,sessionId,sessionEpoch,outcome,bytesBase64,
 
 等待时长由执行 Host 单调时钟判定。显式 `dispatchWindow` 同时约束资源 Host 的墙钟和首次有效检查时冻结的单调截止点。窗口上下界倒置时拒绝输入。Host 在排队前、排队期间和设备实际派发前持续复核。超窗回执为 `rejected`，已接纳和未知字节范围为空，`backendError.code` 为 `TX_DISPATCH_WINDOW_MISSED`。U64 wire 值进入 JS timer 前须校验并转换为有界安全整数；v0 单次可配置时限范围 `"1"` 至 `"2147483647"` ms，`"0"` 仅按相应 schema 明确表示立即检查，不表示无限。更长任务使用截止时间和分段等待，不能把十进制字符串直接传 setTimeout。Rust 与 Node 使用相同单位及起算点。
 
-| 字段                 | 起算点与范围                                                        |
-| -------------------- | ------------------------------------------------------------------- |
-| `queueWaitMs`        | 接纳进入队列起，到获得仲裁；到期终结未开始部分，不更改已执行项      |
-| `readWaitMs`         | 本次等待读调用起，到至少一块数据可用；只影响 reader                 |
-| `writeWaitMs`        | 本次后端写入开始起；到期记录已知接受/未知范围并结算                 |
-| `interByteIdleMs`    | 最近一个接收字节/读块的源时间起；精度取决于来源，不能推断线级间隔   |
-| `responseWaitMs`     | 协议定义的发送/排空边界起；事务 schema 必须明确该边界，迟到应答另标 |
-| `reconnectBackoffMs` | 一次失败/断开已结算起，到下一身份核对与打开尝试；不包含旧队列重放   |
-| `ttlMs`              | 执行 Host 接纳 acquire/renew 时起；续租不会延长已过期租约           |
+| 字段                 | 起算点与范围                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `queueWaitMs`        | 接纳进入队列起，到获得仲裁；到期终结未开始部分，不更改已执行项                                                 |
+| `readWaitMs`         | 从本次后端读调用起，Host 单轮上限 20 毫秒。允许提前返回和合批，空读后继续处理控制请求                          |
+| `writeWaitMs`        | 本次后端写入开始起；到期记录已知接受/未知范围并结算                                                            |
+| `idleTimeoutMs`      | 首方分帧比较相邻非空接收块的源时间差，达到阈值时分帧。精度取决于来源                                           |
+| `responseTimeoutMs`  | 首方自动化和 Modbus 从完整写入回执计至匹配应答的末块。可选的 `lateResponseWaitMs` 只用于识别迟到，不能改写超时 |
+| `reconnectBackoffMs` | 一次失败/断开已结算起，到下一身份核对与打开尝试；不包含旧队列重放                                              |
+| `ttlMs`              | 执行 Host 接纳 acquire/renew 时起；续租不会延长已过期租约                                                      |
+
+[跨端超时对照](../acceptance/connections.md#等待与超时line-17)列出各字段的单位、到期处理和取消结果。
 
 客户端 RPC 的等待超时是传输层设置，与以上业务超时独立。传输超时后先查 operation，不提交新 ID 自动补发。
 
@@ -195,7 +197,7 @@ Host 内部录制 reader 使用接纳后实际绑定的源会话读取规则和�
 | S10 | verify 得 fingerprint F、恢复边界 K                             | 修改任一源卷后另存；另一路目标已存在                      | 分别 SOURCE_CHANGED/TARGET_EXISTS；原源和既有目标均不被覆盖，验证证据保留                                                            |
 | S11 | 应用队列含 O1/O2，O1 已进驱动；OS 尚有字节                      | waitBoundary(O1) 取消，再 purge(application,tx)，再 drain | 等待取消不撤 O1；仅未执行 O2 终结，历史 TX 保留；drain 自己报告完成/未知，不假装对端响应                                             |
 | S12 | A interactive 租约及 B 接纳的 independent 任务 T；B 本地任务 L  | A Host 失联至租约到期，再 B 撤销 A 共享                   | 首步交互未执行写入终结、T/L 继续；撤销后 T 按取消点结算，L 继续；A 重连查旧 O，不复活队列                                            |
-| S13 | transaction 等待应答，普通发送 N 排队                           | 到 responseWaitMs，注入迟到响应并释放事务                 | 事务超时有终态，迟到响应标来源/归属；N 在租约结算后执行，不插入事务字节中                                                            |
+| S13 | transaction 等待应答，普通发送 N 排队                           | 到 responseTimeoutMs，注入迟到响应并释放事务              | 事务超时有终态，迟到响应标来源/归属；N 在租约结算后执行，不插入事务字节中                                                            |
 | S14 | 浏览器插件 UI 正订阅、Host capture/任务运行                     | 关闭 UI/AbortSignal，再打开                               | 只释放 subscription，capture/任务继续；快照+cursor 重建状态；显式 cancel 才结算任务                                                  |
 | S15 | capture 中 TX accepted [0,3)、unknown [3,5)                     | replay.open；再显式 preview/transmit                      | open 后端写计数=0；发送预览默认仅 3 字节，unknown 不自动重放；目标 epoch 改变则拒绝                                                  |
 | S16 | recording 已停，全部卷 synced，索引缺失/错误                    | finalize 独立读回验证                                     | CAPTURE_INCOMPLETE/CAPTURE_CORRUPT，不能 complete 或提高 verified 越过索引可证前缀                                                   |

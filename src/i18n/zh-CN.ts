@@ -1538,11 +1538,11 @@ export const zhCN = {
   "workbench.tools.removeView": "移除视图",
   "workbench.tools.availableSerialPorts": "选择串口",
   "workbench.tools.readWaitHint":
-    "默认 20 毫秒，用于空闲读取及取消检查。有数据时立即交付；继续缩小会增加空闲唤醒次数。",
+    "每次后端读取最多等 20 毫秒（默认值）。驱动可合批返回。调小后会更频繁地检查取消和关闭请求。",
   "workbench.tools.writeWaitHint":
-    "这是写入超时上限，不是发送间隔。默认 1000 毫秒。自动发送会按字节数和波特率计算预算；20 毫秒对不少低速写入已经偏短。",
+    "从后端开始写入时计时，排队另计。默认 1000 毫秒。自动模式按字节数和线路参数估算。",
   "workbench.tools.reconnectHint":
-    "默认初始间隔 500 毫秒，失败后逐步退避；仅启用自动重连时生效。继续缩小会更频繁地打开设备。",
+    "自动重连在断开清理完成后等待，初始为 500 毫秒。每次打开失败后，等待时间翻倍至设定上限。",
   "workbench.tools.createWorkspace": "创建",
   "workbench.tools.saveWorkspaceAs": "保存副本",
   "workbench.tools.workspaceCopySuffix": "副本",
@@ -2561,7 +2561,7 @@ export const zhCN = {
   "repeatSend.startTimeout": "启动条件超时（毫秒）",
   "repeatSend.stopHex": "接收到以下字节时停止（HEX）",
   "repeatSend.expectHex": "每轮期望应答（HEX）",
-  "repeatSend.replyTimeout": "应答超时（毫秒）",
+  "repeatSend.replyTimeout": "写入完成后等待应答（毫秒）",
   "repeatSend.preview": "每轮发送 {count} 字节",
   "repeatSend.invalidHex": "请输入完整的 HEX 字节。每个字段最多 256 字节。",
   "repeatSend.invalidTiming": "请检查轮数、延时与超时，抖动须小于半周期。",
@@ -2614,7 +2614,7 @@ export const zhCN = {
   "workbench.framing.header": "帧头（HEX）",
   "workbench.framing.footer": "帧尾（HEX）",
   "workbench.framing.escape": "转义字节（HEX）",
-  "workbench.framing.idle": "静默间隔（毫秒）",
+  "workbench.framing.idle": "相邻接收块的静默间隔（毫秒）",
   "workbench.framing.limit": "最大帧长度（字节）",
   "workbench.framing.scan": "扫描帧",
   "workbench.learning.title": "协议学习模式",
@@ -2769,7 +2769,7 @@ export const zhCN = {
   "workbench.timeline.unavailable": "请启用随包的 Modbus 主站。",
   "workbench.timeline.send": "发送请求",
   "workbench.timeline.pending": "等待 Host 结算本次事务",
-  "workbench.timeline.timeout": "响应时限（ms）",
+  "workbench.timeline.timeout": "写入完成后等待响应（ms）",
   "workbench.timeline.lateWindow": "迟到窗口（ms）",
   "workbench.timeline.retry": "读取重发次数",
   "workbench.timeline.invalidRequest":
