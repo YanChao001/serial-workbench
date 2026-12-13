@@ -3870,6 +3870,8 @@ export const en = {
     "The system blocked the serial driver from loading.",
   "workbench.diagnostics.accessDenied":
     "The system denied access. The current evidence does not identify the cause.",
+  "workbench.diagnostics.reconnectPermissionDenied":
+    "Permission to reconnect was revoked. This session is still connected, but it won’t reconnect automatically if disconnected.",
   "workbench.diagnostics.permissionDenied":
     "This application does not have access to the current device or session. Return to the connection toolbar and open the selected device again to confirm access.",
   "workbench.diagnostics.missingDevice":

@@ -118,6 +118,69 @@ it("shows a quiet healthy state without unrelated guides or retry buttons", () =
   ).not.toBeInTheDocument();
 });
 
+it.each([en, zhCN])(
+  "reports a revoked reconnect grant without treating the live session as disconnected",
+  async (messages) => {
+    const translated = workbenchToolLabels(
+      createTranslator(messages),
+    ).diagnostics;
+    const retry = vi.fn();
+    const lastError = {
+      code: "PERMISSION_DENIED",
+      message: "private device information",
+      retryable: false,
+    };
+    render(
+      <DiagnosticPanel
+        labels={translated}
+        items={[]}
+        session={{
+          ...session(),
+          reconnect: { state: "stopped", attempts: "0", lastError },
+        }}
+        onReconnect={retry}
+      />,
+    );
+    expect(
+      screen.getByText(messages["workbench.diagnostics.connected"]),
+    ).toBeVisible();
+    expect(screen.getByText(translated.reconnectStates.stopped)).toBeVisible();
+    expect(
+      screen.getByText(translated.reconnectPermissionDenied),
+    ).toBeVisible();
+    expect(screen.queryByText(translated.noIssues)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(translated.permissionDenied),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(lastError.message)).not.toBeInTheDocument();
+    const details = screen.getByRole("button");
+    expect(details).toHaveAccessibleName(translated.details);
+    await userEvent.setup().click(details);
+    expect(
+      screen.getByRole("textbox", { name: translated.details }),
+    ).toHaveValue(lastError.code);
+    expect(retry).not.toHaveBeenCalled();
+  },
+);
+
+it("keeps a manual stop without a reconnect error out of the overview", () => {
+  render(
+    <DiagnosticPanel
+      labels={labels}
+      items={[]}
+      session={{
+        ...session(),
+        reconnect: { state: "stopped", attempts: "0" },
+      }}
+    />,
+  );
+  expect(screen.getByText(labels.noIssues)).toBeVisible();
+  expect(
+    screen.queryByText(labels.reconnectStates.stopped),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
 it.each([
   {
     platform: "windows" as const,

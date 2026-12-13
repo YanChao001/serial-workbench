@@ -40,6 +40,7 @@ export type DiagnosticLabels = Record<
   | "accessDenied"
   | "driverBlocked"
   | "permissionDenied"
+  | "reconnectPermissionDenied"
   | "missingDevice"
   | "configurationConflict"
   | "staleSession"
@@ -286,9 +287,14 @@ export function DiagnosticPanel({
     ? connectionSteps(cause, portPlatform(focusedDevice) ?? platform, labels)
     : [];
   const reconnectCode = reconnect?.lastError?.code;
+  // 会话仍可收发时，后台重连也可能因撤权停止。手动停止没有错误。
+  const onlineReconnectError =
+    session?.state === "open" && reconnect?.state === "stopped"
+      ? reconnectCode
+      : undefined;
   const connectionCode = openError?.code;
   const codes = {
-    overview: [connectionCode, streamCode],
+    overview: [connectionCode, streamCode, onlineReconnectError],
     open: [connectionCode],
     encoding: [],
     loss: [streamCode],
@@ -362,6 +368,7 @@ export function DiagnosticPanel({
         !openError &&
         !streamError &&
         !gaps.length &&
+        !onlineReconnectError &&
         !disconnected && <p>{labels.noIssues}</p>}
       {(overview || mode === "open") && openError && (
         <div className="workbench-diagnostic-remedy">
@@ -489,16 +496,21 @@ export function DiagnosticPanel({
           </div>
         </div>
       )}
-      {(mode === "disconnect" || (overview && disconnected)) && (
+      {(mode === "disconnect" ||
+        (overview && (disconnected || onlineReconnectError))) && (
         <div>
-          <h3>{labels.inspectDisconnect}</h3>
-          <p>
-            {disconnected
-              ? labels.disconnectHelp
-              : session
-                ? labels.noDisconnect
-                : labels.noSession}
-          </p>
+          {!onlineReconnectError && (
+            <>
+              <h3>{labels.inspectDisconnect}</h3>
+              <p>
+                {disconnected
+                  ? labels.disconnectHelp
+                  : session
+                    ? labels.noDisconnect
+                    : labels.noSession}
+              </p>
+            </>
+          )}
           {reconnect && (
             <dl className="workbench-diagnostic-facts">
               <div>
@@ -510,6 +522,9 @@ export function DiagnosticPanel({
                 <dd>{reconnect.attempts}</dd>
               </div>
             </dl>
+          )}
+          {onlineReconnectError === "PERMISSION_DENIED" && (
+            <p>{labels.reconnectPermissionDenied}</p>
           )}
         </div>
       )}
