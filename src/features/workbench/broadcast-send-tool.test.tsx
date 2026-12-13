@@ -54,9 +54,19 @@ function setup(initial: SessionSnapshot[], language: Language = "en") {
       state: "cancelled",
     }),
   );
+  const waitForOperation = vi.fn<HostContextValue["waitForOperation"]>();
+  const query = vi.fn().mockRejectedValue(new Error("Transport unavailable"));
   const panel = (sessions: SessionSnapshot[]) => {
     const host = {
-      connection: { attachment: { hostId: "host" } },
+      connection: {
+        attachment: { hostId: "host" },
+        client: { query },
+        buildQuery: (actionId: string, _target: unknown, params: unknown) => ({
+          actionId,
+          params,
+        }),
+      },
+      waitForOperation,
       state: { status: "ready", sessions, devices: [], catalog: actionCatalog },
       checkAction,
       invoke,
@@ -83,6 +93,8 @@ function setup(initial: SessionSnapshot[], language: Language = "en") {
     reset,
     checkAction,
     invoke,
+    waitForOperation,
+    query,
     hint: t("broadcastSend.openTwo"),
   };
 }
@@ -157,4 +169,64 @@ it("keeps a leased selection until explicitly removed even when another port is 
     a.sessionId,
     c.sessionId,
   ]);
+});
+
+it("keeps stopped and unknown receipts and only rechecks the selected operation on request", async () => {
+  const ui = setup([a, b]);
+  ui.invoke.mockImplementation(async ({ target }): Promise<Operation> => ({
+    ...operation("tx-" + target.id, target.id),
+    actionId: "session.tx",
+    target,
+    executionMode: "independent",
+    state: "queued",
+  }));
+  ui.waitForOperation.mockImplementation(async (admitted, _signal, until) => {
+    // 默认只等成功时，Host 控制器会将非成功终态转为异常。
+    if (until !== "terminal") throw new Error("Operation did not succeed");
+    const stopped = admitted.target.id === a.sessionId;
+    return {
+      ...admitted,
+      revision: "2",
+      state: stopped ? "cancelled" : "unknown",
+      result: {
+        kind: "tx",
+        value: {
+          operationId: admitted.operationId,
+          sessionId: admitted.target.id,
+          sessionEpoch: "1",
+          outcome: stopped ? "rejected" : "unknown",
+          bytesBase64: "qrs=",
+          byteStart: "0",
+          byteEnd: "2",
+          acceptedRanges: stopped ? [] : [{ start: "0", end: "1" }],
+          unknownRanges: stopped ? [] : [{ start: "1", end: "2" }],
+          peerAcknowledged: false,
+        },
+      },
+    };
+  });
+
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "AA BB" } });
+  fireEvent.click(ui.checkbox(a));
+  fireEvent.click(ui.checkbox(b));
+  fireEvent.click(ui.confirm);
+  await waitFor(() => expect(ui.confirm).toBeEnabled());
+  expect(ui.waitForOperation).toHaveBeenCalledTimes(2);
+  expect(ui.query).not.toHaveBeenCalled();
+  const stopped = screen.getByText("tx-Port-A").closest("li");
+  const unknown = screen.getByText("tx-Port-B").closest("li");
+  expect(stopped).toHaveTextContent("Stopped");
+  expect(stopped).toHaveTextContent("0 bytes accepted · 0 bytes unconfirmed");
+  expect(unknown).toHaveTextContent("1 bytes accepted · 1 bytes unconfirmed");
+  expect(screen.queryByRole("button", { name: "Stop this port" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Check this receipt" }));
+  await waitFor(() => expect(ui.confirm).toBeEnabled());
+  expect(ui.query).toHaveBeenCalledTimes(1);
+  expect(ui.query.mock.calls[0]?.[0]).toMatchObject({
+    actionId: "operation.get",
+    params: { operationId: "tx-Port-B" },
+  });
+  expect(unknown).toHaveTextContent("1 bytes accepted · 1 bytes unconfirmed");
+  expect(ui.invoke).toHaveBeenCalledTimes(2);
 });
