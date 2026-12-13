@@ -142,8 +142,12 @@ test("desktop global send keeps the registered key on conflict and follows autho
     };
   });
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const selectedTab = (name: string) =>
+    page.getByRole("tab", { name, selected: true, exact: true });
+  await expect(selectedTab("Virtual serial")).toBeVisible();
   const draft = page.getByRole("textbox", { name: "Send draft" });
   await draft.fill("AT");
+  await expect(draft).toHaveValue("AT");
   await page.keyboard.press("F1");
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await dialog.getByRole("searchbox").fill("global send");
@@ -253,7 +257,9 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await page
     .getByRole("button", { name: "Open Peer serial", exact: true })
     .click();
+  await expect(selectedTab("Peer serial")).toBeVisible();
   await draft.fill("OK");
+  await expect(draft).toHaveValue("OK");
   await expect.poll(enabled).toBe(true);
   await press(firstTarget);
   await pressLive();
