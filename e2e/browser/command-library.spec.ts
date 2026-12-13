@@ -615,6 +615,15 @@ test("command drafts undo and redo across fields without writing or sending", as
   await suffix.press("ControlOrMeta+Shift+z");
   await expect(encoding).toHaveText("UTF-16 LE");
 
+  if (process.platform !== "darwin") {
+    await suffix.press("Control+y");
+    await expect(suffix).toHaveValue("0");
+    await expect(save).toBeDisabled();
+    await suffix.press("Control+z");
+    await expect(suffix).toHaveValue("00 FF");
+    await expect(save).toBeEnabled();
+  }
+
   const history = dialog.getByRole("group", { name: "Edit history" });
   const wideHistory = await history.boundingBox();
   const wideSave = await save.boundingBox();
@@ -648,6 +657,9 @@ test("command drafts undo and redo across fields without writing or sending", as
   await expect(body).toHaveValue("41 42");
   await expect(encoding).toHaveText("UTF-8");
   await expect(note).toHaveValue("");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
