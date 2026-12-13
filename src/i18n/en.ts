@@ -2819,6 +2819,8 @@ export const en = {
   "repeatSend.cancel": "Stop scheduled send",
   "repeatSend.submitting": "Submitting the schedule to Host…",
   "repeatSend.cancelling": "Waiting for Host to stop the task…",
+  "repeatSend.unobserved":
+    "The task may still be sending. Check its status before starting another task.",
   "repeatSend.running":
     "Host has accepted the task. You can also stop it from Tasks.",
   "repeatSend.progress": "{completed} of {total} rounds confirmed",

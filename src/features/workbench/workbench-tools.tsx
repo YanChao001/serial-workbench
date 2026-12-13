@@ -1384,6 +1384,7 @@ export function WorkbenchTools({
     return (
       <RepeatSendTool
         key={key}
+        pending={context.pendingRepeat}
         access={
           access && {
             ...access,

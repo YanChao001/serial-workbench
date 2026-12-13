@@ -2573,6 +2573,8 @@ export const zhCN = {
   "repeatSend.cancel": "停止定时发送",
   "repeatSend.submitting": "正在向 Host 提交定时发送…",
   "repeatSend.cancelling": "正在等待 Host 停止任务…",
+  "repeatSend.unobserved":
+    "原任务可能仍在发送。请先复查任务状态，再启动新任务。",
   "repeatSend.running": "Host 已接纳任务，也可在任务面板中停止。",
   "repeatSend.progress": "已确认 {completed} / {total} 轮",
   "repeatSend.task": "任务 {id}",
