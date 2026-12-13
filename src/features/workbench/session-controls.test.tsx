@@ -12,7 +12,11 @@ import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
-import type { Operation } from "@serial-workbench/contracts";
+import type {
+  Operation,
+  SerialConfiguration,
+  SessionSnapshot,
+} from "@serial-workbench/contracts";
 import type { HostInvocation } from "@/providers/host-context";
 import {
   UnsavedWorkContext,
@@ -338,8 +342,10 @@ it("keeps local parameters discard-only and confirms only matching applied field
   expect(onConfigurationApplied).not.toHaveBeenCalled();
 });
 
-async function pendingConfigurationApply() {
-  const requested = { ...session().configuration, baudRate: "57600" };
+function setupConfigurationApply(
+  current: SessionSnapshot,
+  requested: SerialConfiguration,
+) {
   const admitted: Operation = {
     ...operation(),
     actionId: "session.configure",
@@ -374,7 +380,7 @@ async function pendingConfigurationApply() {
   );
   const onConfigurationApplied = vi.fn();
   const props = {
-    session: session(),
+    session: current,
     target,
     operations: [],
     labels: controlLabels,
@@ -384,12 +390,13 @@ async function pendingConfigurationApply() {
     onConfigurationApplied,
   };
   const view = render(<SessionControls {...props} />);
-  fireEvent.change(screen.getByLabelText("Baud rate"), {
-    target: { value: "57600" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Apply configuration" }));
-  await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
-  expect(onConfigurationApplied).not.toHaveBeenCalled();
+  async function apply() {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apply configuration" }),
+    );
+    await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+    expect(onConfigurationApplied).not.toHaveBeenCalled();
+  }
   function publish(
     configurationRevision: string,
     baudRate: string,
@@ -405,11 +412,73 @@ async function pendingConfigurationApply() {
   }
   return {
     requested,
+    invoke: props.invoke,
+    apply,
     onConfigurationApplied,
     publish,
     settle: () => act(async () => finish(terminal)),
   };
 }
+
+async function pendingConfigurationApply() {
+  const current = session();
+  const control = setupConfigurationApply(current, {
+    ...current.configuration,
+    baudRate: "57600",
+  });
+  fireEvent.change(screen.getByLabelText("Baud rate"), {
+    target: { value: control.requested.baudRate },
+  });
+  await control.apply();
+  return control;
+}
+
+it.each([
+  { dataBits: "5", parity: "mark", stopBits: "onePointFive" },
+  { dataBits: "6", parity: "space", stopBits: "two" },
+  { dataBits: "7", parity: "even", stopBits: "one" },
+  { dataBits: "8", parity: "odd", stopBits: "two" },
+  { dataBits: "8", parity: "none", stopBits: "one" },
+] as const)(
+  "submits the displayed line settings $dataBits / $parity / $stopBits",
+  async (line) => {
+    const current = session();
+    current.configuration = {
+      ...current.configuration,
+      dataBits: line.dataBits === "8" ? "7" : "8",
+      parity: line.parity === "none" ? "even" : "none",
+      stopBits: line.stopBits === "one" ? "two" : "one",
+    };
+    const requested = { ...current.configuration, ...line };
+    const control = setupConfigurationApply(current, requested);
+    const choices = [
+      [controlLabels.dataBits, line.dataBits],
+      [controlLabels.parity, controlLabels[line.parity]],
+      [controlLabels.stopBits, controlLabels[line.stopBits]],
+    ] as const;
+    for (const [label, text] of choices) await selectOption(label, text);
+    for (const [label, text] of choices) {
+      const trigger = screen.getByRole("combobox", { name: label });
+      expect(trigger.textContent).toBe(text);
+    }
+    expect(control.invoke).not.toHaveBeenCalled();
+    await control.apply();
+    expect(control.invoke).toHaveBeenCalledExactlyOnceWith(
+      {
+        actionId: "session.configure",
+        target,
+        expectedRevision: current.revision,
+        executionMode: "interactive",
+        params: { requested },
+      },
+      expect.any(AbortSignal),
+    );
+    await control.settle();
+    expect(control.onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(
+      requested,
+    );
+  },
+);
 
 it("remembers parameters only after every requested field has a matching applied terminal receipt", async () => {
   const { requested, onConfigurationApplied, settle } =
