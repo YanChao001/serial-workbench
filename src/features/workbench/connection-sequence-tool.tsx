@@ -113,6 +113,34 @@ export type ConnectionSequenceDevice = {
   systemName: string;
 };
 
+// 跳转等待和提示只属于当前打开结果。切换结果时停止等待，序列仍由 Host 结算。
+function InspectSessionButton({
+  onInspect,
+}: {
+  onInspect: (signal: AbortSignal) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const inspect = useToolAction((error) => nativeErrorText(error, t));
+  return (
+    <>
+      {inspect.error && (
+        <p role="alert" className="workbench-sequence-message text-destructive">
+          {inspect.error}
+        </p>
+      )}
+
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={inspect.busy}
+        onClick={() => void inspect.run(onInspect)}
+      >
+        {t("connectionSequence.inspect")}
+      </Button>
+    </>
+  );
+}
+
 export default function ConnectionSequenceTool({
   host,
   device,
@@ -148,7 +176,6 @@ export default function ConnectionSequenceTool({
   }>();
   const start = useToolAction((error) => nativeErrorText(error, t));
   const cancel = useToolAction((error) => nativeErrorText(error, t));
-  const inspect = useToolAction((error) => nativeErrorText(error, t));
   const input = useMemo(
     () => draftPlan(draft, configuration),
     [draft, configuration],
@@ -289,6 +316,15 @@ export default function ConnectionSequenceTool({
           sessionEpoch: openedResult.sessionEpoch,
         }
       : undefined);
+
+  const inspectedEpoch = session?.sessionEpoch;
+  const superseded =
+    inspectedEpoch !== undefined &&
+    host.state.sessions.some(
+      (item) =>
+        item.sessionId === session?.sessionId &&
+        BigInt(item.sessionEpoch) > BigInt(inspectedEpoch),
+    );
 
   useUnsavedWork({
     id,
@@ -607,12 +643,12 @@ export default function ConnectionSequenceTool({
               ` · ${current.progress.completed} / ${current.progress.total ?? "?"}`}
           </p>
         )}
-        {(inspect.error ?? cancel.error ?? start.error ?? shown?.error) && (
+        {(cancel.error ?? start.error ?? shown?.error) && (
           <p
             role="alert"
             className="workbench-sequence-message text-destructive"
           >
-            {inspect.error ?? cancel.error ?? start.error ?? shown?.error}
+            {cancel.error ?? start.error ?? shown?.error}
           </p>
         )}
         {!historical && (
@@ -636,39 +672,40 @@ export default function ConnectionSequenceTool({
           </Button>
         )}
         {session &&
+          !superseded &&
           inspectSession &&
           (!connectionSequenceIntent ||
             (ownTask && openedOperationId && operationId)) && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={inspect.busy}
-              onClick={() =>
-                void inspect.run(async (signal) => {
-                  if (!(await beforeInspect())) return;
-                  signal.throwIfAborted();
-                  if (!connectionSequenceIntent) {
-                    inspectSession(session);
-                    return;
-                  }
-                  if (!operationId || !openedOperationId) return;
-                  const response = await connectionSequenceIntent(
-                    { kind: "adopt", operationId, openedOperationId },
-                    signal,
-                  );
-                  signal.throwIfAborted();
-                  if (
-                    response.kind !== "session" ||
-                    response.value.sessionId !== session.sessionId ||
-                    response.value.sessionEpoch !== session.sessionEpoch
-                  )
-                    throw new ContractValidationError();
-                  inspectSession(session, response.value);
-                })
-              }
-            >
-              {t("connectionSequence.inspect")}
-            </Button>
+            <InspectSessionButton
+              key={JSON.stringify([
+                operationId,
+                openedOperationId,
+                session.hostId,
+                session.sessionId,
+                session.sessionEpoch,
+              ])}
+              onInspect={async (signal) => {
+                if (!(await beforeInspect())) return;
+                signal.throwIfAborted();
+                if (!connectionSequenceIntent) {
+                  inspectSession(session);
+                  return;
+                }
+                if (!operationId || !openedOperationId) return;
+                const response = await connectionSequenceIntent(
+                  { kind: "adopt", operationId, openedOperationId },
+                  signal,
+                );
+                signal.throwIfAborted();
+                if (
+                  response.kind !== "session" ||
+                  response.value.sessionId !== session.sessionId ||
+                  response.value.sessionEpoch !== session.sessionEpoch
+                )
+                  throw new ContractValidationError();
+                inspectSession(session, response.value);
+              }}
+            />
           )}
         {current && isOperationActive(current.state) && ownTask && (
           <Button
