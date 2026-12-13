@@ -33,6 +33,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 运行 `cargo test --locked -p serial-workbench-cli --test commands stops_before_tx_and_preserves_the_receipt -- --test-threads=1`。真实 CLI 附着到测试 Host。第一例接受 115200 波特率但拒绝偶校验。第二例请求拉高 DTR，虚拟对端确认实际电平为低。两例均保留 Host 的 `succeeded` 回执和实际值，批次返回 1。用原请求上下文查回同一回执，下一步发送请求应查无操作，虚拟对端没有收到写入。
 
+用 `cargo test --locked -p serial-workbench-cli --test commands headless_incomplete_write_stops_before_next_tx_and_preserves_ranges -- --exact` 复验异常发送。真实 CLI 提交两步，受控对端只接收第一次调用。两例都确认首字节，部分写入退出码为 6，另有 `[1,3)` 结果未知时退出码为 7。核对单行 JSON、`WRITE_TIMEOUT` 与原请求重查的操作号、终态和完整范围。下一步请求查不到操作。[Linux CLI 验收](https://github.com/YanChao001/serial-workbench/actions/runs/49072974269/job/150955667488)另验证附着、离线独占与释放、期限和 Unix 信号取消。
+
 批次参数和报告字段见[无头批次](../development.md#无头批次auto-11auto-17)。现场串口、四目标门禁和正式离线包按各自环境验收。
 
 组合验收使用真实 CLI 在同一批次开始录制搜索、执行控制查询并继续第二页。核对 64 和 6 个命中及原始字节边界，再用第二个批次请求原游标，确认该游标仍归属第一条 Raw 通道。将 `SWB_TEST_CLI_BIN` 指向同源 CLI，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host cli_batch_replay_search_ -- --ignored --test-threads=1`。

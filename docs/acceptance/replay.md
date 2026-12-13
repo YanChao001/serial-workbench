@@ -8,6 +8,8 @@
 
 ## 只读回放控制
 
+**连续解码（TERM-06）。** 在[回放面板](../../src/features/workbench/replay-panel.test.tsx)和[浏览器回放](../../e2e/browser/replay-layout.spec.ts)中，将 `41 F0 9F` 与 `9A 80 42` 分两次单步读入。文本应依次显示 `A` 和 `🚀B`，后一页的 HEX 只含 `9A 80 42`。交错 RX、TX 时分别续接。暂停不丢失半个字符。跳转、缺口、换源、改编码时清空相应状态。跳到另一个后半段不能拼回原字符，再定位到完整记录应恢复。冻结正文后继续单步，后台仍按顺序接收分段。遇到未展开引用时冻结正文不变。恢复后只显示最新页，HEX 和计数来自这一页。单独分页的长记录和未展开的引用保持独立边界。
+
 用 `cargo test --locked -p serial-workbench-host --test replay_readonly --test capture_integrity` 复验 LOG-08。用可控时钟核对播放中切换倍率、暂停期间调整及跳转后的精确到期点。打开同一录制的两个 reader，检查断点只影响对应游标。核对单步保持暂停、未跨过下一条记录、大记录可按引用读回原始 JSON 和摘要，以及预算不足时游标保留。控制终态沿用原回执格式，单独查询状态不会推进游标。
 
 用 `pnpm exec vitest run src/features/workbench/replay-panel.test.tsx` 和 `pnpm test:ui e2e/browser/replay-layout.spec.ts --workers=1` 复验界面。通过工作台的录制入口打开只读回放，检查原时序、最快、暂停和跳转。调整倍率，设置记录断点，读取至断点，再单步读取保留原始来源的下一条记录。恢复、清除断点和读取失败均检查当前 reader 的展示和精确会话代次。
