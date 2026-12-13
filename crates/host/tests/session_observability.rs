@@ -485,6 +485,7 @@ async fn empty_os_queue_does_not_confirm_a_cancelled_or_timed_out_drain() {
             .await;
         support::until(|| h.probe.drain_started.load(Ordering::SeqCst)).await;
         h.clock.advance_ms(9);
+        let before = h.host.activity_count();
         let status = h
             .host
             .query(
@@ -494,6 +495,11 @@ async fn empty_os_queue_does_not_confirm_a_cancelled_or_timed_out_drain() {
             .await
             .unwrap();
         assert!(matches!(status, QueryResult::Queue(v) if v.pending_bytes.get() == 0));
+        assert_eq!(
+            h.host.activity_count(),
+            before,
+            "queue polling should stay silent"
+        );
         let current = || h.store.get(&h.actor, &drain.operation_id).unwrap();
         assert_eq!(current().state, OperationState::Running);
         if cancel {

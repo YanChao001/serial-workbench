@@ -52505,7 +52505,7 @@
     {
       "actionId": "tx.queueStatus",
       "cancellation": "none",
-      "eventTypes": ["activity.changed"],
+      "eventTypes": [],
       "executionLocation": "resource_host",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -52543,7 +52543,7 @@
       "revealTarget": {
         "pageId": "workbench"
       },
-      "stateScopes": ["host.activity"],
+      "stateScopes": [],
       "targetKinds": ["session"]
     },
     {

@@ -1173,6 +1173,7 @@ impl Host {
         }
         let action = self.validate(actor, &query, ActionKind::Query).await?;
         if observe
+            && !action.is_session_observation()
             && (action != BuiltinAction::ReplaySearch
                 || matches!(
                     decode::<ReplaySearchParams>(&query.params)?.command,
@@ -1187,8 +1188,6 @@ impl Host {
                     | BuiltinAction::WorkspaceStartupPlan
                     | BuiltinAction::ExperimentExport
                     | BuiltinAction::ExperimentInspect
-                    | BuiltinAction::SessionMetrics
-                    | BuiltinAction::SessionInputs
                     | BuiltinAction::HostMetrics
                     | BuiltinAction::OperationGet
                     | BuiltinAction::CaptureStatus
