@@ -75,6 +75,7 @@ on:
           - host-ipc
           - host-signed-t06
           - sqlite-startup
+          - linux-capture-enospc
           - linux-tty0tty
           - linux-usb-dfu
           - linux-openocd

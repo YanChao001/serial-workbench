@@ -14,7 +14,7 @@
 
 ### 当前任务顺序
 
-**先保住设备身份、发送与记录。** [需求分级](./requirements.md#归属与阶段)中 83 项列为“先做”，软件已通过 50 项、进行中 33 项。同等影响下，优先补齐已实现流程的验证。
+**先保住设备身份、发送与记录。** [需求分级](./requirements.md#归属与阶段)中 83 项列为“先做”，软件已通过 51 项、进行中 32 项。同等影响下，优先补齐已实现流程的验证。
 
 **按依赖选任务。** 默认从上往下选一个可独立验证的缺口，先对照[账本](./feature-status.json)与[专项验收](./acceptance.md)复用已有能力。若已满足前置条件，或当前只缺实机、发行证据，可继续其他独立工作，保留待验项。因本版范围或依赖调整顺序时，在任务中说明原因和前置验证结果。
 
@@ -52,7 +52,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  113 |    101 |     30 |    0 |      0 |
+| 软件 |  114 |    100 |     30 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -62,7 +62,7 @@
 
 ### 软件验收进展
 
-[PR #381](https://github.com/YanChao001/serial-workbench/pull/381) 补齐 PERF-02 持续接收中途停录的软件验收。硬件和发行状态未变。
+[PR #383](https://github.com/YanChao001/serial-workbench/pull/383) 补齐 PERF-05 大日志写入与[满盘恢复](./acceptance/logging.md#隔离文件系统写满perf-05)的软件验收。[PR #381](https://github.com/YanChao001/serial-workbench/pull/381) 补齐 PERF-02 持续接收中途停录的软件验收。硬件和发行状态未变。
 
 [PR #379](https://github.com/YanChao001/serial-workbench/pull/379) 新增 28 项软件通过。
 
@@ -85,7 +85,7 @@
 - **配置共享与短测。** AUTO-16、VIZ-12 共用[配置包预览](./acceptance/clients.md#会话配置包conn-06)，可比对格式、布局、视图和脚本归档。跨机版本管理、图表绑定和缺包恢复需各自验证。AUTO-10 复用[环回自检](./acceptance/desktop.md#环回自检diag-01line-15)核对序号、CRC 与重复回显，仍需长时负载和资源趋势。
 - **百万条回放。** DISP-15、PERF-06 已在四目标通过常速和四倍降速软件验收。八轮均独立读回百万条原记录和并行新增记录。调整分卷、序号检查与整帧写入后，在 Windows 复跑了 [Host 百万条索引回归](../crates/host/tests/capture_integrity.rs)，写入、封存和末页读回通过。Windows 本地用同一份百万条预制归档，对照搜索页内复用缓冲前后的常速和四倍降速滚动。四轮均独立读回原归档和并行新增记录。复用后搜索第 999,991 行仍需约 23 秒。[早期失败](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917/job/148049152730) · [复验收据](./acceptance/archive.md#百万条归档与并行录制复验)
 - **连接与驱动。** Windows 双 CH340 已验证身份与改绑，实际换口、持续拔插、断线重连和控制线仍待验。Linux 隔离机的 PTY 和 tty0tty 已验证软件流控、断线和双向收发。Windows 隔离机优先用 [USB 虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)验证发现、换参、独占、双向收发、重开和移除。私有管道另验等待中的读写取消。com0com 只在现有信任策略允许时补验。[重绑定](./acceptance/connections.md#设备身份与重绑定conn-03conn-18) · [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)
-- **网络与存储。** UDP 仍需检查普通 macOS 账号的本地网络许可。日志还需验证真实文件系统耗尽和整机断电。[UDP](./acceptance/network.md#udpnet-02) · [异步写盘](./acceptance/logging.md#异步写盘log-06) · [崩溃恢复](./acceptance/logging.md#崩溃安全log-12)
+- **网络与存储。** UDP 仍需检查普通 macOS 账号的本地网络许可。Linux 隔离文件系统已验证写满和异盘恢复。物理介质故障、其他平台的实际写满和整机断电待验。[UDP](./acceptance/network.md#udpnet-02) · [异步写盘](./acceptance/logging.md#异步写盘log-06) · [崩溃恢复](./acceptance/logging.md#崩溃安全log-12)
 
 候选 `ee09893f` 的[配对工作台](https://github.com/YanChao001/serial-workbench/actions/runs/49065915610)、[签名解析器 600 秒负载](https://github.com/YanChao001/serial-workbench/actions/runs/49065919826)和[百万条回放](https://github.com/YanChao001/serial-workbench/actions/runs/49065923151)均已通过 Windows、Linux、Apple Silicon 和 Intel Mac 四个目标。
 

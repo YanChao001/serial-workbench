@@ -207,3 +207,189 @@ fn raw_sequence_cannot_wrap_to_another_event() {
         1
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "Requires a dedicated 4 MiB private tmpfs in a manual Linux CI job"]
+fn linux_private_tmpfs_retains_synced_prefix_on_real_enospc() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use std::{
+        env, fs, io,
+        os::{fd::AsRawFd, unix::fs::MetadataExt},
+        sync::atomic::{AtomicBool, AtomicI32, Ordering},
+    };
+
+    const CAPACITY: u64 = 4 * 1024 * 1024;
+    // 只查询已打开文件所在的文件系统，避免路径替换影响占位大小。
+    fn free_bytes(file: &File) -> u64 {
+        available_bytes(Path::new(&format!("/proc/self/fd/{}", file.as_raw_fd()))).unwrap()
+    }
+
+    struct Volume {
+        file: File,
+        filler: File,
+        armed: Arc<AtomicBool>,
+        errno: Arc<AtomicI32>,
+    }
+    impl Write for Volume {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.armed.swap(false, Ordering::SeqCst) {
+                // 模拟其他写入在容量检查和数据卷写入之间抢占空间。故障必须来自数据卷本身。
+                let free = free_bytes(&self.filler);
+                assert!(free > bytes.len() as u64 && free <= CAPACITY);
+                self.filler.write_all(&vec![0xa5; free as usize])?;
+                assert_eq!(free_bytes(&self.file), 0);
+            }
+            self.file.write(bytes).inspect_err(|error| {
+                self.errno
+                    .store(error.raw_os_error().unwrap_or_default(), Ordering::SeqCst);
+            })
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.file.flush()
+        }
+    }
+    impl CaptureVolume for Volume {
+        fn sync_all(&mut self) -> io::Result<()> {
+            self.file.sync_all()
+        }
+        fn length(&self) -> io::Result<u64> {
+            Ok(self.file.metadata()?.len())
+        }
+    }
+
+    assert_eq!(env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    assert_eq!(
+        env::var("RUNNER_ENVIRONMENT").as_deref(),
+        Ok("github-hosted")
+    );
+    assert_eq!(
+        env::var("GITHUB_EVENT_NAME").as_deref(),
+        Ok("workflow_dispatch")
+    );
+    let root = PathBuf::from(env::var_os("SWB_TEST_ENOSPC_TMPFS").unwrap());
+    let runner = fs::canonicalize(env::var_os("RUNNER_TEMP").unwrap()).unwrap();
+    assert_eq!(root, root.canonicalize().unwrap());
+    assert_eq!(root.parent(), Some(runner.as_path()));
+    let mount = File::open(&root).unwrap();
+    let meta = mount.metadata().unwrap();
+    let uid = fs::metadata("/proc/self").unwrap().uid();
+    assert_ne!(uid, 0);
+    assert_eq!(meta.uid(), uid);
+    assert_eq!(meta.mode() & 0o777, 0o700);
+    let device = meta.dev();
+    assert_ne!(device, runner.metadata().unwrap().dev());
+    let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap();
+    assert!(
+        mounts.lines().any(|line| {
+            line.split_ascii_whitespace().nth(4) == root.to_str()
+                && line.contains(" - tmpfs swb-capture-enospc ")
+        }),
+        "Expected the isolated capture tmpfs"
+    );
+    assert_eq!(free_bytes(&mount), CAPACITY);
+    assert!(fs::read_dir(&root).unwrap().next().is_none());
+
+    let work = tempfile::tempdir_in(&root).unwrap();
+    let path = work.path().join("capture");
+    // 在整个读回和另存期间保留占位文件，让原件所在文件系统持续满载。
+    let filler = tempfile::tempfile_in(work.path()).unwrap();
+    assert_eq!(filler.metadata().unwrap().dev(), device);
+    let space = filler.try_clone().unwrap();
+    let armed = Arc::new(AtomicBool::new(false));
+    let errno = Arc::new(AtomicI32::new(0));
+    let trigger = armed.clone();
+    let observed = errno.clone();
+    let mut writer = CaptureWriter::create_with_storage(
+        &path,
+        vec![CaptureSource {
+            device_id: Some(id("memory")),
+            ..source()
+        }],
+        CaptureLimits {
+            reserve_bytes: 0,
+            ..Default::default()
+        },
+        Arc::new(move |file| {
+            assert_eq!(file.metadata().unwrap().dev(), device);
+            Ok(Box::new(Volume {
+                file,
+                filler: space.try_clone().unwrap(),
+                armed: trigger.clone(),
+                errno: observed.clone(),
+            }))
+        }),
+    )
+    .unwrap();
+    let rx = |seq, offset: u64, bytes: &[u8]| {
+        let CaptureEntry::Event(mut raw) = event(seq) else {
+            unreachable!()
+        };
+        raw.payload = RawPayload::Rx(RxPayload {
+            bytes_base64: Bytes::try_from(STANDARD.encode(bytes)).unwrap(),
+            byte_start: offset.into(),
+            byte_end: (offset + bytes.len() as u64).into(),
+            message: None,
+        });
+        CaptureEntry::Event(raw)
+    };
+    let first = rx(1, 0, b"abc");
+    writer.push(first.clone(), 1_000_000_000).unwrap();
+    let committed = writer.summary().watermarks;
+    assert_eq!(
+        committed,
+        CaptureWatermarks {
+            written: 1.into(),
+            flushed: 1.into(),
+            synced: 1.into(),
+            verified: 0.into(),
+        }
+    );
+    armed.store(true, Ordering::SeqCst);
+    let error = writer
+        .push(rx(2, 3, &[42; 16_384]), 1_000_000_001)
+        .unwrap_err();
+    assert_eq!(errno.load(Ordering::SeqCst), libc::ENOSPC);
+    assert_eq!(error.code, "CAPTURE_IO_FAILED");
+    let failed = writer.summary();
+    assert_eq!(failed.state, CaptureState::Failed);
+    assert!(!failed.container_complete);
+    assert_eq!(failed.storage.unwrap().stop_reason, None);
+    assert_eq!(failed.watermarks, committed);
+    drop(writer);
+
+    assert_eq!(free_bytes(&mount), 0);
+    let mut scan = verify_directory(&path).unwrap();
+    assert_eq!(scan.manifest.watermarks, committed);
+    assert!(scan.report.recoverable);
+    assert_eq!(scan.report.verified_prefix.get(), 1);
+    scan.bind_files(&path).unwrap();
+    assert_eq!(scan.read_verified_record(0).unwrap().entry, first);
+    assert!(scan.read_verified_record(1).is_err());
+
+    // 副本位于独立的普通临时目录，使用原有恢复逻辑和默认空间预留。
+    let dest = tempfile::tempdir_in(&runner).unwrap();
+    let copy = dest.path().join("recovered");
+    let recovered =
+        crate::capture::recovery::recover_directory(&path, &copy, &scan.report).unwrap();
+    assert_eq!(recovered.state, CaptureState::Incomplete);
+    assert_eq!(recovered.watermarks.verified.get(), 1);
+    let mut saved = verify_directory(&copy).unwrap();
+    assert!(saved.report.container_complete);
+    assert_eq!(saved.report.verified_prefix.get(), 1);
+    saved.bind_files(&copy).unwrap();
+    assert_eq!(saved.read_verified_record(0).unwrap().entry, first);
+    assert_eq!(fingerprint(&path).unwrap(), scan.report.source_fingerprint);
+    assert_eq!(free_bytes(&mount), 0);
+    drop(saved);
+    dest.close().unwrap();
+    drop(scan);
+    drop(filler);
+    work.close().unwrap();
+    assert!(fs::read_dir(&root).unwrap().next().is_none());
+    assert_eq!(free_bytes(&mount), CAPACITY);
+    println!(
+        "tmpfs_bytes={CAPACITY} os_error=ENOSPC host_error={} synced=1 verified_prefix=1 recovered=1 unchanged=true clean=true",
+        error.code
+    );
+}
