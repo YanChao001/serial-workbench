@@ -117,6 +117,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 冻结第一路接收区，再编辑草稿、追加数据和重命名工作区，确认冻结内容不变。将同一视图改绑至另一条同代次会话，检查标题和接收区一起切换，旧字节与选区不再显示，且没有额外打开或发送请求。 [视图回归](../../src/features/workbench/workspace-layout.test.tsx)
 
+**首包与密集接收。** 用[双会话与换代测试](../../src/lib/host-reader.test.ts)固定页面时钟。A 连续接收时，B 的首个小块立即通知界面，快照同时包含 A 的待显示数据。旧计时器不再重复通知。两路随后密集接收时，32 ms 内共用一次通知。重连换代后也独立判断首包。这里的小块指单条不超过 1,024 字节的 RX，空闲按各订阅距上次投递至少 100 ms 判断，不代表设备的物理静默时间。
+
 **双客户端配置仲裁。** 运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host two_ipc_clients_arbitrate_one_revision_without_blocking_the_other_serial_port -- --exact --test-threads=1`。测试只使用内存对端。两个客户端按同一修订向第一路分别请求 38,400 和 57,600 波特。阻塞首份配置回执期间，第二路按 19,200 波特独立收发。放行后核对仅一笔配置实际生效，另一笔在派发前以 `interrupted` 和 `REVISION_CONFLICT` 结算，双方读回与实际应用记录一致。Windows 已连续通过三轮。
 
 后续复验再用旧配置调用 `device.open`。读取公开操作回执，只能看到 `CONFIGURATION_CONFLICT` 和当时的会话修订号，不能打开第二个持口实例。撤销该设备的 `metadata.read` 后，同一查询应返回 `PERMISSION_DENIED` 且无详情。
