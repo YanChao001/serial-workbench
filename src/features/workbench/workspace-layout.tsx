@@ -1761,6 +1761,8 @@ export function WorkspaceLayout({
       revealedOperationId?: string,
       reviewBindingId?: string,
     ) => {
+      // 新工具接管焦点，较早的打开请求完成时不能切换视图或关闭编辑器。
+      focusRevision.current++;
       if (returnPoint?.isConnected) dialogTrigger.current = returnPoint;
       else if (dialog === null) {
         const active = document.activeElement;

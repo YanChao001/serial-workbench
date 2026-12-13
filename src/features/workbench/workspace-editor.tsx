@@ -200,7 +200,7 @@ export type WorkspaceEditorProps = {
   disabled?: boolean;
   maxImportBytes?: string;
   labels: WorkspaceEditorLabels;
-  onChange?: (value: WorkspaceDocument) => void;
+  onChange?: (value: WorkspaceDocument, expected?: WorkspaceDocument) => void;
   onSelectView?: (viewId: string) => void;
   onAcknowledged?: (result: WorkspaceDocumentResult) => void;
   onSave?: (
@@ -416,10 +416,19 @@ function WorkspaceEditorDraft({
   );
   const bindingLabel = binding?.portName ?? bindingChoices[0]?.label;
   const dirty = !sameWorkspace(draft, original.document.value);
+  // 用户手动改回旧值时允许继续打字，退出已无修改的编辑器时才释放旧版本。
+  const releaseUnchanged = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    releaseUnchanged.current =
+      !dirty && value && hasNewerBase()
+        ? () => onChange?.(base.document.value, value)
+        : undefined;
+  });
   useEffect(
     () => () => {
       pending.current?.abort();
       pending.current = null;
+      releaseUnchanged.current?.();
     },
     [],
   );

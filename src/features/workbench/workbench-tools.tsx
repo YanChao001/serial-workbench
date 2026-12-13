@@ -149,7 +149,7 @@ export function WorkbenchTools({
   host: HostContextValue;
   base?: WorkspaceDocumentResult;
   draft?: WorkspaceDocument;
-  onChange: (value: WorkspaceDocument) => void;
+  onChange: (value: WorkspaceDocument, expected?: WorkspaceDocument) => void;
   onAcknowledged: (result: WorkspaceDocumentResult) => void;
   onLoaded: (result: WorkspaceDocumentResult) => void;
   onCancelOperation?: (

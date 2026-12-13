@@ -186,8 +186,9 @@ export default function Overview({
   ]);
   const workspaceDraft = workspaceDrafts[workspaceScope];
   const setWorkspaceDraft = useCallback(
-    (value: WorkspaceDocument) =>
+    (value: WorkspaceDocument, expected?: WorkspaceDocument) =>
       setWorkspaceDrafts((current) => {
+        if (expected && current[workspaceScope] !== expected) return current;
         if (sameWorkspace(value, workspaceBase?.document.value)) {
           const next = { ...current };
           delete next[workspaceScope];

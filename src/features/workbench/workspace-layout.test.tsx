@@ -3092,7 +3092,7 @@ it("reports a failed replay import without guessing a device connection diagnosi
     screen.queryByText(/EXPLICIT_FIXTURE_SECRET|cargo run|C:\/private/),
   ).not.toBeInTheDocument();
 });
-it("opens the replay selected here when its real session arrives after admission", async () => {
+async function queueReplay() {
   const adapter = host();
   const replay = { read: vi.fn(), readRecord: vi.fn(), control: vi.fn() };
   const queued = {
@@ -3102,19 +3102,22 @@ it("opens the replay selected here when its real session arrives after admission
     revealTarget: { pageId: "workbench" },
   };
   const openReplay = vi.fn().mockResolvedValue(queued);
+  const tools = workbenchToolLabels(createTranslator(en)).layout;
   const layout = () => (
     <WorkspaceLayout
       host={adapter}
       labels={labels}
+      toolLabels={tools}
+      renderTool={(tool) =>
+        tool === "workspace" ? <input aria-label="Workspace draft" /> : null
+      }
       replay={replay}
       onOpenReplay={openReplay}
     />
   );
   const view = render(layout());
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Expand" }), {
-    button: 0,
-    ctrlKey: false,
-  });
+  const menu = screen.getByRole("button", { name: "Workspace menu" });
+  fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("menuitem", { name: "Open replay" }));
   await waitFor(() => expect(openReplay).toHaveBeenCalledOnce());
   adapter.state = {
@@ -3137,16 +3140,39 @@ it("opens the replay selected here when its real session arrives after admission
       },
     },
   };
-  adapter.state = {
-    ...adapter.state,
-    operations: [settled],
-    operationSummaries: [settled],
+  const finish = () => {
+    adapter.state = {
+      ...adapter.state,
+      operations: [settled],
+      operationSummaries: [settled],
+    };
+    view.rerender(layout());
   };
-  view.rerender(layout());
+  return { adapter, finish };
+}
+it("opens the replay selected here when its real session arrives after admission", async () => {
+  const { adapter, finish } = await queueReplay();
+  finish();
   expect(
     screen.getByRole("button", { name: "Read replay" }),
   ).toBeInTheDocument();
   expect(adapter.watchSession).not.toHaveBeenCalled();
+});
+it("keeps the newer workspace editor and its focus when a queued replay opens", async () => {
+  const user = userEvent.setup();
+  const { finish } = await queueReplay();
+  const trigger = screen.getByRole("button", { name: "Workspace" });
+  await user.click(trigger);
+  const editor = await screen.findByRole("textbox", {
+    name: "Workspace draft",
+  });
+  await user.type(editor, "Unsaved");
+  finish();
+  expect(editor).toHaveFocus();
+  expect(editor).toHaveValue("Unsaved");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole("button", { name: "Read replay" })).toBeNull();
 });
 function host(): WorkbenchHost {
   return {
