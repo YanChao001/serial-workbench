@@ -148,6 +148,10 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 虚拟串口对（CONN-11）
 
+**无硬件联测（2026-12-13）。** 候选 `72031106` 在 [Linux 隔离机](https://github.com/YanChao001/serial-workbench/actions/runs/49064883730/job/150924807936)通过 `/dev/tnt0`、`/dev/tnt1` 权限拒绝、双向字节、控制线映射、重开及卸载检查。[Windows 隔离机](https://github.com/YanChao001/serial-workbench/actions/runs/49064887976/job/150924825387)的 PnPUtil 超过 60 秒未返回，已卸载且未发现设备残留。尚无该次 Windows 驱动收发结果。
+
+Windows 本地 `f3191563` 使用[纯虚拟模式](../testing.md#桌面边界)通过 33 项原生窗口测试，含 10,000 字节发送、Host 重启后的订阅与窗口恢复。构建时工作树另含 [#378](https://github.com/YanChao001/serial-workbench/pull/378) 的 macOS 对端原稿。此模式不访问现有 COM 口，不覆盖 Windows 驱动或物理线路。
+
 在独立 Linux 或 macOS Host 执行 `virtual-pair create`。核对两端真实系统路径、当前用户的 `0600` 模式和目录身份。用一端接工作台、另一端接独立程序双向发送含 `00`、`0A`、`FF` 的二进制帧。暂缓读取目标端触发背压后恢复，逐字节对照传输顺序。关闭工作台会话后重新打开同一端口。重新关闭后执行 `virtual-pair release <资源 ID>`，核对原路径被释放或已断开、目录去除原端点，随后创建的同名端口仍使用新资源身份。
 
 软件定向命令为 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1` 和 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs -- --test-threads=1`。前者核对独立进程、二进制转发、从端占用、失败回收与身份，后者使用真实 Host IPC，核对本机权限、幂等请求、创建与释放终态。Windows 实测分别登记用户控制与平台能力返回，以及已安装 com0com 的实际设备。Linux tty0tty 记录驱动提供的系统端点、所属组、双向传输和释放后的驱动状态。 [PTY 自动化用例](../../crates/host/src/device/serial/pty_pair_tests.rs) · [Host IPC 用例](../../crates/host/tests/virtual_serial_pairs.rs)
