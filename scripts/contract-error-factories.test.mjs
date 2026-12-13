@@ -346,3 +346,54 @@ test("unknown diagnostics, literal data and conflicting helper names stay byte-i
   ])
     assert.equal(shareHostValidationErrors(source), source);
 });
+
+test("Host additionalProperties tables only need their own keys", async () => {
+  const source = `var func0 = Object.prototype.hasOwnProperty;
+    var schema7 = {
+      type: "object", required: ["id"],
+      properties: {
+        id: { type: "integer", minimum: -1 },
+        "a/b~c": { enum: [true, false, null] },
+        constructor: { type: "string" }
+      }
+    };
+    export function has(key0) { return func0.call(schema7.properties, key0); }
+    export function again(key1) { return func0.call(schema7.properties, key1); }`;
+  const output = shareHostValidationErrors(source);
+  assert.doesNotMatch(output, /integer|minimum|required|enum/);
+  const before = await load(source);
+  const after = await load(output);
+  for (const key of [
+    "id",
+    "a/b~c",
+    "constructor",
+    "toString",
+    "__proto__",
+    "extra",
+  ]) {
+    assert.equal(after.has(key), before.has(key), key);
+    assert.equal(after.again(key), before.again(key), key);
+  }
+});
+
+test("other schema reads, shadowed lookups and nonliteral initializers stay intact", () => {
+  const source = `var func0 = Object.prototype.hasOwnProperty;
+    var schema7 = { properties: { id: { type: "integer" } } };
+    function has(key0) { return func0.call(schema7.properties, key0); }`;
+  for (const changed of [
+    source + "export { schema7 };",
+    source + "const alias = schema7;",
+    source + "schema7.properties.id.type;",
+    source + "schema7 = {};",
+    source.replace("var schema7", "export var schema7"),
+    source.replace("hasOwnProperty", "propertyIsEnumerable"),
+    source.replace("has(key0)", "has(key0, func0)"),
+    "const Object = anotherObject;" + source,
+    source.replace('type: "integer"', "type: read()"),
+    source.replace("id:", "[key]:"),
+    source.replace("id:", "__proto__:"),
+    source.replace("id:", "...extra, id:"),
+    source.replace("id:", "get id() { return null; }, other:"),
+  ])
+    assert.equal(shareHostValidationErrors(changed), changed);
+});

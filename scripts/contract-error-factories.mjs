@@ -233,7 +233,113 @@ function fragment(node, file) {
   }
 }
 
-/** 共享 Host 诊断、错误列表与字段上下文。保留校验分支、调用次序和错误计数。 */
+// 只接受可直接移除的静态数据，忽略计算属性、展开、访问器和原型设置。
+function staticData(node) {
+  if (ts.isObjectLiteralExpression(node))
+    return node.properties.every(
+      (field) =>
+        ts.isPropertyAssignment(field) &&
+        (ts.isIdentifier(field.name) || ts.isStringLiteral(field.name)) &&
+        field.name.text !== "__proto__" &&
+        staticData(field.initializer),
+    );
+  if (ts.isArrayLiteralExpression(node)) return node.elements.every(staticData);
+  return (
+    ts.isStringLiteral(node) ||
+    ts.isNumericLiteral(node) ||
+    node.kind === ts.SyntaxKind.TrueKeyword ||
+    node.kind === ts.SyntaxKind.FalseKeyword ||
+    node.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isPrefixUnaryExpression(node) &&
+      node.operator === ts.SyntaxKind.MinusToken &&
+      ts.isNumericLiteral(node.operand))
+  );
+}
+
+// Ajv 对宽对象用 func0.call(schemaN.properties, keyN) 检查额外属性。
+// 同一遍遍历记录引用，任何其他读取、导出、赋值或同名绑定都使该表保持原样。
+function propertyTables(file) {
+  const tables = new Map();
+  const allowed = new WeakSet();
+  let own;
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement) || statement.modifiers?.length)
+      continue;
+    const { declarations } = statement.declarationList;
+    if (declarations.length !== 1) continue;
+    const { name, initializer } = declarations[0];
+    if (!ts.isIdentifier(name) || !initializer) continue;
+    if (
+      name.text === "func0" &&
+      initializer.getText(file) === "Object.prototype.hasOwnProperty"
+    )
+      own = name;
+    if (
+      /^schema\d+$/.test(name.text) &&
+      ts.isObjectLiteralExpression(initializer)
+    )
+      tables.set(name.text, { name, initializer, used: false });
+  }
+
+  function observe(node) {
+    if (!own) return;
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Object"
+    )
+      allowed.add(node.expression);
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "func0" &&
+      node.expression.name.text === "call"
+    ) {
+      allowed.add(node.expression.expression);
+      const [table, key] = node.arguments;
+      if (
+        node.arguments.length === 2 &&
+        ts.isIdentifier(key) &&
+        /^key\d+$/.test(key.text) &&
+        ts.isPropertyAccessExpression(table) &&
+        table.name.text === "properties" &&
+        ts.isIdentifier(table.expression)
+      ) {
+        const row = tables.get(table.expression.text);
+        if (row) {
+          allowed.add(table.expression);
+          row.used = true;
+        }
+      }
+    }
+    if (!ts.isIdentifier(node) || allowed.has(node)) return;
+    if (node.text === "Object" || (node.text === "func0" && node !== own))
+      own = undefined;
+    const row = tables.get(node.text);
+    if (row && node !== row.name) tables.delete(node.text);
+  }
+
+  function project(edits) {
+    if (!own) return;
+    for (const { initializer, used } of tables.values()) {
+      if (!used || !staticData(initializer)) continue;
+      const fields = initializer.properties.filter(
+        (p) => p.name.text === "properties",
+      );
+      if (fields.length !== 1) continue;
+      const value = fields[0].initializer;
+      if (!ts.isObjectLiteralExpression(value)) continue;
+      const properties = Object.fromEntries(
+        value.properties.map((p) => [p.name.text, 0]),
+      );
+      edits.push({ target: initializer, call: JSON.stringify({ properties }) });
+    }
+  }
+  return { observe, project };
+}
+
+/** 共享 Host 诊断和字段上下文，保留校验分支、调用次序和错误计数。 */
 export function shareHostValidationErrors(source) {
   const file = ts.createSourceFile(
     "validators.mjs",
@@ -244,16 +350,18 @@ export function shareHostValidationErrors(source) {
   );
   if (file.parseDiagnostics.length) return source;
   const used = new Set();
-  const parts = [];
+  const tables = propertyTables(file);
+  const edits = [];
   let end = 0;
   let collision = false;
 
   function visit(node) {
+    tables.observe(node);
     if (ts.isIdentifier(node) && helpers.has(node.text)) collision = true;
     if (node.pos >= end) {
       const match = fragment(node, file);
       if (match) {
-        parts.push(source.slice(end, match.target.getStart(file)), match.call);
+        edits.push(match);
         end = match.target.end;
         used.add(match.name);
         for (const helper of match.dependencies ?? []) used.add(helper);
@@ -262,12 +370,23 @@ export function shareHostValidationErrors(source) {
     ts.forEachChild(node, visit);
   }
   visit(file);
-  if (collision || !used.size) return source;
-  return (
-    parts.join("") +
-    source.slice(end) +
-    "\n" +
-    [...used].map((name) => helpers.get(name)).join("\n") +
-    "\n"
-  );
+  if (collision) return source;
+  tables.project(edits);
+  if (!edits.length) return source;
+  const parts = [];
+  end = 0;
+  for (const { target, call } of edits.sort(
+    (a, b) => a.target.pos - b.target.pos,
+  )) {
+    parts.push(source.slice(end, target.getStart(file)), call);
+    end = target.end;
+  }
+  parts.push(source.slice(end));
+  if (used.size)
+    parts.push(
+      "\n",
+      [...used].map((name) => helpers.get(name)).join("\n"),
+      "\n",
+    );
+  return parts.join("");
 }
