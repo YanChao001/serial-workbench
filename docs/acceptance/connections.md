@@ -99,7 +99,11 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 [组件回归](../../src/features/workbench/workspace-layout.test.tsx)中保持原端口在线，分别删除、改绑收藏或更新线路参数，旧选择应变为未匹配。另一客户端已打开只读会话时，附着请求应与显示的实际配置一致。用浏览器夹具让不同序列号的适配器接管同名端口，核对旧收藏不能打开。显式重绑后重新选择收藏并打开，只允许向新设备提交一次原配置，全程不发送数据。
 
-2026-12-09 Windows x64 的 45 项 Rust 和 331 项组件测试通过。隔离真实 Host 使用虚拟回环完成打开、保存收藏、进程停止和重新配对。1,240 px 窗口保存 19,200 波特的收藏，重启后在 420 px 窗口同时显示该收藏及 9,600 波特的历史。选择历史后，显式打开按原参数提交一次，预选期间没有打开请求，工作区修订保持为 2。实际串口换口、剩余适用平台和正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/321)
+[PR #394](https://github.com/YanChao001/serial-workbench/pull/394) 的[四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49130230228)通过。[Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/49130230228/artifacts/16682654063)、[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49130230228/artifacts/16682718364)、[macOS x64](https://github.com/YanChao001/serial-workbench/actions/runs/49130230228/artifacts/16683602993)、[macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/49130230228/artifacts/16683182138) 各通过 23 项身份测试、3 项 Host 集成测试、225 项组件与模型测试及 28 个无头浏览器场景。各平台均在同一临时目录重启隔离 Host，核对最近连接、重绑收藏及修订，重启期间没有自动打开设备。不同进程间的恢复另见下方 Windows 回环记录。实际串口换口和发行待验。
+
+[首轮](https://github.com/YanChao001/serial-workbench/actions/runs/49128993129)仅 macOS arm64 的重连设置布局检查失败，测量时弹窗还在入场。复验等待动画结束，保留尺寸完全相等的断言，关闭重试。
+
+2026-12-09 Windows x64 的 45 项 Rust 和 331 项组件测试通过。隔离真实 Host 使用虚拟回环完成打开、保存收藏、进程停止和重新配对。1,240 px 窗口保存 19,200 波特的收藏，重启后在 420 px 窗口同时显示该收藏及 9,600 波特的历史。选择历史后，显式打开按原参数提交一次，预选期间没有打开请求，工作区修订保持为 2。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/321)
 
 界面候选 `501a67c6` 的 42 项 Chromium 用例通过。1,050 px 英文暗色和 420 px 中文浅色中，端口选择器和工具栏保持原位置，收藏项和最近项各自恢复所有线路配置。扩展回归在主线复现模板两组参数错行和插件草稿断言未跟上 Native 窗口标记的问题。候选恢复宽窗参数并排对照和窄窗纵向阅读，同时验证插件打开前后 Native 草稿标记由有到无。
 
