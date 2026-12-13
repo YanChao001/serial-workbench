@@ -22,8 +22,15 @@ export function desktopUiChecks() {
     try {
       await patchSettings({ motion: "full", sidebarCollapsed: false });
       await navigate("/settings");
-      await settledAppearance({ motion: "full" });
       await $("button=Add wallpapers").waitForEnabled();
+      // 原生窗口预设、托盘提示、恢复卡片和诊断加载行都可能改变设置页高度。
+      await $(
+        "[data-window-preset]:enabled, [data-window-preset][aria-describedby]",
+      ).waitForExist();
+      await $("[data-testid='open-secondary-window']").waitForEnabled();
+      await $("#diagnostics-recovery h3").waitForExist();
+      await $("[data-testid='diagnostics-save']").waitForEnabled();
+      await settledAppearance({ motion: "full" });
       for (const selector of ["main", ".app-sidebar-navigation"]) {
         const result = await browser.execute(async (target) => {
           const viewport = document.querySelector(target);
@@ -50,6 +57,8 @@ export function desktopUiChecks() {
           return {
             scripted,
             policy: getComputedStyle(viewport).overscrollBehaviorY,
+            initialHeight: height,
+            finalHeight: viewport.scrollHeight,
             stableRange: viewport.scrollHeight === height,
             documentTop: document.scrollingElement.scrollTop,
           };
@@ -60,7 +69,11 @@ export function desktopUiChecks() {
           selector + " leaves edge feedback to WebView2",
         );
         assert.equal(result.policy, "contain");
-        assert.equal(result.stableRange, true);
+        assert.equal(
+          result.stableRange,
+          true,
+          `${selector} scrollHeight changed from ${result.initialHeight} to ${result.finalHeight}`,
+        );
         assert.equal(result.documentTop, 0);
       }
     } finally {
