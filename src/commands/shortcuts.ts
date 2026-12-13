@@ -88,22 +88,23 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 export function matchesShortcut(
   event: KeyboardEvent,
   shortcut: Shortcut,
-  mac = isMacOS(),
+  mac?: boolean,
 ): boolean {
   if (
     event.defaultPrevented ||
     event.isComposing ||
     event.keyCode === 229 ||
     event.repeat ||
-    (!shortcut.allowInEditable && isEditableTarget(event.target))
+    event.key.toLowerCase() !== shortcut.key.toLowerCase() ||
+    event.altKey !== !!shortcut.alt ||
+    event.shiftKey !== !!shortcut.shift
   )
     return false;
+  const useMeta = mac ?? isMacOS();
   return (
-    event.key.toLowerCase() === shortcut.key.toLowerCase() &&
-    (mac ? event.metaKey : event.ctrlKey) === !!shortcut.primary &&
-    !(mac ? event.ctrlKey : event.metaKey) &&
-    event.altKey === !!shortcut.alt &&
-    event.shiftKey === !!shortcut.shift
+    (useMeta ? event.metaKey : event.ctrlKey) === !!shortcut.primary &&
+    !(useMeta ? event.ctrlKey : event.metaKey) &&
+    (shortcut.allowInEditable || !isEditableTarget(event.target))
   );
 }
 
