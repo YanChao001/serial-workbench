@@ -111,6 +111,30 @@ describe("ReceiveText staged append", () => {
     },
   );
 
+  it("keeps completed lines together and extends only the unfinished tail", () => {
+    const closed = "温度 e\u0301 🧪\r\n".repeat(512);
+    const view = (text: string) => (
+      <ReceiveText
+        text={text}
+        unwrapped={false}
+        stageEligible
+        followAfterAppend={vi.fn()}
+      />
+    );
+    const { container, rerender } = render(view(closed + "文"));
+    const payload = container.firstElementChild!;
+    const first = payload.firstChild;
+    const tail = payload.lastChild;
+    expect(payload.childNodes).toHaveLength(2);
+    expect(first?.textContent).toBe(closed);
+    expect(tail?.textContent).toBe("文");
+    rerender(view(closed + "文本\r\n"));
+    expect(payload.firstChild).toBe(first);
+    expect(first?.textContent).toBe(closed);
+    expect(payload.lastChild).toBe(tail);
+    expect(tail?.textContent).toBe("文本\r\n");
+  });
+
   it("keeps a cross-node selection exact when CRLF and combining marks arrive in parts", () => {
     const queue = nativeTaskQueue();
     const props = {

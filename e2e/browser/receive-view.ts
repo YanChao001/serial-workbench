@@ -384,7 +384,7 @@ export async function checkSlowReceive(
     report = {
       scope:
         (items ? "Synthetic Chromium RX." : "Paired Chromium RX.") +
-        " Latency covers event delivery to the next animation callback.",
+        " Input timings separate event queueing from delivery to the next animation callback.",
       expectedCodeUnits: expected.length,
       deliverySpanMs:
         first !== undefined && last !== undefined ? last - first : undefined,
@@ -421,6 +421,13 @@ export async function checkSlowReceive(
           nextFrameMs !== undefined &&
           nextFrameMs - deliveredMs >= referenceMs,
       ).length,
+      // 保留原有送达后计数，同时核对用户事件在队列中的等待。
+      inputFromEventAtOrAboveReference: samples.controls.filter(
+        ({ action, eventMs, nextFrameMs }) =>
+          action === "input" &&
+          nextFrameMs !== undefined &&
+          nextFrameMs - eventMs >= referenceMs,
+      ).length,
       ...samples,
     };
     await options.report?.(report);
@@ -451,10 +458,10 @@ export async function checkSlowReceive(
     for (const sample of samples.tailControls) {
       expect(sample.chunks).toBeGreaterThanOrEqual(totalChunks * 0.75);
       expect(sample.nextFrameMs).toBeDefined();
+      expect(sample.eventMs, sample.action).toBeLessThan(
+        samples.fullPayloadMs!,
+      );
     }
-    expect(samples.tailControls[0]!.eventMs).toBeLessThan(
-      samples.fullPayloadMs!,
-    );
   }
   return report;
 }

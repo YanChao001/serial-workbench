@@ -30,17 +30,11 @@ function appendReceiveText(element: HTMLSpanElement, suffix: string) {
   }
   if (start === suffix.length) return;
 
-  // Adjacent text nodes keep CSS line breaking and the browser selection intact.
-  // Completed nodes stay untouched when the next batch extends the last line.
-  const document = element.ownerDocument;
-  const nodes = document.createDocumentFragment();
-  while (start < suffix.length) {
-    const lineEnd = suffix.indexOf("\n", start + RECEIVE_TEXT_NODE_MIN - 1);
-    const end = lineEnd < 0 ? suffix.length : lineEnd + 1;
-    nodes.append(document.createTextNode(suffix.slice(start, end)));
-    start = end;
-  }
-  element.append(nodes);
+  // 同一批里的完整行共用一个文本节点，续写时只扩展末尾未完成的部分。
+  const end = suffix.lastIndexOf("\n") + 1;
+  if (end - start >= RECEIVE_TEXT_NODE_MIN && end < suffix.length)
+    element.append(suffix.slice(start, end), suffix.slice(end));
+  else element.append(suffix.slice(start));
 }
 
 const RECEIVE_TEXT_FIRST_SLICE = 2048;
