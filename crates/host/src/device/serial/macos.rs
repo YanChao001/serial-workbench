@@ -54,8 +54,8 @@ fn encode_termios(
     };
     actual.c_cc[libc::VMIN] = 0;
     actual.c_cc[libc::VTIME] = 0;
-    actual.c_cc[libc::VSTART] = 0x11;
-    actual.c_cc[libc::VSTOP] = 0x13;
+    actual.c_cc[libc::VSTART] = super::XON;
+    actual.c_cc[libc::VSTOP] = super::XOFF;
     Ok(actual)
 }
 
@@ -137,7 +137,9 @@ fn decode_termios(
         (0, 0, 0) => FlowControl::None,
         (libc::CRTSCTS, 0, 0) => FlowControl::RtsCts,
         (0, value, 0) if value == CDTR_IFLOW | CDSR_OFLOW => FlowControl::DsrDtr,
-        (0, 0, value) if value == libc::IXON | libc::IXOFF => FlowControl::XonXoff,
+        (0, 0, value) if value == libc::IXON | libc::IXOFF => {
+            super::decode_xon_xoff(actual.c_cc[libc::VSTART], actual.c_cc[libc::VSTOP])?
+        }
         _ => {
             return Err(super::unsupported(
                 "Driver returned mixed or one-direction flow control",
@@ -385,6 +387,30 @@ mod tests {
             assert_eq!(
                 decode_termios(&changed, &config).err().unwrap().error.code,
                 "UNSUPPORTED_CAPABILITY"
+            );
+        }
+    }
+    #[test]
+    fn readback_checks_control_characters_only_for_software_flow() {
+        let config = SerialConfiguration {
+            flow_control: FlowControl::XonXoff,
+            ..Default::default()
+        };
+        let mut actual = encode_termios(unsafe { std::mem::zeroed() }, &config).unwrap();
+        actual.c_ispeed = config.baud_rate.get();
+        actual.c_ospeed = config.baud_rate.get();
+        assert_eq!(decode_termios(&actual, &config).unwrap(), config);
+        for index in [libc::VSTART, libc::VSTOP] {
+            let mut changed = actual;
+            changed.c_cc[index] = 0x12;
+            assert_eq!(
+                decode_termios(&changed, &config).unwrap_err().error.code,
+                "UNSUPPORTED_CAPABILITY"
+            );
+            changed.c_iflag = 0;
+            assert_eq!(
+                decode_termios(&changed, &config).unwrap().flow_control,
+                FlowControl::None
             );
         }
     }

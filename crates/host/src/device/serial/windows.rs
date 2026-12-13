@@ -972,8 +972,8 @@ fn encode_dcb(mut baseline: DCB, config: &SerialConfiguration) -> BackendResult<
         }
         FlowControl::XonXoff => {
             baseline._bitfield |= (1 << 8) | (1 << 9);
-            baseline.XonChar = 0x11;
-            baseline.XoffChar = 0x13;
+            baseline.XonChar = super::XON as i8;
+            baseline.XoffChar = super::XOFF as i8;
         }
     }
     Ok(baseline)
@@ -996,7 +996,9 @@ fn decode_dcb(actual: &DCB, policy: &SerialConfiguration) -> BackendResult<Seria
         (false, false, 0 | 1, 0 | 1, 0) => FlowControl::None,
         (true, false, 0 | 1, 2, 0) => FlowControl::RtsCts,
         (false, true, 2, 0 | 1, 0) => FlowControl::DsrDtr,
-        (false, false, 0 | 1, 0 | 1, 3) => FlowControl::XonXoff,
+        (false, false, 0 | 1, 0 | 1, 3) => {
+            super::decode_xon_xoff(actual.XonChar as u8, actual.XoffChar as u8)?
+        }
         _ => {
             return Err(super::unsupported(
                 "Driver returned an unsupported flow-control combination",
@@ -1349,6 +1351,10 @@ mod tests {
                     assert_eq!(api.written[0].Parity, wire);
                     assert_eq!(api.written[0].StopBits, stop);
                     assert_eq!(api.written[0]._bitfield, expected_flags);
+                    if flow_control == FlowControl::XonXoff {
+                        assert_eq!(api.written[0].XonChar, 0x11);
+                        assert_eq!(api.written[0].XoffChar, 0x13);
+                    }
                     assert_eq!(actual.data_bits, data_bits);
                     assert_eq!(actual.parity, parity);
                     assert_eq!(actual.stop_bits, stop_bits);
@@ -1366,6 +1372,8 @@ mod tests {
             Parity: SPACEPARITY,
             StopBits: TWOSTOPBITS,
             _bitfield: 0x303,
+            XonChar: 0x11,
+            XoffChar: 0x13,
             ..Default::default()
         };
         let mut api = States {
@@ -1632,19 +1640,67 @@ mod tests {
     }
 
     #[test]
+    fn dcb_distinguishes_custom_baud_requests_from_driver_readback() {
+        for (baud, reported) in [
+            (1, 1),
+            (250_000, 250_000),
+            (1_500_000, 921_600),
+            (u32::MAX, u32::MAX),
+        ] {
+            let requested = SerialConfiguration {
+                baud_rate: PositiveU64::try_from(U64::from(u64::from(baud))).unwrap(),
+                ..Default::default()
+            };
+            let observed = DCB {
+                BaudRate: reported,
+                ByteSize: 8,
+                _bitfield: 0x1011,
+                ..Default::default()
+            };
+            let mut api = States {
+                reads: [Ok(DCB::default()), Ok(observed)].into(),
+                written: vec![],
+                calls: vec![],
+            };
+            let actual = apply_configuration(&mut api, &requested).unwrap();
+            assert_eq!(api.calls, ["get", "set", "get"]);
+            assert_eq!(api.written[0].BaudRate, baud);
+            assert_eq!(actual.baud_rate.get(), u64::from(reported));
+            let receipt = super::super::configuration_receipt(&requested, &actual).unwrap();
+            let field = receipt
+                .fields
+                .iter()
+                .find(|field| field.field == "baudRate")
+                .unwrap();
+            let expected = if baud == reported {
+                FieldStatus::Applied
+            } else {
+                FieldStatus::Rejected
+            };
+            assert_eq!(field.status, expected);
+            assert_eq!(
+                receipt.readback["baudRate"],
+                JsonValue::String(reported.to_string())
+            );
+            assert_eq!(field.actual.as_ref(), receipt.readback.get("baudRate"));
+        }
+    }
+
+    #[test]
     fn dcb_rejects_baud_overflow_instead_of_truncation() {
         let config = SerialConfiguration {
             baud_rate: PositiveU64::try_from(U64::from(u64::from(u32::MAX) + 1)).unwrap(),
             ..Default::default()
         };
-        assert_eq!(
-            encode_dcb(DCB::default(), &config)
-                .err()
-                .unwrap()
-                .error
-                .code,
-            "UNSUPPORTED_CAPABILITY"
-        );
+        let mut api = States {
+            reads: [Ok(DCB::default())].into(),
+            written: vec![],
+            calls: vec![],
+        };
+        let error = apply_configuration(&mut api, &config).unwrap_err();
+        assert_eq!(error.error.code, "UNSUPPORTED_CAPABILITY");
+        assert_eq!(api.calls, ["get"]);
+        assert!(api.written.is_empty());
     }
 
     #[test]
@@ -1656,6 +1712,8 @@ mod tests {
             Parity: 4,
             StopBits: 2,
             _bitfield: 0x303,
+            XonChar: 0x11,
+            XoffChar: 0x13,
             ..Default::default()
         };
         let actual = decode_dcb(&observed, &requested).unwrap();
@@ -1664,6 +1722,20 @@ mod tests {
         assert_eq!(actual.parity, Parity::Space);
         assert_eq!(actual.stop_bits, StopBits::Two);
         assert_eq!(actual.flow_control, FlowControl::XonXoff);
+        for (start, stop) in [(0x12, 0x13), (0x11, 0x12)] {
+            let mut changed = observed;
+            changed.XonChar = start;
+            changed.XoffChar = stop;
+            assert_eq!(
+                decode_dcb(&changed, &requested).unwrap_err().error.code,
+                "UNSUPPORTED_CAPABILITY"
+            );
+            changed._bitfield &= !0x300;
+            assert_eq!(
+                decode_dcb(&changed, &requested).unwrap().flow_control,
+                FlowControl::None
+            );
+        }
         // 单向 XON 不是请求的完整双向 XON/XOFF，不能读回成成功。
         assert!(
             decode_dcb(

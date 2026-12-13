@@ -63,8 +63,8 @@ fn encode_termios2(
     actual.c_ospeed = baud;
     actual.c_cc[libc::VMIN] = 0;
     actual.c_cc[libc::VTIME] = 0;
-    actual.c_cc[libc::VSTART] = 0x11;
-    actual.c_cc[libc::VSTOP] = 0x13;
+    actual.c_cc[libc::VSTART] = super::XON;
+    actual.c_cc[libc::VSTOP] = super::XOFF;
     Ok(actual)
 }
 
@@ -137,7 +137,9 @@ fn decode_termios2(
     ) {
         (false, 0) => FlowControl::None,
         (true, 0) => FlowControl::RtsCts,
-        (false, value) if value == libc::IXON | libc::IXOFF => FlowControl::XonXoff,
+        (false, value) if value == libc::IXON | libc::IXOFF => {
+            super::decode_xon_xoff(actual.c_cc[libc::VSTART], actual.c_cc[libc::VSTOP])?
+        }
         _ => {
             return Err(super::unsupported(
                 "Driver returned mixed or one-direction flow control",
@@ -338,6 +340,28 @@ mod tests {
             assert_eq!(
                 decode_termios2(&changed, &config).err().unwrap().error.code,
                 "UNSUPPORTED_CAPABILITY"
+            );
+        }
+    }
+    #[test]
+    fn readback_checks_control_characters_only_for_software_flow() {
+        let config = SerialConfiguration {
+            flow_control: FlowControl::XonXoff,
+            ..Default::default()
+        };
+        let actual = encode_termios2(unsafe { std::mem::zeroed() }, &config).unwrap();
+        assert_eq!(decode_termios2(&actual, &config).unwrap(), config);
+        for index in [libc::VSTART, libc::VSTOP] {
+            let mut changed = actual;
+            changed.c_cc[index] = 0x12;
+            assert_eq!(
+                decode_termios2(&changed, &config).unwrap_err().error.code,
+                "UNSUPPORTED_CAPABILITY"
+            );
+            changed.c_iflag = 0;
+            assert_eq!(
+                decode_termios2(&changed, &config).unwrap().flow_control,
+                FlowControl::None
             );
         }
     }
