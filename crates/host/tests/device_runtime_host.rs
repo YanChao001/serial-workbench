@@ -15,7 +15,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::oneshot;
 #[path = "support/paired_browser_reconnect.rs"]
@@ -622,7 +622,7 @@ async fn two_ipc_clients_arbitrate_one_revision_without_blocking_the_other_seria
         })),
         ..Default::default()
     });
-    let (peer, second) = controlled_peer();
+    let (peer, second) = controlled_peer(None);
     // 目录为设备分配动态 ID，按 open_serial_pair 的顺序给两次打开各自的受控对端。
     let clock = Arc::new(ManualClock(Default::default()));
     let ports = Mutex::new(
@@ -997,18 +997,28 @@ fn assert_ended(message: IpcMessage, expected: &Id, code: &str) {
     assert_eq!(error.code, code);
 }
 
-fn controlled_peer() -> (PeerInput, Arc<Probe>) {
+type ReadObserver = Box<dyn Fn(Instant, Instant) + Send + Sync>;
+
+fn controlled_peer(observer: Option<ReadObserver>) -> (PeerInput, Arc<Probe>) {
     let (peer, incoming) = std::sync::mpsc::sync_channel::<Option<&'static [u8]>>(1);
     let incoming = Mutex::new(incoming);
     let probe = Arc::new(Probe {
         read_source: Some(Box::new(move |_, wait| {
-            let bytes = match incoming.lock().unwrap().recv_timeout(wait) {
-                Ok(Some(bytes)) => bytes,
+            let incoming = incoming.lock().unwrap();
+            let timing = observer.as_ref().map(|observe| (observe, Instant::now()));
+            let bytes = match incoming.recv_timeout(wait) {
+                Ok(Some(bytes)) => {
+                    if let Some((observe, entered)) = timing {
+                        observe(entered, Instant::now());
+                    }
+                    bytes
+                }
                 Ok(None) => {
                     return Err(HostError::new("BACKEND_DISCONNECTED", "peer unplugged").into());
                 }
                 Err(_) => &[],
             };
+            drop(incoming);
             Ok(ReadBlock {
                 bytes: bytes.into(),
                 message: None,
@@ -1020,7 +1030,13 @@ fn controlled_peer() -> (PeerInput, Arc<Probe>) {
 }
 
 async fn reconnect_fixture() -> (Fixture, PeerInput, Arc<Probe>, Arc<Gate>) {
-    let (peer, probe) = controlled_peer();
+    reconnect_fixture_observed(None).await
+}
+
+async fn reconnect_fixture_observed(
+    observer: Option<ReadObserver>,
+) -> (Fixture, PeerInput, Arc<Probe>, Arc<Gate>) {
+    let (peer, probe) = controlled_peer(observer);
     let open = scripted_opener(probe.clone(), Arc::new(ManualClock(Default::default())));
     // 新代提交会清除旧代积压的投影。让客户端先收到正在重试，再允许第二次打开完成。
     let gate = Arc::new(Gate::default());
