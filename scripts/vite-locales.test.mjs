@@ -44,6 +44,11 @@ for (const mode of ["production", "web-preview"]) {
       "data:text/javascript;base64," +
         Buffer.from(entry.code).toString("base64")
     );
+    for (const lang of ["zh", "en"])
+      assert.deepEqual(
+        Object.keys(getLocale(lang).messages),
+        Object.keys(zhCN),
+      );
     assert.deepEqual(getLocale("en").messages, en);
     assert.deepEqual(getLocale("zh").messages, zhCN);
     assert.equal(getLocale("unknown").messages, getLocale("zh").messages);
