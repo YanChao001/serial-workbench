@@ -291,6 +291,13 @@ impl WindowsPort {
             .as_ref()
             .ok_or_else(|| HostError::new("BACKEND_DISCONNECTED", "Serial port is closed").into())
     }
+    // 先交付已经收到的前缀。下一轮 read 取走原错前，不能再提交新变更。
+    fn check_read_fault(&self) -> BackendResult<()> {
+        if let Some(error) = &self.pending_read_error {
+            return Err(error.clone());
+        }
+        Ok(())
+    }
     fn status(&self) -> BackendResult<COMSTAT> {
         let mut errors = 0;
         let mut status = COMSTAT::default();
@@ -340,6 +347,7 @@ impl super::NativePort for WindowsPort {
         cancelled: Arc<std::sync::atomic::AtomicBool>,
         closing: Arc<std::sync::atomic::AtomicBool>,
     ) -> BackendResult<Box<dyn PendingWrite>> {
+        self.check_read_fault()?;
         let resource = self.resource()?.clone();
         let isolated = resource.claim.isolated.clone();
         Ok(super::start_write_job(
@@ -408,6 +416,7 @@ impl super::NativePort for WindowsPort {
         ))
     }
     fn configure(&mut self, config: &SerialConfiguration) -> BackendResult<ConfigApplication> {
+        self.check_read_fault()?;
         let observed = apply_configuration(&mut Win32Api(self.resource()?.raw()), config)?;
         let timeouts = read_timeouts(config.read_wait_ms.get());
         if unsafe { SetCommTimeouts(self.resource()?.raw(), &timeouts) } == 0 {
@@ -417,6 +426,13 @@ impl super::NativePort for WindowsPort {
         super::configuration_receipt(config, &observed)
     }
     fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
+        // 只读查询与清除 BREAK 仍须可用，尤其是失败或撤权后的清理。
+        if !matches!(
+            command,
+            ControlCommand::QueueStatus | ControlCommand::ModemStatus | ControlCommand::ClearBreak
+        ) {
+            self.check_read_fault()?;
+        }
         let handle = self.resource()?.raw();
         match command {
             ControlCommand::SetLine { line, value } => {
@@ -478,6 +494,7 @@ impl super::NativePort for WindowsPort {
         }
     }
     fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
+        self.check_read_fault()?;
         let resource = self.resource()?.clone();
         let isolated = resource.claim.isolated.clone();
         Ok(super::start_drain_job(request, isolated, move || {
@@ -1402,10 +1419,10 @@ mod tests {
     }
     type TestClaims = super::super::SerialClaims;
 
-    fn isolated_event_port() -> (WindowsPort, TestClaims) {
+    fn event_port(isolated: bool) -> (WindowsPort, TestClaims) {
         let handle = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
         assert!(!handle.is_null());
-        test_port(unsafe { OwnedHandle::from_raw_handle(handle) }, true)
+        test_port(unsafe { OwnedHandle::from_raw_handle(handle) }, isolated)
     }
 
     fn test_port(handle: OwnedHandle, isolated: bool) -> (WindowsPort, TestClaims) {
@@ -1436,15 +1453,82 @@ mod tests {
     }
 
     #[test]
+    fn read_fault_after_prefix_blocks_new_operations_until_reported() {
+        use super::super::NativePort;
+
+        for (os_code, expected) in [
+            (ERROR_OPERATION_ABORTED, "CANCELLED"),
+            (ERROR_DEVICE_NOT_CONNECTED, "BACKEND_DISCONNECTED"),
+        ] {
+            let immediate =
+                read_burst(1, Duration::ZERO, |_, _| IoCompletion::Unconfirmed(os_code))
+                    .unwrap_err();
+            assert_eq!(immediate.error.code, expected);
+            let details = serde_json::to_value(&immediate.error.details).unwrap();
+            assert_eq!(details["osCode"], os_code.to_string());
+
+            let (block, error) = read_burst(2, Duration::from_secs(1), |bytes, _| {
+                if bytes.len() == 2 {
+                    bytes[0] = 0x42;
+                    IoCompletion::Completed(1)
+                } else {
+                    IoCompletion::Unconfirmed(os_code)
+                }
+            })
+            .unwrap();
+            assert_eq!(&*block.bytes, b"B");
+            let (mut port, claims) = event_port(false);
+            port.pending_read_error = error;
+            let Err(rejected) = port.begin_write(
+                WritePayload::owned(Arc::from([0x58])),
+                Duration::from_secs(1),
+                Arc::default(),
+                Arc::default(),
+            ) else {
+                panic!("write started after a terminal read fault");
+            };
+            assert_eq!(rejected.error, immediate.error);
+            assert!(rejected.accepted_ranges.is_empty() && rejected.unknown_ranges.is_empty());
+            let config = SerialConfiguration::default();
+            assert_eq!(port.configure(&config).unwrap_err().error, immediate.error);
+            for command in [
+                ControlCommand::SetLine {
+                    line: ControlLine::Dtr,
+                    value: true,
+                },
+                ControlCommand::AssertBreak,
+                ControlCommand::Purge {
+                    direction: PurgeDirection::Both,
+                },
+            ] {
+                assert_eq!(port.control(command).unwrap_err().error, immediate.error);
+            }
+            let Err(drain) = port.begin_drain(DrainRequest {
+                wait: Duration::from_secs(1),
+                cancelled: Arc::default(),
+                closing: Arc::default(),
+            }) else {
+                panic!("drain started after a terminal read fault");
+            };
+            assert_eq!(drain.error, immediate.error);
+            let deferred = port.read(1, Duration::ZERO).unwrap_err();
+            assert_eq!(deferred.error, immediate.error);
+            assert!(port.pending_read_error.is_none());
+            port.close().unwrap();
+            assert!(claims.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
     fn isolated_serial_handle_releases_claim_on_confirmed_close() {
-        let (mut port, claims) = isolated_event_port();
+        let (mut port, claims) = event_port(true);
         super::super::NativePort::close(&mut port).unwrap();
         assert!(claims.lock().unwrap().is_empty());
     }
 
     #[test]
     fn isolated_serial_handle_keeps_claim_until_held_io_reference_is_released() {
-        let (mut port, claims) = isolated_event_port();
+        let (mut port, claims) = event_port(true);
         let held_io = port.resource().unwrap().clone();
         let closing = super::super::NativePort::close(&mut port).unwrap_err();
         assert_eq!(closing.error.code, "CONTROL_UNKNOWN");
