@@ -2,6 +2,23 @@ use super::*;
 
 pub(super) const CLIENT: &str = "controlled-mcp";
 
+pub(super) async fn counters(f: &Fixture, target: &Target, accepted: u64) -> serde_json::Value {
+    let QueryResult::SessionMetrics(m) = f.read(target, "session.metrics").await else {
+        panic!("Expected session metrics");
+    };
+    assert_eq!(m.instance_epoch, f.client.attachment().instance_epoch);
+    assert_eq!(m.session_id, target.id);
+    assert_eq!(Some(m.session_epoch), target.session_epoch);
+    assert_eq!(m.rx_bytes.get(), 29); // monitor-only\r\n + control-ready\r\n
+    assert_eq!(m.tx_accepted_bytes.get(), accepted);
+    assert_eq!(m.tx_unknown_bytes.get(), 0);
+    json!({
+        "rxBytes": m.rx_bytes.get(),
+        "txAcceptedBytes": m.tx_accepted_bytes.get(),
+        "txUnknownBytes": m.tx_unknown_bytes.get()
+    })
+}
+
 async fn set_read_only(f: &Fixture, target: &Target, read_only: bool) -> SessionSnapshot {
     let before = snapshot(f, target).await;
     assert_ne!(before.read_only, read_only);
@@ -111,6 +128,7 @@ pub(super) async fn exercise(
         panic!("Selected client lost its session read permission");
     };
     assert_eq!(observed, snapshot(f, target).await);
+    let before_revoke = counters(f, target, 6).await; // WEB + MCP
     let revoke = RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {});
     assert!(matches!(
         ipc::success(operator.request(revoke).await.unwrap()),
@@ -127,6 +145,7 @@ pub(super) async fn exercise(
     assert!(!current.read_only);
     json!({
         "epoch": target.session_epoch,
+        "beforeBrowserRevoke": before_revoke,
         "readOnlyRevision": locked.revision, "writableRevision": writable.revision,
         "readOnlyTx": rejected.outcome, "takeoverDeniedWrite": true, "retainedRead":true,
         "browserRevoked": true, "cliRoleTx":retained.state, "sameSessionOpen":true
