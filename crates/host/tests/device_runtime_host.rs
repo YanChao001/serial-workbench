@@ -18,6 +18,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::oneshot;
+#[path = "support/lan_route.rs"]
+#[allow(dead_code)] // 复用双 Host 配对，设备由本测试的 Provider 提供。
+mod lan_route;
 #[path = "support/paired_browser_reconnect.rs"]
 mod paired_browser_reconnect;
 #[cfg(unix)]
@@ -885,6 +888,19 @@ async fn session_scope(f: &Fixture, session_id: &Id) -> StateScopeRef {
     try_session_scope(f, session_id).await.unwrap()
 }
 
+// 调用方给整个重连过程设定上限。仅目录读取可在换代期间重试。
+async fn new_session_scope(f: &Fixture, old: &Target) -> StateScopeRef {
+    loop {
+        match try_session_scope(f, &old.id).await {
+            Ok(scope) if &scope.target != old => return scope,
+            Ok(_) => {}
+            Err(error) if error.code == "EPOCH_MISMATCH" => {}
+            Err(error) => panic!("state.scopes failed: {error:?}"),
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 async fn try_session_scope(f: &Fixture, session_id: &Id) -> HostResult<StateScopeRef> {
     let query = f.query(&f.host(), "state.scopes", json!({}));
     let result = match f.client.request(RpcRequest::Query(query)).await.unwrap() {
@@ -1145,7 +1161,7 @@ async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replayi
             &old_raw,
             "BACKEND_DISCONNECTED",
         );
-        let current = session_scope(&f, &old.id).await;
+        let current = new_session_scope(&f, &old).await;
         let expected = Target {
             session_epoch: Some(initial.session_epoch.checked_next().unwrap()),
             ..old
@@ -1178,6 +1194,135 @@ async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replayi
     assert_eq!(probe.writes.lock().unwrap()[0].1, [1, 2, 3]);
     drop(raw);
     f.finish().await;
+}
+
+#[tokio::test]
+async fn lan_reconnect_requires_a_new_session_share_after_device_reopen() {
+    use lan_route::{enable, manage, operator, paired_mcp, stop};
+    use tokio::time::timeout;
+
+    async fn send(f: &Fixture, remote: &HostClient, target: &Target, bytes: &[u8]) {
+        let admitted = Fixture::submit(
+            remote,
+            target,
+            "session.tx",
+            json!({"bytesBase64":STANDARD.encode(bytes),"writeWaitMs":"1000"}),
+            None,
+        )
+        .await;
+        let finished = f.wait(&admitted).await;
+        assert_eq!(finished.target, *target);
+        assert_eq!(finished.execution_host_id, target.host_id);
+        assert_eq!(finished.actor_id, remote.attachment().actor_id);
+        assert_eq!(support::receipt(&finished).outcome, TxOutcome::Accepted);
+    }
+
+    let (f, peer, probe, gate) = reconnect_fixture().await;
+    let old = open_bound_serial(&f).await;
+    let owner = operator(f._dir.path()).await;
+    let caller = support::Profile::isolated("lan-reconnect-caller-");
+    let (remote, caller_task, address) =
+        paired_mcp(&owner, caller.path(), &old, LanShareAccess::Operate).await;
+    send(&f, &remote, &old, b"before").await;
+    manage(&owner, LanAccessParams::Disable {}).await;
+    timeout(Duration::from_secs(5), remote.wait_for_disconnect())
+        .await
+        .unwrap();
+
+    // 监听仍关闭，只有持口端根据已保存的设备身份和重连策略重新打开。
+    let current = timeout(Duration::from_secs(12), async {
+        let scope = session_scope(&f, &old.id).await;
+        let (subscription, _, _) = watch_session(&f, &scope).await;
+        peer.try_send(None).unwrap();
+        gate.entered().await;
+        gate.release();
+        loop {
+            let message = f.client.next_event().await.unwrap().unwrap().body;
+            if matches!(message, IpcMessage::SubscriptionEnded { .. }) {
+                assert_ended(message, &subscription, "EPOCH_MISMATCH");
+                break;
+            }
+        }
+        new_session_scope(&f, &old).await.target
+    })
+    .await
+    .expect("owner did not reopen the bound session while LAN was offline");
+    assert_eq!(
+        current,
+        Target {
+            session_epoch: Some(old.session_epoch.unwrap().checked_next().unwrap()),
+            ..old.clone()
+        }
+    );
+    assert_eq!(probe.writes.lock().unwrap().len(), 1);
+    assert_eq!(enable(&owner, &address).await, address);
+    let resumed = remote.reconnect().await.unwrap();
+    assert_eq!(resumed.attachment().actor_id, remote.attachment().actor_id);
+    assert_eq!(
+        resumed.attachment().instance_epoch,
+        remote.attachment().instance_epoch
+    );
+
+    // 旧代的精确共享仍可匹配旧目标，但不能让过期操作接纳，也不能授权新代。
+    let before = f.store.operation_metadata().unwrap();
+    let read = Fixture::query_as(&resumed, &current, "session.get", json!({}));
+    let denied = resumed.request(RpcRequest::Query(read)).await.unwrap();
+    assert!(matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"));
+    for (target, code) in [(&old, "EPOCH_MISMATCH"), (&current, "PERMISSION_DENIED")] {
+        let request = Fixture::invoke_request(
+            &resumed,
+            target,
+            "session.tx",
+            json!({"bytesBase64":"WA==","writeWaitMs":"1000"}),
+            None,
+        );
+        let RpcReply::Failure { error, .. } = resumed.request(request).await.unwrap() else {
+            panic!("TX was admitted before the new session was shared")
+        };
+        assert_eq!(error.code, code);
+        assert!(error.operation_id.is_none());
+    }
+    assert_eq!(f.store.operation_metadata().unwrap(), before);
+
+    let paired = manage(&owner, LanAccessParams::Status {})
+        .await
+        .peers
+        .remove(0);
+    assert_eq!(paired.shares.len(), 1);
+    assert_eq!(paired.shares[0].target, old);
+    manage(
+        &owner,
+        LanAccessParams::SetShares {
+            peer: paired.peer,
+            shares: vec![LanShare {
+                target: current.clone(),
+                access: LanShareAccess::Operate,
+                capture_revision: None,
+                recording: false,
+            }],
+        },
+    )
+    .await;
+    let QueryResult::Session(snapshot) = Fixture::read_as(&resumed, &current, "session.get").await
+    else {
+        panic!("expected the newly shared session")
+    };
+    assert_eq!(snapshot.session_id, old.id);
+    assert_eq!(Some(snapshot.session_epoch), current.session_epoch);
+    assert_eq!(snapshot.state, SessionState::Open);
+    assert_eq!(snapshot.tx_gate, TxGate::Ready);
+    assert_eq!(probe.writes.lock().unwrap().len(), 1);
+    send(&f, &resumed, &current, b"after").await;
+    drop(resumed);
+    drop(remote);
+    drop(owner);
+    stop(caller_task).await;
+    f.finish().await;
+    assert_eq!(probe.opens.load(Ordering::SeqCst), 2);
+    let writes = probe.writes.lock().unwrap();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(writes[0].1, b"before");
+    assert_eq!(writes[1].1, b"after");
 }
 
 #[cfg(unix)]
@@ -1240,16 +1385,7 @@ async fn native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx() {
             &subscription,
             "BACKEND_DISCONNECTED",
         );
-        let current = loop {
-            // 目录鉴权期间也可能换代。只重新查询目录，不重试任何写入。
-            match try_session_scope(&f, &old.id).await {
-                Ok(scope) if scope.target != old => break scope.target,
-                Ok(_) => {}
-                Err(error) if error.code == "EPOCH_MISMATCH" => {}
-                Err(error) => panic!("state.scopes failed: {error:?}"),
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        };
+        let current = new_session_scope(&f, &old).await.target;
         drop(second_slave);
         assert_eq!(
             current,
