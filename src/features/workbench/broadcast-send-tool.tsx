@@ -18,6 +18,7 @@ import {
 } from "./broadcast-send";
 import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
+import { canWriteSession } from "./session-write";
 
 export type BroadcastMemory = Map<string, ReturnType<typeof startBroadcast>>;
 
@@ -57,7 +58,7 @@ export default function BroadcastSendTool({
   const active = rows.some(broadcastActive);
   const connection = host.connection;
   const candidates = host.state.sessions
-    .filter(({ state, readOnly }) => state === "open" && !readOnly)
+    .filter(canWriteSession)
     .map((session) => ({
       key: JSON.stringify([session.sessionId, session.sessionEpoch]),
       session,
@@ -197,11 +198,11 @@ export default function BroadcastSendTool({
                         }
                         onChange={() => {
                           setDirty(true);
-                          setSelected(
-                            picked
-                              .map(({ key }) => key)
-                              .filter((value) => value !== key)
-                              .concat(checked ? [] : [key]),
+                          // 切换其他端口时保留暂不可写的选择，避免静默缩小广播范围。
+                          setSelected((keys) =>
+                            keys.includes(key)
+                              ? keys.filter((value) => value !== key)
+                              : [...keys, key],
                           );
                         }}
                       />

@@ -324,12 +324,15 @@ export function SendPanel({
     manualEnding ?? terminalSettings?.lineEnding ?? NO_LINE_ENDING;
   const commandEnding = command?.lineEnding;
   const ending = commandEnding ?? inheritedEnding;
+  const storedEnding = commandEnding ?? terminalSettings?.lineEnding;
   const suffixHex =
     ending.kind !== "custom"
       ? ""
-      : "customHex" in ending
-        ? ending.customHex
-        : formatHex(encodeSend("", "text", ending));
+      : !commandEnding && manualEnding?.customHex !== undefined
+        ? manualEnding.customHex
+        : storedEnding?.kind === "custom"
+          ? formatHex(encodeSend("", "text", storedEnding))
+          : "";
   const commandApplication = command?.application;
   useEffect(() => {
     if (commandApplication === undefined) return;
@@ -880,7 +883,7 @@ export function SendPanel({
               kind === "crlf" ||
               kind === "custom"
             )
-              setEnding({ kind, customHex: manualEnding?.customHex ?? "" });
+              setEnding({ ...manualEnding, kind });
           }}
         >
           <SelectTrigger size="sm" aria-label={labels.lineEnding}>

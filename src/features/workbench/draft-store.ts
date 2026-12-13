@@ -16,7 +16,8 @@ type DraftCommand = {
 /** 仅随本次编辑保留，包括尚未通过 HEX 校验的用户输入。 */
 export type DraftEnding = {
   kind: LineEnding["kind"];
-  customHex: string;
+  /** 未编辑时沿用全局自定义字节，空串表示已手动清空。 */
+  customHex?: string;
 };
 type DraftOptions = { command?: DraftCommand; ending?: DraftEnding };
 type DraftUpdate = Drafts | ((current: Drafts) => Drafts);
