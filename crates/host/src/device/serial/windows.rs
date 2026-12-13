@@ -1299,6 +1299,98 @@ mod tests {
         assert!(claims.lock().unwrap().is_empty());
     }
 
+    #[tokio::test]
+    async fn private_pipe_read_cancel_does_not_abort_blocked_write() {
+        use super::super::NativePort;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            time::timeout,
+        };
+
+        let (mut peer, client) = private_pipe().await;
+        let (mut port, claims) = test_port(client, false);
+        let bytes: Arc<[u8]> = (0..TX_MAX_BYTES)
+            .map(|i| (i ^ (i >> 8) ^ (i >> 16)) as u8)
+            .collect();
+        let mut write = port
+            .begin_write(
+                WritePayload::owned(bytes.clone()),
+                Duration::from_secs(30),
+                Arc::new(AtomicBool::new(false)),
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap();
+        assert!(write.poll().is_none());
+        let wait = Duration::from_secs(5);
+        let mut received = vec![0; bytes.len()];
+        timeout(wait, peer.read_exact(&mut received[..4]))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(received[..4], bytes[..4]);
+        assert!(write.poll().is_none(), "expected a blocked WriteFile");
+
+        // 同一句柄上的 WriteFile 仍未完成，取消只能针对这次 ReadFile。
+        let resource = port.resource().unwrap();
+        let mut reply = [0; 4];
+        let read = |buffer: &mut [u8], budget| {
+            WindowsPort::io(resource, IoBuffer::Read(buffer), budget, None, None)
+        };
+        assert!(matches!(
+            read(&mut reply, Duration::ZERO),
+            IoCompletion::Unconfirmed(ERROR_OPERATION_ABORTED)
+        ));
+        let marker = [0xff, 0x11, 0x13, 0];
+        timeout(wait, peer.write_all(&marker))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(read(&mut reply, wait), IoCompletion::Completed(4)));
+        assert_eq!(reply, marker);
+        assert!(
+            write.poll().is_none(),
+            "read cancellation disturbed the write"
+        );
+
+        timeout(wait, peer.read_exact(&mut received[4..]))
+            .await
+            .expect("write did not resume when the peer drained the pipe")
+            .unwrap();
+        assert!(
+            received.as_slice() == bytes.as_ref(),
+            "write payload changed"
+        );
+        let receipt = timeout(wait, async {
+            loop {
+                if let Some(result) = write.poll() {
+                    break result.unwrap();
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("missing write completion");
+        assert_eq!(
+            receipt.accepted_ranges,
+            [super::super::range(0, bytes.len())]
+        );
+        assert!(receipt.unknown_ranges.is_empty() && receipt.error.is_none());
+        assert!(!resource.claim.isolated.load(Ordering::SeqCst));
+
+        // 后续标记必须紧跟原始载荷，不能有重复提交的尾部。
+        let sent = WindowsPort::io(resource, IoBuffer::Write(&marker), wait, None, None);
+        assert!(matches!(sent, IoCompletion::Completed(4)));
+        let mut tail = [0; 4];
+        timeout(wait, peer.read_exact(&mut tail))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(tail, marker);
+        port.close().unwrap();
+        assert!(claims.lock().unwrap().is_empty());
+    }
+
     #[test]
     fn continuous_reads_have_a_short_finite_first_byte_wait() {
         for (requested, actual) in [(0, 1), (1, 1), (5, 2), (20, 2), (500, 2)] {
