@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatShortcut, matchesShortcut } from "./shortcuts";
 
 describe("application shortcuts", () => {
@@ -57,6 +57,23 @@ describe("application shortcuts", () => {
     });
     handled.preventDefault();
     expect(matchesShortcut(handled, shortcut, false)).toBe(false);
+  });
+
+  it("only checks the editing context when the key and modifiers match", () => {
+    const editor = document.createElement("textarea");
+    const closest = vi.spyOn(editor, "closest");
+    const shortcut = { key: "k", primary: true };
+    const matches = (key: string, ctrlKey: boolean, shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key, ctrlKey, shiftKey });
+      editor.dispatchEvent(event);
+      return matchesShortcut(event, shortcut, false);
+    };
+    expect(matches("a", true)).toBe(false);
+    expect(matches("k", false)).toBe(false);
+    expect(matches("k", true, true)).toBe(false);
+    expect(closest).not.toHaveBeenCalled();
+    expect(matches("k", true)).toBe(false);
+    expect(closest).toHaveBeenCalledTimes(1);
   });
 
   it("protects editable controls unless an action explicitly permits them", () => {
