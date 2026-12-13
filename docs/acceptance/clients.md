@@ -69,7 +69,11 @@ HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、�
 
 先只运行独立的 Host 脚本，核对目标、入参、实际包摘要和原操作回执，同时核对连接数与 Raw 无变化。再选择一个会话连接，确认只有所选端口及其线路参数进入接纳，另一个视图仍待连接，草稿无发送。对仅支持会话目标的脚本，重连后重新选择当前会话代次。脚本提交等待期间改动工作区修订、撤销包来源或切换 Host，同一请求不得跨修订或使用替代包运行。
 
+[四目标工作区回归](https://github.com/YanChao001/serial-workbench/actions/runs/49151650483)在 Windows、Linux、Apple 芯片和 Intel Mac 各通过 23 项身份、3 项 Host、226 项组件和 29 项浏览器测试。四端均核对两份草稿、布局和脚本与连接的选择执行。Intel Mac 的三轮组件超时及逐例复验见 [PR #404](https://github.com/YanChao001/serial-workbench/pull/404)。
+
 固定 Node 的启动测试在[四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632)均有执行通过记录，覆盖真实测试包与回执。工作台的无头场景用受控响应复验选择与展示。
+
+Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation_tests.rs)预先打开一个与启动计划无关的内存回环会话。执行独立脚本后，核对输入 10、结果 10.25、调用一次及实际包摘要。首次执行、重复请求和撤权拒绝后，均只有原会话，原代次的 Raw 游标未推进。用已准备好的 `SWB_NODE_RUNTIME_TEST_ROOT` 运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，确认实际命中一项。[首页回归](../../src/pages/overview.test.tsx)保留普通刷新中的等待，切换 Host 或工作区修订才取消旧等待。旧回执迟到时不展示，也不在新环境补发请求。
 
 用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
 

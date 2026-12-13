@@ -312,12 +312,12 @@ async function openCaptureStop(host: HostContextValue) {
   await waitFor(() => expect(stop).toBeEnabled());
   return stop;
 }
-async function attachment(generation: string) {
+async function attachment(generation: string, hostId = "host") {
   return createHostConnection({
     attachment: vi.fn().mockResolvedValue({
       generation,
       attachment: {
-        hostId: "host",
+        hostId,
         instanceEpoch: generation,
         protocolVersion: "1.0",
         catalogVersion: "1",
@@ -451,6 +451,84 @@ describe("Serial Workbench 首页", () => {
     ).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
   });
+  it.each(["host", "revision"])(
+    "retires a pending startup script when the %s changes",
+    async (change) => {
+      async function prepare(hostId: string, revision: string) {
+        const host = readyHost();
+        host.connection = await attachment("1", hostId);
+        const base = workspace("startup", "Bench", revision);
+        base.scope.target.hostId = hostId;
+        host.state = {
+          ...host.state,
+          workspace: base,
+          devices: [],
+          sessions: [],
+        };
+        host.loadWorkspace = vi.fn().mockResolvedValue(base);
+        host.readWorkspaceStartupPlan = vi.fn().mockResolvedValue({
+          scope: base.scope,
+          workspaceRevision: revision,
+          scripts: [
+            {
+              reference: {
+                actionId: "example.startup.status",
+                packageId: "example.startup",
+                version: "1.0.0",
+                archiveSha256: "5".repeat(64),
+              },
+              status: "matched",
+              targetKinds: ["host"],
+            },
+          ],
+        });
+        return host;
+      }
+      const first = await prepare("host", "1");
+      const next = await prepare(
+        change === "host" ? "other" : "host",
+        change === "host" ? "1" : "2",
+      );
+      if (change === "revision") next.connection = first.connection;
+      const pending = deferred<Operation>();
+      first.invoke = vi.fn().mockReturnValue(pending.promise);
+      const content = (host: HostContextValue) => (
+        <I18nContext value={i18n}>
+          <HostContext value={host}>
+            <Overview />
+          </HostContext>
+        </I18nContext>
+      );
+      const view = render(content(first));
+      await clickEnabledButton("Workspace");
+      await clickEnabledButton("Connections & scripts");
+      await clickEnabledButton("Select script example.startup.status");
+      fireEvent.click(screen.getByRole("combobox", { name: "Run target" }));
+      fireEvent.click(
+        await screen.findByRole("option", { name: "Current Host" }),
+      );
+      await clickEnabledButton("Run script");
+      await waitFor(() => expect(first.invoke).toHaveBeenCalledOnce());
+      const [input, signal] = vi.mocked(first.invoke).mock.calls[0]!;
+      expect(input).toMatchObject({
+        target: { kind: "host", id: "host", hostId: "host" },
+        workspaceStartup: { workspaceId: "startup", workspaceRevision: "1" },
+      });
+      expect(signal?.aborted).toBe(false);
+      view.rerender(
+        content({ ...first, state: { ...first.state, operations: [] } }),
+      );
+      expect(signal?.aborted).toBe(false);
+      view.rerender(content(next));
+      await waitFor(() => expect(signal?.aborted).toBe(true));
+      await act(async () => pending.resolve(operation("old-script-receipt")));
+      expect(screen.queryByText(/old-script-receipt/)).toBeNull();
+      expect(first.invoke).toHaveBeenCalledOnce();
+      expect(next.invoke).not.toHaveBeenCalled();
+      expect(next.open).not.toHaveBeenCalled();
+      expect(next.send).not.toHaveBeenCalled();
+    },
+  );
   it("keeps workspace focus during a directory read and offers no routine reload", async () => {
     const host = readyHost();
     host.connection = await attachment("1");

@@ -517,29 +517,65 @@ async fn native_node_lazy_activation_requires_trigger_and_actual_registered_hand
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
 async fn native_node_workspace_startup_pins_revision_package_and_receipt() {
-    let fixture = node_host_actions::Fixture::new().await;
+    let fixture = node_host_actions::Fixture::program_with_virtual(
+        node_host_actions::spec(),
+        node_host_actions::COMPUTE_PROGRAM,
+    )
+    .await;
     let user = &fixture.client;
     let workspace = Target {
         kind: ResourceKind::try_from("workspace").unwrap(),
         id: id("startup"),
         ..fixture.target.clone()
     };
-    for (target, permissions) in [
-        (&workspace, vec!["metadata.read", "workspace.modify"]),
-        (&fixture.target, vec!["metadata.read"]),
-    ] {
-        let authorized = fixture.invoke(&fixture.user, fixture.call(
-            &fixture.user, &fixture.target, "auth.authorize",
-            json!({"clientId":user.attachment().client_id,"permissions":permissions,"targets":[target]}),
-        )).await;
-        assert_eq!(
-            fixture
-                .wait(&fixture.user, &authorized.operation_id)
-                .await
-                .state,
-            OperationState::Succeeded
-        );
-    }
+    let grant = fixture.call(
+        &fixture.user,
+        &fixture.target,
+        "auth.authorize",
+        json!({"clientId":user.attachment().client_id,
+            "permissions":["metadata.read","workspace.modify"],"targets":[workspace]}),
+    );
+    let authorized = fixture.invoke(&fixture.user, grant).await;
+    assert_eq!(
+        fixture
+            .wait(&fixture.user, &authorized.operation_id)
+            .await
+            .state,
+        OperationState::Succeeded
+    );
+
+    // 启动计划之外保留一个已打开的虚拟会话，校验脚本不会改变其 Raw 前缀。
+    let device = Target {
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: id("virtual:echo"),
+        ..fixture.target.clone()
+    };
+    let open = fixture.call(
+        user,
+        &device,
+        "device.open",
+        json!({"configuration":SerialConfiguration::default()}),
+    );
+    let opening = fixture.invoke(user, open).await;
+    let opened = fixture.wait(user, &opening.operation_id).await;
+    let Some(ActionResult::Opened(opened)) = opened.result else {
+        panic!("Expected virtual session: {opened:?}");
+    };
+    let session = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..fixture.target.clone()
+    };
+    let cursor = || fixture.host.streams().current_cursor(&session).unwrap();
+    let initial = cursor();
+    assert!(initial.position.get() > 0);
+    let unchanged = || {
+        assert_eq!(fixture.host.devices().sessions().unwrap().len(), 1);
+        assert_eq!(cursor(), initial);
+    };
+    unchanged();
     let reference = WorkspaceScriptReference {
         package_id: NodePackageId::try_from("example.terminal").unwrap(),
         version: NodePackageVersion::try_from("1.0.0").unwrap(),
@@ -641,15 +677,23 @@ async fn native_node_workspace_startup_pins_revision_package_and_receipt() {
     }
 
     let call = launch(2.into());
+    unchanged();
     let receipt = fixture.invoke(user, call.clone()).await;
     let terminal = fixture.wait(user, &receipt.operation_id).await;
     assert_eq!(terminal.state, OperationState::Succeeded, "{terminal:?}");
+    assert_eq!(terminal.target, fixture.target);
+    assert_eq!(
+        fixture.result(user, &terminal).await,
+        json!({"value":10.25,"calls":1})
+    );
+    unchanged();
     assert_eq!(
         terminal.dependencies.unwrap()[0].digest,
         reference.archive_sha256
     );
     let replay = fixture.invoke(user, call.clone()).await;
     assert_eq!(replay.operation_id, receipt.operation_id);
+    unchanged();
     let mut changed = call;
     changed
         .workspace_startup
@@ -722,5 +766,6 @@ async fn native_node_workspace_startup_pins_revision_package_and_receipt() {
             .unwrap(),
         "WORKSPACE_DEPENDENCY_UNAVAILABLE",
     );
+    unchanged();
     fixture.finish().await;
 }
