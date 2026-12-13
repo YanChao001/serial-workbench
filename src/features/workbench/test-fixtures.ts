@@ -115,6 +115,7 @@ export const labels: WorkbenchLabels = {
   containerComplete: "Container complete",
   sourceContinuous: "Source continuous",
   sessionMetrics: "Session metrics",
+  lineSettings: "Baud rate / format",
   connectionDuration: "Current connection (ms)",
   rxBytes: "RX bytes across reconnects",
   txAcceptedBytes: "TX bytes accepted by Host across reconnects",

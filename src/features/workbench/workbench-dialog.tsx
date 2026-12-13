@@ -1,5 +1,9 @@
 import type { ComponentProps } from "react";
-import type { Target, Operation } from "@serial-workbench/contracts";
+import type {
+  Target,
+  Operation,
+  SessionSnapshot,
+} from "@serial-workbench/contracts";
 import type { HostContextValue, HostState } from "@/providers/host-context";
 import type { WorkbenchLabels } from "./labels";
 import { CapturePanel } from "./capture-panel";
@@ -215,6 +219,7 @@ export function WorkbenchPanels({
   readMetrics,
   readSessionMetrics,
   metricsTarget,
+  metricsSession,
   frameInspector,
   observationKey,
   readFileReceipts,
@@ -233,6 +238,7 @@ export function WorkbenchPanels({
   readMetrics?: MetricsReader;
   readSessionMetrics?: HostContextValue["sessionMetrics"];
   metricsTarget?: Target;
+  metricsSession?: SessionSnapshot;
   frameInspector?: ReactNode;
   observationKey?: string;
   readFileReceipts?: ReceiptReader;
@@ -271,6 +277,7 @@ export function WorkbenchPanels({
         read={readMetrics}
         readSession={readSessionMetrics}
         target={metricsTarget}
+        session={metricsSession}
         frameInspector={frameInspector}
         contextKey={observationKey}
         labels={labels}

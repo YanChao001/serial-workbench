@@ -1,19 +1,22 @@
 import { useCallback, type ReactNode } from "react";
-import type { Target } from "@serial-workbench/contracts";
+import type { SessionSnapshot, Target } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 import type { WorkbenchLabels } from "./labels";
 import { formatByteSize, formatElapsedTime } from "./metric-format";
+import { formatSerialLine } from "./serial-configuration";
 import { useMetricsReader } from "./use-metrics-reader";
 import { WorkbenchNotice } from "./workbench-notice";
 
 export function SessionMetricsView({
   read,
   target,
+  session,
   frameInspector,
   labels,
 }: {
   read: HostContextValue["sessionMetrics"];
   target: Target;
+  session?: SessionSnapshot;
   frameInspector?: ReactNode;
   labels: WorkbenchLabels;
 }) {
@@ -42,6 +45,15 @@ export function SessionMetricsView({
   const current =
     value?.sessionId === sessionId && value?.sessionEpoch === sessionEpoch
       ? value
+      : undefined;
+  const lineSession =
+    session?.state === "open" &&
+    session.sessionId === sessionId &&
+    session.sessionEpoch === sessionEpoch &&
+    session.capabilities.configuration &&
+    session.txGate !== "closing" &&
+    session.txGate !== "disconnected"
+      ? session
       : undefined;
   return (
     <section aria-label={labels.sessionMetrics} className="space-y-2">
@@ -85,6 +97,16 @@ export function SessionMetricsView({
               </time>
             </dd>
           </div>
+          {lineSession && (
+            <div>
+              <dt>{labels.lineSettings}</dt>
+              <dd>
+                {lineSession.txGate === "configuration_pending"
+                  ? labels.configurationPending
+                  : formatSerialLine(lineSession.configuration)}
+              </dd>
+            </div>
+          )}
           {(
             [
               "connectionDuration",

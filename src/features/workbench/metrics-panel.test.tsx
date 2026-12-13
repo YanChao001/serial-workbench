@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { HostMetrics, SessionMetrics } from "@serial-workbench/contracts";
 import { MetricsPanel } from "./metrics-panel";
-import { labels } from "./test-fixtures";
+import { labels, session } from "./test-fixtures";
 import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 afterEach(() => {
@@ -143,6 +143,62 @@ const sessionMetrics: SessionMetrics = {
   lineErrorsAvailable: false,
   frameCountsAvailable: false,
 };
+
+it("only shows the current session's line settings without restarting sampling", async () => {
+  vi.useFakeTimers();
+  const read = vi.fn().mockResolvedValue(metrics);
+  const readSession = vi.fn().mockResolvedValue(sessionMetrics);
+  const active = session();
+  const target = {
+    hostId: "host",
+    kind: "session",
+    id: active.sessionId,
+    sessionId: active.sessionId,
+    sessionEpoch: active.sessionEpoch,
+  } as const;
+  const panel = (snapshot: typeof active) => (
+    <MetricsPanel
+      read={read}
+      readSession={readSession}
+      session={snapshot}
+      labels={labels}
+      target={target}
+    />
+  );
+  const view = render(panel(active));
+  await act(async () => {});
+  expect(screen.getByText("115200 / 8N1")).toBeInTheDocument();
+  view.rerender(panel({ ...active, txGate: "configuration_pending" }));
+  expect(screen.queryByText("115200 / 8N1")).not.toBeInTheDocument();
+  expect(screen.getByText(labels.configurationPending)).toBeInTheDocument();
+  view.rerender(
+    panel({
+      ...active,
+      configurationRevision: "2",
+      configuration: {
+        ...active.configuration,
+        baudRate: "9600",
+        parity: "even",
+      },
+    }),
+  );
+  expect(screen.getByText("9600 / 8E1")).toBeInTheDocument();
+  for (const snapshot of [
+    session("other"),
+    { ...active, sessionEpoch: "2" },
+    { ...active, state: "disconnected" as const },
+    {
+      ...active,
+      capabilities: { ...active.capabilities, configuration: false },
+    },
+  ]) {
+    view.rerender(panel(snapshot));
+    expect(screen.queryByText(labels.lineSettings)).not.toBeInTheDocument();
+    expect(screen.getByText("222 B/s")).toBeInTheDocument();
+  }
+  expect(readSession).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(1);
+});
 
 it("clears stale session values on epoch mismatch and restores them on a valid sample", async () => {
   vi.useFakeTimers();

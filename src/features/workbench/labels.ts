@@ -102,6 +102,7 @@ export type WorkbenchLabels = {
   | "containerComplete"
   | "sourceContinuous"
   | "sessionMetrics"
+  | "lineSettings"
   | "connectionDuration"
   | "rxBytes"
   | "txAcceptedBytes"

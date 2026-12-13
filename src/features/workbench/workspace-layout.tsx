@@ -4067,6 +4067,7 @@ export function WorkspaceLayout({
               readMetrics={readMetrics}
               readSessionMetrics={readSessionMetrics}
               metricsTarget={target}
+              metricsSession={session}
               frameInspector={
                 dialog === "metrics" &&
                 renderTool &&
