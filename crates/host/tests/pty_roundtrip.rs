@@ -57,6 +57,89 @@ fn assert_written(mut writing: Box<dyn PendingWrite>, length: usize) {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn linux_pty_reports_kernel_baud_and_rejected_framing_fields() {
+    let (_master, slave, device) = pty_endpoint::open();
+    // 从 openpty 保留的独立描述符核对内核参数，不使用后端的解码结果作预期值。
+    let kernel = || {
+        let mut settings = std::mem::MaybeUninit::<libc::termios2>::uninit();
+        assert_eq!(
+            unsafe { libc::ioctl(slave.as_raw_fd(), libc::TCGETS2, settings.as_mut_ptr()) },
+            0
+        );
+        let settings = unsafe { settings.assume_init() };
+        (
+            settings.c_ispeed,
+            settings.c_ospeed,
+            settings.c_cflag & (libc::CSIZE | libc::PARENB | libc::CSTOPB),
+        )
+    };
+    let initial = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(250_000)).unwrap(),
+        ..Default::default()
+    };
+    let provider = SerialProvider::new(device.host_id.clone());
+    let mut port = provider.open(&device, &initial).unwrap();
+    assert_eq!(kernel(), (250_000, 250_000, libc::CS8));
+
+    // Linux PTY 保留速率和停止位，强制使用 8 位数据、无校验。
+    let requested = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(1_500_000)).unwrap(),
+        data_bits: DataBits::Seven,
+        parity: Parity::Even,
+        stop_bits: StopBits::Two,
+        ..initial.clone()
+    };
+    let result = port.configure(&requested).unwrap();
+    let observed = (1_500_000, 1_500_000, libc::CS8 | libc::CSTOPB);
+    assert_eq!(kernel(), observed);
+    let actual = SerialConfiguration {
+        baud_rate: requested.baud_rate,
+        stop_bits: StopBits::Two,
+        ..initial
+    };
+    assert_eq!(
+        serde_json::json!(result.readback),
+        serde_json::json!(actual)
+    );
+    for (key, status) in [
+        ("baudRate", FieldStatus::Applied),
+        ("stopBits", FieldStatus::Applied),
+        ("dataBits", FieldStatus::Rejected),
+        ("parity", FieldStatus::Rejected),
+    ] {
+        let field = result
+            .fields
+            .iter()
+            .find(|field| field.field == key)
+            .unwrap();
+        assert_eq!(field.status, status, "{key}");
+        assert_eq!(field.actual.as_ref(), result.readback.get(key), "{key}");
+    }
+    let confirmed = port.configure(&actual).unwrap();
+    assert!(
+        confirmed
+            .fields
+            .iter()
+            .all(|field| field.status == FieldStatus::Applied)
+    );
+    assert_eq!(confirmed.readback, result.readback);
+
+    // 无法表示的组合应在设置前拒绝，不能把新速率单独写入内核。
+    let invalid = SerialConfiguration {
+        data_bits: DataBits::Five,
+        stop_bits: StopBits::OnePointFive,
+        ..Default::default()
+    };
+    assert_eq!(
+        port.configure(&invalid).unwrap_err().error.code,
+        "UNSUPPORTED_CAPABILITY"
+    );
+    assert_eq!(kernel(), observed);
+    port.close().unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn linux_pty_xoff_holds_pending_output_until_xon() {
     use std::{fs::File, io::ErrorKind, mem::MaybeUninit};
 
