@@ -169,7 +169,10 @@ it("keeps preprocessing per view and requires a new preview after the session ch
       lineEnding: { kind: "lf" as const },
     },
   };
-  const view = render(<SendPanel {...props} draft="A" />);
+  const view = render(<SendPanel {...props} draft="old" />);
+  view.rerender(<SendPanel {...props} draft="A" />);
+  expect(observe).toHaveBeenLastCalledWith(Uint8Array.of(0x41, 0x0a));
+  expect(query).not.toHaveBeenCalled();
   await user.click(
     screen.getByRole("button", { name: labels.preprocess.title }),
   );
