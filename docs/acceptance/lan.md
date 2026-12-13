@@ -59,11 +59,9 @@ Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless she
 
 Windows 原生作业在同一份构建上运行桌面配对及撤权，再用相同命令附加 `--verify-native` 复核原生收据。取证归档保留摘要、明确的断言结果和脱敏诊断。一次性码、重连凭据与测试配置目录只用于隔离运行。
 
-候选 `6cc3d0155e030e65ed665b6b11e6f6b3e132b3d1` 的 Ubuntu x64 和 Apple Silicon 原生运行时验收通过。实际 Host 通过继承 FIFO 启动。Apple Silicon 的系统临时路径存在别名，Ubuntu 的路径已经规范。浏览器验证了在线设置修订 2，实际断开两条连接后由 CLI 保存修订 3，在原文档中重试并同步至修订 3。Host、授权身份和会话代次一致，恢复后的 Raw 收发与独立 CLI 读数一致。只有绑定窗口跟随指定 MCP，暂停时仍可收发，接管请求窗口断开时清除待确认项。 [Ubuntu 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16606727712) · [Apple Silicon 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16606584311)
+[主线 `ce9cd27a` 的四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655)中，四个平台各断开两条连接，由 CLI 在断开期间将共享设置从修订 2 更新到 3。浏览器在原页面恢复原身份、Host 和会话代次，读到修订 3。已复核浏览器收据摘要、独立 Raw 收发、绑定窗口跟随和草稿保留。Windows 原生设置页另验接管与撤权，停用浏览器后，另一 MCP 仍能在原会话收发。四目标作业使用 `--fut-08`，跨事件选区写入按[独立内存对端场景](./display.md#接收区右键操作ux-08)核对。
 
-同候选的 Windows x64 通过完整无头流程和 Tauri 原生设置页验证。桌面只撤销选定 MCP 的当前写入权。停用浏览器访问后，浏览器连接全部退出，另一 MCP 仍可在原会话发送并收到回显。原生和无头收据核对了同一桌面、Host、CLI 和 MCP。权限进程证据与脱敏字段均已独立校验。 [Windows 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16607321421)
-
-同候选的 Intel macOS 通过实际 FIFO 交接和完整无头流程。临时目录的别名在创建 profile 前已解析。浏览器在原页面恢复两条连接，读取断开期间保存的设置，沿用原身份和会话。独立 Raw 读回、指定 MCP 跟随、草稿保护、暂停和接管请求清理均通过。 [Intel macOS 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16607935078)
+[上轮收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535) · 本轮收据 · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16698379209) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16699213657) · [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16700271194) · [Apple 芯片 Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16698817985)
 
 ### 真实配对工作台专项
 
