@@ -246,7 +246,7 @@ async fn exercise(
         let confirmation = confirm_configuration(f, &old, initial, peer, probe, &mut stages).await;
         (vec![b"CHECK".as_slice()], confirmation)
     } else {
-        let recovery = reconnect(f, old, peer, probe, gate, &mut stages).await;
+        let recovery = reconnect(f, &old, peer, probe, gate, &mut stages).await;
         (vec![b"FIRST".as_slice(), b"SECOND".as_slice()], recovery)
     };
     drop(input);
@@ -254,6 +254,9 @@ async fn exercise(
         browser.wait().await.unwrap().success(),
         "Paired browser failed"
     );
+    if matches!(scenario, Scenario::Access) {
+        evidence["afterBrowserExit"] = access::counters(f, &old, 9).await; // WEB + MCP + CLI
+    }
     if receive_check {
         let browser: serde_json::Value =
             serde_json::from_slice(&std::fs::read(output.join("browser-receipt.json")).unwrap())
@@ -289,7 +292,7 @@ async fn exercise(
 
 async fn reconnect(
     f: &Fixture,
-    old: Target,
+    old: &Target,
     peer: &PeerInput,
     probe: &Probe,
     gate: &Gate,
@@ -306,7 +309,7 @@ async fn reconnect(
         .await
         .expect("Control stalled during reconnect");
     let control_ms = start.elapsed().as_millis();
-    assert_eq!(scope.target, old);
+    assert_eq!(&scope.target, old);
     stage(stages, "retry-visible").await;
     gate.release();
     stage(stages, "history-available").await;
