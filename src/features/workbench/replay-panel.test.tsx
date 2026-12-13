@@ -22,10 +22,14 @@ import { zhCN } from "@/i18n/zh-CN";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import type { HostContextValue } from "@/providers/host-context";
-import { ReplayPanel } from "./replay-panel";
+import {
+  ReplayPanel,
+  type ReplayController,
+  type ReplayReader,
+} from "./replay-panel";
 import { workbenchToolLabels } from "./tool-labels";
 import { compactStreamTime } from "./stream-presentation";
-import { labels, operation, session } from "./test-fixtures";
+import { labels, operation, session, txItem } from "./test-fixtures";
 import type { ReplayProtocolLearningAccess } from "./protocol-learning-model";
 import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
@@ -488,6 +492,182 @@ it("reads only on request, renders checked referenced records, and seeks with th
   );
   expect(screen.getByRole("button", { name: "Pause replay" })).toBeDisabled();
 });
+
+function byteStep(
+  ordinal: number,
+  start: number,
+  bytes: number[],
+  direction: "rx" | "tx" = "rx",
+): ReplayReadResult {
+  const item = txItem("tx_intent");
+  if (item.kind !== "source" || item.event.kind !== "tx_intent")
+    throw new Error("Missing TX fixture");
+  const event = { ...item.event, eventSeq: String(ordinal) };
+  const payload = {
+    bytesBase64: btoa(String.fromCharCode(...bytes)),
+    byteStart: String(start),
+    byteEnd: String(start + bytes.length),
+  };
+  const value =
+    direction === "rx"
+      ? { ...event, kind: "rx" as const, payload }
+      : { ...event, payload: { ...event.payload, ...payload } };
+  return {
+    readerGeneration: "1",
+    nextRecord: String(ordinal + 1),
+    atEnd: false,
+    playback: { rate: { kind: "fastest" }, paused: true, breakpointHit: false },
+    records: [
+      {
+        kind: "inline",
+        record: {
+          recordOrdinal: String(ordinal),
+          entry: { kind: "event", value },
+        },
+      },
+    ],
+  };
+}
+
+function renderSteps(read: ReplayReader, control: ReplayController = vi.fn()) {
+  const props = {
+    session: session(),
+    read,
+    readRecord: vi.fn(),
+    control,
+    playbackSupported: true,
+    disabled: false,
+    labels,
+  };
+  return { props, ...render(<ReplayPanel {...props} />) };
+}
+
+async function stepReplay() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: labels.stepReplay }));
+  });
+}
+
+it("continues replay text across steps without carrying previous rows, HEX or counters", async () => {
+  const first = byteStep(1, 0, [65, 0xf0, 0x9f]);
+  const position = { ...first, records: [] };
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(position)
+    .mockResolvedValueOnce(byteStep(2, 3, [0x9a, 0x80]));
+  renderSteps(read, vi.fn().mockResolvedValue(position));
+  await stepReplay();
+  expect(screen.getByText("A")).toBeVisible();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: labels.pauseReplay }));
+  });
+  await stepReplay();
+  expect(screen.getByText("🚀")).toBeVisible();
+  expect(screen.queryByText("A")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("group", { name: labels.displayedRxBytes }),
+  ).toHaveTextContent("2 B");
+  fireEvent.click(screen.getByRole("radio", { name: labels.hex }));
+  expect(screen.getByText("9A 80")).toBeVisible();
+  expect(screen.getByRole("log")).not.toHaveTextContent("F0 9F");
+  fireEvent.click(screen.getByRole("radio", { name: labels.text }));
+  expect(screen.getByText("🚀")).toBeVisible();
+});
+
+it("keeps independent RX and TX decoder state while stepping through interleaved records", async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(byteStep(1, 0, [0xf0, 0x9f]))
+    .mockResolvedValueOnce(byteStep(2, 0, [0xe4, 0xb8], "tx"))
+    .mockResolvedValueOnce(byteStep(3, 2, [0x9a, 0x80]))
+    .mockResolvedValueOnce(byteStep(4, 2, [0xad], "tx"));
+  renderSteps(read);
+  await stepReplay();
+  await stepReplay();
+  await stepReplay();
+  expect(screen.getByText("🚀")).toBeVisible();
+  await stepReplay();
+  expect(screen.getByText("中")).toBeVisible();
+});
+
+it.each(["seek", "gap", "skipped page", "epoch", "codec"])(
+  "drops incomplete replay characters across a %s change",
+  async (boundary) => {
+    const first = byteStep(1, 0, [0xf0, 0x9f]);
+    const tail = byteStep(
+      boundary === "gap" || boundary === "skipped page" ? 3 : 2,
+      2,
+      [0x9a, 0x80],
+    );
+    const read = vi.fn().mockResolvedValueOnce(first);
+    const control = vi.fn();
+    if (boundary === "epoch") {
+      const entry = tail.records[0]?.record?.entry;
+      if (entry?.kind !== "event") throw new Error("Missing RX fixture");
+      entry.value.sessionEpoch = "2";
+    }
+    if (boundary === "seek") {
+      tail.readerGeneration = "2";
+      const position = { ...tail, records: [], nextRecord: "2" };
+      control.mockResolvedValueOnce(position);
+      read.mockResolvedValueOnce(position);
+    }
+    if (boundary === "gap") {
+      read.mockResolvedValueOnce({
+        ...first,
+        nextRecord: "3",
+        records: [
+          {
+            kind: "inline",
+            record: {
+              recordOrdinal: "2",
+              entry: {
+                kind: "reader_gap",
+                value: {
+                  hostId: "host",
+                  instanceEpoch: "1",
+                  sessionId: "session",
+                  sessionEpoch: "1",
+                  reason: "capture_overflow",
+                  missingEventRange: { start: "2", end: "3" },
+                },
+              },
+            },
+          },
+        ],
+      } satisfies ReplayReadResult);
+    }
+    read.mockResolvedValueOnce(tail);
+    const { props, rerender } = renderSteps(read, control);
+    await stepReplay();
+    if (boundary === "seek") {
+      const name = labels.seekRecord;
+      fireEvent.change(screen.getByRole("textbox", { name }), {
+        target: { value: "2" },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name }));
+      });
+      expect(control).toHaveBeenCalledOnce();
+    } else if (boundary === "gap") await stepReplay();
+    else if (boundary === "codec")
+      rerender(
+        <ReplayPanel
+          {...props}
+          terminalSettings={{
+            receiveMode: "text",
+            receiveEncoding: "ascii",
+            sendMode: "text",
+            lineEnding: { kind: "none" },
+          }}
+        />,
+      );
+    await stepReplay();
+    expect(screen.getByText("��")).toBeVisible();
+    expect(screen.queryByText("🚀")).not.toBeInTheDocument();
+  },
+);
 
 it("requests an atomic one-record step while preserving the explicit replay read budget", async () => {
   const result: ReplayReadResult = {

@@ -128,6 +128,11 @@ import {
   visibleLongRecordPages,
 } from "./stream-long-record";
 import {
+  resetsStreamText,
+  usePlaybackRowText,
+  type PlaybackCursor,
+} from "./use-playback-row-text";
+import {
   LongStreamRecordView,
   type LongRecordReading,
 } from "./stream-long-record-view";
@@ -284,6 +289,7 @@ export type StreamViewProps = {
   terminalSettings?: TerminalSettings;
   presentationLabels?: StreamPresentationLabels;
   replay?: boolean;
+  playbackCursor?: PlaybackCursor;
   fixedPageKey?: number;
   allowTerminalLinks?: boolean;
   mappedReceive?: { rules: CharacterRemapRules; label: string };
@@ -336,6 +342,7 @@ export function StreamView({
   terminalSettings,
   presentationLabels,
   replay = false,
+  playbackCursor,
   fixedPageKey,
   allowTerminalLinks = false,
   mappedReceive,
@@ -776,7 +783,25 @@ export function StreamView({
       if (!retained.has(key)) longRecordReading.delete(key);
     }
   }, [longRecordReading, longRecords]);
+  const cursor = longRecords.size ? undefined : playbackCursor;
+  const playbackRx = usePlaybackRowText(
+    cursor,
+    projected,
+    displayed === items,
+    "rx",
+    receiveCodec,
+  );
+  const playbackTx = usePlaybackRowText(
+    cursor,
+    projected,
+    displayed === items,
+    "tx",
+    sendCodec,
+  );
+  const awaitingPage =
+    !!cursor && displayed === items && (!playbackRx || !playbackTx);
   const rows = useMemo(() => {
+    if (awaitingPage) return [];
     const receive = createStreamRowTextDecoder(receiveCodec);
     const send = createStreamRowTextDecoder(sendCodec);
     const gapCounts = new Map<string, number>();
@@ -789,12 +814,7 @@ export function StreamView({
       return JSON.stringify(["gap", identity, occurrence]);
     }
     const decoded = projected.map(({ item, itemIndex }, displayIndex) => {
-      if (
-        item.kind === "reader_gap" ||
-        item.event.kind === "configuration_boundary" ||
-        item.event.kind === "lifecycle" ||
-        item.event.kind === "gap"
-      ) {
+      if (resetsStreamText(item)) {
         receive.reset();
         send.reset();
       }
@@ -822,10 +842,9 @@ export function StreamView({
       if (event.kind === "rx") {
         const longRecord = longRecords.get(itemIndex);
         const previous = projected[displayIndex - 1]?.item;
-        const { source, text, bytes } = receive.present(
-          event,
-          longRecord !== undefined,
-        );
+        const { source, text, bytes } =
+          playbackRx?.get(itemIndex) ??
+          receive.present(event, longRecord !== undefined);
         return {
           itemIndex,
           displayIndex,
@@ -860,10 +879,9 @@ export function StreamView({
       }
       if (event.kind === "tx" || event.kind === "tx_intent") {
         const longRecord = longRecords.get(itemIndex);
-        const { source, text, bytes } = send.present(
-          event,
-          longRecord !== undefined,
-        );
+        const { source, text, bytes } =
+          playbackTx?.get(itemIndex) ??
+          send.present(event, longRecord !== undefined);
         return {
           itemIndex,
           displayIndex,
@@ -957,6 +975,9 @@ export function StreamView({
     labels,
     replay,
     longRecords,
+    awaitingPage,
+    playbackRx,
+    playbackTx,
   ]);
   useEffect(() => {
     if (
