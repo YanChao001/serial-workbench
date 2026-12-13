@@ -391,12 +391,57 @@ test("unknown diagnostics, literal data and conflicting helper names stay byte-i
     `const schema = ${value};`,
     `const err0 = { ...${value}, message: "other" };`,
     `const err0 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object", extra: 0 } };`,
-    `const err0 = { instancePath, schemaPath: "#/enum", keyword: "enum", params: { allowedValues: [] } };`,
+    `const err0 = { instancePath, schemaPath: "#/enum", keyword: "enum", params: { other: [] } };`,
+    `const err0 = { instancePath, schemaPath: "#/multipleOf", keyword: "multipleOf", params: { multipleOf: 2 } };`,
     `const err0 = { instancePath, schemaPath: "#/other", keyword: "type", params: { type: "object" } };`,
     `const err0 = ${value}; const __swbError_type = 0;`,
     `function example(__swbError_type) { const err0 = ${value}; }`,
   ])
     assert.equal(shareHostValidationErrors(source), source);
+});
+
+test("Host object checks skip arrays and keep shadowed Array lookups intact", async () => {
+  const source = `var func0 = Object.prototype.hasOwnProperty;
+    export function validate7(data) {
+      if (data && typeof data == "object" && !Array.isArray(data)) return true;
+      return false;
+    }`;
+  const output = shareHostValidationErrors(source);
+  assert.match(output, /if \(__swbObject\(data\)\)/);
+  const { validate7 } = await load(output);
+  for (const value of [0, null, "x", () => {}, [], new Proxy([], {})])
+    assert.equal(validate7(value), false);
+  assert.equal(validate7(Object.create(null)), true);
+  const { proxy, revoke } = Proxy.revocable([], {});
+  revoke();
+  assert.throws(() => validate7(proxy), TypeError);
+  for (const changed of [
+    source.replace("(data)", "(data, Array)"),
+    source.replace("!Array", "Array"),
+    source.replace("isArray(data)", "isArray(other)"),
+    source + "const __swbObject = 0;",
+  ])
+    assert.equal(shareHostValidationErrors(changed), changed);
+});
+
+test("Host diagnostics keep enum references and exact pattern and length limits", async () => {
+  const source = `export function read(instancePath, values) {
+    const err0 = { instancePath, schemaPath: "#/enum", keyword: "enum", params: { allowedValues: values } };
+    const err1 = { instancePath, schemaPath: "#/pattern", keyword: "pattern", params: { pattern: "^a/b$" } };
+    const err2 = { instancePath, schemaPath: "#/minLength", keyword: "minLength", params: { limit: 1 } };
+    const err3 = { instancePath, schemaPath: "#/maxLength", keyword: "maxLength", params: { limit: 10 } };
+    const err4 = { instancePath, schemaPath: "#/minItems", keyword: "minItems", params: { limit: 0 } };
+    const err5 = { instancePath, schemaPath: "#/maxItems", keyword: "maxItems", params: { limit: 2 } };
+    return [err0,err1,err2,err3,err4,err5];
+  }`;
+  const output = shareHostValidationErrors(source);
+  const values = ["a", "b"];
+  const before = (await load(source)).read("/field", values);
+  const after = (await load(output)).read("/field", values);
+  assert.deepEqual(after, before);
+  assert.equal(after[0].params.allowedValues, values);
+  for (const { keyword } of before)
+    assert.ok(output.includes("function __swbError_" + keyword + "("));
 });
 
 test("Host presence checks preserve getter order and short-circuit own lookups", async () => {

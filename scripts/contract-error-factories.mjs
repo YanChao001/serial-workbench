@@ -5,6 +5,12 @@ const parameters = new Map([
   ["type", "type"],
   ["additionalProperties", "additionalProperty"],
   ["const", "allowedValue"],
+  ["enum", "allowedValues"],
+  ["pattern", "pattern"],
+  ["maxLength", "limit"],
+  ["minLength", "limit"],
+  ["maxItems", "limit"],
+  ["minItems", "limit"],
 ]);
 const factory = (keyword) => `__swbError_${keyword}`;
 
@@ -82,6 +88,12 @@ helpers.set(
   "__swbChild",
   `function __swbChild(instancePath, parentData, parentDataProperty, rootData) {
   return { instancePath, parentData, parentDataProperty, rootData };
+}`,
+);
+helpers.set(
+  "__swbObject",
+  `function __swbObject(data) {
+  return data && typeof data == "object" && !Array.isArray(data);
 }`,
 );
 helpers.set(
@@ -276,7 +288,7 @@ function staticData(node) {
 }
 
 // Ajv 对宽对象用 func0.call(schemaN.properties, keyN) 检查额外属性。
-// 同一遍遍历记录引用，任何其他读取、导出、赋值或同名绑定都使该表保持原样。
+// 同一遍遍历核对引用和内建对象。Object、Array 或 func0 有同名绑定时保留原表和检查。
 function propertyTables(file) {
   const tables = new Map();
   const allowed = new WeakSet();
@@ -305,7 +317,7 @@ function propertyTables(file) {
     if (
       ts.isPropertyAccessExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      node.expression.text === "Object"
+      (node.expression.text === "Object" || node.expression.text === "Array")
     )
       allowed.add(node.expression);
     if (
@@ -333,7 +345,11 @@ function propertyTables(file) {
       }
     }
     if (!ts.isIdentifier(node) || allowed.has(node)) return;
-    if (node.text === "Object" || (node.text === "func0" && node !== own))
+    if (
+      node.text === "Object" ||
+      node.text === "Array" ||
+      (node.text === "func0" && node !== own)
+    )
       own = undefined;
     const row = tables.get(node.text);
     if (row && node !== row.name) tables.delete(node.text);
@@ -359,15 +375,22 @@ function propertyTables(file) {
 }
 
 // 仅匹配完整的 if 条件。保留静态属性访问和每次 getter 求值，不合并前后两次检查。
-function presence(target, file) {
+function guard(target, file) {
+  const text = target.getText(file);
+  if (text === 'data && typeof data == "object" && !Array.isArray(data)')
+    return { target, name: "__swbObject", call: "__swbObject(data)" };
   const match =
     /^data\.([A-Za-z_$][\w$]*) (=== void 0 \|\| !|!== void 0 && )func0\.call\(data, "\1"\)$/.exec(
-      target.getText(file),
+      text,
     );
   if (!match) return;
   const [, key, check] = match;
   const not = check.startsWith("===") ? "!" : "";
-  return { target, call: `${not}__swbPresent(data.${key}, data, "${key}")` };
+  return {
+    target,
+    name: "__swbPresent",
+    call: `${not}__swbPresent(data.${key}, data, "${key}")`,
+  };
 }
 
 /** 共享 Host 诊断和字段上下文，保留校验分支、调用次序和错误计数。 */
@@ -407,7 +430,7 @@ export function shareHostValidationErrors(source) {
         node.pos >= validatorBody.pos &&
         ts.isIfStatement(node)
       ) {
-        const edit = presence(node.expression, file);
+        const edit = guard(node.expression, file);
         if (edit) checks.push(edit);
       }
       const match = fragment(node, file);
@@ -425,8 +448,10 @@ export function shareHostValidationErrors(source) {
   if (collision) return source;
   tables.project(edits);
   if (checks.length && tables.hasOwn()) {
-    used.add("__swbPresent");
-    for (const check of checks) edits.push(check);
+    for (const check of checks) {
+      used.add(check.name);
+      edits.push(check);
+    }
   }
   if (!edits.length) return source;
   const parts = [];

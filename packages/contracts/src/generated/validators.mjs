@@ -90,12 +90,7 @@ function validate2338(
     data === "slate" ||
     data === "custom"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema160.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema160.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -113,13 +108,11 @@ function validate28(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern1.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[A-Za-z0-9._:-]{1,128}$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^[A-Za-z0-9._:-]{1,128}$",
+      );
       errors++;
     }
   } else {
@@ -199,7 +192,7 @@ function validate354(
       }
     }
   }
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       if (
         !wrapper2.validate(data[key0], {
@@ -227,7 +220,7 @@ function validate2339(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId");
       errors++;
@@ -304,16 +297,11 @@ function validate122(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern5.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+      );
       errors++;
     }
   } else {
@@ -335,16 +323,11 @@ function validate32(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern3.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+      );
       errors++;
     }
   } else {
@@ -363,7 +346,7 @@ function validate633(
   const _errs1 = errors;
   let valid0 = true;
   const _errs2 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     let missing0;
     if (
       (data.kind === void 0 || !func0.call(data, "kind")) &&
@@ -393,7 +376,7 @@ function validate633(
   }
   if (_valid0) {
     const _errs4 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.sessionId, data, "sessionId")) {
         vErrors = __swbAdd_required(
           vErrors,
@@ -426,7 +409,7 @@ function validate633(
     vErrors = __swbAppend(vErrors, err4);
     errors++;
   }
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -558,7 +541,7 @@ function validate2342(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId");
       errors++;
@@ -630,12 +613,7 @@ function validate2345(
     errors++;
   }
   if (!(data === "query" || data === "action")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema35.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema35.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -649,7 +627,7 @@ function validate319(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.width, data, "width")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "width");
       errors++;
@@ -808,7 +786,7 @@ function validate318(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.geometry, data, "geometry")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "geometry");
       errors++;
@@ -898,12 +876,7 @@ function validate331(
     data === "restart_requested" ||
     data === "quit_requested"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema95.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema95.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -933,7 +906,7 @@ function validate336(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.trayAvailable, data, "trayAvailable")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "trayAvailable");
       errors++;
@@ -1018,7 +991,7 @@ function validate335(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.desktop, data, "desktop")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "desktop");
       errors++;
@@ -1064,7 +1037,7 @@ function validate340(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.trayLanguage, data, "trayLanguage")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "trayLanguage");
       errors++;
@@ -1133,7 +1106,7 @@ function validate339(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -1242,16 +1215,11 @@ function validate280(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern11.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
+      );
       errors++;
     }
   } else {
@@ -1267,7 +1235,7 @@ function validate346(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.nativeOperationId, data, "nativeOperationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "nativeOperationId");
       errors++;
@@ -1397,7 +1365,7 @@ function validate119(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -1478,7 +1446,7 @@ function validate116(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pageId, data, "pageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pageId");
       errors++;
@@ -1568,7 +1536,7 @@ function validate353(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.code, data, "code")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "code");
       errors++;
@@ -1723,12 +1691,7 @@ function validate360(
     data === "cancelled" ||
     data === "failed"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema106.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema106.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -1741,7 +1704,7 @@ function validate351(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.nativeOperationId, data, "nativeOperationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "nativeOperationId");
       errors++;
@@ -1856,7 +1819,7 @@ function validate350(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       if (!(key0 === "progress")) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
@@ -1901,7 +1864,7 @@ function validate366(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.appVersion, data, "appVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "appVersion");
       errors++;
@@ -2068,7 +2031,7 @@ function validate370(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.active, data, "active")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "active");
       errors++;
@@ -2145,11 +2108,11 @@ function validate317(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "window") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -2208,7 +2171,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "geometry") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -2267,7 +2230,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "maximized") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -2367,7 +2330,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "fullscreen") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -2467,7 +2430,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "applied") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -2538,7 +2501,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "requested") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -2637,7 +2600,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "clipboard_text") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -2731,7 +2694,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "clipboard_written") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -2830,7 +2793,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "system") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
             errors++;
@@ -2889,7 +2852,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "autostart") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
             errors++;
@@ -2983,7 +2946,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "settings_applied") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
             errors++;
@@ -3042,7 +3005,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "update_status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
             errors++;
@@ -3101,7 +3064,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "update_progress") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
             errors++;
@@ -3160,7 +3123,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "installed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 13);
             errors++;
@@ -3231,7 +3194,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "diagnostics") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
             errors++;
@@ -3290,7 +3253,7 @@ function validate317(
           errors++;
         }
       } else if (tag0 === "recovery") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
             errors++;
@@ -3387,12 +3350,7 @@ function validate378(
     errors++;
   }
   if (!(data === "raw" || data === "redacted")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema111.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema111.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -3408,13 +3366,7 @@ function validate30(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern2.test(data)) {
-      const err0 = {
-        instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[0-9a-f]{64}$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+      vErrors = __swbAdd_pattern(vErrors, instancePath, "^[0-9a-f]{64}$");
       errors++;
     }
   } else {
@@ -3445,12 +3397,7 @@ function validate381(
     data === "incomplete" ||
     data === "failed"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema112.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema112.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -3476,12 +3423,7 @@ function validate387(
     data === "capacity_limit" ||
     data === "disk_reserve"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema114.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema114.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -3494,7 +3436,7 @@ function validate383(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.volumeCount, data, "volumeCount")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "volumeCount");
       errors++;
@@ -3628,7 +3570,7 @@ function validate391(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.written, data, "written")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "written");
       errors++;
@@ -3713,7 +3655,7 @@ function validate376(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureId, data, "captureId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureId");
       errors++;
@@ -3860,7 +3802,7 @@ function validate373(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -3954,12 +3896,7 @@ function validate406(
     errors++;
   }
   if (!(data === "verified" || data === "missing" || data === "corrupt")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema118.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema118.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -3972,7 +3909,7 @@ function validate405(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.volumeId, data, "volumeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "volumeId");
       errors++;
@@ -4046,7 +3983,7 @@ function validate399(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.verificationId, data, "verificationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "verificationId");
       errors++;
@@ -4250,11 +4187,11 @@ function validate418(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "fastest") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -4298,7 +4235,7 @@ function validate418(
           errors++;
         }
       } else if (tag0 === "timed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -4423,7 +4360,7 @@ function validate416(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.rate, data, "rate")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "rate");
       errors++;
@@ -4525,13 +4462,11 @@ function validate437(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern13.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^(?:0|-?[1-9][0-9]*)$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:0|-?[1-9][0-9]*)$",
+      );
       errors++;
     }
   } else {
@@ -4561,12 +4496,7 @@ function validate441(
     data === "line_capture" ||
     data === "sample_clock"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema129.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema129.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -4579,7 +4509,7 @@ function validate435(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -4699,7 +4629,7 @@ function validate433(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clockId, data, "clockId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clockId");
       errors++;
@@ -4817,16 +4747,11 @@ function validate302(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern12.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$",
+      );
       errors++;
     }
   } else {
@@ -4842,7 +4767,7 @@ function validate452(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.messageId, data, "messageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "messageId");
       errors++;
@@ -4937,7 +4862,7 @@ function validate448(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -5023,7 +4948,7 @@ function validate458(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -5133,7 +5058,7 @@ function validate465(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.start, data, "start")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "start");
       errors++;
@@ -5197,12 +5122,7 @@ function validate474(
     data === "rejected" ||
     data === "unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema135.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema135.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -5232,7 +5152,7 @@ function validate464(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -5482,12 +5402,7 @@ function validate483(
     errors++;
   }
   if (!(data === "rx" || data === "tx")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema138.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema138.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -5500,7 +5415,7 @@ function validate485(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.direction, data, "direction")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "direction");
       errors++;
@@ -5580,12 +5495,7 @@ function validate491(
     data === "redacted" ||
     data === "source_unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema140.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema140.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -5598,7 +5508,7 @@ function validate482(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.reason, data, "reason")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "reason");
       errors++;
@@ -5703,12 +5613,7 @@ function validate495(
     errors++;
   }
   if (!(data === "confirmed" || data === "uncertain")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema142.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema142.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -5721,7 +5626,7 @@ function validate494(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -5795,7 +5700,7 @@ function validate426(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -5933,7 +5838,7 @@ function validate426(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "rx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -5986,7 +5891,7 @@ function validate426(
           errors++;
         }
       } else if (tag0 === "tx_intent") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -6039,7 +5944,7 @@ function validate426(
           errors++;
         }
       } else if (tag0 === "tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -6092,7 +5997,7 @@ function validate426(
           errors++;
         }
       } else if (tag0 === "gap") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -6145,7 +6050,7 @@ function validate426(
           errors++;
         }
       } else if (tag0 === "configuration_boundary") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -6198,7 +6103,7 @@ function validate426(
           errors++;
         }
       } else if (tag0 === "lifecycle") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -6267,7 +6172,7 @@ function validate426(
           errors++;
         }
       } else if (tag0 === "control") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -6395,12 +6300,7 @@ function validate511(
     data === "line_too_long" ||
     data === "incomplete"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema145.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema145.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -6413,11 +6313,11 @@ function validate509(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "text") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -6506,7 +6406,7 @@ function validate509(
           errors++;
         }
       } else if (tag0 === "omitted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -6597,7 +6497,7 @@ function validate503(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -6763,7 +6663,7 @@ function validate518(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -6856,12 +6756,7 @@ function validate528(
     data === "capture_paused" ||
     data === "network_loss"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema148.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema148.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -6874,7 +6769,7 @@ function validate523(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -7037,11 +6932,11 @@ function validate425(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "event") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -7100,7 +6995,7 @@ function validate425(
           errors++;
         }
       } else if (tag0 === "redacted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -7159,7 +7054,7 @@ function validate425(
           errors++;
         }
       } else if (tag0 === "tx_settlement") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -7218,7 +7113,7 @@ function validate425(
           errors++;
         }
       } else if (tag0 === "reader_gap") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -7309,7 +7204,7 @@ function validate424(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recordOrdinal, data, "recordOrdinal")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recordOrdinal");
       errors++;
@@ -7364,11 +7259,11 @@ function validate422(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "inline") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -7447,7 +7342,7 @@ function validate422(
           errors++;
         }
       } else if (tag0 === "reference") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -7631,7 +7526,7 @@ function validate412(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.records, data, "records")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "records");
       errors++;
@@ -7781,7 +7676,7 @@ function validate543(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -7926,7 +7821,7 @@ function validate550(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -8021,12 +7916,7 @@ function validate559(
     data === "capture_target" ||
     data === "protocol_directory"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema152.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema152.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -8039,7 +7929,7 @@ function validate555(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRef, data, "fileRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRef");
       errors++;
@@ -8133,23 +8023,15 @@ function validate183(
   let errors = 0;
   if (typeof data === "string") {
     if (func403(data) > 128) {
-      const err0 = {
-        instancePath,
-        schemaPath: "#/maxLength",
-        keyword: "maxLength",
-        params: { limit: 128 },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+      vErrors = __swbAdd_maxLength(vErrors, instancePath, 128);
       errors++;
     }
     if (!pattern6.test(data)) {
-      const err1 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$" },
-      };
-      vErrors = __swbAppend(vErrors, err1);
+        "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+      );
       errors++;
     }
   } else {
@@ -8165,7 +8047,7 @@ function validate243(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -8295,7 +8177,7 @@ function validate309(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -8345,7 +8227,7 @@ function validate312(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -8415,7 +8297,7 @@ function validate566(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -8474,23 +8356,21 @@ function validate566(
       let data2 = data.publicKey;
       if (Array.isArray(data2)) {
         if (data2.length > 32) {
-          const err7 = {
-            instancePath: instancePath + "/publicKey",
-            schemaPath: "#/properties/publicKey/maxItems",
-            keyword: "maxItems",
-            params: { limit: 32 },
-          };
-          vErrors = __swbAppend(vErrors, err7);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            32,
+            "/publicKey",
+          );
           errors++;
         }
         if (data2.length < 32) {
-          const err8 = {
-            instancePath: instancePath + "/publicKey",
-            schemaPath: "#/properties/publicKey/minItems",
-            keyword: "minItems",
-            params: { limit: 32 },
-          };
-          vErrors = __swbAppend(vErrors, err8);
+          vErrors = __swbProperty_minItems(
+            vErrors,
+            instancePath,
+            32,
+            "/publicKey",
+          );
           errors++;
         }
         const len0 = data2.length;
@@ -8583,7 +8463,7 @@ function validate565(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -8633,7 +8513,7 @@ function validate573(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requested, data, "requested")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requested");
       errors++;
@@ -8739,7 +8619,7 @@ function validate579(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRefs, data, "fileRefs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRefs");
       errors++;
@@ -8842,12 +8722,7 @@ function validate587(
     data === "slate" ||
     data === "custom"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema160.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema160.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -8889,12 +8764,7 @@ function validate590(
     data === "botanical" ||
     data === "cloudscape"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema162.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema162.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -8913,12 +8783,7 @@ function validate593(
     errors++;
   }
   if (!(data === "cover" || data === "contain")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema163.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema163.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -8931,11 +8796,11 @@ function validate589(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "preset") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -8994,7 +8859,7 @@ function validate589(
           errors++;
         }
       } else if (tag0 === "bundled") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -9053,7 +8918,7 @@ function validate589(
           errors++;
         }
       } else if (tag0 === "media") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -9175,12 +9040,7 @@ function validate597(
     data === "serif" ||
     data === "mono"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema164.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema164.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9199,12 +9059,7 @@ function validate599(
     errors++;
   }
   if (!(data === "sm" || data === "md" || data === "lg")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema165.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema165.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9223,12 +9078,7 @@ function validate601(
     errors++;
   }
   if (!(data === "zh" || data === "en")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema166.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema166.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9247,12 +9097,7 @@ function validate603(
     errors++;
   }
   if (!(data === "full" || data === "reduced")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema167.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema167.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9271,12 +9116,7 @@ function validate605(
     errors++;
   }
   if (!(data === "system" || data === "direct")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema168.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema168.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9289,7 +9129,7 @@ function validate607(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -9369,12 +9209,7 @@ function validate612(
     errors++;
   }
   if (!(data === "sharp" || data === "soft" || data === "round")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema170.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema170.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9387,11 +9222,11 @@ function validate615(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "none") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -9435,7 +9270,7 @@ function validate615(
           errors++;
         }
       } else if (tag0 === "cr") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -9479,7 +9314,7 @@ function validate615(
           errors++;
         }
       } else if (tag0 === "lf") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -9523,7 +9358,7 @@ function validate615(
           errors++;
         }
       } else if (tag0 === "crlf") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -9567,7 +9402,7 @@ function validate615(
           errors++;
         }
       } else if (tag0 === "custom") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -9697,12 +9532,7 @@ function validate618(
     data === "utf-16le" ||
     data === "utf-16be"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema173.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema173.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9721,12 +9551,7 @@ function validate620(
     errors++;
   }
   if (!(data === "text" || data === "hex")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema174.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema174.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -9743,7 +9568,7 @@ function validate624(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fontFamily, data, "fontFamily")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fontFamily");
       errors++;
@@ -9775,36 +9600,30 @@ function validate624(
       let data0 = data.fontFamily;
       if (typeof data0 === "string") {
         if (func403(data0) > 128) {
-          const err5 = {
-            instancePath: instancePath + "/fontFamily",
-            schemaPath: "#/properties/fontFamily/maxLength",
-            keyword: "maxLength",
-            params: { limit: 128 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxLength(
+            vErrors,
+            instancePath,
+            128,
+            "/fontFamily",
+          );
           errors++;
         }
         if (func403(data0) < 1) {
-          const err6 = {
-            instancePath: instancePath + "/fontFamily",
-            schemaPath: "#/properties/fontFamily/minLength",
-            keyword: "minLength",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_minLength(
+            vErrors,
+            instancePath,
+            1,
+            "/fontFamily",
+          );
           errors++;
         }
         if (!pattern15.test(data0)) {
-          const err7 = {
-            instancePath: instancePath + "/fontFamily",
-            schemaPath: "#/properties/fontFamily/pattern",
-            keyword: "pattern",
-            params: {
-              pattern:
-                "^[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
-            },
-          };
-          vErrors = __swbAppend(vErrors, err7);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
+            "/fontFamily",
+          );
           errors++;
         }
       } else {
@@ -9919,7 +9738,7 @@ function validate614(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiveMode, data, "receiveMode")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiveMode");
       errors++;
@@ -10094,12 +9913,7 @@ function validate627(
     errors++;
   }
   if (!(data === "light" || data === "dark" || data === "system")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema176.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema176.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -10113,7 +9927,7 @@ function validate586(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.language, data, "language")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "language");
       errors++;
@@ -10257,13 +10071,12 @@ function validate586(
       let data4 = data.customAccent;
       if (typeof data4 === "string") {
         if (!pattern14.test(data4)) {
-          const err19 = {
-            instancePath: instancePath + "/customAccent",
-            schemaPath: "#/properties/customAccent/pattern",
-            keyword: "pattern",
-            params: { pattern: "^#[0-9A-Fa-f]{6}$" },
-          };
-          vErrors = __swbAppend(vErrors, err19);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^#[0-9A-Fa-f]{6}$",
+            "/customAccent",
+          );
           errors++;
         }
       } else {
@@ -10404,7 +10217,7 @@ function validate584(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -10454,7 +10267,7 @@ function validate631(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scopeId, data, "scopeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scopeId");
       errors++;
@@ -10504,7 +10317,7 @@ function validate583(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.document, data, "document")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "document");
       errors++;
@@ -10586,16 +10399,11 @@ function validate649(
   }
   if (typeof data === "string") {
     if (!pattern3.test(data)) {
-      const err2 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err2);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+      );
       errors++;
     }
   } else {
@@ -10617,12 +10425,7 @@ function validate651(
     errors++;
   }
   if (!(data === "5" || data === "6" || data === "7" || data === "8")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema185.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema185.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -10649,12 +10452,7 @@ function validate653(
     data === "xonXoff" ||
     data === "dsrDtr"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema186.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema186.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -10682,12 +10480,7 @@ function validate655(
     data === "mark" ||
     data === "space"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema187.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema187.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -10735,16 +10528,11 @@ function validate657(
   }
   if (typeof data === "string") {
     if (!pattern19.test(data)) {
-      const err2 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err2);
+        "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
+      );
       errors++;
     }
   } else {
@@ -10766,12 +10554,7 @@ function validate660(
     errors++;
   }
   if (!(data === "one" || data === "onePointFive" || data === "two")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema189.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema189.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -10784,7 +10567,7 @@ function validate648(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.baudRate, data, "baudRate")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "baudRate");
       errors++;
@@ -10966,12 +10749,7 @@ function validate666(
     data === "topology" ||
     data === "unreliable"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema191.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema191.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -10999,12 +10777,7 @@ function validate668(
     data === "plugin" ||
     data === "replay"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema192.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema192.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -11017,7 +10790,7 @@ function validate665(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.transport, data, "transport")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "transport");
       errors++;
@@ -11164,7 +10937,7 @@ function validate672(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.enabled, data, "enabled")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "enabled");
       errors++;
@@ -11243,7 +11016,7 @@ function validate646(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bindingId, data, "bindingId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bindingId");
       errors++;
@@ -11382,7 +11155,7 @@ function validate679(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sidebarWidth, data, "sidebarWidth")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sidebarWidth");
       errors++;
@@ -11517,7 +11290,7 @@ function validate681(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -11718,7 +11491,7 @@ function validate645(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.name, data, "name")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "name");
       errors++;
@@ -11898,7 +11671,7 @@ function validate643(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -11948,7 +11721,7 @@ function validate642(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.document, data, "document")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "document");
       errors++;
@@ -11998,7 +11771,7 @@ function validate693(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspace, data, "workspace")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspace");
       errors++;
@@ -12049,7 +11822,7 @@ function validate697(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -12084,7 +11857,7 @@ function validate700(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.instanceEpoch, data, "instanceEpoch")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "instanceEpoch");
       errors++;
@@ -12124,7 +11897,7 @@ function validate703(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -12231,7 +12004,7 @@ function validate709(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pairId, data, "pairId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pairId");
       errors++;
@@ -12265,23 +12038,21 @@ function validate709(
       let data1 = data.endpoints;
       if (Array.isArray(data1)) {
         if (data1.length > 2) {
-          const err5 = {
-            instancePath: instancePath + "/endpoints",
-            schemaPath: "#/properties/endpoints/maxItems",
-            keyword: "maxItems",
-            params: { limit: 2 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            2,
+            "/endpoints",
+          );
           errors++;
         }
         if (data1.length < 2) {
-          const err6 = {
-            instancePath: instancePath + "/endpoints",
-            schemaPath: "#/properties/endpoints/minItems",
-            keyword: "minItems",
-            params: { limit: 2 },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_minItems(
+            vErrors,
+            instancePath,
+            2,
+            "/endpoints",
+          );
           errors++;
         }
         const len0 = data1.length;
@@ -12343,7 +12114,7 @@ function validate713(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -12629,7 +12400,7 @@ function validate717(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -12977,7 +12748,7 @@ function validate712(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (
       !__swbPresent(data.ownershipUnconfirmed, data, "ownershipUnconfirmed")
     ) {
@@ -13110,7 +12881,7 @@ function validate731(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -13251,7 +13022,7 @@ function validate738(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.vendorId, data, "vendorId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "vendorId");
       errors++;
@@ -13612,7 +13383,7 @@ function validate730(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -13813,7 +13584,7 @@ function validate727(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -14058,7 +13829,7 @@ function validate749(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.vendorId, data, "vendorId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "vendorId");
       errors++;
@@ -14229,7 +14000,7 @@ function validate751(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -14356,7 +14127,7 @@ function validate748(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -14406,7 +14177,7 @@ function validate747(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -14651,7 +14422,7 @@ function validate744(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -14932,12 +14703,7 @@ function validate765(
     errors++;
   }
   if (!(data === "stream" || data === "message")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema215.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema215.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -14950,7 +14716,7 @@ function validate764(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.semantics, data, "semantics")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "semantics");
       errors++;
@@ -15110,12 +14876,7 @@ function validate770(
     data === "clearing" ||
     data === "unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema216.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema216.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15147,12 +14908,7 @@ function validate775(
     errors++;
   }
   if (!(data === "interactive" || data === "independent")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema218.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema218.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15179,12 +14935,7 @@ function validate778(
     data === "exclusive" ||
     data === "file_protocol"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema219.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema219.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15211,12 +14962,7 @@ function validate784(
     data === "released" ||
     data === "expired"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema220.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema220.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15229,7 +14975,7 @@ function validate773(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.leaseId, data, "leaseId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "leaseId");
       errors++;
@@ -15419,12 +15165,7 @@ function validate790(
     data === "requires_rebind" ||
     data === "stopped"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema222.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema222.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15437,7 +15178,7 @@ function validate787(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.state, data, "state")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "state");
       errors++;
@@ -15513,12 +15254,7 @@ function validate796(
     data === "disconnected" ||
     data === "closing"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema223.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema223.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15552,12 +15288,7 @@ function validate798(
     data === "closing" ||
     data === "disconnected"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema224.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema224.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15570,7 +15301,7 @@ function validate763(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -15816,12 +15547,7 @@ function validate802(
     errors++;
   }
   if (!(data === "dtr" || data === "rts")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema226.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema226.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15840,12 +15566,7 @@ function validate804(
     errors++;
   }
   if (!(data === "confirmed" || data === "failed" || data === "unknown")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema227.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema227.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -15858,7 +15579,7 @@ function validate801(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.line, data, "line")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "line");
       errors++;
@@ -15939,7 +15660,7 @@ function validate808(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (
       !__swbPresent(data.affectedOperationIds, data, "affectedOperationIds")
     ) {
@@ -15999,7 +15720,7 @@ function validate811(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.throughOperationId, data, "throughOperationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "throughOperationId");
       errors++;
@@ -16039,7 +15760,7 @@ function validate814(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.status, data, "status")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "status");
       errors++;
@@ -16080,12 +15801,7 @@ function validate819(
     errors++;
   }
   if (!(data === "rx" || data === "tx" || data === "both")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema232.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema232.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -16104,12 +15820,7 @@ function validate821(
     errors++;
   }
   if (!(data === "completed" || data === "partial" || data === "unknown")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema233.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema233.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -16128,12 +15839,7 @@ function validate824(
     errors++;
   }
   if (!(data === "application" || data === "driver" || data === "both")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema234.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema234.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -16146,7 +15852,7 @@ function validate817(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.direction, data, "direction")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "direction");
       errors++;
@@ -16297,7 +16003,7 @@ function validate828(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.outcome, data, "outcome")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "outcome");
       errors++;
@@ -16431,12 +16137,7 @@ function validate838(
     errors++;
   }
   if (!(data === "applied" || data === "rejected" || data === "unknown")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema238.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema238.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -16449,7 +16150,7 @@ function validate836(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.field, data, "field")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "field");
       errors++;
@@ -16533,7 +16234,7 @@ function validate834(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requested, data, "requested")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requested");
       errors++;
@@ -16684,7 +16385,7 @@ function validate847(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.status, data, "status")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "status");
       errors++;
@@ -16745,7 +16446,7 @@ function validate846(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.assert, data, "assert")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "assert");
       errors++;
@@ -16795,7 +16496,7 @@ function validate854(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.resultRef, data, "resultRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "resultRef");
       errors++;
@@ -16830,7 +16531,7 @@ function validate857(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.grantRevision, data, "grantRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "grantRevision");
       errors++;
@@ -16876,16 +16577,11 @@ function validate861(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern20.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      );
       errors++;
     }
   } else {
@@ -16901,7 +16597,7 @@ function validate860(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.openRequestId, data, "openRequestId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "openRequestId");
       errors++;
@@ -16968,12 +16664,7 @@ function validate866(
     data === "interrupted" ||
     data === "unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema246.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema246.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -16986,7 +16677,7 @@ function validate864(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -17041,11 +16732,11 @@ function validate316(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "client_effect") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -17104,7 +16795,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "capture_status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -17163,7 +16854,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "capture_verification") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -17222,7 +16913,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "replay_position") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -17281,7 +16972,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "replay_peer_progress") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -17340,7 +17031,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "replay_peer_closed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -17399,7 +17090,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "file_metadata") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -17458,7 +17149,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "node_package_installed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -17517,7 +17208,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "node_package_changed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
             errors++;
@@ -17576,7 +17267,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "node_package_uninstalled") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
             errors++;
@@ -17635,7 +17326,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "node_source_changed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
             errors++;
@@ -17694,7 +17385,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "file_transfer") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
             errors++;
@@ -17753,7 +17444,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "protocol_batch_files") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
             errors++;
@@ -17812,7 +17503,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "settings") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 13);
             errors++;
@@ -17871,7 +17562,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "workspace") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
             errors++;
@@ -17930,7 +17621,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "workspace_configuration_import") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
             errors++;
@@ -17989,7 +17680,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "command_library_revision") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 16);
             errors++;
@@ -18048,7 +17739,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "shutdown_requested") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 17);
             errors++;
@@ -18107,7 +17798,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "opened") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 18);
             errors++;
@@ -18166,7 +17857,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "virtual_serial_pair") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 19);
             errors++;
@@ -18225,7 +17916,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "tool_handoff") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 20);
             errors++;
@@ -18284,7 +17975,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "usb_dfu_flash") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 21);
             errors++;
@@ -18343,7 +18034,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "open_ocd_flash") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 22);
             errors++;
@@ -18402,7 +18093,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "session") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 23);
             errors++;
@@ -18461,7 +18152,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "control") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 24);
             errors++;
@@ -18520,7 +18211,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "lease") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 25);
             errors++;
@@ -18579,7 +18270,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "takeover") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 26);
             errors++;
@@ -18638,7 +18329,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "boundary") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 27);
             errors++;
@@ -18697,7 +18388,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "drained") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 28);
             errors++;
@@ -18756,7 +18447,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "purged") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 29);
             errors++;
@@ -18815,7 +18506,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 30);
             errors++;
@@ -18874,7 +18565,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "credential_tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 31);
             errors++;
@@ -18933,7 +18624,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "configuration") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 32);
             errors++;
@@ -18992,7 +18683,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "break") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 33);
             errors++;
@@ -19051,7 +18742,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "reference") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 34);
             errors++;
@@ -19110,7 +18801,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "authorization_changed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 35);
             errors++;
@@ -19169,7 +18860,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "device_identity_granted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 36);
             errors++;
@@ -19228,7 +18919,7 @@ function validate316(
           errors++;
         }
       } else if (tag0 === "cancellation_requested") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 37);
             errors++;
@@ -19341,12 +19032,7 @@ function validate107(
     errors++;
   }
   if (!(data === "none" || data === "cooperative")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema32.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema32.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -19365,12 +19051,7 @@ function validate109(
     errors++;
   }
   if (!(data === "resource_host" || data === "client")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema33.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema33.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -19450,7 +19131,7 @@ function validate111(
           valid0 = valid0 || _valid0;
           if (!valid0) {
             const _errs12 = errors;
-            if (data && typeof data == "object" && !Array.isArray(data)) {
+            if (__swbObject(data)) {
               for (const key0 of Object.keys(data)) {
                 if (
                   !wrapper0.validate(data[key0], {
@@ -19519,12 +19200,7 @@ function validate113(
     errors++;
   }
   if (!(data === "query" || data === "action")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema35.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema35.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -19537,7 +19213,7 @@ function validate2346(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId");
       errors++;
@@ -19853,7 +19529,7 @@ function validate2356(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.activityId, data, "activityId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "activityId");
       errors++;
@@ -20045,7 +19721,7 @@ function validate2368(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.takeoverId, data, "takeoverId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "takeoverId");
       errors++;
@@ -20135,7 +19811,7 @@ function validate2355(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.items, data, "items")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "items");
       errors++;
@@ -20196,11 +19872,11 @@ function validate2374(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "request") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -20281,7 +19957,7 @@ function validate2374(
           errors++;
         }
       } else if (tag0 === "child") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -20448,12 +20124,7 @@ function validate2379(
     data === "cr" ||
     data === "crlf"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema591.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema591.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -20467,7 +20138,7 @@ function validate2380(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -20584,12 +20255,7 @@ function validate1622(
     data === "node" ||
     data === "peer"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema417.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema417.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -20602,7 +20268,7 @@ function validate2385(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (
       !__swbPresent(
         data.supportedProtocolVersions,
@@ -20772,16 +20438,11 @@ function validate1860(
   }
   if (typeof data === "string") {
     if (!pattern3.test(data)) {
-      const err2 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err2);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+      );
       errors++;
     }
   } else {
@@ -20797,7 +20458,7 @@ function validate1854(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.maxRequestBytes, data, "maxRequestBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "maxRequestBytes");
       errors++;
@@ -20950,12 +20611,7 @@ function validate1549(
     errors++;
   }
   if (!(data === "1.0")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema402.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema402.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -20971,13 +20627,11 @@ function validate1551(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern26.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[A-Za-z0-9_-]{1,2048}$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^[A-Za-z0-9_-]{1,2048}$",
+      );
       errors++;
     }
   } else {
@@ -20993,7 +20647,7 @@ function validate2389(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -21190,7 +20844,7 @@ function validate2399(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.grantRevision, data, "grantRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "grantRevision");
       errors++;
@@ -21231,7 +20885,7 @@ function validate1989(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientId, data, "clientId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientId");
       errors++;
@@ -21346,12 +21000,7 @@ function validate2401(
     errors++;
   }
   if (!(data === "cover" || data === "contain")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema163.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema163.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -21380,12 +21029,7 @@ function validate2402(
     data === "botanical" ||
     data === "cloudscape"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema162.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema162.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -21399,11 +21043,11 @@ function validate2403(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "preset") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -21462,7 +21106,7 @@ function validate2403(
           errors++;
         }
       } else if (tag0 === "bundled") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -21521,7 +21165,7 @@ function validate2403(
           errors++;
         }
       } else if (tag0 === "media") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -21633,7 +21277,7 @@ function validate2200(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.durationMs, data, "durationMs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "durationMs");
       errors++;
@@ -21674,7 +21318,7 @@ function validate2206(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.assert, data, "assert")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "assert");
       errors++;
@@ -21725,7 +21369,7 @@ function validate2408(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.start, data, "start")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "start");
       errors++;
@@ -21778,16 +21422,11 @@ function validate1713(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern12.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$",
+      );
       errors++;
     }
   } else {
@@ -21828,16 +21467,11 @@ function validate94(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern4.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      );
       errors++;
     }
   } else {
@@ -21853,7 +21487,7 @@ function validate912(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -21943,7 +21577,7 @@ function validate1556(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaceId, data, "workspaceId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaceId");
       errors++;
@@ -22022,7 +21656,7 @@ function validate1716(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.protocolVersion, data, "protocolVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "protocolVersion");
       errors++;
@@ -22306,12 +21940,7 @@ function validate2411(
     data === "takeover" ||
     data === "shutdown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema600.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema600.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -22330,12 +21959,7 @@ function validate2412(
     errors++;
   }
   if (!(data === "none" || data === "cooperative")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema32.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema32.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -22349,7 +21973,7 @@ function validate2413(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -22405,7 +22029,7 @@ function validate2416(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recordOrdinal, data, "recordOrdinal")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recordOrdinal");
       errors++;
@@ -22461,7 +22085,7 @@ function validate2419(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -22628,11 +22252,11 @@ function validate2429(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "text") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -22721,7 +22345,7 @@ function validate2429(
           errors++;
         }
       } else if (tag0 === "omitted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -22823,12 +22447,7 @@ function validate2432(
     data === "line_too_long" ||
     data === "incomplete"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema145.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema145.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -22842,7 +22461,7 @@ function validate1409(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pattern, data, "pattern")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pattern");
       errors++;
@@ -22892,7 +22511,7 @@ function validate2433(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.rules, data, "rules")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "rules");
       errors++;
@@ -22952,7 +22571,7 @@ function validate2435(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.text, data, "text")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "text");
       errors++;
@@ -23003,7 +22622,7 @@ function validate2437(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pattern, data, "pattern")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pattern");
       errors++;
@@ -23067,12 +22686,7 @@ function validate1407(
     data === "stop" ||
     data === "flow_control"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema366.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema366.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -23085,7 +22699,7 @@ function validate1412(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.capacityBytes, data, "capacityBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "capacityBytes");
       errors++;
@@ -23151,12 +22765,7 @@ function validate1417(
     errors++;
   }
   if (!(data === "create_new" || data === "append" || data === "replace")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema369.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema369.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -23169,7 +22778,7 @@ function validate2438(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionRefs, data, "sessionRefs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionRefs");
       errors++;
@@ -23352,7 +22961,7 @@ function validate2447(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -23428,7 +23037,7 @@ function validate2451(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -23469,7 +23078,7 @@ function validate2453(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.capacityBytes, data, "capacityBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "capacityBytes");
       errors++;
@@ -23535,7 +23144,7 @@ function validate1694(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -23570,16 +23179,12 @@ function validate1694(
       let data1 = data.maxBytes;
       if (typeof data1 === "string") {
         if (!pattern27.test(data1)) {
-          const err2 = {
-            instancePath: instancePath + "/maxBytes",
-            schemaPath: "#/properties/maxBytes/pattern",
-            keyword: "pattern",
-            params: {
-              pattern:
-                "^(?:[1-9][0-9]{0,4}|1[0-9]{5}|2[0-5][0-9]{4}|26[01][0-9]{3}|2620[0-9]{2}|2621[0-3][0-9]|26214[0-4])$",
-            },
-          };
-          vErrors = __swbAppend(vErrors, err2);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^(?:[1-9][0-9]{0,4}|1[0-9]{5}|2[0-5][0-9]{4}|26[01][0-9]{3}|2620[0-9]{2}|2621[0-3][0-9]|26214[0-4])$",
+            "/maxBytes",
+          );
           errors++;
         }
       } else {
@@ -23596,13 +23201,12 @@ function validate1694(
       let data2 = data.maxRecords;
       if (typeof data2 === "string") {
         if (!pattern28.test(data2)) {
-          const err4 = {
-            instancePath: instancePath + "/maxRecords",
-            schemaPath: "#/properties/maxRecords/pattern",
-            keyword: "pattern",
-            params: { pattern: "^(?:[1-9]|[1-9][0-9]|100)$" },
-          };
-          vErrors = __swbAppend(vErrors, err4);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^(?:[1-9]|[1-9][0-9]|100)$",
+            "/maxRecords",
+          );
           errors++;
         }
       } else {
@@ -23642,7 +23246,7 @@ function validate1696(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -23828,7 +23432,7 @@ function validate2456(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -23903,7 +23507,7 @@ function validate2460(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -23944,7 +23548,7 @@ function validate2462(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pageSize, data, "pageSize")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pageSize");
       errors++;
@@ -24011,7 +23615,7 @@ function validate105(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId");
       errors++;
@@ -24312,7 +23916,7 @@ function validate2465(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.catalogVersion, data, "catalogVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "catalogVersion");
       errors++;
@@ -24397,12 +24001,7 @@ function validate2468(
     errors++;
   }
   if (!(data === "confirmed" || data === "uncertain")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema142.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema142.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -24422,12 +24021,7 @@ function validate1366(
     errors++;
   }
   if (!(data === "keep" || data === "remove" || data === "apply")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema357.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema357.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -24446,12 +24040,7 @@ function validate1368(
     errors++;
   }
   if (!(data === "keep" || data === "lower" || data === "upper")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema358.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema358.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -24470,12 +24059,7 @@ function validate1370(
     errors++;
   }
   if (!(data === "keep" || data === "cr" || data === "lf" || data === "crlf")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema359.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema359.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -24488,7 +24072,7 @@ function validate1372(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -24507,13 +24091,12 @@ function validate1372(
       let data0 = data.replacement;
       if (typeof data0 === "string") {
         if (func403(data0) > 32) {
-          const err3 = {
-            instancePath: instancePath + "/replacement",
-            schemaPath: "#/properties/replacement/maxLength",
-            keyword: "maxLength",
-            params: { limit: 32 },
-          };
-          vErrors = __swbAppend(vErrors, err3);
+          vErrors = __swbProperty_maxLength(
+            vErrors,
+            instancePath,
+            32,
+            "/replacement",
+          );
           errors++;
         }
       } else {
@@ -24530,23 +24113,21 @@ function validate1372(
       let data1 = data.source;
       if (typeof data1 === "string") {
         if (func403(data1) > 1) {
-          const err5 = {
-            instancePath: instancePath + "/source",
-            schemaPath: "#/properties/source/maxLength",
-            keyword: "maxLength",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxLength(
+            vErrors,
+            instancePath,
+            1,
+            "/source",
+          );
           errors++;
         }
         if (func403(data1) < 1) {
-          const err6 = {
-            instancePath: instancePath + "/source",
-            schemaPath: "#/properties/source/minLength",
-            keyword: "minLength",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_minLength(
+            vErrors,
+            instancePath,
+            1,
+            "/source",
+          );
           errors++;
         }
       } else {
@@ -24572,7 +24153,7 @@ function validate2469(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.newline, data, "newline")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "newline");
       errors++;
@@ -24642,13 +24223,12 @@ function validate2469(
       let data3 = data.replacements;
       if (Array.isArray(data3)) {
         if (data3.length > 16) {
-          const err5 = {
-            instancePath: instancePath + "/replacements",
-            schemaPath: "#/properties/replacements/maxItems",
-            keyword: "maxItems",
-            params: { limit: 16 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            16,
+            "/replacements",
+          );
           errors++;
         }
         const len0 = data3.length;
@@ -24709,7 +24289,7 @@ function validate1750(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.protocolVersion, data, "protocolVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "protocolVersion");
       errors++;
@@ -24967,7 +24547,7 @@ function validate2474(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.enabled, data, "enabled")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "enabled");
       errors++;
@@ -25058,12 +24638,7 @@ function validate2475(
     data === "client.recovery.read" ||
     data === "client.recovery.stage"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema275.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema275.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -25077,7 +24652,7 @@ function validate2476(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.text, data, "text")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "text");
       errors++;
@@ -25108,7 +24683,7 @@ function validate2477(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.accepted, data, "accepted")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "accepted");
       errors++;
@@ -25148,7 +24723,7 @@ function validate2479(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 0);
       errors++;
@@ -25219,7 +24794,7 @@ function validate2479(
     passing0 = 0;
   }
   const _errs9 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 1);
       errors++;
@@ -25294,7 +24869,7 @@ function validate2479(
       passing0 = 1;
     }
     const _errs17 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.actionId, data, "actionId")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 2);
         errors++;
@@ -25374,7 +24949,7 @@ function validate2479(
         passing0 = 2;
       }
       const _errs25 = errors;
-      if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (__swbObject(data)) {
         if (!__swbPresent(data.actionId, data, "actionId")) {
           vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 3);
           errors++;
@@ -25483,7 +25058,7 @@ function validate2479(
           passing0 = 3;
         }
         const _errs35 = errors;
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.actionId, data, "actionId")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 4);
             errors++;
@@ -25617,7 +25192,7 @@ function validate2479(
             passing0 = 4;
           }
           const _errs45 = errors;
-          if (data && typeof data == "object" && !Array.isArray(data)) {
+          if (__swbObject(data)) {
             if (!__swbPresent(data.actionId, data, "actionId")) {
               vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 5);
               errors++;
@@ -25724,7 +25299,7 @@ function validate2479(
               passing0 = 5;
             }
             const _errs55 = errors;
-            if (data && typeof data == "object" && !Array.isArray(data)) {
+            if (__swbObject(data)) {
               if (!__swbPresent(data.actionId, data, "actionId")) {
                 vErrors = __swbAdd_required(
                   vErrors,
@@ -25813,7 +25388,7 @@ function validate2479(
                 passing0 = 6;
               }
               const _errs63 = errors;
-              if (data && typeof data == "object" && !Array.isArray(data)) {
+              if (__swbObject(data)) {
                 if (!__swbPresent(data.actionId, data, "actionId")) {
                   vErrors = __swbAdd_required(
                     vErrors,
@@ -25907,7 +25482,7 @@ function validate2479(
                   passing0 = 7;
                 }
                 const _errs71 = errors;
-                if (data && typeof data == "object" && !Array.isArray(data)) {
+                if (__swbObject(data)) {
                   if (!__swbPresent(data.actionId, data, "actionId")) {
                     vErrors = __swbAdd_required(
                       vErrors,
@@ -26001,7 +25576,7 @@ function validate2479(
                     passing0 = 8;
                   }
                   const _errs79 = errors;
-                  if (data && typeof data == "object" && !Array.isArray(data)) {
+                  if (__swbObject(data)) {
                     if (!__swbPresent(data.actionId, data, "actionId")) {
                       vErrors = __swbAdd_required(
                         vErrors,
@@ -26095,11 +25670,7 @@ function validate2479(
                       passing0 = 9;
                     }
                     const _errs87 = errors;
-                    if (
-                      data &&
-                      typeof data == "object" &&
-                      !Array.isArray(data)
-                    ) {
+                    if (__swbObject(data)) {
                       if (!__swbPresent(data.actionId, data, "actionId")) {
                         vErrors = __swbAdd_required(
                           vErrors,
@@ -26227,11 +25798,7 @@ function validate2479(
                         passing0 = 10;
                       }
                       const _errs97 = errors;
-                      if (
-                        data &&
-                        typeof data == "object" &&
-                        !Array.isArray(data)
-                      ) {
+                      if (__swbObject(data)) {
                         if (!__swbPresent(data.actionId, data, "actionId")) {
                           vErrors = __swbAdd_required(
                             vErrors,
@@ -26330,11 +25897,7 @@ function validate2479(
                           passing0 = 11;
                         }
                         const _errs105 = errors;
-                        if (
-                          data &&
-                          typeof data == "object" &&
-                          !Array.isArray(data)
-                        ) {
+                        if (__swbObject(data)) {
                           if (!__swbPresent(data.actionId, data, "actionId")) {
                             vErrors = __swbAdd_required(
                               vErrors,
@@ -26462,11 +26025,7 @@ function validate2479(
                             passing0 = 12;
                           }
                           const _errs115 = errors;
-                          if (
-                            data &&
-                            typeof data == "object" &&
-                            !Array.isArray(data)
-                          ) {
+                          if (__swbObject(data)) {
                             if (
                               !__swbPresent(data.actionId, data, "actionId")
                             ) {
@@ -26569,11 +26128,7 @@ function validate2479(
                               passing0 = 13;
                             }
                             const _errs123 = errors;
-                            if (
-                              data &&
-                              typeof data == "object" &&
-                              !Array.isArray(data)
-                            ) {
+                            if (__swbObject(data)) {
                               if (
                                 !__swbPresent(data.actionId, data, "actionId")
                               ) {
@@ -26678,11 +26233,7 @@ function validate2479(
                                 passing0 = 14;
                               }
                               const _errs131 = errors;
-                              if (
-                                data &&
-                                typeof data == "object" &&
-                                !Array.isArray(data)
-                              ) {
+                              if (__swbObject(data)) {
                                 if (
                                   !__swbPresent(data.actionId, data, "actionId")
                                 ) {
@@ -26789,11 +26340,7 @@ function validate2479(
                                   passing0 = 15;
                                 }
                                 const _errs139 = errors;
-                                if (
-                                  data &&
-                                  typeof data == "object" &&
-                                  !Array.isArray(data)
-                                ) {
+                                if (__swbObject(data)) {
                                   if (
                                     !__swbPresent(
                                       data.actionId,
@@ -26910,11 +26457,7 @@ function validate2479(
                                     passing0 = 16;
                                   }
                                   const _errs147 = errors;
-                                  if (
-                                    data &&
-                                    typeof data == "object" &&
-                                    !Array.isArray(data)
-                                  ) {
+                                  if (__swbObject(data)) {
                                     if (
                                       !__swbPresent(
                                         data.actionId,
@@ -27038,11 +26581,7 @@ function validate2479(
                                       passing0 = 17;
                                     }
                                     const _errs155 = errors;
-                                    if (
-                                      data &&
-                                      typeof data == "object" &&
-                                      !Array.isArray(data)
-                                    ) {
+                                    if (__swbObject(data)) {
                                       if (
                                         !__swbPresent(
                                           data.actionId,
@@ -27172,11 +26711,7 @@ function validate2479(
                                         passing0 = 18;
                                       }
                                       const _errs163 = errors;
-                                      if (
-                                        data &&
-                                        typeof data == "object" &&
-                                        !Array.isArray(data)
-                                      ) {
+                                      if (__swbObject(data)) {
                                         if (
                                           !__swbPresent(
                                             data.actionId,
@@ -27306,11 +26841,7 @@ function validate2479(
                                           passing0 = 19;
                                         }
                                         const _errs171 = errors;
-                                        if (
-                                          data &&
-                                          typeof data == "object" &&
-                                          !Array.isArray(data)
-                                        ) {
+                                        if (__swbObject(data)) {
                                           if (
                                             !__swbPresent(
                                               data.actionId,
@@ -27445,11 +26976,7 @@ function validate2479(
                                             passing0 = 20;
                                           }
                                           const _errs179 = errors;
-                                          if (
-                                            data &&
-                                            typeof data == "object" &&
-                                            !Array.isArray(data)
-                                          ) {
+                                          if (__swbObject(data)) {
                                             if (
                                               !__swbPresent(
                                                 data.actionId,
@@ -27584,11 +27111,7 @@ function validate2479(
                                               passing0 = 21;
                                             }
                                             const _errs187 = errors;
-                                            if (
-                                              data &&
-                                              typeof data == "object" &&
-                                              !Array.isArray(data)
-                                            ) {
+                                            if (__swbObject(data)) {
                                               if (
                                                 !__swbPresent(
                                                   data.actionId,
@@ -27776,11 +27299,11 @@ function validate2482(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "succeeded") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -27839,7 +27362,7 @@ function validate2482(
           errors++;
         }
       } else if (tag0 === "failed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -27931,11 +27454,11 @@ function validate1205(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "succeeded") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -27994,7 +27517,7 @@ function validate1205(
           errors++;
         }
       } else if (tag0 === "failed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -28085,7 +27608,7 @@ function validate2485(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -28227,7 +27750,7 @@ function validate1429(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 0);
       errors++;
@@ -28298,7 +27821,7 @@ function validate1429(
     passing0 = 0;
   }
   const _errs9 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 1);
       errors++;
@@ -28373,7 +27896,7 @@ function validate1429(
       passing0 = 1;
     }
     const _errs17 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.actionId, data, "actionId")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 2);
         errors++;
@@ -28453,7 +27976,7 @@ function validate1429(
         passing0 = 2;
       }
       const _errs25 = errors;
-      if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (__swbObject(data)) {
         if (!__swbPresent(data.actionId, data, "actionId")) {
           vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 3);
           errors++;
@@ -28562,7 +28085,7 @@ function validate1429(
           passing0 = 3;
         }
         const _errs35 = errors;
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.actionId, data, "actionId")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 4);
             errors++;
@@ -28696,7 +28219,7 @@ function validate1429(
             passing0 = 4;
           }
           const _errs45 = errors;
-          if (data && typeof data == "object" && !Array.isArray(data)) {
+          if (__swbObject(data)) {
             if (!__swbPresent(data.actionId, data, "actionId")) {
               vErrors = __swbAdd_required(vErrors, instancePath, "actionId", 5);
               errors++;
@@ -28803,7 +28326,7 @@ function validate1429(
               passing0 = 5;
             }
             const _errs55 = errors;
-            if (data && typeof data == "object" && !Array.isArray(data)) {
+            if (__swbObject(data)) {
               if (!__swbPresent(data.actionId, data, "actionId")) {
                 vErrors = __swbAdd_required(
                   vErrors,
@@ -28892,7 +28415,7 @@ function validate1429(
                 passing0 = 6;
               }
               const _errs63 = errors;
-              if (data && typeof data == "object" && !Array.isArray(data)) {
+              if (__swbObject(data)) {
                 if (!__swbPresent(data.actionId, data, "actionId")) {
                   vErrors = __swbAdd_required(
                     vErrors,
@@ -28986,7 +28509,7 @@ function validate1429(
                   passing0 = 7;
                 }
                 const _errs71 = errors;
-                if (data && typeof data == "object" && !Array.isArray(data)) {
+                if (__swbObject(data)) {
                   if (!__swbPresent(data.actionId, data, "actionId")) {
                     vErrors = __swbAdd_required(
                       vErrors,
@@ -29080,7 +28603,7 @@ function validate1429(
                     passing0 = 8;
                   }
                   const _errs79 = errors;
-                  if (data && typeof data == "object" && !Array.isArray(data)) {
+                  if (__swbObject(data)) {
                     if (!__swbPresent(data.actionId, data, "actionId")) {
                       vErrors = __swbAdd_required(
                         vErrors,
@@ -29174,11 +28697,7 @@ function validate1429(
                       passing0 = 9;
                     }
                     const _errs87 = errors;
-                    if (
-                      data &&
-                      typeof data == "object" &&
-                      !Array.isArray(data)
-                    ) {
+                    if (__swbObject(data)) {
                       if (!__swbPresent(data.actionId, data, "actionId")) {
                         vErrors = __swbAdd_required(
                           vErrors,
@@ -29306,11 +28825,7 @@ function validate1429(
                         passing0 = 10;
                       }
                       const _errs97 = errors;
-                      if (
-                        data &&
-                        typeof data == "object" &&
-                        !Array.isArray(data)
-                      ) {
+                      if (__swbObject(data)) {
                         if (!__swbPresent(data.actionId, data, "actionId")) {
                           vErrors = __swbAdd_required(
                             vErrors,
@@ -29409,11 +28924,7 @@ function validate1429(
                           passing0 = 11;
                         }
                         const _errs105 = errors;
-                        if (
-                          data &&
-                          typeof data == "object" &&
-                          !Array.isArray(data)
-                        ) {
+                        if (__swbObject(data)) {
                           if (!__swbPresent(data.actionId, data, "actionId")) {
                             vErrors = __swbAdd_required(
                               vErrors,
@@ -29541,11 +29052,7 @@ function validate1429(
                             passing0 = 12;
                           }
                           const _errs115 = errors;
-                          if (
-                            data &&
-                            typeof data == "object" &&
-                            !Array.isArray(data)
-                          ) {
+                          if (__swbObject(data)) {
                             if (
                               !__swbPresent(data.actionId, data, "actionId")
                             ) {
@@ -29648,11 +29155,7 @@ function validate1429(
                               passing0 = 13;
                             }
                             const _errs123 = errors;
-                            if (
-                              data &&
-                              typeof data == "object" &&
-                              !Array.isArray(data)
-                            ) {
+                            if (__swbObject(data)) {
                               if (
                                 !__swbPresent(data.actionId, data, "actionId")
                               ) {
@@ -29757,11 +29260,7 @@ function validate1429(
                                 passing0 = 14;
                               }
                               const _errs131 = errors;
-                              if (
-                                data &&
-                                typeof data == "object" &&
-                                !Array.isArray(data)
-                              ) {
+                              if (__swbObject(data)) {
                                 if (
                                   !__swbPresent(data.actionId, data, "actionId")
                                 ) {
@@ -29868,11 +29367,7 @@ function validate1429(
                                   passing0 = 15;
                                 }
                                 const _errs139 = errors;
-                                if (
-                                  data &&
-                                  typeof data == "object" &&
-                                  !Array.isArray(data)
-                                ) {
+                                if (__swbObject(data)) {
                                   if (
                                     !__swbPresent(
                                       data.actionId,
@@ -29989,11 +29484,7 @@ function validate1429(
                                     passing0 = 16;
                                   }
                                   const _errs147 = errors;
-                                  if (
-                                    data &&
-                                    typeof data == "object" &&
-                                    !Array.isArray(data)
-                                  ) {
+                                  if (__swbObject(data)) {
                                     if (
                                       !__swbPresent(
                                         data.actionId,
@@ -30117,11 +29608,7 @@ function validate1429(
                                       passing0 = 17;
                                     }
                                     const _errs155 = errors;
-                                    if (
-                                      data &&
-                                      typeof data == "object" &&
-                                      !Array.isArray(data)
-                                    ) {
+                                    if (__swbObject(data)) {
                                       if (
                                         !__swbPresent(
                                           data.actionId,
@@ -30251,11 +29738,7 @@ function validate1429(
                                         passing0 = 18;
                                       }
                                       const _errs163 = errors;
-                                      if (
-                                        data &&
-                                        typeof data == "object" &&
-                                        !Array.isArray(data)
-                                      ) {
+                                      if (__swbObject(data)) {
                                         if (
                                           !__swbPresent(
                                             data.actionId,
@@ -30385,11 +29868,7 @@ function validate1429(
                                           passing0 = 19;
                                         }
                                         const _errs171 = errors;
-                                        if (
-                                          data &&
-                                          typeof data == "object" &&
-                                          !Array.isArray(data)
-                                        ) {
+                                        if (__swbObject(data)) {
                                           if (
                                             !__swbPresent(
                                               data.actionId,
@@ -30524,11 +30003,7 @@ function validate1429(
                                             passing0 = 20;
                                           }
                                           const _errs179 = errors;
-                                          if (
-                                            data &&
-                                            typeof data == "object" &&
-                                            !Array.isArray(data)
-                                          ) {
+                                          if (__swbObject(data)) {
                                             if (
                                               !__swbPresent(
                                                 data.actionId,
@@ -30663,11 +30138,7 @@ function validate1429(
                                               passing0 = 21;
                                             }
                                             const _errs187 = errors;
-                                            if (
-                                              data &&
-                                              typeof data == "object" &&
-                                              !Array.isArray(data)
-                                            ) {
+                                            if (__swbObject(data)) {
                                               if (
                                                 !__swbPresent(
                                                   data.actionId,
@@ -30854,7 +30325,7 @@ function validate2492(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -31025,11 +30496,11 @@ function validate2501(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "window") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -31088,7 +30559,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "geometry") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -31147,7 +30618,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "maximized") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -31247,7 +30718,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "fullscreen") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -31347,7 +30818,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "applied") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -31418,7 +30889,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "requested") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -31517,7 +30988,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "clipboard_text") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -31611,7 +31082,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "clipboard_written") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -31710,7 +31181,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "system") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
             errors++;
@@ -31769,7 +31240,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "autostart") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
             errors++;
@@ -31863,7 +31334,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "settings_applied") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
             errors++;
@@ -31922,7 +31393,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "update_status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
             errors++;
@@ -31981,7 +31452,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "update_progress") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
             errors++;
@@ -32040,7 +31511,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "installed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 13);
             errors++;
@@ -32111,7 +31582,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "diagnostics") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
             errors++;
@@ -32170,7 +31641,7 @@ function validate2501(
           errors++;
         }
       } else if (tag0 === "recovery") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
             errors++;
@@ -32262,7 +31733,7 @@ function validate2512(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fullscreen, data, "fullscreen")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fullscreen");
       errors++;
@@ -32310,12 +31781,7 @@ function validate2513(
     data === "node" ||
     data === "peer"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema417.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema417.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -32357,12 +31823,7 @@ function validate961(
     data === "client.recovery.read" ||
     data === "client.recovery.stage"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema275.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema275.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -32375,7 +31836,7 @@ function validate960(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -32468,7 +31929,7 @@ function validate966(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientTargetId, data, "clientTargetId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientTargetId");
       errors++;
@@ -32547,7 +32008,7 @@ function validate2514(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.registration, data, "registration")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "registration");
       errors++;
@@ -32604,7 +32065,7 @@ function validate959(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.registration, data, "registration")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "registration");
       errors++;
@@ -32660,7 +32121,7 @@ function validate2517(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clients, data, "clients")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clients");
       errors++;
@@ -32710,7 +32171,7 @@ function validate1199(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -32847,7 +32308,7 @@ function validate1600(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -32968,11 +32429,11 @@ function validate2519(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "effect") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -33031,7 +32492,7 @@ function validate2519(
           errors++;
         }
       } else if (tag0 === "update_preparation") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -33090,7 +32551,7 @@ function validate2519(
           errors++;
         }
       } else if (tag0 === "settings_observed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -33182,7 +32643,7 @@ function validate2335(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.generation, data, "generation")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "generation");
       errors++;
@@ -33257,7 +32718,7 @@ function validate2523(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -33351,7 +32812,7 @@ function validate2527(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.center, data, "center")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "center");
       errors++;
@@ -33387,7 +32848,7 @@ function validate2528(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientTargetId, data, "clientTargetId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientTargetId");
       errors++;
@@ -33467,7 +32928,7 @@ function validate2532(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientTargetId, data, "clientTargetId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientTargetId");
       errors++;
@@ -33528,7 +32989,7 @@ function validate2535(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -33650,7 +33111,7 @@ function validate2541(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.width, data, "width")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "width");
       errors++;
@@ -33701,7 +33162,7 @@ function validate2544(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.closed, data, "closed")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "closed");
       errors++;
@@ -33737,7 +33198,7 @@ function validate909(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -33782,7 +33243,7 @@ function validate899(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -33857,7 +33318,7 @@ function validate895(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.summary, data, "summary")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "summary");
       errors++;
@@ -33993,11 +33454,11 @@ function validate2053(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "saveGroup") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -34056,7 +33517,7 @@ function validate2053(
           errors++;
         }
       } else if (tag0 === "deleteGroup") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -34115,7 +33576,7 @@ function validate2053(
           errors++;
         }
       } else if (tag0 === "saveCommand") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -34179,7 +33640,7 @@ function validate2053(
           errors++;
         }
       } else if (tag0 === "moveCommand") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -34313,7 +33774,7 @@ function validate2053(
           errors++;
         }
       } else if (tag0 === "deleteCommand") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -34405,7 +33866,7 @@ function validate2051(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRef, data, "fileRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRef");
       errors++;
@@ -34445,7 +33906,7 @@ function validate2040(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.view, data, "view")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "view", 0);
       errors++;
@@ -34539,7 +34000,7 @@ function validate2040(
     passing0 = 0;
   }
   const _errs11 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.view, data, "view")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "view", 1);
       errors++;
@@ -34652,7 +34113,7 @@ function validate2040(
       passing0 = 1;
     }
     const _errs22 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.view, data, "view")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "view", 2);
         errors++;
@@ -34749,7 +34210,7 @@ function validate2038(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -34839,7 +34300,7 @@ function validate1258(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.view, data, "view")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "view", 0);
       errors++;
@@ -34968,7 +34429,7 @@ function validate1258(
     passing0 = 0;
   }
   const _errs14 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.view, data, "view")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "view", 1);
       errors++;
@@ -35101,7 +34562,7 @@ function validate1258(
       passing0 = 1;
     }
     const _errs27 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.view, data, "view")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "view", 2);
         errors++;
@@ -35198,7 +34659,7 @@ function validate2046(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -35249,7 +34710,7 @@ function validate2049(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -35285,7 +34746,7 @@ function validate2192(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.field, data, "field")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "field");
       errors++;
@@ -35370,7 +34831,7 @@ function validate2185(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requested, data, "requested")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requested");
       errors++;
@@ -35522,7 +34983,7 @@ function validate2546(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -35597,7 +35058,7 @@ function validate2183(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requested, data, "requested")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requested");
       errors++;
@@ -35635,13 +35096,11 @@ function validate2550(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern26.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[A-Za-z0-9_-]{1,2048}$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^[A-Za-z0-9_-]{1,2048}$",
+      );
       errors++;
     }
   } else {
@@ -35663,12 +35122,7 @@ function validate2086(
     errors++;
   }
   if (!(data === "dtr" || data === "rts")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema226.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema226.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -35682,7 +35136,7 @@ function validate2195(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.line, data, "line")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "line");
       errors++;
@@ -35733,7 +35187,7 @@ function validate2197(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.line, data, "line")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "line");
       errors++;
@@ -35826,12 +35280,7 @@ function validate2085(
     data === "clearing" ||
     data === "unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema216.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema216.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -35850,12 +35299,7 @@ function validate2551(
     errors++;
   }
   if (!(data === "confirmed" || data === "failed" || data === "unknown")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema227.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema227.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -35869,7 +35313,7 @@ function validate2202(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.status, data, "status")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "status");
       errors++;
@@ -35931,7 +35375,7 @@ function validate904(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.slot, data, "slot")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "slot");
       errors++;
@@ -36001,7 +35445,7 @@ function validate2170(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.credentialRef, data, "credentialRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "credentialRef");
       errors++;
@@ -36094,7 +35538,7 @@ function validate2174(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.outcome, data, "outcome")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "outcome");
       errors++;
@@ -36223,7 +35667,7 @@ function validate2249(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -36319,12 +35763,7 @@ function validate1998(
     errors++;
   }
   if (!(data === "5" || data === "6" || data === "7" || data === "8")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema185.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema185.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -36338,7 +35777,7 @@ function validate1173(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -36428,7 +35867,7 @@ function validate2552(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.cursor, data, "cursor")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "cursor");
       errors++;
@@ -36555,7 +35994,7 @@ function validate2558(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -36621,7 +36060,7 @@ function validate974(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.usedBytes, data, "usedBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "usedBytes");
       errors++;
@@ -36695,7 +36134,7 @@ function validate2332(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.retained, data, "retained")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "retained");
       errors++;
@@ -36761,12 +36200,7 @@ function validate1282(
     data === "unknown" ||
     data === "transformed"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema339.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema339.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -36779,7 +36213,7 @@ function validate1110(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -36926,7 +36360,7 @@ function validate2561(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sources, data, "sources")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sources");
       errors++;
@@ -37135,7 +36569,7 @@ function validate885(
           valid0 = valid0 || _valid0;
           if (!valid0) {
             const _errs12 = errors;
-            if (data && typeof data == "object" && !Array.isArray(data)) {
+            if (__swbObject(data)) {
               for (const key0 of Object.keys(data)) {
                 if (
                   !wrapper4.validate(data[key0], {
@@ -37199,7 +36633,7 @@ function validate2269(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sources, data, "sources")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sources");
       errors++;
@@ -37227,23 +36661,21 @@ function validate2269(
       let data0 = data.quality;
       if (Array.isArray(data0)) {
         if (data0.length > 5) {
-          const err4 = {
-            instancePath: instancePath + "/quality",
-            schemaPath: "#/properties/quality/maxItems",
-            keyword: "maxItems",
-            params: { limit: 5 },
-          };
-          vErrors = __swbAppend(vErrors, err4);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            5,
+            "/quality",
+          );
           errors++;
         }
         if (data0.length < 1) {
-          const err5 = {
-            instancePath: instancePath + "/quality",
-            schemaPath: "#/properties/quality/minItems",
-            keyword: "minItems",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_minItems(
+            vErrors,
+            instancePath,
+            1,
+            "/quality",
+          );
           errors++;
         }
         const len0 = data0.length;
@@ -37272,23 +36704,21 @@ function validate2269(
       let data2 = data.sources;
       if (Array.isArray(data2)) {
         if (data2.length > 8) {
-          const err7 = {
-            instancePath: instancePath + "/sources",
-            schemaPath: "#/properties/sources/maxItems",
-            keyword: "maxItems",
-            params: { limit: 8 },
-          };
-          vErrors = __swbAppend(vErrors, err7);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            8,
+            "/sources",
+          );
           errors++;
         }
         if (data2.length < 1) {
-          const err8 = {
-            instancePath: instancePath + "/sources",
-            schemaPath: "#/properties/sources/minItems",
-            keyword: "minItems",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err8);
+          vErrors = __swbProperty_minItems(
+            vErrors,
+            instancePath,
+            1,
+            "/sources",
+          );
           errors++;
         }
         const len1 = data2.length;
@@ -37317,23 +36747,11 @@ function validate2269(
       let data4 = data.unit;
       if (typeof data4 === "string") {
         if (func403(data4) > 64) {
-          const err10 = {
-            instancePath: instancePath + "/unit",
-            schemaPath: "#/properties/unit/maxLength",
-            keyword: "maxLength",
-            params: { limit: 64 },
-          };
-          vErrors = __swbAppend(vErrors, err10);
+          vErrors = __swbProperty_maxLength(vErrors, instancePath, 64, "/unit");
           errors++;
         }
         if (func403(data4) < 1) {
-          const err11 = {
-            instancePath: instancePath + "/unit",
-            schemaPath: "#/properties/unit/minLength",
-            keyword: "minLength",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err11);
+          vErrors = __swbProperty_minLength(vErrors, instancePath, 1, "/unit");
           errors++;
         }
       } else {
@@ -37366,7 +36784,7 @@ function validate2273(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -37433,12 +36851,7 @@ function validate2566(
     data === "unknown" ||
     data === "transformed"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema339.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema339.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -37452,7 +36865,7 @@ function validate2276(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -37548,7 +36961,7 @@ function validate1279(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sources, data, "sources")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sources");
       errors++;
@@ -37689,7 +37102,7 @@ function validate1277(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.position, data, "position")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "position");
       errors++;
@@ -37759,7 +37172,7 @@ function validate2281(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -37890,7 +37303,7 @@ function validate2567(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.position, data, "position")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "position");
       errors++;
@@ -37961,7 +37374,7 @@ function validate2147(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaceId, data, "workspaceId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaceId");
       errors++;
@@ -38017,7 +37430,7 @@ function validate2134(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.deviceId, data, "deviceId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "deviceId");
       errors++;
@@ -38165,7 +37578,7 @@ function validate1731(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientId, data, "clientId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientId");
       errors++;
@@ -38277,7 +37690,7 @@ function validate2571(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.openRequestId, data, "openRequestId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "openRequestId");
       errors++;
@@ -38318,7 +37731,7 @@ function validate1299(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.deviceId, data, "deviceId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "deviceId");
       errors++;
@@ -38465,7 +37878,7 @@ function validate2139(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.devices, data, "devices")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "devices");
       errors++;
@@ -38532,13 +37945,7 @@ function validate2573(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern2.test(data)) {
-      const err0 = {
-        instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[0-9a-f]{64}$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+      vErrors = __swbAdd_pattern(vErrors, instancePath, "^[0-9a-f]{64}$");
       errors++;
     }
   } else {
@@ -38560,12 +37967,7 @@ function validate2574(
     errors++;
   }
   if (!(data === "rx" || data === "tx")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema138.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema138.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -38579,7 +37981,7 @@ function validate2575(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.direction, data, "direction")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "direction");
       errors++;
@@ -38645,7 +38047,7 @@ function validate2069(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.json, data, "json")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "json");
       errors++;
@@ -38676,7 +38078,7 @@ function validate2070(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.json, data, "json")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "json");
       errors++;
@@ -38707,7 +38109,7 @@ function validate2231(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.writeWaitMs, data, "writeWaitMs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "writeWaitMs");
       errors++;
@@ -38748,7 +38150,7 @@ function validate2233(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.status, data, "status")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "status");
       errors++;
@@ -38815,16 +38217,11 @@ function validate1886(
   }
   if (typeof data === "string") {
     if (!pattern19.test(data)) {
-      const err2 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err2);
+        "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
+      );
       errors++;
     }
   } else {
@@ -38841,7 +38238,7 @@ function validate2133(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
       errors++;
@@ -38860,7 +38257,7 @@ function validate2579(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -39030,7 +38427,7 @@ function validate2581(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -39299,7 +38696,7 @@ function validate2584(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clockId, data, "clockId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clockId");
       errors++;
@@ -39417,12 +38814,7 @@ function validate2590(
     errors++;
   }
   if (!(data === "resource_host" || data === "client")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema33.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema33.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -39441,12 +38833,7 @@ function validate2591(
     errors++;
   }
   if (!(data === "interactive" || data === "independent")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema218.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema218.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -39460,7 +38847,7 @@ function validate934(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.binding, data, "binding")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "binding");
       errors++;
@@ -39538,7 +38925,7 @@ function validate2071(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaceRevision, data, "workspaceRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaceRevision");
       errors++;
@@ -39711,7 +39098,7 @@ function validate936(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -39781,7 +39168,7 @@ function validate940(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.reference, data, "reference")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "reference");
       errors++;
@@ -39836,7 +39223,7 @@ function validate944(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId");
       errors++;
@@ -39901,7 +39288,7 @@ function validate933(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.formatVersion, data, "formatVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "formatVersion");
       errors++;
@@ -40089,12 +39476,7 @@ function validate953(
     data === "unavailable" ||
     data === "other_host"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema271.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema271.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -40107,7 +39489,7 @@ function validate2592(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.experiment, data, "experiment")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "experiment");
       errors++;
@@ -40220,7 +39602,7 @@ function validate2077(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.formatVersion, data, "formatVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "formatVersion");
       errors++;
@@ -40407,12 +39789,7 @@ function validate2091(
     data === "exclusive" ||
     data === "file_protocol"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema519.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema519.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -40426,7 +39803,7 @@ function validate2596(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bindingIds, data, "bindingIds")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bindingIds");
       errors++;
@@ -40486,12 +39863,7 @@ function validate2598(
     errors++;
   }
   if (!(data === "applied" || data === "rejected" || data === "unknown")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema238.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema238.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -40505,7 +39877,7 @@ function validate2599(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRef, data, "fileRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRef");
       errors++;
@@ -40596,7 +39968,7 @@ function validate2604(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRef, data, "fileRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRef");
       errors++;
@@ -40632,7 +40004,7 @@ function validate2606(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRef, data, "fileRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRef");
       errors++;
@@ -40698,7 +40070,7 @@ function validate2610(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRef, data, "fileRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRef");
       errors++;
@@ -40852,7 +40224,7 @@ function validate2617(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -41002,7 +40374,7 @@ function validate2625(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiptsRef, data, "receiptsRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiptsRef");
       errors++;
@@ -41054,7 +40426,7 @@ function validate2628(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiptsRef, data, "receiptsRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiptsRef");
       errors++;
@@ -41095,7 +40467,7 @@ function validate1107(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recordOrdinal, data, "recordOrdinal")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recordOrdinal");
       errors++;
@@ -41174,7 +40546,7 @@ function validate2630(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceOffset, data, "sourceOffset")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceOffset");
       errors++;
@@ -41264,7 +40636,7 @@ function validate2634(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiptsRef, data, "receiptsRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiptsRef");
       errors++;
@@ -41365,7 +40737,7 @@ function validate1161(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceOffset, data, "sourceOffset")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceOffset");
       errors++;
@@ -41454,7 +40826,7 @@ function validate2639(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiptsRef, data, "receiptsRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiptsRef");
       errors++;
@@ -41596,7 +40968,7 @@ function validate2644(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requested, data, "requested")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requested");
       errors++;
@@ -41713,12 +41085,7 @@ function validate2001(
     data === "xonXoff" ||
     data === "dsrDtr"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema186.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema186.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -41742,12 +41109,7 @@ function validate2649(
     data === "serif" ||
     data === "mono"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema164.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema164.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -41766,12 +41128,7 @@ function validate2650(
     errors++;
   }
   if (!(data === "sm" || data === "md" || data === "lg")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema165.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema165.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -41785,7 +41142,7 @@ function validate2651(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.code, data, "code")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "code");
       errors++;
@@ -41931,7 +41288,7 @@ function validate979(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.retained, data, "retained")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "retained");
       errors++;
@@ -41981,7 +41338,7 @@ function validate985(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.processId, data, "processId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "processId");
       errors++;
@@ -42093,7 +41450,7 @@ function validate2320(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -42291,7 +41648,7 @@ function validate2655(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
       errors++;
@@ -42310,7 +41667,7 @@ function validate2656(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.url, data, "url")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "url");
       errors++;
@@ -42382,12 +41739,7 @@ function validate1530(
     errors++;
   }
   if (!(data === "readOnly" || data === "operate")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema399.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema399.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -42400,11 +41752,11 @@ function validate1529(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -42448,7 +41800,7 @@ function validate1529(
           errors++;
         }
       } else if (tag0 === "pair") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -42523,7 +41875,7 @@ function validate1529(
           errors++;
         }
       } else if (tag0 === "revoke") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -42599,7 +41951,7 @@ function validate1540(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.protocolVersion, data, "protocolVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "protocolVersion");
       errors++;
@@ -42868,11 +42220,11 @@ function validate1533(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "begin") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -42946,7 +42298,7 @@ function validate1533(
           errors++;
         }
       } else if (tag0 === "append") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -43055,7 +42407,7 @@ function validate1533(
           errors++;
         }
       } else if (tag0 === "seal") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -43119,7 +42471,7 @@ function validate1533(
           errors++;
         }
       } else if (tag0 === "submit") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -43198,7 +42550,7 @@ function validate1533(
           errors++;
         }
       } else if (tag0 === "submitSequence") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -43277,7 +42629,7 @@ function validate1533(
           errors++;
         }
       } else if (tag0 === "discard") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -43373,11 +42725,11 @@ function validate1567(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "request") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -43456,7 +42808,7 @@ function validate1567(
           errors++;
         }
       } else if (tag0 === "decide") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -43572,7 +42924,7 @@ function validate1573(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -43633,12 +42985,7 @@ function validate1578(
     errors++;
   }
   if (!(data === "readOnly" || data === "operate")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema409.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema409.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -43651,7 +42998,7 @@ function validate1577(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -43733,11 +43080,11 @@ function validate1572(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -43781,7 +43128,7 @@ function validate1572(
           errors++;
         }
       } else if (tag0 === "enable") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -43841,7 +43188,7 @@ function validate1572(
           errors++;
         }
       } else if (tag0 === "disable") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -43885,7 +43232,7 @@ function validate1572(
           errors++;
         }
       } else if (tag0 === "setShares") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -43979,7 +43326,7 @@ function validate1572(
           errors++;
         }
       } else if (tag0 === "unpair") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -44070,11 +43417,11 @@ function validate1585(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -44133,7 +43480,7 @@ function validate1585(
           errors++;
         }
       } else if (tag0 === "start") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -44265,7 +43612,7 @@ function validate1585(
           errors++;
         }
       } else if (tag0 === "stop") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -44356,7 +43703,7 @@ function validate1590(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.generation, data, "generation")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "generation");
       errors++;
@@ -44430,7 +43777,7 @@ function validate1594(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientTargetId, data, "clientTargetId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientTargetId");
       errors++;
@@ -44490,11 +43837,11 @@ function validate1598(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "effect") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -44553,7 +43900,7 @@ function validate1598(
           errors++;
         }
       } else if (tag0 === "update_preparation") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -44612,7 +43959,7 @@ function validate1598(
           errors++;
         }
       } else if (tag0 === "settings_observed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -44716,7 +44063,7 @@ function validate1609(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.protocolVersion, data, "protocolVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "protocolVersion");
       errors++;
@@ -44906,7 +44253,7 @@ function validate1620(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (
       !__swbPresent(
         data.supportedProtocolVersions,
@@ -45027,7 +44374,7 @@ function validate1628(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientId, data, "clientId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientId");
       errors++;
@@ -45077,7 +44424,7 @@ function validate1632(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientId, data, "clientId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientId");
       errors++;
@@ -45127,7 +44474,7 @@ function validate1636(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requestId, data, "requestId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requestId");
       errors++;
@@ -45228,7 +44575,7 @@ function validate1642(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clientId, data, "clientId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clientId");
       errors++;
@@ -45349,7 +44696,7 @@ function validate1652(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.action, data, "action")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "action", 0);
       errors++;
@@ -45408,7 +44755,7 @@ function validate1652(
     passing0 = 0;
   }
   const _errs7 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.action, data, "action")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "action", 1);
       errors++;
@@ -45471,7 +44818,7 @@ function validate1652(
       passing0 = 1;
     }
     const _errs13 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.action, data, "action")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "action", 2);
         errors++;
@@ -45539,7 +44886,7 @@ function validate1652(
         passing0 = 2;
       }
       const _errs19 = errors;
-      if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (__swbObject(data)) {
         if (!__swbPresent(data.action, data, "action")) {
           vErrors = __swbAdd_required(vErrors, instancePath, "action", 3);
           errors++;
@@ -45612,7 +44959,7 @@ function validate1652(
           passing0 = 3;
         }
         const _errs25 = errors;
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.action, data, "action")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "action", 4);
             errors++;
@@ -45764,11 +45111,11 @@ function validate1651(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "inspect") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -45812,7 +45159,7 @@ function validate1651(
           errors++;
         }
       } else if (tag0 === "command") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -45908,7 +45255,7 @@ function validate1648(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requestId, data, "requestId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requestId");
       errors++;
@@ -46014,7 +45361,7 @@ function validate1663(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.protocolVersion, data, "protocolVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "protocolVersion");
       errors++;
@@ -46275,7 +45622,7 @@ function validate1528(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.method, data, "method")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "method", 0);
       errors++;
@@ -46334,7 +45681,7 @@ function validate1528(
     passing0 = 0;
   }
   const _errs7 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.method, data, "method")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "method", 1);
       errors++;
@@ -46397,7 +45744,7 @@ function validate1528(
       passing0 = 1;
     }
     const _errs13 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.method, data, "method")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "method", 2);
         errors++;
@@ -46465,7 +45812,7 @@ function validate1528(
         passing0 = 2;
       }
       const _errs19 = errors;
-      if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (__swbObject(data)) {
         if (!__swbPresent(data.method, data, "method")) {
           vErrors = __swbAdd_required(vErrors, instancePath, "method", 3);
           errors++;
@@ -46533,7 +45880,7 @@ function validate1528(
           passing0 = 3;
         }
         const _errs25 = errors;
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.method, data, "method")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "method", 4);
             errors++;
@@ -46601,7 +45948,7 @@ function validate1528(
             passing0 = 4;
           }
           const _errs31 = errors;
-          if (data && typeof data == "object" && !Array.isArray(data)) {
+          if (__swbObject(data)) {
             if (!__swbPresent(data.method, data, "method")) {
               vErrors = __swbAdd_required(vErrors, instancePath, "method", 5);
               errors++;
@@ -46674,7 +46021,7 @@ function validate1528(
               passing0 = 5;
             }
             const _errs37 = errors;
-            if (data && typeof data == "object" && !Array.isArray(data)) {
+            if (__swbObject(data)) {
               if (!__swbPresent(data.method, data, "method")) {
                 vErrors = __swbAdd_required(vErrors, instancePath, "method", 6);
                 errors++;
@@ -46747,7 +46094,7 @@ function validate1528(
                 passing0 = 6;
               }
               const _errs43 = errors;
-              if (data && typeof data == "object" && !Array.isArray(data)) {
+              if (__swbObject(data)) {
                 if (!__swbPresent(data.method, data, "method")) {
                   vErrors = __swbAdd_required(
                     vErrors,
@@ -46830,7 +46177,7 @@ function validate1528(
                   passing0 = 7;
                 }
                 const _errs49 = errors;
-                if (data && typeof data == "object" && !Array.isArray(data)) {
+                if (__swbObject(data)) {
                   if (!__swbPresent(data.method, data, "method")) {
                     vErrors = __swbAdd_required(
                       vErrors,
@@ -46913,7 +46260,7 @@ function validate1528(
                     passing0 = 8;
                   }
                   const _errs55 = errors;
-                  if (data && typeof data == "object" && !Array.isArray(data)) {
+                  if (__swbObject(data)) {
                     if (!__swbPresent(data.method, data, "method")) {
                       vErrors = __swbAdd_required(
                         vErrors,
@@ -46996,11 +46343,7 @@ function validate1528(
                       passing0 = 9;
                     }
                     const _errs61 = errors;
-                    if (
-                      data &&
-                      typeof data == "object" &&
-                      !Array.isArray(data)
-                    ) {
+                    if (__swbObject(data)) {
                       if (!__swbPresent(data.method, data, "method")) {
                         vErrors = __swbAdd_required(
                           vErrors,
@@ -47088,11 +46431,7 @@ function validate1528(
                         passing0 = 10;
                       }
                       const _errs67 = errors;
-                      if (
-                        data &&
-                        typeof data == "object" &&
-                        !Array.isArray(data)
-                      ) {
+                      if (__swbObject(data)) {
                         if (!__swbPresent(data.method, data, "method")) {
                           vErrors = __swbAdd_required(
                             vErrors,
@@ -47180,11 +46519,7 @@ function validate1528(
                           passing0 = 11;
                         }
                         const _errs73 = errors;
-                        if (
-                          data &&
-                          typeof data == "object" &&
-                          !Array.isArray(data)
-                        ) {
+                        if (__swbObject(data)) {
                           if (!__swbPresent(data.method, data, "method")) {
                             vErrors = __swbAdd_required(
                               vErrors,
@@ -47275,11 +46610,7 @@ function validate1528(
                             passing0 = 12;
                           }
                           const _errs79 = errors;
-                          if (
-                            data &&
-                            typeof data == "object" &&
-                            !Array.isArray(data)
-                          ) {
+                          if (__swbObject(data)) {
                             if (!__swbPresent(data.method, data, "method")) {
                               vErrors = __swbAdd_required(
                                 vErrors,
@@ -47370,11 +46701,7 @@ function validate1528(
                               passing0 = 13;
                             }
                             const _errs85 = errors;
-                            if (
-                              data &&
-                              typeof data == "object" &&
-                              !Array.isArray(data)
-                            ) {
+                            if (__swbObject(data)) {
                               if (!__swbPresent(data.method, data, "method")) {
                                 vErrors = __swbAdd_required(
                                   vErrors,
@@ -47467,11 +46794,7 @@ function validate1528(
                                 passing0 = 14;
                               }
                               const _errs91 = errors;
-                              if (
-                                data &&
-                                typeof data == "object" &&
-                                !Array.isArray(data)
-                              ) {
+                              if (__swbObject(data)) {
                                 if (
                                   !__swbPresent(data.method, data, "method")
                                 ) {
@@ -47570,11 +46893,7 @@ function validate1528(
                                   passing0 = 15;
                                 }
                                 const _errs97 = errors;
-                                if (
-                                  data &&
-                                  typeof data == "object" &&
-                                  !Array.isArray(data)
-                                ) {
+                                if (__swbObject(data)) {
                                   if (
                                     !__swbPresent(data.method, data, "method")
                                   ) {
@@ -47675,11 +46994,7 @@ function validate1528(
                                     passing0 = 16;
                                   }
                                   const _errs103 = errors;
-                                  if (
-                                    data &&
-                                    typeof data == "object" &&
-                                    !Array.isArray(data)
-                                  ) {
+                                  if (__swbObject(data)) {
                                     if (
                                       !__swbPresent(data.method, data, "method")
                                     ) {
@@ -47780,11 +47095,7 @@ function validate1528(
                                       passing0 = 17;
                                     }
                                     const _errs109 = errors;
-                                    if (
-                                      data &&
-                                      typeof data == "object" &&
-                                      !Array.isArray(data)
-                                    ) {
+                                    if (__swbObject(data)) {
                                       if (
                                         !__swbPresent(
                                           data.method,
@@ -47903,11 +47214,7 @@ function validate1528(
                                         passing0 = 18;
                                       }
                                       const _errs115 = errors;
-                                      if (
-                                        data &&
-                                        typeof data == "object" &&
-                                        !Array.isArray(data)
-                                      ) {
+                                      if (__swbObject(data)) {
                                         if (
                                           !__swbPresent(
                                             data.method,
@@ -48026,11 +47333,7 @@ function validate1528(
                                           passing0 = 19;
                                         }
                                         const _errs121 = errors;
-                                        if (
-                                          data &&
-                                          typeof data == "object" &&
-                                          !Array.isArray(data)
-                                        ) {
+                                        if (__swbObject(data)) {
                                           if (
                                             !__swbPresent(
                                               data.method,
@@ -48151,11 +47454,7 @@ function validate1528(
                                             passing0 = 20;
                                           }
                                           const _errs127 = errors;
-                                          if (
-                                            data &&
-                                            typeof data == "object" &&
-                                            !Array.isArray(data)
-                                          ) {
+                                          if (__swbObject(data)) {
                                             if (
                                               !__swbPresent(
                                                 data.method,
@@ -48278,11 +47577,7 @@ function validate1528(
                                               passing0 = 21;
                                             }
                                             const _errs133 = errors;
-                                            if (
-                                              data &&
-                                              typeof data == "object" &&
-                                              !Array.isArray(data)
-                                            ) {
+                                            if (__swbObject(data)) {
                                               if (
                                                 !__swbPresent(
                                                   data.method,
@@ -48408,11 +47703,7 @@ function validate1528(
                                                 passing0 = 22;
                                               }
                                               const _errs139 = errors;
-                                              if (
-                                                data &&
-                                                typeof data == "object" &&
-                                                !Array.isArray(data)
-                                              ) {
+                                              if (__swbObject(data)) {
                                                 if (
                                                   !__swbPresent(
                                                     data.method,
@@ -48540,11 +47831,7 @@ function validate1528(
                                                   passing0 = 23;
                                                 }
                                                 const _errs145 = errors;
-                                                if (
-                                                  data &&
-                                                  typeof data == "object" &&
-                                                  !Array.isArray(data)
-                                                ) {
+                                                if (__swbObject(data)) {
                                                   if (
                                                     !__swbPresent(
                                                       data.method,
@@ -48673,11 +47960,7 @@ function validate1528(
                                                     passing0 = 24;
                                                   }
                                                   const _errs151 = errors;
-                                                  if (
-                                                    data &&
-                                                    typeof data == "object" &&
-                                                    !Array.isArray(data)
-                                                  ) {
+                                                  if (__swbObject(data)) {
                                                     if (
                                                       !__swbPresent(
                                                         data.method,
@@ -48810,11 +48093,7 @@ function validate1528(
                                                       passing0 = 25;
                                                     }
                                                     const _errs157 = errors;
-                                                    if (
-                                                      data &&
-                                                      typeof data == "object" &&
-                                                      !Array.isArray(data)
-                                                    ) {
+                                                    if (__swbObject(data)) {
                                                       if (
                                                         !__swbPresent(
                                                           data.method,
@@ -49002,7 +48281,7 @@ function validate1883(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requestId, data, "requestId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requestId");
       errors++;
@@ -49055,13 +48334,11 @@ function validate2659(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern1.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[A-Za-z0-9._:-]{1,128}$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^[A-Za-z0-9._:-]{1,128}$",
+      );
       errors++;
     }
   } else {
@@ -49084,12 +48361,7 @@ function validate1984(
     errors++;
   }
   if (!(data === "control" || data === "raw" || data === "state")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema479.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema479.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -49103,7 +48375,7 @@ function validate1932(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -49273,7 +48545,7 @@ function validate1956(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -49323,7 +48595,7 @@ function validate1795(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.url, data, "url")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "url");
       errors++;
@@ -49388,11 +48660,11 @@ function validate1793(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "disabled") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -49436,7 +48708,7 @@ function validate1793(
           errors++;
         }
       } else if (tag0 === "enabled") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -49511,7 +48783,7 @@ function validate1793(
           errors++;
         }
       } else if (tag0 === "pairing") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -49617,7 +48889,7 @@ function validate1792(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.browserAccess, data, "browserAccess")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "browserAccess");
       errors++;
@@ -49657,7 +48929,7 @@ function validate1802(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.uploadId, data, "uploadId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "uploadId");
       errors++;
@@ -49753,11 +49025,11 @@ function validate1809(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "disabled") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -49801,7 +49073,7 @@ function validate1809(
           errors++;
         }
       } else if (tag0 === "listening") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -49893,7 +49165,7 @@ function validate1812(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.peer, data, "peer")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "peer");
       errors++;
@@ -49952,7 +49224,7 @@ function validate1808(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.localPeer, data, "localPeer")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "localPeer");
       errors++;
@@ -50026,7 +49298,7 @@ function validate1819(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actorId, data, "actorId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actorId");
       errors++;
@@ -50091,11 +49363,11 @@ function validate1818(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "stopped") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -50139,7 +49411,7 @@ function validate1818(
           errors++;
         }
       } else if (tag0 === "listening") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -50291,7 +49563,7 @@ function validate1818(
           errors++;
         }
       } else if (tag0 === "stopping") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -50383,7 +49655,7 @@ function validate1817(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -50438,7 +49710,7 @@ function validate1826(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.accepted, data, "accepted")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "accepted");
       errors++;
@@ -50473,7 +49745,7 @@ function validate1834(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.name, data, "name")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "name");
       errors++;
@@ -50615,12 +49887,7 @@ function validate1838(
     data === "function" ||
     data === "symbol"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema461.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema461.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -50633,7 +49900,7 @@ function validate1837(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.name, data, "name")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "name");
       errors++;
@@ -50697,7 +49964,7 @@ function validate1831(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.phase, data, "phase")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "phase", 0);
       errors++;
@@ -50756,7 +50023,7 @@ function validate1831(
     passing0 = 0;
   }
   const _errs7 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.phase, data, "phase")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "phase", 1);
       errors++;
@@ -50819,7 +50086,7 @@ function validate1831(
       passing0 = 1;
     }
     const _errs13 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.phase, data, "phase")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "phase", 2);
         errors++;
@@ -51031,11 +50298,11 @@ function validate1830(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "snapshot") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -51099,7 +50366,7 @@ function validate1830(
           errors++;
         }
       } else if (tag0 === "accepted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -51175,7 +50442,7 @@ function validate1829(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scriptDebug, data, "scriptDebug")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scriptDebug");
       errors++;
@@ -51215,7 +50482,7 @@ function validate1844(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.credential, data, "credential")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "credential");
       errors++;
@@ -51255,7 +50522,7 @@ function validate887(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actionId, data, "actionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actionId");
       errors++;
@@ -51320,7 +50587,7 @@ function validate894(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.format, data, "format")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "format");
       errors++;
@@ -51551,12 +50818,7 @@ function validate920(
     data === "changed" ||
     data === "unavailable"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema262.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema262.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -51569,7 +50831,7 @@ function validate892(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.configuration, data, "configuration")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "configuration");
       errors++;
@@ -51684,7 +50946,7 @@ function validate926(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.reference, data, "reference")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "reference");
       errors++;
@@ -51772,7 +51034,7 @@ function validate924(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scope, data, "scope")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scope");
       errors++;
@@ -51860,7 +51122,7 @@ function validate951(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.experiment, data, "experiment")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "experiment");
       errors++;
@@ -51972,7 +51234,7 @@ function validate958(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.clients, data, "clients")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "clients");
       errors++;
@@ -52021,7 +51283,7 @@ function validate973(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -52234,12 +51496,7 @@ function validate1000(
     data === "debug" ||
     data === "trace"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema282.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema282.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -52261,12 +51518,7 @@ function validate1002(
     errors++;
   }
   if (!(data === "argument" || data === "environment" || data === "default")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema283.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema283.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -52285,12 +51537,7 @@ function validate1004(
     errors++;
   }
   if (!(data === "host:profile")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema284.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema284.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -52303,7 +51550,7 @@ function validate999(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.profileReference, data, "profileReference")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "profileReference");
       errors++;
@@ -52403,7 +51650,7 @@ function validate241(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -52498,7 +51745,7 @@ function validate1011(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recipeId, data, "recipeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recipeId");
       errors++;
@@ -52778,7 +52025,7 @@ function validate1009(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -52851,7 +52098,7 @@ function validate134(
   let valid0 = false;
   let passing0 = null;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.family, data, "family")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "family", 0);
       errors++;
@@ -52982,7 +52229,7 @@ function validate1021(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -53113,7 +52360,7 @@ function validate1020(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.profiles, data, "profiles")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "profiles");
       errors++;
@@ -53162,7 +52409,7 @@ function validate1027(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -53250,7 +52497,7 @@ function validate1034(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.address, data, "address")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "address");
       errors++;
@@ -53375,7 +52622,7 @@ function validate1031(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -53623,7 +52870,7 @@ function validate1037(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -53711,7 +52958,7 @@ function validate164(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.count, data, "count")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "count");
       errors++;
@@ -53817,7 +53064,7 @@ function validate163(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.configuration, data, "configuration")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "configuration");
       errors++;
@@ -54060,7 +53307,7 @@ function validate1042(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -54191,7 +53438,7 @@ function validate1041(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.profiles, data, "profiles")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "profiles");
       errors++;
@@ -54240,7 +53487,7 @@ function validate278(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.score, data, "score")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "score");
       errors++;
@@ -54347,7 +53594,7 @@ function validate253(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -54421,7 +53668,7 @@ function validate283(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.version, data, "version")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "version");
       errors++;
@@ -54537,7 +53784,7 @@ function validate276(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -54684,7 +53931,7 @@ function validate273(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.catalogDigest, data, "catalogDigest")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "catalogDigest");
       errors++;
@@ -54768,7 +54015,7 @@ function validate300(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -54936,12 +54183,7 @@ function validate882(
     data === "stopping" ||
     data === "failed"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema251.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema251.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -54954,7 +54196,7 @@ function validate877(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -55079,16 +54321,11 @@ function validate24(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern0.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+(?:/(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+)*$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+(?:/(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+)*$",
+      );
       errors++;
     }
   } else {
@@ -55110,12 +54347,7 @@ function validate172(
     errors++;
   }
   if (!(data === "derived")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema52.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema52.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -55128,7 +54360,7 @@ function validate170(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -55223,7 +54455,7 @@ function validate1051(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -55443,7 +54675,7 @@ function validate1066(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -55480,13 +54712,12 @@ function validate1066(
       let data0 = data.accent;
       if (typeof data0 === "string") {
         if (!pattern14.test(data0)) {
-          const err6 = {
-            instancePath: instancePath + "/accent",
-            schemaPath: "#/properties/accent/pattern",
-            keyword: "pattern",
-            params: { pattern: "^#[0-9A-Fa-f]{6}$" },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^#[0-9A-Fa-f]{6}$",
+            "/accent",
+          );
           errors++;
         }
       } else {
@@ -55561,7 +54792,7 @@ function validate1065(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.themes, data, "themes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "themes");
       errors++;
@@ -55605,7 +54836,7 @@ function validate1072(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -55680,7 +54911,7 @@ function validate1078(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -55865,7 +55096,7 @@ function validate1087(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.text, data, "text")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "text");
       errors++;
@@ -55915,7 +55146,7 @@ function validate1093(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recordOrdinal, data, "recordOrdinal")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recordOrdinal");
       errors++;
@@ -55975,7 +55206,7 @@ function validate1091(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -56097,7 +55328,7 @@ function validate1100(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -56291,7 +55522,7 @@ function validate1127(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.direction, data, "direction")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "direction");
       errors++;
@@ -56402,7 +55633,7 @@ function validate1126(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hits, data, "hits")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hits");
       errors++;
@@ -56506,11 +55737,11 @@ function validate1124(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "page") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -56609,7 +55840,7 @@ function validate1124(
           errors++;
         }
       } else if (tag0 === "stopped") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -56725,7 +55956,7 @@ function validate1141(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.deviceId, data, "deviceId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "deviceId");
       errors++;
@@ -56832,7 +56063,7 @@ function validate1140(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -56896,7 +56127,7 @@ function validate1150(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRef, data, "fileRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRef");
       errors++;
@@ -57049,7 +56280,7 @@ function validate1158(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiptsRef, data, "receiptsRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiptsRef");
       errors++;
@@ -57190,7 +56421,7 @@ function validate1168(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiptsRef, data, "receiptsRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiptsRef");
       errors++;
@@ -57241,7 +56472,7 @@ function validate1172(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -57291,7 +56522,7 @@ function validate1181(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scopes, data, "scopes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scopes");
       errors++;
@@ -57335,7 +56566,7 @@ function validate1184(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recordings, data, "recordings")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recordings");
       errors++;
@@ -57417,11 +56648,11 @@ function validate1192(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "request") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -57502,7 +56733,7 @@ function validate1192(
           errors++;
         }
       } else if (tag0 === "child") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -57657,7 +56888,7 @@ function validate1210(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -57728,12 +56959,7 @@ function validate1220(
     errors++;
   }
   if (!(data === "host" || data === "plugin")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema326.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema326.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -57746,7 +56972,7 @@ function validate1218(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.kind, data, "kind")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "kind");
       errors++;
@@ -57807,7 +57033,7 @@ function validate1223(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.completed, data, "completed")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "completed");
       errors++;
@@ -57863,7 +57089,7 @@ function validate1238(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sampledAt, data, "sampledAt")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sampledAt");
       errors++;
@@ -57942,7 +57168,7 @@ function validate1237(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.liveWorkers, data, "liveWorkers")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "liveWorkers");
       errors++;
@@ -58022,7 +57248,7 @@ function validate1188(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -58435,7 +57661,7 @@ function validate1187(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operations, data, "operations")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operations");
       errors++;
@@ -58489,7 +57715,7 @@ function validate1252(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scope, data, "scope")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scope");
       errors++;
@@ -58549,7 +57775,7 @@ function validate1250(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaces, data, "workspaces")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaces");
       errors++;
@@ -58658,7 +57884,7 @@ function validate1257(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -58708,7 +57934,7 @@ function validate1267(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.json, data, "json")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "json");
       errors++;
@@ -58738,7 +57964,7 @@ function validate1269(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.events, data, "events")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "events");
       errors++;
@@ -58821,7 +58047,7 @@ function validate1273(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -58951,7 +58177,7 @@ function validate1289(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
       errors++;
@@ -58991,7 +58217,7 @@ function validate1292(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.ackCursor, data, "ackCursor")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "ackCursor");
       errors++;
@@ -59099,7 +58325,7 @@ function validate1298(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.devices, data, "devices")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "devices");
       errors++;
@@ -59163,7 +58389,7 @@ function validate1306(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.canCreatePty, data, "canCreatePty")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "canCreatePty");
       errors++;
@@ -59243,7 +58469,7 @@ function validate1310(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -59621,7 +58847,7 @@ function validate1329(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -59760,7 +58986,7 @@ function validate1335(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pendingBytes, data, "pendingBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pendingBytes");
       errors++;
@@ -59820,7 +59046,7 @@ function validate1339(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.catalogVersion, data, "catalogVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "catalogVersion");
       errors++;
@@ -59899,7 +59125,7 @@ function validate1343(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operation, data, "operation")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operation");
       errors++;
@@ -59934,7 +59160,7 @@ function validate1348(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaceId, data, "workspaceId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaceId");
       errors++;
@@ -59989,7 +59215,7 @@ function validate1347(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.configuration, data, "configuration")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "configuration");
       errors++;
@@ -60075,7 +59301,7 @@ function validate1357(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.earliestUnixMs, data, "earliestUnixMs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "earliestUnixMs");
       errors++;
@@ -60135,7 +59361,7 @@ function validate1365(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.newline, data, "newline")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "newline");
       errors++;
@@ -60205,13 +59431,12 @@ function validate1365(
       let data3 = data.replacements;
       if (Array.isArray(data3)) {
         if (data3.length > 16) {
-          const err5 = {
-            instancePath: instancePath + "/replacements",
-            schemaPath: "#/properties/replacements/maxItems",
-            keyword: "maxItems",
-            params: { limit: 16 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            16,
+            "/replacements",
+          );
           errors++;
         }
         const len0 = data3.length;
@@ -60255,7 +59480,7 @@ function validate1363(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.utf8Base64, data, "utf8Base64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "utf8Base64");
       errors++;
@@ -60337,14 +59562,12 @@ function validate1363(
         const _errs12 = errors;
         if (typeof data2 === "string") {
           if (func403(data2) > 174760) {
-            const err5 = {
-              instancePath: instancePath + "/utf8Base64",
-              schemaPath:
-                "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/0/maxLength",
-              keyword: "maxLength",
-              params: { limit: 174760 },
-            };
-            vErrors = __swbAppend(vErrors, err5);
+            vErrors = __swbAdd_maxLength(
+              vErrors,
+              instancePath + "/utf8Base64",
+              174760,
+              "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/0",
+            );
             errors++;
           }
         } else {
@@ -60362,25 +59585,21 @@ function validate1363(
           const _errs14 = errors;
           if (typeof data2 === "string") {
             if (func403(data2) > 174764) {
-              const err7 = {
-                instancePath: instancePath + "/utf8Base64",
-                schemaPath:
-                  "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1/maxLength",
-                keyword: "maxLength",
-                params: { limit: 174764 },
-              };
-              vErrors = __swbAppend(vErrors, err7);
+              vErrors = __swbAdd_maxLength(
+                vErrors,
+                instancePath + "/utf8Base64",
+                174764,
+                "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1",
+              );
               errors++;
             }
             if (!pattern22.test(data2)) {
-              const err8 = {
-                instancePath: instancePath + "/utf8Base64",
-                schemaPath:
-                  "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1/pattern",
-                keyword: "pattern",
-                params: { pattern: "=$" },
-              };
-              vErrors = __swbAppend(vErrors, err8);
+              vErrors = __swbAdd_pattern(
+                vErrors,
+                instancePath + "/utf8Base64",
+                "=$",
+                "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1",
+              );
               errors++;
             }
           } else {
@@ -60416,13 +59635,12 @@ function validate1363(
         }
         if (typeof data2 === "string") {
           if (func403(data2) < 4) {
-            const err11 = {
-              instancePath: instancePath + "/utf8Base64",
-              schemaPath: "#/properties/utf8Base64/anyOf/1/allOf/1/minLength",
-              keyword: "minLength",
-              params: { limit: 4 },
-            };
-            vErrors = __swbAppend(vErrors, err11);
+            vErrors = __swbAdd_minLength(
+              vErrors,
+              instancePath + "/utf8Base64",
+              4,
+              "#/properties/utf8Base64/anyOf/1/allOf/1",
+            );
             errors++;
           }
         } else {
@@ -60470,7 +59688,7 @@ function validate1377(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -60544,7 +59762,7 @@ function validate1355(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -60588,13 +59806,12 @@ function validate1355(
       const _errs7 = errors;
       if (typeof data0 === "string") {
         if (func403(data0) > 174760) {
-          const err3 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
-            keyword: "maxLength",
-            params: { limit: 174760 },
-          };
-          vErrors = __swbAppend(vErrors, err3);
+          vErrors = __swbAdd_maxLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            174760,
+            "#/properties/bytesBase64/allOf/1/anyOf/0",
+          );
           errors++;
         }
       } else {
@@ -60612,23 +59829,21 @@ function validate1355(
         const _errs9 = errors;
         if (typeof data0 === "string") {
           if (func403(data0) > 174764) {
-            const err5 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
-              keyword: "maxLength",
-              params: { limit: 174764 },
-            };
-            vErrors = __swbAppend(vErrors, err5);
+            vErrors = __swbAdd_maxLength(
+              vErrors,
+              instancePath + "/bytesBase64",
+              174764,
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
           if (!pattern22.test(data0)) {
-            const err6 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/pattern",
-              keyword: "pattern",
-              params: { pattern: "=$" },
-            };
-            vErrors = __swbAppend(vErrors, err6);
+            vErrors = __swbAdd_pattern(
+              vErrors,
+              instancePath + "/bytesBase64",
+              "=$",
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
         } else {
@@ -60664,13 +59879,12 @@ function validate1355(
       }
       if (typeof data0 === "string") {
         if (func403(data0) < 4) {
-          const err9 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
-            keyword: "minLength",
-            params: { limit: 4 },
-          };
-          vErrors = __swbAppend(vErrors, err9);
+          vErrors = __swbAdd_minLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            4,
+            "#/properties/bytesBase64/allOf/1",
+          );
           errors++;
         }
       } else {
@@ -60806,7 +60020,7 @@ function validate1383(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.credentialRef, data, "credentialRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "credentialRef");
       errors++;
@@ -60898,7 +60112,7 @@ function validate1388(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -61047,7 +60261,7 @@ function validate1397(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -61097,13 +60311,12 @@ function validate1397(
       const _errs7 = errors;
       if (typeof data0 === "string") {
         if (func403(data0) > 174760) {
-          const err5 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
-            keyword: "maxLength",
-            params: { limit: 174760 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbAdd_maxLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            174760,
+            "#/properties/bytesBase64/allOf/1/anyOf/0",
+          );
           errors++;
         }
       } else {
@@ -61121,23 +60334,21 @@ function validate1397(
         const _errs9 = errors;
         if (typeof data0 === "string") {
           if (func403(data0) > 174764) {
-            const err7 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
-              keyword: "maxLength",
-              params: { limit: 174764 },
-            };
-            vErrors = __swbAppend(vErrors, err7);
+            vErrors = __swbAdd_maxLength(
+              vErrors,
+              instancePath + "/bytesBase64",
+              174764,
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
           if (!pattern22.test(data0)) {
-            const err8 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/pattern",
-              keyword: "pattern",
-              params: { pattern: "=$" },
-            };
-            vErrors = __swbAppend(vErrors, err8);
+            vErrors = __swbAdd_pattern(
+              vErrors,
+              instancePath + "/bytesBase64",
+              "=$",
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
         } else {
@@ -61173,13 +60384,12 @@ function validate1397(
       }
       if (typeof data0 === "string") {
         if (func403(data0) < 4) {
-          const err11 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
-            keyword: "minLength",
-            params: { limit: 4 },
-          };
-          vErrors = __swbAppend(vErrors, err11);
+          vErrors = __swbAdd_minLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            4,
+            "#/properties/bytesBase64/allOf/1",
+          );
           errors++;
         }
       } else {
@@ -61269,7 +60479,7 @@ function validate1404(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionRefs, data, "sessionRefs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionRefs");
       errors++;
@@ -61451,7 +60661,7 @@ function validate1420(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requested, data, "requested")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requested");
       errors++;
@@ -61486,7 +60696,7 @@ function validate1423(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.line, data, "line")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "line");
       errors++;
@@ -61536,7 +60746,7 @@ function validate1426(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.durationMs, data, "durationMs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "durationMs");
       errors++;
@@ -61576,7 +60786,7 @@ function validate1433(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.value, data, "value")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "value");
       errors++;
@@ -61611,7 +60821,7 @@ function validate1436(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.value, data, "value")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "value");
       errors++;
@@ -61665,12 +60875,7 @@ function validate1439(
     data === "unsupported_action" ||
     data === "invalid_stored_input"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema376.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema376.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -61683,11 +60888,11 @@ function validate1346(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "open") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -61746,7 +60951,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -61805,7 +61010,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "credential_tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -61864,7 +61069,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "file_transfer") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -61923,7 +61128,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "paste_transfer") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -61982,7 +61187,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "capture_start") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -62041,7 +61246,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "configure") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -62100,7 +61305,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "control") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -62159,7 +61364,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "break") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
             errors++;
@@ -62218,7 +61423,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "client") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
             errors++;
@@ -62277,7 +61482,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "settings_save") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
             errors++;
@@ -62336,7 +61541,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "workspace_save") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
             errors++;
@@ -62395,7 +61600,7 @@ function validate1346(
           errors++;
         }
       } else if (tag0 === "redacted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
             errors++;
@@ -62526,7 +61731,7 @@ function validate1442(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -62647,7 +61852,7 @@ function validate1449(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
       errors++;
@@ -62687,7 +61892,7 @@ function validate1452(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.closed, data, "closed")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "closed");
       errors++;
@@ -62722,11 +61927,11 @@ function validate884(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "extension") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -62785,7 +61990,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "action_check") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -62844,7 +62049,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "workspace_import_preview") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -62903,7 +62108,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "workspace_configuration_inspection") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -62962,7 +62167,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "workspace_startup_plan") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -63021,7 +62226,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "experiment_package") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -63080,7 +62285,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "experiment_inspection") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -63139,7 +62344,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "client_effect") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -63198,7 +62403,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "clients") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
             errors++;
@@ -63257,7 +62462,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "host_metrics") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
             errors++;
@@ -63316,7 +62521,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "startup_config") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
             errors++;
@@ -63375,7 +62580,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "node_packages") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
             errors++;
@@ -63434,7 +62639,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "serial_tool_recipes") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
             errors++;
@@ -63493,7 +62698,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "open_ocd_profiles") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 13);
             errors++;
@@ -63552,7 +62757,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "open_ocd_adapters") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
             errors++;
@@ -63611,7 +62816,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "open_ocd_target") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
             errors++;
@@ -63670,7 +62875,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "usb_dfu_targets") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 16);
             errors++;
@@ -63729,7 +62934,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "usb_dfu_profiles") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 17);
             errors++;
@@ -63788,7 +62993,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "node_market_search") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 18);
             errors++;
@@ -63847,7 +63052,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "node_package_details") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 19);
             errors++;
@@ -63906,7 +63111,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "node_package_runtime") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 20);
             errors++;
@@ -63965,7 +63170,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "node_view_asset") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 21);
             errors++;
@@ -64024,7 +63229,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "node_themes") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 22);
             errors++;
@@ -64083,7 +63288,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "node_package_sources") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 23);
             errors++;
@@ -64142,7 +63347,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "capture_status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 24);
             errors++;
@@ -64201,7 +63406,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "capture_tail") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 25);
             errors++;
@@ -64260,7 +63465,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "capture_redaction_preview") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 26);
             errors++;
@@ -64319,7 +63524,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "replay_read") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 27);
             errors++;
@@ -64378,7 +63583,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "replay_peer_state") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 28);
             errors++;
@@ -64437,7 +63642,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "replay_transmit_preview") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 29);
             errors++;
@@ -64496,7 +63701,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "replay_search") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 30);
             errors++;
@@ -64555,7 +63760,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "recent") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 31);
             errors++;
@@ -64614,7 +63819,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "file_metadata") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 32);
             errors++;
@@ -64673,7 +63878,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "file_read") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 33);
             errors++;
@@ -64732,7 +63937,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "file_transfer_receipts") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 34);
             errors++;
@@ -64791,7 +63996,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "file_transfer_read_progress") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 35);
             errors++;
@@ -64850,7 +64055,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "stream_cursor") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 36);
             errors++;
@@ -64909,7 +64114,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "scopes") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 37);
             errors++;
@@ -64968,7 +64173,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "lan_recordings") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 38);
             errors++;
@@ -65027,7 +64232,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "lan_recording_operations") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 39);
             errors++;
@@ -65086,7 +64291,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "settings") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 40);
             errors++;
@@ -65145,7 +64350,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "workspace") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 41);
             errors++;
@@ -65204,7 +64409,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "workspaces") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 42);
             errors++;
@@ -65263,7 +64468,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "command_library") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 43);
             errors++;
@@ -65322,7 +64527,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "document_json") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 44);
             errors++;
@@ -65381,7 +64586,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "stream_read") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 45);
             errors++;
@@ -65440,7 +64645,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "stream_derived_read") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 46);
             errors++;
@@ -65499,7 +64704,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "stream_subscribe") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 47);
             errors++;
@@ -65558,7 +64763,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "stream_credit") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 48);
             errors++;
@@ -65617,7 +64822,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "devices") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 49);
             errors++;
@@ -65676,7 +64881,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "virtual_serial_pairs") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 50);
             errors++;
@@ -65735,7 +64940,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "session") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 51);
             errors++;
@@ -65794,7 +64999,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "session_metrics") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 52);
             errors++;
@@ -65853,7 +65058,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "session_inputs") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 53);
             errors++;
@@ -65912,7 +65117,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "queue") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 54);
             errors++;
@@ -65971,7 +65176,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "catalog") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 55);
             errors++;
@@ -66030,7 +65235,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "operation") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 56);
             errors++;
@@ -66089,7 +65294,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "operation_input") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 57);
             errors++;
@@ -66148,7 +65353,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "snapshot") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 58);
             errors++;
@@ -66207,7 +65412,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "subscription") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 59);
             errors++;
@@ -66266,7 +65471,7 @@ function validate884(
           errors++;
         }
       } else if (tag0 === "closed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 60);
             errors++;
@@ -66357,7 +65562,7 @@ function validate1848(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -66553,7 +65758,7 @@ function validate1872(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -67012,7 +66217,7 @@ function validate1789(
   const _errs0 = errors;
   let valid0 = false;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.ok, data, "ok")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "ok", "#/anyOf/0");
       errors++;
@@ -67062,7 +66267,7 @@ function validate1789(
   valid0 = valid0 || _valid0;
   if (!valid0) {
     const _errs6 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.ok, data, "ok")) {
         vErrors = __swbAdd_required(vErrors, instancePath, "ok", "#/anyOf/1");
         errors++;
@@ -67144,11 +66349,11 @@ function validate1905(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "source") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -67207,7 +66412,7 @@ function validate1905(
           errors++;
         }
       } else if (tag0 === "reader_gap") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -67298,7 +66503,7 @@ function validate1903(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
       errors++;
@@ -67341,13 +66546,7 @@ function validate1903(
       let data1 = data.items;
       if (Array.isArray(data1)) {
         if (data1.length < 1) {
-          const err5 = {
-            instancePath: instancePath + "/items",
-            schemaPath: "#/properties/items/minItems",
-            keyword: "minItems",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_minItems(vErrors, instancePath, 1, "/items");
           errors++;
         }
         const len0 = data1.length;
@@ -67412,7 +66611,7 @@ function validate1972(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.cursor, data, "cursor")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "cursor");
       errors++;
@@ -67538,11 +66737,11 @@ function validate1931(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.type;
     if (typeof tag0 == "string") {
       if (tag0 === "clientEffect") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 0);
             errors++;
@@ -67606,7 +66805,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "clientHello") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 1);
             errors++;
@@ -67743,7 +66942,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "hostHello") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 2);
             errors++;
@@ -67899,7 +67098,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "authenticate") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 3);
             errors++;
@@ -67983,7 +67182,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "authenticateUserControl") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 4);
             errors++;
@@ -68071,7 +67270,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "authenticateLan") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 5);
             errors++;
@@ -68192,7 +67391,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "browserPair") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 6);
             errors++;
@@ -68315,7 +67514,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "authenticated") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 7);
             errors++;
@@ -68404,7 +67603,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "lanRouted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 8);
             errors++;
@@ -68513,7 +67712,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "rawAttach") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 9);
             errors++;
@@ -68572,7 +67771,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "rawAttached") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 10);
             errors++;
@@ -68616,7 +67815,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "request") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 11);
             errors++;
@@ -68680,7 +67879,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "reply") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 12);
             errors++;
@@ -68739,7 +67938,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "error") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 13);
             errors++;
@@ -68798,7 +67997,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "rawBatch") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 14);
             errors++;
@@ -68857,7 +68056,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "delta") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 15);
             errors++;
@@ -68945,7 +68144,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "subscriptionEnded") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 16);
             errors++;
@@ -69033,7 +68232,7 @@ function validate1931(
           errors++;
         }
       } else if (tag0 === "catalogChanged") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.type, data, "type")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "type", 17);
             errors++;
@@ -69230,7 +68429,7 @@ function validate1715(
       }
     }
   }
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       if (
         !wrapper6.validate(data[key0], {
@@ -69259,7 +68458,7 @@ function validate2660(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.targetRef, data, "targetRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "targetRef");
       errors++;
@@ -69315,7 +68514,7 @@ function validate2663(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -69385,11 +68584,11 @@ function validate2666(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -69433,7 +68632,7 @@ function validate2666(
           errors++;
         }
       } else if (tag0 === "enable") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -69493,7 +68692,7 @@ function validate2666(
           errors++;
         }
       } else if (tag0 === "disable") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -69537,7 +68736,7 @@ function validate2666(
           errors++;
         }
       } else if (tag0 === "setShares") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -69631,7 +68830,7 @@ function validate2666(
           errors++;
         }
       } else if (tag0 === "unpair") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -69723,7 +68922,7 @@ function validate2670(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.localPeer, data, "localPeer")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "localPeer");
       errors++;
@@ -69798,7 +68997,7 @@ function validate2674(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       if (!(key0 === "mode" || key0 === "redactionRules")) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
@@ -69865,12 +69064,7 @@ function validate2677(
     errors++;
   }
   if (!(data === "zh" || data === "en")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema166.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema166.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -69884,7 +69078,7 @@ function validate2678(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sidebarWidth, data, "sidebarWidth")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sidebarWidth");
       errors++;
@@ -70006,7 +69200,7 @@ function validate2123(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.leaseId, data, "leaseId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "leaseId");
       errors++;
@@ -70182,7 +69376,7 @@ function validate2210(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.kind, data, "kind")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "kind");
       errors++;
@@ -70243,12 +69437,7 @@ function validate2090(
     data === "exclusive" ||
     data === "file_protocol"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema219.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema219.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -70262,7 +69451,7 @@ function validate2216(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.leaseId, data, "leaseId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "leaseId");
       errors++;
@@ -70298,7 +69487,7 @@ function validate2213(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.leaseId, data, "leaseId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "leaseId");
       errors++;
@@ -70359,12 +69548,7 @@ function validate2092(
     data === "released" ||
     data === "expired"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema220.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema220.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -70378,7 +69562,7 @@ function validate2679(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.maxRequestBytes, data, "maxRequestBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "maxRequestBytes");
       errors++;
@@ -70526,11 +69710,11 @@ function validate2002(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "none") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -70574,7 +69758,7 @@ function validate2002(
           errors++;
         }
       } else if (tag0 === "cr") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -70618,7 +69802,7 @@ function validate2002(
           errors++;
         }
       } else if (tag0 === "lf") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -70662,7 +69846,7 @@ function validate2002(
           errors++;
         }
       } else if (tag0 === "crlf") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -70706,7 +69890,7 @@ function validate2002(
           errors++;
         }
       } else if (tag0 === "custom") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -70808,7 +69992,7 @@ function validate2686(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.usedBytes, data, "usedBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "usedBytes");
       errors++;
@@ -70883,7 +70067,7 @@ function validate2690(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.messageId, data, "messageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "messageId");
       errors++;
@@ -70984,12 +70168,7 @@ function validate2694(
     errors++;
   }
   if (!(data === "full" || data === "reduced")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema167.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema167.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -71008,12 +70187,7 @@ function validate2695(
     errors++;
   }
   if (!(data === "system" || data === "direct")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema168.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema168.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -71027,7 +70201,7 @@ function validate2696(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -71083,7 +70257,7 @@ function validate2699(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.record, data, "record")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "record");
       errors++;
@@ -71190,11 +70364,11 @@ function validate2705(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "open") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -71238,7 +70412,7 @@ function validate2705(
           errors++;
         }
       } else if (tag0 === "read") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -71335,7 +70509,7 @@ function validate2708(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fingerprint, data, "fingerprint")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fingerprint");
       errors++;
@@ -71467,11 +70641,11 @@ function validate2707(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "opened") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -71555,7 +70729,7 @@ function validate2707(
           errors++;
         }
       } else if (tag0 === "chunk") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -71644,7 +70818,7 @@ function validate2707(
           errors++;
         }
       } else if (tag0 === "end") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -71721,7 +70895,7 @@ function validate2715(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fingerprint, data, "fingerprint")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fingerprint");
       errors++;
@@ -71854,7 +71028,7 @@ function validate189(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.permissions, data, "permissions")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "permissions");
       errors++;
@@ -71937,7 +71111,7 @@ function validate187(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostApi, data, "hostApi")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostApi");
       errors++;
@@ -72053,7 +71227,7 @@ function validate2720(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.archiveSha256, data, "archiveSha256")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "archiveSha256");
       errors++;
@@ -72173,7 +71347,7 @@ function validate268(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.catalogDigest, data, "catalogDigest")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "catalogDigest");
       errors++;
@@ -72269,7 +71443,7 @@ function validate2724(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -72417,7 +71591,7 @@ function validate291(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.score, data, "score")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "score");
       errors++;
@@ -72525,7 +71699,7 @@ function validate2728(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.version, data, "version")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "version");
       errors++;
@@ -72642,7 +71816,7 @@ function validate265(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.text, data, "text")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "text");
       errors++;
@@ -72684,13 +71858,12 @@ function validate265(
       let data2 = data.text;
       if (typeof data2 === "string") {
         if (func403(data2) > 256) {
-          const err2 = {
-            instancePath: instancePath + "/text",
-            schemaPath: "#/properties/text/maxLength",
-            keyword: "maxLength",
-            params: { limit: 256 },
-          };
-          vErrors = __swbAppend(vErrors, err2);
+          vErrors = __swbProperty_maxLength(
+            vErrors,
+            instancePath,
+            256,
+            "/text",
+          );
           errors++;
         }
       } else {
@@ -72713,7 +71886,7 @@ function validate2314(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.processId, data, "processId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "processId");
       errors++;
@@ -72827,7 +72000,7 @@ function validate294(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -72951,12 +72124,7 @@ function validate2734(
     errors++;
   }
   if (!(data === "0.1" || data === "0.2" || data === "0.3" || data === "0.4")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema54.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema54.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -72972,23 +72140,15 @@ function validate210(
   let errors = 0;
   if (typeof data === "string") {
     if (func403(data) > 128) {
-      const err0 = {
-        instancePath,
-        schemaPath: "#/maxLength",
-        keyword: "maxLength",
-        params: { limit: 128 },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+      vErrors = __swbAdd_maxLength(vErrors, instancePath, 128);
       errors++;
     }
     if (!pattern6.test(data)) {
-      const err1 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$" },
-      };
-      vErrors = __swbAppend(vErrors, err1);
+        "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+      );
       errors++;
     }
   } else {
@@ -73005,7 +72165,7 @@ function validate869(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -73061,11 +72221,11 @@ function validate1461(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "local") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -73109,7 +72269,7 @@ function validate1461(
           errors++;
         }
       } else if (tag0 === "trusted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -73215,7 +72375,7 @@ function validate1459(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.archiveRef, data, "archiveRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "archiveRef");
       errors++;
@@ -73271,11 +72431,11 @@ function validate2735(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "local") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -73319,7 +72479,7 @@ function validate2735(
           errors++;
         }
       } else if (tag0 === "trusted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -73426,7 +72586,7 @@ function validate250(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.archiveSha256, data, "archiveSha256")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "archiveSha256");
       errors++;
@@ -73580,7 +72740,7 @@ function validate132(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -73738,7 +72898,7 @@ function validate140(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -73875,7 +73035,7 @@ function validate147(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.environmentVariable, data, "environmentVariable")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "environmentVariable");
       errors++;
@@ -73925,11 +73085,11 @@ function validate151(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "hexAddress") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -73989,7 +73149,7 @@ function validate151(
           errors++;
         }
       } else if (tag0 === "percent") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -74049,7 +73209,7 @@ function validate151(
           errors++;
         }
       } else if (tag0 === "delimitedPercent") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -74129,7 +73289,7 @@ function validate151(
           errors++;
         }
       } else if (tag0 === "asciiBar") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -74265,7 +73425,7 @@ function validate154(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.vid, data, "vid")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "vid");
       errors++;
@@ -74361,7 +73521,7 @@ function validate156(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.prefix, data, "prefix")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "prefix");
       errors++;
@@ -74430,11 +73590,11 @@ function validate158(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "literal") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -74494,7 +73654,7 @@ function validate158(
           errors++;
         }
       } else if (tag0 === "serialPort") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -74538,7 +73698,7 @@ function validate158(
           errors++;
         }
       } else if (tag0 === "offsetHex") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -74582,7 +73742,7 @@ function validate158(
           errors++;
         }
       } else if (tag0 === "configurationFile") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -74626,7 +73786,7 @@ function validate158(
           errors++;
         }
       } else if (tag0 === "firmwareFile") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -74702,7 +73862,7 @@ function validate158(
           errors++;
         }
       } else if (tag0 === "firmwareFileName") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -74778,7 +73938,7 @@ function validate146(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -75178,7 +74338,7 @@ function validate162(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -75331,7 +74491,7 @@ function validate104(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actions, data, "actions")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actions");
       errors++;
@@ -75644,7 +74804,7 @@ function validate177(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.name, data, "name")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "name");
       errors++;
@@ -75729,12 +74889,7 @@ function validate181(
     errors++;
   }
   if (!(data === "0.1" || data === "0.2" || data === "0.3" || data === "0.4")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema54.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema54.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -75753,12 +74908,7 @@ function validate195(
     errors++;
   }
   if (!(data === "nativeAddon" || data === "tool" || data === "data")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema59.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema59.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -75782,12 +74932,7 @@ function validate197(
     errors++;
   }
   if (!(data === "namedImage")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema60.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema60.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -75819,12 +74964,7 @@ function validate52(
     data === "x86_64-apple-darwin" ||
     data === "x86_64-unknown-linux-gnu"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema17.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema17.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -75837,7 +74977,7 @@ function validate193(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -75978,12 +75118,7 @@ function validate46(
     errors++;
   }
   if (!(data === "0.1")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema15.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema15.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -75996,7 +75131,7 @@ function validate206(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.entry, data, "entry")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "entry");
       errors++;
@@ -76031,7 +75166,7 @@ function validate102(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "schemaVersion");
       errors++;
@@ -76398,7 +75533,7 @@ function validate248(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.manifest, data, "manifest")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "manifest");
       errors++;
@@ -76585,7 +75720,7 @@ function validate213(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.path, data, "path")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "path");
       errors++;
@@ -76650,7 +75785,7 @@ function validate212(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "schemaVersion");
       errors++;
@@ -76782,7 +75917,7 @@ function validate261(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       if (!(
         key0 === "after" ||
@@ -76861,16 +75996,11 @@ function validate211(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern0.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+(?:/(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+)*$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+(?:/(?!\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001F\\u007F-\\u009F]+)*$",
+      );
       errors++;
     }
   } else {
@@ -76887,7 +76017,7 @@ function validate230(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actions, data, "actions")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actions");
       errors++;
@@ -77118,7 +76248,7 @@ function validate229(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -77189,7 +76319,7 @@ function validate875(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -77236,12 +76366,7 @@ function validate2738(
     data === "stopping" ||
     data === "failed"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema251.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema251.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -77256,7 +76381,7 @@ function validate872(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -77333,12 +76458,7 @@ function validate224(
     errors++;
   }
   if (!(data === "Ed25519")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema68.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema68.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -77354,13 +76474,11 @@ function validate227(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern10.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^[A-Za-z0-9+/]{85}[AQgw]==$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^[A-Za-z0-9+/]{85}[AQgw]==$",
+      );
       errors++;
     }
   } else {
@@ -77376,7 +76494,7 @@ function validate223(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.algorithm, data, "algorithm")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "algorithm");
       errors++;
@@ -77451,7 +76569,7 @@ function validate1465(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -77510,23 +76628,21 @@ function validate1465(
       let data2 = data.publicKey;
       if (Array.isArray(data2)) {
         if (data2.length > 32) {
-          const err7 = {
-            instancePath: instancePath + "/publicKey",
-            schemaPath: "#/properties/publicKey/maxItems",
-            keyword: "maxItems",
-            params: { limit: 32 },
-          };
-          vErrors = __swbAppend(vErrors, err7);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            32,
+            "/publicKey",
+          );
           errors++;
         }
         if (data2.length < 32) {
-          const err8 = {
-            instancePath: instancePath + "/publicKey",
-            schemaPath: "#/properties/publicKey/minItems",
-            keyword: "minItems",
-            params: { limit: 32 },
-          };
-          vErrors = __swbAppend(vErrors, err8);
+          vErrors = __swbProperty_minItems(
+            vErrors,
+            instancePath,
+            32,
+            "/publicKey",
+          );
           errors++;
         }
         const len0 = data2.length;
@@ -77620,7 +76736,7 @@ function validate2739(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -77754,16 +76870,11 @@ function validate209(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern4.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      );
       errors++;
     }
   } else {
@@ -77780,11 +76891,11 @@ function validate2742(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "describe") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -77828,7 +76939,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "armed_cursor") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -77872,7 +76983,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "prepare_readback_retry") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -77916,7 +77027,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "read") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -77999,7 +77110,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "append") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -78087,7 +77198,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "publish") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -78146,7 +77257,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "select_source") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -78210,7 +77321,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "describe_prefix") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -78254,7 +77365,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "read_prefix") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
             errors++;
@@ -78337,7 +77448,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "open_resumable_destination") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
             errors++;
@@ -78426,7 +77537,7 @@ function validate2742(
           errors++;
         }
       } else if (tag0 === "open_destination") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
             errors++;
@@ -78539,11 +77650,11 @@ function validate2754(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "armed_cursor") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -78612,7 +77723,7 @@ function validate2754(
           errors++;
         }
       } else if (tag0 === "source") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -78671,7 +77782,7 @@ function validate2754(
           errors++;
         }
       } else if (tag0 === "readback_retry_source") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -78776,7 +77887,7 @@ function validate2754(
           errors++;
         }
       } else if (tag0 === "destination") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -78845,7 +77956,7 @@ function validate2754(
           errors++;
         }
       } else if (tag0 === "batch") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -78971,7 +78082,7 @@ function validate2754(
           errors++;
         }
       } else if (tag0 === "read") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -79059,7 +78170,7 @@ function validate2754(
           errors++;
         }
       } else if (tag0 === "appended") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -79118,7 +78229,7 @@ function validate2754(
           errors++;
         }
       } else if (tag0 === "published") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -79255,12 +78366,7 @@ function validate26(
     errors++;
   }
   if (!(data === "binary" || data === "correspondingSource")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema10.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema10.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -79273,7 +78379,7 @@ function validate23(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.kind, data, "kind")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "kind");
       errors++;
@@ -79390,7 +78496,7 @@ function validate35(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.archivePath, data, "archivePath")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "archivePath");
       errors++;
@@ -79485,7 +78591,7 @@ function validate48(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.resourcePath, data, "resourcePath")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "resourcePath");
       errors++;
@@ -79540,7 +78646,7 @@ function validate55(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.repositoryPath, data, "repositoryPath")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "repositoryPath");
       errors++;
@@ -79635,7 +78741,7 @@ function validate54(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.baseUrl, data, "baseUrl")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "baseUrl");
       errors++;
@@ -79762,7 +78868,7 @@ function validate22(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "schemaVersion");
       errors++;
@@ -80058,12 +79164,7 @@ function validate71(
     errors++;
   }
   if (!(data === "x64" || data === "arm64")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema22.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema22.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -80082,12 +79183,7 @@ function validate74(
     errors++;
   }
   if (!(data === "zip" || data === "tarGz" || data === "tarXz")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema24.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema24.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -80100,7 +79196,7 @@ function validate73(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.name, data, "name")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "name");
       errors++;
@@ -80202,12 +79298,7 @@ function validate82(
     errors++;
   }
   if (!(data === "win32" || data === "darwin" || data === "linux")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema25.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema25.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -80220,7 +79311,7 @@ function validate70(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -80393,7 +79484,7 @@ function validate87(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.keyringCommit, data, "keyringCommit")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "keyringCommit");
       errors++;
@@ -80567,7 +79658,7 @@ function validate65(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "schemaVersion");
       errors++;
@@ -80730,7 +79821,7 @@ function validate96(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.version, data, "version")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "version");
       errors++;
@@ -80858,7 +79949,7 @@ function validate1480(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -80901,23 +79992,21 @@ function validate1480(
       let data1 = data.publicKey;
       if (Array.isArray(data1)) {
         if (data1.length > 32) {
-          const err5 = {
-            instancePath: instancePath + "/publicKey",
-            schemaPath: "#/properties/publicKey/maxItems",
-            keyword: "maxItems",
-            params: { limit: 32 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            32,
+            "/publicKey",
+          );
           errors++;
         }
         if (data1.length < 32) {
-          const err6 = {
-            instancePath: instancePath + "/publicKey",
-            schemaPath: "#/properties/publicKey/minItems",
-            keyword: "minItems",
-            params: { limit: 32 },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_minItems(
+            vErrors,
+            instancePath,
+            32,
+            "/publicKey",
+          );
           errors++;
         }
         const len0 = data1.length;
@@ -81011,7 +80100,7 @@ function validate1477(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -81062,7 +80151,7 @@ function validate1469(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       if (!(
         key0 === "expectedRevision" ||
@@ -81125,7 +80214,7 @@ function validate1473(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -81201,7 +80290,7 @@ function validate1484(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -81276,7 +80365,7 @@ function validate2768(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -81313,13 +80402,12 @@ function validate2768(
       let data0 = data.accent;
       if (typeof data0 === "string") {
         if (!pattern14.test(data0)) {
-          const err6 = {
-            instancePath: instancePath + "/accent",
-            schemaPath: "#/properties/accent/pattern",
-            keyword: "pattern",
-            params: { pattern: "^#[0-9A-Fa-f]{6}$" },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^#[0-9A-Fa-f]{6}$",
+            "/accent",
+          );
           errors++;
         }
       } else {
@@ -81395,7 +80483,7 @@ function validate2772(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -81470,7 +80558,7 @@ function validate2016(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.accent, data, "accent")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "accent");
       errors++;
@@ -81485,13 +80573,12 @@ function validate2016(
       let data0 = data.accent;
       if (typeof data0 === "string") {
         if (!pattern14.test(data0)) {
-          const err2 = {
-            instancePath: instancePath + "/accent",
-            schemaPath: "#/properties/accent/pattern",
-            keyword: "pattern",
-            params: { pattern: "^#[0-9A-Fa-f]{6}$" },
-          };
-          vErrors = __swbAppend(vErrors, err2);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^#[0-9A-Fa-f]{6}$",
+            "/accent",
+          );
           errors++;
         }
       } else {
@@ -81518,7 +80605,7 @@ function validate2776(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.themes, data, "themes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "themes");
       errors++;
@@ -81563,7 +80650,7 @@ function validate1455(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.viewId, data, "viewId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "viewId");
       errors++;
@@ -81625,7 +80712,7 @@ function validate2778(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -81846,7 +80933,7 @@ function validate2791(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -81938,7 +81025,7 @@ function validate1707(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -82020,7 +81107,7 @@ function validate2796(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -82148,7 +81235,7 @@ function validate2802(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -82237,7 +81324,7 @@ function validate2805(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -82288,7 +81375,7 @@ function validate2808(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -82534,7 +81621,7 @@ function validate2813(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -82780,7 +81867,7 @@ function validate2816(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.profiles, data, "profiles")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "profiles");
       errors++;
@@ -82830,7 +81917,7 @@ function validate2818(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -82962,7 +82049,7 @@ function validate2822(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -83013,7 +82100,7 @@ function validate2825(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -83262,7 +82349,7 @@ function validate2150(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.configuration, data, "configuration")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "configuration");
       errors++;
@@ -83349,7 +82436,7 @@ function validate2154(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -83457,7 +82544,7 @@ function validate1764(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -83871,7 +82958,7 @@ function validate2829(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.reason, data, "reason")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "reason");
       errors++;
@@ -83910,7 +82997,7 @@ function validate2831(
   const _errs0 = errors;
   let valid0 = false;
   const _errs1 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(
         vErrors,
@@ -83971,7 +83058,7 @@ function validate2831(
   valid0 = valid0 || _valid0;
   if (!valid0) {
     const _errs6 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.actorId, data, "actorId")) {
         vErrors = __swbAdd_required(
           vErrors,
@@ -84065,7 +83152,7 @@ function validate2831(
     valid0 = valid0 || _valid0;
     if (!valid0) {
       const _errs12 = errors;
-      if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (__swbObject(data)) {
         if (!__swbPresent(data.parentOperationId, data, "parentOperationId")) {
           vErrors = __swbAdd_required(
             vErrors,
@@ -84164,11 +83251,11 @@ function validate2839(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "open") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -84227,7 +83314,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -84286,7 +83373,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "credential_tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -84345,7 +83432,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "file_transfer") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -84404,7 +83491,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "paste_transfer") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -84463,7 +83550,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "capture_start") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -84522,7 +83609,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "configure") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -84581,7 +83668,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "control") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
             errors++;
@@ -84640,7 +83727,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "break") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
             errors++;
@@ -84699,7 +83786,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "client") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
             errors++;
@@ -84758,7 +83845,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "settings_save") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
             errors++;
@@ -84817,7 +83904,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "workspace_save") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
             errors++;
@@ -84876,7 +83963,7 @@ function validate2839(
           errors++;
         }
       } else if (tag0 === "redacted") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
             errors++;
@@ -85008,7 +84095,7 @@ function validate2853(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -85059,12 +84146,7 @@ function validate2855(
     data === "unsupported_action" ||
     data === "invalid_stored_input"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema376.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema376.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -85078,7 +84160,7 @@ function validate2856(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operation, data, "operation")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operation");
       errors++;
@@ -85128,12 +84210,7 @@ function validate2858(
     data === "interrupted" ||
     data === "unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema246.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema246.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -85165,7 +84242,7 @@ function validate2859(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -85405,7 +84482,7 @@ function validate2873(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.items, data, "items")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "items");
       errors++;
@@ -85459,12 +84536,7 @@ function validate2875(
     data === "stop" ||
     data === "flow_control"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema366.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema366.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -85478,7 +84550,7 @@ function validate2876(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.kind, data, "kind")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "kind");
       errors++;
@@ -85545,12 +84617,7 @@ function validate2879(
     errors++;
   }
   if (!(data === "host" || data === "plugin")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema326.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema326.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -85575,12 +84642,7 @@ function validate1999(
     data === "mark" ||
     data === "space"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema187.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema187.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -85594,7 +84656,7 @@ function validate2880(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -85644,13 +84706,12 @@ function validate2880(
       const _errs7 = errors;
       if (typeof data0 === "string") {
         if (func403(data0) > 174760) {
-          const err5 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
-            keyword: "maxLength",
-            params: { limit: 174760 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbAdd_maxLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            174760,
+            "#/properties/bytesBase64/allOf/1/anyOf/0",
+          );
           errors++;
         }
       } else {
@@ -85668,23 +84729,21 @@ function validate2880(
         const _errs9 = errors;
         if (typeof data0 === "string") {
           if (func403(data0) > 174764) {
-            const err7 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
-              keyword: "maxLength",
-              params: { limit: 174764 },
-            };
-            vErrors = __swbAppend(vErrors, err7);
+            vErrors = __swbAdd_maxLength(
+              vErrors,
+              instancePath + "/bytesBase64",
+              174764,
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
           if (!pattern22.test(data0)) {
-            const err8 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/pattern",
-              keyword: "pattern",
-              params: { pattern: "=$" },
-            };
-            vErrors = __swbAppend(vErrors, err8);
+            vErrors = __swbAdd_pattern(
+              vErrors,
+              instancePath + "/bytesBase64",
+              "=$",
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
         } else {
@@ -85720,13 +84779,12 @@ function validate2880(
       }
       if (typeof data0 === "string") {
         if (func403(data0) < 4) {
-          const err11 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
-            keyword: "minLength",
-            params: { limit: 4 },
-          };
-          vErrors = __swbAppend(vErrors, err11);
+          vErrors = __swbAdd_minLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            4,
+            "#/properties/bytesBase64/allOf/1",
+          );
           errors++;
         }
       } else {
@@ -85848,16 +84906,11 @@ function validate2886(
   }
   if (typeof data === "string") {
     if (!pattern3.test(data)) {
-      const err2 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err2);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+      );
       errors++;
     }
   } else {
@@ -85874,7 +84927,7 @@ function validate2887(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.completed, data, "completed")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "completed");
       errors++;
@@ -85931,7 +84984,7 @@ function validate2890(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fileRefs, data, "fileRefs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fileRefs");
       errors++;
@@ -86001,12 +85054,7 @@ function validate2893(
     errors++;
   }
   if (!(data === "1.0")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema402.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema402.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -86025,12 +85073,7 @@ function validate2087(
     errors++;
   }
   if (!(data === "rx" || data === "tx" || data === "both")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema232.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema232.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -86049,12 +85092,7 @@ function validate2089(
     errors++;
   }
   if (!(data === "completed" || data === "partial" || data === "unknown")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema233.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema233.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -86068,7 +85106,7 @@ function validate2235(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.direction, data, "direction")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "direction");
       errors++;
@@ -86119,7 +85157,7 @@ function validate2238(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.direction, data, "direction")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "direction");
       errors++;
@@ -86276,12 +85314,7 @@ function validate2088(
     errors++;
   }
   if (!(data === "application" || data === "driver" || data === "both")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema234.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema234.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -86295,7 +85328,7 @@ function validate2894(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.protocolVersion, data, "protocolVersion")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "protocolVersion");
       errors++;
@@ -86554,7 +85587,7 @@ function validate2904(
           valid0 = valid0 || _valid0;
           if (!valid0) {
             const _errs12 = errors;
-            if (data && typeof data == "object" && !Array.isArray(data)) {
+            if (__swbObject(data)) {
               for (const key0 of Object.keys(data)) {
                 if (
                   !wrapper8.validate(data[key0], {
@@ -86619,7 +85652,7 @@ function validate2228(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pendingBytes, data, "pendingBytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pendingBytes");
       errors++;
@@ -86685,12 +85718,7 @@ function validate2905(
     errors++;
   }
   if (!(data === "sharp" || data === "soft" || data === "round")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema170.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema170.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -86705,7 +85733,7 @@ function validate1888(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -86843,7 +85871,7 @@ function validate1888(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "rx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -86896,7 +85924,7 @@ function validate1888(
           errors++;
         }
       } else if (tag0 === "tx_intent") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -86949,7 +85977,7 @@ function validate1888(
           errors++;
         }
       } else if (tag0 === "tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -87002,7 +86030,7 @@ function validate1888(
           errors++;
         }
       } else if (tag0 === "gap") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -87055,7 +86083,7 @@ function validate1888(
           errors++;
         }
       } else if (tag0 === "configuration_boundary") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -87108,7 +86136,7 @@ function validate1888(
           errors++;
         }
       } else if (tag0 === "lifecycle") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -87177,7 +86205,7 @@ function validate1888(
           errors++;
         }
       } else if (tag0 === "control") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -87279,11 +86307,11 @@ function validate2906(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "rx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -87347,7 +86375,7 @@ function validate2906(
           errors++;
         }
       } else if (tag0 === "tx_intent") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -87411,7 +86439,7 @@ function validate2906(
           errors++;
         }
       } else if (tag0 === "tx") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -87475,7 +86503,7 @@ function validate2906(
           errors++;
         }
       } else if (tag0 === "gap") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -87539,7 +86567,7 @@ function validate2906(
           errors++;
         }
       } else if (tag0 === "configuration_boundary") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
             errors++;
@@ -87603,7 +86631,7 @@ function validate2906(
           errors++;
         }
       } else if (tag0 === "lifecycle") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
             errors++;
@@ -87683,7 +86711,7 @@ function validate2906(
           errors++;
         }
       } else if (tag0 === "control") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
             errors++;
@@ -87796,7 +86824,7 @@ function validate1911(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -87970,12 +86998,7 @@ function validate2914(
     data === "capture_paused" ||
     data === "network_loss"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema148.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema148.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -87989,7 +87012,7 @@ function validate2915(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.systemName, data, "systemName")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "systemName");
       errors++;
@@ -88045,7 +87068,7 @@ function validate2917(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bindingId, data, "bindingId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bindingId");
       errors++;
@@ -88116,7 +87139,7 @@ function validate2921(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -88192,12 +87215,7 @@ function validate2118(
     data === "requires_rebind" ||
     data === "stopped"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema222.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema222.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -88211,7 +87229,7 @@ function validate2119(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.state, data, "state")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "state");
       errors++;
@@ -88273,7 +87291,7 @@ function validate2924(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.verificationId, data, "verificationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "verificationId");
       errors++;
@@ -88353,7 +87371,7 @@ function validate1704(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.path, data, "path")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "path");
       errors++;
@@ -88399,11 +87417,11 @@ function validate2928(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "from") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -88462,7 +87480,7 @@ function validate2928(
           errors++;
         }
       } else if (tag0 === "before") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -88554,11 +87572,11 @@ function validate1505(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "set_rate") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -88617,7 +87635,7 @@ function validate1505(
           errors++;
         }
       } else if (tag0 === "set_breakpoint") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -88704,7 +87722,7 @@ function validate1504(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -88814,12 +87832,7 @@ function validate2933(
     errors++;
   }
   if (!(data === "original_timing" || data === "fastest")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema747.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema747.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -88832,7 +87845,7 @@ function validate2931(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -88884,7 +87897,7 @@ function validate2935(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -88959,7 +87972,7 @@ function validate2939(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -89000,7 +88013,7 @@ function validate2941(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -89146,7 +88159,7 @@ function validate2947(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recordOrdinal, data, "recordOrdinal")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recordOrdinal");
       errors++;
@@ -89207,7 +88220,7 @@ function validate2950(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -89317,7 +88330,7 @@ function validate2955(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -89358,11 +88371,11 @@ function validate1489(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "from") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -89421,7 +88434,7 @@ function validate1489(
           errors++;
         }
       } else if (tag0 === "before") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -89512,7 +88525,7 @@ function validate1488(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -89656,7 +88669,7 @@ function validate1497(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.records, data, "records")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "records");
       errors++;
@@ -89807,11 +88820,11 @@ function validate2957(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "inline") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -89890,7 +88903,7 @@ function validate2957(
           errors++;
         }
       } else if (tag0 === "reference") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -90076,11 +89089,11 @@ function validate2965(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "start") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -90135,14 +89148,12 @@ function validate2965(
             const _errs10 = errors;
             if (typeof data0 === "string") {
               if (func403(data0) > 340) {
-                const err4 = {
-                  instancePath: instancePath + "/bytesBase64",
-                  schemaPath:
-                    "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
-                  keyword: "maxLength",
-                  params: { limit: 340 },
-                };
-                vErrors = __swbAppend(vErrors, err4);
+                vErrors = __swbAdd_maxLength(
+                  vErrors,
+                  instancePath + "/bytesBase64",
+                  340,
+                  "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/0",
+                );
                 errors++;
               }
             }
@@ -90152,14 +89163,12 @@ function validate2965(
               const _errs11 = errors;
               if (typeof data0 === "string") {
                 if (!pattern25.test(data0)) {
-                  const err5 = {
-                    instancePath: instancePath + "/bytesBase64",
-                    schemaPath:
-                      "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/1/pattern",
-                    keyword: "pattern",
-                    params: { pattern: "==$" },
-                  };
-                  vErrors = __swbAppend(vErrors, err5);
+                  vErrors = __swbAdd_pattern(
+                    vErrors,
+                    instancePath + "/bytesBase64",
+                    "==$",
+                    "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/1",
+                  );
                   errors++;
                 }
               }
@@ -90187,25 +89196,21 @@ function validate2965(
             }
             if (typeof data0 === "string") {
               if (func403(data0) > 344) {
-                const err7 = {
-                  instancePath: instancePath + "/bytesBase64",
-                  schemaPath:
-                    "#/oneOf/0/properties/bytesBase64/allOf/1/maxLength",
-                  keyword: "maxLength",
-                  params: { limit: 344 },
-                };
-                vErrors = __swbAppend(vErrors, err7);
+                vErrors = __swbAdd_maxLength(
+                  vErrors,
+                  instancePath + "/bytesBase64",
+                  344,
+                  "#/oneOf/0/properties/bytesBase64/allOf/1",
+                );
                 errors++;
               }
               if (func403(data0) < 4) {
-                const err8 = {
-                  instancePath: instancePath + "/bytesBase64",
-                  schemaPath:
-                    "#/oneOf/0/properties/bytesBase64/allOf/1/minLength",
-                  keyword: "minLength",
-                  params: { limit: 4 },
-                };
-                vErrors = __swbAppend(vErrors, err8);
+                vErrors = __swbAdd_minLength(
+                  vErrors,
+                  instancePath + "/bytesBase64",
+                  4,
+                  "#/oneOf/0/properties/bytesBase64/allOf/1",
+                );
                 errors++;
               }
             } else {
@@ -90278,7 +89283,7 @@ function validate2965(
           errors++;
         }
       } else if (tag0 === "next") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -90357,7 +89362,7 @@ function validate2965(
           errors++;
         }
       } else if (tag0 === "stop") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -90454,7 +89459,7 @@ function validate2972(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.direction, data, "direction")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "direction");
       errors++;
@@ -90566,7 +89571,7 @@ function validate2978(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hits, data, "hits")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hits");
       errors++;
@@ -90671,11 +89676,11 @@ function validate1513(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "start") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -90730,14 +89735,12 @@ function validate1513(
             const _errs10 = errors;
             if (typeof data0 === "string") {
               if (func403(data0) > 340) {
-                const err4 = {
-                  instancePath: instancePath + "/bytesBase64",
-                  schemaPath:
-                    "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
-                  keyword: "maxLength",
-                  params: { limit: 340 },
-                };
-                vErrors = __swbAppend(vErrors, err4);
+                vErrors = __swbAdd_maxLength(
+                  vErrors,
+                  instancePath + "/bytesBase64",
+                  340,
+                  "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/0",
+                );
                 errors++;
               }
             }
@@ -90747,14 +89750,12 @@ function validate1513(
               const _errs11 = errors;
               if (typeof data0 === "string") {
                 if (!pattern25.test(data0)) {
-                  const err5 = {
-                    instancePath: instancePath + "/bytesBase64",
-                    schemaPath:
-                      "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/1/pattern",
-                    keyword: "pattern",
-                    params: { pattern: "==$" },
-                  };
-                  vErrors = __swbAppend(vErrors, err5);
+                  vErrors = __swbAdd_pattern(
+                    vErrors,
+                    instancePath + "/bytesBase64",
+                    "==$",
+                    "#/oneOf/0/properties/bytesBase64/allOf/1/anyOf/1",
+                  );
                   errors++;
                 }
               }
@@ -90782,25 +89783,21 @@ function validate1513(
             }
             if (typeof data0 === "string") {
               if (func403(data0) > 344) {
-                const err7 = {
-                  instancePath: instancePath + "/bytesBase64",
-                  schemaPath:
-                    "#/oneOf/0/properties/bytesBase64/allOf/1/maxLength",
-                  keyword: "maxLength",
-                  params: { limit: 344 },
-                };
-                vErrors = __swbAppend(vErrors, err7);
+                vErrors = __swbAdd_maxLength(
+                  vErrors,
+                  instancePath + "/bytesBase64",
+                  344,
+                  "#/oneOf/0/properties/bytesBase64/allOf/1",
+                );
                 errors++;
               }
               if (func403(data0) < 4) {
-                const err8 = {
-                  instancePath: instancePath + "/bytesBase64",
-                  schemaPath:
-                    "#/oneOf/0/properties/bytesBase64/allOf/1/minLength",
-                  keyword: "minLength",
-                  params: { limit: 4 },
-                };
-                vErrors = __swbAppend(vErrors, err8);
+                vErrors = __swbAdd_minLength(
+                  vErrors,
+                  instancePath + "/bytesBase64",
+                  4,
+                  "#/oneOf/0/properties/bytesBase64/allOf/1",
+                );
                 errors++;
               }
             } else {
@@ -90873,7 +89870,7 @@ function validate1513(
           errors++;
         }
       } else if (tag0 === "next") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -90952,7 +89949,7 @@ function validate1513(
           errors++;
         }
       } else if (tag0 === "stop") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -91048,7 +90045,7 @@ function validate1512(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -91123,11 +90120,11 @@ function validate1523(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "page") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -91226,7 +90223,7 @@ function validate1523(
           errors++;
         }
       } else if (tag0 === "stopped") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -91343,7 +90340,7 @@ function validate2984(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -91439,7 +90436,7 @@ function validate2982(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -91495,7 +90492,7 @@ function validate2990(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -91690,7 +90687,7 @@ function validate3000(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -91787,7 +90784,7 @@ function validate3005(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recordOrdinal, data, "recordOrdinal")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recordOrdinal");
       errors++;
@@ -91869,16 +90866,11 @@ function validate3009(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern20.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      );
       errors++;
     }
   } else {
@@ -91897,16 +90889,11 @@ function validate1706(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern5.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+      );
       errors++;
     }
   } else {
@@ -91923,7 +90910,7 @@ function validate3010(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.resultRef, data, "resultRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "resultRef");
       errors++;
@@ -91990,16 +90977,11 @@ function validate1887(
   }
   if (typeof data === "string") {
     if (!pattern3.test(data)) {
-      const err2 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err2);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+      );
       errors++;
     }
   } else {
@@ -92016,7 +90998,7 @@ function validate3012(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pageId, data, "pageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pageId");
       errors++;
@@ -92107,7 +91089,7 @@ function validate1993(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actorId, data, "actorId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actorId");
       errors++;
@@ -92573,7 +91555,7 @@ function validate3037(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -92701,11 +91683,11 @@ function validate3043(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "status") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -92764,7 +91746,7 @@ function validate3043(
           errors++;
         }
       } else if (tag0 === "start") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -92896,7 +91878,7 @@ function validate3043(
           errors++;
         }
       } else if (tag0 === "stop") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -92988,7 +91970,7 @@ function validate3047(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -93044,7 +92026,7 @@ function validate2094(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.baudRate, data, "baudRate")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "baudRate");
       errors++;
@@ -93214,7 +92196,7 @@ function validate3050(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -93284,7 +92266,7 @@ function validate3053(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -93424,7 +92406,7 @@ function validate3058(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -93803,7 +92785,7 @@ function validate2105(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -94055,12 +93037,7 @@ function validate2084(
     data === "disconnected" ||
     data === "closing"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema223.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema223.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -94074,7 +93051,7 @@ function validate2209(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.readOnly, data, "readOnly")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "readOnly");
       errors++;
@@ -94110,7 +93087,7 @@ function validate2032(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.document, data, "document")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "document");
       errors++;
@@ -94161,7 +93138,7 @@ function validate2023(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.value, data, "value")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "value");
       errors++;
@@ -94197,7 +93174,7 @@ function validate3076(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -94248,7 +93225,7 @@ function validate2004(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.language, data, "language")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "language");
       errors++;
@@ -94392,13 +93369,12 @@ function validate2004(
       let data4 = data.customAccent;
       if (typeof data4 === "string") {
         if (!pattern14.test(data4)) {
-          const err19 = {
-            instancePath: instancePath + "/customAccent",
-            schemaPath: "#/properties/customAccent/pattern",
-            keyword: "pattern",
-            params: { pattern: "^#[0-9A-Fa-f]{6}$" },
-          };
-          vErrors = __swbAppend(vErrors, err19);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^#[0-9A-Fa-f]{6}$",
+            "/customAccent",
+          );
           errors++;
         }
       } else {
@@ -94546,12 +93522,7 @@ function validate3079(
     errors++;
   }
   if (!(data === "settle" || data === "cancel_and_settle")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema775.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema775.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -94565,7 +93536,7 @@ function validate3080(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.mode, data, "mode")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "mode");
       errors++;
@@ -94779,7 +93750,7 @@ function validate1996(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.instanceEpoch, data, "instanceEpoch")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "instanceEpoch");
       errors++;
@@ -94822,13 +93793,11 @@ function validate3087(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern13.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: { pattern: "^(?:0|-?[1-9][0-9]*)$" },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:0|-?[1-9][0-9]*)$",
+      );
       errors++;
     }
   } else {
@@ -94845,7 +93814,7 @@ function validate3088(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -94967,7 +93936,7 @@ function validate3094(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.reason, data, "reason")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "reason");
       errors++;
@@ -95078,12 +94047,7 @@ function validate3099(
     data === "redacted" ||
     data === "source_unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema140.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema140.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -95097,7 +94061,7 @@ function validate2260(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -95245,7 +94209,7 @@ function validate3100(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.profileReference, data, "profileReference")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "profileReference");
       errors++;
@@ -95351,12 +94315,7 @@ function validate3105(
     errors++;
   }
   if (!(data === "argument" || data === "environment" || data === "default")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema283.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema283.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -95382,12 +94341,7 @@ function validate3106(
     data === "debug" ||
     data === "trace"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema282.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema282.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -95406,12 +94360,7 @@ function validate3107(
     errors++;
   }
   if (!(data === "host:profile")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema284.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema284.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -95425,7 +94374,7 @@ function validate2027(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scopeId, data, "scopeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scopeId");
       errors++;
@@ -95476,7 +94425,7 @@ function validate2030(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scopes, data, "scopes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scopes");
       errors++;
@@ -95521,7 +94470,7 @@ function validate3108(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scopeId, data, "scopeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scopeId");
       errors++;
@@ -95557,7 +94506,7 @@ function validate3110(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scopeId, data, "scopeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scopeId");
       errors++;
@@ -95613,12 +94562,7 @@ function validate2000(
     errors++;
   }
   if (!(data === "one" || data === "onePointFive" || data === "two")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema189.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema189.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -95632,7 +94576,7 @@ function validate2297(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
       errors++;
@@ -95712,7 +94656,7 @@ function validate2301(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.ackCursor, data, "ackCursor")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "ackCursor");
       errors++;
@@ -95821,7 +94765,7 @@ function validate3113(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.target, data, "target")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "target");
       errors++;
@@ -95872,11 +94816,11 @@ function validate3116(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "source") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -95935,7 +94879,7 @@ function validate3116(
           errors++;
         }
       } else if (tag0 === "reader_gap") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -96027,7 +94971,7 @@ function validate2254(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sessionId, data, "sessionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sessionId");
       errors++;
@@ -96139,7 +95083,7 @@ function validate2286(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.events, data, "events")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "events");
       errors++;
@@ -96223,7 +95167,7 @@ function validate2289(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scopeId, data, "scopeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scopeId");
       errors++;
@@ -96340,7 +95284,7 @@ function validate2295(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
       errors++;
@@ -96381,7 +95325,7 @@ function validate3119(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
       errors++;
@@ -96422,7 +95366,7 @@ function validate3121(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
       errors++;
@@ -96469,12 +95413,7 @@ function validate2093(
     errors++;
   }
   if (!(data === "user")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema521.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema521.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -96487,7 +95426,7 @@ function validate2218(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.actorId, data, "actorId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "actorId");
       errors++;
@@ -96539,7 +95478,7 @@ function validate2221(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (
       !__swbPresent(data.affectedOperationIds, data, "affectedOperationIds")
     ) {
@@ -96603,7 +95542,7 @@ function validate3123(
   const _errs1 = errors;
   let valid0 = true;
   const _errs2 = errors;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     let missing0;
     if (
       (data.kind === void 0 || !func0.call(data, "kind")) &&
@@ -96633,7 +95572,7 @@ function validate3123(
   }
   if (_valid0) {
     const _errs4 = errors;
-    if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (__swbObject(data)) {
       if (!__swbPresent(data.sessionId, data, "sessionId")) {
         vErrors = __swbAdd_required(
           vErrors,
@@ -96666,7 +95605,7 @@ function validate3123(
     vErrors = __swbAppend(vErrors, err4);
     errors++;
   }
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.hostId, data, "hostId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "hostId");
       errors++;
@@ -96804,12 +95743,7 @@ function validate3129(
     errors++;
   }
   if (!(data === "text" || data === "hex")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema174.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema174.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -96823,7 +95757,7 @@ function validate1687(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.receiveMode, data, "receiveMode")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "receiveMode");
       errors++;
@@ -96993,7 +95927,7 @@ function validate3130(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.fontFamily, data, "fontFamily")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "fontFamily");
       errors++;
@@ -97025,36 +95959,30 @@ function validate3130(
       let data0 = data.fontFamily;
       if (typeof data0 === "string") {
         if (func403(data0) > 128) {
-          const err5 = {
-            instancePath: instancePath + "/fontFamily",
-            schemaPath: "#/properties/fontFamily/maxLength",
-            keyword: "maxLength",
-            params: { limit: 128 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxLength(
+            vErrors,
+            instancePath,
+            128,
+            "/fontFamily",
+          );
           errors++;
         }
         if (func403(data0) < 1) {
-          const err6 = {
-            instancePath: instancePath + "/fontFamily",
-            schemaPath: "#/properties/fontFamily/minLength",
-            keyword: "minLength",
-            params: { limit: 1 },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_minLength(
+            vErrors,
+            instancePath,
+            1,
+            "/fontFamily",
+          );
           errors++;
         }
         if (!pattern15.test(data0)) {
-          const err7 = {
-            instancePath: instancePath + "/fontFamily",
-            schemaPath: "#/properties/fontFamily/pattern",
-            keyword: "pattern",
-            params: {
-              pattern:
-                "^[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
-            },
-          };
-          vErrors = __swbAppend(vErrors, err7);
+          vErrors = __swbProperty_pattern(
+            vErrors,
+            instancePath,
+            "^[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
+            "/fontFamily",
+          );
           errors++;
         }
       } else {
@@ -97176,12 +96104,7 @@ function validate3133(
     errors++;
   }
   if (!(data === "jsonl" || data === "csv" || data === "text")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema795.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema795.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -97200,12 +96123,7 @@ function validate3138(
     errors++;
   }
   if (!(data === "utf-8" || data === "ascii" || data === "iso-8859-1")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema797.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema797.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -97224,12 +96142,7 @@ function validate3140(
     errors++;
   }
   if (!(data === "received" || data === "source")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema798.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema798.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -97242,7 +96155,7 @@ function validate3136(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.encoding, data, "encoding")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "encoding");
       errors++;
@@ -97307,7 +96220,7 @@ function validate3131(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.captureRef, data, "captureRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "captureRef");
       errors++;
@@ -97400,12 +96313,7 @@ function validate3143(
     errors++;
   }
   if (!(data === "light" || data === "dark" || data === "system")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema176.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema176.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -97419,7 +96327,7 @@ function validate3144(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -97550,12 +96458,7 @@ function validate3150(
     data === "line_capture" ||
     data === "sample_clock"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema129.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema129.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -97571,16 +96474,11 @@ function validate1714(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern11.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
+      );
       errors++;
     }
   } else {
@@ -97597,7 +96495,7 @@ function validate1739(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -97766,7 +96664,7 @@ function validate1744(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.recipeId, data, "recipeId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "recipeId");
       errors++;
@@ -97951,7 +96849,7 @@ function validate1737(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -98103,7 +97001,7 @@ function validate3151(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (
       !__swbPresent(data.ownershipUnconfirmed, data, "ownershipUnconfirmed")
     ) {
@@ -98229,12 +97127,7 @@ function validate3155(
     errors++;
   }
   if (!(data === "md5" || data === "sha256" || data === "crc32")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema803.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema803.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -98248,7 +97141,7 @@ function validate3156(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytes, data, "bytes")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytes");
       errors++;
@@ -98305,12 +97198,7 @@ function validate3158(
     errors++;
   }
   if (!(data === "matched" || data === "mismatch")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema805.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema805.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -98324,7 +97212,7 @@ function validate3159(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sendOperationId, data, "sendOperationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sendOperationId");
       errors++;
@@ -98404,7 +97292,7 @@ function validate3163(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.outcome, data, "outcome")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "outcome");
       errors++;
@@ -98548,11 +97436,11 @@ function validate3171(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "not_needed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
             errors++;
@@ -98596,7 +97484,7 @@ function validate3171(
           errors++;
         }
       } else if (tag0 === "blocked") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
             errors++;
@@ -98640,7 +97528,7 @@ function validate3171(
           errors++;
         }
       } else if (tag0 === "acknowledged") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
             errors++;
@@ -98699,7 +97587,7 @@ function validate3171(
           errors++;
         }
       } else if (tag0 === "failed") {
-        if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
             vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
             errors++;
@@ -98792,7 +97680,7 @@ function validate3173(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.comparison, data, "comparison")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "comparison");
       errors++;
@@ -98848,7 +97736,7 @@ function validate3175(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.comparison, data, "comparison")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "comparison");
       errors++;
@@ -98904,7 +97792,7 @@ function validate2159(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -98979,7 +97867,7 @@ function validate2103(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.semantics, data, "semantics")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "semantics");
       errors++;
@@ -99130,12 +98018,7 @@ function validate2083(
     errors++;
   }
   if (!(data === "stream" || data === "message")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema215.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema215.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -99149,7 +98032,7 @@ function validate3178(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.earliestUnixMs, data, "earliestUnixMs")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "earliestUnixMs");
       errors++;
@@ -99221,12 +98104,7 @@ function validate3181(
     data === "closing" ||
     data === "disconnected"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema224.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema224.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -99240,7 +98118,7 @@ function validate2244(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -99346,12 +98224,7 @@ function validate3182(
     data === "rejected" ||
     data === "unknown"
   )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema135.enum },
-    };
+    const err1 = __swbError_enum(instancePath, "#", schema135.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
@@ -99365,7 +98238,7 @@ function validate2162(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.bytesBase64, data, "bytesBase64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "bytesBase64");
       errors++;
@@ -99409,13 +98282,12 @@ function validate2162(
       const _errs7 = errors;
       if (typeof data0 === "string") {
         if (func403(data0) > 174760) {
-          const err3 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
-            keyword: "maxLength",
-            params: { limit: 174760 },
-          };
-          vErrors = __swbAppend(vErrors, err3);
+          vErrors = __swbAdd_maxLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            174760,
+            "#/properties/bytesBase64/allOf/1/anyOf/0",
+          );
           errors++;
         }
       } else {
@@ -99433,23 +98305,21 @@ function validate2162(
         const _errs9 = errors;
         if (typeof data0 === "string") {
           if (func403(data0) > 174764) {
-            const err5 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
-              keyword: "maxLength",
-              params: { limit: 174764 },
-            };
-            vErrors = __swbAppend(vErrors, err5);
+            vErrors = __swbAdd_maxLength(
+              vErrors,
+              instancePath + "/bytesBase64",
+              174764,
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
           if (!pattern22.test(data0)) {
-            const err6 = {
-              instancePath: instancePath + "/bytesBase64",
-              schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/pattern",
-              keyword: "pattern",
-              params: { pattern: "=$" },
-            };
-            vErrors = __swbAppend(vErrors, err6);
+            vErrors = __swbAdd_pattern(
+              vErrors,
+              instancePath + "/bytesBase64",
+              "=$",
+              "#/properties/bytesBase64/allOf/1/anyOf/1",
+            );
             errors++;
           }
         } else {
@@ -99485,13 +98355,12 @@ function validate2162(
       }
       if (typeof data0 === "string") {
         if (func403(data0) < 4) {
-          const err9 = {
-            instancePath: instancePath + "/bytesBase64",
-            schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
-            keyword: "minLength",
-            params: { limit: 4 },
-          };
-          vErrors = __swbAppend(vErrors, err9);
+          vErrors = __swbAdd_minLength(
+            vErrors,
+            instancePath + "/bytesBase64",
+            4,
+            "#/properties/bytesBase64/allOf/1",
+          );
           errors++;
         }
       } else {
@@ -99628,7 +98497,7 @@ function validate1919(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.operationId, data, "operationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "operationId");
       errors++;
@@ -99873,7 +98742,7 @@ function validate2179(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.utf8Base64, data, "utf8Base64")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "utf8Base64");
       errors++;
@@ -99955,14 +98824,12 @@ function validate2179(
         const _errs12 = errors;
         if (typeof data2 === "string") {
           if (func403(data2) > 174760) {
-            const err5 = {
-              instancePath: instancePath + "/utf8Base64",
-              schemaPath:
-                "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/0/maxLength",
-              keyword: "maxLength",
-              params: { limit: 174760 },
-            };
-            vErrors = __swbAppend(vErrors, err5);
+            vErrors = __swbAdd_maxLength(
+              vErrors,
+              instancePath + "/utf8Base64",
+              174760,
+              "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/0",
+            );
             errors++;
           }
         } else {
@@ -99980,25 +98847,21 @@ function validate2179(
           const _errs14 = errors;
           if (typeof data2 === "string") {
             if (func403(data2) > 174764) {
-              const err7 = {
-                instancePath: instancePath + "/utf8Base64",
-                schemaPath:
-                  "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1/maxLength",
-                keyword: "maxLength",
-                params: { limit: 174764 },
-              };
-              vErrors = __swbAppend(vErrors, err7);
+              vErrors = __swbAdd_maxLength(
+                vErrors,
+                instancePath + "/utf8Base64",
+                174764,
+                "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1",
+              );
               errors++;
             }
             if (!pattern22.test(data2)) {
-              const err8 = {
-                instancePath: instancePath + "/utf8Base64",
-                schemaPath:
-                  "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1/pattern",
-                keyword: "pattern",
-                params: { pattern: "=$" },
-              };
-              vErrors = __swbAppend(vErrors, err8);
+              vErrors = __swbAdd_pattern(
+                vErrors,
+                instancePath + "/utf8Base64",
+                "=$",
+                "#/properties/utf8Base64/anyOf/1/allOf/1/anyOf/1",
+              );
               errors++;
             }
           } else {
@@ -100034,13 +98897,12 @@ function validate2179(
         }
         if (typeof data2 === "string") {
           if (func403(data2) < 4) {
-            const err11 = {
-              instancePath: instancePath + "/utf8Base64",
-              schemaPath: "#/properties/utf8Base64/anyOf/1/allOf/1/minLength",
-              keyword: "minLength",
-              params: { limit: 4 },
-            };
-            vErrors = __swbAppend(vErrors, err11);
+            vErrors = __swbAdd_minLength(
+              vErrors,
+              instancePath + "/utf8Base64",
+              4,
+              "#/properties/utf8Base64/anyOf/1/allOf/1",
+            );
             errors++;
           }
         } else {
@@ -100091,16 +98953,11 @@ function validate1712(
   let errors = 0;
   if (typeof data === "string") {
     if (!pattern3.test(data)) {
-      const err0 = {
+      vErrors = __swbAdd_pattern(
+        vErrors,
         instancePath,
-        schemaPath: "#/pattern",
-        keyword: "pattern",
-        params: {
-          pattern:
-            "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
-        },
-      };
-      vErrors = __swbAppend(vErrors, err0);
+        "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+      );
       errors++;
     }
   } else {
@@ -100117,7 +98974,7 @@ function validate3183(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -100168,7 +99025,7 @@ function validate3186(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.selection, data, "selection")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "selection");
       errors++;
@@ -100399,7 +99256,7 @@ function validate3191(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -100601,7 +99458,7 @@ function validate3195(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.profiles, data, "profiles")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "profiles");
       errors++;
@@ -100651,7 +99508,7 @@ function validate3197(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.probe, data, "probe")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "probe");
       errors++;
@@ -100783,7 +99640,7 @@ function validate3201(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.vendorId, data, "vendorId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "vendorId");
       errors++;
@@ -101145,7 +100002,7 @@ function validate3202(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.packageId, data, "packageId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "packageId");
       errors++;
@@ -101273,7 +100130,7 @@ function validate3208(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.installRevision, data, "installRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "installRevision");
       errors++;
@@ -101362,7 +100219,7 @@ function validate3211(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.verificationId, data, "verificationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "verificationId");
       errors++;
@@ -101567,7 +100424,7 @@ function validate3218(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.source, data, "source")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "source");
       errors++;
@@ -101642,7 +100499,7 @@ function validate2141(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pairId, data, "pairId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pairId");
       errors++;
@@ -101676,23 +100533,21 @@ function validate2141(
       let data1 = data.endpoints;
       if (Array.isArray(data1)) {
         if (data1.length > 2) {
-          const err5 = {
-            instancePath: instancePath + "/endpoints",
-            schemaPath: "#/properties/endpoints/maxItems",
-            keyword: "maxItems",
-            params: { limit: 2 },
-          };
-          vErrors = __swbAppend(vErrors, err5);
+          vErrors = __swbProperty_maxItems(
+            vErrors,
+            instancePath,
+            2,
+            "/endpoints",
+          );
           errors++;
         }
         if (data1.length < 2) {
-          const err6 = {
-            instancePath: instancePath + "/endpoints",
-            schemaPath: "#/properties/endpoints/minItems",
-            keyword: "minItems",
-            params: { limit: 2 },
-          };
-          vErrors = __swbAppend(vErrors, err6);
+          vErrors = __swbProperty_minItems(
+            vErrors,
+            instancePath,
+            2,
+            "/endpoints",
+          );
           errors++;
         }
         const len0 = data1.length;
@@ -101742,7 +100597,7 @@ function validate2145(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.pairId, data, "pairId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "pairId");
       errors++;
@@ -101778,7 +100633,7 @@ function validate2143(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.canCreatePty, data, "canCreatePty")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "canCreatePty");
       errors++;
@@ -101838,7 +100693,7 @@ function validate2223(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.throughOperationId, data, "throughOperationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "throughOperationId");
       errors++;
@@ -101899,7 +100754,7 @@ function validate2226(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.throughOperationId, data, "throughOperationId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "throughOperationId");
       errors++;
@@ -101940,7 +100795,7 @@ function validate1985(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.requestId, data, "requestId")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "requestId");
       errors++;
@@ -102006,7 +100861,7 @@ function validate2306(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sampledAt, data, "sampledAt")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sampledAt");
       errors++;
@@ -102086,7 +100941,7 @@ function validate2310(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.liveWorkers, data, "liveWorkers")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "liveWorkers");
       errors++;
@@ -102167,7 +101022,7 @@ function validate3222(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaceRevision, data, "workspaceRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaceRevision");
       errors++;
@@ -102284,7 +101139,7 @@ function validate3227(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.json, data, "json")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "json");
       errors++;
@@ -102331,7 +101186,7 @@ function validate3229(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspace, data, "workspace")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspace");
       errors++;
@@ -102383,7 +101238,7 @@ function validate3232(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.configuration, data, "configuration")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "configuration");
       errors++;
@@ -102499,7 +101354,7 @@ function validate2017(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.name, data, "name")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "name");
       errors++;
@@ -102680,7 +101535,7 @@ function validate2035(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.document, data, "document")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "document");
       errors++;
@@ -102731,7 +101586,7 @@ function validate2061(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     for (const key0 of Object.keys(data)) {
       if (!(key0 === "after")) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
@@ -102802,7 +101657,7 @@ function validate2066(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaces, data, "workspaces")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaces");
       errors++;
@@ -102912,7 +101767,7 @@ function validate2025(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.value, data, "value")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "value");
       errors++;
@@ -102948,7 +101803,7 @@ function validate3237(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.revision, data, "revision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "revision");
       errors++;
@@ -102999,7 +101854,7 @@ function validate3240(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scope, data, "scope")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scope");
       errors++;
@@ -103088,7 +101943,7 @@ function validate3244(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.workspaceRevision, data, "workspaceRevision")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "workspaceRevision");
       errors++;
@@ -103129,7 +101984,7 @@ function validate2063(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.scope, data, "scope")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "scope");
       errors++;
@@ -103190,7 +102045,7 @@ function validate3246(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.id, data, "id")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "id");
       errors++;
@@ -103392,7 +102247,7 @@ function validate3253(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.targetRef, data, "targetRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "targetRef");
       errors++;
@@ -103489,7 +102344,7 @@ function validate3258(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -103569,7 +102424,7 @@ function validate3262(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.directoryRef, data, "directoryRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "directoryRef");
       errors++;
@@ -103630,7 +102485,7 @@ function validate3267(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -103675,7 +102530,7 @@ function validate3265(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sources, data, "sources")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sources");
       errors++;
@@ -103769,7 +102624,7 @@ function validate3271(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -103815,7 +102670,7 @@ function validate3273(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.targetRef, data, "targetRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "targetRef");
       errors++;
@@ -103886,7 +102741,7 @@ function validate3277(
 ) {
   let vErrors = null;
   let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
+  if (__swbObject(data)) {
     if (!__swbPresent(data.sourceRef, data, "sourceRef")) {
       vErrors = __swbAdd_required(vErrors, instancePath, "sourceRef");
       errors++;
@@ -104386,6 +103241,28 @@ function __swbError_type(instancePath, prefix, value) {
     params: { type: value },
   };
 }
+function __swbError_enum(instancePath, prefix, value) {
+  return {
+    instancePath,
+    schemaPath: prefix + "/enum",
+    keyword: "enum",
+    params: { allowedValues: value },
+  };
+}
+function __swbAdd_pattern(errors, path, value, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_pattern(path, __swbPrefix(prefix), value),
+  );
+}
+function __swbError_pattern(instancePath, prefix, value) {
+  return {
+    instancePath,
+    schemaPath: prefix + "/pattern",
+    keyword: "pattern",
+    params: { pattern: value },
+  };
+}
 function __swbAdd_required(errors, path, value, prefix = "#") {
   return __swbAppend(
     errors,
@@ -104463,6 +103340,103 @@ function __swbProperty_required(errors, path, value, suffix, prefix = "#") {
       value,
     ),
   );
+}
+function __swbAdd_maxLength(errors, path, value, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_maxLength(path, __swbPrefix(prefix), value),
+  );
+}
+function __swbError_maxLength(instancePath, prefix, value) {
+  return {
+    instancePath,
+    schemaPath: prefix + "/maxLength",
+    keyword: "maxLength",
+    params: { limit: value },
+  };
+}
+function __swbProperty_maxItems(errors, path, value, suffix, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_maxItems(
+      path + suffix,
+      __swbPrefix(prefix) + "/properties" + suffix,
+      value,
+    ),
+  );
+}
+function __swbError_maxItems(instancePath, prefix, value) {
+  return {
+    instancePath,
+    schemaPath: prefix + "/maxItems",
+    keyword: "maxItems",
+    params: { limit: value },
+  };
+}
+function __swbProperty_minItems(errors, path, value, suffix, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_minItems(
+      path + suffix,
+      __swbPrefix(prefix) + "/properties" + suffix,
+      value,
+    ),
+  );
+}
+function __swbError_minItems(instancePath, prefix, value) {
+  return {
+    instancePath,
+    schemaPath: prefix + "/minItems",
+    keyword: "minItems",
+    params: { limit: value },
+  };
+}
+function __swbProperty_maxLength(errors, path, value, suffix, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_maxLength(
+      path + suffix,
+      __swbPrefix(prefix) + "/properties" + suffix,
+      value,
+    ),
+  );
+}
+function __swbProperty_minLength(errors, path, value, suffix, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_minLength(
+      path + suffix,
+      __swbPrefix(prefix) + "/properties" + suffix,
+      value,
+    ),
+  );
+}
+function __swbError_minLength(instancePath, prefix, value) {
+  return {
+    instancePath,
+    schemaPath: prefix + "/minLength",
+    keyword: "minLength",
+    params: { limit: value },
+  };
+}
+function __swbProperty_pattern(errors, path, value, suffix, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_pattern(
+      path + suffix,
+      __swbPrefix(prefix) + "/properties" + suffix,
+      value,
+    ),
+  );
+}
+function __swbAdd_minLength(errors, path, value, prefix = "#") {
+  return __swbAppend(
+    errors,
+    __swbError_minLength(path, __swbPrefix(prefix), value),
+  );
+}
+function __swbObject(data) {
+  return data && typeof data == "object" && !Array.isArray(data);
 }
 function __swbPresent(value, data, key) {
   return value !== void 0 && func0.call(data, key);
