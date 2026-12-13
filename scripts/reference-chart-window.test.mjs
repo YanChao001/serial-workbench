@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { sampleStatistics } from "../packages/plugin-sdk/examples/reference-chart/sample-statistics.ts";
+import {
+  voltageFormats,
+  voltageScale,
+} from "../packages/plugin-sdk/examples/reference-chart/voltage-scale.ts";
 import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
 
 function point(position, value, unit = "V") {
@@ -13,14 +17,14 @@ function fixture(t) {
   t.after(() => window.close());
   const table = window.document.querySelector("tbody");
   const trace = new VoltageWindow();
-  const formatter = new Intl.NumberFormat("en", { maximumFractionDigits: 5 });
+  const { reading } = voltageFormats("en");
   const append = (samples) => {
     const mutations = new window.MutationObserver(() => {});
     mutations.observe(table, { childList: true });
     trace.append(
       { samples, nextPosition: samples.at(-1).position },
       table,
-      formatter,
+      reading,
     );
     const changes = mutations.takeRecords();
     mutations.disconnect();
@@ -31,7 +35,7 @@ function fixture(t) {
       ),
       trace.samples.map(({ position, voltage }) => [
         position,
-        formatter.format(voltage),
+        reading(voltage),
       ]),
     );
     return changes.flatMap((change) => [...change.addedNodes]);
@@ -42,6 +46,46 @@ function fixture(t) {
       trace.expectedCount,
     );
   return { table, trace, append, summary };
+}
+
+for (const locale of ["en", "zh-CN"]) {
+  test(`voltage readings and axis ticks preserve small changes in ${locale}`, () => {
+    const formats = voltageFormats(locale);
+    const parse = (text) => Number(text.replaceAll(",", ""));
+    for (const value of [
+      -0.000002,
+      0.000001,
+      -2e-31,
+      999999.9999999999,
+      Number.MIN_VALUE,
+    ]) {
+      assert.equal(parse(formats.reading(value)), value);
+      assert.notEqual(parse(formats.detail(value)), 0);
+    }
+    assert.equal(formats.reading(-0), "0");
+    const flat = voltageScale(-1e-12, -1e-12, formats);
+    assert.deepEqual(flat.labels.map(parse), [-1e-12]);
+    assert.equal(flat.position(-1e-12), 0.5);
+    for (const [low, high] of [
+      [1e-6, 2e-6],
+      [-7e-22, -4e-22],
+      [999999.99999, 1000000],
+      [1, 1 + Number.EPSILON],
+      [-Number.MIN_VALUE, Number.MIN_VALUE],
+      [-Number.MAX_VALUE, Number.MAX_VALUE],
+    ]) {
+      const { labels, position } = voltageScale(low, high, formats);
+      const ticks = labels.map(parse);
+      assert.ok(ticks.length >= 2 && ticks.length <= 5);
+      assert.ok(
+        ticks.every(
+          (v, i) => Number.isFinite(v) && (i === 0 || v > ticks[i - 1]),
+        ),
+      );
+      assert.equal(position(low), 0);
+      assert.equal(position(high), 1);
+    }
+  });
 }
 
 test("derived chart keeps expired and invalid positions in its statistics across pages", (t) => {

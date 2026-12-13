@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import type {
@@ -11,9 +11,7 @@ const shellOrigin = "https://chart-shell.example";
 const assetOrigin = "https://chart-assets.example";
 const identity = "b".repeat(43);
 
-test("chart renders only retained samples and marks expired positions in the isolated view", async ({
-  page,
-}, info) => {
+async function chartFixture(page: Page) {
   const [shell, html, css, fixturesText, bundle] = await Promise.all([
     readFile("src-tauri/src/node_view/shell.js", "utf8"),
     readFile(`${example}/index.html`, "utf8"),
@@ -82,12 +80,8 @@ test("chart renders only retained samples and marks expired positions in the iso
       },
     },
   });
-  const payloads = [
-    { snapshot: session },
-    read("0", "2", [sample("3", 1.25)]),
-    read("3", "4", [sample("5", -2)]),
-    read("5", "5", [sample("6", "invalid")]),
-  ];
+  const payloads: ({ snapshot: SessionSnapshot } | ReturnType<typeof read>)[] =
+    [{ snapshot: session }];
   let pulled = 0;
   await page.route(`${shellOrigin}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -129,8 +123,35 @@ test("chart renders only retained samples and marks expired positions in the iso
       });
     return route.fulfill({ status: 404 });
   });
-  await page.goto(`${shellOrigin}/index.html`);
-  const view = page.frameLocator('iframe[title="Plugin view"]');
+  const open = async () => {
+    await page.goto(`${shellOrigin}/index.html`);
+    return page.frameLocator('iframe[title="Plugin view"]');
+  };
+  return { sample, read, payloads, open, pulls: () => pulled };
+}
+
+async function switchToChinese(page: Page) {
+  await page.evaluate(() => {
+    const shellWindow: object = window;
+    if (
+      !("swbViewSetLocale" in shellWindow) ||
+      typeof shellWindow.swbViewSetLocale !== "function"
+    )
+      throw new Error("Missing chart locale bridge");
+    shellWindow.swbViewSetLocale("zh-CN");
+  });
+}
+
+test("chart renders only retained samples and marks expired positions in the isolated view", async ({
+  page,
+}, info) => {
+  const { sample, read, payloads, open, pulls } = await chartFixture(page);
+  payloads.push(
+    read("0", "2", [sample("3", 1.25)]),
+    read("3", "4", [sample("5", -2)]),
+    read("5", "5", [sample("6", "invalid")]),
+  );
+  const view = await open();
   await expect(view.getByRole("status")).toHaveText(
     /2 samples.*Earlier data expired/,
   );
@@ -145,7 +166,7 @@ test("chart renders only retained samples and marks expired positions in the iso
   await view.getByText("Statistics", { exact: true }).click();
   await expect(view.getByText("4 / 6 (66.67%)", { exact: true })).toBeVisible();
   await expect(view.getByText("1.0875 V", { exact: true })).toBeVisible();
-  await expect.poll(() => pulled).toBeGreaterThanOrEqual(5);
+  await expect.poll(pulls).toBeGreaterThanOrEqual(5);
   await page.screenshot({ path: info.outputPath("voltage-trace.png") });
 
   // 选中仍在窗口内的最小值。后续跨页淘汰其他点，不应打断复制。
@@ -187,15 +208,7 @@ test("chart renders only retained samples and marks expired positions in the iso
   await expect(minimum).toHaveText("-2 V");
   expect(await selected()).toBe("-2 V");
 
-  await page.evaluate(() => {
-    const shellWindow: object = window;
-    if (
-      !("swbViewSetLocale" in shellWindow) ||
-      typeof shellWindow.swbViewSetLocale !== "function"
-    )
-      throw new Error("Missing chart locale bridge");
-    shellWindow.swbViewSetLocale("zh-CN");
-  });
+  await switchToChinese(page);
   await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(view.getByText("最小值", { exact: true })).toBeVisible();
   await expect(minimum).toHaveText("-2 V");
@@ -211,4 +224,73 @@ test("chart renders only retained samples and marks expired positions in the iso
   await expect(view.locator("tbody tr").first()).toHaveText("70");
   await expect(view.locator("tbody tr").last()).toHaveText("134127");
   await expect(view.getByText("0 / 128 (0%)", { exact: true })).toBeVisible();
+});
+
+test("isolated chart preserves microvolt samples, statistics and axis labels across locales", async ({
+  page,
+}, info) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  await view.getByText("Sample values").click();
+  await view.getByText("Statistics", { exact: true }).click();
+
+  // 只观察此画布实际绘制的文字和墨迹左缘，保留原有绘制与沙箱。
+  const labels = await view.locator("#plot").evaluateHandle((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing plot context");
+    const calls: { text: string; left: number; lang: string }[] = [];
+    const fillText = context.fillText.bind(context);
+    context.fillText = (...args) => {
+      fillText(...args);
+      const [text, x] = args;
+      calls.push({
+        text,
+        left: x - context.measureText(text).actualBoundingBoxLeft,
+        lang: document.documentElement.lang,
+      });
+    };
+    return calls;
+  });
+  const values = view.locator("#values tr td:nth-child(2)");
+  payloads.push(read("0", "0", [sample("1", 0.000001)]));
+  await expect(values).toHaveText(["0.000001"]);
+  payloads.push(read("1", "1", [sample("2", 0.000002)]));
+
+  const check = async (lang: "en" | "zh-CN") => {
+    await expect(view.locator("html")).toHaveAttribute("lang", lang);
+    await expect(values).toHaveText(["0.000001", "0.000002"]);
+    const stats = view.locator("#statistics dd");
+    await expect(stats.nth(0)).toHaveText("0.000001 V");
+    await expect(stats.nth(1)).toHaveText("0.000002 V");
+    // 每次重绘的最后两个标签是横轴首尾序号。等待当前语言的双点画面。
+    await expect
+      .poll(() =>
+        labels.evaluate((calls) =>
+          calls.slice(-2).map(({ lang, text }) => [lang, text]),
+        ),
+      )
+      .toEqual([
+        [lang, "1"],
+        [lang, "2"],
+      ]);
+    const ticks = await labels.evaluate((calls) => calls.slice(-7, -2));
+    expect(ticks.map(({ text }) => Number(text))).toEqual([
+      1e-6, 1.25e-6, 1.5e-6, 1.75e-6, 2e-6,
+    ]);
+    for (const tick of ticks) expect(tick.left).toBeGreaterThanOrEqual(0);
+  };
+  const frame = page.locator('iframe[title="Plugin view"]');
+  await check("en");
+  await frame.screenshot({ path: info.outputPath("microvolts-en.png") });
+  await frame.evaluate((element) => {
+    element.style.width = "420px";
+  });
+  await switchToChinese(page);
+  await check("zh-CN");
+  expect(
+    await view.locator("html").evaluate((element) => element.scrollWidth),
+  ).toBeLessThanOrEqual(420);
+  await frame.screenshot({ path: info.outputPath("microvolts-zh.png") });
+  await labels.dispose();
 });

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { validateDerivedPublishParams } from "../packages/contracts/src/generated/validators.mjs";
 import { parseViewDerivedPage } from "../packages/contracts/src/view.ts";
+import { voltageFormats } from "../packages/plugin-sdk/examples/reference-chart/voltage-scale.ts";
 import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
 import { archiveReader } from "./bundled-archive.mjs";
 import { register } from "../packages/plugin-sdk/examples/reference-chart/builtin.ts";
@@ -82,7 +83,8 @@ test("unsigned chart builds reproduce the documented output and include the curr
   const backend = compare("builtin.ts", backendOptions, "main.js");
   const view = compare("view.ts", viewOptions, "view.js");
   assert.equal(backend.digest, descriptor.compiledModuleSha256);
-  assert.ok(view.inputs[source + "sample-window.ts"]?.bytesInOutput > 0);
+  for (const file of ["sample-window.ts", "voltage-scale.ts"])
+    assert.ok(view.inputs[source + file]?.bytesInOutput > 0, file);
   assert.ok(!Object.hasOwn(view.inputs, source + frozenView));
   if (manifest.version === "0.1.3")
     assert.notEqual(view.digest, descriptor.viewScriptSha256);
@@ -115,10 +117,11 @@ test("the current table consumes the bundled parser's derived feed across RX pag
   const events = [
     fileRead("12.", origin, 11),
     fileRead("50\r\n-0.25\n", origin + 3n, 12),
+    fileRead("0.000001\n-0.000002\n", origin + 13n, 13),
   ];
   const samples = [];
   const receipt = await parsers.get(view.actionId)(
-    { target, params: { startEventSeq: "11", sampleCount: 2 } },
+    { target, params: { startEventSeq: "11", sampleCount: 4 } },
     {
       signal: AbortSignal.timeout(2000),
       progress: { report() {} },
@@ -153,7 +156,7 @@ test("the current table consumes the bundled parser's derived feed across RX pag
       },
     },
   );
-  assert.deepEqual(receipt, { samples: 2, lastPosition: "2" });
+  assert.deepEqual(receipt, { samples: 4, lastPosition: "4" });
   const page = parseViewDerivedPage({
     ok: true,
     result: {
@@ -167,19 +170,24 @@ test("the current table consumes the bundled parser's derived feed across RX pag
       },
     },
   });
-  const span = (eventStart, from, to) => [
+  const span = (eventStart, eventEnd, from, to) => [
     {
       ...target,
       direction: "rx",
       eventStart,
-      eventEnd: "13",
+      eventEnd,
       byteStart: String(origin + from),
       byteEnd: String(origin + to),
     },
   ];
   assert.deepEqual(
     page.samples.map(({ provenance }) => provenance.sources),
-    [span("11", 0n, 7n), span("12", 7n, 13n)],
+    [
+      span("11", "13", 0n, 7n),
+      span("12", "13", 7n, 13n),
+      span("13", "14", 13n, 22n),
+      span("13", "14", 22n, 32n),
+    ],
   );
 
   const { JSDOM } = await import("jsdom");
@@ -187,7 +195,7 @@ test("the current table consumes the bundled parser's derived feed across RX pag
   t.after(() => window.close());
   const table = window.document.querySelector("#values");
   const trace = new VoltageWindow();
-  trace.append(page, table, new Intl.NumberFormat("en"));
+  trace.append(page, table, voltageFormats("en").reading);
   assert.deepEqual(
     Array.from(table.rows, (row) =>
       Array.from(row.cells, (cell) => cell.textContent),
@@ -195,6 +203,8 @@ test("the current table consumes the bundled parser's derived feed across RX pag
     [
       ["1", "12.5"],
       ["2", "-0.25"],
+      ["3", "0.000001"],
+      ["4", "-0.000002"],
     ],
   );
 });

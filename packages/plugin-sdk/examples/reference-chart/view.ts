@@ -3,6 +3,7 @@ import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
 import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
 import { sampleStatistics } from "./sample-statistics";
 import { VoltageWindow } from "./sample-window";
+import { voltageFormats, voltageScale } from "./voltage-scale";
 
 const status = document.querySelector<HTMLElement>("#status");
 const values = document.querySelector<HTMLTableSectionElement>("#values");
@@ -21,8 +22,8 @@ let summary = sampleStatistics([], trace.expectedCount);
 function createFormats(locale: ViewLocale) {
   return {
     locale,
-    number: new Intl.NumberFormat(locale, { maximumFractionDigits: 5 }),
-    detail: new Intl.NumberFormat(locale, { maximumSignificantDigits: 8 }),
+    count: new Intl.NumberFormat(locale),
+    ...voltageFormats(locale),
     percentage: new Intl.NumberFormat(locale, {
       style: "percent",
       maximumFractionDigits: 2,
@@ -74,33 +75,37 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   const metrics = summary.metrics;
   if (!metrics || width < 120 || height < 100) return;
   const style = getComputedStyle(canvas);
-  const left = 56,
+  const { labels, position } = voltageScale(
+    metrics.minimum,
+    metrics.maximum,
+    current,
+  );
+  context.font = "12px system-ui";
+  const labelWidth = Math.max(
+    ...labels.map((label) => context.measureText(label).width),
+  );
+  const left = Math.min(width * 0.5, Math.max(56, Math.ceil(labelWidth) + 14)),
     right = width - 16,
     top = 18,
     bottom = height - 31;
-  const { minimum: low, maximum: high } = metrics;
-  const padding = (high - low) * 0.06 || 0.5;
-  const min = low - padding,
-    max = high + padding;
   const first = trace.firstPosition;
   const last = trace.lastPosition;
   const span = Number(last - first) || 1;
-  const y = (value: number) =>
-    bottom - ((value - min) / (max - min)) * (bottom - top);
+  // 留白按绘图区高度计算，避免改变端点读数或在小量程下溢。
+  const y = (fraction: number) =>
+    bottom - ((fraction + 0.06) / 1.12) * (bottom - top);
 
-  context.font = "12px system-ui";
   context.textAlign = "right";
   context.textBaseline = "middle";
   context.fillStyle = style.getPropertyValue("--muted");
   context.strokeStyle = style.getPropertyValue("--grid");
-  for (let tick = 0; tick <= 4; tick++) {
-    const value = min + ((max - min) * tick) / 4;
-    const line = y(value);
+  for (const [index, label] of labels.entries()) {
+    const line = y(labels.length === 1 ? 0.5 : index / (labels.length - 1));
     context.beginPath();
     context.moveTo(left, line);
     context.lineTo(right, line);
     context.stroke();
-    context.fillText(current.number.format(value), left - 8, line);
+    context.fillText(label, left - 8, line, left - 12);
   }
   context.textAlign = "left";
   context.fillText(String(first), left, bottom + 17);
@@ -120,7 +125,7 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
       coordinates.set(sample, point);
     }
     point.x = left + (Number(point.position - first) / span) * (right - left);
-    point.y = y(sample.voltage);
+    point.y = y(position(sample.voltage));
     if (previous === undefined || point.position !== previous + 1n)
       context.moveTo(point.x, point.y);
     else context.lineTo(point.x, point.y);
@@ -154,13 +159,13 @@ function renderStatus() {
 }
 
 function renderStatistics() {
-  const { number, detail, percentage } = current;
+  const { count, reading, detail, percentage } = current;
   const { metrics, missingCount, expectedCount, missingRate } = summary;
   for (const row of rows) {
     if (row.key === "valid") {
-      setText(row.value, detail.format(summary.validCount));
+      setText(row.value, count.format(summary.validCount));
     } else if (row.key === "missing") {
-      const missing = `${number.format(missingCount)} / ${number.format(expectedCount)}`;
+      const missing = `${count.format(missingCount)} / ${count.format(expectedCount)}`;
       setText(
         row.value,
         missingRate === undefined
@@ -169,10 +174,9 @@ function renderStatistics() {
       );
     } else {
       const value = metrics?.[row.key];
-      setText(
-        row.value,
-        value === undefined ? "—" : `${detail.format(value)} V`,
-      );
+      const format =
+        row.key === "minimum" || row.key === "maximum" ? reading : detail;
+      setText(row.value, value === undefined ? "—" : `${format(value)} V`);
     }
   }
 }
@@ -204,7 +208,7 @@ function renderLocale(locale: ViewLocale) {
   );
   samples.forEach((sample, index) => {
     const cell = values?.rows[index]?.cells[1];
-    if (cell) setText(cell, current.number.format(sample.voltage));
+    if (cell) setText(cell, current.reading(sample.voltage));
   });
   renderStatus();
   renderStatistics();
@@ -221,7 +225,7 @@ const view = connectDerivedView({
   onLocale: renderLocale,
   onPage(page, gap) {
     lost ||= gap !== undefined;
-    trace.append(page, values, current.number);
+    trace.append(page, values, current.reading);
     summary = sampleStatistics(
       samples.map(({ voltage }) => voltage),
       trace.expectedCount,
