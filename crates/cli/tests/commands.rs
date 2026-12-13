@@ -12,7 +12,7 @@ use std::{
     process::{Output, Stdio},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -1039,13 +1039,22 @@ async fn headless_device_open_reports_busy_and_access_denied_after_admission() {
     }
 }
 
-// 沿用虚拟设备的收发和读回，校验位固定为 none，DTR 固定为低电平。
-struct FixedSerialSettings {
-    inner: VirtualTransport,
-    write_started: Arc<AtomicBool>,
+struct SettledWrite(Option<BackendWrite>);
+
+impl PendingWrite for SettledWrite {
+    fn poll(&mut self) -> Option<BackendResult<BackendWrite>> {
+        self.0.take().map(Ok)
+    }
 }
 
-impl Transport for FixedSerialSettings {
+// 校验位固定为 none，DTR 固定为低电平。首笔写入可指定后端接收范围。
+struct ControlledSerial {
+    inner: VirtualTransport,
+    writes: Arc<AtomicUsize>,
+    first_write: Option<BackendWrite>,
+}
+
+impl Transport for ControlledSerial {
     fn capabilities(&self) -> TransportCapabilities {
         self.inner.capabilities()
     }
@@ -1061,7 +1070,11 @@ impl Transport for FixedSerialSettings {
         cancelled: Arc<AtomicBool>,
         closing: Arc<AtomicBool>,
     ) -> BackendResult<Box<dyn PendingWrite>> {
-        self.write_started.store(true, Ordering::SeqCst);
+        self.writes.fetch_add(1, Ordering::SeqCst);
+        if let Some(result) = self.first_write.take() {
+            assert_eq!(&bytes[..], b"abcd");
+            return Ok(Box::new(SettledWrite(Some(result))));
+        }
         self.inner.begin_write(bytes, wait, cancelled, closing)
     }
 
@@ -1101,14 +1114,21 @@ impl Transport for FixedSerialSettings {
     }
 }
 
-async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Value {
-    let write_started = Arc::new(AtomicBool::new(false));
-    let probe = write_started.clone();
+async fn assert_batch_stops_before_tx(
+    action: &str,
+    params: Value,
+    first_write: Option<BackendWrite>,
+    exit: i32,
+) -> Value {
+    let expected_writes = usize::from(first_write.is_some());
+    let writes = Arc::new(AtomicUsize::new(0));
+    let probe = writes.clone();
     let f = Fixture::start(Some(Arc::new(move |device, configuration| {
         assert_eq!(device.as_str(), "virtual:echo");
-        Ok(Box::new(FixedSerialSettings {
+        Ok(Box::new(ControlledSerial {
             inner: VirtualTransport::new(configuration.clone()),
-            write_started: probe.clone(),
+            writes: probe.clone(),
+            first_write: first_write.clone(),
         }))
     })))
     .await;
@@ -1125,10 +1145,12 @@ async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Va
     let session = &operation(&opened)["result"]["value"];
     let target = json!({"hostId":f.host_id,"kind":"session","id":session["sessionId"],
         "sessionId":session["sessionId"],"sessionEpoch":session["sessionEpoch"]});
-    let change_id = uuid::Uuid::new_v4().to_string();
+    let first_id = uuid::Uuid::new_v4().to_string();
     let tx_id = uuid::Uuid::new_v4().to_string();
-    let mut change = headless_invoke(action, target.clone(), params, &change_id);
-    change["expectedRevision"] = session["revision"].clone();
+    let mut first = headless_invoke(action, target.clone(), params, &first_id);
+    if action != "session.tx" {
+        first["expectedRevision"] = session["revision"].clone();
+    }
     let tx = headless_invoke(
         "session.tx",
         target,
@@ -1136,10 +1158,10 @@ async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Va
         &tx_id,
     );
     let path = f.file(
-        "change.json",
-        json!({"schemaVersion":1, "steps":[change, tx]}),
+        "batch.json",
+        json!({"schemaVersion":1, "steps":[first, tx]}),
     );
-    let context = f.directory.path().join("change-context.json");
+    let context = f.directory.path().join("batch-context.json");
     let context = context.to_str().unwrap();
     let output = f
         .cli(&[
@@ -1154,25 +1176,25 @@ async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Va
             context,
         ])
         .await;
-    let report = headless_report(&output, 1);
-    assert_eq!(report["error"]["code"], "BATCH_OPERATION_FAILED");
+    let report = headless_report(&output, exit);
     assert_eq!(report["steps"].as_array().unwrap().len(), 1);
     let step = &report["steps"][0];
     assert_eq!(step["state"], "terminal");
-    assert_eq!(step["requestId"], change_id);
-    assert_eq!(step["operation"]["state"], "succeeded");
+    assert_eq!(step["requestId"], first_id);
+    assert_eq!(step["actionId"], action);
 
     let recovered = f
         .json(&[
             "operation",
             "get",
             "--request-id",
-            &change_id,
+            &first_id,
             "--request-context-json",
             context,
         ])
         .await;
     assert_eq!(operation(&recovered)["operationId"], step["operationId"]);
+    assert_eq!(operation(&recovered)["state"], step["operation"]["state"]);
     assert_eq!(operation(&recovered)["result"], step["operation"]["result"]);
     let missing = f
         .cli(&[
@@ -1189,9 +1211,59 @@ async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Va
         serde_json::from_slice::<Value>(&missing.stdout).unwrap()["error"]["code"],
         "NOT_FOUND"
     );
-    assert!(!write_started.load(Ordering::SeqCst));
     f.finish().await;
+    assert_eq!(writes.load(Ordering::SeqCst), expected_writes);
+    report
+}
+
+async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Value {
+    let report = assert_batch_stops_before_tx(action, params, None, 1).await;
+    assert_eq!(report["error"]["code"], "BATCH_OPERATION_FAILED");
+    let step = &report["steps"][0];
+    assert_eq!(step["operation"]["state"], "succeeded");
     step["operation"]["result"]["value"].clone()
+}
+
+#[tokio::test]
+async fn headless_incomplete_write_stops_before_next_tx_and_preserves_ranges() {
+    // 两次均只确认 a。未知例中 bc 在途，d 确定未提交。
+    for (exit, code, state, outcome, unknown) in [
+        (6, "BATCH_PARTIAL", "succeeded", "partial", json!([])),
+        (
+            7,
+            "BATCH_UNCONFIRMED",
+            "unknown",
+            "unknown",
+            json!([{"start":"1","end":"3"}]),
+        ),
+    ] {
+        let write = BackendWrite {
+            accepted_ranges: vec![ByteRange {
+                start: 0.into(),
+                end: 1.into(),
+            }],
+            unknown_ranges: serde_json::from_value(unknown.clone()).unwrap(),
+            error: Some(HostError::new("WRITE_TIMEOUT", "Serial write wait expired")),
+        };
+        let report = assert_batch_stops_before_tx(
+            "session.tx",
+            json!({"bytesBase64":"YWJjZA==","writeWaitMs":"1000"}),
+            Some(write),
+            exit,
+        )
+        .await;
+        assert_eq!(report["error"]["code"], code);
+        let operation = &report["steps"][0]["operation"];
+        assert_eq!(operation["state"], state);
+        assert_eq!(operation["result"]["kind"], "tx");
+        let receipt = &operation["result"]["value"];
+        assert_eq!(receipt["operationId"], operation["operationId"]);
+        assert_eq!(receipt["outcome"], outcome);
+        assert_eq!(receipt["bytesBase64"], "YWJjZA==");
+        assert_eq!(receipt["acceptedRanges"], json!([{"start":"0","end":"1"}]));
+        assert_eq!(receipt["unknownRanges"], unknown);
+        assert_eq!(receipt["backendError"]["code"], "WRITE_TIMEOUT");
+    }
 }
 
 #[tokio::test]
