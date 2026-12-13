@@ -116,6 +116,8 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 查看 `stop-during-receive/` 下的收据。两笔终态到达后，对端还须送入新数据。要求同一会话代次的后续采样满足 `bytesSentByStop < rxProgressAfterStop.rxBytes < 49152`，最终浏览器完整收到 192 批，录制队列和读者占用分别回到基线。浏览器在供数期间编辑、冻结和恢复。该测试不测界面停录按钮时延。
 
+2026-12-13 在 Windows 用 [#381](https://github.com/YanChao001/serial-workbench/pull/381) 的 `c43b82a9` 连续复验三轮。依次封存 101、100、100 批，两笔终态后再送入 74、73、80 批，每轮均收齐 49,152 字节。控制查询 P95 为 8.83–19.28 ms。[T06 固定负载](./host.md#四目标签名解析器组合负载)另核对慢读者、队列峰值和录制预算。
+
 **投递与呈现分段计时。** 只在负载前后校准。每次用测试进程的单调时钟包住一次页面 `performance.now()` 采样，前后各五次。每组取往返最短的一次，两组偏移的最小下界与最大上界组成 `hostMinusPageMs`。从 `host-receipt.json` 的 `clockSamples` 可复算估计范围。未计入页面计时取整、过程漂移或线程抢占，区间仅供定位。
 
 供数起点取内存对端成功入队后的打点，按每批末字节匹配页面收到并解析的 WebSocket 消息。页面首次观察到完整 DOM 记为正文完整，此后的动画回调另记为 `lastToNextFrameMs`。两者均不能证明物理屏幕已显示。Windows 上四倍降速、192 批并行录制的四轮复验如下，单位为毫秒。
