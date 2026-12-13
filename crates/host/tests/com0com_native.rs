@@ -16,22 +16,35 @@ const REQUEST: [u8; 6] = [0x00, 0x0a, 0xff, 0x0d, 0x11, 0x13];
 const REPLY: [u8; 7] = [0xff, 0x00, 0x13, 0x0d, 0x0a, 0x11, 0xfe];
 const PEER: &str = r#"
 $ErrorActionPreference = 'Stop'
-$port = [System.IO.Ports.SerialPort]::new($env:SWB_COM_PAIR_PEER, 9600)
+$bulk = $env:SWB_COM_TEST_BULK -eq '1'
+$baud = if ($bulk) { 115200 } else { 9600 }
+$port = [System.IO.Ports.SerialPort]::new($env:SWB_COM_PAIR_PEER, $baud)
 $port.ReadTimeout = 5000
 $port.WriteTimeout = 5000
 try {
     $port.Open()
     [Console]::WriteLine('COM peer ready')
     [Console]::Out.Flush()
-    $bytes = [byte[]]::new(6)
+    $tail = if ($bulk) { 4099 } else { 0 }
+    $bytes = [byte[]]::new(6 + $tail)
     $received = 0
     while ($received -lt $bytes.Length) {
         $received += $port.Read($bytes, $received, $bytes.Length - $received)
     }
-    if ([BitConverter]::ToString($bytes) -ne '00-0A-FF-0D-11-13') {
+    if ([BitConverter]::ToString($bytes, 0, 6) -ne '00-0A-FF-0D-11-13') {
         throw 'Independent COM peer received different bytes'
     }
     $reply = [byte[]](0xff, 0x00, 0x13, 0x0d, 0x0a, 0x11, 0xfe)
+    if ($bulk) {
+        $response = [byte[]]::new($reply.Length + $tail)
+        $reply.CopyTo($response, 0)
+        for ($i = 0; $i -lt $tail; $i++) {
+            $value = (37 * $i + ($i -shr 8)) -band 255
+            if ($bytes[6 + $i] -ne $value) { throw "COM request mismatch at offset $i" }
+            $response[$response.Length - 1 - $i] = $value
+        }
+        $reply = $response
+    }
     $port.Write($reply, 0, $reply.Length)
     if ([Console]::ReadLine() -ne 'release') { throw 'Missing end-of-exchange acknowledgement' }
 } finally {
@@ -129,6 +142,16 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
         error.error.code.as_str(),
         "ACCESS_DENIED" | "DEVICE_BUSY"
     ));
+    let bulk = serials.is_some();
+    let mut configuration = configuration;
+    let mut request = REQUEST.to_vec();
+    let mut reply = REPLY.to_vec();
+    if bulk {
+        // 先按默认 9600 打开，再在线换参。尾部跨越 4 KiB，反序应答能排除本地回显。
+        configuration.baud_rate = PositiveU64::try_from(U64::from(115_200)).unwrap();
+        request.extend((0..4099).map(|i| (37 * i + (i >> 8)) as u8));
+        reply.extend(request[REQUEST.len()..].iter().rev());
+    }
     let observed = local.configure(&configuration).unwrap();
     let readback: SerialConfiguration =
         serde_json::from_value(serde_json::to_value(observed.readback).unwrap()).unwrap();
@@ -137,6 +160,7 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
     let mut peer = tokio::process::Command::new("powershell.exe")
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", PEER])
         .env("SWB_COM_PAIR_PEER", &right.system_name)
+        .env("SWB_COM_TEST_BULK", if bulk { "1" } else { "0" })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .kill_on_drop(true)
@@ -148,9 +172,10 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
         .unwrap()
         .unwrap();
     assert_eq!(event.as_deref(), Some("COM peer ready"));
+    let sent = request.len();
     let mut write = local
         .begin_write(
-            WritePayload::owned(Arc::from(REQUEST)),
+            WritePayload::owned(Arc::from(request)),
             WAIT,
             Arc::new(AtomicBool::new(false)),
             Arc::new(AtomicBool::new(false)),
@@ -168,16 +193,16 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
         result.accepted_ranges,
         [ByteRange {
             start: 0.into(),
-            end: (REQUEST.len() as u64).into()
+            end: (sent as u64).into()
         }]
     );
     assert!(result.unknown_ranges.is_empty() && result.error.is_none());
     let mut received = Vec::new();
-    while received.len() < REPLY.len() {
+    while received.len() < reply.len() {
         assert!(Instant::now() < deadline, "COM receive deadline exceeded");
         received.extend_from_slice(&local.read(64, Duration::from_millis(20)).unwrap().bytes);
     }
-    assert_eq!(received, REPLY);
+    assert_eq!(received, reply);
 
     tokio::time::timeout(WAIT, peer.stdin.take().unwrap().write_all(b"release\n"))
         .await
@@ -199,7 +224,8 @@ async fn verify_standard_pair(ports: [String; 2], serials: Option<[String; 2]>) 
             .unwrap();
     }
     println!(
-        "verified Windows COM configuration, native exclusion, bidirectional bytes and endpoint reopen"
+        "verified Windows COM configuration, native exclusion, bidirectional bytes and endpoint reopen; request={sent} reply={}",
+        reply.len()
     );
 }
 
