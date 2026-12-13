@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { binaryBytes, chunkBytes } from "../e2e/browser/receive-view.ts";
+
+const source = binaryBytes();
+const chunks = source.length / chunkBytes;
+const digest = (length) =>
+  createHash("sha256").update(source.subarray(0, length)).digest("hex");
+
+export function inputTiming(sample, browser) {
+  const { action, eventMs, deliveredMs, nextFrameMs } = sample;
+  const { frameProbe, pageStartMs } = browser;
+  const offset = frameProbe.pageStartMs - pageStartMs;
+  assert([eventMs, deliveredMs, nextFrameMs, offset].every(Number.isFinite));
+  assert(eventMs <= deliveredMs && deliveredMs <= nextFrameMs);
+  // 两个观察器分别记时。只报告相交区间，不能把整帧或整个脚本都算作输入耗时。
+  const overlap = ({ startMs, durationMs }) =>
+    startMs + offset < nextFrameMs && startMs + offset + durationMs > eventMs;
+  const frames = frameProbe.longFrames;
+  return {
+    action,
+    chunks: sample.chunks,
+    queueMs: deliveredMs - eventMs,
+    afterDeliveryMs: nextFrameMs - deliveredMs,
+    totalMs: nextFrameMs - eventMs,
+    frames:
+      frames === null
+        ? null
+        : frames.filter(overlap).map((frame) => ({
+            startFromEventMs: frame.startMs + offset - eventMs,
+            durationMs: frame.durationMs,
+            scripts: frame.scripts.filter(overlap).map((script) => ({
+              invoker: script.invoker,
+              startFromEventMs: script.startMs + offset - eventMs,
+              durationMs: script.durationMs,
+              forcedStyleAndLayoutMs: script.forcedStyleAndLayoutMs,
+            })),
+          })),
+  };
+}
+
+export function checkReceive(host, browser, stopping) {
+  const { recording } = host;
+  assert.equal(host.opens, 1);
+  assert.equal(host.writes, 0);
+  assert.deepEqual(browser.writeEpochs, []);
+  assert.equal(browser.discontinuity, false);
+  assert.equal(browser.cpuThrottle, 4);
+  assert.equal(host.chunkBytes, chunkBytes);
+  assert.equal(host.rxBytes, source.length);
+  assert.equal(browser.bytes, source.length);
+  assert.equal(host.rawSha256, digest(source.length));
+  assert.equal(browser.rawSha256, host.rawSha256);
+  const recorded = recording.rxBytes / chunkBytes;
+  assert(Number.isInteger(recorded));
+  if (stopping) {
+    assert(recorded >= chunks / 2 && recorded < chunks);
+    const after = recording.rxProgressAfterStop.rxBytes;
+    assert(recording.bytesSentByStop < after && after < source.length);
+    assert.equal(
+      recording.bytesSentByStop + recording.chunksSentAfterStop * chunkBytes,
+      source.length,
+    );
+  } else {
+    assert.equal(recorded, chunks);
+  }
+  assert.equal(recording.rawSha256, digest(recording.rxBytes));
+  for (const stage of ["written", "flushed", "synced", "verified"])
+    assert.equal(recording.watermarks[stage], String(recorded), stage);
+  assert.equal(
+    recording.afterStop.captureQueue.usedBytes,
+    recording.before.captureQueue.usedBytes,
+  );
+  assert.equal(
+    recording.afterBrowserExit.reader.usedBytes,
+    recording.before.reader.usedBytes,
+  );
+
+  const inputs = browser.controls
+    .filter(({ action }) => action === "input")
+    .map((s) => inputTiming(s, browser));
+  assert.equal(inputs.length, 6);
+  const tail = browser.tailControls.map((s) => inputTiming(s, browser));
+  assert.deepEqual(
+    tail.map((s) => s.action),
+    ["keydown", "pointerdown"],
+  );
+  const slow = inputs.filter((s) => s.totalMs >= browser.referenceMs).length;
+  assert.equal(slow, browser.inputFromEventAtOrAboveReference);
+  assert.equal(
+    inputs.filter((s) => s.afterDeliveryMs >= browser.referenceMs).length,
+    browser.inputAtOrAboveReference,
+  );
+  return {
+    recorded,
+    chunksSentAfterStop: recording.chunksSentAfterStop,
+    referenceMs: browser.referenceMs,
+    slow,
+    inputs,
+    tail,
+  };
+}
+
+if (import.meta.main) {
+  const root = process.argv[2];
+  assert(root, "Expected slow-receive directory");
+  function check(directory, stopping) {
+    const read = (name) =>
+      JSON.parse(readFileSync(join(directory, name + "-receipt.json"), "utf8"));
+    return checkReceive(read("host"), read("browser"), stopping);
+  }
+  console.log(
+    JSON.stringify(
+      {
+        complete: check(root, false),
+        stopped: check(join(root, "stop-during-receive"), true),
+      },
+      null,
+      2,
+    ),
+  );
+}

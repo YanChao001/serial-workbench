@@ -237,7 +237,9 @@ Windows 另跑九次本地诊断。对同一构建加读数计时，用源码映
 
 在投递前读取草稿框位置，将四分之三进度确认和开启采样合并为一次页面调用。仍按可信事件和实际目标检查。Windows 四轮中，按键和点击分别落在第 163、160、156、151 批，按键到下一次动画回调用时 32、23、236、222 毫秒。四轮均独立核对 192 条录制。另用隔离页面拦下字符 `x`，按预期触发草稿不符，Host 失败收据保留了四项水位 192，未生成成功收据。
 
-**定位长帧。** 设置 `SWB_TEST_RECEIVE_LONG_FRAMES=1` 后，配对接收场景复用[回放长帧观察器](../../e2e/paired-browser-frame-probe.mjs)。对齐页面事件时给每个 `startMs` 加上 `frameProbe.pageStartMs - pageStartMs`。对照按键的 `eventMs`、`deliveredMs`、`nextFrameMs` 和脚本的 `forcedStyleAndLayoutMs`，区分事件排队和回调前等待。无支持时 `longFrames` 为 `null`。观察器不额外读取布局或复制正文。
+**定位长帧。** 四目标 `slow-receive` 同时启用长帧与末段输入。[收据核对](../../scripts/ci-receive.mjs)复算完整数据、录制前缀、四项水位、停录后继续接收和资源回收。下载产物后可用 `node scripts/ci-receive.mjs <slow-receive 目录>` 重算 `input-timing.json`。每轮分别列六次输入和末段按键、指针。长帧与脚本只按时间相交列出，耗时为完整时长，不能直接相加或归因。100 ms 用于观察，不作通过阈值。
+
+本地设置 `SWB_TEST_RECEIVE_LONG_FRAMES=1` 后，配对接收场景复用[回放长帧观察器](../../e2e/paired-browser-frame-probe.mjs)。对齐页面事件时给每个 `startMs` 加上 `frameProbe.pageStartMs - pageStartMs`。对照按键的 `eventMs`、`deliveredMs`、`nextFrameMs` 和脚本的 `forcedStyleAndLayoutMs`，区分事件排队和回调前等待。无支持时 `longFrames` 为 `null`。观察器不额外读取布局或复制正文。
 
 两轮最长帧分别为 606、577 毫秒，脚本内样式与排版占 478、506 毫秒。另做三轮临时计时，布局累计 3.02–3.29 秒，正文追加后首次读取视口高度单次最多等待 724 毫秒。尺寸观察回调触发的跟随每轮累计约 2 毫秒。其中一轮已发布第 192 批，页面仍先显示第 172 批，用时 360 毫秒才追到下一次提交。该现象并非每轮都有，避免据此跳过正常的中间追加或跟随。
 

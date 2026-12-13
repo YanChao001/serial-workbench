@@ -1224,6 +1224,17 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
       "grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log",
     ),
   );
+  const receive = runtime
+    .split(/^ {6}- name: /m)
+    .find((step) => step.startsWith("验证慢视图下的完整录制和中途停录"));
+  assert.ok(receive);
+  assert.ok(receive.includes('SWB_TEST_RECEIVE_LONG_FRAMES: "1"'));
+  assert.ok(receive.includes('SWB_TEST_RECEIVE_TAIL_INPUT: "1"'));
+  assert.ok(
+    receive.includes(
+      'node scripts/ci-receive.mjs "$output" > "$output/input-timing.json"',
+    ),
+  );
   for (const [step, suite] of [
     ["验证原生 runtime 安装布局与故障", "all"],
     ["定向验证 Host 管道、串口写入轮转和自动恢复", "host-ipc"],
