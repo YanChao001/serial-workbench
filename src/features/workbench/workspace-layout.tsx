@@ -34,7 +34,6 @@ import type {
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import type {
-  HostActionAvailability,
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
@@ -166,6 +165,7 @@ import {
 import { CredentialSendControl } from "./credential-send-control";
 import { createDraftStore } from "./draft-store";
 import { useViewSend } from "./view-send";
+import { useObservedActions } from "./use-tool-action-availability";
 import { restoreViewDraftIdentity, viewDraftKey } from "./draft-identity";
 import { resolveViewDevice } from "./view-device";
 import { ActivityPanel } from "./activity-panel";
@@ -1062,17 +1062,6 @@ export function WorkspaceLayout({
   const [sendPermissionPreview, setSendPermissionPreview] =
     useState<SendPermissionPreview | null>(null);
   const checkBytes = sendPermissionPreview?.bytes;
-  const [observation, setObservation] = useState<{
-    owner: string;
-    watch: typeof watchActions;
-    values: readonly HostActionAvailability[];
-  }>();
-  // 快捷键在布局提交时就会注册，不能等旧订阅的清理 effect 才撤下授权。
-  const availability =
-    observation?.owner === nativeOwnershipKey &&
-    observation.watch === watchActions
-      ? observation.values
-      : [];
   const focusRevision = useRef(0);
   const pending = useRef(new Set<AbortController>());
   const watched = useRef(new Map<string, () => void>());
@@ -2542,50 +2531,42 @@ export function WorkspaceLayout({
     }));
   }
 
-  const inputs = useMemo<HostActionCheckInput[]>((): HostActionCheckInput[] => {
+  // 改稿立即撤下旧字节的授权。关闭连接的观察只随目标和归属变化。
+  const closeInputs = useMemo(() => {
     const values: HostActionCheckInput[] = [];
-    if (target && checkedWriteWaitMs !== undefined) {
-      if (checkBytes?.length)
-        values.push({
-          actionId: "session.tx",
-          target,
-          params: {
-            bytesBase64: bytesToBase64(checkBytes),
-            writeWaitMs: checkedWriteWaitMs,
-          },
-        });
-      values.push({ actionId: closeActionId, target, params: {} });
+    if (target) values.push({ actionId: closeActionId, target, params: {} });
+    for (const input of [connectionCloseInput, reconnectCloseInput]) {
+      if (input && !values.some((value) => sameActionInput(value, input)))
+        values.push(input);
     }
-    if (connectionCloseInput) values.push(connectionCloseInput);
-    if (
-      reconnectCloseInput &&
-      !values.some((value) => sameActionInput(value, reconnectCloseInput))
-    )
-      values.push(reconnectCloseInput);
     return values;
-  }, [
-    target,
-    checkedWriteWaitMs,
-    checkBytes,
-    connectionCloseInput,
-    reconnectCloseInput,
-    closeActionId,
-  ]);
-  useEffect(() => {
-    let active = true;
-    const stop = watchActions(inputs, (values) => {
-      if (active)
-        setObservation({
-          owner: nativeOwnershipKey,
-          watch: watchActions,
-          values,
-        });
-    });
-    return () => {
-      active = false;
-      stop();
-    };
-  }, [nativeOwnershipKey, watchActions, inputs]);
+  }, [target, closeActionId, connectionCloseInput, reconnectCloseInput]);
+  const sendInputs = useMemo((): HostActionCheckInput[] => {
+    if (!target || checkedWriteWaitMs === undefined || !checkBytes?.length)
+      return [];
+    return [
+      {
+        actionId: "session.tx",
+        target,
+        params: {
+          bytesBase64: bytesToBase64(checkBytes),
+          writeWaitMs: checkedWriteWaitMs,
+        },
+      },
+    ];
+  }, [target, checkedWriteWaitMs, checkBytes]);
+  const closeChecks = useObservedActions(
+    closeInputs,
+    watchActions,
+    nativeOwnershipKey,
+  );
+  const sendChecks = useObservedActions(
+    sendInputs,
+    watchActions,
+    nativeOwnershipKey,
+  );
+  const inputs = [...sendInputs, ...closeInputs];
+  const availability = [...sendChecks, ...closeChecks];
   function allowed(actionId: string, checkedInput?: HostActionCheckInput) {
     const input =
       checkedInput ?? inputs.find((value) => value.actionId === actionId);
