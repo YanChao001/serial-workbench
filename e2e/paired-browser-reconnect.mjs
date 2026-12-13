@@ -176,13 +176,56 @@ try {
     assert.deepEqual(writes, []);
     process.stdout.write(`configuration-confirmed ${expectedRevision}\n`);
     await expect(log).toContainText("write-ready");
+    const independentModes = await checkIndependentModes();
     await transmit();
     assert.deepEqual(writes, [[sessionId, epoch]]);
     return {
       configuration: configurations[0],
       pendingDisabledSend: true,
       preservedDraft: true,
+      independentModes,
     };
+  }
+  async function checkIndependentModes() {
+    const { expectRawBytes } = await import("./browser/receive-view.ts");
+    const received = Buffer.from("check-config\r\nwrite-ready\r\n");
+    const rawSha256 = await expectRawBytes(page, received);
+    await expect(draft).toHaveValue("CHECK");
+    await expect(
+      send.getByRole("radio", { name: "Text", exact: true }),
+    ).toBeChecked();
+    const hex = send.getByRole("radio", { name: "HEX", exact: true });
+    await hex.click();
+    const valid = "43 48 45 43 4B";
+    await expect(draft).toHaveValue(valid);
+    const invalid = "43 48 4Z 43 4B";
+    await draft.fill(invalid);
+    await expect(button).toBeDisabled();
+    const receive = page.getByRole("region", { name: "Receive", exact: true });
+    await expect(
+      receive.getByRole("radio", { name: "HEX", exact: true }),
+    ).toBeChecked();
+    await receive.getByRole("radio", { name: "Text", exact: true }).click();
+    await expect(log).toContainText("check-config");
+    await expect(log).toContainText("write-ready");
+    await expect(hex).toBeChecked();
+    await expect(draft).toHaveValue(invalid);
+    await expect(draft).toHaveAttribute("aria-invalid", "true");
+    await expect(draft).toHaveAccessibleDescription(
+      /Invalid HEX in the draft at character 8\./,
+    );
+    await draft.press("ControlOrMeta+Enter");
+    await expect(draft).toHaveJSProperty("selectionStart", 7);
+    await expect(draft).toHaveJSProperty("selectionEnd", 8);
+    await expect(button).toBeDisabled();
+    await page.keyboard.type("5");
+    await expect(draft).toHaveValue(valid);
+    await expect(send.getByRole("note", { name: "Bytes to send" })).toHaveText(
+      "5 B",
+    );
+    await expect(button).toBeEnabled();
+    assert.deepEqual(writes, []);
+    return { rawSha256, draftHex: valid };
   }
   async function reconnect() {
     const nextEpoch = String(BigInt(epoch) + 1n);
