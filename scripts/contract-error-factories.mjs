@@ -393,6 +393,78 @@ function guard(target, file) {
   };
 }
 
+// 用相同模板构造共享函数和待比对的分支，参数以外的语句必须完全相同。
+function tagged(kind, branch, key, tag, validate) {
+  return `{
+        if (__swbObject(data)) {
+          if (!__swbPresent(data.kind, data, "kind")) { vErrors = __swbAdd_required(vErrors, instancePath, "kind", ${branch}); errors++; }
+          if (!__swbPresent(data.value, data, "value")) { vErrors = __swbAdd_required(vErrors, instancePath, "value", ${branch}); errors++; }
+          for (const ${key} of Object.keys(data)) {
+            if (!(${key} === "kind" || ${key} === "value")) { vErrors = __swbAdd_additionalProperties(vErrors, instancePath, ${key}, ${branch}); errors++; }
+          }
+          if (__swbPresent(data.kind, data, "kind")) {
+            let ${tag} = data.kind;
+            if (typeof ${tag} !== "string") { vErrors = __swbProperty_type(vErrors, instancePath, "string", "/kind", ${branch}); errors++; }
+            if (${kind} !== ${tag}) { vErrors = __swbProperty_const(vErrors, instancePath, ${kind}, "/kind", ${branch}); errors++; }
+          }
+          if (__swbPresent(data.value, data, "value")) {
+            if (!${validate}(data.value, __swbChild((instancePath + "/value"), (data), ("value"), (rootData)))) {
+              vErrors = __swbMerge(vErrors, ${validate}.errors);
+              errors = vErrors.length;
+            }
+          }
+        } else { vErrors = __swbAdd_type(vErrors, instancePath, "object", ${branch}); errors++; }
+      }`;
+}
+helpers.set(
+  "__swbTagged",
+  `function __swbTagged(data, instancePath, rootData, validate, kind, branch) {
+  let vErrors = null;
+  let errors = 0;
+  ${tagged("kind", "branch", "key", "tag", "validate")}
+  return vErrors;
+}`,
+);
+
+// 仅识别顶层、独占一次分派且错误计数从零开始的标准校验器。
+function tagCases(fn, file, cases) {
+  const prefix = `function ${fn.name.text}(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
+  let vErrors = null;
+  let errors = 0;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    const tag0 = data.kind;
+    if (typeof tag0 == "string") {`;
+  if (!file.text.startsWith(prefix, fn.getStart(file))) return;
+  const [, , object, assign, result] = fn.body.statements;
+  const checks = object.thenStatement.statements;
+  const tests = checks[1].thenStatement.statements;
+  if (
+    fn.body.statements.length !== 5 ||
+    checks.length !== 2 ||
+    tests.length !== 1 ||
+    assign.getText(file) !== `${fn.name.text}.errors = vErrors;` ||
+    result.getText(file) !== "return errors === 0;"
+  )
+    return;
+  let node = tests[0];
+  for (let branch = 0; node && ts.isIfStatement(node); branch++) {
+    const kind = /^tag0 === ("\w+")$/.exec(node.expression.getText(file))?.[1];
+    if (!kind) break;
+    cases.push({ target: node.thenStatement, kind, branch });
+    node = node.elseStatement;
+  }
+}
+
+function render(file, edits, start = 0, stop = file.end) {
+  const parts = [];
+  for (const { target, call } of edits) {
+    parts.push(file.text.slice(start, target.getStart(file)), call);
+    start = target.end;
+  }
+  parts.push(file.text.slice(start, stop));
+  return parts.join("");
+}
+
 /** 共享 Host 诊断和字段上下文，保留校验分支、调用次序和错误计数。 */
 export function shareHostValidationErrors(source) {
   const file = ts.createSourceFile(
@@ -407,6 +479,15 @@ export function shareHostValidationErrors(source) {
   const tables = propertyTables(file);
   const edits = [];
   const checks = [];
+  const cases = [];
+  const validators = new Map();
+  let parent;
+  for (const fn of file.statements) {
+    if (ts.isFunctionDeclaration(fn) && /^validate\d+$/.test(fn.name?.text)) {
+      validators.set(fn.name.text, fn.name);
+      tagCases(fn, file, cases);
+    }
+  }
   let validatorBody;
   let end = 0;
   let collision = false;
@@ -423,6 +504,16 @@ export function shareHostValidationErrors(source) {
           : undefined;
     }
     tables.observe(node);
+    // 子函数只放行顶层声明、直接调用、属性读取和别名，重绑或遮蔽时不合并。
+    if (ts.isIdentifier(node) && validators.has(node.text)) {
+      const read =
+        (ts.isVariableDeclaration(parent) && node === parent.initializer) ||
+        (node === parent.expression &&
+          (ts.isCallExpression(parent) ||
+            ts.isPropertyAccessExpression(parent)));
+      if (!read && validators.get(node.text) !== node)
+        validators.delete(node.text);
+    }
     if (ts.isIdentifier(node) && helpers.has(node.text)) collision = true;
     if (node.pos >= end) {
       if (
@@ -441,7 +532,10 @@ export function shareHostValidationErrors(source) {
         for (const helper of match.dependencies ?? []) used.add(helper);
       }
     }
+    const previous = parent;
+    parent = node;
     ts.forEachChild(node, visit);
+    parent = previous;
     validatorBody = outer;
   }
   visit(file);
@@ -454,20 +548,26 @@ export function shareHostValidationErrors(source) {
     }
   }
   if (!edits.length) return source;
-  const parts = [];
-  end = 0;
-  for (const { target, call } of edits.sort(
-    (a, b) => a.target.pos - b.target.pos,
-  )) {
-    parts.push(source.slice(end, target.getStart(file)), call);
-    end = target.end;
+  edits.sort((a, b) => a.target.pos - b.target.pos);
+  let i = 0;
+  for (const { target, kind, branch } of cases) {
+    while (edits[i]?.target.end <= target.pos) i++;
+    let j = i;
+    while (edits[j]?.target.end <= target.end) j++;
+    if (i === j) continue;
+    const start = target.getStart(file);
+    const body = render(file, edits.slice(i, j), start, target.end);
+    const key = /for \(const (key\d+) of/.exec(body)?.[1];
+    const tag = /let (data\d+) = data\.kind;/.exec(body)?.[1];
+    const child = /if \(!(validate\d+)\(data\.value,/.exec(body)?.[1];
+    if (!key || !tag || !validators.has(child)) continue;
+    if (body !== tagged(kind, branch, key, tag, child)) continue;
+    const call = `{ vErrors = __swbTagged(data, instancePath, rootData, ${child}, ${kind}, ${branch}); errors = vErrors?.length ?? 0; }`;
+    edits.splice(i, j - i, { target, call });
+    used.add("__swbTagged");
   }
-  parts.push(source.slice(end));
-  if (used.size)
-    parts.push(
-      "\n",
-      [...used].map((name) => helpers.get(name)).join("\n"),
-      "\n",
-    );
-  return parts.join("");
+  const body = render(file, edits);
+  return used.size
+    ? body + "\n" + [...used].map((name) => helpers.get(name)).join("\n") + "\n"
+    : body;
 }

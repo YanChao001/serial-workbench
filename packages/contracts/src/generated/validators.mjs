@@ -2112,123 +2112,25 @@ function validate41(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "window") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("window" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "window",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate42(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate42.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate42,
+          "window",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "geometry") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("geometry" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "geometry",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate43(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate43.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate43,
+          "geometry",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "maximized") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -2793,64 +2695,15 @@ function validate41(
           errors++;
         }
       } else if (tag0 === "system") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 8);
-            errors++;
-          }
-          for (const key14 of Object.keys(data)) {
-            if (!(key14 === "kind" || key14 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key14,
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data21 = data.kind;
-            if (typeof data21 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-            if ("system" !== data21) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "system",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate59(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate59.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 8);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate59,
+          "system",
+          8,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "autostart") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -2946,182 +2799,35 @@ function validate41(
           errors++;
         }
       } else if (tag0 === "settings_applied") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 10);
-            errors++;
-          }
-          for (const key17 of Object.keys(data)) {
-            if (!(key17 === "kind" || key17 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key17,
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data26 = data.kind;
-            if (typeof data26 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-            if ("settings_applied" !== data26) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings_applied",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate63(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate63.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 10);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate63,
+          "settings_applied",
+          10,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "update_status") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 11);
-            errors++;
-          }
-          for (const key18 of Object.keys(data)) {
-            if (!(key18 === "kind" || key18 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key18,
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data28 = data.kind;
-            if (typeof data28 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-            if ("update_status" !== data28) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "update_status",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate70(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate70.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 11);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate70,
+          "update_status",
+          11,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "update_progress") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 12);
-            errors++;
-          }
-          for (const key19 of Object.keys(data)) {
-            if (!(key19 === "kind" || key19 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key19,
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data30 = data.kind;
-            if (typeof data30 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-            if ("update_progress" !== data30) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "update_progress",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate75(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate75.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 12);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate75,
+          "update_progress",
+          12,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "installed") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -3194,123 +2900,25 @@ function validate41(
           errors++;
         }
       } else if (tag0 === "diagnostics") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 14);
-            errors++;
-          }
-          for (const key22 of Object.keys(data)) {
-            if (!(key22 === "kind" || key22 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key22,
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data34 = data.kind;
-            if (typeof data34 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-            if ("diagnostics" !== data34) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "diagnostics",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate101(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate101.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 14);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate101,
+          "diagnostics",
+          14,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "recovery") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 15);
-            errors++;
-          }
-          for (const key23 of Object.keys(data)) {
-            if (!(key23 === "kind" || key23 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key23,
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data36 = data.kind;
-            if (typeof data36 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-            if ("recovery" !== data36) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "recovery",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate105(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate105.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 15);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate105,
+          "recovery",
+          15,
+        );
+        errors = vErrors?.length ?? 0;
       } else {
         const err122 = {
           instancePath,
@@ -6936,241 +6544,45 @@ function validate161(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "event") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("event" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "event",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate162(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate162.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate162,
+          "event",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "redacted") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("redacted" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "redacted",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate240(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate240.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate240,
+          "redacted",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "tx_settlement") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 2);
-            errors++;
-          }
-          for (const key2 of Object.keys(data)) {
-            if (!(key2 === "kind" || key2 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key2,
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data4 = data.kind;
-            if (typeof data4 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-            if ("tx_settlement" !== data4) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "tx_settlement",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate255(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate255.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 2);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate255,
+          "tx_settlement",
+          2,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "reader_gap") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 3);
-            errors++;
-          }
-          for (const key3 of Object.keys(data)) {
-            if (!(key3 === "kind" || key3 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key3,
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data6 = data.kind;
-            if (typeof data6 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-            if ("reader_gap" !== data6) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "reader_gap",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate260(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate260.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 3);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate260,
+          "reader_gap",
+          3,
+        );
+        errors = vErrors?.length ?? 0;
       } else {
         const err24 = {
           instancePath,
@@ -8767,64 +8179,15 @@ function validate336(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "preset") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("preset" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "preset",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate337(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate337.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate337,
+          "preset",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "bundled") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -16703,2247 +16066,385 @@ function validate40(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "client_effect") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("client_effect" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "client_effect",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate41(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate41.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate41,
+          "client_effect",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_status") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("capture_status" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_status",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate108(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate108.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate108,
+          "capture_status",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_verification") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 2);
-            errors++;
-          }
-          for (const key2 of Object.keys(data)) {
-            if (!(key2 === "kind" || key2 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key2,
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data4 = data.kind;
-            if (typeof data4 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-            if ("capture_verification" !== data4) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_verification",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate135(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate135.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 2);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate135,
+          "capture_verification",
+          2,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_position") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 3);
-            errors++;
-          }
-          for (const key3 of Object.keys(data)) {
-            if (!(key3 === "kind" || key3 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key3,
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data6 = data.kind;
-            if (typeof data6 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-            if ("replay_position" !== data6) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_position",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate148(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate148.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 3);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate148,
+          "replay_position",
+          3,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_peer_progress") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 4);
-            errors++;
-          }
-          for (const key4 of Object.keys(data)) {
-            if (!(key4 === "kind" || key4 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key4,
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data8 = data.kind;
-            if (typeof data8 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-            if ("replay_peer_progress" !== data8) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_peer_progress",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate280(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate280.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 4);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate280,
+          "replay_peer_progress",
+          4,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_peer_closed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 5);
-            errors++;
-          }
-          for (const key5 of Object.keys(data)) {
-            if (!(key5 === "kind" || key5 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key5,
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data10 = data.kind;
-            if (typeof data10 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-            if ("replay_peer_closed" !== data10) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_peer_closed",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate287(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate287.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 5);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate287,
+          "replay_peer_closed",
+          5,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_metadata") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 6);
-            errors++;
-          }
-          for (const key6 of Object.keys(data)) {
-            if (!(key6 === "kind" || key6 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key6,
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data12 = data.kind;
-            if (typeof data12 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-            if ("file_metadata" !== data12) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_metadata",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate292(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate292.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 6);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate292,
+          "file_metadata",
+          6,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_installed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 7);
-            errors++;
-          }
-          for (const key7 of Object.keys(data)) {
-            if (!(key7 === "kind" || key7 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key7,
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data14 = data.kind;
-            if (typeof data14 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-            if ("node_package_installed" !== data14) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_installed",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate299(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate299.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 7);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate299,
+          "node_package_installed",
+          7,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_changed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 8);
-            errors++;
-          }
-          for (const key8 of Object.keys(data)) {
-            if (!(key8 === "kind" || key8 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key8,
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data16 = data.kind;
-            if (typeof data16 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-            if ("node_package_changed" !== data16) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_changed",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate299(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate299.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 8);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate299,
+          "node_package_changed",
+          8,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_uninstalled") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 9);
-            errors++;
-          }
-          for (const key9 of Object.keys(data)) {
-            if (!(key9 === "kind" || key9 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key9,
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data18 = data.kind;
-            if (typeof data18 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-            if ("node_package_uninstalled" !== data18) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_uninstalled",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate308(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate308.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 9);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate308,
+          "node_package_uninstalled",
+          9,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_source_changed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 10);
-            errors++;
-          }
-          for (const key10 of Object.keys(data)) {
-            if (!(key10 === "kind" || key10 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key10,
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data20 = data.kind;
-            if (typeof data20 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-            if ("node_source_changed" !== data20) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_source_changed",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate313(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate313.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 10);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate313,
+          "node_source_changed",
+          10,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_transfer") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 11);
-            errors++;
-          }
-          for (const key11 of Object.keys(data)) {
-            if (!(key11 === "kind" || key11 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key11,
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data22 = data.kind;
-            if (typeof data22 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-            if ("file_transfer" !== data22) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_transfer",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate321(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate321.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 11);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate321,
+          "file_transfer",
+          11,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "protocol_batch_files") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 12);
-            errors++;
-          }
-          for (const key12 of Object.keys(data)) {
-            if (!(key12 === "kind" || key12 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key12,
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data24 = data.kind;
-            if (typeof data24 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-            if ("protocol_batch_files" !== data24) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "protocol_batch_files",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate327(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate327.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 12);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate327,
+          "protocol_batch_files",
+          12,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "settings") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 13);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 13);
-            errors++;
-          }
-          for (const key13 of Object.keys(data)) {
-            if (!(key13 === "kind" || key13 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key13,
-                13,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data26 = data.kind;
-            if (typeof data26 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                13,
-              );
-              errors++;
-            }
-            if ("settings" !== data26) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings",
-                "/kind",
-                13,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate331(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate331.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 13);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate331,
+          "settings",
+          13,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 14);
-            errors++;
-          }
-          for (const key14 of Object.keys(data)) {
-            if (!(key14 === "kind" || key14 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key14,
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data28 = data.kind;
-            if (typeof data28 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-            if ("workspace" !== data28) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate383(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate383.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 14);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate383,
+          "workspace",
+          14,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_configuration_import") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 15);
-            errors++;
-          }
-          for (const key15 of Object.keys(data)) {
-            if (!(key15 === "kind" || key15 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key15,
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data30 = data.kind;
-            if (typeof data30 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-            if ("workspace_configuration_import" !== data30) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_configuration_import",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate434(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate434.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 15);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate434,
+          "workspace_configuration_import",
+          15,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "command_library_revision") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 16);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 16);
-            errors++;
-          }
-          for (const key16 of Object.keys(data)) {
-            if (!(key16 === "kind" || key16 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key16,
-                16,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data32 = data.kind;
-            if (typeof data32 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                16,
-              );
-              errors++;
-            }
-            if ("command_library_revision" !== data32) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "command_library_revision",
-                "/kind",
-                16,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate438(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate438.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 16);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate438,
+          "command_library_revision",
+          16,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "shutdown_requested") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 17);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 17);
-            errors++;
-          }
-          for (const key17 of Object.keys(data)) {
-            if (!(key17 === "kind" || key17 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key17,
-                17,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data34 = data.kind;
-            if (typeof data34 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                17,
-              );
-              errors++;
-            }
-            if ("shutdown_requested" !== data34) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "shutdown_requested",
-                "/kind",
-                17,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate441(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate441.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 17);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate441,
+          "shutdown_requested",
+          17,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "opened") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 18);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 18);
-            errors++;
-          }
-          for (const key18 of Object.keys(data)) {
-            if (!(key18 === "kind" || key18 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key18,
-                18,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data36 = data.kind;
-            if (typeof data36 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                18,
-              );
-              errors++;
-            }
-            if ("opened" !== data36) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "opened",
-                "/kind",
-                18,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate444(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate444.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 18);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate444,
+          "opened",
+          18,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "virtual_serial_pair") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 19);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 19);
-            errors++;
-          }
-          for (const key19 of Object.keys(data)) {
-            if (!(key19 === "kind" || key19 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key19,
-                19,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data38 = data.kind;
-            if (typeof data38 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                19,
-              );
-              errors++;
-            }
-            if ("virtual_serial_pair" !== data38) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "virtual_serial_pair",
-                "/kind",
-                19,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate450(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate450.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 19);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate450,
+          "virtual_serial_pair",
+          19,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "tool_handoff") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 20);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 20);
-            errors++;
-          }
-          for (const key20 of Object.keys(data)) {
-            if (!(key20 === "kind" || key20 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key20,
-                20,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data40 = data.kind;
-            if (typeof data40 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                20,
-              );
-              errors++;
-            }
-            if ("tool_handoff" !== data40) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "tool_handoff",
-                "/kind",
-                20,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate453(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate453.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 20);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate453,
+          "tool_handoff",
+          20,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "usb_dfu_flash") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 21);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 21);
-            errors++;
-          }
-          for (const key21 of Object.keys(data)) {
-            if (!(key21 === "kind" || key21 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key21,
-                21,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data42 = data.kind;
-            if (typeof data42 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                21,
-              );
-              errors++;
-            }
-            if ("usb_dfu_flash" !== data42) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "usb_dfu_flash",
-                "/kind",
-                21,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate468(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate468.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 21);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate468,
+          "usb_dfu_flash",
+          21,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "open_ocd_flash") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 22);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 22);
-            errors++;
-          }
-          for (const key22 of Object.keys(data)) {
-            if (!(key22 === "kind" || key22 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key22,
-                22,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data44 = data.kind;
-            if (typeof data44 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                22,
-              );
-              errors++;
-            }
-            if ("open_ocd_flash" !== data44) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open_ocd_flash",
-                "/kind",
-                22,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate485(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate485.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 22);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate485,
+          "open_ocd_flash",
+          22,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "session") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 23);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 23);
-            errors++;
-          }
-          for (const key23 of Object.keys(data)) {
-            if (!(key23 === "kind" || key23 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key23,
-                23,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data46 = data.kind;
-            if (typeof data46 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                23,
-              );
-              errors++;
-            }
-            if ("session" !== data46) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "session",
-                "/kind",
-                23,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate504(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate504.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 23);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate504,
+          "session",
+          23,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "control") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 24);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 24);
-            errors++;
-          }
-          for (const key24 of Object.keys(data)) {
-            if (!(key24 === "kind" || key24 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key24,
-                24,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data48 = data.kind;
-            if (typeof data48 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                24,
-              );
-              errors++;
-            }
-            if ("control" !== data48) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "control",
-                "/kind",
-                24,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate542(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate542.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 24);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate542,
+          "control",
+          24,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "lease") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 25);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 25);
-            errors++;
-          }
-          for (const key25 of Object.keys(data)) {
-            if (!(key25 === "kind" || key25 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key25,
-                25,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data50 = data.kind;
-            if (typeof data50 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                25,
-              );
-              errors++;
-            }
-            if ("lease" !== data50) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "lease",
-                "/kind",
-                25,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate514(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate514.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 25);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate514,
+          "lease",
+          25,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "takeover") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 26);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 26);
-            errors++;
-          }
-          for (const key26 of Object.keys(data)) {
-            if (!(key26 === "kind" || key26 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key26,
-                26,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data52 = data.kind;
-            if (typeof data52 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                26,
-              );
-              errors++;
-            }
-            if ("takeover" !== data52) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "takeover",
-                "/kind",
-                26,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate549(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate549.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 26);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate549,
+          "takeover",
+          26,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "boundary") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 27);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 27);
-            errors++;
-          }
-          for (const key27 of Object.keys(data)) {
-            if (!(key27 === "kind" || key27 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key27,
-                27,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data54 = data.kind;
-            if (typeof data54 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                27,
-              );
-              errors++;
-            }
-            if ("boundary" !== data54) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "boundary",
-                "/kind",
-                27,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate552(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate552.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 27);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate552,
+          "boundary",
+          27,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "drained") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 28);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 28);
-            errors++;
-          }
-          for (const key28 of Object.keys(data)) {
-            if (!(key28 === "kind" || key28 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key28,
-                28,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data56 = data.kind;
-            if (typeof data56 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                28,
-              );
-              errors++;
-            }
-            if ("drained" !== data56) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "drained",
-                "/kind",
-                28,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate555(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate555.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 28);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate555,
+          "drained",
+          28,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "purged") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 29);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 29);
-            errors++;
-          }
-          for (const key29 of Object.keys(data)) {
-            if (!(key29 === "kind" || key29 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key29,
-                29,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data58 = data.kind;
-            if (typeof data58 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                29,
-              );
-              errors++;
-            }
-            if ("purged" !== data58) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "purged",
-                "/kind",
-                29,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate558(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate558.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 29);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate558,
+          "purged",
+          29,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "tx") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 30);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 30);
-            errors++;
-          }
-          for (const key30 of Object.keys(data)) {
-            if (!(key30 === "kind" || key30 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key30,
-                30,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data60 = data.kind;
-            if (typeof data60 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                30,
-              );
-              errors++;
-            }
-            if ("tx" !== data60) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "tx",
-                "/kind",
-                30,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate201(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate201.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 30);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate201,
+          "tx",
+          30,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "credential_tx") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 31);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 31);
-            errors++;
-          }
-          for (const key31 of Object.keys(data)) {
-            if (!(key31 === "kind" || key31 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key31,
-                31,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data62 = data.kind;
-            if (typeof data62 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                31,
-              );
-              errors++;
-            }
-            if ("credential_tx" !== data62) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "credential_tx",
-                "/kind",
-                31,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate569(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate569.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 31);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate569,
+          "credential_tx",
+          31,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "configuration") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 32);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 32);
-            errors++;
-          }
-          for (const key32 of Object.keys(data)) {
-            if (!(key32 === "kind" || key32 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key32,
-                32,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data64 = data.kind;
-            if (typeof data64 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                32,
-              );
-              errors++;
-            }
-            if ("configuration" !== data64) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "configuration",
-                "/kind",
-                32,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate575(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate575.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 32);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate575,
+          "configuration",
+          32,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "break") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 33);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 33);
-            errors++;
-          }
-          for (const key33 of Object.keys(data)) {
-            if (!(key33 === "kind" || key33 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key33,
-                33,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data66 = data.kind;
-            if (typeof data66 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                33,
-              );
-              errors++;
-            }
-            if ("break" !== data66) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "break",
-                "/kind",
-                33,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate587(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate587.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 33);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate587,
+          "break",
+          33,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "reference") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 34);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 34);
-            errors++;
-          }
-          for (const key34 of Object.keys(data)) {
-            if (!(key34 === "kind" || key34 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key34,
-                34,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data68 = data.kind;
-            if (typeof data68 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                34,
-              );
-              errors++;
-            }
-            if ("reference" !== data68) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "reference",
-                "/kind",
-                34,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate595(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate595.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 34);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate595,
+          "reference",
+          34,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "authorization_changed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 35);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 35);
-            errors++;
-          }
-          for (const key35 of Object.keys(data)) {
-            if (!(key35 === "kind" || key35 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key35,
-                35,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data70 = data.kind;
-            if (typeof data70 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                35,
-              );
-              errors++;
-            }
-            if ("authorization_changed" !== data70) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "authorization_changed",
-                "/kind",
-                35,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate598(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate598.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 35);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate598,
+          "authorization_changed",
+          35,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "device_identity_granted") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 36);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 36);
-            errors++;
-          }
-          for (const key36 of Object.keys(data)) {
-            if (!(key36 === "kind" || key36 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key36,
-                36,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data72 = data.kind;
-            if (typeof data72 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                36,
-              );
-              errors++;
-            }
-            if ("device_identity_granted" !== data72) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "device_identity_granted",
-                "/kind",
-                36,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate601(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate601.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 36);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate601,
+          "device_identity_granted",
+          36,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "cancellation_requested") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 37);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 37);
-            errors++;
-          }
-          for (const key37 of Object.keys(data)) {
-            if (!(key37 === "kind" || key37 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key37,
-                37,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data74 = data.kind;
-            if (typeof data74 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                37,
-              );
-              errors++;
-            }
-            if ("cancellation_requested" !== data74) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "cancellation_requested",
-                "/kind",
-                37,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate605(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate605.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 37);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate605,
+          "cancellation_requested",
+          37,
+        );
+        errors = vErrors?.length ?? 0;
       } else {
         const err228 = {
           instancePath,
@@ -20996,64 +18497,15 @@ function validate685(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "preset") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("preset" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "preset",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate337(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate337.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate337,
+          "preset",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "bundled") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -27415,123 +24867,25 @@ function validate848(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "window") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("window" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "window",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate42(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate42.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate42,
+          "window",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "geometry") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("geometry" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "geometry",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate43(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate43.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate43,
+          "geometry",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "maximized") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -28096,64 +25450,15 @@ function validate848(
           errors++;
         }
       } else if (tag0 === "system") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 8);
-            errors++;
-          }
-          for (const key14 of Object.keys(data)) {
-            if (!(key14 === "kind" || key14 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key14,
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data21 = data.kind;
-            if (typeof data21 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-            if ("system" !== data21) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "system",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate59(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate59.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 8);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate59,
+          "system",
+          8,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "autostart") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -28249,182 +25554,35 @@ function validate848(
           errors++;
         }
       } else if (tag0 === "settings_applied") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 10);
-            errors++;
-          }
-          for (const key17 of Object.keys(data)) {
-            if (!(key17 === "kind" || key17 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key17,
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data26 = data.kind;
-            if (typeof data26 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-            if ("settings_applied" !== data26) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings_applied",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate63(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate63.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 10);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate63,
+          "settings_applied",
+          10,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "update_status") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 11);
-            errors++;
-          }
-          for (const key18 of Object.keys(data)) {
-            if (!(key18 === "kind" || key18 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key18,
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data28 = data.kind;
-            if (typeof data28 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-            if ("update_status" !== data28) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "update_status",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate70(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate70.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 11);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate70,
+          "update_status",
+          11,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "update_progress") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 12);
-            errors++;
-          }
-          for (const key19 of Object.keys(data)) {
-            if (!(key19 === "kind" || key19 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key19,
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data30 = data.kind;
-            if (typeof data30 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-            if ("update_progress" !== data30) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "update_progress",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate75(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate75.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 12);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate75,
+          "update_progress",
+          12,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "installed") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -28497,123 +25655,25 @@ function validate848(
           errors++;
         }
       } else if (tag0 === "diagnostics") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 14);
-            errors++;
-          }
-          for (const key22 of Object.keys(data)) {
-            if (!(key22 === "kind" || key22 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key22,
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data34 = data.kind;
-            if (typeof data34 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-            if ("diagnostics" !== data34) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "diagnostics",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate101(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate101.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 14);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate101,
+          "diagnostics",
+          14,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "recovery") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 15);
-            errors++;
-          }
-          for (const key23 of Object.keys(data)) {
-            if (!(key23 === "kind" || key23 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key23,
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data36 = data.kind;
-            if (typeof data36 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-            if ("recovery" !== data36) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "recovery",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate105(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate105.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 15);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate105,
+          "recovery",
+          15,
+        );
+        errors = vErrors?.length ?? 0;
       } else {
         const err122 = {
           instancePath,
@@ -29114,182 +26174,35 @@ function validate874(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "effect") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("effect" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "effect",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate832(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate832.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate832,
+          "effect",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "update_preparation") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("update_preparation" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "update_preparation",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate876(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate876.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate876,
+          "update_preparation",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "settings_observed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 2);
-            errors++;
-          }
-          for (const key2 of Object.keys(data)) {
-            if (!(key2 === "kind" || key2 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key2,
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data4 = data.kind;
-            if (typeof data4 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-            if ("settings_observed" !== data4) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings_observed",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate867(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate867.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 2);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate867,
+          "settings_observed",
+          2,
+        );
+        errors = vErrors?.length ?? 0;
       } else {
         const err18 = {
           instancePath,
@@ -53475,713 +50388,125 @@ function validate1742(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "open") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("open" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1743(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1743.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1743,
+          "open",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "tx") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("tx" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "tx",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1748(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1748.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1748,
+          "tx",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "credential_tx") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 2);
-            errors++;
-          }
-          for (const key2 of Object.keys(data)) {
-            if (!(key2 === "kind" || key2 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key2,
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data4 = data.kind;
-            if (typeof data4 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-            if ("credential_tx" !== data4) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "credential_tx",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate978(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate978.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 2);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate978,
+          "credential_tx",
+          2,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_transfer") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 3);
-            errors++;
-          }
-          for (const key3 of Object.keys(data)) {
-            if (!(key3 === "kind" || key3 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key3,
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data6 = data.kind;
-            if (typeof data6 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-            if ("file_transfer" !== data6) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_transfer",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1156(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1156.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 3);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1156,
+          "file_transfer",
+          3,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "paste_transfer") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 4);
-            errors++;
-          }
-          for (const key4 of Object.keys(data)) {
-            if (!(key4 === "kind" || key4 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key4,
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data8 = data.kind;
-            if (typeof data8 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-            if ("paste_transfer" !== data8) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "paste_transfer",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1769(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1769.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 4);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1769,
+          "paste_transfer",
+          4,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_start") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 5);
-            errors++;
-          }
-          for (const key5 of Object.keys(data)) {
-            if (!(key5 === "kind" || key5 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key5,
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data10 = data.kind;
-            if (typeof data10 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-            if ("capture_start" !== data10) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_start",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate752(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate752.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 5);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate752,
+          "capture_start",
+          5,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "configure") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 6);
-            errors++;
-          }
-          for (const key6 of Object.keys(data)) {
-            if (!(key6 === "kind" || key6 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key6,
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data12 = data.kind;
-            if (typeof data12 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-            if ("configure" !== data12) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "configure",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate963(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate963.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 6);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate963,
+          "configure",
+          6,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "control") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 7);
-            errors++;
-          }
-          for (const key7 of Object.keys(data)) {
-            if (!(key7 === "kind" || key7 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key7,
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data14 = data.kind;
-            if (typeof data14 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-            if ("control" !== data14) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "control",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate967(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate967.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 7);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate967,
+          "control",
+          7,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "break") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 8);
-            errors++;
-          }
-          for (const key8 of Object.keys(data)) {
-            if (!(key8 === "kind" || key8 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key8,
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data16 = data.kind;
-            if (typeof data16 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-            if ("break" !== data16) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "break",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate690(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate690.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 8);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate690,
+          "break",
+          8,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "client") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 9);
-            errors++;
-          }
-          for (const key9 of Object.keys(data)) {
-            if (!(key9 === "kind" || key9 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key9,
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data18 = data.kind;
-            if (typeof data18 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-            if ("client" !== data18) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "client",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate826(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate826.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 9);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate826,
+          "client",
+          9,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "settings_save") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 10);
-            errors++;
-          }
-          for (const key10 of Object.keys(data)) {
-            if (!(key10 === "kind" || key10 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key10,
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data20 = data.kind;
-            if (typeof data20 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-            if ("settings_save" !== data20) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings_save",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1781(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1781.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 10);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1781,
+          "settings_save",
+          10,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_save") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 11);
-            errors++;
-          }
-          for (const key11 of Object.keys(data)) {
-            if (!(key11 === "kind" || key11 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key11,
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data22 = data.kind;
-            if (typeof data22 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-            if ("workspace_save" !== data22) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_save",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1784(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1784.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 11);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1784,
+          "workspace_save",
+          11,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "redacted") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -54538,3545 +50863,605 @@ function validate1414(
           errors++;
         }
       } else if (tag0 === "action_check") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("action_check" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "action_check",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate28(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate28.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate28,
+          "action_check",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_import_preview") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 2);
-            errors++;
-          }
-          for (const key2 of Object.keys(data)) {
-            if (!(key2 === "kind" || key2 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key2,
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data4 = data.kind;
-            if (typeof data4 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-            if ("workspace_import_preview" !== data4) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_import_preview",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate386(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate386.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 2);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate386,
+          "workspace_import_preview",
+          2,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_configuration_inspection") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 3);
-            errors++;
-          }
-          for (const key3 of Object.keys(data)) {
-            if (!(key3 === "kind" || key3 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key3,
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data6 = data.kind;
-            if (typeof data6 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-            if ("workspace_configuration_inspection" !== data6) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_configuration_inspection",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1418(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1418.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 3);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1418,
+          "workspace_configuration_inspection",
+          3,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_startup_plan") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 4);
-            errors++;
-          }
-          for (const key4 of Object.keys(data)) {
-            if (!(key4 === "kind" || key4 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key4,
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data8 = data.kind;
-            if (typeof data8 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-            if ("workspace_startup_plan" !== data8) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_startup_plan",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1431(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1431.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 4);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1431,
+          "workspace_startup_plan",
+          4,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "experiment_package") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 5);
-            errors++;
-          }
-          for (const key5 of Object.keys(data)) {
-            if (!(key5 === "kind" || key5 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key5,
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data10 = data.kind;
-            if (typeof data10 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-            if ("experiment_package" !== data10) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "experiment_package",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1108(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1108.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 5);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1108,
+          "experiment_package",
+          5,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "experiment_inspection") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 6);
-            errors++;
-          }
-          for (const key6 of Object.keys(data)) {
-            if (!(key6 === "kind" || key6 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key6,
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data12 = data.kind;
-            if (typeof data12 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-            if ("experiment_inspection" !== data12) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "experiment_inspection",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1107(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1107.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 6);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1107,
+          "experiment_inspection",
+          6,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "client_effect") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 7);
-            errors++;
-          }
-          for (const key7 of Object.keys(data)) {
-            if (!(key7 === "kind" || key7 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key7,
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data14 = data.kind;
-            if (typeof data14 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-            if ("client_effect" !== data14) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "client_effect",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate41(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate41.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 7);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate41,
+          "client_effect",
+          7,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "clients") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 8);
-            errors++;
-          }
-          for (const key8 of Object.keys(data)) {
-            if (!(key8 === "kind" || key8 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key8,
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data16 = data.kind;
-            if (typeof data16 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-            if ("clients" !== data16) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "clients",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate872(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate872.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 8);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate872,
+          "clients",
+          8,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "host_metrics") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 9);
-            errors++;
-          }
-          for (const key9 of Object.keys(data)) {
-            if (!(key9 === "kind" || key9 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key9,
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data18 = data.kind;
-            if (typeof data18 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-            if ("host_metrics" !== data18) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "host_metrics",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1199(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1199.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 9);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1199,
+          "host_metrics",
+          9,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "startup_config") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 10);
-            errors++;
-          }
-          for (const key10 of Object.keys(data)) {
-            if (!(key10 === "kind" || key10 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key10,
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data20 = data.kind;
-            if (typeof data20 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-            if ("startup_config" !== data20) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "startup_config",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1445(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1445.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 10);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1445,
+          "startup_config",
+          10,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_packages") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 11);
-            errors++;
-          }
-          for (const key11 of Object.keys(data)) {
-            if (!(key11 === "kind" || key11 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key11,
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data22 = data.kind;
-            if (typeof data22 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-            if ("node_packages" !== data22) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_packages",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1454(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1454.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 11);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1454,
+          "node_packages",
+          11,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "serial_tool_recipes") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 12);
-            errors++;
-          }
-          for (const key12 of Object.keys(data)) {
-            if (!(key12 === "kind" || key12 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key12,
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data24 = data.kind;
-            if (typeof data24 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-            if ("serial_tool_recipes" !== data24) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "serial_tool_recipes",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1459(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1459.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 12);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1459,
+          "serial_tool_recipes",
+          12,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "open_ocd_profiles") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 13);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 13);
-            errors++;
-          }
-          for (const key13 of Object.keys(data)) {
-            if (!(key13 === "kind" || key13 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key13,
-                13,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data26 = data.kind;
-            if (typeof data26 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                13,
-              );
-              errors++;
-            }
-            if ("open_ocd_profiles" !== data26) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open_ocd_profiles",
-                "/kind",
-                13,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1470(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1470.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 13);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1470,
+          "open_ocd_profiles",
+          13,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "open_ocd_adapters") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 14);
-            errors++;
-          }
-          for (const key14 of Object.keys(data)) {
-            if (!(key14 === "kind" || key14 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key14,
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data28 = data.kind;
-            if (typeof data28 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-            if ("open_ocd_adapters" !== data28) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open_ocd_adapters",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1478(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1478.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 14);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1478,
+          "open_ocd_adapters",
+          14,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "open_ocd_target") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 15);
-            errors++;
-          }
-          for (const key15 of Object.keys(data)) {
-            if (!(key15 === "kind" || key15 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key15,
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data30 = data.kind;
-            if (typeof data30 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-            if ("open_ocd_target" !== data30) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open_ocd_target",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1482(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1482.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 15);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1482,
+          "open_ocd_target",
+          15,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "usb_dfu_targets") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 16);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 16);
-            errors++;
-          }
-          for (const key16 of Object.keys(data)) {
-            if (!(key16 === "kind" || key16 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key16,
-                16,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data32 = data.kind;
-            if (typeof data32 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                16,
-              );
-              errors++;
-            }
-            if ("usb_dfu_targets" !== data32) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "usb_dfu_targets",
-                "/kind",
-                16,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1488(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1488.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 16);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1488,
+          "usb_dfu_targets",
+          16,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "usb_dfu_profiles") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 17);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 17);
-            errors++;
-          }
-          for (const key17 of Object.keys(data)) {
-            if (!(key17 === "kind" || key17 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key17,
-                17,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data34 = data.kind;
-            if (typeof data34 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                17,
-              );
-              errors++;
-            }
-            if ("usb_dfu_profiles" !== data34) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "usb_dfu_profiles",
-                "/kind",
-                17,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1492(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1492.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 17);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1492,
+          "usb_dfu_profiles",
+          17,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_market_search") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 18);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 18);
-            errors++;
-          }
-          for (const key18 of Object.keys(data)) {
-            if (!(key18 === "kind" || key18 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key18,
-                18,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data36 = data.kind;
-            if (typeof data36 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                18,
-              );
-              errors++;
-            }
-            if ("node_market_search" !== data36) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_market_search",
-                "/kind",
-                18,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1502(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1502.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 18);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1502,
+          "node_market_search",
+          18,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_details") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 19);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 19);
-            errors++;
-          }
-          for (const key19 of Object.keys(data)) {
-            if (!(key19 === "kind" || key19 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key19,
-                19,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data38 = data.kind;
-            if (typeof data38 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                19,
-              );
-              errors++;
-            }
-            if ("node_package_details" !== data38) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_details",
-                "/kind",
-                19,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1524(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1524.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 19);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1524,
+          "node_package_details",
+          19,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_runtime") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 20);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 20);
-            errors++;
-          }
-          for (const key20 of Object.keys(data)) {
-            if (!(key20 === "kind" || key20 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key20,
-                20,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data40 = data.kind;
-            if (typeof data40 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                20,
-              );
-              errors++;
-            }
-            if ("node_package_runtime" !== data40) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_runtime",
-                "/kind",
-                20,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1533(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1533.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 20);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1533,
+          "node_package_runtime",
+          20,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_view_asset") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 21);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 21);
-            errors++;
-          }
-          for (const key21 of Object.keys(data)) {
-            if (!(key21 === "kind" || key21 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key21,
-                21,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data42 = data.kind;
-            if (typeof data42 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                21,
-              );
-              errors++;
-            }
-            if ("node_view_asset" !== data42) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_view_asset",
-                "/kind",
-                21,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1541(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1541.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 21);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1541,
+          "node_view_asset",
+          21,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_themes") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 22);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 22);
-            errors++;
-          }
-          for (const key22 of Object.keys(data)) {
-            if (!(key22 === "kind" || key22 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key22,
-                22,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data44 = data.kind;
-            if (typeof data44 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                22,
-              );
-              errors++;
-            }
-            if ("node_themes" !== data44) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_themes",
-                "/kind",
-                22,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1561(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1561.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 22);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1561,
+          "node_themes",
+          22,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_sources") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 23);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 23);
-            errors++;
-          }
-          for (const key23 of Object.keys(data)) {
-            if (!(key23 === "kind" || key23 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key23,
-                23,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data46 = data.kind;
-            if (typeof data46 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                23,
-              );
-              errors++;
-            }
-            if ("node_package_sources" !== data46) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_sources",
-                "/kind",
-                23,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1568(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1568.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 23);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1568,
+          "node_package_sources",
+          23,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_status") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 24);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 24);
-            errors++;
-          }
-          for (const key24 of Object.keys(data)) {
-            if (!(key24 === "kind" || key24 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key24,
-                24,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data48 = data.kind;
-            if (typeof data48 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                24,
-              );
-              errors++;
-            }
-            if ("capture_status" !== data48) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_status",
-                "/kind",
-                24,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate108(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate108.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 24);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate108,
+          "capture_status",
+          24,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_tail") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 25);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 25);
-            errors++;
-          }
-          for (const key25 of Object.keys(data)) {
-            if (!(key25 === "kind" || key25 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key25,
-                25,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data50 = data.kind;
-            if (typeof data50 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                25,
-              );
-              errors++;
-            }
-            if ("capture_tail" !== data50) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_tail",
-                "/kind",
-                25,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate777(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate777.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 25);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate777,
+          "capture_tail",
+          25,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_redaction_preview") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 26);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 26);
-            errors++;
-          }
-          for (const key26 of Object.keys(data)) {
-            if (!(key26 === "kind" || key26 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key26,
-                26,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data52 = data.kind;
-            if (typeof data52 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                26,
-              );
-              errors++;
-            }
-            if ("capture_redaction_preview" !== data52) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_redaction_preview",
-                "/kind",
-                26,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate749(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate749.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 26);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate749,
+          "capture_redaction_preview",
+          26,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 27);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 27);
-            errors++;
-          }
-          for (const key27 of Object.keys(data)) {
-            if (!(key27 === "kind" || key27 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key27,
-                27,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data54 = data.kind;
-            if (typeof data54 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                27,
-              );
-              errors++;
-            }
-            if ("replay_read" !== data54) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_read",
-                "/kind",
-                27,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate148(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate148.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 27);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate148,
+          "replay_read",
+          27,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_peer_state") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 28);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 28);
-            errors++;
-          }
-          for (const key28 of Object.keys(data)) {
-            if (!(key28 === "kind" || key28 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key28,
-                28,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data56 = data.kind;
-            if (typeof data56 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                28,
-              );
-              errors++;
-            }
-            if ("replay_peer_state" !== data56) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_peer_state",
-                "/kind",
-                28,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1577(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1577.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 28);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1577,
+          "replay_peer_state",
+          28,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_transmit_preview") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 29);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 29);
-            errors++;
-          }
-          for (const key29 of Object.keys(data)) {
-            if (!(key29 === "kind" || key29 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key29,
-                29,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data58 = data.kind;
-            if (typeof data58 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                29,
-              );
-              errors++;
-            }
-            if ("replay_transmit_preview" !== data58) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_transmit_preview",
-                "/kind",
-                29,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1586(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1586.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 29);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1586,
+          "replay_transmit_preview",
+          29,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_search") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 30);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 30);
-            errors++;
-          }
-          for (const key30 of Object.keys(data)) {
-            if (!(key30 === "kind" || key30 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key30,
-                30,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data60 = data.kind;
-            if (typeof data60 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                30,
-              );
-              errors++;
-            }
-            if ("replay_search" !== data60) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_search",
-                "/kind",
-                30,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1597(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1597.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 30);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1597,
+          "replay_search",
+          30,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "recent") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 31);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 31);
-            errors++;
-          }
-          for (const key31 of Object.keys(data)) {
-            if (!(key31 === "kind" || key31 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key31,
-                31,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data62 = data.kind;
-            if (typeof data62 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                31,
-              );
-              errors++;
-            }
-            if ("recent" !== data62) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "recent",
-                "/kind",
-                31,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1613(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1613.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 31);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1613,
+          "recent",
+          31,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_metadata") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 32);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 32);
-            errors++;
-          }
-          for (const key32 of Object.keys(data)) {
-            if (!(key32 === "kind" || key32 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key32,
-                32,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data64 = data.kind;
-            if (typeof data64 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                32,
-              );
-              errors++;
-            }
-            if ("file_metadata" !== data64) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_metadata",
-                "/kind",
-                32,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate292(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate292.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 32);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate292,
+          "file_metadata",
+          32,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 33);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 33);
-            errors++;
-          }
-          for (const key33 of Object.keys(data)) {
-            if (!(key33 === "kind" || key33 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key33,
-                33,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data66 = data.kind;
-            if (typeof data66 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                33,
-              );
-              errors++;
-            }
-            if ("file_read" !== data66) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_read",
-                "/kind",
-                33,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1149(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1149.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 33);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1149,
+          "file_read",
+          33,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_transfer_receipts") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 34);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 34);
-            errors++;
-          }
-          for (const key34 of Object.keys(data)) {
-            if (!(key34 === "kind" || key34 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key34,
-                34,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data68 = data.kind;
-            if (typeof data68 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                34,
-              );
-              errors++;
-            }
-            if ("file_transfer_receipts" !== data68) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_transfer_receipts",
-                "/kind",
-                34,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1182(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1182.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 34);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1182,
+          "file_transfer_receipts",
+          34,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_transfer_read_progress") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 35);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 35);
-            errors++;
-          }
-          for (const key35 of Object.keys(data)) {
-            if (!(key35 === "kind" || key35 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key35,
-                35,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data70 = data.kind;
-            if (typeof data70 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                35,
-              );
-              errors++;
-            }
-            if ("file_transfer_read_progress" !== data70) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_transfer_read_progress",
-                "/kind",
-                35,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1164(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1164.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 35);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1164,
+          "file_transfer_read_progress",
+          35,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_cursor") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 36);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 36);
-            errors++;
-          }
-          for (const key36 of Object.keys(data)) {
-            if (!(key36 === "kind" || key36 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key36,
-                36,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data72 = data.kind;
-            if (typeof data72 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                36,
-              );
-              errors++;
-            }
-            if ("stream_cursor" !== data72) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_cursor",
-                "/kind",
-                36,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1626(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1626.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 36);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1626,
+          "stream_cursor",
+          36,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "scopes") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 37);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 37);
-            errors++;
-          }
-          for (const key37 of Object.keys(data)) {
-            if (!(key37 === "kind" || key37 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key37,
-                37,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data74 = data.kind;
-            if (typeof data74 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                37,
-              );
-              errors++;
-            }
-            if ("scopes" !== data74) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "scopes",
-                "/kind",
-                37,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1630(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1630.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 37);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1630,
+          "scopes",
+          37,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "lan_recordings") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 38);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 38);
-            errors++;
-          }
-          for (const key38 of Object.keys(data)) {
-            if (!(key38 === "kind" || key38 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key38,
-                38,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data76 = data.kind;
-            if (typeof data76 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                38,
-              );
-              errors++;
-            }
-            if ("lan_recordings" !== data76) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "lan_recordings",
-                "/kind",
-                38,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1633(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1633.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 38);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1633,
+          "lan_recordings",
+          38,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "lan_recording_operations") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 39);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 39);
-            errors++;
-          }
-          for (const key39 of Object.keys(data)) {
-            if (!(key39 === "kind" || key39 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key39,
-                39,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data78 = data.kind;
-            if (typeof data78 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                39,
-              );
-              errors++;
-            }
-            if ("lan_recording_operations" !== data78) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "lan_recording_operations",
-                "/kind",
-                39,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1636(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1636.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 39);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1636,
+          "lan_recording_operations",
+          39,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "settings") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 40);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 40);
-            errors++;
-          }
-          for (const key40 of Object.keys(data)) {
-            if (!(key40 === "kind" || key40 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key40,
-                40,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data80 = data.kind;
-            if (typeof data80 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                40,
-              );
-              errors++;
-            }
-            if ("settings" !== data80) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings",
-                "/kind",
-                40,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate331(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate331.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 40);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate331,
+          "settings",
+          40,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 41);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 41);
-            errors++;
-          }
-          for (const key41 of Object.keys(data)) {
-            if (!(key41 === "kind" || key41 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key41,
-                41,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data82 = data.kind;
-            if (typeof data82 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                41,
-              );
-              errors++;
-            }
-            if ("workspace" !== data82) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace",
-                "/kind",
-                41,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate383(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate383.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 41);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate383,
+          "workspace",
+          41,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspaces") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 42);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 42);
-            errors++;
-          }
-          for (const key42 of Object.keys(data)) {
-            if (!(key42 === "kind" || key42 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key42,
-                42,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data84 = data.kind;
-            if (typeof data84 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                42,
-              );
-              errors++;
-            }
-            if ("workspaces" !== data84) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspaces",
-                "/kind",
-                42,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1681(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1681.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 42);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1681,
+          "workspaces",
+          42,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "command_library") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 43);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 43);
-            errors++;
-          }
-          for (const key43 of Object.keys(data)) {
-            if (!(key43 === "kind" || key43 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key43,
-                43,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data86 = data.kind;
-            if (typeof data86 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                43,
-              );
-              errors++;
-            }
-            if ("command_library" !== data86) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "command_library",
-                "/kind",
-                43,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate938(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate938.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 43);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate938,
+          "command_library",
+          43,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "document_json") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 44);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 44);
-            errors++;
-          }
-          for (const key44 of Object.keys(data)) {
-            if (!(key44 === "kind" || key44 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key44,
-                44,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data88 = data.kind;
-            if (typeof data88 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                44,
-              );
-              errors++;
-            }
-            if ("document_json" !== data88) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "document_json",
-                "/kind",
-                44,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1080(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1080.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 44);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1080,
+          "document_json",
+          44,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 45);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 45);
-            errors++;
-          }
-          for (const key45 of Object.keys(data)) {
-            if (!(key45 === "kind" || key45 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key45,
-                45,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data90 = data.kind;
-            if (typeof data90 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                45,
-              );
-              errors++;
-            }
-            if ("stream_read" !== data90) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_read",
-                "/kind",
-                45,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1690(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1690.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 45);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1690,
+          "stream_read",
+          45,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_derived_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 46);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 46);
-            errors++;
-          }
-          for (const key46 of Object.keys(data)) {
-            if (!(key46 === "kind" || key46 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key46,
-                46,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data92 = data.kind;
-            if (typeof data92 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                46,
-              );
-              errors++;
-            }
-            if ("stream_derived_read" !== data92) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_derived_read",
-                "/kind",
-                46,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1042(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1042.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 46);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1042,
+          "stream_derived_read",
+          46,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_subscribe") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 47);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 47);
-            errors++;
-          }
-          for (const key47 of Object.keys(data)) {
-            if (!(key47 === "kind" || key47 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key47,
-                47,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data94 = data.kind;
-            if (typeof data94 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                47,
-              );
-              errors++;
-            }
-            if ("stream_subscribe" !== data94) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_subscribe",
-                "/kind",
-                47,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1695(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1695.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 47);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1695,
+          "stream_subscribe",
+          47,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_credit") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 48);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 48);
-            errors++;
-          }
-          for (const key48 of Object.keys(data)) {
-            if (!(key48 === "kind" || key48 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key48,
-                48,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data96 = data.kind;
-            if (typeof data96 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                48,
-              );
-              errors++;
-            }
-            if ("stream_credit" !== data96) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_credit",
-                "/kind",
-                48,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1698(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1698.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 48);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1698,
+          "stream_credit",
+          48,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "devices") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 49);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 49);
-            errors++;
-          }
-          for (const key49 of Object.keys(data)) {
-            if (!(key49 === "kind" || key49 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key49,
-                49,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data98 = data.kind;
-            if (typeof data98 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                49,
-              );
-              errors++;
-            }
-            if ("devices" !== data98) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "devices",
-                "/kind",
-                49,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1071(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1071.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 49);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1071,
+          "devices",
+          49,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "virtual_serial_pairs") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 50);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 50);
-            errors++;
-          }
-          for (const key50 of Object.keys(data)) {
-            if (!(key50 === "kind" || key50 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key50,
-                50,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data100 = data.kind;
-            if (typeof data100 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                50,
-              );
-              errors++;
-            }
-            if ("virtual_serial_pairs" !== data100) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "virtual_serial_pairs",
-                "/kind",
-                50,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1705(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1705.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 50);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1705,
+          "virtual_serial_pairs",
+          50,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "session") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 51);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 51);
-            errors++;
-          }
-          for (const key51 of Object.keys(data)) {
-            if (!(key51 === "kind" || key51 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key51,
-                51,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data102 = data.kind;
-            if (typeof data102 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                51,
-              );
-              errors++;
-            }
-            if ("session" !== data102) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "session",
-                "/kind",
-                51,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate504(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate504.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 51);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate504,
+          "session",
+          51,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "session_metrics") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 52);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 52);
-            errors++;
-          }
-          for (const key52 of Object.keys(data)) {
-            if (!(key52 === "kind" || key52 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key52,
-                52,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data104 = data.kind;
-            if (typeof data104 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                52,
-              );
-              errors++;
-            }
-            if ("session_metrics" !== data104) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "session_metrics",
-                "/kind",
-                52,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1709(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1709.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 52);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1709,
+          "session_metrics",
+          52,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "session_inputs") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 53);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 53);
-            errors++;
-          }
-          for (const key53 of Object.keys(data)) {
-            if (!(key53 === "kind" || key53 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key53,
-                53,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data106 = data.kind;
-            if (typeof data106 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                53,
-              );
-              errors++;
-            }
-            if ("session_inputs" !== data106) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "session_inputs",
-                "/kind",
-                53,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1728(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1728.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 53);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1728,
+          "session_inputs",
+          53,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "queue") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 54);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 54);
-            errors++;
-          }
-          for (const key54 of Object.keys(data)) {
-            if (!(key54 === "kind" || key54 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key54,
-                54,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data108 = data.kind;
-            if (typeof data108 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                54,
-              );
-              errors++;
-            }
-            if ("queue" !== data108) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "queue",
-                "/kind",
-                54,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1734(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1734.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 54);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1734,
+          "queue",
+          54,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "catalog") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 55);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 55);
-            errors++;
-          }
-          for (const key55 of Object.keys(data)) {
-            if (!(key55 === "kind" || key55 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key55,
-                55,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data110 = data.kind;
-            if (typeof data110 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                55,
-              );
-              errors++;
-            }
-            if ("catalog" !== data110) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "catalog",
-                "/kind",
-                55,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate794(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate794.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 55);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate794,
+          "catalog",
+          55,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "operation") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 56);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 56);
-            errors++;
-          }
-          for (const key56 of Object.keys(data)) {
-            if (!(key56 === "kind" || key56 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key56,
-                56,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data112 = data.kind;
-            if (typeof data112 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                56,
-              );
-              errors++;
-            }
-            if ("operation" !== data112) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "operation",
-                "/kind",
-                56,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1739(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1739.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 56);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1739,
+          "operation",
+          56,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "operation_input") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 57);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 57);
-            errors++;
-          }
-          for (const key57 of Object.keys(data)) {
-            if (!(key57 === "kind" || key57 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key57,
-                57,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data114 = data.kind;
-            if (typeof data114 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                57,
-              );
-              errors++;
-            }
-            if ("operation_input" !== data114) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "operation_input",
-                "/kind",
-                57,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1742(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1742.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 57);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1742,
+          "operation_input",
+          57,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "snapshot") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 58);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 58);
-            errors++;
-          }
-          for (const key58 of Object.keys(data)) {
-            if (!(key58 === "kind" || key58 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key58,
-                58,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data116 = data.kind;
-            if (typeof data116 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                58,
-              );
-              errors++;
-            }
-            if ("snapshot" !== data116) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "snapshot",
-                "/kind",
-                58,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1790(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1790.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 58);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1790,
+          "snapshot",
+          58,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "subscription") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 59);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 59);
-            errors++;
-          }
-          for (const key59 of Object.keys(data)) {
-            if (!(key59 === "kind" || key59 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key59,
-                59,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data118 = data.kind;
-            if (typeof data118 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                59,
-              );
-              errors++;
-            }
-            if ("subscription" !== data118) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "subscription",
-                "/kind",
-                59,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1797(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1797.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 59);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1797,
+          "subscription",
+          59,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "closed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 60);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 60);
-            errors++;
-          }
-          for (const key60 of Object.keys(data)) {
-            if (!(key60 === "kind" || key60 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key60,
-                60,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data120 = data.kind;
-            if (typeof data120 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                60,
-              );
-              errors++;
-            }
-            if ("closed" !== data120) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "closed",
-                "/kind",
-                60,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate908(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate908.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 60);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate908,
+          "closed",
+          60,
+        );
+        errors = vErrors?.length ?? 0;
       } else {
         const err366 = {
           instancePath,
@@ -76250,713 +69635,125 @@ function validate2372(
     const tag0 = data.kind;
     if (typeof tag0 == "string") {
       if (tag0 === "open") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 0);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 0);
-            errors++;
-          }
-          for (const key0 of Object.keys(data)) {
-            if (!(key0 === "kind" || key0 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key0,
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data0 = data.kind;
-            if (typeof data0 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-            if ("open" !== data0) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open",
-                "/kind",
-                0,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1743(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1743.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 0);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1743,
+          "open",
+          0,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "tx") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("tx" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "tx",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1748(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1748.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1748,
+          "tx",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "credential_tx") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 2);
-            errors++;
-          }
-          for (const key2 of Object.keys(data)) {
-            if (!(key2 === "kind" || key2 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key2,
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data4 = data.kind;
-            if (typeof data4 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-            if ("credential_tx" !== data4) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "credential_tx",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate978(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate978.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 2);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate978,
+          "credential_tx",
+          2,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_transfer") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 3);
-            errors++;
-          }
-          for (const key3 of Object.keys(data)) {
-            if (!(key3 === "kind" || key3 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key3,
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data6 = data.kind;
-            if (typeof data6 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-            if ("file_transfer" !== data6) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_transfer",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1156(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1156.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 3);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1156,
+          "file_transfer",
+          3,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "paste_transfer") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 4);
-            errors++;
-          }
-          for (const key4 of Object.keys(data)) {
-            if (!(key4 === "kind" || key4 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key4,
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data8 = data.kind;
-            if (typeof data8 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-            if ("paste_transfer" !== data8) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "paste_transfer",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1769(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1769.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 4);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1769,
+          "paste_transfer",
+          4,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_start") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 5);
-            errors++;
-          }
-          for (const key5 of Object.keys(data)) {
-            if (!(key5 === "kind" || key5 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key5,
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data10 = data.kind;
-            if (typeof data10 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-            if ("capture_start" !== data10) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_start",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate752(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate752.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 5);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate752,
+          "capture_start",
+          5,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "configure") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 6);
-            errors++;
-          }
-          for (const key6 of Object.keys(data)) {
-            if (!(key6 === "kind" || key6 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key6,
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data12 = data.kind;
-            if (typeof data12 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-            if ("configure" !== data12) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "configure",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate963(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate963.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 6);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate963,
+          "configure",
+          6,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "control") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 7);
-            errors++;
-          }
-          for (const key7 of Object.keys(data)) {
-            if (!(key7 === "kind" || key7 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key7,
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data14 = data.kind;
-            if (typeof data14 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-            if ("control" !== data14) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "control",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate967(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate967.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 7);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate967,
+          "control",
+          7,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "break") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 8);
-            errors++;
-          }
-          for (const key8 of Object.keys(data)) {
-            if (!(key8 === "kind" || key8 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key8,
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data16 = data.kind;
-            if (typeof data16 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-            if ("break" !== data16) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "break",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate690(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate690.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 8);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate690,
+          "break",
+          8,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "client") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 9);
-            errors++;
-          }
-          for (const key9 of Object.keys(data)) {
-            if (!(key9 === "kind" || key9 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key9,
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data18 = data.kind;
-            if (typeof data18 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-            if ("client" !== data18) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "client",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate826(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate826.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 9);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate826,
+          "client",
+          9,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "settings_save") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 10);
-            errors++;
-          }
-          for (const key10 of Object.keys(data)) {
-            if (!(key10 === "kind" || key10 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key10,
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data20 = data.kind;
-            if (typeof data20 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-            if ("settings_save" !== data20) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings_save",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1781(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1781.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 10);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1781,
+          "settings_save",
+          10,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_save") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 11);
-            errors++;
-          }
-          for (const key11 of Object.keys(data)) {
-            if (!(key11 === "kind" || key11 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key11,
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data22 = data.kind;
-            if (typeof data22 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-            if ("workspace_save" !== data22) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_save",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1784(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1784.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 11);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1784,
+          "workspace_save",
+          11,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "redacted") {
         if (__swbObject(data)) {
           if (!__swbPresent(data.kind, data, "kind")) {
@@ -78577,3545 +71374,605 @@ function validate2450(
           errors++;
         }
       } else if (tag0 === "action_check") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 1);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 1);
-            errors++;
-          }
-          for (const key1 of Object.keys(data)) {
-            if (!(key1 === "kind" || key1 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key1,
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data2 = data.kind;
-            if (typeof data2 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-            if ("action_check" !== data2) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "action_check",
-                "/kind",
-                1,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate28(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate28.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 1);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate28,
+          "action_check",
+          1,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_import_preview") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 2);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 2);
-            errors++;
-          }
-          for (const key2 of Object.keys(data)) {
-            if (!(key2 === "kind" || key2 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key2,
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data4 = data.kind;
-            if (typeof data4 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-            if ("workspace_import_preview" !== data4) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_import_preview",
-                "/kind",
-                2,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate386(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate386.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 2);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate386,
+          "workspace_import_preview",
+          2,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_configuration_inspection") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 3);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 3);
-            errors++;
-          }
-          for (const key3 of Object.keys(data)) {
-            if (!(key3 === "kind" || key3 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key3,
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data6 = data.kind;
-            if (typeof data6 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-            if ("workspace_configuration_inspection" !== data6) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_configuration_inspection",
-                "/kind",
-                3,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1418(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1418.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 3);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1418,
+          "workspace_configuration_inspection",
+          3,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace_startup_plan") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 4);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 4);
-            errors++;
-          }
-          for (const key4 of Object.keys(data)) {
-            if (!(key4 === "kind" || key4 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key4,
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data8 = data.kind;
-            if (typeof data8 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-            if ("workspace_startup_plan" !== data8) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace_startup_plan",
-                "/kind",
-                4,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1431(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1431.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 4);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1431,
+          "workspace_startup_plan",
+          4,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "experiment_package") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 5);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 5);
-            errors++;
-          }
-          for (const key5 of Object.keys(data)) {
-            if (!(key5 === "kind" || key5 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key5,
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data10 = data.kind;
-            if (typeof data10 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-            if ("experiment_package" !== data10) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "experiment_package",
-                "/kind",
-                5,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1108(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1108.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 5);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1108,
+          "experiment_package",
+          5,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "experiment_inspection") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 6);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 6);
-            errors++;
-          }
-          for (const key6 of Object.keys(data)) {
-            if (!(key6 === "kind" || key6 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key6,
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data12 = data.kind;
-            if (typeof data12 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-            if ("experiment_inspection" !== data12) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "experiment_inspection",
-                "/kind",
-                6,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1107(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1107.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 6);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1107,
+          "experiment_inspection",
+          6,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "client_effect") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 7);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 7);
-            errors++;
-          }
-          for (const key7 of Object.keys(data)) {
-            if (!(key7 === "kind" || key7 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key7,
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data14 = data.kind;
-            if (typeof data14 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-            if ("client_effect" !== data14) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "client_effect",
-                "/kind",
-                7,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate41(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate41.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 7);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate41,
+          "client_effect",
+          7,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "clients") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 8);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 8);
-            errors++;
-          }
-          for (const key8 of Object.keys(data)) {
-            if (!(key8 === "kind" || key8 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key8,
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data16 = data.kind;
-            if (typeof data16 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-            if ("clients" !== data16) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "clients",
-                "/kind",
-                8,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate872(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate872.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 8);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate872,
+          "clients",
+          8,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "host_metrics") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 9);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 9);
-            errors++;
-          }
-          for (const key9 of Object.keys(data)) {
-            if (!(key9 === "kind" || key9 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key9,
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data18 = data.kind;
-            if (typeof data18 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-            if ("host_metrics" !== data18) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "host_metrics",
-                "/kind",
-                9,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1199(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1199.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 9);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1199,
+          "host_metrics",
+          9,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "startup_config") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 10);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 10);
-            errors++;
-          }
-          for (const key10 of Object.keys(data)) {
-            if (!(key10 === "kind" || key10 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key10,
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data20 = data.kind;
-            if (typeof data20 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-            if ("startup_config" !== data20) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "startup_config",
-                "/kind",
-                10,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1445(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1445.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 10);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1445,
+          "startup_config",
+          10,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_packages") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 11);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 11);
-            errors++;
-          }
-          for (const key11 of Object.keys(data)) {
-            if (!(key11 === "kind" || key11 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key11,
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data22 = data.kind;
-            if (typeof data22 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-            if ("node_packages" !== data22) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_packages",
-                "/kind",
-                11,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1454(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1454.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 11);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1454,
+          "node_packages",
+          11,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "serial_tool_recipes") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 12);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 12);
-            errors++;
-          }
-          for (const key12 of Object.keys(data)) {
-            if (!(key12 === "kind" || key12 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key12,
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data24 = data.kind;
-            if (typeof data24 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-            if ("serial_tool_recipes" !== data24) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "serial_tool_recipes",
-                "/kind",
-                12,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1459(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1459.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 12);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1459,
+          "serial_tool_recipes",
+          12,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "open_ocd_profiles") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 13);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 13);
-            errors++;
-          }
-          for (const key13 of Object.keys(data)) {
-            if (!(key13 === "kind" || key13 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key13,
-                13,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data26 = data.kind;
-            if (typeof data26 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                13,
-              );
-              errors++;
-            }
-            if ("open_ocd_profiles" !== data26) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open_ocd_profiles",
-                "/kind",
-                13,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1470(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1470.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 13);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1470,
+          "open_ocd_profiles",
+          13,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "open_ocd_adapters") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 14);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 14);
-            errors++;
-          }
-          for (const key14 of Object.keys(data)) {
-            if (!(key14 === "kind" || key14 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key14,
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data28 = data.kind;
-            if (typeof data28 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-            if ("open_ocd_adapters" !== data28) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open_ocd_adapters",
-                "/kind",
-                14,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1478(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1478.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 14);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1478,
+          "open_ocd_adapters",
+          14,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "open_ocd_target") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 15);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 15);
-            errors++;
-          }
-          for (const key15 of Object.keys(data)) {
-            if (!(key15 === "kind" || key15 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key15,
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data30 = data.kind;
-            if (typeof data30 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-            if ("open_ocd_target" !== data30) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "open_ocd_target",
-                "/kind",
-                15,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1482(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1482.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 15);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1482,
+          "open_ocd_target",
+          15,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "usb_dfu_targets") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 16);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 16);
-            errors++;
-          }
-          for (const key16 of Object.keys(data)) {
-            if (!(key16 === "kind" || key16 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key16,
-                16,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data32 = data.kind;
-            if (typeof data32 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                16,
-              );
-              errors++;
-            }
-            if ("usb_dfu_targets" !== data32) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "usb_dfu_targets",
-                "/kind",
-                16,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1488(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1488.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 16);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1488,
+          "usb_dfu_targets",
+          16,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "usb_dfu_profiles") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 17);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 17);
-            errors++;
-          }
-          for (const key17 of Object.keys(data)) {
-            if (!(key17 === "kind" || key17 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key17,
-                17,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data34 = data.kind;
-            if (typeof data34 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                17,
-              );
-              errors++;
-            }
-            if ("usb_dfu_profiles" !== data34) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "usb_dfu_profiles",
-                "/kind",
-                17,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1492(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1492.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 17);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1492,
+          "usb_dfu_profiles",
+          17,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_market_search") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 18);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 18);
-            errors++;
-          }
-          for (const key18 of Object.keys(data)) {
-            if (!(key18 === "kind" || key18 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key18,
-                18,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data36 = data.kind;
-            if (typeof data36 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                18,
-              );
-              errors++;
-            }
-            if ("node_market_search" !== data36) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_market_search",
-                "/kind",
-                18,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1502(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1502.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 18);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1502,
+          "node_market_search",
+          18,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_details") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 19);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 19);
-            errors++;
-          }
-          for (const key19 of Object.keys(data)) {
-            if (!(key19 === "kind" || key19 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key19,
-                19,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data38 = data.kind;
-            if (typeof data38 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                19,
-              );
-              errors++;
-            }
-            if ("node_package_details" !== data38) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_details",
-                "/kind",
-                19,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1524(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1524.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 19);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1524,
+          "node_package_details",
+          19,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_runtime") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 20);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 20);
-            errors++;
-          }
-          for (const key20 of Object.keys(data)) {
-            if (!(key20 === "kind" || key20 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key20,
-                20,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data40 = data.kind;
-            if (typeof data40 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                20,
-              );
-              errors++;
-            }
-            if ("node_package_runtime" !== data40) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_runtime",
-                "/kind",
-                20,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1533(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1533.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 20);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1533,
+          "node_package_runtime",
+          20,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_view_asset") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 21);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 21);
-            errors++;
-          }
-          for (const key21 of Object.keys(data)) {
-            if (!(key21 === "kind" || key21 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key21,
-                21,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data42 = data.kind;
-            if (typeof data42 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                21,
-              );
-              errors++;
-            }
-            if ("node_view_asset" !== data42) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_view_asset",
-                "/kind",
-                21,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1541(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1541.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 21);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1541,
+          "node_view_asset",
+          21,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_themes") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 22);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 22);
-            errors++;
-          }
-          for (const key22 of Object.keys(data)) {
-            if (!(key22 === "kind" || key22 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key22,
-                22,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data44 = data.kind;
-            if (typeof data44 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                22,
-              );
-              errors++;
-            }
-            if ("node_themes" !== data44) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_themes",
-                "/kind",
-                22,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1561(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1561.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 22);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1561,
+          "node_themes",
+          22,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "node_package_sources") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 23);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 23);
-            errors++;
-          }
-          for (const key23 of Object.keys(data)) {
-            if (!(key23 === "kind" || key23 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key23,
-                23,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data46 = data.kind;
-            if (typeof data46 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                23,
-              );
-              errors++;
-            }
-            if ("node_package_sources" !== data46) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "node_package_sources",
-                "/kind",
-                23,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1568(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1568.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 23);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1568,
+          "node_package_sources",
+          23,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_status") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 24);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 24);
-            errors++;
-          }
-          for (const key24 of Object.keys(data)) {
-            if (!(key24 === "kind" || key24 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key24,
-                24,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data48 = data.kind;
-            if (typeof data48 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                24,
-              );
-              errors++;
-            }
-            if ("capture_status" !== data48) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_status",
-                "/kind",
-                24,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate108(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate108.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 24);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate108,
+          "capture_status",
+          24,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_tail") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 25);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 25);
-            errors++;
-          }
-          for (const key25 of Object.keys(data)) {
-            if (!(key25 === "kind" || key25 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key25,
-                25,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data50 = data.kind;
-            if (typeof data50 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                25,
-              );
-              errors++;
-            }
-            if ("capture_tail" !== data50) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_tail",
-                "/kind",
-                25,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate777(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate777.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 25);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate777,
+          "capture_tail",
+          25,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "capture_redaction_preview") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 26);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 26);
-            errors++;
-          }
-          for (const key26 of Object.keys(data)) {
-            if (!(key26 === "kind" || key26 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key26,
-                26,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data52 = data.kind;
-            if (typeof data52 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                26,
-              );
-              errors++;
-            }
-            if ("capture_redaction_preview" !== data52) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "capture_redaction_preview",
-                "/kind",
-                26,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate749(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate749.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 26);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate749,
+          "capture_redaction_preview",
+          26,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 27);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 27);
-            errors++;
-          }
-          for (const key27 of Object.keys(data)) {
-            if (!(key27 === "kind" || key27 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key27,
-                27,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data54 = data.kind;
-            if (typeof data54 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                27,
-              );
-              errors++;
-            }
-            if ("replay_read" !== data54) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_read",
-                "/kind",
-                27,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate148(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate148.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 27);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate148,
+          "replay_read",
+          27,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_peer_state") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 28);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 28);
-            errors++;
-          }
-          for (const key28 of Object.keys(data)) {
-            if (!(key28 === "kind" || key28 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key28,
-                28,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data56 = data.kind;
-            if (typeof data56 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                28,
-              );
-              errors++;
-            }
-            if ("replay_peer_state" !== data56) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_peer_state",
-                "/kind",
-                28,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1577(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1577.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 28);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1577,
+          "replay_peer_state",
+          28,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_transmit_preview") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 29);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 29);
-            errors++;
-          }
-          for (const key29 of Object.keys(data)) {
-            if (!(key29 === "kind" || key29 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key29,
-                29,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data58 = data.kind;
-            if (typeof data58 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                29,
-              );
-              errors++;
-            }
-            if ("replay_transmit_preview" !== data58) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_transmit_preview",
-                "/kind",
-                29,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1586(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1586.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 29);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1586,
+          "replay_transmit_preview",
+          29,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "replay_search") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 30);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 30);
-            errors++;
-          }
-          for (const key30 of Object.keys(data)) {
-            if (!(key30 === "kind" || key30 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key30,
-                30,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data60 = data.kind;
-            if (typeof data60 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                30,
-              );
-              errors++;
-            }
-            if ("replay_search" !== data60) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "replay_search",
-                "/kind",
-                30,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1597(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1597.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 30);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1597,
+          "replay_search",
+          30,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "recent") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 31);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 31);
-            errors++;
-          }
-          for (const key31 of Object.keys(data)) {
-            if (!(key31 === "kind" || key31 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key31,
-                31,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data62 = data.kind;
-            if (typeof data62 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                31,
-              );
-              errors++;
-            }
-            if ("recent" !== data62) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "recent",
-                "/kind",
-                31,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1613(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1613.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 31);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1613,
+          "recent",
+          31,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_metadata") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 32);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 32);
-            errors++;
-          }
-          for (const key32 of Object.keys(data)) {
-            if (!(key32 === "kind" || key32 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key32,
-                32,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data64 = data.kind;
-            if (typeof data64 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                32,
-              );
-              errors++;
-            }
-            if ("file_metadata" !== data64) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_metadata",
-                "/kind",
-                32,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate292(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate292.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 32);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate292,
+          "file_metadata",
+          32,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 33);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 33);
-            errors++;
-          }
-          for (const key33 of Object.keys(data)) {
-            if (!(key33 === "kind" || key33 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key33,
-                33,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data66 = data.kind;
-            if (typeof data66 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                33,
-              );
-              errors++;
-            }
-            if ("file_read" !== data66) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_read",
-                "/kind",
-                33,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1149(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1149.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 33);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1149,
+          "file_read",
+          33,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_transfer_receipts") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 34);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 34);
-            errors++;
-          }
-          for (const key34 of Object.keys(data)) {
-            if (!(key34 === "kind" || key34 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key34,
-                34,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data68 = data.kind;
-            if (typeof data68 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                34,
-              );
-              errors++;
-            }
-            if ("file_transfer_receipts" !== data68) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_transfer_receipts",
-                "/kind",
-                34,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1182(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1182.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 34);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1182,
+          "file_transfer_receipts",
+          34,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "file_transfer_read_progress") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 35);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 35);
-            errors++;
-          }
-          for (const key35 of Object.keys(data)) {
-            if (!(key35 === "kind" || key35 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key35,
-                35,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data70 = data.kind;
-            if (typeof data70 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                35,
-              );
-              errors++;
-            }
-            if ("file_transfer_read_progress" !== data70) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "file_transfer_read_progress",
-                "/kind",
-                35,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1164(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1164.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 35);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1164,
+          "file_transfer_read_progress",
+          35,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_cursor") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 36);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 36);
-            errors++;
-          }
-          for (const key36 of Object.keys(data)) {
-            if (!(key36 === "kind" || key36 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key36,
-                36,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data72 = data.kind;
-            if (typeof data72 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                36,
-              );
-              errors++;
-            }
-            if ("stream_cursor" !== data72) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_cursor",
-                "/kind",
-                36,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1626(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1626.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 36);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1626,
+          "stream_cursor",
+          36,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "scopes") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 37);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 37);
-            errors++;
-          }
-          for (const key37 of Object.keys(data)) {
-            if (!(key37 === "kind" || key37 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key37,
-                37,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data74 = data.kind;
-            if (typeof data74 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                37,
-              );
-              errors++;
-            }
-            if ("scopes" !== data74) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "scopes",
-                "/kind",
-                37,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1630(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1630.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 37);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1630,
+          "scopes",
+          37,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "lan_recordings") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 38);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 38);
-            errors++;
-          }
-          for (const key38 of Object.keys(data)) {
-            if (!(key38 === "kind" || key38 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key38,
-                38,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data76 = data.kind;
-            if (typeof data76 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                38,
-              );
-              errors++;
-            }
-            if ("lan_recordings" !== data76) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "lan_recordings",
-                "/kind",
-                38,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1633(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1633.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 38);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1633,
+          "lan_recordings",
+          38,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "lan_recording_operations") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 39);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 39);
-            errors++;
-          }
-          for (const key39 of Object.keys(data)) {
-            if (!(key39 === "kind" || key39 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key39,
-                39,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data78 = data.kind;
-            if (typeof data78 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                39,
-              );
-              errors++;
-            }
-            if ("lan_recording_operations" !== data78) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "lan_recording_operations",
-                "/kind",
-                39,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1636(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1636.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 39);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1636,
+          "lan_recording_operations",
+          39,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "settings") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 40);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 40);
-            errors++;
-          }
-          for (const key40 of Object.keys(data)) {
-            if (!(key40 === "kind" || key40 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key40,
-                40,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data80 = data.kind;
-            if (typeof data80 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                40,
-              );
-              errors++;
-            }
-            if ("settings" !== data80) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "settings",
-                "/kind",
-                40,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate331(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate331.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 40);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate331,
+          "settings",
+          40,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspace") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 41);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 41);
-            errors++;
-          }
-          for (const key41 of Object.keys(data)) {
-            if (!(key41 === "kind" || key41 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key41,
-                41,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data82 = data.kind;
-            if (typeof data82 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                41,
-              );
-              errors++;
-            }
-            if ("workspace" !== data82) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspace",
-                "/kind",
-                41,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate383(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate383.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 41);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate383,
+          "workspace",
+          41,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "workspaces") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 42);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 42);
-            errors++;
-          }
-          for (const key42 of Object.keys(data)) {
-            if (!(key42 === "kind" || key42 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key42,
-                42,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data84 = data.kind;
-            if (typeof data84 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                42,
-              );
-              errors++;
-            }
-            if ("workspaces" !== data84) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "workspaces",
-                "/kind",
-                42,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1681(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1681.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 42);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1681,
+          "workspaces",
+          42,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "command_library") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 43);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 43);
-            errors++;
-          }
-          for (const key43 of Object.keys(data)) {
-            if (!(key43 === "kind" || key43 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key43,
-                43,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data86 = data.kind;
-            if (typeof data86 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                43,
-              );
-              errors++;
-            }
-            if ("command_library" !== data86) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "command_library",
-                "/kind",
-                43,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate938(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate938.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 43);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate938,
+          "command_library",
+          43,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "document_json") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 44);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 44);
-            errors++;
-          }
-          for (const key44 of Object.keys(data)) {
-            if (!(key44 === "kind" || key44 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key44,
-                44,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data88 = data.kind;
-            if (typeof data88 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                44,
-              );
-              errors++;
-            }
-            if ("document_json" !== data88) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "document_json",
-                "/kind",
-                44,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1080(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1080.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 44);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1080,
+          "document_json",
+          44,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 45);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 45);
-            errors++;
-          }
-          for (const key45 of Object.keys(data)) {
-            if (!(key45 === "kind" || key45 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key45,
-                45,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data90 = data.kind;
-            if (typeof data90 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                45,
-              );
-              errors++;
-            }
-            if ("stream_read" !== data90) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_read",
-                "/kind",
-                45,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1690(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1690.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 45);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1690,
+          "stream_read",
+          45,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_derived_read") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 46);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 46);
-            errors++;
-          }
-          for (const key46 of Object.keys(data)) {
-            if (!(key46 === "kind" || key46 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key46,
-                46,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data92 = data.kind;
-            if (typeof data92 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                46,
-              );
-              errors++;
-            }
-            if ("stream_derived_read" !== data92) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_derived_read",
-                "/kind",
-                46,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1042(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1042.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 46);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1042,
+          "stream_derived_read",
+          46,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_subscribe") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 47);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 47);
-            errors++;
-          }
-          for (const key47 of Object.keys(data)) {
-            if (!(key47 === "kind" || key47 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key47,
-                47,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data94 = data.kind;
-            if (typeof data94 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                47,
-              );
-              errors++;
-            }
-            if ("stream_subscribe" !== data94) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_subscribe",
-                "/kind",
-                47,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1695(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1695.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 47);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1695,
+          "stream_subscribe",
+          47,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "stream_credit") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 48);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 48);
-            errors++;
-          }
-          for (const key48 of Object.keys(data)) {
-            if (!(key48 === "kind" || key48 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key48,
-                48,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data96 = data.kind;
-            if (typeof data96 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                48,
-              );
-              errors++;
-            }
-            if ("stream_credit" !== data96) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "stream_credit",
-                "/kind",
-                48,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1698(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1698.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 48);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1698,
+          "stream_credit",
+          48,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "devices") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 49);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 49);
-            errors++;
-          }
-          for (const key49 of Object.keys(data)) {
-            if (!(key49 === "kind" || key49 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key49,
-                49,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data98 = data.kind;
-            if (typeof data98 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                49,
-              );
-              errors++;
-            }
-            if ("devices" !== data98) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "devices",
-                "/kind",
-                49,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1071(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1071.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 49);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1071,
+          "devices",
+          49,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "virtual_serial_pairs") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 50);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 50);
-            errors++;
-          }
-          for (const key50 of Object.keys(data)) {
-            if (!(key50 === "kind" || key50 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key50,
-                50,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data100 = data.kind;
-            if (typeof data100 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                50,
-              );
-              errors++;
-            }
-            if ("virtual_serial_pairs" !== data100) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "virtual_serial_pairs",
-                "/kind",
-                50,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1705(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1705.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 50);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1705,
+          "virtual_serial_pairs",
+          50,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "session") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 51);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 51);
-            errors++;
-          }
-          for (const key51 of Object.keys(data)) {
-            if (!(key51 === "kind" || key51 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key51,
-                51,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data102 = data.kind;
-            if (typeof data102 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                51,
-              );
-              errors++;
-            }
-            if ("session" !== data102) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "session",
-                "/kind",
-                51,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate504(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate504.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 51);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate504,
+          "session",
+          51,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "session_metrics") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 52);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 52);
-            errors++;
-          }
-          for (const key52 of Object.keys(data)) {
-            if (!(key52 === "kind" || key52 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key52,
-                52,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data104 = data.kind;
-            if (typeof data104 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                52,
-              );
-              errors++;
-            }
-            if ("session_metrics" !== data104) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "session_metrics",
-                "/kind",
-                52,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1709(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1709.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 52);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1709,
+          "session_metrics",
+          52,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "session_inputs") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 53);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 53);
-            errors++;
-          }
-          for (const key53 of Object.keys(data)) {
-            if (!(key53 === "kind" || key53 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key53,
-                53,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data106 = data.kind;
-            if (typeof data106 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                53,
-              );
-              errors++;
-            }
-            if ("session_inputs" !== data106) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "session_inputs",
-                "/kind",
-                53,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1728(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1728.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 53);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1728,
+          "session_inputs",
+          53,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "queue") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 54);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 54);
-            errors++;
-          }
-          for (const key54 of Object.keys(data)) {
-            if (!(key54 === "kind" || key54 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key54,
-                54,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data108 = data.kind;
-            if (typeof data108 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                54,
-              );
-              errors++;
-            }
-            if ("queue" !== data108) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "queue",
-                "/kind",
-                54,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1734(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1734.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 54);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1734,
+          "queue",
+          54,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "catalog") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 55);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 55);
-            errors++;
-          }
-          for (const key55 of Object.keys(data)) {
-            if (!(key55 === "kind" || key55 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key55,
-                55,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data110 = data.kind;
-            if (typeof data110 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                55,
-              );
-              errors++;
-            }
-            if ("catalog" !== data110) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "catalog",
-                "/kind",
-                55,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate794(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate794.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 55);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate794,
+          "catalog",
+          55,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "operation") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 56);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 56);
-            errors++;
-          }
-          for (const key56 of Object.keys(data)) {
-            if (!(key56 === "kind" || key56 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key56,
-                56,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data112 = data.kind;
-            if (typeof data112 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                56,
-              );
-              errors++;
-            }
-            if ("operation" !== data112) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "operation",
-                "/kind",
-                56,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1739(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1739.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 56);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1739,
+          "operation",
+          56,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "operation_input") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 57);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 57);
-            errors++;
-          }
-          for (const key57 of Object.keys(data)) {
-            if (!(key57 === "kind" || key57 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key57,
-                57,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data114 = data.kind;
-            if (typeof data114 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                57,
-              );
-              errors++;
-            }
-            if ("operation_input" !== data114) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "operation_input",
-                "/kind",
-                57,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1742(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1742.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 57);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1742,
+          "operation_input",
+          57,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "snapshot") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 58);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 58);
-            errors++;
-          }
-          for (const key58 of Object.keys(data)) {
-            if (!(key58 === "kind" || key58 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key58,
-                58,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data116 = data.kind;
-            if (typeof data116 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                58,
-              );
-              errors++;
-            }
-            if ("snapshot" !== data116) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "snapshot",
-                "/kind",
-                58,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1790(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1790.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 58);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1790,
+          "snapshot",
+          58,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "subscription") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 59);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 59);
-            errors++;
-          }
-          for (const key59 of Object.keys(data)) {
-            if (!(key59 === "kind" || key59 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key59,
-                59,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data118 = data.kind;
-            if (typeof data118 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                59,
-              );
-              errors++;
-            }
-            if ("subscription" !== data118) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "subscription",
-                "/kind",
-                59,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate1797(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate1797.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 59);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate1797,
+          "subscription",
+          59,
+        );
+        errors = vErrors?.length ?? 0;
       } else if (tag0 === "closed") {
-        if (__swbObject(data)) {
-          if (!__swbPresent(data.kind, data, "kind")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "kind", 60);
-            errors++;
-          }
-          if (!__swbPresent(data.value, data, "value")) {
-            vErrors = __swbAdd_required(vErrors, instancePath, "value", 60);
-            errors++;
-          }
-          for (const key60 of Object.keys(data)) {
-            if (!(key60 === "kind" || key60 === "value")) {
-              vErrors = __swbAdd_additionalProperties(
-                vErrors,
-                instancePath,
-                key60,
-                60,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.kind, data, "kind")) {
-            let data120 = data.kind;
-            if (typeof data120 !== "string") {
-              vErrors = __swbProperty_type(
-                vErrors,
-                instancePath,
-                "string",
-                "/kind",
-                60,
-              );
-              errors++;
-            }
-            if ("closed" !== data120) {
-              vErrors = __swbProperty_const(
-                vErrors,
-                instancePath,
-                "closed",
-                "/kind",
-                60,
-              );
-              errors++;
-            }
-          }
-          if (__swbPresent(data.value, data, "value")) {
-            if (
-              !validate908(
-                data.value,
-                __swbChild(instancePath + "/value", data, "value", rootData),
-              )
-            ) {
-              vErrors = __swbMerge(vErrors, validate908.errors);
-              errors = vErrors.length;
-            }
-          }
-        } else {
-          vErrors = __swbAdd_type(vErrors, instancePath, "object", 60);
-          errors++;
-        }
+        vErrors = __swbTagged(
+          data,
+          instancePath,
+          rootData,
+          validate908,
+          "closed",
+          60,
+        );
+        errors = vErrors?.length ?? 0;
       } else {
         const err366 = {
           instancePath,
@@ -102302,4 +92159,69 @@ function __swbObject(data) {
 }
 function __swbPresent(value, data, key) {
   return value !== void 0 && func0.call(data, key);
+}
+function __swbTagged(data, instancePath, rootData, validate, kind, branch) {
+  let vErrors = null;
+  let errors = 0;
+  {
+    if (__swbObject(data)) {
+      if (!__swbPresent(data.kind, data, "kind")) {
+        vErrors = __swbAdd_required(vErrors, instancePath, "kind", branch);
+        errors++;
+      }
+      if (!__swbPresent(data.value, data, "value")) {
+        vErrors = __swbAdd_required(vErrors, instancePath, "value", branch);
+        errors++;
+      }
+      for (const key of Object.keys(data)) {
+        if (!(key === "kind" || key === "value")) {
+          vErrors = __swbAdd_additionalProperties(
+            vErrors,
+            instancePath,
+            key,
+            branch,
+          );
+          errors++;
+        }
+      }
+      if (__swbPresent(data.kind, data, "kind")) {
+        let tag = data.kind;
+        if (typeof tag !== "string") {
+          vErrors = __swbProperty_type(
+            vErrors,
+            instancePath,
+            "string",
+            "/kind",
+            branch,
+          );
+          errors++;
+        }
+        if (kind !== tag) {
+          vErrors = __swbProperty_const(
+            vErrors,
+            instancePath,
+            kind,
+            "/kind",
+            branch,
+          );
+          errors++;
+        }
+      }
+      if (__swbPresent(data.value, data, "value")) {
+        if (
+          !validate(
+            data.value,
+            __swbChild(instancePath + "/value", data, "value", rootData),
+          )
+        ) {
+          vErrors = __swbMerge(vErrors, validate.errors);
+          errors = vErrors.length;
+        }
+      }
+    } else {
+      vErrors = __swbAdd_type(vErrors, instancePath, "object", branch);
+      errors++;
+    }
+  }
+  return vErrors;
 }

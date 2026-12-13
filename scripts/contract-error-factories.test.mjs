@@ -124,6 +124,114 @@ test("all generated Host validators agree with Ajv on complete diagnostics", asy
   );
 });
 
+async function bundleValidators(source) {
+  const { outputFiles } = await build({
+    stdin: { contents: source, resolveDir: process.cwd() },
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    target: "es2022",
+    write: false,
+  });
+  return outputFiles[0].text;
+}
+
+test("shared tagged branches retain repeated reads, exact paths and child errors", async () => {
+  const ajv = new Ajv({
+    allErrors: true,
+    messages: false,
+    discriminator: true,
+    inlineRefs: false,
+    ownProperties: true,
+    code: { source: true, esm: true },
+  });
+  ajv.addSchema({ type: "integer", minimum: 1 }, "count");
+  ajv.addSchema(
+    {
+      type: "object",
+      discriminator: { propertyName: "kind" },
+      oneOf: ["window", "limit"].map((kind) => ({
+        type: "object",
+        required: ["kind", "value"],
+        additionalProperties: false,
+        properties: {
+          kind: { type: "string", const: kind },
+          value: { $ref: "count" },
+        },
+      })),
+    },
+    "envelope",
+  );
+  const bundled = await bundleValidators(
+    standaloneCode(ajv, { validateEnvelope: "envelope" }),
+  );
+  const output = shareHostValidationErrors(bundled);
+  const calls = (text) => text.match(/= __swbTagged\(/g)?.length ?? 0;
+  assert.equal(calls(output), 2);
+  // 不同的分支号、字段或子校验器不能借用其他分支的规则。
+  for (const changed of [
+    bundled.replace("#/oneOf/0/required", "#/oneOf/7/required"),
+    bundled.replace("data.kind === void 0", "data.other === void 0"),
+    bundled.replace(
+      /(vErrors === null \? )validate\d+\.errors/,
+      "$1other.errors",
+    ),
+  ]) {
+    assert.notEqual(bundled, changed);
+    assert.equal(calls(shareHostValidationErrors(changed)), 1);
+  }
+  const child = /!(validate\d+)\(data\.value,/.exec(bundled)[1];
+  for (const changed of [
+    bundled + "\n" + child + " = other;",
+    bundled + "\nfor (" + child + " of replacements) {}",
+    bundled + "\nconst __swbTagged = 0;",
+    bundled.replace(
+      "const tag0 = data.kind;",
+      "const tag0 = data.kind; errors++;",
+    ),
+  ]) {
+    assert.notEqual(bundled, changed);
+    assert.equal(calls(shareHostValidationErrors(changed)), 0);
+  }
+  const before = (await load(bundled)).validateEnvelope;
+  const after = (await load(output)).validateEnvelope;
+  const observe = (validate) => {
+    const read = [];
+    const kinds = ["window", "window", "window", false];
+    const input = {
+      get kind() {
+        read.push("kind");
+        return kinds.shift();
+      },
+      get value() {
+        read.push("value");
+        return -2;
+      },
+      extra: "x",
+    };
+    const valid = validate(input, { instancePath: "/nested" });
+    return { read, valid, errors: validate.errors };
+  };
+  const expected = observe(before);
+  assert.deepEqual(observe(after), expected);
+  assert.deepEqual(
+    expected.errors.map(({ keyword }) => keyword),
+    ["additionalProperties", "type", "const", "minimum"],
+  );
+  for (const data of [
+    { kind: "limit" },
+    { kind: "window", value: false },
+    { kind: "limit", value: 1 },
+    Object.create({ kind: "limit", value: 1 }),
+    { kind: "unknown" },
+    { kind: "window", value: 3 },
+  ]) {
+    assert.equal(after(data), before(data));
+    assert.deepEqual(after.errors, before.errors);
+  }
+  assert.equal(after.errors, null);
+});
+
 test("Host child validators retain cumulative errors and reset between calls", async () => {
   const ajv = new Ajv({
     allErrors: true,
@@ -147,15 +255,7 @@ test("Host child validators retain cumulative errors and reset between calls", a
     "pair",
   );
   const source = standaloneCode(ajv, { validatePair: "pair" });
-  const { outputFiles } = await build({
-    stdin: { contents: source, resolveDir: process.cwd() },
-    bundle: true,
-    platform: "browser",
-    format: "esm",
-    target: "es2022",
-    write: false,
-  });
-  const bundled = outputFiles[0].text;
+  const bundled = await bundleValidators(source);
   const output = shareHostValidationErrors(bundled);
   for (const helper of ["__swbAppend", "__swbMerge", "__swbChild"])
     assert.ok(output.includes("function " + helper + "("), helper);
