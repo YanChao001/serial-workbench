@@ -1631,6 +1631,92 @@ it("reconciles a stop acknowledged before the first search page arrives", async 
   ).not.toBeInTheDocument();
 });
 
+it.each(["stop", "reopen", "unmount"] as const)(
+  "discards a replacement waiting for a previous search to stop on %s",
+  async (action) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const run = vi.fn(
+      async ({ command }: ReplaySearchParams): Promise<ReplaySearchResult> => {
+        if (command.kind === "stop") {
+          await held;
+          return { kind: "stopped", searchId: command.searchId, stopped: true };
+        }
+        return searchPage(command.searchId, "1", [match]);
+      },
+    );
+    const view = render(
+      <ReplayPanel
+        session={session()}
+        labels={labels}
+        disabled={false}
+        playbackSupported
+        read={vi.fn()}
+        readRecord={vi.fn()}
+        control={vi.fn()}
+        search={{
+          run,
+          t: searchLabels,
+          hostId: "host",
+          watchActions: allowSearch,
+        }}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Search recording" });
+    const dialog = () =>
+      within(screen.getByRole("dialog", { name: "Search recording" }));
+    const submit = (value: string) => {
+      fireEvent.change(
+        dialog().getByRole("textbox", { name: "Search content" }),
+        { target: { value } },
+      );
+      fireEvent.click(dialog().getByRole("button", { name: "Start search" }));
+    };
+    fireEvent.click(trigger);
+    submit("PING");
+    await dialog().findByRole("button", { name: "Continue search" });
+    submit("OLD");
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    expect(run.mock.calls[1]![0].command).toEqual({
+      kind: "stop",
+      searchId: run.mock.calls[0]![0].command.searchId,
+    });
+    if (action === "unmount") {
+      view.unmount();
+    } else if (action === "reopen") {
+      fireEvent.click(dialog().getByRole("button", { name: labels.closeView }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      fireEvent.click(trigger);
+      submit("PONG");
+    } else {
+      fireEvent.click(dialog().getByRole("button", { name: "Stop search" }));
+      expect(dialog().getByText("Waiting for search to stop…")).toBeVisible();
+      expect(
+        dialog().getByRole("button", { name: "Start search" }),
+      ).toBeDisabled();
+    }
+    expect(run).toHaveBeenCalledTimes(2);
+    await act(async () => release());
+    if (action === "unmount") {
+      expect(run).toHaveBeenCalledTimes(2);
+      return;
+    }
+    if (action === "stop") {
+      expect(dialog().getByText("Search stopped.")).toBeVisible();
+      expect(run).toHaveBeenCalledTimes(2);
+      submit("PONG");
+    }
+    await dialog().findByRole("list", { name: "Search matches" });
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(run.mock.calls[2]![0].command).toMatchObject({
+      kind: "start",
+      bytesBase64: "UE9ORw==",
+    });
+  },
+);
+
 it("keeps results scoped to the submitted input and clears them when the recording changes", async () => {
   const run = vi.fn(
     async ({ command }: ReplaySearchParams): Promise<ReplaySearchResult> => {

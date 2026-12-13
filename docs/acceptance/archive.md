@@ -10,6 +10,8 @@
 
 ### 先做定向检查
 
+[搜索切换用例](../../src/features/workbench/replay-panel.test.tsx)先让搜索 A 命中且保留游标。提交 B 时延迟 A 的停止回执，再点击停止。回执到达后应显示已停止，B 从未发出。若关闭后立即重开并提交 C，只启动 C。卸载面板不再启动任何查询。
+
 - **接收视口**　运行 `pnpm test:ui e2e/browser/receive-history.spec.ts e2e/browser/receive-follow-geometry.spec.ts --workers=1`。检查追加、暂停、跳转和恢复跟随，确认宽窄切换后历史位置、键盘焦点、HEX 选区和长记录页码保持正确。
 - **分卷索引**　运行 `cargo test --locked -p serial-workbench-host --test capture_integrity native_indexed_recording_replays_the_millionth_record -- --ignored --nocapture`。写入百万条合成 RX，直读尾页和反向页，核对序号、原字节范围和内容。浏览后播放游标仍为 1。[录制格式](../contracts/capture-container-v0.md#原始卷和分卷索引-04)
 - **归档浏览**　运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts --grep "indexed replay" --workers=1`。中英文宽窄窗分别检查末页、反向翻页、按键焦点和撤权。搜索命中后核对原始字节，退出浏览后从原位置继续播放。
