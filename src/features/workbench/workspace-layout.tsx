@@ -15,7 +15,6 @@ import {
   useRef,
   useMemo,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -39,7 +38,6 @@ import type {
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
-import { useUnsavedWork } from "@/providers/unsaved-work";
 import { ActivityNavigationContext } from "@/providers/commands-context";
 import { bytesToBase64 } from "@/lib/base64";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -153,6 +151,7 @@ import {
   type HistoryStreamItem,
 } from "@/lib/receive-history";
 import {
+  WorkspaceDraftRegistration,
   WorkspaceSendPanel,
   type SendPermissionPreview,
 } from "./workspace-send-panel";
@@ -830,11 +829,6 @@ export function WorkspaceLayout({
     restoreWorkspaceViews,
     draftScopeKey,
   ]);
-  const dirty = useSyncExternalStore(
-    draftStore.subscribe,
-    draftStore.isDirty,
-    draftStore.isDirty,
-  );
   const [opening, setOpening] = useState<string | null>(null);
   const closeRequests = useRef(new Set<string>());
   const [closingSessions, setClosingSessions] = useState<ReadonlySet<string>>(
@@ -1903,13 +1897,6 @@ export function WorkspaceLayout({
     await onSaveDrafts(snapshot, signal);
     if (!signal?.aborted) setSavedDrafts(snapshot);
   };
-  useUnsavedWork({
-    id: "workbench-drafts",
-    label: labels.draft,
-    dirty,
-    save: saveDrafts,
-    discard: draftStore.discard,
-  });
   function configurationKeyFor(id: string) {
     const device = state.devices.find((value) => value.deviceId === id);
     return connectionKey(
@@ -3754,6 +3741,11 @@ export function WorkspaceLayout({
           />
         )}
       </div>
+      <WorkspaceDraftRegistration
+        drafts={draftStore}
+        label={labels.draft}
+        save={saveDrafts}
+      />
       {!isReplayPeer && (
         <WorkspaceSendPanel
           draftReadOnly={!draftsReady}
@@ -3768,7 +3760,6 @@ export function WorkspaceLayout({
               ? labels.bindingUnavailable
               : undefined
           }
-          draftsDirty={dirty}
           onSaveDrafts={
             onSaveDrafts
               ? () => void act((signal) => saveDrafts(signal))
