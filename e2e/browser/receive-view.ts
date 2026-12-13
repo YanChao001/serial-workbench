@@ -113,8 +113,11 @@ export async function checkSlowReceive(
   const resume = page.getByRole("button", { name: "Resume", exact: true });
   const payload = page.locator(payloadSelector);
   // 冻结和恢复共用同一按钮。在降速前定位，避免供数期间反复遍历整页的可访问性树。
-  const toggle = await freeze.elementHandle();
-  await draft.focus();
+  const [toggle, editor] = await Promise.all([
+    freeze.elementHandle(),
+    draft.elementHandle(),
+  ]);
+  await editor.focus();
   // 投递期间避免额外读取布局。后续按实际事件目标确认点击仍落在草稿框。
   const tailBox = options.tailInput ? await draft.boundingBox() : undefined;
   if (tailBox === null) throw new Error("Missing receive test draft");
@@ -294,38 +297,53 @@ export async function checkSlowReceive(
     await Promise.all([
       page.keyboard.type(prefix),
       page.waitForFunction(
-        (selector) =>
-          document.querySelector(selector)?.textContent?.includes("SWBtrace"),
-        payloadSelector,
-        { timeout: 5000 },
+        ({ selector, toggle, editor, prefix }) => {
+          if (
+            !(editor instanceof HTMLTextAreaElement) ||
+            editor.value !== prefix ||
+            !document.querySelector(selector)?.textContent?.includes("SWBtrace")
+          )
+            return false;
+          toggle.focus();
+          return document.activeElement === toggle;
+        },
+        { selector: payloadSelector, toggle, editor, prefix },
+        { timeout: 5000, polling: receiveIntervalMs },
       ),
     ]);
-    await toggle.press("Space");
+    await page.keyboard.press("Space");
     // 在页面同一时点取冻结正文和已送达批数，避免跨进程读取期间收到下一批。
     const [snapshot] = await Promise.all([
       probe.evaluate(
-        (probe, selector) => ({
-          text: document.querySelector(selector)?.textContent,
-          chunks: probe.count(),
-        }),
-        payloadSelector,
+        (probe, { selector, editor }) => {
+          const text = document.querySelector(selector)?.textContent;
+          const chunks = probe.count();
+          editor.focus();
+          return { text, chunks };
+        },
+        { selector: payloadSelector, editor },
       ),
       expect(resume).toHaveAttribute("aria-pressed", "true"),
       expect(draft).toHaveValue(prefix),
     ]);
     expect(snapshot.text).toContain("SWBtrace");
-    if (during) {
-      await draft.pressSequentially(during);
-      await expect(draft).toHaveValue(prefix + during);
-    }
     await Promise.all([
+      page.keyboard.type(during),
       expectMoreChunks(snapshot.chunks),
       expect(page.locator(".workbench-pending-count")).toBeVisible(),
     ]);
-    expect(await payload.textContent()).toBe(snapshot.text);
-    await toggle.press("Space");
-    // 先连续操作，再验证按钮状态。等待布局和跨进程读数会把按键推迟到接收结束后。
-    await draft.pressSequentially(suffix);
+    const [unchanged] = await Promise.all([
+      payload.textContent(),
+      expect(draft).toHaveValue(prefix + during),
+      toggle.evaluate((button, editor) => {
+        // 恢复时就切回草稿框，避免恢复后的整页排版拖延下一次键盘操作。
+        button.addEventListener("click", () => editor.focus(), { once: true });
+        button.focus();
+      }, editor),
+    ]);
+    expect(unchanged).toBe(snapshot.text);
+    await page.keyboard.press("Space");
+    await page.keyboard.type(suffix);
     if (tailBox) {
       // 核对投递进度和开启事件采样在同一轮完成，避免额外往返错过末段输入。
       await expect
@@ -357,6 +375,7 @@ export async function checkSlowReceive(
     samples = await stop();
     await probe.dispose();
     await toggle.dispose();
+    await editor.dispose();
     await cdp.detach();
     // 与长草稿诊断同口径。100 ms 仅作参考，性能验收另跑 T06。
     const referenceMs = 100;
