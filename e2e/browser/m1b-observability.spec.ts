@@ -436,6 +436,81 @@ for (const readOnly of [false, true])
     await expect(trigger).toBeFocused();
   });
 
+test("a read-only session observes the OS queue on demand and stops at zero without draining", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { observations, readOnly: true });
+  await openSession(page);
+  const setPending = (pendingBytes: string) =>
+    page.evaluate((bytes) => {
+      window.workbenchFixture.queueSample = {
+        pendingBytes: bytes,
+        observedAt: new Date().toISOString(),
+      };
+    }, pendingBytes);
+  const reads = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.queryInputs.filter(
+        (query) => query.actionId === "tx.queueStatus",
+      ),
+    );
+  const inputCount = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          (query) => query.actionId === "session.inputs",
+        ).length,
+    );
+
+  await setPending("37");
+  const dialog = await openTool(page, en["workbench.tools.controls"]);
+  const queue = dialog.getByRole("region", {
+    name: en["workbench.tools.osQueue"],
+  });
+  const wait = queue.getByRole("button", {
+    name: en["workbench.tools.osQueueWait"],
+  });
+  await expect(wait).toBeEnabled();
+  await expect.poll(inputCount).toBeGreaterThanOrEqual(2);
+  expect(await reads()).toEqual([]);
+
+  await wait.click();
+  await expect(queue.getByText("37 B", { exact: true })).toBeVisible();
+  await expect(
+    queue.getByRole("button", { name: en["workbench.tools.osQueueStop"] }),
+  ).toBeEnabled();
+  await setPending("0");
+  await expect(queue.getByText("0 B", { exact: true })).toBeVisible();
+  await expect(queue.getByRole("status")).toHaveText(
+    en["workbench.tools.osQueueEmpty"],
+  );
+  await expect(wait).toBeEnabled();
+
+  const completed = await reads();
+  expect(completed.length).toBeGreaterThanOrEqual(2);
+  for (const request of completed) {
+    expect(request.params).toEqual({});
+    expect(request.target).toEqual({
+      hostId: "workbench-gui-host",
+      kind: "session",
+      id: "session",
+      sessionId: "session",
+      sessionEpoch: "1",
+    });
+  }
+  // Independent input sampling continues after queue observation has ended.
+  const inputsAfterZero = await inputCount();
+  await expect.poll(inputCount).toBeGreaterThanOrEqual(inputsAfterZero + 2);
+  expect(await reads()).toHaveLength(completed.length);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        ["tx.drain", "tx.waitBoundary", "session.purge"].includes(actionId),
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("unsupported input sampling displays unknown rather than inferred control-line state", async ({
   page,
 }, info) => {

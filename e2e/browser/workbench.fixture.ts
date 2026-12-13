@@ -17,6 +17,7 @@ import type {
   ObjectRef,
   SettingsDocumentResult,
   SessionInputs,
+  QueueStatus,
   SessionMetrics,
   HostMetrics,
   HostError,
@@ -154,6 +155,7 @@ export type WorkbenchFixture = {
   pluginEnableFailure: boolean | "terminal";
   limitPluginReads: boolean;
   queryInputs: Query[];
+  queueSample?: QueueStatus;
   configureCheckDelayMs: number;
   configureAllowed: boolean;
   deniedReplayReads: string[];
@@ -4867,6 +4869,11 @@ export async function seedWorkbenchFixture(
                   },
                 };
               }
+              if (query.actionId === "tx.queueStatus" && fixture.queueSample)
+                return {
+                  ok: true,
+                  result: { kind: "queue", value: fixture.queueSample },
+                };
               if (query.actionId === "session.inputs")
                 return observationProfile?.inputs &&
                   observationProfile.inputs !== "unsupported"
