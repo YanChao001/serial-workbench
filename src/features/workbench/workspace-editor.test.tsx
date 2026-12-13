@@ -451,6 +451,110 @@ it("adopts a clean external revision for lifecycle discard and subsequent saves"
   expect(work?.dirty).toBe(false);
 });
 
+it.each(["button", "lifecycle"])(
+  "restores a newer shared revision on explicit %s discard after a conflict",
+  async (path) => {
+    const original = base();
+    const remote = base();
+    remote.document.revision = "8";
+    remote.document.value.name = "Updated elsewhere";
+    remote.document.value.captures = [
+      { hostId: "host", kind: "capture", id: "recovered", revision: "1" },
+    ];
+    let work: UnsavedWork | undefined;
+    const registry: ContextType<typeof UnsavedWorkContext> = {
+      requestLeave: async () => true,
+      releaseScope: () => {},
+      register: (next) => {
+        work = next;
+      },
+      unregister: () => {},
+    };
+    const save = vi
+      .fn<NonNullable<WorkspaceEditorProps["onSave"]>>()
+      .mockRejectedValueOnce({ code: "REVISION_CONFLICT" })
+      .mockImplementationOnce(async (current, value) => ({
+        ...current,
+        document: { revision: "9", value },
+      }));
+    const change = vi.fn();
+    const acknowledge = vi.fn();
+    const reload = vi.fn();
+    const content = (snapshot: WorkspaceDocumentResult) => (
+      <UnsavedWorkContext value={registry}>
+        <WorkspaceEditor
+          base={snapshot}
+          labels={labels}
+          onChange={change}
+          onSave={save}
+          onAcknowledged={acknowledge}
+          onReload={reload}
+        />
+      </UnsavedWorkContext>
+    );
+    const view = render(content(original));
+    const name = screen.getByRole("textbox", { name: labels.workspaceName });
+    fireEvent.change(name, { target: { value: "Local edit" } });
+    view.rerender(content(remote));
+    fireEvent.click(screen.getByRole("button", { name: labels.save }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(labels.conflict);
+    expect(save.mock.calls[0]?.[0]).toBe(original);
+    expect(name).toHaveValue("Local edit");
+
+    if (path === "button")
+      fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+    else await act(async () => work?.discard());
+    expect(name).toHaveValue("Updated elsewhere");
+    expect(change).toHaveBeenLastCalledWith(remote.document.value);
+    expect(work?.dirty).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: labels.reload }),
+    ).not.toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+
+    fireEvent.change(name, { target: { value: "Next edit" } });
+    fireEvent.click(screen.getByRole("button", { name: labels.save }));
+    await waitFor(() => expect(acknowledge).toHaveBeenCalledOnce());
+    expect(save.mock.calls[1]?.[0]).toBe(remote);
+    expect(save.mock.calls[1]?.[1].captures).toEqual(
+      remote.document.value.captures,
+    );
+  },
+);
+
+it("keeps a newer save receipt on discard only in its own workspace scope", async () => {
+  const original = base();
+  const save = vi
+    .fn<NonNullable<WorkspaceEditorProps["onSave"]>>()
+    .mockImplementation(async (current, value) => ({
+      ...current,
+      document: { revision: "8", value },
+    }));
+  const content = (snapshot: WorkspaceDocumentResult) => (
+    <WorkspaceEditor base={snapshot} labels={labels} onSave={save} />
+  );
+  const view = render(content(original));
+  const name = () =>
+    screen.getByRole("textbox", { name: labels.workspaceName });
+  fireEvent.change(name(), { target: { value: "Saved here" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.save }));
+  await screen.findByRole("status");
+  fireEvent.change(name(), { target: { value: "Another edit" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+  expect(name()).toHaveValue("Saved here");
+
+  const other = base();
+  other.scope.target.hostId = "other-host";
+  other.document.value.name = "Other bench";
+  view.rerender(content(other));
+  fireEvent.change(name(), { target: { value: "Other edit" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+  expect(name()).toHaveValue("Other bench");
+  expect(save).toHaveBeenCalledOnce();
+});
+
 it("uses the initial view once while allowing later view selection", async () => {
   const original = base();
   const first = original.document.value.views[0]!;

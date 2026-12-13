@@ -363,12 +363,18 @@ function WorkspaceEditorDraft({
   const [observedRevision, setObservedRevision] = useState(
     base.document.revision,
   );
+  function hasNewerBase() {
+    return (
+      stateScopeKey(base.scope) === stateScopeKey(original.scope) &&
+      BigInt(base.document.revision) > BigInt(original.document.revision)
+    );
+  }
   if (observedRevision !== base.document.revision) {
     // 受控正文可能与外部快照一起变化，先核对更新前的草稿，避免把新快照误记为本地编辑。
     // 保存中已观察到的版本不在解除 busy 后追认，实际保存终态仍拥有自己的 CAS 基线。
     setObservedRevision(base.document.revision);
     if (
-      BigInt(base.document.revision) > BigInt(original.document.revision) &&
+      hasNewerBase() &&
       !pending.current &&
       !importPending.current &&
       !(importOpen && importJson) &&
@@ -490,12 +496,15 @@ function WorkspaceEditorDraft({
     if (!unchanged && signal)
       throw new Error(labels.editedWhileSaving ?? "New changes need saving");
   }
-  function applyLatest(result: WorkspaceDocumentResult) {
+  function restoreDocument(result: WorkspaceDocumentResult) {
     if (packagePreview) setCandidate(undefined);
     setOriginal(result);
     change(result.document.value);
     setConflicted(false);
     setLatestVersion(undefined);
+  }
+  function applyLatest(result: WorkspaceDocumentResult) {
+    restoreDocument(result);
     onAcknowledged?.(result);
   }
   async function reviewLatest() {
@@ -648,7 +657,9 @@ function WorkspaceEditorDraft({
     captures: labels.captures ?? "Capture references",
   };
   function discard() {
-    change(original.document.value);
+    // 编辑期间保留原修订以检测冲突。明确放弃后才采用已收到的较新版本。
+    if (hasNewerBase()) restoreDocument(base);
+    else change(original.document.value);
     setError(undefined);
   }
   useUnsavedWork({

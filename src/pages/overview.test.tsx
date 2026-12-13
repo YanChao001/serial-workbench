@@ -2924,6 +2924,101 @@ it.each(["quick", "tools"])(
   },
 );
 
+describe("workspace layout receipts", () => {
+  async function saveLayout() {
+    const host = readyHost();
+    host.connection = await attachment("1");
+    const base = workspace("shared", "Bench");
+    host.state.workspace = base;
+    const receipt = deferred<ReturnType<typeof workspace>>();
+    const save = vi
+      .fn<HostContextValue["saveWorkspace"]>()
+      .mockReturnValueOnce(receipt.promise);
+    host.saveWorkspace = save;
+    const content = () => (
+      <I18nContext value={i18n}>
+        <HostContext value={{ ...host }}>
+          <Overview />
+        </HostContext>
+      </I18nContext>
+    );
+    const view = render(content());
+    await clickEnabledButton("Save current layout");
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const confirm = () =>
+      act(async () => receipt.resolve(workspace("shared", "Bench", "2")));
+    const receive = (next: typeof base) => {
+      host.state = { ...host.state, workspace: next };
+      view.rerender(content());
+    };
+    return { host, base, save, confirm, receive };
+  }
+
+  it.each(["before", "after"])(
+    "keeps a shared recording when a newer revision arrives %s the layout receipt",
+    async (timing) => {
+      const { host, save, confirm, receive } = await saveLayout();
+      const shared = workspace("shared", "Remote bench", "3");
+      const reference = {
+        hostId: "host",
+        kind: "capture",
+        id: "recovered",
+        revision: "1",
+      };
+      shared.document.value.captures = [reference];
+      host.readCaptureTail = vi.fn().mockResolvedValue({
+        captureRef: reference,
+        sourceFingerprint: "a".repeat(64),
+        state: "complete",
+        verifiedPrefix: "0",
+        firstRecord: "1",
+        containerComplete: true,
+        sourceContinuous: true,
+        records: [],
+      });
+      if (timing === "before") receive(shared);
+      await confirm();
+      if (timing === "after") receive(shared);
+
+      save.mockImplementationOnce(async (current, value) => ({
+        ...current,
+        document: { revision: "4", value },
+      }));
+      await clickEnabledButton("Save current layout");
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+      const [base, saved] = save.mock.calls[1]!;
+      expect(base.document.revision).toBe("3");
+      expect(saved.captures).toEqual([reference]);
+      expect(saved.name).toBe("Remote bench");
+      expect(screen.getByRole("tab", { name: /Recording 1/ })).toBeVisible();
+      expect(host.trustedConnect).not.toHaveBeenCalled();
+      expect(host.invoke).not.toHaveBeenCalled();
+      expect(host.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps edits made during a layout save on their original revision", async () => {
+    const { base, save, confirm, receive } = await saveLayout();
+    await clickEnabledButton("Workspace");
+    const name = await screen.findByRole("textbox", { name: "Workspace name" });
+    fireEvent.change(name, { target: { value: "Local edit" } });
+    await confirm();
+    receive(workspace("shared", "Remote bench", "3"));
+    expect(name).toHaveValue("Local edit");
+
+    save.mockRejectedValueOnce({ code: "REVISION_CONFLICT" });
+    await clickEnabledButton("Save");
+    await screen.findByText(en["workbench.tools.conflict"]);
+    expect(save).toHaveBeenNthCalledWith(
+      2,
+      base,
+      expect.objectContaining({ name: "Local edit" }),
+      expect.any(AbortSignal),
+    );
+    expect(name).toHaveValue("Local edit");
+  });
+});
+
 it.each(["owned-reference", "pending-status"])(
   "keeps %s capture ownership across a same-workspace CAS revision and saves its late real reference",
   async (timing) => {

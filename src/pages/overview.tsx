@@ -180,8 +180,6 @@ export default function Overview({
     });
     return true;
   }
-  const latestWorkspaceDrafts = useRef(workspaceDrafts);
-  latestWorkspaceDrafts.current = workspaceDrafts;
   const workspaceScope = JSON.stringify([
     attachmentKey,
     scopeOf(workspaceBase),
@@ -917,7 +915,6 @@ export default function Overview({
                   request: activeIdentity.current.request + 1,
                 };
                 activeIdentity.current = expected;
-                const before = latestWorkspaceDrafts.current[workspaceScope];
                 const width =
                   workspaceSidebar?.width ?? settings?.settings.sidebarWidth;
                 const { sidebarWidthCustom: _custom, ...layout } = value.layout;
@@ -932,12 +929,15 @@ export default function Overview({
                   signal,
                 );
                 if (signal?.aborted) return;
-                if (!acknowledge(result, expected)) return;
-                if (latestWorkspaceDrafts.current[workspaceScope] === before)
-                  setWorkspaceDrafts((current) => ({
-                    ...current,
-                    [workspaceScope]: result.document.value,
-                  }));
+                if (!acknowledge(result, expected) || !workspaceDraft) return;
+                // 只结清本次提交的草稿。已保存内容由工作区最新修订提供。
+                setWorkspaceDrafts((current) => {
+                  if (current[workspaceScope] !== workspaceDraft)
+                    return current;
+                  const next = { ...current };
+                  delete next[workspaceScope];
+                  return next;
+                });
               }
             : undefined
         }

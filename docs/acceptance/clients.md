@@ -51,6 +51,8 @@ HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、�
 
 准备一个含两个不同会话视图、非默认布局及签名动作引用的工作区。保留一份未发送草稿。重开时核对视图、布局和草稿归属，连接及脚本保持等待。在工作区打开「连接与脚本」，逐项检查已保存线路参数、同一设备的共享会话、无法唯一匹配的端口，以及签名依赖的缺失、变化或不可用状态。
 
+两个客户端共用一个工作区。甲保存布局，乙在此后新增一份录制引用。让乙的修订在甲收到保存回执前后分别到达。甲应显示新录制，再次保存时保留它。等待回执期间产生的编辑仍按原修订检查冲突。明确放弃修改时，恢复同一工作区最新的已确认版本。用编辑器的放弃按钮和离开页面两种方式复验，不能自动连接或发送。[布局保存](../../src/pages/overview.test.tsx) · [冲突后放弃](../../src/features/workbench/workspace-editor.test.tsx)
+
 先只运行独立的 Host 脚本，核对目标、入参、实际包摘要和原操作回执，同时核对连接数与 Raw 无变化。再选择一个会话连接，确认只有所选端口及其线路参数进入接纳，另一个视图仍待连接，草稿无发送。对仅支持会话目标的脚本，重连后重新选择当前会话代次。脚本提交等待期间改动工作区修订、撤销包来源或切换 Host，同一请求不得跨修订或使用替代包运行。
 
 用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
