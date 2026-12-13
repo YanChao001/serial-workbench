@@ -17,6 +17,8 @@
 
 ## 无头批次与退出契约（AUTO-11／AUTO-17）
 
+[桌面桥回归](../../src-tauri/src/host_bridge/tests.rs) `destroying_window_releases_subscription_and_preserves_independent_open` 在虚拟设备打开已派发但尚未结束时销毁窗口实例。确认旧订阅已释放，新实例重附同一 Host 与代次，按原操作 ID 查到 `Running`。放行后同一请求和操作返回 `Succeeded` 与 `Opened`。此例验证显式独立模式，窗口生命周期由桥接夹具触发。交互模式另按[控制租约](../contracts/stream-and-operations-v0.md)核对断开行为。
+
 使用真实 CLI 和独立 Host 检查附着、离线与多步骤执行。附着用已有 Host，对照设备列表、Virtual Echo 打开及最终发送回执。重放相同请求上下文及请求 ID，核对同一操作。检查拒绝授权、Host 目标不匹配和目录空闲时的纯附着行为。批次期限用长任务区分接纳与终态，并按原上下文恢复查询。Unix 用例向批次自己的 CLI 子进程发送终止信号，核对取消回执和后续真实终态。
 
 离线第一次运行针对已被 Host 占用的 profile，确认返回 `HOST_BUSY`（退出码 5），原 Host 继续运行。关闭原测试 Host 后，使用已核准的 profile 运行同套 Host 可执行文件。检查真实终态、实际独立进程退出及 profile 仍可访问。

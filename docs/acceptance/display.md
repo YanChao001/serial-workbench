@@ -8,6 +8,10 @@
 
 [状态栏与运行状态](#状态栏与运行状态ux-06) · [时间格式与精度](#时间格式与精度disp-04perf-11) · [终端字体与 HEX 对齐](#终端字体与-hex-对齐disp-16term-14)
 
+## 收发方向和回放来源（DISP-05）
+
+[收发视图](../../src/features/workbench/stream-view.test.tsx)用相同内容核对 RX、TX 的方向、可读标签和发送回执。[终端交互](../../e2e/browser/ansi-interactions.spec.ts)区分本地键盘回显和设备实际返回。[回放面板](../../src/features/workbench/replay-panel.test.tsx)对同一内容分别单步读取发送与接收，核对回放标记和方向。历史配置边界保留在回放内，不能触发实时通知或新增串口日志。档案翻页仍按固定页显示。
+
 ## 多字符编码（TERM-05）
 
 [已知字节与切分位置](../../src/lib/text-encoding.test.ts)覆盖 UTF-8、GBK、GB18030、Big5、Shift-JIS、Latin-1、UTF-16 小端和大端。核对发送预览、编码结果、各拆分位置的解码、无效序列和当前编码无法表示的字符。[浏览器用例](../../e2e/browser/text-encoding.spec.ts)核对手动切换、对已接收内容重新解释、保存和 UTF-16 行尾。与[连续单步](./replay.md#只读回放控制)共用原始字节，切换解释方式不改写数据。
