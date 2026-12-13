@@ -73,7 +73,11 @@ import {
   formatSerialLine,
   sameSerialConfiguration,
 } from "./serial-configuration";
-import type { ConnectionPreset, connectionPresets } from "./connection-presets";
+import {
+  findConnectionPreset,
+  type ConnectionPreset,
+  type connectionPresets,
+} from "./connection-presets";
 import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
 export function WorkbenchConnection({
@@ -139,7 +143,7 @@ export function WorkbenchConnection({
   deviceListOpen: boolean;
   onDeviceListOpenChange: (open: boolean) => void;
   presets: ReturnType<typeof connectionPresets>;
-  activePreset?: string;
+  activePreset?: ConnectionPreset;
   presetUnavailable: (preset: ConnectionPreset) => boolean;
   unmatchedDeviceName?: string;
   device?: DeviceDescriptor;
@@ -249,20 +253,12 @@ export function WorkbenchConnection({
   const parameterSummary = formatSerialLine(configuration);
   const parameterPurpose = toolLabels?.parameters ?? labels.status;
   const unmatchedSelection = "unmatched/device";
-  function findPreset(key: string) {
-    return (
-      presets.favorites.find((item) => item.key === key) ??
-      presets.history.find((item) => item.key === key)
-    );
-  }
   function selectedValue() {
     if (!activePreset)
       return deviceId || (unmatchedDeviceName ? unmatchedSelection : "");
-    const preset = findPreset(activePreset);
-    if (preset?.device.deviceId !== deviceId) return unmatchedSelection;
     // 保留预设下的参数草稿，允许重选同一项恢复原值。
-    return sameSerialConfiguration(preset.configuration, configuration)
-      ? activePreset
+    return sameSerialConfiguration(activePreset.configuration, configuration)
+      ? activePreset.key
       : unmatchedSelection;
   }
   return (
@@ -312,7 +308,7 @@ export function WorkbenchConnection({
             open={deviceListOpen && !disabled}
             value={selectedValue()}
             onValueChange={(value) => {
-              const preset = findPreset(value);
+              const preset = findConnectionPreset(presets, value);
               if (!preset) onDeviceChange(value);
               else if (!presetUnavailable(preset))
                 onDeviceChange(preset.device.deviceId, preset);

@@ -1604,6 +1604,89 @@ it.each(["9600", "19200"])(
   },
 );
 
+it.each(["removed", "rebound", "reconfigured", "opened read-only"])(
+  "checks the selected favorite after it is %s while the old port is online",
+  async (change) => {
+    const { adapter, document, first, second } = deviceSelectionFixture();
+    adapter.connection = await namedSessionConnection();
+    adapter.state.sessions = [];
+    const user = userEvent.setup();
+    const favorite = document.bindings[1]!;
+    const saved = { ...document, favoriteBindingIds: [favorite.bindingId] };
+    const layout = workbenchToolLabels(workbenchI18n.t).layout;
+    const content = (workspace: WorkspaceDocument) => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        toolLabels={layout}
+        initialWorkspace={workspace}
+        savedWorkspace={workspace}
+        workspaceId="default"
+      />
+    );
+    const view = render(content(saved));
+    const picker = screen.getByRole("combobox", { name: layout.chooseDevice });
+    await user.click(picker);
+    await user.click(
+      await screen.findByRole("option", { name: /COM14 secondary.*115200/ }),
+    );
+    const open = { name: "Open COM14" };
+    expect(screen.getByRole("button", open)).toBeEnabled();
+    if (change === "opened read-only") {
+      const active = {
+        ...session("shared"),
+        deviceId: second.deviceId,
+        configuration: { ...favorite.configuration, baudRate: "38400" },
+        readOnly: true,
+      };
+      adapter.open = vi.fn().mockResolvedValue(active);
+      adapter.state.sessions = [active];
+      view.rerender(content(saved));
+      expect(adapter.open).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", open));
+      await waitFor(() =>
+        expect(adapter.open).toHaveBeenCalledExactlyOnceWith(
+          second.deviceId,
+          expect.any(AbortSignal),
+          active.configuration,
+        ),
+      );
+      expect(adapter.send).not.toHaveBeenCalled();
+      return;
+    }
+    const updated = {
+      ...saved,
+      favoriteBindingIds: change === "removed" ? [] : saved.favoriteBindingIds,
+      bindings: saved.bindings.map((binding) => {
+        if (binding !== favorite) return binding;
+        if (change === "rebound")
+          return {
+            ...binding,
+            deviceId: first.deviceId,
+            portName: first.systemName,
+          };
+        if (change === "reconfigured")
+          return {
+            ...binding,
+            configuration: { ...binding.configuration, baudRate: "57600" },
+          };
+        return binding;
+      }),
+    };
+    view.rerender(content(updated));
+    expect(picker).toHaveTextContent("COM14 · " + labels.bindingUnmatched);
+    expect(screen.queryByRole("button", open)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open COM5" })).toBeNull();
+    expect(adapter.open).not.toHaveBeenCalled();
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "COM14" }));
+    await user.click(screen.getByRole("button", open));
+    await waitFor(() => expect(adapter.open).toHaveBeenCalledOnce());
+    expect(vi.mocked(adapter.open).mock.calls[0]![0]).toBe(second.deviceId);
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
+
 it("reviews the saved binding after an identity mismatch, then offers the newly bound port", async () => {
   const { adapter, document, first, second } = deviceSelectionFixture();
   const current = session();
