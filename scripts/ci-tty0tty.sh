@@ -181,6 +181,10 @@ git -C "$driver_tree" checkout --quiet --detach FETCH_HEAD
 make -C "$headers" M="$driver_tree/module" modules
 sha256sum "$driver_tree/module/tty0tty.ko"
 if [[ $mode == host ]]; then
+  # 先以私有 PTY 验证内核流控和挂断换代，再装入驱动核对独立设备节点。
+  cargo test --locked -p serial-workbench-host --test pty_roundtrip -- --nocapture --test-threads=1
+  cargo test --locked -p serial-workbench-host --test device_runtime_host \
+    native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx -- --exact --nocapture --test-threads=1
   cargo test --locked -p serial-workbench-host --test tty0tty_native --no-run
   cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff --no-run
   cargo test --locked -p serial-workbench-host --features firmware-e2e --lib \

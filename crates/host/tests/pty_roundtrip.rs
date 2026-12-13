@@ -25,6 +25,129 @@ fn request(cancelled: bool) -> DrainRequest {
     }
 }
 
+fn begin_write(port: &mut dyn Transport, bytes: &[u8]) -> Box<dyn PendingWrite> {
+    port.begin_write(
+        WritePayload::owned(Arc::from(bytes)),
+        Duration::from_secs(2),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .unwrap()
+}
+
+fn assert_written(mut writing: Box<dyn PendingWrite>, length: usize) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let result = loop {
+        if let Some(result) = writing.poll() {
+            break result.unwrap();
+        }
+        assert!(Instant::now() < deadline, "PTY write deadline exceeded");
+        std::thread::yield_now();
+    };
+    assert!(result.error.is_none(), "{:?}", result.error);
+    assert_eq!(
+        result.accepted_ranges,
+        [ByteRange {
+            start: 0.into(),
+            end: (length as u64).into()
+        }]
+    );
+    assert!(result.unknown_ranges.is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_pty_xoff_holds_pending_output_until_xon() {
+    use std::{fs::File, io::ErrorKind, mem::MaybeUninit};
+
+    fn command(master: &mut File, port: &mut dyn Transport, control: u8, marker: u8) {
+        // 收到紧随控制字符的普通字节，才能确认行规程已处理该命令。
+        master.write_all(&[control, marker]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let input = port.read(2, Duration::from_millis(20)).unwrap();
+            if !input.bytes.is_empty() {
+                assert_eq!(input.bytes.as_ref(), &[marker]);
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "missing marker after {control:#x}"
+            );
+        }
+    }
+
+    let (mut master, slave, device) = pty_endpoint::open();
+    let mut slave = File::from(slave);
+    for fd in [master.as_raw_fd(), slave.as_raw_fd()] {
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        assert!(flags >= 0);
+        assert_eq!(
+            unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
+            0
+        );
+    }
+    let provider = SerialProvider::new(device.host_id.clone());
+    let mut port = provider
+        .open(
+            &device,
+            &SerialConfiguration {
+                flow_control: FlowControl::XonXoff,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let mut settings = MaybeUninit::uninit();
+    assert_eq!(
+        unsafe { libc::tcgetattr(slave.as_raw_fd(), settings.as_mut_ptr()) },
+        0
+    );
+    let settings = unsafe { settings.assume_init() };
+    assert_eq!(
+        settings.c_iflag & (libc::IXON | libc::IXOFF | libc::IXANY),
+        libc::IXON | libc::IXOFF
+    );
+    assert_eq!(settings.c_cc[libc::VSTOP], 0x13);
+    assert_eq!(settings.c_cc[libc::VSTART], 0x11);
+
+    command(&mut master, port.as_mut(), 0x13, b'S');
+    // 由独立从端直接探测内核背压，避免把写线程尚未调度误当成暂停。
+    assert_eq!(slave.write(b"!").unwrap_err().kind(), ErrorKind::WouldBlock);
+    let payload = b"OK\r\n";
+    let mut writing = begin_write(port.as_mut(), payload);
+    // 原生写任务首次 poll 才允许工作线程提交。
+    assert!(writing.poll().is_none());
+    let mut ready = libc::pollfd {
+        fd: master.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    assert_eq!(
+        unsafe { libc::poll(&mut ready, 1, 30) },
+        0,
+        "output before XON"
+    );
+    assert!(writing.poll().is_none());
+
+    command(&mut master, port.as_mut(), 0x11, b'R');
+    assert_written(writing, payload.len());
+    let mut observed = [0u8; 8];
+    let mut used = 0;
+    while used < payload.len() {
+        assert_eq!(
+            unsafe { libc::poll(&mut ready, 1, 1000) },
+            1,
+            "missing PTY bytes after XON"
+        );
+        assert_ne!(ready.revents & libc::POLLIN, 0);
+        let count = master.read(&mut observed[used..]).unwrap();
+        assert_ne!(count, 0);
+        used += count;
+    }
+    assert_eq!(&observed[..used], payload);
+    port.close().unwrap();
+}
+
 #[test]
 fn pty_peer_process() {
     let Ok(fd) = std::env::var("SERIAL_TEST_MASTER_FD") else {
@@ -70,30 +193,7 @@ fn pty_roundtrip_preserves_arbitrary_chunks_between_processes() {
     drop(master);
     let expected = payload();
     for chunk in expected.chunks(257) {
-        let mut writing = port
-            .begin_write(
-                WritePayload::owned(Arc::from(chunk)),
-                Duration::from_secs(2),
-                Arc::new(AtomicBool::new(false)),
-                Arc::new(AtomicBool::new(false)),
-            )
-            .unwrap();
-        let write_deadline = Instant::now() + Duration::from_secs(3);
-        let result = loop {
-            if let Some(result) = writing.poll() {
-                break result.unwrap();
-            }
-            assert!(Instant::now() < write_deadline);
-            std::thread::yield_now();
-        };
-        assert_eq!(
-            result.accepted_ranges,
-            [ByteRange {
-                start: 0.into(),
-                end: (chunk.len() as u64).into()
-            }]
-        );
-        assert!(result.unknown_ranges.is_empty());
+        assert_written(begin_write(port.as_mut(), chunk), chunk.len());
     }
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut received = Vec::new();
