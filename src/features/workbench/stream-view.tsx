@@ -783,23 +783,29 @@ export function StreamView({
       if (!retained.has(key)) longRecordReading.delete(key);
     }
   }, [longRecordReading, longRecords]);
-  const cursor = longRecords.size ? undefined : playbackCursor;
-  const playbackRx = usePlaybackRowText(
-    cursor,
-    projected,
-    displayed === items,
-    "rx",
-    receiveCodec,
-  );
-  const playbackTx = usePlaybackRowText(
-    cursor,
-    projected,
-    displayed === items,
-    "tx",
-    sendCodec,
-  );
-  const awaitingPage =
-    !!cursor && displayed === items && (!playbackRx || !playbackTx);
+  const background =
+    playbackCursor && frozen && frozen !== items ? items : undefined;
+  const incoming = useMemo(() => {
+    if (!background) return;
+    const projection = projectStreamItems(background);
+    return {
+      projection,
+      hasLongRecords: collectLongStreamRecords(projection, background).size > 0,
+    };
+  }, [background]);
+  const playback =
+    playbackCursor &&
+    !readDenied &&
+    !(incoming?.hasLongRecords ?? longRecords.size)
+      ? {
+          ...playbackCursor,
+          source: items,
+          projection: incoming?.projection ?? projected,
+        }
+      : undefined;
+  const playbackRx = usePlaybackRowText(playback, frozen, "rx", receiveCodec);
+  const playbackTx = usePlaybackRowText(playback, frozen, "tx", sendCodec);
+  const awaitingPage = !!playback && !frozen && (!playbackRx || !playbackTx);
   const rows = useMemo(() => {
     if (awaitingPage) return [];
     const receive = createStreamRowTextDecoder(receiveCodec);

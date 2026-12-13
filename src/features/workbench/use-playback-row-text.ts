@@ -5,7 +5,11 @@ import { createStreamRowTextDecoder } from "./stream-long-record";
 export type PlaybackCursor = { first: string; next: string };
 type Projection = readonly { item: StreamItem; itemIndex: number }[];
 type Decoder = ReturnType<typeof createStreamRowTextDecoder>;
-type Row = ReturnType<Decoder["present"]>;
+type TextPage = {
+  source: readonly StreamItem[];
+  encoding: TextEncoding;
+  rows: Map<number, ReturnType<Decoder["present"]>>;
+};
 
 export function resetsStreamText(item: StreamItem) {
   return (
@@ -16,46 +20,45 @@ export function resetsStreamText(item: StreamItem) {
   );
 }
 
-/** 仅在提交连续的回放页后推进解码器。重新排版、切换 HEX 或刷新播放状态不重复喂入字节。 */
+/** 冻结只保留当页正文。后台按连续游标推进解码，恢复时直接显示最新一页。 */
 export function usePlaybackRowText(
-  cursor: PlaybackCursor | undefined,
-  projection: Projection,
-  current: boolean,
+  playback:
+    | (PlaybackCursor & {
+        source: readonly StreamItem[];
+        projection: Projection;
+      })
+    | undefined,
+  frozen: readonly StreamItem[] | null,
   direction: "rx" | "tx",
   encoding: TextEncoding,
 ) {
-  const first = cursor?.first;
-  const next = cursor?.next;
-  const projected = cursor ? projection : undefined;
+  const { first, next, source, projection } = playback ?? {};
   const last = useRef<{
     next: string;
-    encoding: TextEncoding;
     decoder: Decoder;
-    projected: Projection;
+    page: TextPage;
   } | null>(null);
-  const [page, setPage] = useState<{
-    projected: Projection;
-    encoding: TextEncoding;
-    rows: Map<number, Row>;
-  }>();
+  const [visible, setVisible] = useState<TextPage>();
   useLayoutEffect(() => {
     const previous = last.current;
-    if (!projected || first === undefined || next === undefined) {
-      if (previous) {
-        last.current = null;
-        setPage(undefined);
-      }
+    if (!source || !projection || first === undefined || next === undefined) {
+      last.current = null;
+      if (!frozen) setVisible(undefined);
       return;
     }
-    if (!current) return;
-    if (previous?.projected === projected && previous.encoding === encoding)
+    if (
+      previous?.page.source === source &&
+      previous.page.encoding === encoding
+    ) {
+      if (!frozen) setVisible(previous.page);
       return;
+    }
     const decoder =
-      previous?.next === first && previous.encoding === encoding
+      previous?.next === first && previous.page.encoding === encoding
         ? previous.decoder
         : createStreamRowTextDecoder(encoding);
-    const rows = new Map<number, Row>();
-    for (const { item, itemIndex } of projected) {
+    const rows: TextPage["rows"] = new Map();
+    for (const { item, itemIndex } of projection) {
       if (resetsStreamText(item)) decoder.reset();
       if (item.kind !== "source") continue;
       const { event } = item;
@@ -66,10 +69,13 @@ export function usePlaybackRowText(
       )
         rows.set(itemIndex, decoder.present(event, false));
     }
-    last.current = { next, encoding, decoder, projected };
-    setPage({ projected, encoding, rows });
-  }, [current, direction, encoding, first, next, projected]);
-  return page?.projected === projection && page.encoding === encoding
-    ? page.rows
+    const page = { source, encoding, rows };
+    last.current = { next, decoder, page };
+    if (!frozen) setVisible(page);
+  }, [source, projection, frozen, direction, encoding, first, next]);
+  return visible &&
+    visible.source === (frozen ?? source) &&
+    visible.encoding === encoding
+    ? visible.rows
     : undefined;
 }

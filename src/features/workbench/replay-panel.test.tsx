@@ -575,6 +575,67 @@ it("continues replay text across steps without carrying previous rows, HEX or co
   expect(screen.getByText("🚀")).toBeVisible();
 });
 
+it("keeps decoded text frozen when replay steps to an unexpanded reference", async () => {
+  const tail = byteStep(2, 2, [0x9a, 0x80, 66]);
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(byteStep(1, 0, [0xf0, 0x9f]))
+    .mockResolvedValueOnce(tail)
+    .mockResolvedValueOnce({
+      ...tail,
+      nextRecord: "4",
+      atEnd: true,
+      records: [
+        {
+          kind: "reference",
+          recordRef: {
+            hostId: "host",
+            kind: "capture_record",
+            id: "record",
+            revision: "1",
+          },
+          recordOrdinal: "3",
+          jsonBytes: "70000",
+          jsonSha256: "a".repeat(64),
+        },
+      ],
+    } satisfies ReplayReadResult);
+  const { props } = renderSteps(read);
+  await stepReplay();
+  await stepReplay();
+  expect(screen.getByText("🚀B")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+  await stepReplay();
+  expect(
+    screen.getByRole("button", { name: labels.stepReplay }),
+  ).toBeDisabled();
+  expect(props.readRecord).not.toHaveBeenCalled();
+  expect(screen.getByText("🚀B")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: labels.resume }));
+  expect(screen.queryByText("🚀B")).not.toBeInTheDocument();
+});
+
+it("resumes a complete character split across two steps while frozen", async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(byteStep(1, 0, [65]))
+    .mockResolvedValueOnce(byteStep(2, 1, [0xf0, 0x9f]))
+    .mockResolvedValueOnce(byteStep(3, 3, [0x9a, 0x80, 66]));
+  renderSteps(read);
+  await stepReplay();
+  fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+  await stepReplay();
+  expect(screen.getByText("A")).toBeVisible();
+  await stepReplay();
+  expect(screen.getByText("A")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: labels.resume }));
+  expect(screen.getByText("🚀B")).toBeVisible();
+  expect(screen.queryByText("A")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: labels.hex }));
+  expect(screen.getByText("9A 80 42")).toBeVisible();
+  expect(screen.getByRole("log")).not.toHaveTextContent("F0 9F");
+});
+
 it("keeps independent RX and TX decoder state while stepping through interleaved records", async () => {
   const read = vi
     .fn()
