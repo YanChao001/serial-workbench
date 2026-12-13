@@ -58,6 +58,7 @@ it("cancels the original paste after admission and waits for its actual written 
   expect(target.wait).toHaveBeenCalledExactlyOnceWith(
     admitted,
     expect.any(AbortSignal),
+    "terminal",
   );
   expect(result.current.current?.phase).toBe("cancelling");
   expect(result.current.busy).toBe(true);
@@ -71,7 +72,7 @@ it("cancels the original paste after admission and waits for its actual written 
         value: {
           requested: "3",
           accepted: "1",
-          unknown: "0",
+          unknown: "1",
           receiptsRef: {
             hostId: "host",
             kind: "transfer_receipts",
@@ -87,6 +88,7 @@ it("cancels the original paste after admission and waits for its actual written 
   expect(result.current.current).toMatchObject({
     phase: "cancelled",
     accepted: "1",
+    unknown: "1",
   });
   expect(result.current.busy).toBe(false);
   expect(target.start).toHaveBeenCalledOnce();

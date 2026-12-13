@@ -728,6 +728,9 @@ export default function AnsiScreen({
               }
               {paste.current.accepted !== undefined &&
                 ` ${labels.ansiPasteAccepted} ${paste.current.accepted}`}
+              {paste.current.unknown !== undefined &&
+                paste.current.unknown !== "0" &&
+                ` · ${labels.unknownBytes} ${paste.current.unknown}`}
             </span>
             {paste.busy && (
               <Button

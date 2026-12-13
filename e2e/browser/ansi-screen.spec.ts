@@ -301,4 +301,32 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   expect(orderedCalls[1]).toMatchObject({
     params: { ...pacing, bytesBase64: wrapped.toString("base64") },
   });
+
+  await page.evaluate(() => {
+    window.workbenchFixture.pasteOutcome = {
+      state: "cancelled",
+      accepted: "12",
+      unknown: "0",
+    };
+  });
+  await paste();
+  await group.getByRole("button", { name: "Send paste" }).click();
+  await expect(screen.getByRole("status")).toHaveText(
+    "Paste cancelled. Bytes written 12",
+  );
+  expect(await pasteCalls()).toHaveLength(3);
+
+  await page.evaluate(() => {
+    window.workbenchFixture.pasteOutcome = {
+      state: "unknown",
+      accepted: "12",
+      unknown: "3",
+    };
+  });
+  await paste();
+  await group.getByRole("button", { name: "Send paste" }).click();
+  await expect(screen.getByRole("status")).toHaveText(
+    "Paste stopped. See Activity for details. Bytes written 12 · Bytes with unknown outcome 3",
+  );
+  expect(await pasteCalls()).toHaveLength(4);
 });

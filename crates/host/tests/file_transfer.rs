@@ -475,6 +475,26 @@ async fn file_transfer_unknown_chunk_preserves_evidence_and_stops_tail() {
     let h = Harness::new().await;
     let target = h.open("transfer-unknown").await;
     let reference = source(&h, &[1, 2, 3, 4, 5]);
+    let mut call = h.call(&target, "transfer.file", params(&reference));
+    call.execution_mode = Some(ExecutionMode::Independent);
+    check_unknown_chunk(h, call).await;
+}
+
+#[tokio::test]
+async fn paste_unknown_chunk_preserves_evidence_and_stops_tail() {
+    let h = Harness::new().await;
+    let target = h.open("paste-unknown").await;
+    let mut call = paste(&h, &target);
+    // 对齐文件传输的分块节拍，单独验证写入结果未知时的停发和结算。
+    call.params
+        .insert("bytesPerSecond".into(), JsonValue::String("1000000".into()));
+    call.params
+        .insert("interChunkMs".into(), JsonValue::String("0".into()));
+    check_unknown_chunk(h, call).await;
+}
+
+async fn check_unknown_chunk(h: Harness, call: Call) {
+    let target = call.target.clone();
     h.probe.steps.lock().unwrap().extend([
         WriteStep {
             accepted: 2,
@@ -489,8 +509,6 @@ async fn file_transfer_unknown_chunk_preserves_evidence_and_stops_tail() {
             advance_ms: 1,
         },
     ]);
-    let mut call = h.call(&target, "transfer.file", params(&reference));
-    call.execution_mode = Some(ExecutionMode::Independent);
     let operation = h.invoke(call).await;
     let done = h.wait(&operation.operation_id).await;
     let value = serde_json::to_value(&done.result).unwrap();
