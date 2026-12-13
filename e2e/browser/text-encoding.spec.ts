@@ -155,6 +155,77 @@ for (const sample of [
     expect(errors).toEqual([]);
   });
 
+for (const fail of [false, true]) {
+  test(`manual receive encoding survives a ${fail ? "failed" : "late"} detector`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      sidebarCollapsed: true,
+    });
+    const chunk = "**/assets/encoding-detection-*.js";
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let requests = 0;
+    await page.route(chunk, async (route) => {
+      requests++;
+      await gate;
+      if (fail) await route.abort();
+      else await route.continue();
+    });
+    const label = en["workbench.receiveEncoding"];
+    const field = page.getByRole("combobox", { name: label, exact: true });
+    const message = page.getByText(en["workbench.encodingLoadFailed"], {
+      exact: true,
+    });
+    const text = "串口工作台测试数据".repeat(20);
+    try {
+      await page.goto("./#/");
+      await page
+        .getByRole("button", { name: "Open Virtual serial", exact: true })
+        .click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+        )
+        .toBeGreaterThan(0);
+      await page.evaluate(
+        (items: unknown[]) => window.workbenchFixture.emitRaw(items),
+        receive(Buffer.from(text)),
+      );
+      await expect(
+        page.locator('[data-direction="rx"] .workbench-stream-content'),
+      ).toHaveText(text);
+      expect(requests).toBe(0);
+      await choose(page, label, en["workbench.encodingAuto"]);
+      await expect.poll(() => requests).toBe(1);
+      await expect(field).toHaveText(en["workbench.encodingPending"]);
+      if (fail) {
+        release();
+        await expect(message).toBeVisible();
+      }
+      await choose(page, label, "Latin-1");
+      if (!fail) {
+        const completed = page.waitForResponse(chunk);
+        release();
+        await completed;
+      }
+    } finally {
+      release();
+    }
+    await expect(field).toHaveText("Latin-1");
+    await expect(message).toBeHidden();
+    await expect(
+      page.locator('[data-direction="rx"] .workbench-stream-content'),
+    ).not.toHaveText(text);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("auto receive detection handles split GBK data and UTF-16 sends include an encoded line ending", async ({
   page,
 }) => {

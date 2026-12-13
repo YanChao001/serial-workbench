@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { detectTextEncoding } from "@/lib/encoding-detection";
+import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { createTextDecoder } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -144,18 +144,26 @@ export function CharacterRemapTool({
     retainAfterUnmount: false,
   });
 
+  const sample = useMemo(
+    () =>
+      direction === "rx" && draft.sample === "current"
+        ? receiveTextSample(items)
+        : undefined,
+    [direction, draft.sample, items],
+  );
+  const { detection, loading, failed } = useEncodingDetection(
+    receiveEncoding === null ? sample?.bytes : undefined,
+  );
+  const encoding = receiveEncoding ?? detection?.encoding;
   const original = useMemo(() => {
     if (draft.sample === "example") return example[direction];
     if (direction === "tx") return sendText;
-    const { bytes: sample, completeMessage } = receiveTextSample(items);
-    if (sample.length === 0) return;
-    const encoding =
-      receiveEncoding ?? detectTextEncoding(sample)?.encoding ?? "utf-8";
+    if (!sample?.bytes || !encoding) return;
     return createTextDecoder(encoding).decode(
-      Uint8Array.from(sample, (byte) => byte.charCodeAt(0)),
-      { stream: !completeMessage },
+      Uint8Array.from(sample.bytes, (byte) => byte.charCodeAt(0)),
+      { stream: !sample.completeMessage },
     );
-  }, [direction, draft.sample, items, receiveEncoding, sendText]);
+  }, [direction, draft.sample, sample, encoding, sendText]);
   const limit = characterRemapLimits.previewInput;
   const splitPoint = original?.codePointAt(limit - 1) ?? 0;
   const shown = original?.slice(0, splitPoint > 0xffff ? limit - 1 : limit);
@@ -388,14 +396,21 @@ export function CharacterRemapTool({
             />
           </Field>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {shown === undefined || shown.length === 0
-            ? t(
-                direction === "tx"
-                  ? "characterRemap.emptySend"
-                  : "characterRemap.emptyReceive",
-              )
-            : t("characterRemap.escaped")}
+        <p
+          className="text-xs text-muted-foreground"
+          role={failed ? "alert" : loading ? "status" : undefined}
+        >
+          {failed
+            ? t("workbench.encodingLoadFailed")
+            : loading
+              ? t("workbench.encodingLoading")
+              : shown === undefined || shown.length === 0
+                ? t(
+                    direction === "tx"
+                      ? "characterRemap.emptySend"
+                      : "characterRemap.emptyReceive",
+                  )
+                : t("characterRemap.escaped")}
         </p>
         {original && original.length > limit && (
           <p className="text-xs text-muted-foreground">
