@@ -9,6 +9,19 @@ const chunks = source.length / chunkBytes;
 const digest = (length) =>
   createHash("sha256").update(source.subarray(0, length)).digest("hex");
 
+// 按事件产生、送达和下次动画回调截断。重叠的脚本区间只计一次。
+function scriptOverlap(scripts, start, end) {
+  let cursor = start;
+  let elapsed = 0;
+  for (const { startFromEventMs, durationMs } of scripts) {
+    if (startFromEventMs >= end) break;
+    const until = Math.min(end, startFromEventMs + durationMs);
+    elapsed += Math.max(0, until - Math.max(cursor, startFromEventMs));
+    cursor = Math.max(cursor, until);
+  }
+  return elapsed;
+}
+
 export function inputTiming(sample, browser) {
   const { action, eventMs, deliveredMs, nextFrameMs } = sample;
   const { frameProbe, pageStartMs } = browser;
@@ -18,26 +31,37 @@ export function inputTiming(sample, browser) {
   // 两个观察器分别记时。只报告相交区间，不能把整帧或整个脚本都算作输入耗时。
   const overlap = ({ startMs, durationMs }) =>
     startMs + offset < nextFrameMs && startMs + offset + durationMs > eventMs;
-  const frames = frameProbe.longFrames;
+  const frames =
+    frameProbe.longFrames === null
+      ? null
+      : frameProbe.longFrames.filter(overlap).map((frame) => ({
+          startFromEventMs: frame.startMs + offset - eventMs,
+          durationMs: frame.durationMs,
+          scripts: frame.scripts.filter(overlap).map((script) => ({
+            invoker: script.invoker,
+            startFromEventMs: script.startMs + offset - eventMs,
+            durationMs: script.durationMs,
+            forcedStyleAndLayoutMs: script.forcedStyleAndLayoutMs,
+          })),
+        }));
+  const scripts = frames
+    ?.flatMap((frame) => frame.scripts)
+    .sort((a, b) => a.startFromEventMs - b.startFromEventMs);
+  const queueMs = deliveredMs - eventMs;
+  const totalMs = nextFrameMs - eventMs;
   return {
     action,
     chunks: sample.chunks,
-    queueMs: deliveredMs - eventMs,
+    queueMs,
     afterDeliveryMs: nextFrameMs - deliveredMs,
-    totalMs: nextFrameMs - eventMs,
-    frames:
-      frames === null
-        ? null
-        : frames.filter(overlap).map((frame) => ({
-            startFromEventMs: frame.startMs + offset - eventMs,
-            durationMs: frame.durationMs,
-            scripts: frame.scripts.filter(overlap).map((script) => ({
-              invoker: script.invoker,
-              startFromEventMs: script.startMs + offset - eventMs,
-              durationMs: script.durationMs,
-              forcedStyleAndLayoutMs: script.forcedStyleAndLayoutMs,
-            })),
-          })),
+    totalMs,
+    longFrameScriptOverlapMs: scripts
+      ? {
+          queue: scriptOverlap(scripts, 0, queueMs),
+          afterDelivery: scriptOverlap(scripts, queueMs, totalMs),
+        }
+      : null,
+    frames,
   };
 }
 

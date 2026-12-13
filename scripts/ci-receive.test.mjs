@@ -41,6 +41,10 @@ test("receive timing aligns both clocks, reports overlap without adding whole sc
   assert.equal(result.queueMs, 40);
   assert.equal(result.afterDeliveryMs, 60);
   assert.equal(result.totalMs, 100);
+  assert.deepEqual(result.longFrameScriptOverlapMs, {
+    queue: 14,
+    afterDelivery: 0,
+  });
   assert.deepEqual(result.frames, [
     {
       startFromEventMs: -5,
@@ -56,7 +60,31 @@ test("receive timing aligns both clocks, reports overlap without adding whole sc
     },
   ]);
   assert.equal(inputTiming(sample, timing).frames, null);
+  assert.equal(inputTiming(sample, timing).longFrameScriptOverlapMs, null);
   assert.throws(() => inputTiming({ ...sample, nextFrameMs: 40 }, timing));
+});
+
+test("receive timing clips unsorted overlapping scripts at delivery and the next frame", () => {
+  const measure = (scripts) =>
+    inputTiming(sample, {
+      ...timing,
+      frameProbe: {
+        pageStartMs: 100,
+        longFrames: [{ startMs: 50, durationMs: 150, scripts }],
+      },
+    }).longFrameScriptOverlapMs;
+  // 观察器时钟上的输入区间为 [60, 100) 和 [100, 160)。
+  assert.deepEqual(
+    measure([
+      { startMs: 150, durationMs: 40 },
+      { startMs: 90, durationMs: 30 },
+      { startMs: 55, durationMs: 20 },
+      { startMs: 95, durationMs: 10 },
+      { startMs: 115, durationMs: 10 },
+    ]),
+    { queue: 25, afterDelivery: 35 },
+  );
+  assert.deepEqual(measure([]), { queue: 0, afterDelivery: 0 });
 });
 
 function fixture(stopping) {
