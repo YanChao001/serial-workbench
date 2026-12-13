@@ -109,6 +109,8 @@ cargo test --locked -p serial-workbench-host --test capture_integrity --test cap
 
 无头 Chromium 通过真实 Host 配对后使用签名 TCP 传输。独立对端写入带退格、CR 和 LF 的已知字节，并核对收到的八字节 TX。分别从 Raw 和封存后的只读回放读取两种方向，逐事件核对原字节、会话代次与序号。以 TX 的操作 ID 查询终态，对照最终字节、接纳范围 `[0, 8)` 和未知范围。收据同时记录录制指纹、验证前缀与源连续性。里程碑的四个 Rust 作业各自上传 `mapped-capture-<target>`，包含同一目标的 Host 收据、配对浏览器收据和测试日志。
 
+过滤验收先选 RX，再输入正则并等待当前查询命中 `1/1`。依次核对仅显示匹配、隐藏匹配及恢复原文，录制保持开启。浏览器准备好点击发送后，独立对端才开始计时等八字节 TX。若未进入发送阶段，先检查浏览器日志中的查询结果和过滤选项。
+
 三类缺口分别验证。声明的源缺口可完整封存，独立复核确认源不连续。数据卷部分写入返回 `CAPTURE_IO_FAILED`，验证前缀停在已提交处。慢 Raw 读者收到带精确事件范围与 RX 字节范围的 `reader_overflow`，快速读者和录制消费者仍给出与发生器一致的 SHA-256。
 
 部分和未知写入复验先运行 `pnpm plugin-sdk:fixture`，设置 `SWB_TEST_NODE_SDK_FIXTURE` 为本次构建的 `.cache/plugin-sdk/examples/native-parity.js` 绝对路径。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_transport_preserves_mapped_tx_on_partial_and_unknown_writes -- --ignored --test-threads=1 --nocapture`，核对实际对端字节、原 Raw 和档案回执，以及原请求重试沿用同一操作。

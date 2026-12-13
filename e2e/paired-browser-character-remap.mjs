@@ -160,8 +160,10 @@ try {
     const field = filterPanel.getByRole("combobox", { name, exact: true });
     await field.click();
     await page.getByRole("option", { name: value, exact: true }).click();
+    await expect(field).toHaveText(value);
     await field.press("Escape");
     await expect(filterPanel).toBeHidden();
+    await expect(filters).toBeFocused();
   }
   const query = "rx=(1|2)|FILTER-RX";
   await terminal
@@ -170,12 +172,15 @@ try {
   await terminal
     .getByRole("button", { name: "Regular expression", exact: true })
     .click();
+  // 切换方向会使之前的结果失效。只接受当前 RX 查询返回的匹配范围。
+  await setFilter("Direction", "RX");
+  stage = "wait for the RX-only regular expression match";
   await terminal.getByRole("textbox", { name: "Search bytes" }).fill(query);
   const results = terminal
     .locator(".workbench-stream-search")
     .getByRole("status");
   await expect(results).toContainText("1/1");
-  await setFilter("Direction", "RX");
+  stage = "check the matching and hidden RX rows";
   await setFilter("Match visibility", "Matching records only");
   await expect(log).toContainText(originalRx);
   await setFilter("Match visibility", "Hide matching records");
@@ -185,6 +190,7 @@ try {
 
   stage = "send and receive real bytes while the filters are active";
   await page.setViewportSize({ width: 420, height: 610 });
+  process.stdout.write("mapped-send-ready\n");
   await send.getByRole("button", { name: "Send", exact: true }).click();
   await expect(draft).toHaveValue("ab\nline");
   await page.setViewportSize({ width: 1240, height: 780 });
