@@ -112,7 +112,9 @@ export const config = {
       const { browser } = await import("@wdio/globals");
       if (phase === "browser-takeover") {
         await browser.execute(() => {
-          const field = document.querySelector("#desktop-browser-code");
+          const field = globalThis.document.querySelector(
+            "#desktop-browser-code",
+          );
           if (field) field.value = "";
         });
       }
