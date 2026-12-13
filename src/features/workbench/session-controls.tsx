@@ -41,6 +41,7 @@ import {
 } from "./session-control-receipts";
 import type { OperationText } from "./operation-text";
 import { SessionInputSamples } from "./session-inputs";
+import { SessionQueueWait, type ReadQueue } from "./session-queue-wait";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
 import {
   CONFIG_FIELDS,
@@ -78,6 +79,14 @@ export type SessionControlsLabels = Record<
   | "throughOperation"
   | "queueWaitMs"
   | "waitBoundary"
+  | "osQueue"
+  | "osQueueWait"
+  | "osQueueStop"
+  | "osQueueWatching"
+  | "osQueueEmpty"
+  | "osQueueTimeout"
+  | "osQueueStopped"
+  | "osQueueHint"
   | "inputSignals"
   | "sampledAt"
   | "on"
@@ -140,6 +149,7 @@ export type SessionControlsProps = {
   ) => void;
   contextKey?: string;
   readInputs?: HostContextValue["sessionInputs"];
+  readQueue?: ReadQueue;
   session: SessionSnapshot | null;
   target?: Target;
   operations: readonly Operation[];
@@ -170,6 +180,7 @@ export function SessionControls(props: SessionControlsProps) {
 function ControlsForm({
   mode = "parameters",
   readInputs,
+  readQueue,
   session,
   target,
   operations,
@@ -844,6 +855,18 @@ function ControlsForm({
                     </Button>
                   </div>
                 </fieldset>
+                {readQueue &&
+                  actionTarget &&
+                  !disabled &&
+                  session.state === "open" &&
+                  session.capabilities.queueStatus && (
+                    <SessionQueueWait
+                      target={actionTarget}
+                      read={readQueue}
+                      watchActions={watchActions}
+                      labels={labels}
+                    />
+                  )}
                 <SessionInputSamples
                   target={actionTarget}
                   read={readInputs}

@@ -1243,6 +1243,15 @@ export const zhCN = {
   "workbench.tools.throughOperation": "截止操作 ID",
   "workbench.tools.queueWaitMs": "队列等待（毫秒）",
   "workbench.tools.waitBoundary": "等待边界",
+  "workbench.tools.osQueue": "操作系统发送队列",
+  "workbench.tools.osQueueWait": "等待归零（最多 5 秒）",
+  "workbench.tools.osQueueStop": "停止等待",
+  "workbench.tools.osQueueWatching": "正在等待队列归零…",
+  "workbench.tools.osQueueEmpty": "最近一次采样的待发字节数为零",
+  "workbench.tools.osQueueTimeout": "等待超时",
+  "workbench.tools.osQueueStopped": "已停止等待",
+  "workbench.tools.osQueueHint":
+    "采样为零不代表驱动已排空、对端已收到或应答。停止等待不影响发送。",
   "workbench.tools.inputSignalsUnavailable":
     "暂不支持 CTS / DSR / RI / CD 采样",
   "workbench.tools.waitOutcome": "停止等待后请按回执确认输出结果。",

@@ -294,6 +294,20 @@ export function WorkbenchTools({
   const watchHostActions = host.watchActions;
   const catalog = host.state.catalog;
   const connection = host.connection;
+  const readQueue = useCallback(
+    async (target: Target, signal: AbortSignal) => {
+      if (!connection || connection.attachment.hostId !== target.hostId)
+        throw new Error("HOST_UNAVAILABLE");
+      const result = await connection.client.query(
+        connection.buildQuery("tx.queueStatus", target, {}),
+        signal,
+      );
+      signal.throwIfAborted();
+      if (result.kind !== "queue") throw new ContractValidationError();
+      return result.value;
+    },
+    [connection],
+  );
   const previewRedaction = useCallback(
     async (params: CaptureRedactionPreviewParams, signal: AbortSignal) => {
       if (!connection) throw new Error("HOST_UNAVAILABLE");
@@ -457,6 +471,7 @@ export function WorkbenchTools({
         onWriteWaitModeChange={context.onWriteWaitModeChange}
         contextKey={attachmentKey}
         readInputs={host.sessionInputs}
+        readQueue={connection ? readQueue : undefined}
         session={context.session}
         target={context.target}
         operations={host.state.operations}

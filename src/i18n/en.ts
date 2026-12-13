@@ -1347,6 +1347,15 @@ export const en = {
   "workbench.tools.throughOperation": "Through operation",
   "workbench.tools.queueWaitMs": "Queue wait (ms)",
   "workbench.tools.waitBoundary": "Wait for boundary",
+  "workbench.tools.osQueue": "OS transmit queue",
+  "workbench.tools.osQueueWait": "Wait for zero (up to 5 s)",
+  "workbench.tools.osQueueStop": "Stop waiting",
+  "workbench.tools.osQueueWatching": "Waiting for zero pending bytes…",
+  "workbench.tools.osQueueEmpty": "Zero pending bytes at last sample",
+  "workbench.tools.osQueueTimeout": "Wait timed out",
+  "workbench.tools.osQueueStopped": "Stopped waiting",
+  "workbench.tools.osQueueHint":
+    "A zero sample does not confirm driver drain, delivery or a reply. Stopping the wait leaves transmission unchanged.",
   "workbench.tools.inputSignalsUnavailable":
     "CTS / DSR / RI / CD sampling is unavailable",
   "workbench.tools.waitOutcome":
