@@ -20,6 +20,8 @@
 
 签名图表复用同一配对夹具。按[后台采样](./extensions.md#图表参考包后台采样)准备签名图表与固定 Node，另设 `SWB_TEST_SIGNED_CHART_RECEIPT` 和新的 `SWB_TEST_BROWSER_CHART_OUTPUT` 绝对路径，运行 `cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_reads_and_retires_a_signed_chart_view -- --ignored --nocapture`。用已签名的视图接收 Virtual Echo 派生样本，核对专属 Raw 页面确认、关页后采样继续并重开补读、浏览器与本机 Host 的样本及源字节范围一致。最后撤销执行信任，检查旧视图释放且原工作台连接与串口会话仍可用。
 
+[浏览器读页回归](../../src/features/plugins/browser-view-derived.test.ts)用模拟 Host 和实际契约校验延迟确认。先交付第 1–32 点，确认前让留存窗口推进到 65–128。第 32 点获确认后，旧游标过期，按 `after=64` 补读并保留 `previousPosition=32` 标明缺口。仅确认第 96 点才继续读末页。错误、重复和关页后的确认均不得触发读取。
+
 重开图表时让旧会话的授权检查延迟，期间将同一会话换代。旧回复无论允许复用还是报告采样结束，都不得打开旧视图或补发旧请求。其他会话换代不影响当前视图。关页只结束等待，已接纳的独立采样仍由 Host 结算。[视图生命周期回归](../../src/features/plugins/plugin-view-launcher.test.tsx)
 
 参考图表 0.1.4 的配对场景另核对持续接收、语言切换和重开后的均值与缺点分母。浏览器无头用例 `pnpm test:ui e2e/browser/chart-view.spec.ts e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --workers=1` 核对过期派生序号、无效样本、工作台校验失败、固定宽度回放缺帧和筛选后的统计口径。
