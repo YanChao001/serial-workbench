@@ -4,7 +4,12 @@ use rmcp::{
 };
 use serial_workbench_client::{ConnectOptions, HostClient};
 use serial_workbench_core::*;
-use serial_workbench_host::{Host, ipc::HostServer};
+use serial_workbench_host::{
+    Host,
+    clock::SystemClock,
+    device::{TransportOpener, virtual_backend::VirtualTransport},
+    ipc::HostServer,
+};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::{mpsc, oneshot};
 
@@ -231,10 +236,75 @@ async fn named_mcp_activity_retains_start_order_and_reuses_query_identity() {
     running.await.unwrap().unwrap();
 }
 
-#[tokio::test]
-async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery() {
-    use serial_workbench_host::{clock::SystemClock, device::virtual_backend::VirtualTransport};
+#[derive(Clone)]
+struct StdioTools {
+    peer: rmcp::Peer<rmcp::RoleClient>,
+    host: Target,
+}
 
+impl StdioTools {
+    async fn submit(
+        &self,
+        target: &Target,
+        action: &str,
+        params: serde_json::Value,
+        revision: Option<U64>,
+    ) -> Operation {
+        let mut input = serde_json::json!({"target":target,"params":params});
+        if let Some(revision) = revision {
+            input["expectedRevision"] = serde_json::json!(revision);
+        }
+        let result = tool_input(&self.peer, action, input).await;
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let accepted: Operation =
+            serde_json::from_value(result.structured_content.unwrap()).unwrap();
+        assert_eq!(accepted.action_id.as_str(), action);
+        assert_eq!(&accepted.target, target);
+        accepted
+    }
+
+    async fn wait(&self, accepted: &Operation) -> Operation {
+        let done = settled(&self.peer, &self.host, accepted).await;
+        assert_eq!(done.operation_id, accepted.operation_id);
+        assert_eq!(done.action_id, accepted.action_id);
+        assert_eq!(done.target, accepted.target);
+        done
+    }
+
+    async fn invoke(
+        &self,
+        target: &Target,
+        action: &str,
+        params: serde_json::Value,
+        revision: Option<U64>,
+    ) -> Operation {
+        let accepted = self.submit(target, action, params, revision).await;
+        self.wait(&accepted).await
+    }
+
+    async fn snapshot(&self, session: &Target) -> SessionSnapshot {
+        let result = tool(
+            &self.peer,
+            "session.get",
+            session,
+            serde_json::json!({}),
+            None,
+        )
+        .await;
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let snapshot: SessionSnapshot =
+            serde_json::from_value(result.structured_content.unwrap()).unwrap();
+        assert_eq!(snapshot.session_id, session.id);
+        assert_eq!(Some(snapshot.session_epoch), session.session_epoch);
+        snapshot
+    }
+}
+
+async fn with_virtual_session<F: Future<Output = ()> + Send + 'static>(
+    opener: TransportOpener,
+    permissions: Vec<String>,
+    check: impl FnOnce(StdioTools, Target, U64) -> F + Send + 'static,
+) {
     let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let mut server = HostServer::bind(directory.path()).await.unwrap();
     let auth = server.auth();
@@ -250,14 +320,14 @@ async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery()
         session_id: None,
         session_epoch: None,
     };
-    // 仅注入逻辑回显端，Host 不启动系统串口发现。
+    // 两个用例均只允许打开注入的逻辑回显端，不启动系统串口发现。
     let host = Host::with_runtime(
         server.store(),
         auth.clone(),
         Arc::new(SystemClock::new().unwrap()),
-        Arc::new(|device, config| {
+        Arc::new(move |device, config| {
             assert_eq!(device.as_str(), "virtual:echo");
-            Ok(Box::new(VirtualTransport::new(config.clone())))
+            opener(device, config)
         }),
     )
     .await
@@ -277,52 +347,35 @@ async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery()
         .args(["--client-id", "line-control"]);
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
-    let sdk = ()
-        .serve(TokioChildProcess::new(command).unwrap())
-        .await
-        .unwrap();
+    let sdk = ().serve(TokioChildProcess::new(command).unwrap()).await.unwrap();
     auth.authorize(
         &operator,
         AuthorizeParams {
             client_id: id("line-control"),
-            permissions: vec!["device.modify".into()],
+            permissions,
             targets: vec![host_target.clone()],
             expires_at: None,
         },
     )
     .unwrap();
-    let peer = sdk.peer().clone();
+    let tools = StdioTools {
+        peer: sdk.peer().clone(),
+        host: host_target.clone(),
+    };
     let checked = tokio::spawn(async move {
-        let invoke = async |target: &Target,
-                            action: &str,
-                            params: serde_json::Value,
-                            revision: Option<U64>| {
-            let mut input = serde_json::json!({"target":target,"params":params});
-            if let Some(revision) = revision {
-                input["expectedRevision"] = serde_json::json!(revision);
-            }
-            let result = tool_input(&peer, action, input).await;
-            assert_ne!(result.is_error, Some(true), "{result:?}");
-            let accepted: Operation =
-                serde_json::from_value(result.structured_content.unwrap()).unwrap();
-            let done = settled(&peer, &host_target, &accepted).await;
-            assert_eq!(done.operation_id, accepted.operation_id);
-            assert_eq!(done.action_id.as_str(), action);
-            assert_eq!(&done.target, target);
-            done
-        };
         let device = Target {
             kind: ResourceKind::try_from("device").unwrap(),
             id: id("virtual:echo"),
             ..host_target.clone()
         };
-        let open = invoke(
-            &device,
-            "device.open",
-            serde_json::json!({"configuration":SerialConfiguration::default()}),
-            None,
-        )
-        .await;
+        let open = tools
+            .invoke(
+                &device,
+                "device.open",
+                serde_json::json!({"configuration":SerialConfiguration::default()}),
+                None,
+            )
+            .await;
         assert_eq!(open.state, OperationState::Succeeded, "{open:?}");
         let Some(ActionResult::Opened(opened)) = open.result else {
             panic!("{open:?}");
@@ -334,60 +387,10 @@ async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery()
             session_epoch: Some(opened.session_epoch),
             ..host_target.clone()
         };
-        let mut revision = opened.revision;
-        // 两次硬件流控分别占用一条线，另一条可置位。关闭流控后两条都可复位。
-        for (flow_control, owned, value) in [
-            (FlowControl::RtsCts, Some(ControlLine::Rts), true),
-            (FlowControl::DsrDtr, Some(ControlLine::Dtr), true),
-            (FlowControl::None, None, false),
-        ] {
-            let requested = SerialConfiguration {
-                flow_control,
-                ..Default::default()
-            };
-            let applied = invoke(
-                &session,
-                "session.configure",
-                serde_json::json!({"requested":requested}),
-                Some(revision),
-            )
+        check(tools.clone(), session.clone(), opened.revision).await;
+        let closed = tools
+            .invoke(&session, "session.close", serde_json::json!({}), None)
             .await;
-            assert_eq!(applied.state, OperationState::Succeeded, "{applied:?}");
-            let Some(ActionResult::Configuration(config)) = applied.result else {
-                panic!("Missing configuration receipt");
-            };
-            assert_eq!(
-                serde_json::json!(config.readback),
-                serde_json::json!(requested)
-            );
-            revision = config.revision;
-            for line in [ControlLine::Dtr, ControlLine::Rts] {
-                let op = invoke(
-                    &session,
-                    "session.control",
-                    serde_json::json!({"line":line,"value":value}),
-                    None,
-                )
-                .await;
-                if owned == Some(line) {
-                    assert_eq!(op.state, OperationState::Failed, "{op:?}");
-                    assert_eq!(op.error.unwrap().code, "CONTROL_CONFLICT");
-                    assert!(op.result.is_none());
-                } else {
-                    assert_eq!(op.state, OperationState::Succeeded, "{op:?}");
-                    assert_eq!(
-                        op.result,
-                        Some(ActionResult::Control(ControlReceipt {
-                            line,
-                            requested: value,
-                            status: ControlStatus::Confirmed,
-                            actual: Some(value),
-                        }))
-                    );
-                }
-            }
-        }
-        let closed = invoke(&session, "session.close", serde_json::json!({}), None).await;
         assert_eq!(closed.state, OperationState::Succeeded, "{closed:?}");
     })
     .await;
@@ -395,6 +398,210 @@ async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery()
     let _ = stop.send(());
     running.await.unwrap().unwrap();
     checked.unwrap();
+}
+
+#[tokio::test]
+async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery() {
+    with_virtual_session(
+        serial_workbench_host::device::DeviceService::virtual_opener(),
+        vec!["device.modify".into()],
+        |tools, session, mut revision| async move {
+            // 两次硬件流控分别占用一条线，另一条可置位。关闭流控后两条都可复位。
+            for (flow_control, owned, value) in [
+                (FlowControl::RtsCts, Some(ControlLine::Rts), true),
+                (FlowControl::DsrDtr, Some(ControlLine::Dtr), true),
+                (FlowControl::None, None, false),
+            ] {
+                let requested = SerialConfiguration {
+                    flow_control,
+                    ..Default::default()
+                };
+                let applied = tools
+                    .invoke(
+                        &session,
+                        "session.configure",
+                        serde_json::json!({"requested":requested}),
+                        Some(revision),
+                    )
+                    .await;
+                assert_eq!(applied.state, OperationState::Succeeded, "{applied:?}");
+                let Some(ActionResult::Configuration(config)) = applied.result else {
+                    panic!("Missing configuration receipt");
+                };
+                assert_eq!(
+                    serde_json::json!(config.readback),
+                    serde_json::json!(requested)
+                );
+                revision = config.revision;
+                for line in [ControlLine::Dtr, ControlLine::Rts] {
+                    let op = tools
+                        .invoke(
+                            &session,
+                            "session.control",
+                            serde_json::json!({"line":line,"value":value}),
+                            None,
+                        )
+                        .await;
+                    if owned == Some(line) {
+                        assert_eq!(op.state, OperationState::Failed, "{op:?}");
+                        assert_eq!(op.error.unwrap().code, "CONTROL_CONFLICT");
+                        assert!(op.result.is_none());
+                    } else {
+                        assert_eq!(op.state, OperationState::Succeeded, "{op:?}");
+                        assert_eq!(
+                            op.result,
+                            Some(ActionResult::Control(ControlReceipt {
+                                line,
+                                requested: value,
+                                status: ControlStatus::Confirmed,
+                                actual: Some(value),
+                            }))
+                        );
+                    }
+                }
+            }
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_blocks_tx() {
+    use serde_json::json;
+    use std::sync::{Mutex, atomic::AtomicBool};
+
+    struct PartialConfiguration {
+        echo: VirtualTransport,
+        gate: Option<(oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+        writes: Arc<Mutex<Vec<Vec<u8>>>>,
+    }
+
+    impl Transport for PartialConfiguration {
+        fn configure(
+            &mut self,
+            requested: &SerialConfiguration,
+        ) -> BackendResult<ConfigApplication> {
+            let Some((entered, release)) = self.gate.take() else {
+                return self.echo.configure(requested);
+            };
+            // 波特率已生效，校验位保持原值。暂缓交付读回结果，让 MCP 在此期间请求取消。
+            let mut result = self.echo.configure(&SerialConfiguration {
+                parity: Parity::None,
+                ..requested.clone()
+            })?;
+            result
+                .fields
+                .iter_mut()
+                .find(|field| field.field == "parity")
+                .unwrap()
+                .status = FieldStatus::Rejected;
+            let _ = entered.send(());
+            // 断言失败时发送端随检查任务一起释放，后端不会一直等待。
+            let _ = release.recv_timeout(Duration::from_secs(15));
+            Ok(result)
+        }
+
+        fn begin_write(
+            &mut self,
+            bytes: WritePayload,
+            wait: Duration,
+            cancelled: Arc<AtomicBool>,
+            closing: Arc<AtomicBool>,
+        ) -> BackendResult<Box<dyn PendingWrite>> {
+            self.writes.lock().unwrap().push(bytes.to_vec());
+            self.echo.begin_write(bytes, wait, cancelled, closing)
+        }
+        fn capabilities(&self) -> TransportCapabilities {
+            self.echo.capabilities()
+        }
+        fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {
+            self.echo.read(limit, wait)
+        }
+        fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
+            self.echo.control(command)
+        }
+        fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
+            self.echo.begin_drain(request)
+        }
+        fn close(&mut self) -> BackendResult<()> {
+            self.echo.close()
+        }
+    }
+
+    let (entered, applying) = oneshot::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    let gate = Mutex::new(Some((entered, release)));
+    let writes = Arc::new(Mutex::new(Vec::new()));
+    let recorded = writes.clone();
+    with_virtual_session(
+        Arc::new(move |_, config| {
+            Ok(Box::new(PartialConfiguration {
+                echo: VirtualTransport::new(config.clone()),
+                gate: Some(gate.lock().unwrap().take().expect("unexpected second open")),
+                writes: recorded.clone(),
+            }))
+        }),
+        vec!["device.modify".into(), "content.read".into()],
+        move |tools, session, revision| async move {
+            let actual = SerialConfiguration {
+                baud_rate: PositiveU64::try_from(U64::from(57600)).unwrap(),
+                ..Default::default()
+            };
+            let requested = SerialConfiguration { parity: Parity::Even, ..actual.clone() };
+            let accepted = tools.submit(&session, "session.configure", json!({"requested":requested}), Some(revision)).await;
+            tokio::time::timeout(Duration::from_secs(5), applying).await.unwrap().unwrap();
+            let target = Target {
+                kind: ResourceKind::try_from("operation").unwrap(),
+                id: accepted.operation_id.clone(),
+                ..tools.host.clone()
+            };
+            let cancel = tools.invoke(&target, "operation.cancel", json!({"reason":"user"}), None).await;
+            assert_eq!(cancel.state, OperationState::Succeeded, "{cancel:?}");
+            assert_eq!(cancel.result, Some(ActionResult::CancellationRequested(CancellationResult {
+                operation_id: accepted.operation_id.clone(),
+                state: OperationState::CancelRequested,
+            })));
+            resume.send(()).unwrap();
+            let finished = tools.wait(&accepted).await;
+            assert_eq!(finished.state, OperationState::Succeeded, "{finished:?}");
+            let Some(ActionResult::Configuration(receipt)) = finished.result else {
+                panic!("Expected partial configuration receipt");
+            };
+            assert_eq!(receipt.requested, requested);
+            assert_eq!(json!(receipt.readback), json!(actual));
+            for (key, status) in [("parity", FieldStatus::Rejected), ("baudRate", FieldStatus::Applied)] {
+                let field = receipt.fields.iter().find(|field| field.field == key).unwrap();
+                assert_eq!(field.status, status);
+                assert_eq!(field.actual.as_ref(), receipt.readback.get(key));
+            }
+            assert_eq!(receipt.tx_gate, TxGate::ConfigurationPending);
+            assert!(receipt.revision > revision);
+            let pending = tools.snapshot(&session).await;
+            assert_eq!(pending.tx_gate, TxGate::ConfigurationPending);
+            assert_eq!(pending.configuration_revision, receipt.revision);
+            assert_eq!(pending.configuration, SerialConfiguration::default());
+            let tx = json!({"bytesBase64":"T0s=","writeWaitMs":"1000"});
+            let blocked = tools.invoke(&session, "session.tx", tx.clone(), None).await;
+            let Some(ActionResult::Tx(rejected)) = blocked.result else {
+                panic!("Expected rejected TX receipt");
+            };
+            assert_eq!(rejected.outcome, TxOutcome::Rejected);
+            assert_eq!(rejected.backend_error.unwrap().code, "CONFIGURATION_PENDING");
+            assert!(writes.lock().unwrap().is_empty());
+
+            let current = tools.snapshot(&session).await;
+            let confirm = tools.invoke(&session, "session.configure", json!({"requested":receipt.readback}), Some(current.revision)).await;
+            assert_eq!(confirm.state, OperationState::Succeeded, "{confirm:?}");
+            let confirmed = tools.snapshot(&session).await;
+            assert!(confirmed.configuration_revision > current.revision);
+            assert_eq!(confirmed.configuration, actual);
+            assert_eq!(confirmed.tx_gate, TxGate::Ready);
+            assert!(writes.lock().unwrap().is_empty());
+            let sent = tools.invoke(&session, "session.tx", tx, None).await;
+            assert!(matches!(sent.result, Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Accepted));
+            assert_eq!(writes.lock().unwrap().as_slice(), &[b"OK".to_vec()]);
+        },
+    ).await;
 }
 
 #[tokio::test]
