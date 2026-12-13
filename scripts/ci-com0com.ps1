@@ -37,11 +37,110 @@ function Invoke-FixtureProcess([string]$File, [string[]]$Arguments, [hashtable]$
     try {
         if (!$process.WaitForExit(60000)) {
             if (!$process.HasExited) { Stop-Process -InputObject $process -ErrorAction SilentlyContinue }
+            if (!$process.WaitForExit(3000)) { throw "$(Split-Path -Leaf $File) timed out and did not stop" }
             throw "$(Split-Path -Leaf $File) did not exit within 60 seconds"
         }
         return $process.ExitCode
     } finally {
         $process.Dispose()
+    }
+}
+
+function Invoke-DriverStaging {
+    # SetupAPI 的非交互设置仅影响调用进程。在限时的独立进程里直接暂存 INF，
+    # 保留 Windows 的签名与信任检查。需要用户确认的包应返回错误。
+    $worker = Join-Path $fixture 'stage.ps1'
+    Set-Content -LiteralPath $worker -Encoding utf8 -Value @'
+$ErrorActionPreference = 'Stop'
+$install = Join-Path $PSScriptRoot 'installed'
+$packages = @(Get-ChildItem -LiteralPath $install -Filter '*.inf' -File | Sort-Object Name)
+if (!$packages.Count) { throw 'No INF packages in the verified installer output' }
+foreach ($catalog in (Get-ChildItem -LiteralPath $install -Filter '*.cat' -File)) {
+    [Console]::WriteLine("Catalog $($catalog.Name) SHA-256=$((Get-FileHash -LiteralPath $catalog.FullName).Hash)")
+    $signature = Get-AuthenticodeSignature -LiteralPath $catalog.FullName
+    [Console]::WriteLine("Catalog signature: $($signature.Status) $($signature.SignerCertificate.Subject)")
+}
+Add-Type -TypeDefinition @"
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class FixtureDriverStore
+{
+    [DllImport("setupapi.dll", ExactSpelling = true)]
+    private static extern bool SetupSetNonInteractiveMode(bool nonInteractive);
+
+    [DllImport("setupapi.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetupCopyOEMInfW(string inf, string directory, uint mediaType,
+        uint flags, StringBuilder destination, uint size, IntPtr requiredSize, IntPtr component);
+
+    public static string Stage(string inf)
+    {
+        const uint SPOST_PATH = 1;
+        var destination = new StringBuilder(32768);
+        var previous = SetupSetNonInteractiveMode(true);
+        try
+        {
+            if (!SetupCopyOEMInfW(inf, Path.GetDirectoryName(inf), SPOST_PATH, 0,
+                destination, (uint)destination.Capacity, IntPtr.Zero, IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            return Path.GetFileName(destination.ToString());
+        }
+        finally { SetupSetNonInteractiveMode(previous); }
+    }
+}
+"@
+foreach ($inf in $packages) {
+    [Console]::WriteLine("Staging $($inf.Name) SHA-256=$((Get-FileHash -LiteralPath $inf.FullName).Hash)")
+    try {
+        $published = [FixtureDriverStore]::Stage($inf.FullName)
+        [Console]::WriteLine("Staged $($inf.Name) as $published")
+    } catch {
+        $cause = $_.Exception.GetBaseException()
+        if ($cause -is [ComponentModel.Win32Exception]) {
+            [Console]::Error.WriteLine(('SetupCopyOEMInfW {0} failed with 0x{1:X8}: {2}' -f $inf.Name, $cause.NativeErrorCode, $cause.Message))
+            exit 1
+        }
+        throw
+    }
+}
+'@
+    $stdout = Join-Path $fixture 'stage.stdout.log'
+    $stderr = Join-Path $fixture 'stage.stderr.log'
+    try {
+        $code = Invoke-FixtureProcess (Join-Path $PSHOME 'pwsh.exe') @(
+            '-NoLogo', '-NoProfile', '-NonInteractive', '-File', ('"{0}"' -f $worker)
+        ) @{ RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
+    } finally {
+        foreach ($path in $stdout, $stderr) {
+            if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path | ForEach-Object { Write-Host $_ } }
+        }
+    }
+    Write-Host "SetupAPI staging exit: $code"
+    if ($code -ne 0) { throw 'Windows did not stage all com0com driver packages' }
+}
+
+function Write-StagingDiagnostics {
+    # 仅输出本轮临时目录对应的安装段，避免上传整份系统日志或无关命令行。
+    foreach ($name in 'setupapi.dev.log', 'setupapi.app.log') {
+        $path = Join-Path $env:windir "INF/$name"
+        if (!(Test-Path -LiteralPath $path)) { continue }
+        try {
+            $active = $false
+            $count = 0
+            foreach ($line in (Get-Content -LiteralPath $path -Tail 4096)) {
+                if ($line -match '^>>>\s*\[') {
+                    $active = $line.Contains($fixture, [StringComparison]::OrdinalIgnoreCase)
+                }
+                if ($active -and $line -match '^(>>>|<<<|!|\s*(sig|sto|inf|flq|dvi|ndv):)') {
+                    Write-Host "$name | $line"
+                    $count++
+                }
+            }
+            Write-Host "$name matched $count fixture lines"
+        } catch { Write-Warning "Cannot read $name for staging diagnostics: $_" }
     }
 }
 
@@ -105,18 +204,8 @@ try {
     $baseline = @(Get-SystemComPorts)
     try {
         $driverRegistrationStarted = $true
-        Write-Host 'Staging the com0com INF packages with Windows PnPUtil'
-        $pnputil = Join-Path $env:windir 'System32/pnputil.exe'
-        $stagingLog = Join-Path $fixture 'pnputil.log'
-        try {
-            $code = Invoke-FixtureProcess $pnputil @('/add-driver', ('"{0}"' -f (Join-Path $install '*.inf'))) @{
-                RedirectStandardOutput = $stagingLog
-            }
-        } finally {
-            if (Test-Path -LiteralPath $stagingLog) { Get-Content -LiteralPath $stagingLog | ForEach-Object { Write-Host $_ } }
-        }
-        Write-Host "PnPUtil add-driver exit: $code"
-        if ($code -ne 0) { throw 'Windows did not stage all com0com driver packages' }
+        Write-Host 'Staging com0com packages with non-interactive Windows SetupAPI'
+        Invoke-DriverStaging
         Invoke-SetupCommand @('--wait', '30', 'install', '0', 'PortName=COM#', 'PortName=COM#') | Out-Null
     } finally {
         Write-DriverDevices @(Get-DriverDevices)
@@ -152,6 +241,9 @@ try {
     if ($present -contains $pair.A -or $present -contains $pair.B) { throw 'Removed COM names are still present' }
     Invoke-CheckedCargoTest 'removed_com0com_pair_is_absent'
     $installedSuccessfully = $true
+} catch {
+    if ($driverRegistrationStarted) { Write-StagingDiagnostics }
+    throw
 } finally {
     try {
         if ($driverRegistrationStarted) { Invoke-SetupCommand @('uninstall') | Out-Null }
