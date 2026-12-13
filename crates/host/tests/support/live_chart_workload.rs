@@ -16,6 +16,8 @@ use tokio::{
 
 #[path = "fixed_frame.rs"]
 mod fixed_frame;
+#[path = "rx_recording.rs"]
+mod rx_recording;
 use fixed_frame::{WIDTH, frame};
 const BYTES_PER_TICK: usize = 16 * 1024;
 const TICK: Duration = Duration::from_millis(16);
@@ -121,7 +123,8 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
             },
         )
         .unwrap();
-    let destination = host.register("live-chart.swbc").await;
+    let filename = "live-chart.swbc";
+    let destination = host.register(filename).await;
     let (recording, capture) = host.start(&host.user, &target, &destination).await;
     let mut browser = Browser::start(&repository, "paired-browser-live-chart.mjs", output);
     browser
@@ -185,7 +188,15 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
     let sealed = host.stop_capture(&recording, &capture).await;
     assert_eq!(sealed.summary.state, CaptureState::Complete);
     assert!(sealed.summary.source_continuous && sealed.summary.container_complete);
-    assert!(sealed.summary.watermarks.verified.get() >= events);
+    let (records, recorded_bytes, recorded_sha256) = rx_recording::verify(
+        host.dir.path().join(filename),
+        &target,
+        &sealed.summary.watermarks,
+    )
+    .await;
+    assert_eq!(records, events);
+    assert_eq!(recorded_bytes, ((frames + TAIL) * WIDTH) as u64);
+    assert_eq!(recorded_sha256, sha256);
     browser.send(json!({"kind":"finish"})).await;
     browser.receive("closed", WAIT).await;
     assert!(
@@ -206,6 +217,7 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         "producerBatches":{ "fill":initial_send.batches, "pausedTail":tail_send.batches },
         "rawEvents":events, "rawBytes":(frames + TAIL) * WIDTH, "rawSha256":sha256, "origins":origins,
         "rawTimeline":timeline,
+        "readBack":{"records":records,"rxBytes":recorded_bytes,"rawSha256":recorded_sha256},
         "recording":sealed, "metricsBefore":before, "metricsAfter":after,
         "metricsWhileFilling":filling, "metricsWhileRolling":rolling,
     });

@@ -144,6 +144,7 @@ enum CredentialSendSource {
 }
 enum DeviceSource {
     Native,
+    VirtualOnly,
     Provider(Arc<dyn crate::device::DeviceProvider>),
     Opener(TransportOpener),
 }
@@ -326,6 +327,24 @@ impl Host {
         )
         .await
     }
+    /// 保留随包插件传输与虚拟设备，不启动系统串口发现。
+    pub async fn with_bundled_virtual_devices(
+        store: Store,
+        auth: AuthService,
+        snapshot: StartupConfigSnapshot,
+        runtime: crate::node_runtime::VerifiedNodeRuntime,
+    ) -> HostResult<Self> {
+        Self::initialize(
+            store,
+            auth,
+            Arc::new(crate::clock::SystemClock::new()?),
+            DeviceSource::VirtualOnly,
+            Some(snapshot),
+            Some(runtime),
+        )
+        .await
+    }
+
     pub async fn with_verified_node_runtime_native(
         store: Store,
         auth: AuthService,
@@ -371,6 +390,13 @@ impl Host {
             ProjectionStore::new(identity.clone(), auth.clone(), ProjectionLimits::default());
         let (device_runtime, opener) = match source {
             DeviceSource::Opener(opener) => (None, opener),
+            DeviceSource::VirtualOnly => {
+                let runtime = crate::device::DeviceRuntime::virtual_only(
+                    identity.clone(),
+                    projections.clone(),
+                )?;
+                (Some(runtime.clone()), runtime.opener())
+            }
             DeviceSource::Native => {
                 let runtime_identity = identity.clone();
                 let runtime_projections = projections.clone();

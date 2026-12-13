@@ -89,17 +89,6 @@ impl Fixture {
         handler: impl FnOnce(Host) -> Arc<dyn RequestHandler>,
     ) -> Self {
         let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-        if runtime.is_some() {
-            let provision = HostServer::bind(dir.path()).await.unwrap();
-            let startup =
-                serial_workbench_ipc::startup_config::resolve(Some(dir.path().into())).unwrap();
-            Host::with_startup_config(provision.store(), provision.auth(), startup.snapshot())
-                .await
-                .unwrap()
-                .shutdown()
-                .await
-                .unwrap();
-        }
         let mut server = HostServer::bind(dir.path()).await.unwrap();
         let store = server.store();
         let auth = server.auth();
@@ -112,10 +101,13 @@ impl Fixture {
             .authenticate_user_control(&id("capture-user"), &credential)
             .unwrap();
         let host = if let Some(runtime) = runtime {
-            Host::with_verified_node_runtime_native(
+            assert!(bundled && device.is_none());
+            let startup =
+                serial_workbench_ipc::startup_config::resolve(Some(dir.path().into())).unwrap();
+            Host::with_bundled_virtual_devices(
                 store.clone(),
                 auth.clone(),
-                Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap()),
+                startup.snapshot(),
                 runtime,
             )
             .await

@@ -86,6 +86,10 @@ pub(super) async fn bundled_tcp_device(host: &Fixture) -> DeviceDescriptor {
                 else {
                     panic!("Expected signed device directory");
                 };
+                assert!(directory.devices.iter().all(|device| matches!(
+                    device.fingerprint.transport,
+                    DeviceTransportKind::Virtual | DeviceTransportKind::Plugin
+                )));
                 if let Some(device) = directory.devices.into_iter().find(|device| {
                     device.system_name == PROVIDER && device.driver.as_deref() == Some(PACKAGE)
                 }) {
