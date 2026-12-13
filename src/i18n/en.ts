@@ -3555,9 +3555,9 @@ export const en = {
     "Check the manufacturer's driver instructions. If macOS blocks an extension, review it under System Settings → Privacy & Security and allow the matching extension.",
   "workbench.tools.linux": "Linux",
   "workbench.tools.linuxPermissions":
-    "Run ls -l <device path> to see the device's group, then id -nG to see your groups. Use the group listed for the device, often dialout or uucp.",
+    "On the device computer, run ls -l <device path> to check the port permissions and group. Run id -nG as the account running Host to compare groups.",
   "workbench.tools.linuxGroup":
-    "If group access needs changing, ask your administrator or follow your distribution's method to add your user to the correct group, then log in again.",
+    "Common serial groups include dialout and uucp. If the account lacks access, ask an administrator to check your distribution's rules. Retry when Host has the required permissions.",
   "workbench.tools.linuxMissing":
     "If the device node is missing, check the cable, kernel logs and the manufacturer's driver instructions.",
   "workbench.tools.unixFindOwner":

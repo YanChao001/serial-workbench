@@ -127,7 +127,9 @@ async function recordLayoutAndAccessibility(
   expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight);
   expect(geometry.pageScroll).toBe(0);
   expect(geometry.pageWidth).toBeLessThanOrEqual(geometry.viewportWidth);
-  await page.screenshot({ path: info.outputPath("diagnostic-880.png") });
+  await page.screenshot({
+    path: info.outputPath(`diagnostic-${geometry.viewportWidth}.png`),
+  });
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
@@ -216,13 +218,25 @@ for (const language of ["en", "zh"] as const) {
     await expect(menu).toBeFocused();
     await refreshFromDevicePicker(page, text.chooseDevice);
   });
+}
 
-  test(`access-denied diagnostics select the current platform without inferring a cause in ${language}`, async ({
+for (const [language, port, system] of [
+  ["en", "COM14", "windows"],
+  ["zh", "COM14", "windows"],
+  ["en", "/dev/ttyUSB0", "linux"],
+  ["zh", "/dev/ttyACM0", "linux"],
+] as const) {
+  test(`access-denied diagnostics select ${system} guidance without inferring a cause in ${language}`, async ({
     page,
   }, info) => {
     const text = texts(language);
     const privateMessage = "EXPLICIT_FIXTURE_PRIVATE_CONNECTION_DETAIL";
-    const port = "COM14";
+    if (system === "linux")
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "userAgent", {
+          value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        });
+      });
     await page.setViewportSize({
       width: language === "en" ? 880 : 420,
       height: 600,
@@ -283,11 +297,11 @@ for (const language of ["en", "zh"] as const) {
       dialog.getByRole("button", { name: text.refresh, exact: true }),
     ).toHaveCount(0);
     await expect(dialog.locator("ol > li")).toHaveCount(
-      text.guidance.windows.length,
+      text.guidance[system].length,
     );
     for (const [candidate, steps] of Object.entries(text.guidance))
       for (const step of steps)
-        if (candidate === "windows") await expect(dialog).toContainText(step);
+        if (candidate === system) await expect(dialog).toContainText(step);
         else await expect(dialog).not.toContainText(step);
     const details = dialog.getByRole("button", {
       name: text.details,

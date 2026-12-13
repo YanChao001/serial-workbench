@@ -3244,9 +3244,9 @@ export const zhCN = {
     "按设备厂商说明确认是否需要驱动。macOS 提示扩展被阻止时，在「系统设置」→「隐私与安全性」核对并允许对应扩展。",
   "workbench.tools.linux": "Linux",
   "workbench.tools.linuxPermissions":
-    "用 ls -l <设备路径> 查看设备所属组，再用 id -nG 查看当前用户组。常见设备组为 dialout 或 uucp，以实际所属组为准。",
+    "在设备所在电脑上，运行 ls -l <设备路径> 查看串口读写权限和所属组。再以运行 Host 的账号执行 id -nG，核对组列表。",
   "workbench.tools.linuxGroup":
-    "需要调整组访问时，请管理员或按发行版方法将用户加入正确组，然后重新登录。",
+    "常见串口组有 dialout 和 uucp。需要调整权限时，请管理员按发行版规则为该账号授权，待新权限对 Host 生效后重试。",
   "workbench.tools.linuxMissing":
     "设备节点不存在时，检查接线、内核日志和设备厂商的驱动说明。",
   "workbench.tools.unixFindOwner":
