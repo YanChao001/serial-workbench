@@ -8,6 +8,7 @@ import { useId, useMemo, useState } from "react";
 import { OptionsSelect } from "@/components/options-select";
 import { detectTextEncoding } from "@/lib/encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
+import { sameJsonValue } from "./workspace-model";
 import { receiveEncodingSample } from "./encoding-sample";
 import { Button } from "@/components/ui/button";
 import {
@@ -227,6 +228,8 @@ export function DiagnosticPanel({
   const [mode, setMode] = useState<DiagnosticMode>(
     openError ? "open" : "overview",
   );
+  // 目录刷新可改变当前选择，不能让诊断窗口里的打开按钮转向另一台设备。
+  const [initialOpenDevice] = useState(openTarget?.device);
   const sessionId = session?.sessionId;
   const sessionEpoch = session?.sessionEpoch;
   const configurationRevision = session?.configurationRevision;
@@ -290,8 +293,16 @@ export function DiagnosticPanel({
   }[mode].filter((code): code is string => Boolean(code));
   const technical = [...new Set(codes)].join("\n");
   const retry = retryingOpen && openTarget ? openTarget.retry : onReconnect;
+  const sameOpenTarget =
+    initialOpenDevice?.hostId === openTarget?.device?.hostId &&
+    initialOpenDevice?.deviceId === openTarget?.device?.deviceId &&
+    initialOpenDevice?.systemName === openTarget?.device?.systemName &&
+    sameJsonValue(
+      initialOpenDevice?.fingerprint,
+      openTarget?.device?.fingerprint,
+    );
   const showRetry = retryingOpen
-    ? !!openError || focusedSession?.state !== "open"
+    ? sameOpenTarget && (!!openError || focusedSession?.state !== "open")
     : (mode === "disconnect" && disconnected) ||
       (mode === "loss" && canRestoreStreamAccess) ||
       (overview && (disconnected || canRestoreStreamAccess));

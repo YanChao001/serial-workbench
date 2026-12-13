@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -56,6 +57,62 @@ test("a failed open keeps its port and retries only after the operator asks", as
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
     .toEqual(["device", "device"]);
+});
+
+test("a focused retry cannot open a replacement device on Enter", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    watchDeviceDirectory: true,
+    connectFailure: {
+      code: "BACKEND_DISCONNECTED",
+      message: "device removed",
+      retryable: false,
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const dialog = await openGuide(page);
+  const retry = dialog.getByRole("button", {
+    name: en["workbench.diagnostics.retryOpen"],
+    exact: true,
+  });
+  await retry.focus();
+  await expect(retry).toBeFocused();
+  const replacement = {
+    deviceId: "other-device",
+    hostId: "workbench-gui-host",
+    systemName: "Other virtual port",
+    fingerprint: { transport: "virtual", evidence: "unreliable" } as const,
+    capabilities: session().capabilities,
+  };
+  expect(
+    await page.evaluate(
+      (device) => window.workbenchFixture.publishDeviceDirectory([device]),
+      replacement,
+    ),
+  ).toBe(1);
+  await expect(
+    dialog.getByText(replacement.systemName, { exact: true }),
+  ).toBeVisible();
+  // 先确认没有可接收回车的打开按钮。按下后才检查会误把请求中的空档当作安全状态。
+  await expect(retry).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", {
+      name: en["workbench.tools.open"],
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual(["device"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("encoding diagnosis uses live RX and returns to the same view without resending", async ({

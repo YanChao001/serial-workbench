@@ -483,6 +483,52 @@ it("shows the exact reconnect state and waits for an explicit retry", async () =
   expect(retry).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["Host", "host-b", "COM14", "A"],
+  ["port", "host-a", "COM15", "A"],
+  ["fingerprint", "host-a", "COM14", "B"],
+] as const)(
+  "retires a manual open after the %s changes under the same device ID",
+  async (_, nextHost, nextPort, nextSerial) => {
+    const retry = vi.fn();
+    const panel = (
+      hostId = "host-a",
+      systemName = "COM14",
+      serialNumber = "A",
+    ) => (
+      <DiagnosticPanel
+        labels={labels}
+        items={[]}
+        openTarget={{
+          device: {
+            deviceId: "shared-id",
+            hostId,
+            systemName,
+            capabilities: session().capabilities,
+            fingerprint: {
+              transport: "serial",
+              evidence: "serialNumber",
+              serialNumber,
+            },
+          },
+          retry,
+        }}
+      />
+    );
+    const view = render(panel());
+    const user = await chooseProblem(labels.connectionProblem);
+    const open = { name: labels.open };
+    screen.getByRole("button", open).focus();
+    view.rerender(panel(nextHost, nextPort, nextSerial));
+    expect(screen.queryByRole("button", open)).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(retry).not.toHaveBeenCalled();
+    view.rerender(panel());
+    await user.click(screen.getByRole("button", open));
+    expect(retry).toHaveBeenCalledOnce();
+  },
+);
+
 it("retries the selected port separately from the active disconnected session", async () => {
   const retryOpen = vi.fn();
   const reopenSession = vi.fn();
