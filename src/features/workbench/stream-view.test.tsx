@@ -11,6 +11,7 @@ import { Toaster, toast } from "sonner";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import * as base64 from "@/lib/base64";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { StreamView } from "./stream-view";
@@ -770,6 +771,23 @@ it("opens metrics from the live footer without changing displayed byte counts", 
     screen.queryByRole("button", { name: labels.metrics }),
   ).not.toBeInTheDocument();
 });
+it("freezes and resumes an unchanged snapshot without decoding RX bytes again", () => {
+  const decode = vi.spyOn(base64, "base64ToBytes");
+  try {
+    render(<StreamView items={[first]} labels={labels} encoding="utf-8" />);
+    expect(decode).toHaveBeenCalled();
+    decode.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+    expect(screen.getByRole("log")).toHaveTextContent("Hello");
+    fireEvent.click(screen.getByRole("button", { name: labels.resume }));
+    expect(screen.getByRole("log")).toHaveTextContent("Hello");
+    expect(decode).not.toHaveBeenCalled();
+  } finally {
+    decode.mockRestore();
+  }
+});
+
 it("freezes rendering while new Host items continue arriving, then resumes latest bytes", () => {
   const view = render(<StreamView items={[first]} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: "Freeze" }));

@@ -1948,7 +1948,7 @@ export function StreamView({
             found.current = undefined;
             if (frozen) resume();
             else {
-              setFreeze({ display: [...items], source: rawItems });
+              setFreeze({ display: items, source: rawItems });
               setReviewed(null);
             }
             setMatch(null);
