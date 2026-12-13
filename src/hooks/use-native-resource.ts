@@ -29,5 +29,5 @@ export function useNativeResource<T>(
     void reload();
     return invalidate;
   }, [reload, invalidate]);
-  return { data, error, loading, reload };
+  return { data, error, loading: enabled && loading, reload };
 }

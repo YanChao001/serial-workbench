@@ -14,6 +14,18 @@ const PEER_TX: &[u8] = b"ZB\r\nLINE";
 const FILTERED_RX: &[u8] = b"FILTER-RX";
 const WAIT: Duration = Duration::from_secs(15);
 
+async fn expect_browser_stage(
+    progress: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+    expected: &str,
+) {
+    let stage = timeout(Duration::from_secs(35), progress.next_line())
+        .await
+        .unwrap_or_else(|_| panic!("Browser timed out before {expected}"))
+        .unwrap()
+        .unwrap_or_else(|| panic!("Browser exited before {expected}"));
+    assert_eq!(stage, expected);
+}
+
 #[tokio::test]
 #[ignore = "Requires built web assets, Chromium and SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts() {
@@ -86,6 +98,10 @@ pub(super) async fn bundled_tcp_device(host: &Fixture) -> DeviceDescriptor {
                 else {
                     panic!("Expected signed device directory");
                 };
+                assert!(directory.devices.iter().all(|device| matches!(
+                    device.fingerprint.transport,
+                    DeviceTransportKind::Virtual | DeviceTransportKind::Plugin
+                )));
                 if let Some(device) = directory.devices.into_iter().find(|device| {
                     device.system_name == PROVIDER && device.driver.as_deref() == Some(PACKAGE)
                 }) {
@@ -335,11 +351,7 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         .await
         .unwrap();
     let mut browser_progress = BufReader::new(browser.stdout.take().unwrap()).lines();
-    let connected = timeout(Duration::from_secs(35), browser_progress.next_line())
-        .await
-        .expect("Chromium connection timed out")
-        .unwrap();
-    assert_eq!(connected.as_deref(), Some("tcp-connected"));
+    expect_browser_stage(&mut browser_progress, "tcp-connected").await;
     let (mut peer, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
     let request = host.query(&host.user, "state.scopes", host.host(), json!({}));
     let RpcResult::Query(QueryResult::Scopes(scopes)) =
@@ -385,11 +397,7 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
     let (owner, live) = host.start(&host.user, session, &destination).await;
     browser_input.write_all(b"recording-ready\n").await.unwrap();
     drop(browser_input);
-    let stage = timeout(Duration::from_secs(35), browser_progress.next_line())
-        .await
-        .expect("Chromium RX preparation timed out")
-        .unwrap();
-    assert_eq!(stage.as_deref(), Some("mapped-receive-ready"));
+    expect_browser_stage(&mut browser_progress, "mapped-receive-ready").await;
     assert!(
         matches!(peer.try_read(&mut [0]), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
     );
@@ -397,6 +405,8 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         .await
         .unwrap()
         .unwrap();
+    // 等浏览器完成映射和过滤后，才开始计算 TCP 对端的收包期限。
+    expect_browser_stage(&mut browser_progress, "mapped-send-ready").await;
     let mut wire = [0; PEER_TX.len()];
     timeout(WAIT, peer.read_exact(&mut wire))
         .await

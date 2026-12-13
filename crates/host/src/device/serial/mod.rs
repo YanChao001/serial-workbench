@@ -2013,6 +2013,18 @@ fn serial_capabilities() -> TransportCapabilities {
         purge_tx: true,
     }
 }
+const XON: u8 = 0x11;
+const XOFF: u8 = 0x13;
+
+fn decode_xon_xoff(start: u8, stop: u8) -> BackendResult<FlowControl> {
+    if (start, stop) != (XON, XOFF) {
+        return Err(unsupported(
+            "Driver changed the XON/XOFF control characters",
+        ));
+    }
+    Ok(FlowControl::XonXoff)
+}
+
 fn configuration_receipt(
     requested: &SerialConfiguration,
     actual: &SerialConfiguration,

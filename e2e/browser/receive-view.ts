@@ -1,0 +1,416 @@
+/// <reference lib="dom" />
+import {
+  expect,
+  type CDPSession,
+  type Browser,
+  type Page,
+} from "@playwright/test";
+import { createHash } from "node:crypto";
+
+export const largeBurstSize = 16 * 1024;
+export const burstCount = 3;
+export const receiveIntervalMs = 20;
+export const payloadSelector =
+  '.workbench-stream-row[data-direction="rx"]:last-child .workbench-payload';
+export const chunkBytes = 256;
+
+export function binaryBytes() {
+  const bytes = Buffer.alloc(burstCount * largeBurstSize);
+  bytes.write("SWBtrace");
+  // 与四通道 Host 负载使用相同的固定帧值和字节序。
+  for (let sample = 1; sample < bytes.length / 8; sample++) {
+    const offset = 8 * sample;
+    bytes.writeUInt16BE(sample, offset);
+    bytes.writeUInt16BE(0xffff - sample, offset + 2);
+    bytes.writeUInt16BE((7 * sample) & 0xffff, offset + 4);
+    bytes.writeUInt16BE((31 * sample) & 0xffff, offset + 6);
+  }
+  return bytes;
+}
+
+export async function expectReceiveFollowing(page: Page) {
+  const log = page.getByRole("log");
+  await expect(log).toHaveAttribute("data-following", "true");
+  await expect
+    .poll(() =>
+      log.evaluate(
+        (element) =>
+          element.scrollHeight - element.scrollTop - element.clientHeight,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+}
+
+export async function startRenderingMeasurement(cdp: CDPSession) {
+  const { metrics: before } = await cdp.send("Performance.getMetrics");
+  return async () => {
+    const { metrics: after } = await cdp.send("Performance.getMetrics");
+    const delta = (name: string) => {
+      const start = before.find((entry) => entry.name === name)?.value;
+      const end = after.find((entry) => entry.name === name)?.value;
+      if (start === undefined || end === undefined)
+        throw new Error(`Chromium did not return ${name}`);
+      return end - start;
+    };
+    return {
+      layoutCount: delta("LayoutCount"),
+      layoutMs: 1000 * delta("LayoutDuration"),
+      styleMs: 1000 * delta("RecalcStyleDuration"),
+      scriptMs: 1000 * delta("ScriptDuration"),
+      taskMs: 1000 * delta("TaskDuration"),
+    };
+  };
+}
+
+export async function expectRawBytes(page: Page, bytes: Buffer) {
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
+  const expectedSha256 = createHash("sha256").update(bytes).digest("hex");
+  const renderedBytes = async () =>
+    Buffer.from(
+      (
+        await terminal
+          .getByRole("log")
+          .locator("[data-hex-source]")
+          .allTextContents()
+      )
+        .join("")
+        .replace(/\s/g, ""),
+      "hex",
+    );
+  await expect
+    .poll(async () => (await renderedBytes()).length)
+    .toBe(bytes.length);
+  const rawSha256 = createHash("sha256")
+    .update(await renderedBytes())
+    .digest("hex");
+  expect(rawSha256).toBe(expectedSha256);
+  return rawSha256;
+}
+
+type ReceiveOptions = {
+  items?: unknown[];
+  ready?: () => void;
+  workers?: number;
+  tailInput?: boolean;
+  report?: (data: Record<string, unknown>) => Promise<void>;
+};
+
+export async function checkSlowReceive(
+  page: Page,
+  browser: Browser,
+  options: ReceiveOptions,
+) {
+  const { items } = options;
+  const bytes = binaryBytes();
+  const expected = new TextDecoder().decode(bytes, { stream: true });
+  const totalChunks = bytes.length / chunkBytes;
+  const draft = page.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+  });
+  const freeze = page.getByRole("button", { name: "Freeze", exact: true });
+  const resume = page.getByRole("button", { name: "Resume", exact: true });
+  const payload = page.locator(payloadSelector);
+  await draft.focus();
+  // 投递期间避免额外读取布局。后续按实际事件目标确认点击仍落在草稿框。
+  const tailBox = options.tailInput ? await draft.boundingBox() : undefined;
+  if (tailBox === null) throw new Error("Missing receive test draft");
+
+  const cpuThrottle = 4;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
+  await cdp.send("Performance.enable");
+  const finishRendering = await startRenderingMeasurement(cdp);
+  // 按来源时钟安排投递，不等正文渲染或操作完成。记录实际到达时间，浏览器定时器也会受降速影响。
+  const probe = await page.evaluateHandle(
+    ({
+      items,
+      totalChunks,
+      chunkBytes,
+      interval,
+      payloadSelector,
+      expected,
+    }) => {
+      const started = performance.now();
+      const deliveries: {
+        elapsedMs: number;
+        subscribers?: number;
+        throughBytes: number;
+      }[] = [];
+      let throughBytes = 0;
+      let discontinuity = false;
+      function receive(event: Event) {
+        const { byteStart, byteEnd } = (
+          event as CustomEvent<{ byteStart: number; byteEnd: number }>
+        ).detail;
+        if (byteStart !== throughBytes || byteEnd <= byteStart)
+          discontinuity = true;
+        throughBytes = byteEnd;
+        deliveries.push({
+          elapsedMs: performance.now() - started,
+          throughBytes,
+        });
+      }
+      const count = () => throughBytes / chunkBytes;
+      const controls: {
+        action: string;
+        chunks: number;
+        eventMs: number;
+        deliveredMs: number;
+        nextFrameMs?: number;
+      }[] = [];
+      const tailControls: typeof controls = [];
+      let measuringTail = false;
+      const record = (event: Event) => {
+        if (!event.isTrusted || !(event.target instanceof Element)) return;
+        const draft = event.target.matches(".workbench-draft");
+        const action = draft
+          ? event.type
+          : event.target.closest("button")?.getAttribute("aria-label");
+        if (measuringTail) {
+          if (!draft || (action !== "keydown" && action !== "pointerdown"))
+            return;
+        } else if (
+          action !== "input" &&
+          action !== "Freeze" &&
+          action !== "Resume"
+        )
+          return;
+        const sample: (typeof controls)[number] = {
+          action,
+          chunks: count(),
+          eventMs: event.timeStamp - started,
+          deliveredMs: performance.now() - started,
+        };
+        (measuringTail ? tailControls : controls).push(sample);
+        requestAnimationFrame(() => {
+          sample.nextFrameMs = performance.now() - started;
+        });
+      };
+      document.addEventListener("input", record, true);
+      document.addEventListener("click", record, true);
+      let timer: number | undefined;
+      if (items) {
+        timer = window.setInterval(() => {
+          const item = items[deliveries.length]!;
+          const subscribers = window.workbenchFixture.emitRaw([item]);
+          throughBytes += chunkBytes;
+          deliveries.push({
+            throughBytes,
+            elapsedMs: performance.now() - started,
+            subscribers,
+          });
+          if (deliveries.length === items.length) clearInterval(timer);
+        }, interval);
+      } else {
+        window.addEventListener("swb-test-receive", receive);
+      }
+      // 与投递和输入共用时间原点。只在末批到达后读取正文，避免逐帧复制不断增长的文本。
+      const framesMs: number[] = [];
+      const textProgress: { elapsedMs: number; codeUnits: number }[] = [];
+      let fullPayloadMs: number | undefined;
+      let fullPayloadNextFrameMs: number | undefined;
+      const observe = () => {
+        const now = performance.now() - started;
+        framesMs.push(now);
+        if (fullPayloadMs !== undefined) {
+          fullPayloadNextFrameMs = now;
+          return;
+        }
+        if (count() === totalChunks) {
+          const text = document.querySelector(payloadSelector)?.textContent;
+          if (text != null && textProgress.at(-1)?.codeUnits !== text.length)
+            textProgress.push({ elapsedMs: now, codeUnits: text.length });
+          if (text === expected) fullPayloadMs = now;
+        }
+        frame = requestAnimationFrame(observe);
+      };
+      let frame = requestAnimationFrame(observe);
+      return {
+        count,
+        beginTail() {
+          if (count() < totalChunks * 0.75) return false;
+          measuringTail = true;
+          document.addEventListener("keydown", record, true);
+          document.addEventListener("pointerdown", record, true);
+          return true;
+        },
+        complete: () =>
+          fullPayloadNextFrameMs !== undefined &&
+          tailControls.every((sample) => sample.nextFrameMs !== undefined),
+        stop() {
+          clearInterval(timer);
+          window.removeEventListener("swb-test-receive", receive);
+          cancelAnimationFrame(frame);
+          document.removeEventListener("input", record, true);
+          document.removeEventListener("click", record, true);
+          document.removeEventListener("keydown", record, true);
+          document.removeEventListener("pointerdown", record, true);
+          return {
+            pageStartMs: started,
+            deliveries,
+            discontinuity,
+            controls,
+            tailControls,
+            framesMs,
+            textProgress,
+            fullPayloadMs,
+            fullPayloadNextFrameMs,
+          };
+        },
+      };
+    },
+    {
+      items,
+      totalChunks,
+      chunkBytes,
+      interval: receiveIntervalMs,
+      payloadSelector,
+      expected,
+    },
+  );
+  const prefix = items ? "sta" : "s";
+  const during = items ? "" : "tat";
+  const suffix = items ? "tus" : "us";
+  const count = () => probe.evaluate((probe) => probe.count());
+  let rawSha256: string | undefined;
+  let rendering: Awaited<ReturnType<typeof finishRendering>> | undefined;
+  const stop = () => probe.evaluate((probe) => probe.stop());
+  let samples: Awaited<ReturnType<typeof stop>>;
+  let report: Record<string, unknown>;
+  try {
+    options.ready?.();
+    // 首批到达即可在已聚焦的发送栏输入，不能等接收区排版完才开始测响应。
+    await expect.poll(count).toBeGreaterThan(0);
+    await Promise.all([
+      page.keyboard.type(prefix),
+      expect(payload).toContainText("SWBtrace"),
+    ]);
+    await freeze.press("Space");
+    await expect(resume).toHaveAttribute("aria-pressed", "true");
+    await expect(draft).toHaveValue(prefix);
+    const frozen = await payload.textContent();
+    const frozenAt = await count();
+    if (during) {
+      await draft.pressSequentially(during);
+      await expect(draft).toHaveValue(prefix + during);
+    }
+    await expect.poll(count).toBeGreaterThan(frozenAt);
+    await expect(page.locator(".workbench-pending-count")).toBeVisible();
+    expect(await payload.textContent()).toBe(frozen);
+    await resume.press("Space");
+    // 先连续操作，再验证按钮状态。等待布局和跨进程读数会把按键推迟到接收结束后。
+    await draft.pressSequentially(suffix);
+    if (tailBox) {
+      // 核对投递进度和开启事件采样在同一轮完成，避免额外往返错过末段输入。
+      await expect
+        .poll(() => probe.evaluate((probe) => probe.beginTail()), {
+          timeout: 15000,
+          intervals: [50],
+        })
+        .toBe(true);
+      await page.keyboard.type("x");
+      await page.mouse.click(
+        tailBox.x + tailBox.width / 2,
+        tailBox.y + tailBox.height / 2,
+      );
+    }
+    await expect(freeze).toHaveAttribute("aria-pressed", "false");
+    await expect
+      .poll(() => probe.evaluate((probe) => probe.complete()), {
+        timeout: 25000,
+      })
+      .toBe(true);
+    await expectReceiveFollowing(page);
+    await expect(draft).toHaveValue(
+      prefix + during + suffix + (options.tailInput ? "x" : ""),
+    );
+    rendering = await finishRendering();
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    rawSha256 = await expectRawBytes(page, bytes);
+  } finally {
+    samples = await stop();
+    await probe.dispose();
+    await cdp.detach();
+    // 与长草稿诊断同口径。100 ms 仅作参考，性能验收另跑 T06。
+    const referenceMs = 100;
+    const first = samples.deliveries[0]?.elapsedMs;
+    const last = samples.deliveries.at(-1)?.elapsedMs;
+    report = {
+      scope:
+        (items ? "Synthetic Chromium RX." : "Paired Chromium RX.") +
+        " Latency covers event delivery to the next animation callback.",
+      expectedCodeUnits: expected.length,
+      deliverySpanMs:
+        first !== undefined && last !== undefined ? last - first : undefined,
+      firstBatchToTextMs:
+        first !== undefined && samples.fullPayloadMs !== undefined
+          ? samples.fullPayloadMs - first
+          : undefined,
+      lastBatchToTextMs:
+        last !== undefined && samples.fullPayloadMs !== undefined
+          ? samples.fullPayloadMs - last
+          : undefined,
+      lastBatchToNextFrameMs:
+        last !== undefined && samples.fullPayloadNextFrameMs !== undefined
+          ? samples.fullPayloadNextFrameMs - last
+          : undefined,
+      platform: process.platform,
+      browser: browser.version(),
+      viewport: page.viewportSize(),
+      workers: options.workers ?? 1,
+      cpuThrottle,
+      bytes: bytes.length,
+      chunkBytes,
+      receiveIntervalMs,
+      rendering,
+      atFreeze: samples.controls.find((item) => item.action === "Freeze")
+        ?.chunks,
+      atResume: samples.controls.find((item) => item.action === "Resume")
+        ?.chunks,
+      rawSha256,
+      referenceMs,
+      inputAtOrAboveReference: samples.controls.filter(
+        ({ action, deliveredMs, nextFrameMs }) =>
+          action === "input" &&
+          nextFrameMs !== undefined &&
+          nextFrameMs - deliveredMs >= referenceMs,
+      ).length,
+      ...samples,
+    };
+    await options.report?.(report);
+  }
+  expect(samples.discontinuity).toBe(false);
+  if (items)
+    expect(
+      samples.deliveries.every(({ subscribers }) => subscribers === 1),
+    ).toBe(true);
+  expect(samples.controls.map(({ action }) => action)).toEqual([
+    ...Array<string>(prefix.length).fill("input"),
+    "Freeze",
+    ...Array<string>(during.length).fill("input"),
+    "Resume",
+    ...Array<string>(suffix.length).fill("input"),
+  ]);
+  expect(
+    samples.controls.every(
+      ({ chunks, nextFrameMs }) =>
+        chunks > 0 && chunks < totalChunks && nextFrameMs !== undefined,
+    ),
+  ).toBe(true);
+  if (options.tailInput) {
+    expect(samples.tailControls.map(({ action }) => action)).toEqual([
+      "keydown",
+      "pointerdown",
+    ]);
+    for (const sample of samples.tailControls) {
+      expect(sample.chunks).toBeGreaterThanOrEqual(totalChunks * 0.75);
+      expect(sample.nextFrameMs).toBeDefined();
+    }
+    expect(samples.tailControls[0]!.eventMs).toBeLessThan(
+      samples.fullPayloadMs!,
+    );
+  }
+  return report;
+}

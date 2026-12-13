@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { sampleStatistics } from "../packages/plugin-sdk/examples/reference-chart/sample-statistics.ts";
+import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
+
+function point(position, value, unit = "V") {
+  return { position: String(position), value, provenance: { unit } };
+}
+
+function fixture(t) {
+  const { window } = new JSDOM("<table><tbody></tbody></table>");
+  t.after(() => window.close());
+  const table = window.document.querySelector("tbody");
+  const trace = new VoltageWindow();
+  const formatter = new Intl.NumberFormat("en", { maximumFractionDigits: 5 });
+  const append = (samples) => {
+    const mutations = new window.MutationObserver(() => {});
+    mutations.observe(table, { childList: true });
+    trace.append(
+      { samples, nextPosition: samples.at(-1).position },
+      table,
+      formatter,
+    );
+    const changes = mutations.takeRecords();
+    mutations.disconnect();
+    assert.ok(table.rows.length <= 128);
+    assert.deepEqual(
+      Array.from(table.rows, (row) =>
+        Array.from(row.cells, (cell) => cell.textContent),
+      ),
+      trace.samples.map(({ position, voltage }) => [
+        position,
+        formatter.format(voltage),
+      ]),
+    );
+    return changes.flatMap((change) => [...change.addedNodes]);
+  };
+  const summary = () =>
+    sampleStatistics(
+      trace.samples.map(({ voltage }) => voltage),
+      trace.expectedCount,
+    );
+  return { table, trace, append, summary };
+}
+
+test("derived chart keeps expired and invalid positions in its statistics across pages", (t) => {
+  const { table, trace, append, summary } = fixture(t);
+  append([point(3, 1.25)]);
+  append([point(5, -2)]);
+  assert.equal(append([point(6, "invalid")]).length, 0);
+  assert.deepEqual(summary(), sampleStatistics([1.25, -2], 6n));
+  const retained = table.rows[1];
+  const page = Array.from({ length: 127 }, (_, i) => point(7 + i, i));
+  append(page.slice(0, 64));
+  assert.equal(trace.firstPosition, 1n);
+  assert.equal(append(page.slice(64)).length, 63);
+  assert.equal(table.rows[0], retained);
+  assert.equal(trace.firstPosition, 5n);
+  assert.deepEqual(
+    summary(),
+    sampleStatistics([-2, ...page.map((p) => p.value)], 129n),
+  );
+});
+
+test("derived chart builds only the last 128 valid voltage rows of a large page", (t) => {
+  const { trace, append, summary } = fixture(t);
+  const first = 9_007_199_254_740_993n;
+  const page = Array.from({ length: 1024 }, (_, index) =>
+    point(first + BigInt(index), index, index % 2 ? "A" : "V"),
+  );
+  assert.equal(append(page).length, 128);
+  assert.equal(trace.firstPosition, first + 768n);
+  const values = Array.from({ length: 128 }, (_, index) => 768 + 2 * index);
+  assert.deepEqual(summary(), sampleStatistics(values, 256n));
+  const invalid = [NaN, Infinity, "10", null].map((value, index) =>
+    point(first + 1024n + BigInt(index), value),
+  );
+  assert.equal(append(invalid).length, 0);
+  assert.deepEqual(summary(), sampleStatistics(values, 260n));
+});
+
+test("exactly 128 valid samples keep the initial gap until the next valid sample", (t) => {
+  const { trace, append, summary } = fixture(t);
+  append([point(1, null), point(2, -Infinity)]);
+  assert.deepEqual(summary(), sampleStatistics([], 2n));
+  append(Array.from({ length: 128 }, (_, i) => point(i + 3, i)));
+  assert.equal(trace.firstPosition, 1n);
+  assert.equal(summary().missingCount, 2n);
+  assert.equal(append([point(131, -1)]).length, 1);
+  assert.equal(trace.firstPosition, 4n);
+  assert.equal(summary().missingCount, 0n);
+  assert.equal(
+    append(Array.from({ length: 200 }, (_, i) => point(i + 132, i))).length,
+    128,
+  );
+  assert.equal(trace.firstPosition, 204n);
+  assert.equal(trace.samples.at(-1).position, "331");
+});

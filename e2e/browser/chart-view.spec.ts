@@ -108,7 +108,7 @@ test("chart renders only retained samples and marks expired positions in the iso
       contentType: "text/html",
       body: `<!doctype html><html lang="en">
       <script defer src="shell.js"></script><body data-frame="${identity}"><p role="status"></p><template>
-      <iframe sandbox="allow-scripts" title="Plugin view" style="width:760px;height:430px;border:0" data-src="${assetOrigin}/index.html#${identity}.en.light"></iframe>
+      <iframe sandbox="allow-scripts" title="Plugin view" style="width:760px;height:430px;border:0" data-src="${assetOrigin}/index.html#${identity}.en.light.locale"></iframe>
       </template></body></html>`,
     });
   });
@@ -148,6 +148,21 @@ test("chart renders only retained samples and marks expired positions in the iso
   await expect.poll(() => pulled).toBeGreaterThanOrEqual(5);
   await page.screenshot({ path: info.outputPath("voltage-trace.png") });
 
+  // 选中仍在窗口内的最小值。后续跨页淘汰其他点，不应打断复制。
+  const minimum = view.locator("#statistics dd").first();
+  await expect(minimum).toHaveText("-2 V");
+  await minimum.evaluate((element) => {
+    const selection = document.getSelection();
+    if (!selection) throw new Error("Expected selectable statistics");
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  const selected = () =>
+    minimum.evaluate(() => document.getSelection()?.toString());
+  expect(await selected()).toBe("-2 V");
+
   payloads.push(
     read(
       "6",
@@ -169,4 +184,31 @@ test("chart renders only retained samples and marks expired positions in the iso
     view.getByText("1 / 129 (0.78%)", { exact: true }),
   ).toBeVisible();
   await expect(view.locator("tbody tr").first()).toHaveText("5-2");
+  await expect(minimum).toHaveText("-2 V");
+  expect(await selected()).toBe("-2 V");
+
+  await page.evaluate(() => {
+    const shellWindow: object = window;
+    if (
+      !("swbViewSetLocale" in shellWindow) ||
+      typeof shellWindow.swbViewSetLocale !== "function"
+    )
+      throw new Error("Missing chart locale bridge");
+    shellWindow.swbViewSetLocale("zh-CN");
+  });
+  await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(view.getByText("最小值", { exact: true })).toBeVisible();
+  await expect(minimum).toHaveText("-2 V");
+  await expect(
+    view.getByText("1 / 129 (0.78%)", { exact: true }),
+  ).toBeVisible();
+  await expect(view.getByRole("status")).toContainText("128 个样本");
+
+  // 最小值本身被淘汰后，统计、缺点率和表格都应按新窗口更新。
+  payloads.push(read("133", "133", [sample("134", 127)]));
+  await expect(minimum).toHaveText("0 V");
+  await expect(view.locator("tbody tr")).toHaveCount(128);
+  await expect(view.locator("tbody tr").first()).toHaveText("70");
+  await expect(view.locator("tbody tr").last()).toHaveText("134127");
+  await expect(view.getByText("0 / 128 (0%)", { exact: true })).toBeVisible();
 });

@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { Toaster } from "sonner";
 import type {
   ActivitySummary,
+  Operation,
   WorkspaceDocument,
 } from "@serial-workbench/contracts";
 import {
@@ -22,6 +23,7 @@ import {
   type WorkbenchToolContext,
 } from "./workspace-layout";
 import { addSessionView } from "./workspace-model";
+import { DiagnosticPanel } from "./diagnostic-panel";
 import {
   labels,
   operation,
@@ -41,7 +43,10 @@ import { createHostConnection } from "@/lib/host-client";
 import type { HostNativePort } from "@/lib/host-client";
 import type { AttachResult } from "@serial-workbench/contracts";
 import { I18nContext } from "@/providers/i18n-context";
-import { CommandsContext } from "@/providers/commands-context";
+import {
+  CommandsContext,
+  type CommandsContextValue,
+} from "@/providers/commands-context";
 import type { AppCommand } from "@/commands/types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -1175,6 +1180,54 @@ async function namedSessionConnection(
   return createHostConnection(port);
 }
 
+it("keeps the active manual recording when a file transfer temporarily owns the port", async () => {
+  const adapter = host();
+  adapter.connection = await namedSessionConnection();
+  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const recording = toolLabels.manualRecording!;
+  const layout = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      toolLabels={toolLabels}
+      renderTool={() => null}
+    />
+  );
+  const view = render(layout());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  const recorder = () => screen.getByRole("button", { name: recording.title });
+  fireEvent.click(recorder());
+  fireEvent.click(await screen.findByRole("button", { name: recording.start }));
+  const current = session();
+  adapter.state = {
+    ...adapter.state,
+    sessions: [
+      {
+        ...current,
+        lease: {
+          kind: "file_protocol",
+          state: "active",
+          leaseId: "transfer",
+          actorId: "sender",
+          sessionId: current.sessionId,
+          sessionEpoch: current.sessionEpoch,
+          ownerOperationId: "operation",
+          executionMode: "independent",
+          expiresAtMonoNs: "5000",
+        },
+      },
+    ],
+  };
+  view.rerender(layout());
+  fireEvent.click(recorder());
+  expect(
+    await screen.findByRole("button", { name: recording.stop }),
+  ).toBeEnabled();
+  view.unmount();
+  adapter.connection.dispose();
+});
+
 it("retains a source-proven friendly session tab and its draft when the Host attachment retires", async () => {
   const adapter = host();
   adapter.connection = await namedSessionConnection();
@@ -1355,6 +1408,43 @@ it("disables view duplication when a retained local tab has no ready session", a
     "CURRENT EDIT",
   );
 });
+it("warns of a possible reset only before opening a physical serial port", async () => {
+  const adapter = host();
+  const virtual = adapter.state.devices[0]!;
+  adapter.state.devices = [
+    {
+      ...virtual,
+      systemName: "COM5",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+    },
+    { ...virtual, deviceId: "virtual" },
+  ];
+  adapter.state.sessions = [];
+  const content = () => <WorkspaceLayout host={adapter} labels={labels} />;
+  const view = render(content());
+  const open = screen.getByRole("button", { name: "Open COM5" });
+  const hint = en["workbench.openResetHint"];
+  expect(open).toHaveAccessibleDescription(hint);
+  fireEvent.focus(open);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(hint);
+  fireEvent.blur(open);
+
+  // Another client opened COM5. Attaching this view will reuse that session.
+  adapter.state.sessions = [session()];
+  view.rerender(content());
+  expect(
+    screen.getByRole("button", { name: "Open COM5" }),
+  ).not.toHaveAccessibleDescription(hint);
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: labels.devices }));
+  await user.click(screen.getByRole("option", { name: "Virtual serial" }));
+  expect(
+    screen.getByRole("button", { name: "Open Virtual serial" }),
+  ).not.toHaveAccessibleDescription(hint);
+  expect(adapter.open).not.toHaveBeenCalled();
+});
+
 it("keeps the parameter action compact and exposes the current serial summary on focus", async () => {
   const adapter = host();
   adapter.state.sessions = [];
@@ -1577,6 +1667,400 @@ it("reviews the saved binding after an identity mismatch, then offers the newly 
   expect(adapter.open).toHaveBeenCalledOnce();
 });
 
+it("allows an explicit reopen on the same port only after its identity is confirmed and still matches", async () => {
+  const { adapter, document, first } = deviceSelectionFixture();
+  adapter.connectionSequenceIntent = vi.fn();
+  const { layout } = workbenchToolLabels(workbenchI18n.t);
+  const tools = vi.fn(
+    (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
+  );
+  async function expectToolOpen(canOpen: boolean) {
+    for (const [name, key] of [
+      [layout.sessionTemplates, "templateConnection"],
+      [layout.connectionSequence, "connectionSequence"],
+    ] as const) {
+      const menu = screen.getByRole("button", { name: "Workspace menu" });
+      menu.focus();
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+      const item = await screen.findByRole("menuitem", { name });
+      item.focus();
+      fireEvent.keyDown(item, { key: "Enter" });
+      const dialog = await screen.findByRole("dialog", { name });
+      expect(tools.mock.lastCall![1][key]?.canOpen).toBe(canOpen);
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    }
+  }
+  const content = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={document}
+      savedWorkspace={document}
+      workspaceId="default"
+      renderTool={tools}
+      toolLabels={layout}
+    />
+  );
+  const view = render(content());
+  const open = { name: "Open COM5" };
+  fireEvent.click(screen.getByRole("button", open));
+  await screen.findByRole("button", { name: "Close session" });
+  adapter.state.sessions = [
+    {
+      ...session(),
+      state: "disconnected",
+      txGate: "disconnected",
+      reconnect: { state: "requires_rebind", attempts: "0" },
+    },
+  ];
+  view.rerender(content());
+  const review = { name: "Review device binding" };
+  expect(screen.queryByRole("button", open)).toBeNull();
+  await expectToolOpen(false);
+  fireEvent.click(screen.getByRole("button", review));
+  const context = tools.mock.lastCall![1];
+  const dialog = screen.getByRole("dialog", { name: "Devices" });
+  act(() =>
+    context.onDeviceRebound!({
+      bindingId: context.reviewDeviceBindingId!,
+      deviceId: first.deviceId,
+      expectedDevice: {
+        systemName: first.systemName,
+        fingerprint: first.fingerprint,
+      },
+    }),
+  );
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(screen.getByRole("button", open)).toBeEnabled();
+  await expectToolOpen(true);
+  adapter.state.devices = [
+    { ...first, fingerprint: { ...first.fingerprint, serialNumber: "OTHER" } },
+  ];
+  view.rerender(content());
+  expect(screen.queryByRole("button", open)).toBeNull();
+  expect(screen.getByRole("button", review)).toBeEnabled();
+  await expectToolOpen(false);
+  expect(adapter.open).toHaveBeenCalledOnce();
+  expect(adapter.connectionSequenceIntent).not.toHaveBeenCalled();
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["DEVICE_BUSY", "portBusy", ["windowsFindOwner"]],
+  ["ACCESS_DENIED", "accessDenied", ["windowsRelease", "windowsDeviceManager"]],
+  [
+    "SERIAL_DRIVER_BLOCKED",
+    "driverBlocked",
+    ["windowsDeviceManager", "windowsDriver"],
+  ],
+  [
+    "BACKEND_DISCONNECTED",
+    "missingDevice",
+    ["windowsDeviceManager", "windowsDriver"],
+  ],
+  [
+    "DEVICE_NOT_FOUND",
+    "missingDevice",
+    ["windowsDeviceManager", "windowsDriver"],
+  ],
+] as const)(
+  "explains %s and restores only the requested port on manual retry",
+  async (code, cause, steps) => {
+    const { adapter, first, second, secondSession } = deviceSelectionFixture();
+    const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+    const user = userEvent.setup();
+    const port = {
+      ...second,
+      fingerprint: { transport: "serial", evidence: "unreliable" } as const,
+    };
+    adapter.state.devices = [first, port];
+    adapter.state.sessions = [];
+    const connect = vi
+      .fn<WorkbenchHost["open"]>()
+      .mockRejectedValueOnce(
+        new HostRequestError({
+          code,
+          message: "Private native error",
+          retryable: false,
+        }),
+      )
+      .mockResolvedValueOnce(secondSession);
+    adapter.trustedConnect = connect;
+    const content = () => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        toolLabels={layout}
+        renderTool={(tool, context) =>
+          tool === "diagnostics" ? (
+            <DiagnosticPanel
+              {...context.diagnostic}
+              labels={diagnostics}
+              items={context.items}
+              openError={context.openError}
+            />
+          ) : null
+        }
+      />
+    );
+    const view = render(content());
+    const inspect = { name: en["workbench.diagnostics.openFailure"] };
+    const retry = { name: diagnostics.retryOpen };
+    async function selectPort() {
+      await user.click(
+        screen.getByRole("combobox", { name: layout.chooseDevice }),
+      );
+      await user.click(screen.getByRole("option", { name: port.systemName }));
+    }
+    async function inspectFailure() {
+      await user.click(await screen.findByRole("button", inspect));
+      return screen.findByRole("dialog", { name: diagnostics.diagnostics });
+    }
+    await selectPort();
+    await user.click(screen.getByRole("button", { name: "Open COM14" }));
+    let dialog = await inspectFailure();
+    expect(within(dialog).getByText(port.systemName)).toBeVisible();
+    expect(within(dialog).getByText(diagnostics[cause])).toBeVisible();
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(steps.map((step) => diagnostics[step]));
+    expect(dialog).not.toHaveTextContent("Private native error");
+
+    if (code === "BACKEND_DISCONNECTED") {
+      adapter.state.devices = [first];
+      view.rerender(content());
+      expect(within(dialog).queryByRole("button", retry)).toBeNull();
+      expect(dialog).not.toHaveTextContent(diagnostics[cause]);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      adapter.state.devices = [first, port];
+      view.rerender(content());
+      await selectPort();
+      dialog = await inspectFailure();
+    }
+    expect(connect).toHaveBeenCalledOnce();
+    expect(connect.mock.calls[0]![0]).toBe(port.deviceId);
+    await user.click(within(dialog).getByRole("button", retry));
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(connect).toHaveBeenLastCalledWith(
+      port.deviceId,
+      expect.any(AbortSignal),
+      connect.mock.calls[0]![2],
+    );
+
+    adapter.state.sessions = [secondSession];
+    view.rerender(content());
+    expect(
+      within(dialog).getByText(en["workbench.diagnostics.connected"]),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("button", retry)).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", inspect)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: labels.closeSession }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(adapter.open).not.toHaveBeenCalled();
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["COM5", "COM14"])(
+  "blocks the unconfirmed port in diagnostics, then opens the selected %s",
+  async (port) => {
+    const { adapter, document, first, second } = deviceSelectionFixture();
+    const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+    const user = userEvent.setup();
+    const tools = vi.fn((tool: WorkbenchTool, context: WorkbenchToolContext) =>
+      tool === "diagnostics" ? (
+        <DiagnosticPanel
+          {...context.diagnostic}
+          labels={diagnostics}
+          session={context.session}
+          items={context.items}
+          onReconnect={context.onReconnect}
+        />
+      ) : null,
+    );
+    const content = () => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={document}
+        savedWorkspace={document}
+        workspaceId="default"
+        renderTool={tools}
+        toolLabels={layout}
+      />
+    );
+    async function checkOpen() {
+      const menu = screen.getByRole("button", { name: "Workspace menu" });
+      menu.focus();
+      await user.keyboard("{ArrowDown}");
+      const item = await screen.findByRole("menuitem", {
+        name: diagnostics.diagnostics,
+      });
+      item.focus();
+      await user.keyboard("{Enter}");
+      await user.click(
+        await screen.findByRole("combobox", { name: diagnostics.check }),
+      );
+      await user.click(
+        screen.getByRole("option", { name: diagnostics.connectionProblem }),
+      );
+      return screen.getByRole("dialog", { name: diagnostics.diagnostics });
+    }
+    const view = render(content());
+    await user.click(screen.getByRole("button", { name: "Open COM5" }));
+    await screen.findByRole("button", { name: "Close session" });
+    adapter.state.sessions = [
+      {
+        ...session(),
+        state: "disconnected",
+        txGate: "disconnected",
+        reconnect: { state: "requires_rebind", attempts: "0" },
+      },
+    ];
+    view.rerender(content());
+    const blocked = await checkOpen();
+    const open = { name: diagnostics.open };
+    expect(within(blocked).getByText(diagnostics.noOpenFailure)).toBeVisible();
+    expect(within(blocked).queryByRole("button", open)).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(blocked).not.toBeInTheDocument());
+
+    if (port === first.systemName) {
+      await user.click(
+        screen.getByRole("button", { name: "Review device binding" }),
+      );
+      const context = tools.mock.lastCall![1];
+      act(() =>
+        context.onDeviceRebound!({
+          bindingId: context.reviewDeviceBindingId!,
+          deviceId: first.deviceId,
+          expectedDevice: {
+            systemName: first.systemName,
+            fingerprint: first.fingerprint,
+          },
+        }),
+      );
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } else {
+      await user.click(
+        screen.getByRole("combobox", { name: layout.chooseDevice }),
+      );
+      await user.click(screen.getByRole("option", { name: port }));
+    }
+    const allowed = await checkOpen();
+    expect(adapter.open).toHaveBeenCalledOnce();
+    await user.click(within(allowed).getByRole("button", open));
+    expect(adapter.open).toHaveBeenCalledTimes(2);
+    expect(adapter.open).toHaveBeenLastCalledWith(
+      port === first.systemName ? first.deviceId : second.deviceId,
+      expect.any(AbortSignal),
+      expect.any(Object),
+    );
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["same", "replacement"])(
+  "reviews the selected port binding while reading another live session (%s)",
+  async (choice) => {
+    const { adapter, document, first, secondSession } =
+      deviceSelectionFixture();
+    const { layout } = workbenchToolLabels(workbenchI18n.t);
+    const tools = vi.fn(
+      (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
+    );
+    const replacement = { ...first, deviceId: "unbound", systemName: "COM7" };
+    const content = (saved = document) => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={saved}
+        savedWorkspace={saved}
+        workspaceId="default"
+        renderTool={tools}
+        toolLabels={layout}
+      />
+    );
+    const view = render(content());
+    const user = userEvent.setup();
+    const open = { name: "Open COM5" };
+    await user.click(screen.getByRole("button", open));
+    const other = screen.getByRole("tab", { name: "COM14 secondary" });
+    await user.click(other);
+    await user.click(screen.getByRole("button", { name: "Open COM14" }));
+    adapter.state.sessions = [
+      {
+        ...session(),
+        state: "disconnected",
+        reconnect: { state: "requires_rebind", attempts: "0" },
+      },
+      secondSession,
+    ];
+    adapter.state.devices = [...adapter.state.devices, replacement];
+    view.rerender(content());
+    const pick = async (name: string) => {
+      await user.click(
+        screen.getByRole("combobox", { name: layout.chooseDevice }),
+      );
+      await user.click(screen.getByRole("option", { name }));
+    };
+    await pick("COM7");
+    expect(screen.getByRole("button", { name: "Open COM7" })).toBeEnabled();
+    await pick("COM5");
+    expect(other).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", open)).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Review device binding" }),
+    );
+    const context = tools.mock.lastCall![1];
+    expect(context.reviewDeviceBindingId).toBe(document.views[0]!.bindingId);
+    const confirmed = choice === "same" ? first : replacement;
+    const updated = {
+      ...document,
+      bindings: document.bindings.map((binding) =>
+        binding.bindingId === context.reviewDeviceBindingId
+          ? {
+              ...binding,
+              deviceId: confirmed.deviceId,
+              portName: confirmed.systemName,
+            }
+          : binding,
+      ),
+    };
+    act(() => {
+      context.onDeviceRebound!({
+        bindingId: context.reviewDeviceBindingId!,
+        deviceId: confirmed.deviceId,
+        expectedDevice: {
+          systemName: confirmed.systemName,
+          fingerprint: confirmed.fingerprint,
+        },
+      });
+    });
+    view.rerender(content(updated));
+    const dialog = screen.getByRole("dialog", { name: "Devices" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    const reopen = { name: "Open " + confirmed.systemName };
+    expect(screen.getByRole("button", reopen)).toBeEnabled();
+    await user.click(screen.getByRole("tab", { name: "COM5 primary" }));
+    expect(adapter.open).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", reopen));
+    expect(adapter.open).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(adapter.open).mock.calls[2]![0]).toBe(confirmed.deviceId);
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
+
 it("targets the chosen serial device for controls while another session view stays selected", async () => {
   const adapter = host();
   adapter.state.devices = [
@@ -1682,6 +2166,7 @@ it("returns keyboard menu tools and internal tool jumps to the permanent menu tr
   metrics.focus();
   fireEvent.click(metrics);
   await screen.findByRole("dialog", { name: "Host metrics" });
+  await screen.findByRole("region", { name: "Host metrics" });
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -1715,8 +2200,16 @@ it("returns focus to the adjacent view after deleting the selected tab", async (
   fireEvent.click(screen.getByRole("button", { name: "New view" }));
   const selected = screen.getByRole("tab", { selected: true });
   selected.focus();
+  const count = screen.getAllByRole("tab").length;
+  fireEvent.keyDown(selected, { key: "Delete", isComposing: true });
+  fireEvent.keyDown(selected, { key: "Delete", shiftKey: true });
+  expect(screen.getAllByRole("tab")).toHaveLength(count);
   fireEvent.keyDown(selected, { key: "Delete" });
-  expect(screen.getByRole("tab", { selected: true })).toHaveFocus();
+  const adjacent = screen.getByRole("tab", { selected: true });
+  expect(adjacent).toHaveFocus();
+  fireEvent.keyDown(adjacent, { key: "Delete", repeat: true });
+  expect(screen.getAllByRole("tab")).toHaveLength(count - 1);
+  expect(adjacent).toHaveFocus();
 });
 it("saves the current window layout only on explicit save and keeps later runtime tabs when its receipt arrives", async () => {
   const adapter = host(),
@@ -2008,43 +2501,216 @@ it.each(["add", "remove", "replace"] as const)(
     expect(adapter.send).not.toHaveBeenCalled();
   },
 );
-it("clears only the current view and shows new data after the bounded reader trims the cleared marker", async () => {
-  const adapter = host();
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
-  const item = (
-    text: string,
-    seq: string,
-  ): import("@serial-workbench/contracts").StreamItem => ({
-    kind: "source",
-    event: {
-      hostId: "host",
-      instanceEpoch: "1",
-      sessionId: "session",
-      sessionEpoch: "1",
-      eventSeq: seq,
-      configurationRevision: "1",
-      time: {
-        clockId: "clock",
-        sourceMonoNs: seq,
-        receivedWallTime: "2026-11-08T00:00:00Z",
-        precision: {
-          source: "host_read",
-          resolutionNs: "1",
-          syncMethod: "none",
-        },
-      },
-      kind: "rx",
-      payload: {
-        bytesBase64: btoa(text),
-        byteStart: String(Number(seq) - 1),
-        byteEnd: seq,
+const receivedByte = (
+  text: string,
+  seq: string,
+  sessionEpoch = "1",
+  sessionId = "session",
+): import("@serial-workbench/contracts").StreamItem => ({
+  kind: "source",
+  event: {
+    hostId: "host",
+    instanceEpoch: "1",
+    sessionId,
+    sessionEpoch,
+    eventSeq: seq,
+    configurationRevision: "1",
+    time: {
+      clockId: "clock",
+      sourceMonoNs: seq,
+      receivedWallTime: "2026-11-08T00:00:00Z",
+      precision: {
+        source: "host_read",
+        resolutionNs: "1",
+        syncMethod: "none",
       },
     },
+    kind: "rx",
+    payload: {
+      bytesBase64: btoa(text),
+      byteStart: String(Number(seq) - 1),
+      byteEnd: seq,
+    },
+  },
+});
+it("releases a frozen snapshot when the same view switches to another session at the same epoch", async () => {
+  const { adapter, document, secondSession } = deviceSelectionFixture();
+  const stream = (text: string, source = session()) => ({
+    items: [receivedByte(text, "1", source.sessionEpoch, source.sessionId)],
+    trimmed: false,
+    error: null,
   });
+  adapter.state.streams = new Map([
+    ["session", stream("A")],
+    [secondSession.sessionId, stream("B", secondSession)],
+  ]);
+  const content = (workspace: WorkspaceDocument, workspaceRevision: string) => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={workspace}
+      workspaceRevision={workspaceRevision}
+    />
+  );
+  const view = render(content(document, "1"));
+  fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
+  await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("A"));
+  fireEvent.click(screen.getByRole("tab", { name: "COM14 secondary" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open COM14" }));
+  await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("B"));
+  fireEvent.click(screen.getByRole("tab", { name: "COM5 primary" }));
+  fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
+  const frozen = screen.getByRole("log");
+  fireEvent.change(screen.getByRole("textbox", { name: "Send input" }), {
+    target: { value: "draft" },
+  });
+  adapter.state.streams = new Map(adapter.state.streams).set("session", {
+    ...stream("A"),
+    items: [receivedByte("A", "1"), receivedByte("C", "2")],
+  });
+  view.rerender(content({ ...document, name: "Renamed" }, "2"));
+  expect(screen.getByRole("log")).toBe(frozen);
+  expect(frozen).toHaveTextContent("A");
+  expect(frozen).not.toHaveTextContent("C");
+  expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+
+  const primary = document.views[0]!;
+  const secondary = document.views[1]!;
+  view.rerender(
+    content(
+      {
+        ...document,
+        views: [{ ...primary, bindingId: secondary.bindingId }, secondary],
+      },
+      "3",
+    ),
+  );
+  expect(
+    screen.getByRole("combobox", { name: labels.devices }),
+  ).toHaveTextContent("COM14");
+  expect(screen.getByRole("log")).toHaveTextContent("B");
+  expect(screen.getByRole("log")).not.toHaveTextContent("A");
+  expect(screen.getByRole("button", { name: "Freeze" })).toBeInTheDocument();
+  expect(adapter.open).toHaveBeenCalledTimes(2);
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+it("ends a frozen view when access to the current stream is revoked", async () => {
+  const adapter = host();
+  const content = () => <WorkspaceLayout host={adapter} labels={labels} />;
+  const items = [receivedByte("A", "1")];
+  adapter.state.streams = new Map([
+    ["session", { items, trimmed: false, error: null }],
+  ]);
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("A"));
+  fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
+  const search = screen.getByRole("button", { name: labels.search });
+  fireEvent.click(search);
+  fireEvent.change(screen.getByRole("textbox", { name: labels.search }), {
+    target: { value: "A" },
+  });
+
+  const denied = new HostRequestError({
+    code: "PERMISSION_DENIED",
+    message: "Revoked",
+    retryable: false,
+  });
+  adapter.state.streams = new Map([
+    ["session", { items: [], trimmed: false, error: denied }],
+  ]);
+  view.rerender(content());
+  expect(screen.getByRole("log")).not.toHaveTextContent("A");
+  expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Freeze" })).toBeDisabled();
+  expect(search).toBeDisabled();
+  expect(screen.queryByRole("textbox", { name: labels.search })).toBeNull();
+
   adapter.state.streams = new Map([
     [
       "session",
-      { items: [item("A", "1"), item("B", "2")], error: null, trimmed: false },
+      {
+        items: [...items, receivedByte("B", "2")],
+        trimmed: false,
+        error: null,
+      },
+    ],
+  ]);
+  view.rerender(content());
+  expect(screen.getByRole("log")).toHaveTextContent("AB");
+  expect(search).toBeEnabled();
+  expect(search).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: "Freeze" })).toBeEnabled();
+  expect(adapter.open).toHaveBeenCalledTimes(1);
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+it("keeps only uncleared history in a read-only dialog after reconnect and closes it on revocation", async () => {
+  const adapter = host();
+  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const content = () => (
+    <WorkspaceLayout host={adapter} labels={labels} toolLabels={toolLabels} />
+  );
+  const original = {
+    items: [receivedByte("A", "1")],
+    error: null,
+    trimmed: false,
+  };
+  adapter.state.streams = new Map([["session", original]]);
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  const clear = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Clear receive view" }));
+  clear();
+  const restored = {
+    items: [receivedByte("C", "1", "2")],
+    trimmed: false,
+    error: null,
+    previousEpoch: {
+      sessionEpoch: "1",
+      items: [...original.items, receivedByte("B", "2")],
+      trimmed: false,
+    },
+  };
+  adapter.state = {
+    ...adapter.state,
+    sessions: [{ ...session(), sessionEpoch: "2" }],
+    streams: new Map([["session", restored]]),
+  };
+  view.rerender(content());
+  expect(screen.getByRole("log")).toHaveTextContent("C");
+  clear();
+  const history = { name: "History before disconnect" };
+  fireEvent.click(screen.getByRole("button", history));
+  const dialog = await screen.findByRole("dialog", {
+    name: /History before disconnect.*Read only/,
+  });
+  expect(within(dialog).getByRole("log")).toHaveTextContent("B");
+  expect(within(dialog).getByRole("log")).not.toHaveTextContent(/A|C/);
+  expect(within(dialog).queryByRole("button", { name: "Send" })).toBeNull();
+  adapter.state.streams = new Map([
+    [
+      "session",
+      { items: [], trimmed: false, error: new Error("permission revoked") },
+    ],
+  ]);
+  view.rerender(content());
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", history)).toBeNull();
+  expect(adapter.open).toHaveBeenCalledOnce();
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+it("clears only the current view and shows new data after the bounded reader trims the cleared marker", async () => {
+  const adapter = host();
+  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  adapter.state.streams = new Map([
+    [
+      "session",
+      {
+        items: [receivedByte("A", "1"), receivedByte("B", "2")],
+        error: null,
+        trimmed: false,
+      },
     ],
   ]);
   const view = render(
@@ -2058,7 +2724,10 @@ it("clears only the current view and shows new data after the bounded reader tri
   adapter.state = {
     ...adapter.state,
     streams: new Map([
-      ["session", { items: [item("C", "3")], error: null, trimmed: true }],
+      [
+        "session",
+        { items: [receivedByte("C", "3")], error: null, trimmed: true },
+      ],
     ]),
   };
   view.rerender(
@@ -2133,10 +2802,18 @@ it("keeps an unconnected draft when explicitly opening a device", async () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Send input" }), {
     target: { value: "STATUS?" },
   });
+  fireEvent.keyDown(screen.getByRole("combobox", { name: labels.lineEnding }), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: "CRLF" }), {
+    key: "Enter",
+  });
   fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
     "STATUS?",
   );
+  expect(screen.getByLabelText(labels.draftByteCount)).toHaveTextContent("9 B");
 });
 it("keeps the disconnected draft editable and receive tools visible without any session", () => {
   const adapter = host();
@@ -2205,6 +2882,81 @@ it("closing a view only releases its reader while closing the session calls Host
   );
 });
 
+function commandContext(
+  register: CommandsContextValue["register"],
+): CommandsContextValue {
+  return {
+    commands: [],
+    execute: vi.fn().mockResolvedValue(false),
+    register,
+    paletteOpen: false,
+    shortcutHelp: false,
+    setPaletteOpen: vi.fn(),
+    aboutOpen: false,
+    setAboutOpen: vi.fn(),
+    fullscreen: false,
+  };
+}
+
+it("waits for a fresh grant before rearming the global send shortcut and retires it on view change", async () => {
+  const adapter = host();
+  const shortcuts: (() => void)[] = [];
+  const registerTarget = vi.fn((send: (signal: AbortSignal) => void) => {
+    const lifetime = new AbortController();
+    shortcuts.push(() => send(lifetime.signal));
+    return () => lifetime.abort();
+  });
+  const commands = commandContext(() => () => {});
+  commands.globalSend = {
+    binding: undefined,
+    system: undefined,
+    changeBinding: vi.fn(),
+    openSystemSettings: vi.fn(),
+    registerTarget,
+  };
+  const content = () => (
+    <CommandsContext.Provider value={commands}>
+      <WorkspaceLayout host={adapter} labels={labels} />
+    </CommandsContext.Provider>
+  );
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  fireEvent.change(screen.getByRole("textbox", { name: labels.draft }), {
+    target: { value: "AT" },
+  });
+  await waitFor(() => expect(registerTarget).toHaveBeenCalledOnce());
+  adapter.state.sessions = [{ ...session(), readOnly: true, revision: "2" }];
+  view.rerender(content());
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  let publish!: (allowed: boolean) => void;
+  adapter.watchActions = (inputs, listener) => {
+    publish = (allowed) =>
+      listener(
+        inputs.map((input) => ({
+          input,
+          result: { actionId: input.actionId, target: input.target, allowed },
+          error: null,
+        })),
+      );
+    return () => {};
+  };
+  adapter.state.sessions = [{ ...session(), revision: "3" }];
+  view.rerender(content());
+  expect(registerTarget).toHaveBeenCalledOnce();
+  act(() => publish(false));
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  act(() => publish(true));
+  expect(registerTarget).toHaveBeenCalledTimes(2);
+  await act(async () => shortcuts[0]!());
+  expect(adapter.send).not.toHaveBeenCalled();
+  await act(async () => shortcuts[1]!());
+  expect(adapter.send).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "New view" }));
+  await act(async () => shortcuts[1]!());
+  expect(adapter.send).toHaveBeenCalledOnce();
+});
+
 it("keeps the close command registered across Raw updates and rejects an old session", async () => {
   const adapter = host();
   let closeAllowed = true;
@@ -2231,17 +2983,7 @@ it("keeps the close command registered across Raw updates and rejects an old ses
   const close = vi.fn().mockResolvedValue(undefined);
   const unregister = vi.fn();
   const register = vi.fn((_commands: readonly AppCommand[]) => unregister);
-  const commands = {
-    commands: [],
-    execute: vi.fn().mockResolvedValue(false),
-    register,
-    paletteOpen: false,
-    shortcutHelp: false,
-    setPaletteOpen: vi.fn(),
-    aboutOpen: false,
-    setAboutOpen: vi.fn(),
-    fullscreen: false,
-  };
+  const commands = commandContext(register);
   const content = () => (
     <CommandsContext.Provider value={commands}>
       <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />
@@ -2726,7 +3468,7 @@ it("reports a failed replay import without guessing a device connection diagnosi
     screen.queryByText(/EXPLICIT_FIXTURE_SECRET|cargo run|C:\/private/),
   ).not.toBeInTheDocument();
 });
-it("opens the replay selected here when its real session arrives after admission", async () => {
+async function queueReplay() {
   const adapter = host();
   const replay = { read: vi.fn(), readRecord: vi.fn(), control: vi.fn() };
   const queued = {
@@ -2736,19 +3478,22 @@ it("opens the replay selected here when its real session arrives after admission
     revealTarget: { pageId: "workbench" },
   };
   const openReplay = vi.fn().mockResolvedValue(queued);
+  const tools = workbenchToolLabels(createTranslator(en)).layout;
   const layout = () => (
     <WorkspaceLayout
       host={adapter}
       labels={labels}
+      toolLabels={tools}
+      renderTool={(tool) =>
+        tool === "workspace" ? <input aria-label="Workspace draft" /> : null
+      }
       replay={replay}
       onOpenReplay={openReplay}
     />
   );
   const view = render(layout());
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Expand" }), {
-    button: 0,
-    ctrlKey: false,
-  });
+  const menu = screen.getByRole("button", { name: "Workspace menu" });
+  fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("menuitem", { name: "Open replay" }));
   await waitFor(() => expect(openReplay).toHaveBeenCalledOnce());
   adapter.state = {
@@ -2771,16 +3516,39 @@ it("opens the replay selected here when its real session arrives after admission
       },
     },
   };
-  adapter.state = {
-    ...adapter.state,
-    operations: [settled],
-    operationSummaries: [settled],
+  const finish = () => {
+    adapter.state = {
+      ...adapter.state,
+      operations: [settled],
+      operationSummaries: [settled],
+    };
+    view.rerender(layout());
   };
-  view.rerender(layout());
+  return { adapter, finish };
+}
+it("opens the replay selected here when its real session arrives after admission", async () => {
+  const { adapter, finish } = await queueReplay();
+  finish();
   expect(
     screen.getByRole("button", { name: "Read replay" }),
   ).toBeInTheDocument();
   expect(adapter.watchSession).not.toHaveBeenCalled();
+});
+it("keeps the newer workspace editor and its focus when a queued replay opens", async () => {
+  const user = userEvent.setup();
+  const { finish } = await queueReplay();
+  const trigger = screen.getByRole("button", { name: "Workspace" });
+  await user.click(trigger);
+  const editor = await screen.findByRole("textbox", {
+    name: "Workspace draft",
+  });
+  await user.type(editor, "Unsaved");
+  finish();
+  expect(editor).toHaveFocus();
+  expect(editor).toHaveValue("Unsaved");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole("button", { name: "Read replay" })).toBeNull();
 });
 function host(): WorkbenchHost {
   return {
@@ -3064,28 +3832,203 @@ it("restores client drafts without sending and keeps duplicate views independent
     "STATUS?",
   );
 });
+function deferredOperation() {
+  let resolve!: (value: Operation) => void;
+  const promise = new Promise<Operation>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+async function openSendView(adapter: WorkbenchHost) {
+  const content = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialDrafts={{ "session-session": "Hello" }}
+    />
+  );
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: /Open Virtual serial/ }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  return {
+    send: () => screen.getByRole("button", { name: labels.send }),
+    draft: () => screen.getByRole("textbox", { name: labels.draft }),
+    receipt: () =>
+      within(screen.getByRole("region", { name: labels.send })).getByRole(
+        "button",
+        { name: labels.receipt },
+      ),
+    duplicate: () =>
+      fireEvent.click(screen.getByRole("button", { name: "New view" })),
+    select: (index: number) =>
+      fireEvent.click(screen.getAllByRole("tab")[index]!),
+    refresh: () => view.rerender(content()),
+  };
+}
+
+it("keeps admission, terminal wait and the actual receipt with the sending view", async () => {
+  const adapter = host();
+  const ui = await openSendView(adapter);
+  const admission = deferredOperation();
+  const terminal = deferredOperation();
+  const send = vi.mocked(adapter.send);
+  send.mockReturnValueOnce(admission.promise);
+  send.mockResolvedValueOnce(operation("other-view"));
+  vi.mocked(adapter.waitForOperation).mockReturnValueOnce(terminal.promise);
+  fireEvent.click(ui.send());
+  const [target, , signal] = send.mock.calls[0]!;
+  const queued: Operation = {
+    ...operation("first-view"),
+    actionId: "session.tx",
+    target,
+    state: "queued",
+  };
+  ui.duplicate();
+  expect(signal?.aborted).toBe(false);
+  fireEvent.change(ui.draft(), { target: { value: "second" } });
+  await act(async () => {
+    fireEvent.click(ui.send());
+  });
+  expect(send.mock.calls[1]?.[1]).toEqual(new TextEncoder().encode("second"));
+  ui.select(0);
+  expect(ui.draft()).toHaveValue("Hello");
+  expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+  fireEvent.keyDown(ui.draft(), { key: "Enter", ctrlKey: true });
+  expect(send).toHaveBeenCalledTimes(2);
+
+  ui.select(1);
+  await act(async () => admission.resolve(queued));
+  expect(adapter.waitForOperation).toHaveBeenCalledWith(
+    queued,
+    signal,
+    "terminal",
+  );
+  expect(ui.send()).toBeEnabled();
+  ui.select(0);
+  expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+  ui.select(1);
+  const record = txItem("tx", "0", "partial");
+  if (record.kind !== "source" || record.event.kind !== "tx")
+    throw new Error("Expected a TX receipt");
+  const settled: Operation = {
+    ...queued,
+    state: "succeeded",
+    revision: "2",
+    result: {
+      kind: "tx",
+      value: { ...record.event.payload, operationId: queued.operationId },
+    },
+  };
+  await act(async () => terminal.resolve(settled));
+  const receiptButton = ui.receipt;
+  fireEvent.click(receiptButton());
+  const receipt = () => screen.findByRole("status", { name: labels.receipt });
+  expect(await receipt()).toHaveTextContent("other-view");
+  fireEvent.click(receiptButton());
+  ui.select(0);
+  expect(ui.send()).toBeEnabled();
+  fireEvent.click(receiptButton());
+  expect(await receipt()).toHaveTextContent(queued.operationId);
+  expect(await receipt()).toHaveTextContent(labels.partial);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("retires an inactive view's pending request when the session epoch changes", async () => {
+  const adapter = host();
+  const ui = await openSendView(adapter);
+  const admission = deferredOperation();
+  const send = vi.mocked(adapter.send);
+  send.mockReturnValueOnce(admission.promise);
+  fireEvent.click(ui.send());
+  const signal = send.mock.calls[0]![2];
+  ui.duplicate();
+  expect(signal?.aborted).toBe(false);
+  adapter.state = {
+    ...adapter.state,
+    sessions: [{ ...session(), sessionEpoch: "2" }],
+  };
+  ui.refresh();
+  expect(signal?.aborted).toBe(true);
+  ui.select(0);
+  await act(async () => admission.resolve(operation("old-epoch")));
+  expect(ui.send()).toBeEnabled();
+  expect(ui.receipt()).toBeDisabled();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+function mcpQuery(
+  id: string,
+  client: string,
+  sessionId: string,
+): ActivitySummary {
+  return {
+    activityId: id,
+    actorId: client,
+    mcpClientId: client,
+    requestId: id,
+    actionId: "session.get",
+    target: { hostId: "host", id: sessionId, kind: "session" },
+    revealTarget: { pageId: "workbench", sessionId },
+    observations: "1",
+    observedAt: "2026-11-20T00:00:00Z",
+  };
+}
+it.each([false, true])(
+  "keeps late takeover failures with the requesting MCP selection (switched: %s)",
+  async (switched) => {
+    const adapter = host();
+    adapter.state.activities = [
+      mcpQuery("first", "Bench assistant", "session"),
+      mcpQuery("second", "Other assistant", "session"),
+    ];
+    let reject!: (reason: unknown) => void;
+    vi.mocked(adapter.takeover!).mockReturnValueOnce(
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+    );
+    const formatError = vi.fn(
+      (error: { code?: string }) => error.code ?? "INTERNAL",
+    );
+    render(
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        formatError={formatError}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open Virtual serial" }),
+    );
+    await screen.findByRole("tab", { name: "Virtual serial" });
+    fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+    const selectMcp = async (name: string) => {
+      fireEvent.keyDown(
+        screen.getByRole("combobox", { name: labels.mcpClient }),
+        { key: "ArrowDown" },
+      );
+      fireEvent.click(await screen.findByRole("option", { name }));
+    };
+    await selectMcp("Bench assistant");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Take control of Virtual serial" }),
+    );
+    expect(adapter.takeover).toHaveBeenCalledOnce();
+    if (switched) await selectMcp("Other assistant");
+    await act(async () => reject({ code: "TAKEOVER_DECLINED" }));
+    if (switched)
+      expect(formatError).not.toHaveBeenCalledWith({
+        code: "TAKEOVER_DECLINED",
+      });
+    else
+      expect(await screen.findByText("TAKEOVER_DECLINED")).toBeInTheDocument();
+  },
+);
 it("follows and takes over only the selected MCP client while preserving a draft", async () => {
   const adapter = host();
-  function query(
-    id: string,
-    client: string,
-    sessionId: string,
-  ): ActivitySummary {
-    return {
-      activityId: id,
-      actorId: client,
-      mcpClientId: client,
-      requestId: id,
-      actionId: "session.get",
-      target: { hostId: "host", id: sessionId, kind: "session" },
-      revealTarget: { pageId: "workbench", sessionId },
-      observations: "1",
-      observedAt: "2026-11-20T00:00:00Z",
-    };
-  }
-  const first = query("first", "Bench assistant", "session");
-  const other = query("other", "Other assistant", "other");
-  const newer = query("newer", "Bench assistant", "other");
+  const first = mcpQuery("first", "Bench assistant", "session");
+  const other = mcpQuery("other", "Other assistant", "other");
+  const newer = mcpQuery("newer", "Bench assistant", "other");
   adapter.state = { ...adapter.state, activities: [first, other] };
   const view = render(<WorkspaceLayout host={adapter} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: "Activity" }));

@@ -195,6 +195,26 @@ test("send byte information stays passive while draft conversion preserves the d
   });
 });
 
+test("a new serial view stays visible in an overflowing tab strip without moving focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 880, height: 600 });
+  await seedWorkbenchFixture(page, {});
+  await page.goto("./#/");
+  await connect(page);
+  const add = page.getByRole("button", { name: "New view", exact: true });
+  await add.focus();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab")).toHaveCount(9);
+  await expect(add).toBeFocused();
+  const active = page.getByRole("tab", { selected: true });
+  await expect(active).toBeInViewport({ ratio: 0.99 });
+  await expect(page.getByRole("tab").first()).not.toBeInViewport();
+  await active.press("Home");
+  await expect(page.getByRole("tab").first()).toBeFocused();
+  await expect(page.getByRole("tab").first()).toBeInViewport({ ratio: 0.99 });
+});
+
 for (const method of ["Delete", "close button"] as const) {
   test(`closing the last view by ${method} returns keyboard focus to the device choice`, async ({
     page,

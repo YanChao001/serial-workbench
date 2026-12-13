@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { buildEnvironment } from "./build-lib.mjs";
+import { buildEnvironment, cargoMetadata } from "./build-lib.mjs";
+import { guardRustDisk } from "./rust-disk.mjs";
 import { stageDevRuntime } from "./dev-runtime.mjs";
 import { buildNodeRuntime } from "./node-runtime-build.mjs";
 import { validateBinary } from "./components-build.mjs";
@@ -111,6 +112,8 @@ export async function runDev(
   args,
   {
     run = runProcess,
+    checkDisk = guardRustDisk,
+    metadata = cargoMetadata,
     stageRuntime = stageDevRuntime,
     prepareRuntime = prepareDevNode,
     checkBinary = validateBinary,
@@ -130,6 +133,14 @@ export async function runDev(
       { ...options, cwd: root },
     );
   const selection = cargoSelection(args);
+  checkDisk(() => {
+    const index = selection.lastIndexOf("--target-dir");
+    if (index >= 0) return resolve(options.cwd, selection[index + 1]);
+    const configs = selection.flatMap((value, i) =>
+      value === "--config" ? [value, selection[i + 1]] : [],
+    );
+    return metadata(options.cwd, options.env, configs).target_directory;
+  });
   const buildArgs = [
     "build",
     "--locked",

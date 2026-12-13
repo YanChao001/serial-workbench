@@ -1,7 +1,10 @@
-import { useRef, useState, type ReactNode } from "react";
+import { lazy, useRef, useState, type ReactNode } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { I18nContext } from "@/providers/i18n-context";
+import { createTranslator } from "@/i18n/translate";
+import { en } from "@/i18n/en";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -223,3 +226,35 @@ it("keeps a read-only tool open for leave negotiation and rejects a late result 
   expect(closed).not.toHaveBeenCalled();
   expect(screen.getByRole("dialog", { name: "Tool" })).toBeInTheDocument();
 });
+
+it.each([false, true])(
+  "focuses a delayed tool unless focus moved during loading (tab away: %s)",
+  async (moveFocus) => {
+    const user = userEvent.setup();
+    let reveal!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      reveal = resolve;
+    });
+    const Tool = lazy(async () => {
+      await gate;
+      return { default: () => <input aria-label="Baud" /> };
+    });
+    render(
+      <I18nContext value={{ language: "en", t: createTranslator(en) }}>
+        <Example>
+          <Tool />
+        </Example>
+      </I18nContext>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open tool" }));
+    expect(screen.getByRole("status")).toHaveTextContent(en["common.loading"]);
+    const close = screen.getByRole("button", { name: "Close" });
+    if (moveFocus) {
+      await user.tab();
+      expect(close).toHaveFocus();
+    }
+    await act(async () => reveal());
+    const baud = await screen.findByRole("textbox", { name: "Baud" });
+    expect(moveFocus ? close : baud).toHaveFocus();
+  },
+);

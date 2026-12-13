@@ -1,4 +1,5 @@
 import type { Call } from "@serial-workbench/contracts";
+import { base64ToBytes } from "../../lib/base64.ts";
 
 export type FixedFramingRules = {
   width: number;
@@ -9,8 +10,7 @@ export type FixedFramingRules = {
 };
 
 function marker(value: unknown) {
-  if (typeof value === "string")
-    return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+  if (typeof value === "string") return base64ToBytes(value);
 }
 
 export function fixedFramingRules(

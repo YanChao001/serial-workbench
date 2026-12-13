@@ -56,7 +56,13 @@ function SourceClock({ time, labels }: { time: EventTime; labels: Labels }) {
           [labels.precision, nanoseconds(precision.resolutionNs)],
           [labels.sync, precision.syncMethod],
           [labels.offset, nanoseconds(precision.offsetEstimateNs)],
-          [labels.uncertainty, nanoseconds(precision.offsetErrorNs)],
+          [
+            labels.uncertainty,
+            nanoseconds(precision.offsetErrorNs) ??
+              (precision.offsetEstimateNs === undefined
+                ? undefined
+                : labels.unknown),
+          ],
           [labels.roundTrip, nanoseconds(precision.rttNs)],
         ]}
       />

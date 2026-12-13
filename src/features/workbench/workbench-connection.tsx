@@ -184,6 +184,14 @@ export function WorkbenchConnection({
   const lan = useContext(LanWorkbenchContext);
   const { t } = useI18n();
   const reconnectText = reconnect && reconnectStatusLabels(t)[reconnect.state];
+  const resetHint =
+    !session && opening === null && device?.fingerprint.transport === "serial"
+      ? t("workbench.openResetHint")
+      : undefined;
+  const openDescription =
+    resetHint && reconnectText
+      ? `${reconnectText} · ${resetHint}`
+      : (resetHint ?? reconnectText);
   const stopLabel = t(
     stoppingReconnect
       ? "workbench.reconnect.stopping"
@@ -333,7 +341,15 @@ export function WorkbenchConnection({
               onCloseAutoFocus={(event) => {
                 if (disabled && onUnavailableFocus) {
                   event.preventDefault();
-                  onUnavailableFocus();
+                  // 退场回调可能晚于用户的下一次焦点切换，只接管仍归菜单的焦点。
+                  const active = document.activeElement;
+                  if (
+                    !active ||
+                    active === document.body ||
+                    (event.currentTarget instanceof Node &&
+                      event.currentTarget.contains(active))
+                  )
+                    onUnavailableFocus();
                 }
               }}
             >
@@ -478,7 +494,7 @@ export function WorkbenchConnection({
               variant="outline"
               className="workbench-device-action"
               aria-busy={opening === deviceId || undefined}
-              aria-description={reconnectText}
+              aria-description={openDescription}
               disabled={opening !== null || disabled || !device || devicesStale}
               label={labels.open + " " + (deviceName(device) ?? "")}
               tooltip={
@@ -488,7 +504,7 @@ export function WorkbenchConnection({
                     ? unmatchedDeviceName
                       ? labels.bindingUnavailable
                       : (toolLabels?.chooseDevice ?? labels.devices)
-                    : (reconnectText ?? labels.open)
+                    : (openDescription ?? labels.open)
               }
               onClick={onOpen}
             >

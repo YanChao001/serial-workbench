@@ -1,7 +1,12 @@
-import type { StreamItem } from "@serial-workbench/contracts";
+import type {
+  RawEvent,
+  StreamItem,
+  TextEncoding,
+} from "@serial-workbench/contracts";
 import { encodeSend } from "@serial-workbench/host-client";
-import { streamSourceKey } from "@/lib/stream-source";
-export { streamSourceKey } from "@/lib/stream-source";
+import { base64ToBytes as decodeBytes } from "@/lib/base64";
+import { continuesMessage, streamSourceKey } from "@/lib/stream-source";
+export { decodeBytes, streamSourceKey };
 
 export type StreamDirection = "rx" | "tx";
 export type StreamMatch = {
@@ -10,15 +15,6 @@ export type StreamMatch = {
   itemIndex: number;
   span?: { lastItemIndex: number; direction: StreamDirection };
 };
-
-export function decodeBytes(bytesBase64: string): Uint8Array {
-  const decoded = atob(bytesBase64);
-  const bytes = new Uint8Array(decoded.length);
-  for (let index = 0; index < decoded.length; index++) {
-    bytes[index] = decoded.charCodeAt(index);
-  }
-  return bytes;
-}
 
 export function sliceRawBytes(
   encoded: string,
@@ -86,12 +82,23 @@ export function findNextStreamMatch(
   return first;
 }
 
+/** 裁剪后的报文可能从 UTF-16 码元的第二个字节开始。 */
+export function partialCodeUnit(
+  encoding: TextEncoding,
+  fragmentOffset: bigint,
+) {
+  return encoding === "utf-16le" || encoding === "utf-16be"
+    ? fragmentOffset % 2n
+    : 0n;
+}
+
 /** 统一接收连续性边界，文本、HEX 与正则搜索共用。 */
 export function* streamSearchChunks(
   items: readonly StreamItem[],
   direction: StreamDirection = "rx",
 ) {
   let previousEnd: bigint | undefined;
+  let previousReceive: Extract<RawEvent, { kind: "rx" }> | undefined;
   let previousSource = "";
   for (const [itemIndex, item] of items.entries()) {
     if (
@@ -120,10 +127,18 @@ export function* streamSearchChunks(
     yield {
       itemIndex,
       start,
-      continuous: start === previousEnd && source === previousSource,
+      fragmentOffset:
+        event.kind === "rx" ? event.payload.message?.fragmentOffset : undefined,
+      continuous:
+        start === previousEnd &&
+        source === previousSource &&
+        (event.kind !== "rx" ||
+          (previousReceive !== undefined &&
+            continuesMessage(previousReceive, event))),
       bytes: decodeBytes(event.payload.bytesBase64),
     };
     previousEnd = BigInt(event.payload.byteEnd);
+    if (event.kind === "rx") previousReceive = event;
     previousSource = source;
   }
 }

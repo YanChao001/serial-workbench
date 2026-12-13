@@ -132,6 +132,56 @@ export function AppSidebar({
   const footerRoutes = routes.filter(
     (route) => route.navigationPlacement === "footer",
   );
+  function renderRoute({
+    path,
+    labelKey,
+    label,
+    icon: Icon,
+    exact,
+    preload,
+    navigationPlacement,
+  }: AppNavigationItem) {
+    const title = label ?? t(labelKey);
+    const footer = navigationPlacement === "footer";
+    const leave = () => {
+      cancelPreload();
+      leaveTooltip(path);
+    };
+    return (
+      <Tooltip
+        key={path}
+        open={tooltip === path}
+        onOpenChange={(open) => tooltipChanged(path, open)}
+      >
+        <TooltipTrigger asChild>
+          <NavLink
+            to={path}
+            end={exact}
+            aria-label={footer ? title : undefined}
+            className={`app-sidebar-link flex items-center gap-(--app-toolbar-inset) overflow-hidden rounded-lg text-sm${footer ? " min-w-0 flex-1" : ""}`}
+            onPointerEnter={() => schedulePreload(preload)}
+            onPointerMove={(event) => trackTooltip(path, event.currentTarget)}
+            onFocus={(event) => {
+              trackTooltip(path, event.currentTarget);
+              cancelPreload();
+              preload?.();
+            }}
+            onPointerLeave={leave}
+            onBlur={leave}
+          >
+            <Icon className="size-4 shrink-0" aria-hidden="true" />
+            <span className="app-sidebar-label min-w-0 flex-1 truncate">
+              {title}
+            </span>
+          </NavLink>
+        </TooltipTrigger>
+        {tooltip === path && (
+          <TooltipContent side="right">{title}</TooltipContent>
+        )}
+      </Tooltip>
+    );
+  }
+
   return (
     <aside
       id="app-sidebar"
@@ -198,102 +248,11 @@ export function AppSidebar({
           setTooltip(null);
         }}
       >
-        <div className="space-y-0.5">
-          {workspaceRoutes.map(
-            ({ path, labelKey, label, icon: Icon, exact, preload }) => {
-              return (
-                <Tooltip
-                  key={path}
-                  open={tooltip === path}
-                  onOpenChange={(open) => tooltipChanged(path, open)}
-                >
-                  <TooltipTrigger asChild>
-                    <NavLink
-                      to={path}
-                      end={exact}
-                      className="app-sidebar-link flex items-center gap-(--app-toolbar-inset) overflow-hidden rounded-lg text-sm"
-                      onPointerEnter={() => schedulePreload(preload)}
-                      onPointerMove={(event) =>
-                        trackTooltip(path, event.currentTarget)
-                      }
-                      onFocus={(event) => {
-                        trackTooltip(path, event.currentTarget);
-                        cancelPreload();
-                        preload?.();
-                      }}
-                      onPointerLeave={() => {
-                        cancelPreload();
-                        leaveTooltip(path);
-                      }}
-                      onBlur={() => {
-                        cancelPreload();
-                        leaveTooltip(path);
-                      }}
-                    >
-                      <Icon className="size-4 shrink-0" aria-hidden="true" />
-                      <span className="app-sidebar-label min-w-0 flex-1 truncate">
-                        {label ?? t(labelKey)}
-                      </span>
-                    </NavLink>
-                  </TooltipTrigger>
-                  {tooltip === path ? (
-                    <TooltipContent side="right">
-                      {label ?? t(labelKey)}
-                    </TooltipContent>
-                  ) : null}
-                </Tooltip>
-              );
-            },
-          )}
-        </div>
+        <div className="space-y-0.5">{workspaceRoutes.map(renderRoute)}</div>
       </nav>
       {footerRoutes.length > 0 ? (
         <div className="app-sidebar-tools flex shrink-0 items-center gap-1">
-          {footerRoutes.map(
-            ({ path, labelKey, label, icon: Icon, exact, preload }) => (
-              <Tooltip
-                key={path}
-                open={tooltip === path}
-                onOpenChange={(open) => tooltipChanged(path, open)}
-              >
-                <TooltipTrigger asChild>
-                  <NavLink
-                    to={path}
-                    end={exact}
-                    aria-label={label ?? t(labelKey)}
-                    className="app-sidebar-link flex min-w-0 flex-1 items-center gap-(--app-toolbar-inset) overflow-hidden rounded-lg text-sm"
-                    onPointerEnter={() => schedulePreload(preload)}
-                    onPointerMove={(event) =>
-                      trackTooltip(path, event.currentTarget)
-                    }
-                    onFocus={(event) => {
-                      trackTooltip(path, event.currentTarget);
-                      cancelPreload();
-                      preload?.();
-                    }}
-                    onPointerLeave={() => {
-                      cancelPreload();
-                      leaveTooltip(path);
-                    }}
-                    onBlur={() => {
-                      cancelPreload();
-                      leaveTooltip(path);
-                    }}
-                  >
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="app-sidebar-label min-w-0 flex-1 truncate">
-                      {label ?? t(labelKey)}
-                    </span>
-                  </NavLink>
-                </TooltipTrigger>
-                {tooltip === path ? (
-                  <TooltipContent side="right">
-                    {label ?? t(labelKey)}
-                  </TooltipContent>
-                ) : null}
-              </Tooltip>
-            ),
-          )}
+          {footerRoutes.map(renderRoute)}
         </div>
       ) : null}
       {!collapsed ? (

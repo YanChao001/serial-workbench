@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { createDraftStore } from "./draft-store";
+import { viewDraftKey } from "./draft-identity";
 
 it("keeps synchronous per-view drafts and tracks exact saved content without serialization", () => {
   const store = createDraftStore({ first: "saved", second: "keep" });
@@ -117,4 +118,52 @@ it("claims a prepared command with its options and drops stale options when the 
   store.update({ unrelated: "keep", "scope:live": "43" });
   expect(store.getCommand("scope:live")).toBeUndefined();
   expect(store.get("scope:live")).toBe("43");
+});
+
+it("claims pending manual HEX only for a free view without persisting an empty draft", () => {
+  const store = createDraftStore({ occupied: "saved" });
+  const first = viewDraftKey("workspace-A", "session-1");
+  const ending = { kind: "custom", customHex: "0d  A" } as const;
+  store.changeEnding("unconnected", ending);
+  store.claimUnconnected("occupied");
+  expect(store.getOptions("occupied")).toBeUndefined();
+  store.claimUnconnected(first);
+  expect(store.getOptions(first)?.ending).toEqual(ending);
+  expect(store.getOptions("unconnected")).toBeUndefined();
+  expect(
+    store.getOptions(viewDraftKey("workspace-B", "session-1")),
+  ).toBeUndefined();
+  expect(
+    store.getOptions(viewDraftKey("workspace-A", "session-2")),
+  ).toBeUndefined();
+  expect(store.snapshot()).toEqual({ occupied: "saved" });
+  expect(store.isDirty()).toBe(false);
+  store.restoreSaved(store.snapshot());
+  expect(store.getOptions(first)).toBeUndefined();
+});
+
+it("moves the command override and manual fallback together without saving either", () => {
+  const store = createDraftStore({});
+  const manual = { kind: "lf", customHex: "0d A" } as const;
+  store.changeEnding("unconnected", manual);
+  store.useCommand("unconnected", {
+    summary: { id: "command", groupId: "group", name: "Status", note: "" },
+    mode: "text",
+    encoding: "utf-8",
+    body: "AT",
+    lineEnding: { kind: "crlf" },
+  });
+  store.claimUnconnected("device");
+  expect(store.getCommand("device")?.lineEnding).toEqual({ kind: "crlf" });
+  expect(store.getOptions("device")?.ending).toEqual(manual);
+  expect(store.getOptions("unconnected")).toBeUndefined();
+  store.setSaved(store.snapshot());
+  store.changeEnding("device", { kind: "none", customHex: "" });
+  expect(store.getCommand("device")?.lineEnding).toBeUndefined();
+  expect(store.getCommand("device")?.mode).toBe("text");
+  expect(store.isDirty()).toBe(false);
+  expect(store.snapshot()).toEqual({ device: "AT" });
+  store.clear("device");
+  expect(store.getCommand("device")).toBeUndefined();
+  expect(store.getOptions("device")?.ending?.kind).toBe("none");
 });

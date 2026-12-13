@@ -1,5 +1,42 @@
 import { createConnection as connectPluginTransport } from "node:net";
 
+// Host 标记帧使用小端长度。完整正文直接解码，拆分正文只按已校验长度分配一次。
+export function createHostFrameReader(maxCommand, raw, derived, dispatch) {
+  const header = Buffer.alloc(4);
+  let target = header;
+  let used = 0;
+  let lane;
+  return (chunk) => {
+    let offset = 0;
+    while (offset < chunk.length) {
+      const count = Math.min(target.length - used, chunk.length - offset);
+      chunk.copy(target, used, offset, offset + count);
+      used += count;
+      offset += count;
+      if (used !== target.length) continue;
+      used = 0;
+      if (target === header) {
+        const tagged = header.readUInt32LE();
+        const size = tagged % derived.flag;
+        const tag = tagged - size;
+        if (tag === raw.flag + derived.flag) return false;
+        lane =
+          tag === raw.flag ? raw : tag === derived.flag ? derived : undefined;
+        if (size === 0 || size > (lane?.maxReply ?? maxCommand)) return false;
+        if (chunk.length - offset < size) {
+          target = Buffer.alloc(size);
+          continue;
+        }
+        target = chunk.subarray(offset, offset + size);
+        offset += size;
+      }
+      dispatch(JSON.parse(target.toString("utf8")), lane);
+      target = header;
+    }
+    return true;
+  };
+}
+
 const PLUGIN_TRANSPORT_MAX_FRAME = 256 * 1024;
 const PLUGIN_TRANSPORT_MAX_READ = 16 * 1024;
 const PLUGIN_TRANSPORT_MAX_WRITE = 128 * 1024;

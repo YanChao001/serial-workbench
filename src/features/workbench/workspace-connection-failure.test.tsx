@@ -126,6 +126,56 @@ function nativeFailure(operationId: string) {
   });
 }
 
+it.each(["lost", "notifications", "closing-option"] as const)(
+  "restores only lost focus after the offline device picker closes (%s)",
+  async (focus) => {
+    const adapter = host();
+    const layout = () => (
+      <>
+        <Shell adapter={adapter} />
+        <ol tabIndex={-1} aria-label="Notifications" />
+      </>
+    );
+    const view = render(layout());
+    const notifications = screen.getByRole("list", { name: "Notifications" });
+    const picker = screen.getByRole("combobox", { name: labels.devices });
+    const draft = screen.getByRole("textbox", { name: labels.draft });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    const menu = await screen.findByRole("listbox");
+    await waitFor(() =>
+      expect(menu.contains(document.activeElement)).toBe(true),
+    );
+    const option = screen.getByRole("option", { name: "COM14" });
+
+    // 菜单卸载后才异步回焦，用户此时可以用 Alt+T 转到通知列表。
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      adapter.state = {
+        ...adapter.state,
+        status: "error",
+        error: new Error("offline"),
+        devices: [],
+      };
+      view.rerender(layout());
+      expect(picker).toBeDisabled();
+      expect(menu).not.toBeInTheDocument();
+      if (focus === "notifications") notifications.focus();
+      if (focus === "closing-option") {
+        // 模拟退场动画保留的菜单，焦点仍在即将消失的选项上。
+        menu.append(option);
+        document.body.append(menu);
+        option.focus();
+        expect(option).toHaveFocus();
+      }
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(focus === "notifications" ? notifications : draft).toHaveFocus();
+    } finally {
+      menu.remove();
+      vi.useRealTimers();
+    }
+  },
+);
+
 it("shows connection progress until Native confirms the session", async () => {
   const adapter = host();
   let resolve!: (value: ReturnType<typeof session>) => void;

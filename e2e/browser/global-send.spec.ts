@@ -67,19 +67,25 @@ test("desktop global send keeps the registered key on conflict and follows autho
     };
     window.globalSendProbe = probe;
     let activeRegistration: unknown;
+    let bound = false;
     native.invoke = async (command, args = {}) => {
       if (command === "configure_global_send") {
         const binding = args.binding as { key: string } | null;
         if (binding?.key === "F10")
           throw { code: "CONFLICT", message: "Occupied", retryable: false };
         activeRegistration = binding ? args.registration : undefined;
+        bound = !!binding;
         const channel = args.events as {
           onmessage: (value: GlobalSendEvent) => void;
         };
         probe.press = (revision) =>
           channel.onmessage({ kind: "press", revision });
-        probe.changeSystemBinding = (trigger) =>
+        probe.changeSystemBinding = (trigger) => {
+          bound = trigger !== null;
+          probe.enabled = false;
           channel.onmessage({ kind: "binding", trigger });
+        };
+        probe.revision = 0;
         probe.enabled = false;
         const key = binding?.key;
         return {
@@ -101,8 +107,14 @@ test("desktop global send keeps the registered key on conflict and follows autho
         return null;
       }
       if (command === "set_global_send_target") {
-        probe.revision = Number(args.revision);
-        probe.enabled = args.enabled === true;
+        const revision = Number(args.revision);
+        if (
+          args.registration !== activeRegistration ||
+          revision <= probe.revision
+        )
+          return null;
+        probe.revision = revision;
+        probe.enabled = bound && args.enabled === true;
         if (probe.enabled) probe.publishedTargets++;
         return null;
       }
@@ -130,8 +142,12 @@ test("desktop global send keeps the registered key on conflict and follows autho
     };
   });
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const selectedTab = (name: string) =>
+    page.getByRole("tab", { name, selected: true, exact: true });
+  await expect(selectedTab("Virtual serial")).toBeVisible();
   const draft = page.getByRole("textbox", { name: "Send draft" });
   await draft.fill("AT");
+  await expect(draft).toHaveValue("AT");
   await page.keyboard.press("F1");
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await dialog.getByRole("searchbox").fill("global send");
@@ -172,10 +188,20 @@ test("desktop global send keeps the registered key on conflict and follows autho
   const revision = () => page.evaluate(() => window.globalSendProbe.revision);
   const press = (value: number) =>
     page.evaluate((value) => window.globalSendProbe.press(value), value);
+  // 授权续检可能临时撤下目标。和系统按键一样，在同一时刻取可用版本并投递一次。
+  const pressLive = async () => {
+    const sent = await page.waitForFunction(() => {
+      const probe = window.globalSendProbe;
+      if (!probe.enabled) return 0;
+      const revision = probe.revision;
+      probe.press(revision);
+      return revision;
+    });
+    return sent.jsonValue();
+  };
   const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
   await expect.poll(enabled).toBe(true);
-  const firstTarget = await revision();
-  await press(firstTarget);
+  const firstTarget = await pressLive();
   await expect.poll(writes).toEqual(["QVQ="]);
 
   await page.evaluate(() => {
@@ -231,10 +257,12 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await page
     .getByRole("button", { name: "Open Peer serial", exact: true })
     .click();
+  await expect(selectedTab("Peer serial")).toBeVisible();
   await draft.fill("OK");
+  await expect(draft).toHaveValue("OK");
   await expect.poll(enabled).toBe(true);
   await press(firstTarget);
-  await press(await revision());
+  await pressLive();
   await expect.poll(writes).toEqual(["QVQ=", "T0s="]);
   expect(
     await page.evaluate(() =>
@@ -319,7 +347,7 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await expect.poll(revision).toBeGreaterThan(beforeSystemChange);
   await press(beforeSystemChange);
   expect(await writes()).toEqual(["QVQ=", "T0s="]);
-  await press(await revision());
+  await pressLive();
   await expect.poll(writes).toEqual(["QVQ=", "T0s=", "TkVX"]);
   await page.keyboard.press("F1");
   await dialog.getByRole("searchbox").fill("global send");
@@ -339,7 +367,7 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await expect.poll(revision).toBeGreaterThan(unboundRevision);
   await press(unboundRevision);
   expect(await writes()).toEqual(["QVQ=", "T0s=", "TkVX"]);
-  await press(await revision());
+  await pressLive();
   await expect.poll(writes).toEqual(["QVQ=", "T0s=", "TkVX", "TkVX"]);
 
   await page.keyboard.press("F1");
@@ -388,7 +416,7 @@ test("desktop global send keeps the registered key on conflict and follows autho
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect.poll(enabled).toBe(true);
-  await press(await revision());
+  await pressLive();
   const finalWrites = [
     "QVQ=",
     "T0s=",

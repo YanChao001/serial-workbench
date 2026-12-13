@@ -9,6 +9,31 @@ describe("原生资源加载", () => {
   beforeEach(() => vi.mocked(isTauri).mockReturnValue(true));
   afterEach(cleanup);
 
+  it("加载中停用时立即退出加载状态，忽略晚到结果，重新启用后刷新", async () => {
+    let finish!: (value: number) => void;
+    const load = vi
+      .fn<() => Promise<number>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValue(2);
+    const { result, rerender } = renderHook(
+      (enabled: boolean) => useNativeResource(load, enabled),
+      { initialProps: true },
+    );
+    expect(result.current.loading).toBe(true);
+    rerender(false);
+    expect(result.current.loading).toBe(false);
+    await act(async () => finish(1));
+    expect(result.current.data).toBeNull();
+    rerender(true);
+    await waitFor(() => expect(result.current.data).toBe(2));
+    expect(result.current.loading).toBe(false);
+  });
+
   it("刷新期间忽略旧请求结果，失败后能重试", async () => {
     let resolveFirst!: (value: string) => void;
     const load = vi

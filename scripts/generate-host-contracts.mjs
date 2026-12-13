@@ -16,8 +16,13 @@ import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { build } from "esbuild";
 import { format } from "prettier";
-import { buildEnvironment } from "./build-lib.mjs";
-import { poolContractSchemas } from "./contract-schema-pool.mjs";
+import { buildEnvironment, cargoMetadata } from "./build-lib.mjs";
+import { guardRustDisk } from "./rust-disk.mjs";
+import { shareHostValidationErrors } from "./contract-error-factories.mjs";
+import {
+  poolContractSchemas,
+  withTaggedUnions,
+} from "./contract-schema-pool.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const EXPORTED_FILES = [
@@ -106,23 +111,87 @@ function fullValidationSchemas(schemas) {
   );
 }
 
-function validatorCompiler(schemas) {
+function validatorCompiler(schemas, { forHost = false } = {}) {
+  // 工作台只消费布尔结果，保留错误路径和关键字供生成检查使用。签名视图保留原编译配置。
   const ajv = new Ajv({
     allErrors: true,
+    messages: !forHost,
+    discriminator: forHost,
     inlineRefs: false,
     allowUnionTypes: true,
     ownProperties: true,
     code: { source: true, esm: true },
   });
   const names = Object.keys(schemas).sort();
-  const pooled = poolContractSchemas(schemas);
-  if (pooled) ajv.addSchema(pooled.schema);
+  const pooled = poolContractSchemas(schemas, { reuseRoots: forHost });
+  if (pooled)
+    ajv.addSchema(forHost ? withTaggedUnions(pooled.schema) : pooled.schema);
   for (const name of names) {
     if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name))
       throw new Error(`Invalid schema name: ${name}`);
     if (!pooled) ajv.addSchema(schemas[name], name);
   }
   return { ajv, names, entry: (name) => pooled?.entries[name] ?? name };
+}
+
+// 只投影消息方向。字段、嵌套约束和 clientEffect 均使用 Rust 导出的原定义。
+const hostMessages = new Set([
+  "clientEffect",
+  "hostHello",
+  "authenticated",
+  "lanRouted",
+  "rawAttached",
+  "reply",
+  "error",
+  "rawBatch",
+  "delta",
+  "subscriptionEnded",
+  "catalogChanged",
+]);
+
+function withHostToClientFrame(schemas) {
+  const frame = schemas.WireFrame;
+  if (!frame) return schemas;
+  const message = frame.definitions.IpcMessage;
+  const tags = new Set();
+  const oneOf = message.oneOf.filter(({ properties }) => {
+    const tag = properties.type.const;
+    if (!hostMessages.has(tag)) return false;
+    tags.add(tag);
+    return true;
+  });
+  if (
+    frame.properties.body.$ref !== "#/definitions/IpcMessage" ||
+    schemas.HostToClientFrame ||
+    frame.definitions.HostToClientMessage ||
+    tags.size !== hostMessages.size ||
+    oneOf.length !== tags.size
+  )
+    throw new Error(
+      "Review Host-to-client message types against Rust WireFrame",
+    );
+  return {
+    ...schemas,
+    HostToClientFrame: {
+      ...frame,
+      title: "HostToClientFrame",
+      properties: {
+        ...frame.properties,
+        body: { $ref: "#/definitions/HostToClientMessage" },
+      },
+      definitions: {
+        ...frame.definitions,
+        HostToClientMessage: { ...message, oneOf },
+      },
+    },
+  };
+}
+
+export function hostValidatorCompiler(schemas) {
+  return validatorCompiler(
+    fullValidationSchemas(withHostToClientFrame(schemas)),
+    { forHost: true },
+  );
 }
 
 async function writeValidators(artifacts, basename, { ajv, names, entry }) {
@@ -152,15 +221,22 @@ async function writeValidators(artifacts, basename, { ajv, names, entry }) {
     throw new Error(
       "Generated validators must not import runtime dependencies",
     );
+  const source = bundled.outputFiles[0].text;
+  const output =
+    basename === "validators" ? shareHostValidationErrors(source) : source;
   artifacts.set(
     `${basename}.mjs`,
-    await format(GENERATED_HEADER + bundled.outputFiles[0].text, {
+    await format(GENERATED_HEADER + output, {
       parser: "babel",
     }),
   );
+  const imports = names.filter((name) => name !== "HostToClientFrame");
   const declarations =
     GENERATED_HEADER +
-    `import type { ${names.join(", ")} } from "./types.ts";\n` +
+    `import type { ${imports.join(", ")} } from "./types.ts";\n` +
+    (imports.length === names.length
+      ? ""
+      : `export type HostToClientFrame = WireFrame & { body: Extract<WireFrame["body"], { type: ${[...hostMessages].map((tag) => JSON.stringify(tag)).join(" | ")} }> };\n`) +
     names
       .map(
         (name) =>
@@ -187,9 +263,11 @@ export async function buildArtifacts(files) {
     fixtures.schemaVersion !== 1
   )
     throw new Error("Unsupported Rust contract artifact version");
-  const full = validatorCompiler(fullValidationSchemas(schemas.schemas));
+  const full = hostValidatorCompiler(schemas.schemas);
   const { ajv, names, entry } = full;
   if (!names.includes("RpcReply")) throw new Error("Missing RpcReply schema");
+  // Ajv 按首次编译顺序分配引用和函数编号。先按导出名编译，增删或重排样本不改变绑定。
+  for (const name of names) ajv.getSchema(entry(name));
   for (const [group, expected] of [
     ["valid", true],
     ["invalid", false],
@@ -200,7 +278,7 @@ export async function buildArtifacts(files) {
         throw new Error(`Unknown fixture schema: ${fixture.schema}`);
       if (validate(fixture.value) !== expected) {
         throw new Error(
-          `Rust fixture ${fixture.name} (${fixture.schema}) failed ${group} validation: ${ajv.errorsText(validate.errors)}`,
+          `Rust fixture ${fixture.name} (${fixture.schema}) failed ${group} validation: ${JSON.stringify(validate.errors)}`,
         );
       }
     }
@@ -230,8 +308,14 @@ export async function buildArtifacts(files) {
   return artifacts;
 }
 
-function exportRustContracts(directory, root) {
-  const result = spawnSync(
+export function exportRustContracts(
+  directory,
+  root,
+  { metadata = cargoMetadata, run = spawnSync, statfs } = {},
+) {
+  const env = buildEnvironment();
+  guardRustDisk(() => metadata(root, env).target_directory, statfs);
+  const result = run(
     "cargo",
     [
       "run",
@@ -244,7 +328,7 @@ function exportRustContracts(directory, root) {
       "--out",
       directory,
     ],
-    { cwd: root, env: buildEnvironment(), stdio: "inherit", windowsHide: true },
+    { cwd: root, env, stdio: "inherit", windowsHide: true },
   );
   if (result.error) throw result.error;
   if (result.status !== 0)

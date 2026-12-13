@@ -217,6 +217,16 @@ pub(super) fn redact_error_details(operation: &mut Operation) {
                 .details
                 .as_deref()
                 .is_some_and(crate::device::plugin_transport::is_public_rfc2217_open_detail);
+        let open_conflict = operation.owner.kind == OwnerKind::Host
+            && operation.action_id.as_str() == "device.open"
+            && operation.target.kind.as_str() == "device"
+            && operation.state == OperationState::Failed
+            && error.code == "CONFIGURATION_CONFLICT"
+            && error.details.as_deref().is_some_and(|details| {
+                details.len() == 1
+                    && matches!(details.get("revision"), Some(JsonValue::String(value))
+                        if U64::try_from(value.as_str()).is_ok())
+            });
         let peer_position = operation.action_id.as_str() == "replay.peer.submit"
             && error.code == "REPLAY_PEER_MISMATCH"
             && error.details.as_deref().is_some_and(|details| {
@@ -231,7 +241,7 @@ pub(super) fn redact_error_details(operation: &mut Operation) {
                                 .is_some_and(|value| value <= 512 * 1024)
                         })
             });
-        if !public_open_detail && !peer_position {
+        if !public_open_detail && !open_conflict && !peer_position {
             error.details = None;
         }
     }
@@ -479,4 +489,70 @@ fn typed_input(operation: &Operation, params: Option<&JsonObject>) -> OperationI
         }
     };
     decoded.unwrap_or_else(|_| redacted(OperationInputRedaction::InvalidStoredInput))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{Harness, id};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn open_conflict_replay_exposes_only_the_original_session_revision() {
+        let h = Harness::new().await;
+        let session = h.open("conflict").await;
+        let revision = h.host.devices().snapshot(&session).await.unwrap().revision;
+        let changed = SerialConfiguration {
+            parity: Parity::Even,
+            ..Default::default()
+        };
+        let call = h.call(
+            &h.device("conflict"),
+            "device.open",
+            json!({"configuration": changed}),
+        );
+        let accepted = h.invoke(call.clone()).await;
+        let conflict = h.wait(&accepted.operation_id).await;
+        assert_eq!(
+            conflict.error.as_ref().unwrap().code,
+            "CONFIGURATION_CONFLICT"
+        );
+        let closed = h.action(&session, "session.close", json!({})).await;
+        assert_eq!(closed.state, OperationState::Succeeded);
+        let replay = h.invoke(call).await;
+        assert_eq!(replay.operation_id, conflict.operation_id);
+        assert_eq!(
+            json!(replay.error.unwrap().details),
+            json!({"revision": revision})
+        );
+
+        let redacted = |mut operation: Operation| {
+            redact_error_details(&mut operation);
+            assert!(operation.error.unwrap().details.is_none());
+        };
+        for malformed in [
+            json!({"revision": "2", "privateDiagnostic": "hidden"}),
+            json!({"revision": 2}),
+            json!({"revision": "02"}),
+            json!({"revision": "18446744073709551616"}),
+        ] {
+            let mut operation = conflict.clone();
+            operation.error.as_mut().unwrap().details =
+                Some(serde_json::from_value(malformed).unwrap());
+            redacted(operation);
+        }
+        let mut plugin = conflict.clone();
+        plugin.owner.kind = OwnerKind::Plugin;
+        redacted(plugin);
+        let mut wrong_target = conflict.clone();
+        wrong_target.target = session;
+        redacted(wrong_target);
+        let mut wrong_code = conflict.clone();
+        wrong_code.error.as_mut().unwrap().code = "REVISION_CONFLICT".into();
+        redacted(wrong_code);
+        let mut other = conflict;
+        other.action_id = id("session.configure");
+        redacted(other);
+        h.host.shutdown().await.unwrap();
+    }
 }

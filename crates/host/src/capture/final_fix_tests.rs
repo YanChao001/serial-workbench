@@ -218,25 +218,29 @@ impl Fixture {
         .await
         .expect("real virtual RX must enter the Host source before continuing");
     }
+    async fn status(&self, live: &ObjectRef) -> CaptureSummary {
+        let QueryResult::CaptureStatus(status) = self
+            .query(
+                &self.h.actor,
+                "capture.status",
+                self.target(live),
+                json!({"captureRef":live}),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("status")
+        };
+        status.summary
+    }
     async fn written(&self, live: &ObjectRef, minimum: u64) {
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                let QueryResult::CaptureStatus(status) = self
-                    .query(
-                        &self.h.actor,
-                        "capture.status",
-                        self.target(live),
-                        json!({"captureRef":live}),
-                    )
-                    .await
-                    .unwrap()
-                else {
-                    panic!("status")
-                };
-                if status.summary.watermarks.written.get() >= minimum {
+                let summary = self.status(live).await;
+                if summary.watermarks.written.get() >= minimum {
                     break;
                 }
-                assert_eq!(status.summary.state, CaptureState::Recording);
+                assert_eq!(summary.state, CaptureState::Recording);
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
         })
@@ -494,22 +498,38 @@ impl Drop for CaptureGateRelease {
         self.0.release();
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VolumeGate {
+    SlowWrite,
+    SlowSync,
+    FailWrite,
+    FailSync,
+}
 struct GatedVolume {
     file: Option<std::fs::File>,
     gate: Arc<crate::test_support::Gate>,
     armed: Arc<std::sync::atomic::AtomicBool>,
     closed: Arc<std::sync::atomic::AtomicBool>,
-    fail_write: bool,
+    mode: VolumeGate,
+}
+impl GatedVolume {
+    fn pause(&self) -> bool {
+        if !self.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
+        while !self.gate.is_released() {
+            self.gate.hold();
+        }
+        true
+    }
 }
 impl std::io::Write for GatedVolume {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if self.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            while !self.gate.is_released() {
-                self.gate.hold();
-            }
-            if self.fail_write {
-                return Err(std::io::Error::other("gated capture write failure"));
-            }
+        if matches!(self.mode, VolumeGate::SlowWrite | VolumeGate::FailWrite)
+            && self.pause()
+            && self.mode == VolumeGate::FailWrite
+        {
+            return Err(std::io::Error::other("gated capture write failure"));
         }
         std::io::Write::write(self.file.as_mut().unwrap(), bytes)
     }
@@ -519,6 +539,12 @@ impl std::io::Write for GatedVolume {
 }
 impl crate::capture::writer::CaptureVolume for GatedVolume {
     fn sync_all(&mut self) -> std::io::Result<()> {
+        if matches!(self.mode, VolumeGate::SlowSync | VolumeGate::FailSync)
+            && self.pause()
+            && self.mode == VolumeGate::FailSync
+        {
+            return Err(std::io::Error::other("gated capture sync failure"));
+        }
         self.file.as_ref().unwrap().sync_all()
     }
     fn length(&self) -> std::io::Result<u64> {
@@ -536,7 +562,7 @@ fn gated_volume_opener(
     gate: Arc<crate::test_support::Gate>,
     armed: Arc<std::sync::atomic::AtomicBool>,
     closed: Arc<std::sync::atomic::AtomicBool>,
-    fail_write: bool,
+    mode: VolumeGate,
 ) -> crate::capture::writer::VolumeOpener {
     Arc::new(move |file| {
         Ok(Box::new(GatedVolume {
@@ -544,9 +570,183 @@ fn gated_volume_opener(
             gate: gate.clone(),
             armed: armed.clone(),
             closed: closed.clone(),
-            fail_write,
+            mode,
         }))
     })
+}
+
+#[tokio::test]
+async fn capture_checkpoint_waits_a_full_interval_after_slow_sync() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let gate = Arc::new(crate::test_support::Gate::default());
+    let armed = Arc::new(AtomicBool::new(false));
+    let opener = gated_volume_opener(
+        gate.clone(),
+        armed.clone(),
+        Arc::default(),
+        VolumeGate::SlowSync,
+    );
+    let f = Fixture::with_storage(CaptureLimits::default(), opener).await;
+    let _release = CaptureGateRelease(gate.clone());
+    let (owner, live) = f.start(false).await;
+
+    // 第一条已刷新，数据卷同步跨过一整个周期。其余两条仍在同一写入器后排队。
+    armed.store(true, Ordering::SeqCst);
+    f.h.clock.advance_ms(1_000);
+    f.tx("AQ==").await;
+    gate.entered().await;
+    let blocked = tokio::time::timeout(Duration::from_secs(5), f.status(&live))
+        .await
+        .expect("capture status blocked on volume sync")
+        .watermarks;
+    f.h.clock.advance_ms(1_100);
+    gate.release();
+    assert_eq!(blocked.flushed.get(), 1);
+    assert_eq!(blocked.synced.get(), 0);
+
+    // 第三条已写入，第二条若错误地立即触发检查点，此时必已同步完成。
+    f.written(&live, 3).await;
+    let resumed = f.status(&live).await.watermarks;
+    f.h.clock.advance_ms(1_000);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = f.status(&live).await;
+            assert_eq!(status.state, CaptureState::Recording);
+            if status.watermarks.synced.get() == 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .expect("idle checkpoint did not sync the remaining two records");
+    let (stop, settled) = f.stop(&owner, &live).await;
+    f.h.host.shutdown().await.unwrap();
+    assert_eq!(stop.state, OperationState::Succeeded);
+    assert_eq!(settled.state, OperationState::Succeeded);
+    assert_eq!(resumed.synced.get(), 1);
+}
+
+#[tokio::test]
+async fn capture_checkpoint_stop_reports_finalizing_while_an_already_synced_volume_is_blocked() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let gate = Arc::new(crate::test_support::Gate::default());
+    let _release = CaptureGateRelease(gate.clone());
+    let armed = Arc::new(AtomicBool::new(false));
+    let opener = gated_volume_opener(
+        gate.clone(),
+        armed.clone(),
+        Arc::default(),
+        VolumeGate::FailSync,
+    );
+    let f = Fixture::with_storage(CaptureLimits::default(), opener).await;
+    let (owner, live) = f.start(false).await;
+    f.tx("AQ==").await;
+    f.written(&live, 3).await;
+    f.h.clock.advance_ms(1000);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while f.status(&live).await.watermarks.synced.get() < 3 {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    armed.store(true, Ordering::SeqCst);
+    let stop = f.stop(&owner, &live);
+    tokio::pin!(stop);
+    tokio::select! {
+        _ = gate.entered() => {}
+        _ = &mut stop => panic!("stop returned before the sync completed"),
+    }
+    let pending = f.status(&live).await;
+    gate.release();
+    let (stopped, settled) = stop.await;
+    assert_eq!(pending.state, CaptureState::Finalizing);
+    assert_eq!(pending.watermarks.synced.get(), 3);
+    assert_eq!(pending.watermarks.verified.get(), 0);
+    for op in [stopped, settled] {
+        assert_eq!(op.state, OperationState::Failed);
+        assert_eq!(op.error.unwrap().code, "CAPTURE_IO_FAILED");
+    }
+    let failed = f.status(&live).await;
+    assert_eq!(failed.state, CaptureState::Failed);
+    assert_eq!(failed.watermarks, pending.watermarks);
+    assert!(!failed.container_complete);
+    assert_eq!(
+        verify_directory(&f.path)
+            .unwrap()
+            .report
+            .verified_prefix
+            .get(),
+        3
+    );
+    f.h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn capture_checkpoint_preserves_synced_prefix_if_the_next_volume_fails_to_open() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let gate = Arc::new(crate::test_support::Gate::default());
+    let _release = CaptureGateRelease(gate.clone());
+    let armed = Arc::new(AtomicBool::new(false));
+    let opener = gated_volume_opener(
+        gate.clone(),
+        armed.clone(),
+        Arc::default(),
+        VolumeGate::FailWrite,
+    );
+    let f = Fixture::with_storage(
+        CaptureLimits {
+            volume_duration_ns: 100_000_000,
+            ..Default::default()
+        },
+        opener,
+    )
+    .await;
+    let (owner, live) = f.start(false).await;
+    f.tx("AQ==").await;
+    f.written(&live, 3).await;
+    f.h.clock.advance_ms(100);
+    f.tx("Ag==").await;
+    f.written(&live, 6).await;
+    let before = f.status(&live).await;
+    assert_eq!(before.watermarks.synced.get(), 3);
+    assert_eq!(before.storage.unwrap().volume_count.get(), 2);
+
+    // 挡住第三卷头的写入，此时前两卷都应已提交。模拟头部写入失败而不消耗实际磁盘空间。
+    f.h.clock.advance_ms(100);
+    armed.store(true, Ordering::SeqCst);
+    f.tx("Aw==").await;
+    gate.entered().await;
+    let pending = f.status(&live).await;
+    gate.release();
+    let failed = f.h.wait(&owner.operation_id).await;
+    assert_eq!(failed.state, OperationState::Failed);
+    assert_eq!(failed.error.unwrap().code, "CAPTURE_IO_FAILED");
+    assert_eq!(pending.state, CaptureState::Recording);
+    assert_eq!(pending.watermarks.synced.get(), 6);
+    assert_eq!(pending.watermarks.flushed.get(), 6);
+    assert_eq!(pending.watermarks.verified.get(), 0);
+    assert_eq!(failed.progress.unwrap().completed.get(), 6);
+    let status = f.status(&live).await;
+    assert_eq!(status.state, CaptureState::Failed);
+    assert_eq!(status.watermarks, pending.watermarks);
+    assert_eq!(f.h.host.inner.capture_api.memory_usage().queued_bytes, 0);
+    let scan = verify_directory(&f.path).unwrap();
+    assert!(!scan.report.container_complete);
+    assert_eq!(scan.report.verified_prefix.get(), 6);
+    let destination = f.path.with_file_name("recovered-volumes");
+    let recovered =
+        crate::capture::recovery::recover_directory(&f.path, &destination, &scan.report).unwrap();
+    assert_eq!(recovered.state, CaptureState::Incomplete);
+    assert_eq!(recovered.watermarks.verified.get(), 6);
+    assert_eq!(
+        crate::capture::format::fingerprint(&f.path).unwrap(),
+        scan.report.source_fingerprint
+    );
+    f.h.host.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -558,7 +758,12 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
     let _release = CaptureGateRelease(gate.clone());
     let armed = Arc::new(AtomicBool::new(false));
     let closed = Arc::new(AtomicBool::new(false));
-    let opener = gated_volume_opener(gate.clone(), armed.clone(), closed.clone(), false);
+    let opener = gated_volume_opener(
+        gate.clone(),
+        armed.clone(),
+        closed.clone(),
+        VolumeGate::SlowWrite,
+    );
     let f = Fixture::with_storage(CaptureLimits::default(), opener).await;
     let stream = f.h.host.streams();
     let reader_baseline = stream.memory_usage().reader_bytes;
@@ -685,7 +890,12 @@ async fn final_fix_pending_capture_failure_retains_owner_until_real_file_is_rele
     let _release = CaptureGateRelease(gate.clone());
     let armed = Arc::new(AtomicBool::new(false));
     let closed = Arc::new(AtomicBool::new(false));
-    let opener = gated_volume_opener(gate.clone(), armed.clone(), closed.clone(), true);
+    let opener = gated_volume_opener(
+        gate.clone(),
+        armed.clone(),
+        closed.clone(),
+        VolumeGate::FailWrite,
+    );
     let f = Fixture::with_storage(CaptureLimits::default(), opener).await;
     let (owner, _) = f.start(false).await;
     armed.store(true, Ordering::SeqCst);
@@ -841,6 +1051,74 @@ async fn final_fix_host_append_records_real_pause_gap_without_damaging_old_segme
     let verified = verify_directory(&f.path).unwrap();
     assert!(verified.report.container_complete);
     assert!(!verified.report.source_continuous);
+}
+
+#[tokio::test]
+async fn redacted_tail_omissions_do_not_add_the_idle_wait_before_stop() {
+    check_redacted_tail(false).await;
+}
+
+#[tokio::test]
+async fn redacted_tail_keeps_a_later_input_batch_after_the_last_complete_line() {
+    check_redacted_tail(true).await;
+}
+
+async fn check_redacted_tail(split: bool) {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let f = Fixture::new(CaptureLimits {
+        volume_duration_ns: 100_000_000,
+        ..CaptureLimits::default()
+    })
+    .await;
+    let rules = [CaptureRedactionRule {
+        pattern: "token=[^ ]+".into(),
+        replacement: "token=[hidden]".into(),
+    }];
+    let (owner, live) = f.start_with_options(false, Some(&rules)).await;
+    let capture = &f.h.host.inner.capture_api;
+    let baseline = capture.memory_usage().queued_bytes;
+    f.tx(&STANDARD.encode(b"token=first\ntoken=")).await;
+    f.written(&live, 2).await;
+    if split {
+        f.h.clock.advance_ms(150);
+        // 先确认 RX 正在入队，再等本批配额归还。推进模拟时间前确证两方向都已处理。
+        let mut rx = capture.capture_queue_gate().arm();
+        f.tx(&STANDARD.encode(b"unfinished")).await;
+        rx.entered().await;
+        rx.release();
+        crate::test_support::until(|| capture.memory_usage().queued_bytes == baseline).await;
+    }
+    // 未闭合的残行直到停止才输出。停止时刻不属于输入时间。
+    f.h.clock.advance_ms(500);
+    let (stopped, owner) = f.stop(&owner, &live).await;
+    assert_eq!(
+        stopped.state,
+        OperationState::Succeeded,
+        "{:?}",
+        stopped.error
+    );
+    assert_eq!(owner.state, OperationState::Succeeded, "{:?}", owner.error);
+    let mut scan = verify_directory(&f.path).unwrap();
+    assert_eq!(scan.report.verified_prefix.get(), 4);
+    scan.bind_files(&f.path).unwrap();
+    for position in 2..4 {
+        let CaptureEntry::Redacted(record) = scan.read_verified_record(position).unwrap().entry
+        else {
+            panic!("missing unfinished line")
+        };
+        assert!(matches!(
+            record.result,
+            CaptureRedactedResult::Omitted {
+                reason: CaptureRedactionOmission::Incomplete
+            }
+        ));
+    }
+    assert_eq!(
+        scan.last_recorded_ns,
+        Some(if split { 150_000_000 } else { 0 })
+    );
+    assert_eq!(scan.manifest.volumes.len(), if split { 2 } else { 1 });
+    f.h.host.shutdown().await.unwrap();
 }
 
 #[tokio::test]

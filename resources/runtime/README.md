@@ -1,4 +1,8 @@
-# 固定 Node runtime 输入
+# 固定 Node 运行时
+
+[准备目标资源](#准备目标资源) · [验证实际输出](#验证实际输出) · [分发契约](../../docs/contracts/runtime-distribution.md)
+
+## 来源与校验
 
 [`node-release.json`](./node-release.json) 是四目标构建输入；字段由 [`NodeRuntimeRelease`](../../crates/core/src/node_runtime.rs) 定义，Core 同时验证版本、目标、官方 URL 与固定资源路径，并导出 schema/SDK 类型。归档摘要与归档内可执行文件、完整 LICENSE 的摘要分别锁定，保留平台原始字节。
 
@@ -29,13 +33,15 @@ Linux 打包保留 SONAME 链接、模式和摘要。Tauri 的 Debian 数据归�
 
 ## 验证实际输出
 
-准备器成功后会输出 JSON。`resources` 是含 `runtime/` 的资源根，不是 Node 可执行文件所在目录。运行[原生包测试](../../docs/acceptance.md#签名运行时与-sdk)时将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向该根的绝对路径；此变量供测试夹具使用，不是产品查找系统 Node 的开关。
+准备器输出的 JSON 中，`resources` 指包含 `runtime/` 的资源根。将 `SWB_NODE_RUNTIME_TEST_ROOT` 设为该根的绝对路径，供[原生包测试](../../docs/acceptance/extensions.md#签名运行时与-sdk)使用。此变量仅用于测试。
 
-探针只运行本机 target。`--resources` 和 `--probe` 都必须指向项目目录内的路径。要检查项目外的安装树，先保留目录与符号链接结构复制资源到项目内。以下占位符替换为本机 target、待检查的资源根和相同目标的 probe 路径。使用默认 target-dir 和下列显式 `--target` 时，probe 在 `src-tauri/target/<triple>/debug/examples/`（Windows 带 `.exe`）。传准备器输出检查的是暂存布局，传最终构建资源根才检查该构建。
+探针只运行本机 target。`--resources` 和 `--probe` 都要指向项目内路径。检查外部安装树时，先保留目录和符号链接结构，把资源复制到项目内。传入准备器输出可验证暂存布局，传入最终构建资源根可验证该构建。
+
+将下列占位符换成本机 target、资源根和探针路径。使用默认 target-dir 并显式指定 `--target` 时，探针在 `src-tauri/target/<triple>/debug/examples/`，Windows 下带 `.exe`。
 
 ```sh
 cargo build --locked -p serial-workbench-host --example node_runtime_probe --target <triple>
 pnpm test:runtime --target <triple> --resources <资源根> --probe <实际构建的node_runtime_probe路径>
 ```
 
-使用实际输出复制独立布局，检查缺失、篡改、错架构、超时/取消与进程退出。不修改来源；夹具不证明真实安装器或操作系统断网。相关 ignored 用例与环境变量见[专项验收](../../docs/acceptance.md#签名运行时与-sdk)，平台限制见[分发契约](../../docs/contracts/runtime-distribution.md)。
+使用实际输出复制独立布局，检查缺失、篡改、错架构、超时/取消与进程退出。不修改来源；夹具不证明真实安装器或操作系统断网。相关 ignored 用例与环境变量见[专项验收](../../docs/acceptance/extensions.md#签名运行时与-sdk)，平台限制见[分发契约](../../docs/contracts/runtime-distribution.md)。

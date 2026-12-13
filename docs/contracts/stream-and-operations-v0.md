@@ -4,7 +4,9 @@
 
 ## 会话与租约
 
-设备使用 `{hostId,deviceId}` 命名空间，Host 对实际物理设备建立一个持口锁和一个 sessionId。系统串口句柄由 Rust 持有；插件 TransportProvider 可持自身后端句柄，但逻辑连接、租约、TX 和关闭责任仍归 Host。两个客户端同时 `device.open`，Host 在同一锁下检查并打开一次：相同配置附着既有会话；不同配置返回 `CONFIGURATION_CONFLICT` 和可读的当前 revision，不能静默重配。标签克隆复制视图配置，同端口复用同一会话；仅脱离视图不会关闭连接。
+设备按 `{hostId,deviceId}` 定位。每台物理设备对应一个持口锁和一个 sessionId。Rust 持有系统串口句柄，插件 TransportProvider 可持有自身后端句柄。Host 管理逻辑连接、租约、发送仲裁与关闭。
+
+两个客户端同时调用 `device.open` 时，Host 在同一把锁下检查并只打开一次。配置相同则附着已有会话，配置不同则保留原配置，返回 `CONFIGURATION_CONFLICT`。已打开会话的冲突只在 `details.revision` 返回冲突发生时的会话修订号（U64）。同键重查沿用该修订号，读取回执仍检查当前权限。克隆标签只复制视图配置，同端口复用会话。脱离视图后连接继续。
 
 Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevision,state,configuration,readOnly,txGate,controlState,capabilities,reconnect?,lease?`。`state=closed|opening|open|disconnected|closing`；打开成功进入 open 并发布新 sessionEpoch，失败回 closed/disconnected 且保存稳定错误。连接重开先完成上代关闭/清线结算，再递增代次，不自动重放旧队列。`txGate=ready|configuration_pending|control_unknown|closing|disconnected`；gate 非 ready 拒绝新 TX。capabilities 按真实后端声明字段配置、信号、队列、drain、purge、有限 BREAK、流控、时间精度与报文语义；不支持的能力返回 UNSUPPORTED_CAPABILITY，不伪造成功。
 
@@ -35,7 +37,7 @@ Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevi
 
 ## 操作结算
 
-Host 持久记录 Operation，owner 指定执行 handler 或受监督插件任务，取消由 owner 结算。客户端 AbortSignal、传输超时和关闭标签只停止调用者等待或订阅。`operation.cancel` 发出合作取消请求。插件停用须停止接纳并结算其可归属任务，Rust 自持的原始采集可独立于插件 UI 继续运行。子动作及父结果的结算规则见 [Host 契约](./host-v0.md#父任务与子动作)。
+Host 持久记录 Operation。客户端的 AbortSignal、传输超时和关闭标签只结束当前等待或订阅。`operation.cancel` 请求合作取消，由执行处理器或受监督的插件任务（owner）结算。插件停用时停止接单并结算所属任务。Rust 持有的原始采集可在插件 UI 关闭后继续。[父子任务结算](./host-v0.md#父任务与子动作)
 
 | state              | 含义                                           | 允许后继                                                  |
 | ------------------ | ---------------------------------------------- | --------------------------------------------------------- |
@@ -45,10 +47,12 @@ Host 持久记录 Operation，owner 指定执行 handler 或受监督插件任�
 | `succeeded`        | 负责人取得可确定的领域结果                     | 无；仍须检查领域 outcome/接受范围                         |
 | `failed`           | 已确定失败，结果保留此前已知副作用             | 无                                                        |
 | `cancelled`        | 负责人已停止剩余工作并完成清理                 | 无；结果保留取消前的发送/写盘事实                         |
-| `interrupted`      | 重启/worker 消失中断任务，已知副作用均已记录   | 无；有未确定副作用必须用 unknown                          |
+| `interrupted`      | 派发前中断或执行者退出，已知副作用均已记录     | 无；有未确定副作用必须用 unknown                          |
 | `unknown`          | 执行已停止或失去负责人，至少一段副作用无法确定 | 无；追加核实证据，不能重新执行原请求                      |
 
 后五种为结算终态。终态不可回 queued/running，复核作为关联的独立查询/操作记录，原历史保留。unknown 是已结算的不确定结果，不是可安全重试信号。cancel_requested 不提前释放句柄、租约或 worker 配额。取消与完成竞态以负责人的真实回执定终态；取消到达前已完成仍 succeeded。
+
+排队时已接纳的线路配置在派发前复查修订。若另一操作已更新配置，本次以 `interrupted` 和 `REVISION_CONFLICT` 结算，没有开始时间或配置回执。客户端应读取当前配置并保留待改草稿。
 
 进行中的 TX 可先持久化尚未知晓范围的恢复证据；即使此时 result 含 unknown 范围，queued/running/cancel_requested 仍未结算。客户端以 Operation 实际终态决定结果告警，不能提前把该恢复证据当作发送未知或失败。
 
@@ -88,7 +92,7 @@ Host 最多留存 32 条派生流，每条最多 64 个样本和 1 MiB 计账内
 
 `stream.credit` 是订阅控制 Query，params=`subscriptionId,ackCursor,grantedBytesTotal`；ackCursor 是本 reader 已完整处理的最后一批游标，grantedBytesTotal 为自创建以来累计批准投递字节数（包括 initialCreditBytes），均不得回退。服务端仅在 writer 完成整帧写入后推进 `sentBytesTotal` 与可 ACK 的完整批边界，进入 IPC 队列不算已发送。服务端记录 `sentBytesTotal`（累计已投递 U64）与 `acknowledgedBytesTotal`（根据已确认批边界累计的 U64），只在本批字节数不超过 `grantedBytesTotal-sentBytesTotal` 时发送；结果返回 `ackCursor,grantedBytesTotal,sentBytesTotal,acknowledgedBytesTotal`。包含 reader_gap 的批按相同边界 ACK，确认代表客户端已处理缺口说明，不宣称收到了缺失原字节。相同 subscriptionId/cursor 的同批重投保持内容不变，不重复增加 sentBytesTotal；客户端只应用一次，并可重复发送相同累计确认，不让重投或确认重试加倍额度。始终要求 `grantedBytesTotal-acknowledgedBytesTotal<=queueBytes`，包含未确认的在途数据，不能靠不确认却不断补额度制造无界队列；ackCursor 必须是订阅初始 after 游标或已发送完整批的边界，且不得回退或超过已发送游标。初始 after 的已确认字节数为 `"0"`，允许 initialCreditBytes=0 时先据此授予首批额度；旧/超前或批中游标拒绝 INVALID_ARGUMENT。credit 仅控制当前订阅投递，不能替代原始流读取授权或暂停设备采集。余额耗尽时保持有界排队，达到队列上限按 overflowPolicy 排入 ReaderGap/停止/授权流控；订阅重建后信用与计数重新开始，旧 subscriptionId 的确认不影响新订阅。
 
-Host 默认源环预算为每会话 16 MiB、全 Host 128 MiB。reader 为每个最多 4 MiB、合计 128 MiB，最多 64 个，单批最多 256 KiB，RX 单条最多 16 KiB。内存预算包含载荷、元数据、待确认批、IPC 排队和编码暂存。共享字节在最后一个 Host 所有者释放时归还，重投共享同批内容。`stream.read` 的结果和暂存也计入 reader 总预算，预算随内部回包移交，写完、拒绝或断连时释放。内存预算与按 RawBatch 实际 JSON 字节计费的 credit 分开计算。队列容纳不了所需元数据时返回 LIMIT_EXCEEDED。IPC 帧预留按带空 Base64 字段的 JSON 长度加上精确编码长度计算。帧上限和投递预算在编码正文前校验。 [Host 默认预算](../../crates/host/src/stream/mod.rs)
+Host 默认源环预算为每会话 16 MiB、全 Host 128 MiB。reader 为每个最多 4 MiB、合计 128 MiB，最多 64 个，单批最多 256 KiB，RX 单条最多 16 KiB。内存预算包含载荷、元数据、待确认批、IPC 排队和编码暂存。共享字节在最后一个 Host 所有者释放时归还，重投共享同批内容。`stream.read` 的结果和暂存也计入 reader 总预算，预算随内部回包移交，写完、拒绝或断连时释放。内存预算与按 RawBatch 实际 JSON 字节计费的 credit 分开计算。队列容纳不了所需元数据时返回 `LIMIT_EXCEEDED`。准备批次按一份 Base64 正文长度预留，RX 取当前分片，TX 取整条意图或回执。元数据和临时空间另计。IPC 帧预留按带空 Base64 字段的 JSON 长度加上精确编码长度计算。帧上限和投递预算在编码正文前校验。 [Host 默认预算](../../crates/host/src/stream/mod.rs)
 
 订阅保存创建时的授权代次和生命周期标记。撤权后再授权不能复活旧批，session epoch 改变后须重新取得游标并订阅；旧批尚未开始写入时丢弃，已开始写入时终止该物理连接，避免残帧与下一帧拼接。raw 连接依附自己的控制连接；只断 raw 不结束状态订阅，断控制连接会清理其 raw reader，同 actor 的其他连接独立。
 
@@ -106,15 +110,17 @@ TX 结果为 `TxReceipt={operationId,sessionId,sessionEpoch,outcome,bytesBase64,
 
 等待时长由执行 Host 单调时钟判定。显式 `dispatchWindow` 同时约束资源 Host 的墙钟和首次有效检查时冻结的单调截止点。窗口上下界倒置时拒绝输入。Host 在排队前、排队期间和设备实际派发前持续复核。超窗回执为 `rejected`，已接纳和未知字节范围为空，`backendError.code` 为 `TX_DISPATCH_WINDOW_MISSED`。U64 wire 值进入 JS timer 前须校验并转换为有界安全整数；v0 单次可配置时限范围 `"1"` 至 `"2147483647"` ms，`"0"` 仅按相应 schema 明确表示立即检查，不表示无限。更长任务使用截止时间和分段等待，不能把十进制字符串直接传 setTimeout。Rust 与 Node 使用相同单位及起算点。
 
-| 字段                 | 起算点与范围                                                        |
-| -------------------- | ------------------------------------------------------------------- |
-| `queueWaitMs`        | 接纳进入队列起，到获得仲裁；到期终结未开始部分，不更改已执行项      |
-| `readWaitMs`         | 本次等待读调用起，到至少一块数据可用；只影响 reader                 |
-| `writeWaitMs`        | 本次后端写入开始起；到期记录已知接受/未知范围并结算                 |
-| `interByteIdleMs`    | 最近一个接收字节/读块的源时间起；精度取决于来源，不能推断线级间隔   |
-| `responseWaitMs`     | 协议定义的发送/排空边界起；事务 schema 必须明确该边界，迟到应答另标 |
-| `reconnectBackoffMs` | 一次失败/断开已结算起，到下一身份核对与打开尝试；不包含旧队列重放   |
-| `ttlMs`              | 执行 Host 接纳 acquire/renew 时起；续租不会延长已过期租约           |
+| 字段                 | 起算点与范围                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `queueWaitMs`        | 接纳进入队列起，到获得仲裁；到期终结未开始部分，不更改已执行项                                                 |
+| `readWaitMs`         | 从本次后端读调用起，Host 单轮上限 20 毫秒。允许提前返回和合批，空读后继续处理控制请求                          |
+| `writeWaitMs`        | 本次后端写入开始起；到期记录已知接受/未知范围并结算                                                            |
+| `idleTimeoutMs`      | 首方分帧比较相邻非空接收块的源时间差，达到阈值时分帧。精度取决于来源                                           |
+| `responseTimeoutMs`  | 首方自动化和 Modbus 从完整写入回执计至匹配应答的末块。可选的 `lateResponseWaitMs` 只用于识别迟到，不能改写超时 |
+| `reconnectBackoffMs` | 一次失败/断开已结算起，到下一身份核对与打开尝试；不包含旧队列重放                                              |
+| `ttlMs`              | 执行 Host 接纳 acquire/renew 时起；续租不会延长已过期租约                                                      |
+
+[跨端超时对照](../acceptance/connections.md#等待与超时line-17)列出各字段的单位、到期处理和取消结果。
 
 客户端 RPC 的等待超时是传输层设置，与以上业务超时独立。传输超时后先查 operation，不提交新 ID 自动补发。
 
@@ -137,7 +143,7 @@ TX 结果为 `TxReceipt={operationId,sessionId,sessionEpoch,outcome,bytesBase64,
 | `tx.drain`                | `writeWaitMs`                                              | 驱动 drain 的确定结果/超时/未知；不确认对端已接收                                                                     |
 | `session.purge`           | `direction: rx\|tx\|both,scope: application\|driver\|both` | `direction,scope,outcome: completed\|partial\|unknown,affectedOperationIds,ranges,unknownExtent`；按 backend 能力执行 |
 
-purge 中 ranges 是带 direction 的字节区间，unknownExtent 为 boolean。application purge 终结指定方向应用未处理队列，不影响已进入驱动的发送；driver purge 只报告驱动提供的范围，未知时如实标记。等待取消只停止等待；purge/超时均保留既有历史和回执，发布 gap/control 连续性边界。不能把 TX 队列空、drain、清空和收到对端响应视为同一状态。
+purge 中 ranges 是带 direction 的字节区间，unknownExtent 为 boolean。application purge 终结指定方向应用未处理队列，不影响已进入驱动的发送；driver purge 只报告驱动提供的范围，未知时如实标记。仅清空驱动时先等发送仲裁，等待中取消则为 `cancelled`，不产生清空回执。若应用阶段已完成，等待驱动期间取消同样为 `cancelled`，保留应用阶段的 `partial` 回执和受影响的操作号。设备命令队列已满时，未投递的驱动清空以 `failed` 和 `HOST_BUSY` 结束，不报告驱动缺口。已执行的应用清空仍有对应的控制记录。已投递而结果未知时保留未知范围。停止等待、清空和超时均保留既有历史与回执。不能把 TX 队列空、drain、清空和收到对端响应视为同一状态。
 
 领域 code：`CONFIGURATION_CONFLICT`、`CONFIGURATION_PENDING`、`CONTROL_CONFLICT`、`CONTROL_UNKNOWN`、`LEASE_CONFLICT`、`LEASE_EXPIRED`、`QUEUE_TIMEOUT`、`WRITE_TIMEOUT`、`BACKEND_DISCONNECTED`、`READER_OVERFLOW`、`CAPTURE_IO_FAILED`、`SOURCE_CHANGED`、`TARGET_EXISTS`、`CAPTURE_INCOMPLETE`、`CAPTURE_CORRUPT`。这些 code 采用 Host Error 结构；可重试也必须遵守原 requestId 的去重与结果查询。
 
@@ -191,7 +197,7 @@ Host 内部录制 reader 使用接纳后实际绑定的源会话读取规则和�
 | S10 | verify 得 fingerprint F、恢复边界 K                             | 修改任一源卷后另存；另一路目标已存在                      | 分别 SOURCE_CHANGED/TARGET_EXISTS；原源和既有目标均不被覆盖，验证证据保留                                                            |
 | S11 | 应用队列含 O1/O2，O1 已进驱动；OS 尚有字节                      | waitBoundary(O1) 取消，再 purge(application,tx)，再 drain | 等待取消不撤 O1；仅未执行 O2 终结，历史 TX 保留；drain 自己报告完成/未知，不假装对端响应                                             |
 | S12 | A interactive 租约及 B 接纳的 independent 任务 T；B 本地任务 L  | A Host 失联至租约到期，再 B 撤销 A 共享                   | 首步交互未执行写入终结、T/L 继续；撤销后 T 按取消点结算，L 继续；A 重连查旧 O，不复活队列                                            |
-| S13 | transaction 等待应答，普通发送 N 排队                           | 到 responseWaitMs，注入迟到响应并释放事务                 | 事务超时有终态，迟到响应标来源/归属；N 在租约结算后执行，不插入事务字节中                                                            |
+| S13 | transaction 等待应答，普通发送 N 排队                           | 到 responseTimeoutMs，注入迟到响应并释放事务              | 事务超时有终态，迟到响应标来源/归属；N 在租约结算后执行，不插入事务字节中                                                            |
 | S14 | 浏览器插件 UI 正订阅、Host capture/任务运行                     | 关闭 UI/AbortSignal，再打开                               | 只释放 subscription，capture/任务继续；快照+cursor 重建状态；显式 cancel 才结算任务                                                  |
 | S15 | capture 中 TX accepted [0,3)、unknown [3,5)                     | replay.open；再显式 preview/transmit                      | open 后端写计数=0；发送预览默认仅 3 字节，unknown 不自动重放；目标 epoch 改变则拒绝                                                  |
 | S16 | recording 已停，全部卷 synced，索引缺失/错误                    | finalize 独立读回验证                                     | CAPTURE_INCOMPLETE/CAPTURE_CORRUPT，不能 complete 或提高 verified 越过索引可证前缀                                                   |

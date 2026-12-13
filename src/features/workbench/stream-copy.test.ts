@@ -36,7 +36,7 @@ const firstEvent = {
   },
 } as const;
 
-const source: StreamItem[] = [
+const source = [
   { kind: "source", event: firstEvent },
   {
     kind: "source",
@@ -56,7 +56,7 @@ const source: StreamItem[] = [
       },
     },
   },
-];
+] satisfies StreamItem[];
 const projected = source.map((item, itemIndex) => ({ item, itemIndex }));
 const rows = [
   {
@@ -75,6 +75,58 @@ const selection: StreamHexSelection = {
 };
 
 describe("copying selected stream bytes", () => {
+  it.each([true, false])(
+    "keeps cross-row bytes exact and decodes only continuous fragments together (same message=%s)",
+    (sameMessage) => {
+      const events = projected.map(({ item, itemIndex }) => {
+        const { event } = item;
+        const { byteStart, byteEnd } = event.payload;
+        const message = {
+          messageId: sameMessage ? "one" : event.eventSeq,
+          messageType: "binary",
+          messageLength: sameMessage
+            ? "7"
+            : String(BigInt(byteEnd) - BigInt(byteStart)),
+          fragmentOffset: sameMessage ? String(BigInt(byteStart) - start) : "0",
+        };
+        return {
+          itemIndex,
+          item: {
+            ...item,
+            event: { ...event, payload: { ...event.payload, message } },
+          },
+        };
+      });
+      const separateRows = events.map(({ item, itemIndex }) => ({
+        hexSource: item.event.eventSeq,
+        hexLane: "rx",
+        offset: item.event.payload.byteStart,
+        byteEnd: item.event.payload.byteEnd,
+        hex: itemIndex === 0 ? "FF 41 E4" : "B8 AD 42 00",
+        itemIndexes: [itemIndex],
+      }));
+      const selected = readStreamCopySample(separateRows, events, {
+        start: { ...selection.start, source: "1" },
+        end: { ...selection.end, source: "2" },
+        backwards: false,
+      });
+      if (!selected) throw new Error("Missing cross-row byte selection");
+      const copy = (format: Parameters<typeof formatStreamCopy>[1]) =>
+        formatStreamCopy(selected, format, "utf-8", "source");
+      expect(copy("hex")).toBe("41 E4 B8 AD 42");
+      expect(copy("base64")).toBe("QeS4rUI=");
+      expect(streamExportPage(selected, 0).rows[0]?.hex).toBe("41 E4 B8 AD 42");
+      expect(copy("text")).toBe(sameMessage ? "A中B" : "A\uFFFD\uFFFD\uFFFDB");
+      expect(
+        copy("timed")
+          .split("\n")
+          .map((line) => line.split("\t").at(-1)),
+      ).toEqual(
+        sameMessage ? ['"A"', '"中B"'] : ['"A\uFFFD"', '"\uFFFD\uFFFDB"'],
+      );
+    },
+  );
+
   it("uses the same byte range in all formats and keeps joined rows' source times", () => {
     const selected = readStreamCopySample(rows, projected, selection);
     expect(selected?.bytes).toEqual(Uint8Array.of(65, 228, 184, 173, 66));

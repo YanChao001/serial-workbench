@@ -1,5 +1,5 @@
 import { ContractValidationError } from "@serial-workbench/contracts";
-import { bytesToBase64 } from "@/lib/base64";
+import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import {
   compareModbusExchange,
   type ModbusUnitRouting,
@@ -212,9 +212,7 @@ export function registerResult(
     throw new ContractValidationError(
       "Modbus register result requires the matched response",
     );
-  const bytes = Uint8Array.from(atob(response.bytesBase64), (byte) =>
-    byte.charCodeAt(0),
-  );
+  const bytes = base64ToBytes(response.bytesBase64);
   if (
     bytesToBase64(bytes) !== response.bytesBase64 ||
     BigInt(bytes.length) !== response.byteEnd - response.byteStart

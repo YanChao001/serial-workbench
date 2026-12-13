@@ -12,7 +12,7 @@ mod provenance;
 mod reader;
 mod ring;
 pub use reader::{PreparedRawBatch, RawSubscription};
-pub(crate) use ring::{Budget, Lease as RawMemoryLease, validate_settlement};
+pub(crate) use ring::{Budget, Lease as RawMemoryLease, validate_settlement, validate_tx_receipt};
 use ring::{SourceEvent, SourceInner, SourceState};
 
 #[derive(Clone)]
@@ -63,20 +63,19 @@ pub struct SessionSourceEnd {
 pub struct PreparedTxIntent {
     pending: ring::PendingTx,
     meta: SourceMeta,
-    allocation: Arc<ring::Allocation>,
+    pin: Arc<ring::TxPin>,
     event_cost: usize,
 }
 pub struct TxIntentRef {
     source: Arc<SourceInner>,
     event: Arc<SourceEvent>,
     evidence: Mutex<ring::TxEvidence>,
+    // 最后再释放占用标记，避免其他线程把尚存的意图或回执当成可回收空间。
+    pin: Arc<ring::TxPin>,
 }
 impl TxIntentRef {
     pub(crate) fn write_payload(&self) -> WritePayload {
-        WritePayload::retained(
-            self.event.allocation.bytes.clone(),
-            self.event.allocation.clone(),
-        )
+        WritePayload::retained(self.event.allocation.bytes.clone(), self.pin.clone())
     }
 }
 #[derive(Clone)]
@@ -214,7 +213,7 @@ impl StreamHub {
         let budget = Budget::new(self.inner.limits.source_bytes);
         let metadata = (budget.take(4096)?, self.inner.source_budget.take(4096)?);
         let source = Arc::new(SourceInner {
-            _metadata: metadata,
+            metadata,
             identity: self.inner.identity.clone(),
             key,
             target,

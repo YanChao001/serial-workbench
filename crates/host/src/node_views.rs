@@ -138,7 +138,7 @@ impl Host {
             let chunk = access
                 .assets
                 .read(params.path.as_ref().unwrap_or(&entry), params.offset)?;
-            let bytes_base64 = Bytes::try_from(STANDARD.encode(chunk.bytes).as_str())?;
+            let bytes_base64 = Bytes::try_from(STANDARD.encode(chunk.bytes))?;
             access.check(&host, &actor)?;
             Ok(NodeViewAssetReadResult {
                 package_id: access.binding.package().clone(),

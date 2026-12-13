@@ -465,6 +465,68 @@ async fn cancellation_before_dispatch_does_not_count_as_a_write_error() {
     h.host.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn empty_os_queue_does_not_confirm_a_cancelled_or_timed_out_drain() {
+    for cancel in [true, false] {
+        let h = Harness::with_probe(support::Probe {
+            drain_hold: AtomicBool::new(true),
+            read_source: Some(Box::new(|_, _| {
+                Ok(ReadBlock {
+                    bytes: Arc::from([]),
+                    message: None,
+                })
+            })),
+            ..Default::default()
+        })
+        .await;
+        let target = h.open("drain-observation").await;
+        let drain = h
+            .invoke(h.call(&target, "tx.drain", serde_json::json!({"writeWaitMs":"10"})))
+            .await;
+        support::until(|| h.probe.drain_started.load(Ordering::SeqCst)).await;
+        h.clock.advance_ms(9);
+        let before = h.host.activity_count();
+        let status = h
+            .host
+            .query(
+                &h.actor,
+                query(&h.store, &h.actor, &target, "tx.queueStatus"),
+            )
+            .await
+            .unwrap();
+        assert!(matches!(status, QueryResult::Queue(v) if v.pending_bytes.get() == 0));
+        assert_eq!(
+            h.host.activity_count(),
+            before,
+            "queue polling should stay silent"
+        );
+        let current = || h.store.get(&h.actor, &drain.operation_id).unwrap();
+        assert_eq!(current().state, OperationState::Running);
+        if cancel {
+            h.cancel(&drain).await;
+        } else {
+            h.clock.advance_ms(1);
+        }
+        let done = h.wait(&drain.operation_id).await;
+        let stopped = h.probe.drain_cancelled.lock().unwrap().clone().unwrap();
+        assert!(stopped.load(Ordering::SeqCst));
+        assert_eq!(done.state, OperationState::Unknown);
+        assert_eq!(
+            done.result,
+            Some(ActionResult::Drained(DrainReceipt {
+                status: ControlStatus::Unknown,
+            }))
+        );
+        assert_eq!(
+            h.host.devices().snapshot(&target).await.unwrap().tx_gate,
+            TxGate::ControlUnknown
+        );
+        h.probe.drain_release.store(true, Ordering::SeqCst);
+        h.host.shutdown().await.unwrap();
+        assert_eq!(current(), done);
+    }
+}
+
 // Break caught: sampling fills all owner slots or a cancelled sample still touches the backend.
 #[tokio::test]
 async fn sampling_is_bounded_and_cancelled_query_releases_without_blocking_control_or_close() {

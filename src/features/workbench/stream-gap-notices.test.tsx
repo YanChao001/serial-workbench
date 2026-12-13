@@ -86,11 +86,20 @@ it.each([sourceGap, readerGap])(
     const view = render(
       <StreamView items={[second, first, second, third]} labels={labels} />,
     );
+    const rowKeys = () =>
+      Array.from(
+        view.container.querySelectorAll<HTMLElement>('[data-direction="gap"]'),
+        (row) => row.dataset.streamRowKey,
+      );
+    const before = rowKeys();
+    expect(before).toHaveLength(4);
+    expect(new Set(before).size).toBe(4);
     expect(getUserLog()[0]?.count).toBe(3);
     expect(toast.custom).toHaveBeenCalledOnce();
     view.rerender(
       <StreamView items={[first, second, third]} labels={labels} />,
     );
+    expect(rowKeys()).toEqual([before[1], before[0], before[3]]);
     expect(getUserLog()[0]?.count).toBe(3);
     expect(toast.custom).toHaveBeenCalledOnce();
   },

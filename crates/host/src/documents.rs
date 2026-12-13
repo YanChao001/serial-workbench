@@ -3,6 +3,7 @@
 mod command_archive_api;
 use crate::{
     auth::{AuthService, AuthenticatedActor},
+    device::DeviceLocation,
     files::FileService,
     settings::{SettingsService, export_document, import_document},
     state::ProjectionStore,
@@ -209,13 +210,25 @@ impl DocumentService {
             let params: WorkspaceListParams = decode(&query.params)?;
             let stamp = self.auth.snapshot(actor)?.capture_grants();
             let rows = self.store.workspace_page(params.after)?;
-            let next_cursor = (rows.len() == 64).then(|| rows.last().expect("full page").0.clone());
+            let count = rows.len();
             let authorization = self.auth.snapshot(actor)?;
             if let Some(stamp) = &stamp {
                 authorization.validate_grants(stamp)?;
             }
             let mut workspaces = Vec::new();
-            for (_, id, revision, name) in rows {
+            let mut next_cursor = None;
+            let mut content_bytes = 0usize;
+            for (index, (cursor, id, revision, name)) in rows.into_iter().enumerate() {
+                let after = (index + 1 < count || count == 64).then_some(cursor);
+                let envelope = QueryResult::Workspaces(WorkspaceListResult {
+                    workspaces: Vec::new(),
+                    next_cursor: after.clone(),
+                });
+                let capacity =
+                    INLINE_DOCUMENT_BYTES - wire_bytes(&envelope, INLINE_DOCUMENT_BYTES)?;
+                if content_bytes > capacity {
+                    break;
+                }
                 let target = Target {
                     host_id: query.host_id.clone(),
                     kind: ResourceKind::try_from("workspace")?,
@@ -224,20 +237,31 @@ impl DocumentService {
                     session_epoch: None,
                 };
                 match authorization.require("metadata.read", &target) {
-                    Ok(()) => workspaces.push(WorkspaceSummary {
-                        scope: Self::reference(&target)?,
-                        name,
-                        revision,
-                    }),
-                    Err(error) if error.code == "PERMISSION_DENIED" => continue,
+                    Ok(()) => {
+                        let entry = WorkspaceSummary {
+                            scope: Self::reference(&target)?,
+                            name,
+                            revision,
+                        };
+                        let prefix = content_bytes + usize::from(!workspaces.is_empty());
+                        let bytes = match wire_bytes(&entry, capacity.saturating_sub(prefix)) {
+                            Ok(bytes) => bytes,
+                            Err(_) if !workspaces.is_empty() => break,
+                            Err(error) => return Err(error),
+                        };
+                        content_bytes = prefix + bytes;
+                        workspaces.push(entry);
+                    }
+                    Err(error) if error.code == "PERMISSION_DENIED" => {}
                     Err(error) => return Err(error),
                 }
+                // 被过滤的行也向前推进。当前项放不下时，下一页仍从上一行之后读取。
+                next_cursor = after;
             }
             let result = QueryResult::Workspaces(WorkspaceListResult {
                 workspaces,
                 next_cursor,
             });
-            wire_budget(&result)?;
             let authorization = self.auth.snapshot(actor)?;
             if let Some(stamp) = &stamp {
                 authorization.validate_grants(stamp)?;
@@ -298,7 +322,7 @@ impl DocumentService {
         actor: &AuthenticatedActor,
         call: &Call,
         action: BuiltinAction,
-        descriptor: Option<DeviceDescriptor>,
+        location: Option<DeviceLocation>,
         operation_id: &Id,
     ) -> Settlement {
         let outcome = match action {
@@ -319,7 +343,7 @@ impl DocumentService {
                         None,
                     )
                 }),
-            _ => self.save(actor, call, action, descriptor),
+            _ => self.save(actor, call, action, location),
         };
         match outcome {
             Ok((result, error)) => Settlement {
@@ -430,7 +454,7 @@ impl DocumentService {
         actor: &AuthenticatedActor,
         call: &Call,
         action: BuiltinAction,
-        descriptor: Option<DeviceDescriptor>,
+        location: Option<DeviceLocation>,
     ) -> HostResult<(ActionResult, Option<HostError>)> {
         let reference = Self::reference(&call.target)?;
         let lock = self.document_lock(&reference)?;
@@ -451,7 +475,7 @@ impl DocumentService {
                         decode::<FavoritesSaveParams>(&call.params)?.binding_ids;
                 } else {
                     let params: RebindParams = decode(&call.params)?;
-                    let descriptor = descriptor.ok_or_else(invalid)?;
+                    let descriptor = location.as_ref().ok_or_else(invalid)?.descriptor();
                     if descriptor.device_id != params.device_id
                         || descriptor.host_id != call.target.host_id
                     {
@@ -471,10 +495,10 @@ impl DocumentService {
                         .iter_mut()
                         .find(|binding| binding.binding_id == params.binding_id)
                         .ok_or_else(invalid)?;
-                    binding.host_id = descriptor.host_id;
-                    binding.device_id = descriptor.device_id;
-                    binding.port_name = Some(descriptor.system_name);
-                    binding.fingerprint = descriptor.fingerprint;
+                    binding.host_id = descriptor.host_id.clone();
+                    binding.device_id = descriptor.device_id.clone();
+                    binding.port_name = Some(descriptor.system_name.clone());
+                    binding.fingerprint = descriptor.fingerprint.clone();
                 }
                 value.validate()?;
                 Document::Workspace(WorkspaceDocumentResult {
@@ -544,7 +568,12 @@ impl DocumentService {
                         Document::Workspace(mut result) => {
                             result.document =
                                 WorkspaceService::new(self.store.clone(), call.target.id.clone())
-                                    .save(expected, result.document.value)?;
+                                    .save_checked(expected, result.document.value, || {
+                                    if let Some(location) = &location {
+                                        location.check()?;
+                                    }
+                                    Ok(())
+                                })?;
                             Document::Workspace(result)
                         }
                     })
@@ -606,19 +635,18 @@ fn object(value: &impl Serialize) -> HostResult<JsonObject> {
     serde_json::from_value(serde_json::to_value(value).map_err(|_| invalid())?)
         .map_err(|_| invalid())
 }
-fn wire_budget(value: &impl Serialize) -> HostResult<()> {
-    // 为 RpcReply/Operation 信封预留空间；大结果的 ObjectRef 导出由后续 FileService 集成接入。
-    serial_workbench_ipc::frame::encoded_length(
-        value,
-        serial_workbench_ipc::frame::MAX_FRAME_BYTES - 16 * 1024,
-    )
-    .map_err(|_| {
+// 为 RpcReply / Operation 信封预留空间。
+const INLINE_DOCUMENT_BYTES: usize = serial_workbench_ipc::frame::MAX_FRAME_BYTES - 16 * 1024;
+fn wire_bytes(value: &impl Serialize, limit: usize) -> HostResult<usize> {
+    serial_workbench_ipc::frame::encoded_length(value, limit).map_err(|_| {
         HostError::new(
             "LIMIT_EXCEEDED",
             "Document result exceeds the inline response budget",
         )
-    })?;
-    Ok(())
+    })
+}
+fn wire_budget(value: &impl Serialize) -> HostResult<()> {
+    wire_bytes(value, INLINE_DOCUMENT_BYTES).map(|_| ())
 }
 fn invalid() -> HostError {
     HostError::new(
@@ -636,10 +664,11 @@ fn unavailable() -> HostError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn document_export_checks_each_phase_once_and_exports_the_loaded_value() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = Store::open(directory.path()).unwrap();
+    fn reader(
+        directory: &std::path::Path,
+        action: BuiltinAction,
+    ) -> (DocumentService, AuthenticatedActor, Query) {
+        let store = Store::open(directory).unwrap();
         let identity = store.begin_instance().unwrap();
         let auth = AuthService::new(
             store.clone(),
@@ -654,8 +683,7 @@ mod tests {
             auth.clone(),
             crate::state::ProjectionLimits::default(),
         );
-        let documents = DocumentService::new(store.clone(), auth.clone(), projections);
-        let action = BuiltinAction::SettingsExport;
+        let documents = DocumentService::new(store, auth, projections);
         let query = Query {
             protocol_version: ProtocolVersion::V1_0,
             host_id: identity.host_id.clone(),
@@ -664,22 +692,121 @@ mod tests {
             request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
             action_id: action.spec().action_id.clone(),
             target: Target {
-                host_id: identity.host_id,
-                kind: ResourceKind::try_from("settings").unwrap(),
-                id: Id::try_from("shared").unwrap(),
+                host_id: identity.host_id.clone(),
+                kind: ResourceKind::try_from("host").unwrap(),
+                id: identity.host_id,
                 session_id: None,
                 session_epoch: None,
             },
             params: JsonObject::new(),
             reveal_target: action.spec().reveal_target.clone(),
         };
-        let expected = SettingsService::new(store).export_json().unwrap();
-        let before = auth.document_reads();
+        (documents, actor, query)
+    }
+
+    #[test]
+    fn document_export_checks_each_phase_once_and_exports_the_loaded_value() {
+        let directory = tempfile::tempdir().unwrap();
+        let action = BuiltinAction::SettingsExport;
+        let (documents, actor, mut query) = reader(directory.path(), action);
+        query.target.kind = ResourceKind::try_from("settings").unwrap();
+        query.target.id = Id::try_from("shared").unwrap();
+        let expected = SettingsService::new(documents.store.clone())
+            .export_json()
+            .unwrap();
+        let before = documents.auth.document_reads();
         let QueryResult::DocumentJson(exported) = documents.query(&actor, &query, action).unwrap()
         else {
             panic!("expected a document export")
         };
         assert_eq!(exported.json, expected);
-        assert_eq!(auth.document_reads() - before, 2);
+        assert_eq!(documents.auth.document_reads() - before, 2);
+    }
+
+    #[test]
+    fn workspace_list_pages_large_escaped_names_without_skipping_visible_workspaces() {
+        let directory = tempfile::tempdir().unwrap();
+        let action = BuiltinAction::WorkspaceList;
+        let (documents, actor, mut query) = reader(directory.path(), action);
+        let name = "\"串口\\".repeat(40_000);
+        for index in 0..6 {
+            let id = Id::try_from(format!("bench-{index}").as_str()).unwrap();
+            WorkspaceService::new(documents.store.clone(), id)
+                .save(
+                    0.into(),
+                    WorkspaceDocument {
+                        name: name.clone(),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+        }
+        let mut expected: Vec<_> = documents
+            .store
+            .workspace_page(None)
+            .unwrap()
+            .into_iter()
+            .map(|(_, id, _, _)| id)
+            .collect();
+        let private = expected.remove(1);
+        let operator = documents
+            .auth
+            .authenticate_user_control(
+                &Id::try_from("operator").unwrap(),
+                &ContextToken::try_from("document-control").unwrap(),
+            )
+            .unwrap();
+        documents
+            .auth
+            .revoke(
+                &operator,
+                RevokeParams {
+                    actor_id: actor.id().clone(),
+                    permissions: vec!["metadata.read".into()],
+                    targets: vec![Target {
+                        kind: ResourceKind::try_from("workspace").unwrap(),
+                        id: private,
+                        ..query.target.clone()
+                    }],
+                },
+            )
+            .unwrap();
+        let mut seen = Vec::new();
+        for size in [2, 2, 1] {
+            let result = documents.query(&actor, &query, action).unwrap();
+            wire_budget(&result).unwrap();
+            let QueryResult::Workspaces(page) = result else {
+                panic!("expected workspace list")
+            };
+            assert_eq!(page.workspaces.len(), size);
+            for entry in page.workspaces {
+                assert!(entry.name == name);
+                seen.push(entry.scope.target.id);
+            }
+            assert_eq!(page.next_cursor.is_some(), seen.len() < expected.len());
+            query.params = object(&WorkspaceListParams {
+                after: page.next_cursor,
+            })
+            .unwrap();
+        }
+        assert_eq!(seen, expected);
+    }
+
+    #[test]
+    fn workspace_list_rejects_a_single_oversized_entry_instead_of_repeating_the_cursor() {
+        let directory = tempfile::tempdir().unwrap();
+        let action = BuiltinAction::WorkspaceList;
+        let (documents, actor, query) = reader(directory.path(), action);
+        WorkspaceService::new(documents.store.clone(), Id::try_from("large").unwrap())
+            .save(
+                0.into(),
+                WorkspaceDocument {
+                    name: "\"".repeat(serial_workbench_ipc::frame::MAX_FRAME_BYTES / 2),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let error = documents.query(&actor, &query, action).unwrap_err();
+        assert_eq!(error.code, "LIMIT_EXCEEDED");
     }
 }

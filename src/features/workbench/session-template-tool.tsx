@@ -1,6 +1,15 @@
-import { lazy, Suspense, useId, useState, type MouseEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type {
+  DeviceDescriptor,
   SerialConfiguration,
   SessionSnapshot,
 } from "@serial-workbench/contracts";
@@ -16,8 +25,7 @@ const AtTool = lazy(() => import("./at-tool"));
 const ModbusServerTool = lazy(() => import("./modbus-server-tool"));
 
 export type SessionTemplateConnection = {
-  deviceId?: string;
-  deviceName?: string;
+  device?: DeviceDescriptor;
   eligible: boolean;
   canOpen: boolean;
   opening: boolean;
@@ -57,8 +65,27 @@ export default function SessionTemplateTool({
     session.configuration.stopBits === template.line.stopBits &&
     session.configuration.flowControl === template.line.flowControl;
 
+  const canOpen = connection.canOpen && !missing;
+  const { device } = connection;
+  const destination = JSON.stringify([
+    device?.hostId,
+    device?.deviceId,
+    device?.systemName,
+    device?.fingerprint,
+  ]);
+  const openRevision = useRef(0);
+  // 确认期间换设备、进入重绑或关闭面板后，恢复原状态也不能复用旧点击。
+  useLayoutEffect(
+    () => () => {
+      openRevision.current++;
+    },
+    [canOpen, destination, selected],
+  );
+
   async function openTemplate() {
-    if (connection.canOpen && !missing && (await beforeReplace()))
+    if (!canOpen) return;
+    const revision = openRevision.current;
+    if ((await beforeReplace()) && revision === openRevision.current)
       connection.open({ ...configuration, ...template.line });
   }
 
@@ -119,7 +146,7 @@ export default function SessionTemplateTool({
       </div>
       <div className="grid gap-1 text-sm wrap-anywhere">
         <p className="font-medium">
-          {connection.deviceName ?? t("sessionTemplate.chooseDevice")}
+          {device?.systemName ?? t("sessionTemplate.chooseDevice")}
         </p>
         <p className="text-muted-foreground">
           {t(`sessionTemplate.help.${selected}`)}
@@ -142,7 +169,7 @@ export default function SessionTemplateTool({
           </Link>
         </div>
       )}
-      {!connection.eligible && connection.deviceName && (
+      {!connection.eligible && device?.systemName && (
         <p role="status">{t("sessionTemplate.ineligible")}</p>
       )}
       {session && (
@@ -158,7 +185,7 @@ export default function SessionTemplateTool({
       <Button
         size="sm"
         className="h-auto min-h-(--control-height) w-fit max-w-full py-1 whitespace-normal"
-        disabled={!connection.canOpen || missing}
+        disabled={!canOpen}
         aria-busy={connection.opening || undefined}
         onClick={() => void openTemplate()}
       >

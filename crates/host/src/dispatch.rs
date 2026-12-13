@@ -92,6 +92,8 @@ struct HostInner {
     #[cfg(test)]
     admission_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     #[cfg(test)]
+    rebind_after_accept: crate::node_test_gates::GateSlot,
+    #[cfg(test)]
     catalog_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     #[cfg(test)]
     node_test_gates: crate::node_test_gates::NodeTestGates,
@@ -144,6 +146,7 @@ enum CredentialSendSource {
 }
 enum DeviceSource {
     Native,
+    VirtualOnly,
     Provider(Arc<dyn crate::device::DeviceProvider>),
     Opener(TransportOpener),
 }
@@ -326,6 +329,24 @@ impl Host {
         )
         .await
     }
+    /// 保留随包插件传输与虚拟设备，不启动系统串口发现。
+    pub async fn with_bundled_virtual_devices(
+        store: Store,
+        auth: AuthService,
+        snapshot: StartupConfigSnapshot,
+        runtime: crate::node_runtime::VerifiedNodeRuntime,
+    ) -> HostResult<Self> {
+        Self::initialize(
+            store,
+            auth,
+            Arc::new(crate::clock::SystemClock::new()?),
+            DeviceSource::VirtualOnly,
+            Some(snapshot),
+            Some(runtime),
+        )
+        .await
+    }
+
     pub async fn with_verified_node_runtime_native(
         store: Store,
         auth: AuthService,
@@ -371,6 +392,13 @@ impl Host {
             ProjectionStore::new(identity.clone(), auth.clone(), ProjectionLimits::default());
         let (device_runtime, opener) = match source {
             DeviceSource::Opener(opener) => (None, opener),
+            DeviceSource::VirtualOnly => {
+                let runtime = crate::device::DeviceRuntime::virtual_only(
+                    identity.clone(),
+                    projections.clone(),
+                )?;
+                (Some(runtime.clone()), runtime.opener())
+            }
             DeviceSource::Native => {
                 let runtime_identity = identity.clone();
                 let runtime_projections = projections.clone();
@@ -522,6 +550,8 @@ impl Host {
                 catalog_watchers: tokio::sync::Mutex::new(HashMap::new()),
                 #[cfg(test)]
                 admission_gate: Mutex::new(None),
+                #[cfg(test)]
+                rebind_after_accept: crate::node_test_gates::GateSlot::default(),
                 #[cfg(test)]
                 catalog_gate: Mutex::new(None),
                 #[cfg(test)]
@@ -1143,6 +1173,7 @@ impl Host {
         }
         let action = self.validate(actor, &query, ActionKind::Query).await?;
         if observe
+            && !action.is_session_observation()
             && (action != BuiltinAction::ReplaySearch
                 || matches!(
                     decode::<ReplaySearchParams>(&query.params)?.command,
@@ -1157,8 +1188,6 @@ impl Host {
                     | BuiltinAction::WorkspaceStartupPlan
                     | BuiltinAction::ExperimentExport
                     | BuiltinAction::ExperimentInspect
-                    | BuiltinAction::SessionMetrics
-                    | BuiltinAction::SessionInputs
                     | BuiltinAction::HostMetrics
                     | BuiltinAction::OperationGet
                     | BuiltinAction::CaptureStatus
@@ -2313,7 +2342,9 @@ impl Host {
         let lookup_actor = actor.clone();
         let lookup_call = call.clone();
         let lookup_files = self.inner.files.clone();
-        if let Some(mut existing) = blocking(move || {
+        let rebind_devices =
+            (action == BuiltinAction::DeviceRebind).then(|| self.inner.devices.clone());
+        let (existing, rebind) = blocking(move || {
             let existing = lookup_store.lookup_call(
                 &lookup_actor,
                 &lookup_call,
@@ -2322,10 +2353,18 @@ impl Host {
             if let Some(operation) = &existing {
                 authorize_transfer_result(&lookup_files, &lookup_actor, operation)?;
             }
-            Ok(existing)
+            // 接纳前开始监视，覆盖回执发出后到执行前的换口。目录错误仍由新操作结算。
+            let rebind = rebind_devices
+                .filter(|_| existing.is_none())
+                .map(|devices| {
+                    let params: RebindParams = decode(&lookup_call.params)?;
+                    devices.watch_rebind(&params.device_id)
+                })
+                .transpose();
+            Ok((existing, rebind))
         })
-        .await?
-        {
+        .await?;
+        if let Some(mut existing) = existing {
             operation_inspection::redact_error_details(&mut existing);
             return Ok(existing);
         }
@@ -2564,6 +2603,13 @@ impl Host {
                             return;
                         }
                         let _ = send.send(Ok(operation.clone()));
+                        #[cfg(test)]
+                        if action == BuiltinAction::DeviceRebind {
+                            let gate = host.inner.rebind_after_accept.clone();
+                            tokio::task::spawn_blocking(move || gate.arrive())
+                                .await
+                                .unwrap();
+                        }
                         // Store changes wake the sole projection owner. Starting the
                         // action must not wait for the operation-history display.
                         host.execute_short(
@@ -2574,6 +2620,7 @@ impl Host {
                                 operation,
                             },
                             stamp,
+                            rebind,
                         )
                         .await;
                     }
@@ -2674,6 +2721,7 @@ impl Host {
         action: BuiltinAction,
         accepted: AcceptedCall,
         stamp: Option<GrantStamp>,
+        rebind: HostResult<Option<crate::device::DeviceLocation>>,
     ) {
         #[cfg(any(windows, target_os = "linux"))]
         if matches!(
@@ -2778,43 +2826,7 @@ impl Host {
             }
             store.mark_dispatch(&operation_id)?;
             if action.is_document_action() {
-                let descriptor = (|| {
-                    if action == BuiltinAction::DeviceRebind {
-                        let params: RebindParams = decode(&accepted.call.params)?;
-                        let directory = devices.list()?;
-                        let descriptor = directory
-                            .devices
-                            .into_iter()
-                            .find(|device| device.device_id == params.device_id)
-                            .ok_or_else(|| {
-                                HostError::new(
-                                    "DEVICE_NOT_FOUND",
-                                    "Device is absent from the directory",
-                                )
-                            })?;
-                        if descriptor.fingerprint.transport == DeviceTransportKind::Plugin {
-                            return Err(HostError::new(
-                                "UNSUPPORTED_CAPABILITY",
-                                "Plugin transport bindings need explicit parameters",
-                            ));
-                        }
-                        if directory.stale
-                            && matches!(
-                                descriptor.fingerprint.transport,
-                                DeviceTransportKind::Serial | DeviceTransportKind::Pty
-                            )
-                        {
-                            return Err(HostError::new(
-                                "DISCOVERY_STALE",
-                                "Device discovery must succeed before rebinding",
-                            ));
-                        }
-                        Ok(Some(descriptor))
-                    } else {
-                        Ok(None)
-                    }
-                })();
-                let descriptor = match descriptor {
+                let location = match rebind {
                     Ok(value) => value,
                     Err(error) => {
                         return store.settle(
@@ -2832,7 +2844,7 @@ impl Host {
                     &accepted.actor,
                     &accepted.call,
                     action,
-                    descriptor,
+                    location,
                     &operation_id,
                 );
                 // 命令库将结果证据和数据写入同一事务；其余文档沿用独立回执。
@@ -2956,9 +2968,9 @@ impl Host {
         let actor = actor.clone();
         let target = target.clone();
         blocking(move || {
-            let readable = || auth.require(&actor, "metadata.read", &target);
-            if !actor.is_user_control() {
-                readable()?;
+            let authorization = auth.snapshot(&actor)?;
+            if !actor.is_user_control() && !authorization.is_lan_peer() {
+                authorization.require("metadata.read", &target)?;
             }
             // TransmissionService::cancel and Store::request_cancel check ownership again
             // before signalling or changing state.
@@ -2968,8 +2980,12 @@ impl Host {
                 "session.toolHandoff" | "usb.dfuFlash" | "debug.openOcdFlash"
             ) {
                 auth.require_control(&actor)
-            } else if actor.is_user_control() {
-                readable()
+            } else if authorization.is_lan_peer() && operation.target.kind.as_str() == "session" {
+                // LAN 共享限定到原会话，操作编号本身不是共享资源。
+                authorization.require("metadata.read", &operation.target)?;
+                authorization.require("device.modify", &operation.target)
+            } else if actor.is_user_control() || authorization.is_lan_peer() {
+                authorization.require("metadata.read", &target)
             } else {
                 Ok(())
             }
@@ -5904,6 +5920,186 @@ mod tests {
             "admission duplicate must recheck source authority: {result:?}"
         );
     }
+    struct RebindProvider {
+        host: Id,
+        swapped: AtomicBool,
+        opened: AtomicBool,
+    }
+
+    impl crate::device::DeviceProvider for RebindProvider {
+        fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
+            use crate::device::virtual_backend::VirtualTransport;
+
+            let device = |serial: &str, port: &str| DeviceDescriptor {
+                device_id: id(serial),
+                host_id: self.host.clone(),
+                system_name: port.into(),
+                description: None,
+                manufacturer: None,
+                driver: None,
+                fingerprint: DeviceFingerprint {
+                    transport: DeviceTransportKind::Serial,
+                    vid: Some(1),
+                    pid: Some(2),
+                    serial_number: Some(serial.into()),
+                    topology_path: None,
+                    evidence: IdentityEvidence::SerialNumber,
+                },
+                capabilities: VirtualTransport::new(SerialConfiguration::default()).capabilities(),
+            };
+            let (a, b) = if self.swapped.load(Ordering::SeqCst) {
+                ("sim-2", "sim-1")
+            } else {
+                ("sim-1", "sim-2")
+            };
+            Ok(vec![device("unit-a", a), device("unit-b", b)])
+        }
+
+        fn open(
+            &self,
+            _: &DeviceDescriptor,
+            _: &SerialConfiguration,
+        ) -> BackendResult<Box<dyn Transport>> {
+            self.opened.store(true, Ordering::SeqCst);
+            Err(HostError::new("DEVICE_UNSUPPORTED", "Rebind must not open a device").into())
+        }
+    }
+
+    #[tokio::test]
+    async fn rebind_rejects_a_port_swap_and_return_before_workspace_commit() {
+        assert_rebind_rejects_port_swap(|host| host.documents.before_commit.arm()).await;
+    }
+
+    #[tokio::test]
+    async fn rebind_rejects_a_port_swap_and_return_after_acceptance_before_dispatch() {
+        assert_rebind_rejects_port_swap(|host| host.rebind_after_accept.arm()).await;
+    }
+
+    async fn assert_rebind_rejects_port_swap(
+        arm: impl FnOnce(&HostInner) -> crate::node_test_gates::Gate,
+    ) {
+        use crate::{test_support::Harness, workspace::WorkspaceService};
+
+        let mut h = Harness::new().await;
+        h.host.shutdown().await.unwrap();
+        let provider = Arc::new(RebindProvider {
+            host: h.host_id.clone(),
+            swapped: AtomicBool::new(false),
+            opened: AtomicBool::new(false),
+        });
+        h.host = Host::with_device_provider(
+            h.store.clone(),
+            h.auth.clone(),
+            h.clock.clone(),
+            provider.clone(),
+        )
+        .await
+        .unwrap();
+        let target = Target {
+            host_id: h.host_id.clone(),
+            kind: ResourceKind::try_from("workspace").unwrap(),
+            id: id("bench"),
+            session_id: None,
+            session_epoch: None,
+        };
+        let operator = h
+            .auth
+            .authenticate_user_control(
+                &id("operator"),
+                &ContextToken::try_from("test-user-control").unwrap(),
+            )
+            .unwrap();
+        h.auth
+            .authorize(
+                &operator,
+                AuthorizeParams {
+                    client_id: h.actor.client_id().clone(),
+                    permissions: vec!["workspace.modify".into()],
+                    targets: vec![target.clone()],
+                    expires_at: None,
+                },
+            )
+            .unwrap();
+        let devices = h.host.devices();
+        let initial = devices.refresh().await.unwrap();
+        assert!(!initial.stale);
+        let at = |port: &str| {
+            initial
+                .devices
+                .iter()
+                .find(|d| d.system_name == port)
+                .unwrap()
+        };
+        let (selected, previous) = (at("sim-1"), at("sim-2"));
+        let workspace = WorkspaceService::new(h.store.clone(), target.id.clone());
+        let original = workspace
+            .save(
+                0.into(),
+                WorkspaceDocument {
+                    bindings: vec![DeviceBinding {
+                        binding_id: id("probe"),
+                        host_id: h.host_id.clone(),
+                        device_id: previous.device_id.clone(),
+                        port_name: Some(previous.system_name.clone()),
+                        fingerprint: previous.fingerprint.clone(),
+                        configuration: SerialConfiguration::default(),
+                        reconnect: ReconnectPolicy::default(),
+                    }],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let request = || {
+            let mut call = h.call(
+                &target,
+                "device.rebind",
+                serde_json::json!({
+                    "bindingId": "probe", "deviceId": selected.device_id,
+                    "expectedDevice": {
+                        "systemName": selected.system_name, "fingerprint": selected.fingerprint
+                    }
+                }),
+            );
+            call.expected_revision = Some(original.revision);
+            call
+        };
+        let mut gate = arm(&h.host.inner);
+        let accepted = h.invoke(request()).await;
+        assert_eq!(accepted.state, OperationState::Queued);
+        gate.entered().await;
+        // A、B 互换端口后换回。最终目录和确认时完全一致，旧确认仍应失效。
+        let scans = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            provider.swapped.store(true, Ordering::SeqCst);
+            let swapped = devices.refresh().await.unwrap();
+            assert!(!swapped.stale);
+            assert!(swapped.devices.iter().any(|d| {
+                d.system_name == selected.system_name && d.device_id == previous.device_id
+            }));
+            provider.swapped.store(false, Ordering::SeqCst);
+            assert_eq!(devices.refresh().await.unwrap(), initial);
+        })
+        .await;
+        gate.release();
+        scans.unwrap();
+        let rejected = h.wait(&accepted.operation_id).await;
+        assert_eq!(rejected.state, OperationState::Failed, "{rejected:?}");
+        assert_eq!(rejected.error.unwrap().code, "REBIND_TARGET_CHANGED");
+        assert_eq!(workspace.read().unwrap(), original);
+        assert!(!provider.opened.load(Ordering::SeqCst));
+
+        let retry = h.invoke(request()).await;
+        let saved = h.wait(&retry.operation_id).await;
+        assert_eq!(saved.state, OperationState::Succeeded, "{saved:?}");
+        let current = workspace.read().unwrap();
+        assert_eq!(current.revision, original.revision.checked_next().unwrap());
+        let binding = &current.value.bindings[0];
+        assert_eq!(binding.device_id, selected.device_id);
+        assert_eq!(binding.port_name.as_ref(), Some(&selected.system_name));
+        assert_eq!(binding.fingerprint, selected.fingerprint);
+        assert!(!provider.opened.load(Ordering::SeqCst));
+        h.host.shutdown().await.unwrap();
+    }
+
     #[tokio::test]
     async fn device_authorization_settles_while_operation_projection_is_busy() {
         use crate::test_support as support;
@@ -6049,6 +6245,14 @@ mod tests {
         h.host.shutdown().await.unwrap();
     }
     #[tokio::test]
+    async fn empty_runtime_does_not_publish_catalog_changes_on_shutdown() {
+        let h = crate::test_support::Harness::new().await;
+        let changes = h.host.inner.registry.runtime.subscribe();
+        h.host.shutdown().await.unwrap();
+        assert!(!changes.has_changed().unwrap());
+    }
+
+    #[tokio::test]
     async fn saturated_normal_operations_preserve_cancel_close_release_and_shutdown() {
         use crate::test_support as support;
         for stop in ["operation.cancel", "session.close", "lease.release"] {
@@ -6160,7 +6364,28 @@ mod tests {
                 h.store.trace_requests(true);
                 let shutdown_started = std::time::Instant::now();
                 eprintln!("saturated stage=shutdown_begin stop={stop} at={shutdown_started:?}");
-                let shutdown = h.host.shutdown().await;
+                let mut shutdown = h.host.shutdown().await;
+                // 满载时取证可能先于关停报告超时。等同一存储队列越过读请求后，
+                // 在原有总时限内重试一次，仍检查每一份回执及实际清理结果。
+                if let Err(error) = &shutdown
+                    && let Some(JsonValue::Object(cause)) =
+                        error.details.as_deref().and_then(|details| details.get("cause"))
+                {
+                    let cause: HostError = decode(cause).unwrap();
+                    assert_eq!(error.code, "SHUTDOWN_INCOMPLETE");
+                    assert!(error.retryable);
+                    assert_eq!(cause.code, "SHUTDOWN_INCOMPLETE");
+                    assert!(cause.retryable);
+                    assert_eq!(
+                        cause.message,
+                        "Reading retained operation evidence exceeded the shutdown budget"
+                    );
+                    let store = h.store.clone();
+                    let actor = h.actor.clone();
+                    let id = operation_ids[0].clone();
+                    blocking(move || store.get(&actor, &id)).await.unwrap();
+                    shutdown = h.host.shutdown().await;
+                }
                 h.store.trace_requests(false);
                 let (pending, admissions) = h.host.inner.sessions.quiesce_pending().unwrap();
                 let jobs = h

@@ -100,6 +100,44 @@ const rawBatches = [];
 const observedSockets = new Set();
 let collectingRawEvidence = false;
 
+async function checkVirtualQueue(page) {
+  const controls = /^(Control lines and receipts|控制线与回执)$/;
+  const requests = () =>
+    frames.filter(
+      ({ direction, method, action }) =>
+        direction === "framesent" &&
+        method === "action.query" &&
+        action === "tx.queueStatus",
+    );
+  await page.getByRole("button", { name: controls }).click();
+  const dialog = page.getByRole("dialog", { name: controls });
+  const queue = dialog.getByRole("region", {
+    name: /^(OS transmit queue|操作系统发送队列)$/,
+  });
+  const wait = queue.getByRole("button", { name: /^(Wait for zero|等待归零)/ });
+  await expect(wait).toBeEnabled();
+  assert.equal(requests().length, 0);
+  await wait.click();
+  // Virtual Echo completes writes synchronously, so its first sample is zero.
+  await expect(queue.getByText("0 B", { exact: true })).toBeVisible();
+  await expect(wait).toBeEnabled();
+  const [request] = requests();
+  assert.ok(request);
+  assert.ok(
+    frames.some(
+      (frame) =>
+        frame.direction === "framereceived" &&
+        frame.channel === request.channel &&
+        frame.requestId === request.requestId &&
+        frame.result === "queue",
+    ),
+  );
+  await dialog.press("Escape");
+  await expect(dialog).toBeHidden();
+  assert.equal(requests().length, 1);
+  assert.ok(!frames.some(({ action }) => action === "tx.drain"));
+}
+
 async function checkSelectionDownloads(page, first, second) {
   const browserTextMode = /^(Text|文本)$/;
   const title = /^(Byte selection|字节选区)$/;
@@ -656,6 +694,8 @@ try {
       firstExport,
       secondExport,
     );
+    stage = "virtual-queue-sample";
+    await checkVirtualQueue(page);
     stage = "rule-recording-and-broadcast";
     const ruleCommand = await checkRuleCommand({
       page,

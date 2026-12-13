@@ -8,6 +8,7 @@ import type {
 import { operation } from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { xyCaptureFixture } from "./xy-capture.fixture";
 
 declare global {
   interface Window {
@@ -50,9 +51,38 @@ test("exports a selected command and previews a configuration package before app
   page,
 }, info) => {
   await page.setViewportSize({ width: 420, height: 610 });
+  const { action, plugin } = xyCaptureFixture();
+  const { manifest, archiveSha256 } = plugin.installation;
+  const otherPackageId = "swb.reference.statistics.other";
+  const exported = {
+    ...configuration,
+    workspace: { ...configuration.workspace, name: "Existing bench" },
+    scripts: [
+      {
+        actionId: action.actionId,
+        packageId: manifest.id,
+        version: manifest.version,
+        archiveSha256,
+      },
+    ],
+  } satisfies WorkspaceConfiguration;
   await seedWorkbenchFixture(page, {
     language: "en",
-    workspace: { ...defaults.workspace, name: "Existing bench" },
+    workspace: exported.workspace,
+    plugin: {
+      ...plugin,
+      additionalInstalled: [
+        {
+          id: otherPackageId,
+          displayName: manifest.displayName,
+          version: manifest.version,
+          archiveSha256: "a".repeat(64),
+          enabled: true,
+          sourceVerified: true,
+          executionApproved: true,
+        },
+      ],
+    },
   });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Workspace", exact: true }).click();
@@ -65,7 +95,7 @@ test("exports a selected command and previews a configuration package before app
   ).toHaveValue("Existing bench");
 
   await page.evaluate(
-    ({ configuration, receiptJson }) => {
+    ({ configuration, receiptJson, packed }) => {
       const receipt = JSON.parse(receiptJson) as Operation;
       const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
       const object = (value: unknown): value is Record<string, unknown> =>
@@ -85,10 +115,6 @@ test("exports a selected command and previews a configuration package before app
           commands: configuration.commands.map((item) => item.summary),
         },
       };
-      const packed = JSON.stringify({
-        ...configuration,
-        workspace: { ...configuration.workspace, name: "Existing bench" },
-      });
       let commandRevision = "7";
       const target = {
         hostId: "workbench-gui-host",
@@ -164,7 +190,9 @@ test("exports a selected command and previews a configuration package before app
                       configuration: JSON.parse(query.params.json),
                       workspaceRevision: "1",
                       commandRevision,
-                      scriptStatuses: ["missing"],
+                      scriptStatuses: [
+                        query.params.json === packed ? "matched" : "missing",
+                      ],
                     },
                   },
                 };
@@ -176,6 +204,7 @@ test("exports a selected command and previews a configuration package before app
     },
     {
       configuration,
+      packed: JSON.stringify(exported),
       receiptJson: JSON.stringify(operation(crypto.randomUUID())),
     },
   );
@@ -212,6 +241,18 @@ test("exports a selected command and previews a configuration package before app
   await page.getByRole("option", { name: "Registers" }).click();
   await page.getByRole("checkbox", { name: "Read holding registers" }).check();
   await expect(page.getByText("Command bodies to include (1)")).toBeVisible();
+  await workspace
+    .getByRole("button", { name: "Choose signed scripts" })
+    .click();
+  await workspace.getByRole("combobox", { name: "Signed package" }).click();
+  const packageOption = (id: string) =>
+    page.getByRole("option", {
+      name: `${manifest.displayName} · ${id} · v${manifest.version}`,
+      exact: true,
+    });
+  await expect(packageOption(otherPackageId)).toBeVisible();
+  await packageOption(manifest.id).click();
+  await workspace.getByRole("checkbox", { name: action.actionId }).check();
   expect(
     await page.evaluate(() => window.workbenchFixture.savedTextExports),
   ).toEqual([]);
@@ -232,6 +273,26 @@ test("exports a selected command and previews a configuration package before app
   const savedFile = page.getByRole("button", {
     name: "Save configuration package",
   });
+  const contents = workspace.getByRole("region", {
+    name: "Configuration package contents",
+  });
+  const digest = contents.getByText(archiveSha256, { exact: true });
+  await expect(digest).toBeHidden();
+  await contents
+    .getByText(`${manifest.id} v${manifest.version} · Package archive SHA-256`)
+    .click();
+  await expect(digest).toBeVisible();
+  await digest.scrollIntoViewIfNeeded();
+  await expect(digest).toBeInViewport({ ratio: 1 });
+  expect(
+    await digest.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  expect(await readFrame()).toEqual(narrow);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.savedTextExports),
+  ).toEqual([]);
   await expect(savedFile).toBeInViewport();
   await page.screenshot({
     path: info.outputPath("narrow-configuration-export.png"),
@@ -241,17 +302,19 @@ test("exports a selected command and previews a configuration package before app
   expect(
     await page.evaluate(() => window.configurationFixture.exports),
   ).toEqual([
-    { workspaceRevision: "1", commandRevision: "7", commandIds: ["read"] },
+    {
+      workspaceRevision: "1",
+      commandRevision: "7",
+      commandIds: ["read"],
+      scripts: exported.scripts,
+    },
   ]);
   expect(
     await page.evaluate(() => window.workbenchFixture.savedTextExports),
   ).toEqual([
     {
       name: "workspace.swb-config.json",
-      content: JSON.stringify({
-        ...configuration,
-        workspace: { ...configuration.workspace, name: "Existing bench" },
-      }),
+      content: JSON.stringify(exported),
     },
   ]);
 
@@ -303,6 +366,18 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     workspace.getByText("Bind a credential on the current host"),
   ).toBeVisible();
+  const dependency = configuration.scripts[0]!;
+  await contents
+    .getByText(
+      `${dependency.packageId} v${dependency.version} · Package archive SHA-256`,
+    )
+    .click();
+  await expect(
+    contents.getByText(dependency.archiveSha256, { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
   expect(await page.evaluate(() => window.configurationFixture.apply)).toEqual(
     [],
   );

@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -59,7 +60,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
-import type { DraftStore } from "./draft-store";
+import type { DraftEnding, DraftStore } from "./draft-store";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Select,
@@ -81,6 +82,7 @@ import {
 import { TxReceiptFacts } from "./tx-receipt-facts";
 import { confirmedSessionWrite } from "./send-history-model";
 import { useHoldSend } from "./use-hold-send";
+import { createViewSend, type ViewSend } from "./view-send";
 import {
   appendSendChecksum,
   DEFAULT_SEND_CHECKSUM,
@@ -106,6 +108,7 @@ import {
 } from "@/lib/text-encoding";
 import { useTextEncoding } from "@/hooks/use-text-encoding";
 import { bytesToBase64 } from "@/lib/base64";
+import { canWriteSession, fileProtocolOwnsSession } from "./session-write";
 import type {
   HostContextValue,
   SendSourceMetadata,
@@ -151,6 +154,8 @@ export type SendPanelProps = {
   draftCaption?: string;
   draftActions?: ReactNode;
   command?: ReturnType<DraftStore["getCommand"]>;
+  manualEnding?: DraftEnding;
+  onManualEndingChange?: (ending: DraftEnding) => void;
   onClearCommandEnding?: () => void;
   onClearDraft?: () => void;
   onSaveDrafts?: () => void;
@@ -177,6 +182,7 @@ export type SendPanelProps = {
     source?: SendSourceMetadata,
     expectedRevision?: string,
   ) => Promise<Operation>;
+  viewSend?: ViewSend;
   waitForSend?: HostContextValue["waitForOperation"];
   holdSend?: {
     scope: string;
@@ -220,12 +226,12 @@ function CommandEndingNotice({
   onRestore,
 }: {
   ending: LineEnding;
-  inherited: LineEnding;
+  inherited: Pick<LineEnding, "kind">;
   disabled?: boolean;
   onRestore: () => void;
 }) {
   const { t } = useI18n();
-  function label(value: LineEnding) {
+  function label(value: Pick<LineEnding, "kind">) {
     if (value.kind === "none") return t("commandLibrary.noEnding");
     if (value.kind === "custom") return t("commandLibrary.customEnding");
     return value.kind.toUpperCase();
@@ -255,6 +261,8 @@ export function SendPanel({
   draftCaption,
   draftActions,
   command,
+  manualEnding: controlledEnding,
+  onManualEndingChange,
   onClearCommandEnding,
   onClearDraft,
   onSaveDrafts,
@@ -265,6 +273,7 @@ export function SendPanel({
   onDraftChange,
   labels,
   onSend,
+  viewSend,
   waitForSend,
   holdSend,
   globalSendPreview,
@@ -312,15 +321,22 @@ export function SendPanel({
     terminalSettings?.sendEncoding ??
     "utf-8";
   const encodingStatus = useTextEncoding(encoding);
-  const [localEnding, setEnding] = useState<LineEnding | null>(null);
+  const [localEnding, setLocalEnding] = useState<DraftEnding>();
+  const manualEnding = onManualEndingChange ? controlledEnding : localEnding;
+  const setEnding = onManualEndingChange ?? setLocalEnding;
   const inheritedEnding =
-    localEnding ?? terminalSettings?.lineEnding ?? NO_LINE_ENDING;
+    manualEnding ?? terminalSettings?.lineEnding ?? NO_LINE_ENDING;
   const commandEnding = command?.lineEnding;
   const ending = commandEnding ?? inheritedEnding;
-  const [customHex, setCustomHex] = useState<string | null>(null);
+  const storedEnding = commandEnding ?? terminalSettings?.lineEnding;
   const suffixHex =
-    (commandEnding ? null : customHex) ??
-    (ending.kind === "custom" ? formatHex(encodeSend("", "text", ending)) : "");
+    ending.kind !== "custom"
+      ? ""
+      : !commandEnding && manualEnding?.customHex !== undefined
+        ? manualEnding.customHex
+        : storedEnding?.kind === "custom"
+          ? formatHex(encodeSend("", "text", storedEnding))
+          : "";
   const commandApplication = command?.application;
   useEffect(() => {
     if (commandApplication === undefined) return;
@@ -341,16 +357,12 @@ export function SendPanel({
       : DEFAULT_SEND_CHECKSUM;
   if (checksumState.owner !== checksumOwner)
     setChecksumState({ owner: checksumOwner, value: DEFAULT_SEND_CHECKSUM });
-  const [sendState, setSendState] = useState<{
-    scope: string | null;
-    busy: boolean;
-    receipt?: Operation;
-    error?: string;
-    errorCode?: string;
-    errorEventKey?: string;
-  }>({ scope: null, busy: false });
-  const currentSend = sendState.scope === sessionScope ? sendState : undefined;
-  const admittedReceipt = currentSend?.receipt;
+  const tracker = useMemo(
+    () => viewSend ?? createViewSend(sessionScope),
+    [viewSend, sessionScope],
+  );
+  const currentSend = useSyncExternalStore(tracker.subscribe, tracker.snapshot);
+  const admittedReceipt = currentSend.receipt;
   const receiptId = admittedReceipt?.operationId;
   const admittedRevision = parseU64(admittedReceipt?.revision);
   const receipt =
@@ -364,7 +376,7 @@ export function SendPanel({
       );
     }) ?? admittedReceipt;
   const busy =
-    !!currentSend?.busy ||
+    !!currentSend.pending ||
     (!waitForSend && !!receipt && isOperationActive(receipt.state));
   const txReceipt =
     receipt?.result?.kind === "tx" ? receipt.result.value : undefined;
@@ -378,10 +390,10 @@ export function SendPanel({
         : receipt.state,
       labels,
     );
-  const error = currentSend?.error;
+  const error = currentSend.error;
   const errorCode =
     error !== undefined
-      ? currentSend?.errorCode
+      ? currentSend.errorCode
       : (receipt?.error?.code ?? txReceipt?.backendError?.code);
   const outcome =
     txReceipt?.outcome ??
@@ -406,28 +418,24 @@ export function SendPanel({
       : undefined;
   const noticeMessage = error ?? receiptFault;
   const noticeEventKey = error
-    ? currentSend?.errorEventKey
+    ? currentSend.errorEventKey
     : receiptFault && receipt
       ? operationFailureKey(receipt)
       : undefined;
-  const pending = useRef<AbortController | null>(null);
+  const preparing = useRef<AbortController | null>(null);
   useEffect(() => {
     setReceiptOpen(false);
     setConversionError(undefined);
     setEscapeError(undefined);
-    setSendState((current) =>
-      current.scope === sessionScope
-        ? current
-        : { scope: sessionScope, busy: false },
-    );
+  }, [tracker]);
+  useLayoutEffect(() => {
     return () => {
-      // 结束旧会话代次的等待；Host 已提交操作仍由真实回执决定结果。
-      pending.current?.abort();
-      pending.current = null;
+      // 切走时撤销尚未提交的变换。已交给 Host 的请求继续由原视图跟踪。
+      if (!viewSend || preparing.current) tracker.stopWaiting();
+      preparing.current = null;
     };
-  }, [sessionScope]);
+  }, [tracker, viewSend]);
   const endingKind = ending.kind;
-  const customSuffixHex = endingKind === "custom" ? suffixHex : "";
   const basePreview = useMemo<SendPreview>(() => {
     let field: "draft" | "ending" = "ending";
     try {
@@ -437,11 +445,7 @@ export function SendPanel({
         endingKind === "custom"
           ? {
               kind: "custom",
-              bytesBase64: btoa(
-                Array.from(parseHex(customSuffixHex), (byte) =>
-                  String.fromCharCode(byte),
-                ).join(""),
-              ),
+              bytesBase64: bytesToBase64(parseHex(suffixHex)),
             }
           : { kind: endingKind };
       field = "draft";
@@ -478,15 +482,7 @@ export function SendPanel({
             : undefined,
       };
     }
-  }, [
-    draft,
-    mode,
-    endingKind,
-    customSuffixHex,
-    encoding,
-    encodingStatus,
-    sendRemap,
-  ]);
+  }, [draft, mode, endingKind, suffixHex, encoding, encodingStatus, sendRemap]);
   const preprocessInput = useMemo(() => {
     const { prepared, ending } = basePreview;
     return prepared && ending ? { prepared, ending } : undefined;
@@ -543,7 +539,7 @@ export function SendPanel({
   const hexIssue = preview.hexIssue;
   const hexPosition = hexIssue
     ? Array.from(
-        (hexIssue.field === "draft" ? draft : customSuffixHex).slice(
+        (hexIssue.field === "draft" ? draft : suffixHex).slice(
           0,
           hexIssue.start,
         ),
@@ -569,6 +565,10 @@ export function SendPanel({
                   ? labels.invalidHexEndingAt
                   : labels.invalidHexDraftAt
                 ).replace("{position}", String(hexPosition));
+  const escapeMessage =
+    escapeError?.kind === "limit"
+      ? labels.escapedDraftTooLong
+      : labels.invalidSendEscape;
   const conversionMessage =
     conversionError === "INVALID_HEX"
       ? labels.invalidHex
@@ -587,15 +587,18 @@ export function SendPanel({
     );
   }, [preview]);
   useEffect(() => () => previewCallback.current?.(null), []);
-  const disabled =
+  const sessionBlocked =
     draftReadOnly ||
     readOnly ||
     closing ||
-    permissionAllowed === false ||
     !session ||
-    session.readOnly ||
-    session.state !== "open" ||
-    session.txGate !== "ready";
+    !canWriteSession(session);
+  const disabled = sessionBlocked || permissionAllowed === false;
+  // 映射摘要在接纳前异步计算。门控失效后再恢复，仍须用户重新发起。
+  const admissionVersion = useRef(0);
+  useLayoutEffect(() => {
+    admissionVersion.current++;
+  }, [sessionScope, session?.revision, disabled]);
   const disabledReason = closing
     ? labels.closing
     : draftReadOnly
@@ -608,10 +611,12 @@ export function SendPanel({
             ? labels.readOnly
             : session.txGate !== "ready"
               ? workbenchStatus(session.txGate, labels)
-              : permissionAllowed === false &&
-                  (preview.prepared?.byteLength ?? 0) > 0
-                ? labels.sendNotAllowed
-                : undefined;
+              : fileProtocolOwnsSession(session)
+                ? labels.fileProtocolConflict
+                : permissionAllowed === false &&
+                    (preview.prepared?.byteLength ?? 0) > 0
+                  ? labels.sendNotAllowed
+                  : undefined;
   const sendHint =
     disabledReason ??
     (preview.invalid
@@ -629,20 +634,17 @@ export function SendPanel({
       disabled ||
       preview.invalid ||
       busy ||
-      pending.current ||
+      tracker.snapshot().pending ||
       !prepared?.byteLength ||
       scopeSignal?.aborted
     )
       return;
     const controller = new AbortController();
-    pending.current = controller;
-    setSendState((current) => ({
-      scope: sessionScope,
-      busy: true,
-      receipt: current.scope === sessionScope ? current.receipt : undefined,
-    }));
+    const version = admissionVersion.current;
+    preparing.current = controller;
+    tracker.update({ pending: controller, receipt: admittedReceipt });
     const isCurrent = () =>
-      !controller.signal.aborted && pending.current === controller;
+      !controller.signal.aborted && tracker.snapshot().pending === controller;
     let admitted: Operation | undefined;
     try {
       const sourceText = preview.source;
@@ -651,16 +653,13 @@ export function SendPanel({
         ? [await characterRemapTransform(sourceText.mapping)]
         : undefined;
       if (!isCurrent()) return;
-      if (scopeSignal?.aborted) {
-        setSendState((current) =>
-          current.scope === sessionScope
-            ? { ...current, busy: false }
-            : current,
-        );
+      if (scopeSignal?.aborted || version !== admissionVersion.current) {
+        tracker.update({ receipt: admittedReceipt });
         return;
       }
       const source =
         sourceText && transforms ? { sourceText, transforms } : undefined;
+      preparing.current = null;
       admitted =
         scopeSignal || preprocess.enabled
           ? await onSend(bytes, controller.signal, source, session?.revision)
@@ -669,7 +668,7 @@ export function SendPanel({
             : await onSend(bytes, controller.signal);
       if (!isCurrent()) return;
       if (waitForSend && isOperationActive(admitted.state)) {
-        setSendState({ scope: sessionScope, busy: true, receipt: admitted });
+        tracker.update({ pending: controller, receipt: admitted });
         // 停止连发手势不影响已接纳写入的回执等待。
         const settled = await waitForSend(
           admitted,
@@ -684,34 +683,26 @@ export function SendPanel({
           throw new ContractValidationError();
         admitted = settled;
       }
-      setSendState({ scope: sessionScope, busy: false, receipt: admitted });
+      tracker.update({ receipt: admitted });
       return admitted;
     } catch (reason) {
       const code = nativeErrorCode(reason);
       if (isCurrent())
-        setSendState((current) => ({
-          scope: sessionScope,
-          busy: false,
-          receipt:
-            admitted ??
-            (current.scope === sessionScope ? current.receipt : undefined),
+        tracker.update({
+          receipt: admitted ?? admittedReceipt,
           error: admitted
             ? labels.sendWaitFailed
             : (formatError?.({ code }) ?? `${labels.send}: ${labels.failed}`),
           errorCode: code,
           errorEventKey: operationFailureEventKey(reason),
-        }));
+        });
     } finally {
-      if (pending.current === controller) pending.current = null;
+      if (preparing.current === controller) preparing.current = null;
     }
   }
-  const protocolBusy =
-    session?.lease?.kind === "file_protocol" &&
-    (session.lease.state === "active" || session.lease.state === "revoking");
   const canHold =
     !!holdSend &&
     !disabled &&
-    !protocolBusy &&
     !preview.invalid &&
     !!preview.prepared?.byteLength;
   const sendScope =
@@ -871,16 +862,14 @@ export function SendPanel({
           disabled={draftReadOnly}
           value={ending.kind}
           onValueChange={(kind) => {
-            if (commandEnding) onClearCommandEnding?.();
             if (
               kind === "none" ||
               kind === "cr" ||
               kind === "lf" ||
-              kind === "crlf"
+              kind === "crlf" ||
+              kind === "custom"
             )
-              setEnding({ kind });
-            else if (kind === "custom")
-              setEnding({ kind: "custom", bytesBase64: "" });
+              setEnding({ ...manualEnding, kind });
           }}
         >
           <SelectTrigger size="sm" aria-label={labels.lineEnding}>
@@ -920,13 +909,9 @@ export function SendPanel({
                 <Input
                   disabled={draftReadOnly}
                   value={suffixHex}
-                  onChange={(event) => {
-                    if (commandEnding) {
-                      onClearCommandEnding?.();
-                      setEnding({ kind: "custom", bytesBase64: "" });
-                    }
-                    setCustomHex(event.target.value);
-                  }}
+                  onChange={(event) =>
+                    setEnding({ kind: "custom", customHex: event.target.value })
+                  }
                   aria-invalid={hexIssue?.field === "ending"}
                   aria-describedby={
                     hexIssue?.field === "ending" ? `${id}-invalid` : undefined
@@ -987,6 +972,11 @@ export function SendPanel({
             <PopoverContent
               aria-label={labels.receipt}
               className="workbench-detail-popover workbench-send-receipt"
+              onCloseAutoFocus={(event) => {
+                // 退场期间用户已回到草稿或发送按钮，避免抢走焦点并打断按住发送。
+                if (composer.current?.contains(document.activeElement))
+                  event.preventDefault();
+              }}
               side="top"
               align="end"
             >
@@ -1021,14 +1011,15 @@ export function SendPanel({
         <WorkbenchIconButton
           label={labels.sendFile}
           onClick={onSendFile}
-          disabled={
-            draftReadOnly ||
-            !session ||
-            session.state !== "open" ||
-            !onSendFile ||
-            fileBusy
+          disabled={sessionBlocked || !onSendFile || fileBusy}
+          aria-describedby={sessionBlocked ? `${id}-send-reason` : undefined}
+          tooltip={
+            sessionBlocked
+              ? disabledReason
+              : !onSendFile
+                ? labels.fileUnavailable
+                : labels.sendFile
           }
-          tooltip={!onSendFile ? labels.fileUnavailable : labels.sendFile}
         >
           <FileUp aria-hidden="true" />
         </WorkbenchIconButton>
@@ -1056,8 +1047,8 @@ export function SendPanel({
       onSendModeChange,
       onEncodingChange,
       ending.kind,
-      commandEnding,
-      onClearCommandEnding,
+      manualEnding,
+      setEnding,
       onClearDraft,
       suffixHex,
       presentationLabels,
@@ -1065,6 +1056,7 @@ export function SendPanel({
       draftActions,
       onSaveDrafts,
       draftsDirty,
+      composer,
       receiptOpen,
       receipt,
       receiptId,
@@ -1076,6 +1068,8 @@ export function SendPanel({
       session,
       readOnly,
       draftReadOnly,
+      sessionBlocked,
+      disabledReason,
       fileBusy,
       onSendFile,
       emptyDraft,
@@ -1232,6 +1226,11 @@ export function SendPanel({
           {previewError}
         </p>
       )}
+      {escapeError && (
+        <p id={`${id}-escape`} className="sr-only">
+          {escapeMessage}
+        </p>
+      )}
       <span id={`${id}-send-reason`} className="sr-only">
         {sendButtonHint}
       </span>
@@ -1250,13 +1249,7 @@ export function SendPanel({
         noticeKey={`draft-escape:${escapeError?.kind ?? "none"}:${escapeError?.start ?? ""}`}
         level="error"
       >
-        {escapeError && (
-          <p id={`${id}-escape`} role="alert">
-            {escapeError.kind === "limit"
-              ? labels.escapedDraftTooLong
-              : labels.invalidSendEscape}
-          </p>
-        )}
+        {escapeError && <p role="alert">{escapeMessage}</p>}
       </WorkbenchNotice>
       <WorkbenchNotice
         noticeKey={`draft-conversion:${conversionError ?? "none"}`}

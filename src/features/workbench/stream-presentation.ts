@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import {
   defaults,
   type EventTime,
-  type StreamItem,
   type TerminalTypography,
   type SessionState,
   type OperationState,
@@ -12,24 +11,54 @@ import {
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import type { WorkbenchLabels } from "./labels";
 
-export function receivePacketTiming(
+export function streamTimeTitle(
   item: HistoryStreamItem,
   labels: WorkbenchLabels,
 ): string | undefined {
-  if (
-    item.kind !== "source" ||
-    item.event.kind !== "rx" ||
-    item.receiveIdleMs === undefined
-  )
-    return;
-  const { source, resolutionNs } = item.event.time.precision;
+  if (item.kind !== "source") return;
+  const time = item.displayTime ?? item.event.time;
+  const {
+    source,
+    resolutionNs,
+    syncMethod,
+    offsetEstimateNs,
+    offsetErrorNs,
+    rttNs,
+  } = time.precision;
+  const idleMs = item.event.kind === "rx" ? item.receiveIdleMs : undefined;
+  const hasSync =
+    syncMethod !== "none" ||
+    offsetEstimateNs !== undefined ||
+    offsetErrorNs !== undefined ||
+    rttNs !== undefined;
+  if (!hasSync && source === "host_read" && idleMs === undefined) return;
   const sourceLabel = {
     host_read: labels.receiveTimeHostRead,
     device: labels.receiveTimeDevice,
     line_capture: labels.receiveTimeLineCapture,
     sample_clock: labels.receiveTimeSampleClock,
   }[source];
-  return `${labels.receiveIdleGap} ${item.receiveIdleMs} ms · ${sourceLabel} · ${resolutionNs} ns`;
+  const gap =
+    idleMs === undefined ? "" : `${labels.receiveIdleGap} ${idleMs} ms · `;
+  const summary = `${gap}${sourceLabel} · ${resolutionNs} ns`;
+  if (!hasSync && source === "host_read") return summary;
+  const details = labels.captureProvenance;
+  const lines = [
+    summary,
+    `${details.clockId} · ${time.clockId}`,
+    `${details.sync} · ${syncMethod}`,
+  ];
+  if (time.sourceWallTime)
+    lines.push(`${details.sourceWall} · ${time.sourceWallTime}`);
+  lines.push(`${details.received} · ${time.receivedWallTime}`);
+  if (offsetEstimateNs !== undefined)
+    lines.push(`${details.offset} · ${offsetEstimateNs} ns`);
+  if (offsetErrorNs !== undefined || offsetEstimateNs !== undefined)
+    lines.push(
+      `${details.uncertainty} · ${offsetErrorNs === undefined ? details.unknown : offsetErrorNs + " ns"}`,
+    );
+  if (rttNs !== undefined) lines.push(`${details.roundTrip} · ${rttNs} ns`);
+  return lines.join("\n");
 }
 
 export function workbenchStatus(
@@ -73,22 +102,70 @@ const dateOptions = {
   day: "2-digit",
 } satisfies Intl.DateTimeFormatOptions;
 const localDate = new Intl.DateTimeFormat("sv-SE", dateOptions);
-export function compactStreamTime(absolute: string, timeZone?: string): string {
+export const timeFormats = [
+  "localDateTime",
+  "localTimeOnly",
+  "utcDateTime",
+] as const;
+export type StreamTimeFormat = (typeof timeFormats)[number];
+export const timeUnits = ["s", "ms", "µs", "ns"] as const;
+export type StreamTimeUnit = (typeof timeUnits)[number];
+const fractionalDigits = { s: 0, ms: 3, µs: 6, ns: 9 };
+
+export function compactStreamTime(
+  absolute: string,
+  timeZone?: string,
+  options?: {
+    format: StreamTimeFormat;
+    unit: StreamTimeUnit;
+    resolutionNs: string;
+  },
+): string {
   const value = new Date(absolute);
   if (!Number.isFinite(value.getTime())) return absolute;
-  // 仅转换展示时区；原始 UTC、源时钟和纳秒数据保持不变。
-  const date = (
-    timeZone
-      ? new Intl.DateTimeFormat("sv-SE", { ...dateOptions, timeZone })
-      : localDate
-  ).format(value);
+  const utc = options?.format === "utcDateTime";
+  let text: string;
+  if (utc) text = value.toISOString().slice(0, -1).replace("T", " ");
+  else {
+    text = (
+      timeZone
+        ? new Intl.DateTimeFormat("en-GB", { ...timeOptions, timeZone })
+        : localTime
+    ).format(value);
+    if (options?.format !== "localTimeOnly") {
+      const date = (
+        timeZone
+          ? new Intl.DateTimeFormat("sv-SE", { ...dateOptions, timeZone })
+          : localDate
+      ).format(value);
+      text = date + " " + text;
+    }
+  }
+  if (options && (options.unit !== "ms" || options.resolutionNs.length > 7)) {
+    // Date 只能保留毫秒。更细的位数必须同时来自原始墙钟和已知分辨率。
+    // 分辨率由 1 ns 增到 10 ns 时，秒的小数位上限相应从 9 位减到 8 位。
+    const digits = Math.min(
+      fractionalDigits[options.unit],
+      options.resolutionNs === "0"
+        ? 3
+        : Math.max(0, 10 - options.resolutionNs.length),
+    );
+    const fraction =
+      digits &&
+      /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/iu.exec(absolute)?.[1]?.slice(0, digits);
+    text = text.slice(0, -4) + (fraction ? "." + fraction : "");
+  }
+  return text + (utc ? "Z" : "");
+}
+
+/** 仅移动小数点。U64 纳秒差值不经过浮点数，也不把非零间隔抹成零。 */
+export function streamDuration(ns: string, unit: StreamTimeUnit) {
+  const places = 9 - fractionalDigits[unit];
+  if (!places) return ns + " ns";
+  const digits = ns.padStart(places + 1, "0");
+  const fraction = digits.slice(-places).replace(/0+$/u, "");
   return (
-    date +
-    " " +
-    (timeZone
-      ? new Intl.DateTimeFormat("en-GB", { ...timeOptions, timeZone })
-      : localTime
-    ).format(value)
+    digits.slice(0, -places) + (fraction ? "." + fraction : "") + " " + unit
   );
 }
 
@@ -117,6 +194,13 @@ export type StreamTimePresentation = {
 
 export type StreamPresentationLabels = {
   timeMode: string;
+  timeFormat: string;
+  localDateTime: string;
+  localTimeOnly: string;
+  utcDateTime: string;
+  timePrecision: string;
+  durationUnit: string;
+  timePrecisionHelp: string;
   absoluteTime: string;
   relativeTime: string;
   intervalTime: string;
@@ -125,11 +209,13 @@ export type StreamPresentationLabels = {
 };
 
 export function presentStreamTimes(
-  items: readonly StreamItem[],
+  items: readonly HistoryStreamItem[],
+  rowEnds?: ReadonlySet<number>,
 ): StreamTimePresentation[] {
-  const origins = new Map<string, bigint>();
-  let previous: { key: string; ns: bigint } | undefined;
-  return items.map((item) => {
+  type Clock = { origin: bigint; last: bigint };
+  const clocks = new Map<string, Clock>();
+  let previous: { clock: Clock; ns: bigint } | undefined;
+  return items.map((item, index) => {
     if (item.kind === "reader_gap") {
       previous = undefined;
       return {
@@ -140,7 +226,7 @@ export function presentStreamTimes(
       };
     }
     const { event } = item;
-    const { time } = event;
+    const time = item.displayTime ?? event.time;
     const key = JSON.stringify([
       event.hostId,
       event.instanceEpoch,
@@ -149,18 +235,25 @@ export function presentStreamTimes(
       time.clockId,
     ]);
     const ns = BigInt(time.sourceMonoNs);
-    const origin =
-      previous?.key === key && ns < previous.ns ? ns : (origins.get(key) ?? ns);
-    origins.set(key, origin);
-    const interval =
-      previous?.key === key && ns >= previous.ns && event.kind !== "gap"
-        ? (ns - previous.ns).toString()
-        : null;
-    previous = event.kind === "gap" ? undefined : { key, ns };
+    // 压实段的首块决定起点与回退边界，显示时间和行间隔仍取段尾。
+    const start = item.receiveStart
+      ? BigInt(item.receiveStart.sourceMonoNs)
+      : ns;
+    let clock = clocks.get(key);
+    if (!clock || start < clock.last) {
+      clock = { origin: start, last: ns };
+      clocks.set(key, clock);
+    }
+    clock.last = ns;
+    // 行间隔只比较连续显示的两个行尾。过滤掉的块也可能跨时钟或缺口。
+    if (event.kind === "gap" || previous?.clock !== clock) previous = undefined;
+    const rowEnd = !rowEnds || rowEnds.has(index);
+    const interval = rowEnd && previous ? (ns - previous.ns).toString() : null;
+    if (rowEnd && event.kind !== "gap") previous = { clock, ns };
     return {
       absolute: time.sourceWallTime ?? time.receivedWallTime,
       absoluteSource: time.sourceWallTime ? "source" : "received",
-      relativeNs: (ns - origin).toString(),
+      relativeNs: (ns - clock.origin).toString(),
       intervalNs: interval,
       time,
     };

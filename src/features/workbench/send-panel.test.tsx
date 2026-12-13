@@ -16,6 +16,7 @@ import { encodeSend, formatHex } from "@serial-workbench/host-client";
 import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { SendPanel, type SendPanelProps } from "./send-panel";
+import * as remap from "./character-remap";
 import type { SendPreprocessQuery } from "./send-preprocess";
 import { labels, operation, session } from "./test-fixtures";
 import type { TextSendPreview } from "@/lib/text-encoding";
@@ -383,27 +384,49 @@ it("expands escapes without sending and appends the selected suffix once on send
   );
 });
 
-it("keeps the source and selects the full incomplete escape for correction", () => {
-  const change = vi.fn();
-  const original = "中\\xF";
-  render(
-    <SendPanel
-      draft={original}
-      onDraftChange={change}
-      labels={labels}
-      onSend={vi.fn()}
-    />,
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: labels.expandSendEscapes }),
-  );
-  const input = screen.getByRole("textbox", { name: "Send input" });
-  expect(input).toHaveValue(original);
-  expect(input).toHaveProperty("selectionStart", 1);
-  expect(input).toHaveProperty("selectionEnd", 4);
-  expect(input).toHaveFocus();
-  expect(change).not.toHaveBeenCalled();
-});
+it.each([
+  {
+    issue: "incomplete escape",
+    original: "中\\xF",
+    start: 1,
+    message: labels.invalidSendEscape,
+  },
+  {
+    issue: "oversized expansion",
+    original: "A".repeat(21_845) + "\\r",
+    start: 21_845,
+    message: labels.escapedDraftTooLong,
+  },
+])(
+  "selects the $issue and describes it without a toast until edited",
+  ({ original, start, message }) => {
+    const change = vi.fn();
+    render(
+      <SendPanel
+        draft={original}
+        onDraftChange={change}
+        labels={labels}
+        onSend={vi.fn()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.expandSendEscapes }),
+    );
+    const input = screen.getByRole("textbox", { name: "Send input" });
+    expect(input).toHaveValue(original);
+    expect(input).toHaveProperty("selectionStart", start);
+    expect(input).toHaveProperty("selectionEnd", original.length);
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(message);
+    expect(change).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "OK" } });
+    expect(change).toHaveBeenCalledWith("OK");
+    expect(input).not.toHaveAttribute("aria-invalid", "true");
+    expect(input).not.toHaveAttribute("aria-describedby");
+  },
+);
 
 it("shows the exact invalid HEX position and selects it without queuing a send", () => {
   const send = vi.fn();
@@ -1027,21 +1050,93 @@ it("previews and sends the same custom HEX suffix and blocks invalid suffix byte
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(send).toHaveBeenCalledOnce();
 });
-it("keeps an explicit file picker available while ordinary sends are read-only", () => {
-  const pick = vi.fn();
-  render(
-    <SendPanel
-      session={{ ...session(), readOnly: true }}
-      labels={labels}
-      draft="AT"
-      onDraftChange={vi.fn()}
-      onSend={vi.fn()}
-      onSendFile={pick}
-    />,
-  );
-  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Send file" }));
-  expect(pick).toHaveBeenCalledOnce();
+it.each([
+  [{ readOnly: true }, labels.readOnly],
+  [{ txGate: "configuration_pending" }, labels.configurationPending],
+  [
+    { txGate: "control_unknown", controlState: "unknown" },
+    labels.controlUnknown,
+  ],
+] as const)(
+  "blocks direct text and file sends during %s while retaining the draft and transfer details",
+  (change, reason) => {
+    const props = {
+      session: session(),
+      labels,
+      draft: "AT",
+      onDraftChange: vi.fn(),
+      onSend: vi.fn(),
+      onSendFile: vi.fn(),
+      onOpenTransfer: vi.fn(),
+      transferLabel: "Transfer details",
+    };
+    const view = render(
+      <SendPanel {...props} session={{ ...props.session, ...change }} />,
+    );
+    const draft = screen.getByRole("textbox", { name: labels.draft });
+    expect(draft).not.toHaveAttribute("readonly");
+    fireEvent.keyDown(draft, { key: "Enter", ctrlKey: true });
+    for (const name of [labels.send, labels.sendFile]) {
+      const action = screen.getByRole("button", { name });
+      expect(action).toBeDisabled();
+      expect(action).toHaveAccessibleDescription(reason);
+      fireEvent.click(action);
+    }
+    fireEvent.click(screen.getByRole("button", { name: props.transferLabel }));
+    expect(props.onOpenTransfer).toHaveBeenCalledOnce();
+    view.rerender(<SendPanel {...props} />);
+    expect(screen.getByRole("button", { name: labels.sendFile })).toBeEnabled();
+    expect(screen.getByRole("button", { name: labels.send })).toBeEnabled();
+    expect(props.onSendFile).not.toHaveBeenCalled();
+    expect(props.onSend).not.toHaveBeenCalled();
+  },
+);
+
+it("does not submit a pending mapping when the TX gate closes before admission", async () => {
+  let finish!: () => void;
+  const digest = vi
+    .spyOn(remap, "characterRemapTransform")
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              id: "terminal.character-remap",
+              version: "1",
+              configurationDigest: "0".repeat(64),
+            });
+        }),
+    );
+  const props: SendPanelProps = {
+    session: session(),
+    labels,
+    draft: "AT",
+    onDraftChange: vi.fn(),
+    onSend: vi.fn().mockResolvedValue(operation()),
+    sendRemap: {
+      newline: "keep",
+      backspace: "keep",
+      letterCase: "lower",
+      replacements: [],
+    },
+  };
+  try {
+    const view = render(<SendPanel {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: labels.send }));
+    expect(digest).toHaveBeenCalledOnce();
+    view.rerender(
+      <SendPanel
+        {...props}
+        session={{ ...session(), txGate: "configuration_pending" }}
+      />,
+    );
+    view.rerender(<SendPanel {...props} />);
+    await act(async () => finish());
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: labels.send })).toBeEnabled();
+  } finally {
+    digest.mockRestore();
+  }
 });
 it("updates the receipt from the shared Host operation after admission", async () => {
   const accepted = { ...operation(), state: "queued" as const };
@@ -1423,12 +1518,35 @@ it("ends a held send when a file protocol starts and waits for a fresh press aft
       <SendPanel {...props} session={{ ...props.session, lease }} />,
     );
     expect(hold).not.toHaveAttribute("aria-busy");
+    const draft = screen.getByRole("textbox", { name: labels.draft });
+    const openFile = vi.fn();
+    for (const state of ["active", "revoking"] as const) {
+      view.rerender(
+        <SendPanel
+          {...props}
+          onSendFile={openFile}
+          session={{ ...props.session, lease: { ...lease, state } }}
+        />,
+      );
+      expect(hold).toBeDisabled();
+      expect(hold).toHaveAccessibleDescription(labels.fileProtocolConflict);
+      const upload = screen.getByRole("button", { name: labels.sendFile });
+      expect(upload).toBeDisabled();
+      fireEvent.click(upload);
+      expect(openFile).not.toHaveBeenCalled();
+      expect(draft).toHaveValue("AT");
+      expect(draft).not.toHaveAttribute("readonly");
+      fireEvent.click(hold);
+      fireEvent.keyDown(draft, { key: "Enter", ctrlKey: true });
+      expect(send).toHaveBeenCalledOnce();
+    }
     view.rerender(
       <SendPanel
         {...props}
         session={{ ...props.session, lease: { ...lease, state: "released" } }}
       />,
     );
+    expect(hold).toBeEnabled();
     await act(() => vi.advanceTimersByTimeAsync(800));
     expect(send).toHaveBeenCalledOnce();
 

@@ -4,6 +4,8 @@ use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
     auth::{AuthService, AuthenticatedActor},
+    clock::SystemClock,
+    device::DeviceService,
     ipc::HostServer,
     settings::SettingsService,
     storage::Store,
@@ -100,7 +102,14 @@ impl Fixture {
                 &ContextToken::try_from(std::str::from_utf8(&secret).unwrap()).unwrap(),
             )
             .unwrap();
-        let host = Host::new(store.clone(), auth.clone()).await.unwrap();
+        let host = Host::with_runtime(
+            store.clone(),
+            auth.clone(),
+            Arc::new(SystemClock::new().unwrap()),
+            DeviceService::virtual_opener(),
+        )
+        .await
+        .unwrap();
         let handler = host.clone();
         let (stop, done) = oneshot::channel();
         let running = tokio::spawn(async move {

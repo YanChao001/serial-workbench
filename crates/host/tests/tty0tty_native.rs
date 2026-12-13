@@ -106,6 +106,13 @@ async fn tty0tty_transfers_and_releases_native_endpoints() {
     assert_ne!(left.fingerprint, right.fingerprint);
     let configuration = SerialConfiguration::default();
     let mut local = provider.open(&left, &configuration).unwrap();
+    // 独立提供者不共享进程内占用表，冲突必须来自内核的端点独占。
+    let contender = SerialProvider::new(left.host_id.clone());
+    let busy = contender
+        .open(&left, &configuration)
+        .err()
+        .expect("A second owner opened the exclusive tty0tty endpoint");
+    assert_eq!(busy.error.code, "DEVICE_BUSY");
     let caps = local.capabilities();
     assert!(caps.dtr && caps.rts && !caps.finite_break);
     let observed = local.configure(&configuration).unwrap();
@@ -185,6 +192,11 @@ async fn tty0tty_transfers_and_releases_native_endpoints() {
             .success()
     );
     local.close().unwrap();
+    contender
+        .open(&left, &configuration)
+        .unwrap()
+        .close()
+        .unwrap();
     for endpoint in [left, right] {
         provider
             .open(&endpoint, &configuration)
@@ -192,5 +204,7 @@ async fn tty0tty_transfers_and_releases_native_endpoints() {
             .close()
             .unwrap();
     }
-    println!("verified full-duplex bytes, DTR/DSR/carrier, RTS/CTS, and endpoint reopen");
+    println!(
+        "verified full-duplex bytes, DTR/DSR/carrier, RTS/CTS, native exclusion, and endpoint reopen"
+    );
 }

@@ -29,16 +29,12 @@ export function useMetricsReader<T>(
           setSnapshot({ read, contextKey, value, loading: false });
       } catch (reason: unknown) {
         if (!controller.signal.aborted)
-          setSnapshot((current) => ({
+          setSnapshot({
             read,
             contextKey,
-            value:
-              current.read === read && current.contextKey === contextKey
-                ? current.value
-                : undefined,
             error: { code: nativeErrorCode(reason) },
             loading: false,
-          }));
+          });
       } finally {
         reading = false;
         if (!controller.signal.aborted && !document.hidden)

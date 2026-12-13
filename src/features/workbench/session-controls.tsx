@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   BreakParams,
   ConfigureParams,
@@ -22,10 +29,20 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { OptionsSelect } from "@/components/options-select";
 import { nativeErrorCode } from "@/lib/native-error";
-import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
-import { SessionControlReceipts } from "./session-control-receipts";
+import {
+  notifyWorkbenchFailure,
+  operationFailureEventKey,
+  operationFailureKey,
+  WorkbenchNotice,
+} from "./workbench-notice";
+import {
+  describeControlReceipt,
+  SessionControlReceipts,
+} from "./session-control-receipts";
+import { OperationActions } from "./operation-actions";
 import type { OperationText } from "./operation-text";
 import { SessionInputSamples } from "./session-inputs";
+import { SessionQueueWait, type ReadQueue } from "./session-queue-wait";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
 import {
   CONFIG_FIELDS,
@@ -46,6 +63,8 @@ export type SessionControlsLabels = Record<
   | "writeWaitMs"
   | "reconnectBackoffMs"
   | "applyConfiguration"
+  | "cancelConfiguration"
+  | "pendingConfigurationHint"
   | "resetConfiguration"
   | "invalidConfiguration"
   | "controlLines"
@@ -63,6 +82,14 @@ export type SessionControlsLabels = Record<
   | "throughOperation"
   | "queueWaitMs"
   | "waitBoundary"
+  | "osQueue"
+  | "osQueueWait"
+  | "osQueueStop"
+  | "osQueueWatching"
+  | "osQueueEmpty"
+  | "osQueueTimeout"
+  | "osQueueStopped"
+  | "osQueueHint"
   | "inputSignals"
   | "sampledAt"
   | "on"
@@ -120,11 +147,16 @@ export type SessionControlsProps = {
   onWriteWaitModeChange?: (
     value: import("@/lib/generated/bindings").WriteWaitMode,
   ) => void;
+  onCancelOperation?: (
+    operation: Operation,
+    signal?: AbortSignal,
+  ) => Promise<void>;
   onConfigurationApplied?: (
     configuration: SessionSnapshot["configuration"],
   ) => void;
   contextKey?: string;
   readInputs?: HostContextValue["sessionInputs"];
+  readQueue?: ReadQueue;
   session: SessionSnapshot | null;
   target?: Target;
   operations: readonly Operation[];
@@ -155,6 +187,7 @@ export function SessionControls(props: SessionControlsProps) {
 function ControlsForm({
   mode = "parameters",
   readInputs,
+  readQueue,
   session,
   target,
   operations,
@@ -163,21 +196,45 @@ function ControlsForm({
   invoke,
   waitForOperation,
   watchActions,
+  onCancelOperation,
   onConfigurationApplied,
   writeWaitMode,
   onWriteWaitModeChange,
   writeWaitLabels,
 }: SessionControlsProps & { session: SessionSnapshot }) {
   const id = useId();
+  const configurationRevision = useRef(session.configurationRevision);
+  useLayoutEffect(() => {
+    configurationRevision.current = session.configurationRevision;
+  }, [session.configurationRevision]);
   const [draft, setDraft] = useState(session.configuration);
   const [submitted, setSubmitted] = useState(session.configuration);
+  const [lastConfiguration, setLastConfiguration] = useState(
+    session.configuration,
+  );
+  if (
+    CONFIG_FIELDS.some(
+      (field) => session.configuration[field] !== lastConfiguration[field],
+    )
+  ) {
+    // 同一会话可由其他视图配置，只让未编辑的字段跟随最新确认值。
+    const next = { ...session.configuration };
+    for (const field of CONFIG_FIELDS)
+      if (draft[field] !== submitted[field])
+        Object.assign(next, { [field]: draft[field] });
+    setDraft(next);
+    setSubmitted(session.configuration);
+    setLastConfiguration(session.configuration);
+  }
   const [breakDuration, setBreakDuration] = useState("100");
-  const [writeWait, setWriteWait] = useState(session.configuration.writeWaitMs);
+  const [customWriteWait, setWriteWait] = useState<string>();
+  const writeWait = customWriteWait ?? session.configuration.writeWaitMs;
   const [queueWait, setQueueWait] = useState("1000");
   const [throughOperation, setThroughOperation] = useState("");
   const [direction, setDirection] = useState<PurgeParams["direction"]>("both");
   const [scope, setScope] = useState<PurgeParams["scope"]>("both");
   const [locallyBusy, setBusy] = useState(false);
+  const [configurationId, setConfigurationId] = useState<string>();
   const [pendingLine, setPendingLine] = useState<ControlParams>();
   const [error, setError] = useState<{
     code: string;
@@ -194,18 +251,25 @@ function ControlsForm({
       pending.current?.abort();
     };
   }, []);
+  const pendingConfiguration = session.txGate === "configuration_pending";
   const blocked =
     disabled ||
     session.readOnly ||
     session.state !== "open" ||
-    !target ||
-    session.txGate !== "ready" ||
+    (session.txGate !== "ready" &&
+      !(mode === "parameters" && pendingConfiguration)) ||
     session.controlState === "unknown";
   const invalid = !validSerialConfiguration(draft);
   const dirty = CONFIG_FIELDS.some(
     (field) => draft[field] !== submitted[field],
   );
-  const hostId = target?.hostId;
+  const hostId =
+    target?.kind === "session" &&
+    target.id === session.sessionId &&
+    target.sessionId === session.sessionId &&
+    target.sessionEpoch === session.sessionEpoch
+      ? target.hostId
+      : undefined;
   const actionTarget = useMemo<Target | undefined>(
     () =>
       hostId === undefined
@@ -238,8 +302,29 @@ function ControlsForm({
   const busy =
     locallyBusy ||
     sessionOperations.some((operation) => isOperationActive(operation.state));
+  const configurations =
+    mode === "parameters"
+      ? sessionOperations.filter(
+          (entry) =>
+            entry.actionId === "session.configure" &&
+            entry.executionHostId === actionTarget?.hostId,
+        )
+      : [];
+  // 取消只针对本面板接纳的操作，恢复依据当前配置修订，也适用于其他客户端的更改。
+  const submittedOperation = configurations.find(
+    (entry) => entry.operationId === configurationId,
+  );
+  const showRecovery = mode === "parameters" && pendingConfiguration && !busy;
+  const pendingReceipt = showRecovery
+    ? configurations.find(
+        (entry) =>
+          entry.result?.kind === "configuration" &&
+          entry.result.value.txGate === "configuration_pending" &&
+          entry.result.value.revision === session.configurationRevision,
+      )
+    : undefined;
   const inputs = useMemo<readonly HostActionCheckInput[]>(() => {
-    if (!actionTarget || disabled || session.state !== "open") return [];
+    if (!actionTarget || blocked) return [];
     const actions: ControlAction[] = [];
     if (mode === "parameters")
       return invalid
@@ -285,8 +370,7 @@ function ControlsForm({
     throughOperation,
     queueWait,
     mode,
-    disabled,
-    session.state,
+    blocked,
   ]);
   const [availability, setAvailability] = useState<{
     inputs: readonly HostActionCheckInput[];
@@ -305,16 +389,6 @@ function ControlsForm({
     };
   }, [inputs, watchActions]);
   function canAct(action: ControlAction) {
-    if (action.actionId === "session.control") {
-      const { line } = action.params;
-      const { flowControl } = session.configuration;
-      if (
-        !session.capabilities[line] ||
-        (line === "rts" && flowControl === "rtsCts") ||
-        (line === "dtr" && flowControl === "dsrDtr")
-      )
-        return false;
-    }
     if (
       blocked ||
       busy ||
@@ -389,6 +463,7 @@ function ControlsForm({
       : controller.signal;
     setBusy(true);
     if (action.actionId === "session.control") setPendingLine(action.params);
+    if (action.actionId === "session.configure") setConfigurationId(undefined);
     setError(undefined);
     try {
       const operation = await invoke(
@@ -401,13 +476,20 @@ function ControlsForm({
         combined,
       );
       combined.throwIfAborted();
-      if (operation.error)
+      if (action.actionId === "session.configure")
+        setConfigurationId(operation.operationId);
+      else if (operation.error)
         throw {
           code: operation.error.code,
           operationId: operation.operationId,
           executionHostId: operation.executionHostId,
         };
-      const terminal = await waitForOperation(operation, combined);
+      // 配置的 unknown 终态仍带逐字段回执，不能让默认的成功等待提前抛出。
+      const terminal = await waitForOperation(
+        operation,
+        combined,
+        action.actionId === "session.configure" ? "terminal" : "succeeded",
+      );
       combined.throwIfAborted();
       if (
         !mounted.current ||
@@ -421,14 +503,44 @@ function ControlsForm({
         terminal.target.sessionEpoch !== actionTarget.sessionEpoch
       )
         throw { code: "INVALID_OPERATION_RESULT" };
+      if (
+        action.actionId === "session.configure" &&
+        terminal.state === "cancelled" &&
+        (!terminal.error || terminal.error.code === "CANCELLED")
+      )
+        return terminal;
       if (terminal.error)
         throw {
           code: terminal.error.code,
           operationId: terminal.operationId,
           executionHostId: terminal.executionHostId,
         };
-      if (terminal.state !== "succeeded")
+      if (
+        terminal.state !== "succeeded" &&
+        !(
+          action.actionId === "session.configure" &&
+          terminal.state === "unknown"
+        )
+      )
         throw { code: "INVALID_OPERATION_RESULT" };
+      if (
+        action.actionId === "session.control" &&
+        terminal.result?.kind === "control"
+      ) {
+        const receipt = terminal.result.value;
+        if (
+          receipt.line !== action.params.line ||
+          receipt.requested !== action.params.value
+        )
+          throw { code: "INVALID_OPERATION_RESULT" };
+        const { mismatch, message } = describeControlReceipt(receipt, labels);
+        if (mismatch)
+          notifyWorkbenchFailure(
+            operationFailureKey(terminal),
+            { module: "serial", level: "warning", message },
+            "preferred",
+          );
+      }
       if (action.actionId === "session.configure") {
         if (
           terminal.result?.kind !== "configuration" ||
@@ -443,32 +555,36 @@ function ControlsForm({
             code: "INVALID_OPERATION_RESULT",
           };
         const receipt = terminal.result.value;
+        // 其他控制操作也会推进会话修订号，只按配置修订号判断回执是否过期。
+        if (BigInt(receipt.revision) < BigInt(configurationRevision.current))
+          return terminal;
+        const applied = CONFIG_FIELDS.filter((field) => {
+          const matches = receipt.fields.filter(
+            (value) => value.field === field,
+          );
+          const actual = matches[0];
+          const readback = receipt.readback[field];
+          const requested = action.params.requested[field];
+          return (
+            matches.length === 1 &&
+            actual?.status === "applied" &&
+            (actual.actual ?? readback) === requested &&
+            (readback === undefined || readback === requested)
+          );
+        });
         if (
-          CONFIG_FIELDS.every((field) =>
-            receipt.fields.some(
-              (value) =>
-                value.field === field &&
-                value.status === "applied" &&
-                value.actual === action.params.requested[field],
-            ),
-          )
+          terminal.state === "succeeded" &&
+          receipt.txGate === "ready" &&
+          applied.length === CONFIG_FIELDS.length
         ) {
           onConfigurationApplied?.({ ...action.params.requested });
         }
         setSubmitted((previous) => {
           const confirmed = { ...previous };
-          for (const field of CONFIG_FIELDS) {
-            const result = receipt.fields.find(
-              (value) => value.field === field,
-            );
-            if (
-              result?.status === "applied" &&
-              result.actual === action.params.requested[field]
-            )
-              Object.assign(confirmed, {
-                [field]: action.params.requested[field],
-              });
-          }
+          for (const field of applied)
+            Object.assign(confirmed, {
+              [field]: action.params.requested[field],
+            });
           return confirmed;
         });
         return terminal;
@@ -538,7 +654,28 @@ function ControlsForm({
       <div className="workbench-tool-page flex-1 space-y-4">
         {session.readOnly && <p role="status">{labels.readOnly}</p>}
         {session.txGate !== "ready" && (
-          <p role="status">{labels.gates[session.txGate]}</p>
+          <p role="status" id={`${id}-gate`}>
+            {labels.gates[session.txGate]}
+          </p>
+        )}
+        {submittedOperation?.state === "cancelled" && (
+          <p role="status">{labels.operationText.states.cancelled}</p>
+        )}
+        {showRecovery && (
+          <div className="space-y-2 text-sm">
+            <p>{labels.pendingConfigurationHint}</p>
+            {pendingReceipt && (
+              <details>
+                <summary className="cursor-pointer font-medium">
+                  {labels.configurationReceipt}
+                </summary>
+                <SessionControlReceipts
+                  operations={[pendingReceipt]}
+                  labels={labels}
+                />
+              </details>
+            )}
+          </div>
         )}
         {mode === "parameters" && (
           <fieldset disabled={disabled || session.readOnly}>
@@ -571,7 +708,7 @@ function ControlsForm({
             </TabsList>
             <TabsContent value="controls" className="space-y-4">
               <>
-                <fieldset disabled={disabled || session.readOnly || busy}>
+                <fieldset disabled={blocked || busy}>
                   <legend>{labels.controlLines}</legend>
                   <div className="grid min-w-0 gap-2 @sm/workbench-tool:grid-cols-2">
                     {(["dtr", "rts"] as const).map((line) => (
@@ -657,7 +794,7 @@ function ControlsForm({
                         label={labels.purgeDirection}
                         value={direction}
                         onValueChange={setDirection}
-                        disabled={disabled || session.readOnly || busy}
+                        disabled={blocked || busy}
                         options={(["rx", "tx", "both"] as const).map(
                           (value) => ({
                             value,
@@ -672,7 +809,7 @@ function ControlsForm({
                         label={labels.purgeScope}
                         value={scope}
                         onValueChange={setScope}
-                        disabled={disabled || session.readOnly || busy}
+                        disabled={blocked || busy}
                         options={(
                           ["application", "driver", "both"] as const
                         ).map((value) => ({
@@ -776,6 +913,18 @@ function ControlsForm({
                     </Button>
                   </div>
                 </fieldset>
+                {readQueue &&
+                  actionTarget &&
+                  !disabled &&
+                  session.state === "open" &&
+                  session.capabilities.queueStatus && (
+                    <SessionQueueWait
+                      target={actionTarget}
+                      read={readQueue}
+                      watchActions={watchActions}
+                      labels={labels}
+                    />
+                  )}
                 <SessionInputSamples
                   target={actionTarget}
                   read={readInputs}
@@ -792,6 +941,24 @@ function ControlsForm({
       </div>
       {mode === "parameters" && (
         <div className="workbench-tool-footer">
+          {onCancelOperation &&
+            submittedOperation &&
+            isOperationActive(submittedOperation.state) && (
+              <OperationActions
+                operation={submittedOperation}
+                watchActions={watchActions}
+                disabled={disabled}
+                labels={{
+                  operation: labels.configuration,
+                  cancel: labels.cancelConfiguration,
+                  cancelRequested: labels.operationText.states.cancel_requested,
+                }}
+                formatError={labels.failure}
+                onCancel={(_, signal) =>
+                  onCancelOperation(submittedOperation, signal)
+                }
+              />
+            )}
           <Button
             size="sm"
             variant="outline"
@@ -802,8 +969,11 @@ function ControlsForm({
           </Button>
           <Button
             size="sm"
+            aria-describedby={
+              session.txGate !== "ready" ? `${id}-gate` : undefined
+            }
             disabled={
-              !dirty ||
+              (!dirty && !pendingConfiguration) ||
               !canAct({
                 actionId: "session.configure",
                 params: { requested: draft },

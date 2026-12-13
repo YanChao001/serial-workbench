@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { guardRustDisk, rustDiskCheck } from "./rust-disk.mjs";
 import test from "node:test";
 import { diagnose, supportsNode } from "./doctor-lib.mjs";
 
@@ -14,6 +15,7 @@ test("Node engine ranges honor minimum patch and supported major releases", () =
 function options(overrides = {}) {
   return {
     platform: "win32",
+    statfs: () => ({ bsize: 1024 ** 3, bavail: 25 }),
     env: {},
     nodeVersion: "v22.22.2",
     exists: () => true,
@@ -41,6 +43,80 @@ function options(overrides = {}) {
     ...overrides,
   };
 }
+
+test("disk-only diagnosis resolves the configured target without reading tools or creating directories", () => {
+  const root = resolve("project");
+  const existing = join(root, "external disk");
+  const target = join(existing, "new", "cache");
+  const checked = [];
+  const report = diagnose(root, {
+    diskOnly: true,
+    env: {
+      CARGO_TARGET_DIR: "external disk/new/cache",
+      CARGO_BUILD_TARGET_DIR: "old",
+    },
+    read: () => assert.fail("no project files needed"),
+    probe: () => assert.fail("no external commands"),
+    statfs(path) {
+      checked.push(path);
+      if (path !== existing)
+        throw Object.assign(new Error("missing"), { code: "ENOENT" });
+      return { bsize: 4096, bavail: 3 * 1024 ** 2, bfree: 20 * 1024 ** 2 };
+    },
+  });
+  assert.deepEqual(checked, [target, join(existing, "new"), existing]);
+  assert.equal(report.ok, true);
+  assert.equal(report.checks.length, 1);
+  assert.equal(report.checks[0].status, "warning");
+  assert.ok(report.checks[0].detail.includes(target));
+  assert.match(report.checks[0].detail, /12 GiB/);
+});
+
+test("target disk reserve uses available bytes at the exact warning and stop boundaries", () => {
+  const target = resolve("project", "src-tauri", "target");
+  const blocks = 1024 ** 2 / 4;
+  for (const [bavail, status] of [
+    [20 * blocks, "ok"],
+    [20 * blocks - 1, "warning"],
+    [5 * blocks, "warning"],
+    [5 * blocks - 1, "error"],
+    [0, "error"],
+  ]) {
+    const report = diagnose(
+      "project",
+      options({ statfs: () => ({ bsize: 4096, bavail }) }),
+    );
+    const disk = report.checks.find((item) => item.name === "Rust target");
+    assert.ok(disk.detail.includes(target));
+    assert.equal(disk.status, status);
+    assert.equal(report.ok, status !== "error");
+  }
+});
+
+test("disk probe failures warn and never fall back to a different volume or block a build", (t) => {
+  const denied = () => {
+    throw Object.assign(new Error("denied"), { code: "EACCES" });
+  };
+  assert.equal(rustDiskCheck(resolve("cache"), denied).status, "warning");
+  const messages = [];
+  t.mock.method(console, "warn", (message) => messages.push(message));
+  guardRustDisk(() => resolve("cache"), denied);
+  guardRustDisk(() => {
+    throw new Error("no metadata");
+  });
+  guardRustDisk(
+    () => resolve("cache"),
+    () => ({ bsize: 1024 ** 3, bavail: 19 }),
+  );
+  guardRustDisk(
+    () => resolve("cache"),
+    () => ({ bsize: 1024 ** 3, bavail: 20 }),
+  );
+  assert.equal(messages.length, 3);
+  assert.match(messages[0], /EACCES/);
+  assert.match(messages[1], /no metadata/);
+  assert.match(messages[2], /20 GiB/);
+});
 
 test("Windows readiness requires actual compiler, SDK and runtime probes", () => {
   const ready = diagnose(join("project"), options());

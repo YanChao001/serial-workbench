@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   constants,
@@ -11,9 +10,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { validateNodeRuntimeSelfTest } from "../packages/contracts/src/generated/validators.mjs";
+import { runBuildTool, runTar } from "./archive-tool.mjs";
 import { fileSha256, publicationPath } from "./artifact-lib.mjs";
 import { validateBinary } from "./components-build.mjs";
 import { projectFile, removeProjectPath } from "./fs-utils.mjs";
@@ -26,44 +26,6 @@ import {
   loadNodeRuntimeLibrary,
   verifyRuntimeLibrarySources,
 } from "./node-runtime-library-source.mjs";
-
-function tool(command, args, options = {}) {
-  const { logBase, ...spawnOptions } = options;
-  const result = spawnSync(command, args, {
-    windowsHide: true,
-    timeout: 60_000,
-    killSignal: "SIGKILL",
-    maxBuffer: 16 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
-    ...spawnOptions,
-  });
-  if (logBase) {
-    writeFileSync(logBase + ".stdout", result.stdout ?? Buffer.alloc(0), {
-      flag: "wx",
-    });
-    writeFileSync(logBase + ".stderr", result.stderr ?? Buffer.alloc(0), {
-      flag: "wx",
-    });
-    if (result.error)
-      writeFileSync(logBase + ".error", result.error.message, { flag: "wx" });
-  }
-  if (result.error || result.status !== 0)
-    throw new Error(
-      `Runtime preparation tool failed: ${command}: ${result.error?.message ?? result.stderr?.toString("utf8") ?? result.status}`,
-    );
-  return { stdout: result.stdout, stderr: result.stderr };
-}
-
-function runTar(args, options) {
-  if (process.platform !== "win32") return tool("tar", args, options);
-  const systemRoot = process.env.SystemRoot;
-  if (!systemRoot || !isAbsolute(systemRoot))
-    throw new Error(
-      "SystemRoot must identify the Windows directory for runtime archive preparation",
-    );
-  // Git Bash can put GNU tar first in PATH. The Windows bsdtar reads ZIP and .deb archives.
-  return tool(join(systemRoot, "System32", "tar.exe"), args, options);
-}
 
 export function extractRuntimeArchive(archive, directory, entries, logBase) {
   runTar(
@@ -111,13 +73,17 @@ function selfTest(executable, spec, release, targetDirectory, stage) {
     throw new Error("Runtime self-test requires its native target");
   const script =
     "console.log(JSON.stringify({version:process.versions.node,platform:process.platform,arch:process.arch,modulesAbi:process.versions.modules,nodeApiVersion:process.versions.napi,execPath:process.execPath}))";
-  const result = tool(executable, ["--input-type=module", "--eval", script], {
-    cwd: targetDirectory,
-    env: runtimeEnvironment(spec, targetDirectory),
-    timeout: 15_000,
-    maxBuffer: 256 * 1024,
-    logBase: join(stage, "self-test"),
-  });
+  const result = runBuildTool(
+    executable,
+    ["--input-type=module", "--eval", script],
+    {
+      cwd: targetDirectory,
+      env: runtimeEnvironment(spec, targetDirectory),
+      timeout: 15_000,
+      maxBuffer: 256 * 1024,
+      logBase: join(stage, "self-test"),
+    },
+  );
   const probe = JSON.parse(result.stdout.toString("utf8"));
   if (
     !validateNodeRuntimeSelfTest(probe) ||
@@ -146,15 +112,11 @@ function selfTest(executable, spec, release, targetDirectory, stage) {
 }
 
 function debFile(deb, entry) {
-  if (process.platform === "linux") {
-    const tar = tool("dpkg-deb", ["--fsys-tarfile", deb]).stdout;
-    return tool("tar", ["-xOf", "-", "./" + entry], {
-      input: tar,
-      stdio: ["pipe", "pipe", "pipe"],
-    }).stdout;
-  }
   // 非 Linux 的静态资源检查使用系统 libarchive，不启动库文件。
-  const tar = runTar(["-xOf", deb, "data.tar.zst"]).stdout;
+  const tar =
+    process.platform === "linux"
+      ? runBuildTool("dpkg-deb", ["--fsys-tarfile", deb]).stdout
+      : runTar(["-xOf", deb, "data.tar.zst"]).stdout;
   return runTar(["-xOf", "-", "./" + entry], {
     input: tar,
     stdio: ["pipe", "pipe", "pipe"],
@@ -331,7 +293,7 @@ export function prepareNodeRuntime({
             materials,
             executable,
             spec,
-            run: tool,
+            run: runBuildTool,
           })
         : null;
     const observed = runSelfTest

@@ -322,3 +322,123 @@ pub(super) async fn restore(
         "originalFiles":capture.original_file_digests(),
     })
 }
+
+const CHILD_TOKEN: &str = "SWB_TEST_VIRTUAL_CAPTURE_CHILD";
+const OWNER_MARKER: &str = "virtual-capture-owner";
+const RECEIPT: &str = "SWB_TEST_VIRTUAL_CRASH_RECEIPT";
+
+#[tokio::test]
+#[ignore = "Only the isolated capture test starts this child in its private temporary directory"]
+async fn virtual_echo_host_fixture() {
+    use serial_workbench_host::{Host, clock::SystemClock, device::DeviceService, ipc::HostServer};
+    use std::sync::Arc;
+
+    let token = std::env::var(CHILD_TOKEN).expect("Missing capture test owner");
+    let profile = std::env::current_dir().unwrap().canonicalize().unwrap();
+    let temp = std::env::temp_dir().canonicalize().unwrap();
+    assert_eq!(profile.parent(), Some(temp.as_path()));
+    assert_eq!(
+        fs::read_to_string(profile.join(OWNER_MARKER)).unwrap(),
+        token
+    );
+
+    let mut server = HostServer::prepare(&profile).await.unwrap();
+    let host = Host::with_runtime(
+        server.store(),
+        server.auth(),
+        Arc::new(SystemClock::new().unwrap()),
+        DeviceService::virtual_opener(),
+    )
+    .await
+    .unwrap();
+    server.publish_discovery().await.unwrap();
+    server
+        .serve_until(Arc::new(host), sleep(Duration::from_secs(90)))
+        .await
+        .unwrap();
+}
+
+async fn launch_virtual(
+    profile: &Path,
+    label: &str,
+    host: Option<Id>,
+) -> (OwnedChild, HostClient, HostClient) {
+    let token = uuid::Uuid::new_v4().to_string();
+    fs::write(profile.join(OWNER_MARKER), &token).unwrap();
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .current_dir(profile)
+        .env(CHILD_TOKEN, token)
+        .env_remove(RECEIPT)
+        .args([
+            "--ignored",
+            "--exact",
+            "calendar_process_recovery::capture_process_recovery::virtual_echo_host_fixture",
+        ]);
+    let (child, actor, control) =
+        launch_command(command, profile, profile, label, "capture-recovery", host).await;
+    assert_eq!(actor.local_process_id(), child.0.id());
+    assert_eq!(control.local_process_id(), child.0.id());
+    (child, actor, control)
+}
+
+#[tokio::test]
+#[ignore = "Run with --exact and SWB_TEST_VIRTUAL_CRASH_RECEIPT pointing to a new JSON file"]
+async fn virtual_echo_recovers_after_process_loss() {
+    let test = "calendar_process_recovery::capture_process_recovery::virtual_echo_recovers_after_process_loss";
+    assert!(std::env::args_os().any(|arg| arg == "--exact"));
+    assert!(std::env::args_os().any(|arg| arg == test));
+    let receipt = PathBuf::from(std::env::var_os(RECEIPT).expect("New crash receipt path"));
+    assert!(receipt.is_absolute() && !receipt.exists());
+    assert!(receipt.parent().is_some_and(Path::is_dir));
+    let profile = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let (mut first, actor, control) = launch_virtual(profile.path(), "before-crash", None).await;
+    let identity = actor.attachment().clone();
+    grant_calendar_actor(&actor, &control).await;
+    let (session, _) = open_loopback(&actor, None).await;
+    let capture = prepare(
+        &actor,
+        &control,
+        &session,
+        profile.path(),
+        id("crash-recovery"),
+    )
+    .await;
+    first.0.kill().expect("Terminate the owned capture fixture");
+    assert!(!exit(&mut first).await.success());
+    drop((actor, control));
+
+    let (mut restarted, actor, control) = launch_virtual(
+        profile.path(),
+        "after-crash",
+        Some(identity.host_id.clone()),
+    )
+    .await;
+    let restored = actor.attachment();
+    assert_eq!(restored.host_id, identity.host_id);
+    assert_eq!(restored.actor_id, identity.actor_id);
+    assert_eq!(
+        restored.instance_epoch,
+        identity.instance_epoch.checked_next().unwrap()
+    );
+    let recovery = restore(&actor, &control, &capture, restored.instance_epoch).await;
+    invoke(
+        &control,
+        target(&actor, "host", restored.host_id.clone()),
+        "host.shutdown",
+        json!({}),
+    )
+    .await;
+    assert!(exit(&mut restarted).await.success());
+    serde_json::to_writer_pretty(
+        fs::File::create_new(receipt).unwrap(),
+        &json!({
+            "fixture": "virtual:echo",
+            "hostId": restored.host_id,
+            "oldInstanceEpoch": identity.instance_epoch,
+            "newInstanceEpoch": restored.instance_epoch,
+            "captureRecovery": recovery,
+        }),
+    )
+    .unwrap();
+}

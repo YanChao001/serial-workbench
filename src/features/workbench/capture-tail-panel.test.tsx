@@ -11,13 +11,21 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
-import type { CaptureTailResult } from "@serial-workbench/contracts";
+import type {
+  CaptureTailResult,
+  TimePrecision,
+} from "@serial-workbench/contracts";
+import { en } from "@/i18n/en";
+import { zhCN } from "@/i18n/zh-CN";
+import { createTranslator } from "@/i18n/translate";
 import type {
   HostActionAvailability,
   HostActionCheckInput,
 } from "@/providers/host-context";
 import { CaptureTailPanel } from "./capture-tail-panel";
-import { labels } from "./test-fixtures";
+import { CaptureProvenance } from "./capture-provenance";
+import { captureProvenanceLabels } from "./capture-provenance-labels";
+import { labels, txItem } from "./test-fixtures";
 import { allowControlActions } from "./session-controls.test-fixtures";
 vi.mock("sonner", () => ({ toast: { custom: vi.fn(), dismiss: vi.fn() } }));
 afterEach(() => {
@@ -363,6 +371,57 @@ it("renders safe stable errors without raw host paths", async () => {
   expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
 });
 
+it.each([en, zhCN])(
+  "distinguishes unknown, zero and absent clock uncertainty in recording details",
+  (messages) => {
+    const words = captureProvenanceLabels(createTranslator(messages));
+    function details(
+      offsets: Pick<TimePrecision, "offsetEstimateNs" | "offsetErrorNs">,
+    ) {
+      const item = txItem("tx");
+      if (item.kind !== "source") throw new Error("Missing source event");
+      item.event.time.precision = {
+        ...item.event.time.precision,
+        syncMethod: "ptp",
+        ...offsets,
+      };
+      return (
+        <CaptureProvenance
+          labels={words}
+          records={[
+            {
+              kind: "inline",
+              record: {
+                recordOrdinal: "2",
+                entry: { kind: "event", value: item.event },
+              },
+            },
+          ]}
+        />
+      );
+    }
+    const offsetEstimateNs = "-9007199254740993";
+    const view = render(details({ offsetEstimateNs }));
+    fireEvent.click(screen.getByText(words.title));
+    const clock = screen.getByText(
+      words.clock + " · " + words.timeSources.host_read,
+    );
+    fireEvent.click(clock);
+    const rows = within(clock.parentElement!);
+    const value = (label: string) => rows.getByText(label).nextElementSibling;
+    expect(value(words.offset)).toHaveTextContent(offsetEstimateNs + " ns");
+    expect(value(words.uncertainty)).toBeVisible();
+    expect(value(words.uncertainty)).toHaveTextContent(words.unknown);
+    view.rerender(details({ offsetEstimateNs, offsetErrorNs: "0" }));
+    expect(value(words.uncertainty)).toHaveTextContent(/^0 ns$/);
+    view.rerender(details({ offsetErrorNs: "17" }));
+    expect(rows.queryByText(words.offset)).not.toBeInTheDocument();
+    expect(value(words.uncertainty)).toHaveTextContent("17 ns");
+    view.rerender(details({}));
+    expect(rows.queryByText(words.uncertainty)).not.toBeInTheDocument();
+  },
+);
+
 it("keeps historical source identities, verified gaps and unknown TX settlement", async () => {
   const value = tail("A");
   const identity = {
@@ -437,7 +496,7 @@ it("keeps historical source identities, verified gaps and unknown TX settlement"
   );
   expect(await screen.findByText(/reader_overflow/)).toBeInTheDocument();
   expect(
-    screen.getByRole("status", { name: labels.txUnknownBytes }),
+    screen.getByRole("status", { name: `TX · ${labels.unknown}` }),
   ).toHaveTextContent(labels.unknown);
   fireEvent.click(
     screen.getByRole("button", {

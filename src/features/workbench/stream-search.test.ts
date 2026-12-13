@@ -45,6 +45,57 @@ function rx(bytes: Uint8Array, start = "0"): StreamItem {
 const text = (value: string, start?: string) =>
   rx(new TextEncoder().encode(value), start);
 
+it.each([
+  ["utf-8", "中"],
+  ["gbk", "中"],
+  ["gb18030", "😀"],
+  ["big5", "中"],
+  ["shift-jis", "日"],
+  ["utf-16le", "😀"],
+  ["utf-16be", "😀"],
+] as const)(
+  "keeps prefix matches until a split %s character is complete",
+  async (encoding, character) => {
+    await prepareTextEncoding(encoding);
+    const settings = { ...options, encoding };
+    const prefix = encodeText("A", encoding).length;
+    const bytes = encodeText("A" + character, encoding);
+    for (let cut = prefix + 1; cut < bytes.length; cut++) {
+      const head = rx(bytes.subarray(0, cut));
+      expect(searchStream([head], "A", "text", settings)).toEqual({
+        matches: [{ offset: "0", end: String(prefix), itemIndex: 0 }],
+        partial: true,
+      });
+      expect(searchStream([head], character, "text", settings)).toEqual({
+        matches: [],
+        partial: true,
+      });
+      const tail = rx(bytes.subarray(cut), String(cut));
+      expect(searchStream([head, tail], character, "text", settings)).toEqual({
+        matches: [
+          { offset: String(prefix), end: String(bytes.length), itemIndex: 0 },
+        ],
+      });
+    }
+  },
+);
+
+it("keeps BOM offsets and raw HEX searchable across an incomplete text boundary", () => {
+  const head = rx(Uint8Array.of(0xef, 0xbb, 0xbf, 0x41, 0xe4, 0xb8));
+  const next = text("B", "7");
+  expect(searchStream([head, next], "B", "text", options)).toEqual({
+    matches: [{ offset: "7", end: "8", itemIndex: 1 }],
+    partial: true,
+  });
+  expect(searchStream([head], "E4 B8", "hex", options)).toEqual({
+    matches: [{ offset: "4", end: "6", itemIndex: 0 }],
+  });
+  const tail = rx(Uint8Array.of(0xad), "6");
+  expect(searchStream([head, tail], "A中", "text", options)).toEqual({
+    matches: [{ offset: "3", end: "7", itemIndex: 0 }],
+  });
+});
+
 it("finds case-insensitive words and excludes Unicode word prefixes and suffixes", () => {
   const items = [text("Cat cats 中cat cat中 CAT")];
   expect(searchStream(items, "cat", "text", options).matches).toHaveLength(5);

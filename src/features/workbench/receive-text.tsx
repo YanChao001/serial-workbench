@@ -2,12 +2,24 @@ import { memo, useLayoutEffect, useRef } from "react";
 
 const RECEIVE_TEXT_NODE_MIN = 256;
 
+function selectionEndsAfterLastChild(element: HTMLSpanElement) {
+  const selection = element.ownerDocument.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  // A range ending after the node would also select any text appended inside it.
+  const range = selection.getRangeAt(0);
+  return (
+    range.endContainer === element &&
+    range.endOffset === element.childNodes.length
+  );
+}
+
 function appendReceiveText(element: HTMLSpanElement, suffix: string) {
   const last = element.lastChild;
   let start = 0;
   if (
     last instanceof Text &&
-    (last.length < RECEIVE_TEXT_NODE_MIN || !last.data.endsWith("\n"))
+    (last.length < RECEIVE_TEXT_NODE_MIN || !last.data.endsWith("\n")) &&
+    !selectionEndsAfterLastChild(element)
   ) {
     const lineEnd = suffix.indexOf(
       "\n",
@@ -33,6 +45,7 @@ function appendReceiveText(element: HTMLSpanElement, suffix: string) {
 
 const RECEIVE_TEXT_FIRST_SLICE = 2048;
 const RECEIVE_TEXT_TAIL_SLICE = 12288;
+const RECEIVE_TEXT_STREAM_SLICE = 4096;
 
 function shouldStageReceiveText(text: string, offset: number) {
   if (text.length - offset < 8192) return false;
@@ -52,24 +65,23 @@ function shouldStageReceiveText(text: string, offset: number) {
   return costly >= 32;
 }
 
+type AppendPriority = "background" | "user-visible";
+
 type BrowserTaskQueue = {
   postTask(
     callback: () => void,
-    options: { priority: "background"; signal: AbortSignal },
+    options: { priority: AppendPriority; signal: AbortSignal },
   ): Promise<unknown>;
 };
 
 function scheduleReceiveAppend(
   append: () => void,
-  scheduler?: BrowserTaskQueue,
+  scheduler: BrowserTaskQueue,
+  priority: AppendPriority,
 ) {
-  if (!scheduler) {
-    const frame = requestAnimationFrame(append);
-    return () => cancelAnimationFrame(frame);
-  }
   const controller = new AbortController();
   void scheduler
-    .postTask(append, { priority: "background", signal: controller.signal })
+    .postTask(append, { priority, signal: controller.signal })
     .catch((error: unknown) => {
       if (!controller.signal.aborted) throw error;
     });
@@ -80,7 +92,6 @@ type ReceiveTextProgress = {
   target: string;
   offset: number;
   cancelAppend: (() => void) | undefined;
-  slice: number;
 };
 
 export const ReceiveText = memo(function ReceiveText({
@@ -99,7 +110,6 @@ export const ReceiveText = memo(function ReceiveText({
     target: "",
     offset: 0,
     cancelAppend: undefined,
-    slice: RECEIVE_TEXT_FIRST_SLICE,
   });
   useLayoutEffect(() => {
     const state = progress.current;
@@ -143,24 +153,26 @@ export const ReceiveText = memo(function ReceiveText({
       return;
     }
     if (state.cancelAppend !== undefined) return;
-    state.slice = RECEIVE_TEXT_FIRST_SLICE;
+    let slice = RECEIVE_TEXT_FIRST_SLICE;
+    // 首次显示保留输入优先。已有正文改用较短的可见任务，避免持续到达的数据挤占追加机会。
+    const priority = state.offset === 0 ? "background" : "user-visible";
 
-    function appendTask() {
-      const nextBreak = state.target.indexOf(
-        "\n",
-        state.offset + state.slice - 1,
-      );
+    const appendTask = () => {
+      const nextBreak = state.target.indexOf("\n", state.offset + slice - 1);
       const end = nextBreak < 0 ? state.target.length : nextBreak + 1;
       appendThrough(end);
       followAfterAppend();
-      state.slice = RECEIVE_TEXT_TAIL_SLICE;
-      // Paint the first part before the remaining work joins the input queue.
+      slice =
+        priority === "user-visible"
+          ? RECEIVE_TEXT_STREAM_SLICE
+          : RECEIVE_TEXT_TAIL_SLICE;
       state.cancelAppend =
         end < state.target.length
-          ? scheduleReceiveAppend(appendTask, scheduler)
+          ? scheduleReceiveAppend(appendTask, scheduler, priority)
           : undefined;
-    }
-    state.cancelAppend = scheduleReceiveAppend(appendTask);
+    };
+    const frame = requestAnimationFrame(appendTask);
+    state.cancelAppend = () => cancelAnimationFrame(frame);
   }, [followAfterAppend, stageEligible, text]);
   return (
     <span

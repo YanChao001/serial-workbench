@@ -346,9 +346,8 @@ impl NodePackageManager {
         // 先关闭激活准入，再通知恢复监督器退出，保留最早确定的终止原因。
         self.close_activation_requests(failure("HOST_CLOSING", "activationStopping"));
         self.runtime.request_quiesce();
-        if cancel {
-            self.stop.send_replace(true);
-        }
+        // 空目录没有变更通知或定时扫描。两种关停都要唤醒监督器，取消只可升级。
+        self.stop.send_modify(|cancelled| *cancelled |= cancel);
     }
     pub(crate) fn provide_runtime(
         &self,
@@ -790,7 +789,7 @@ impl NodePackageManager {
             json_sha256: Digest::try_from(format!("{:x}", Sha256::digest(&bytes)).as_str())?,
             offset: params.offset,
             total_bytes: (bytes.len() as u64).into(),
-            bytes_base64: Bytes::try_from(STANDARD.encode(&bytes[start..end]).as_str())?,
+            bytes_base64: Bytes::try_from(STANDARD.encode(&bytes[start..end]))?,
         };
         if let Some(stamp) = stamp {
             self.auth.validate_grants(&stamp)?;

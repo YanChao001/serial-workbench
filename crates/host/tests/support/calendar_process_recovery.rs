@@ -149,6 +149,18 @@ async fn launch(
     host: Option<Id>,
 ) -> (OwnedChild, HostClient, HostClient) {
     let mut command = Command::new(executable);
+    command.arg("--profile").arg(profile);
+    launch_command(command, profile, evidence, label, client, host).await
+}
+
+async fn launch_command(
+    mut command: Command,
+    profile: &Path,
+    evidence: &Path,
+    label: &str,
+    client: &str,
+    host: Option<Id>,
+) -> (OwnedChild, HostClient, HostClient) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -157,16 +169,14 @@ async fn launch(
     let log = evidence.join(format!("{label}.stderr"));
     let mut child = OwnedChild(
         command
-            .arg("--profile")
-            .arg(profile)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(fs::File::create_new(&log).unwrap())
             .spawn()
-            .expect("Start production Host in its isolated profile"),
+            .expect("Start Host in its isolated profile"),
     );
     let mut options = ConnectOptions::new(profile.into(), id(client), ClientKind::Desktop);
-    options.expected_host_executable = Some(executable.into());
+    options.expected_host_executable = Some(command.get_program().into());
     options.expected_host_id = host;
     let ordinary = timeout(Duration::from_secs(20), async {
         loop {

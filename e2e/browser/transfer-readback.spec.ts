@@ -1,49 +1,8 @@
 /// <reference lib="dom" />
-import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 
-const manifest: unknown = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../packages/plugin-sdk/examples/reference-file-protocol/manifest.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-if (!validateNodePackageManifest(manifest))
-  throw new Error("Invalid file protocol manifest");
-const fileProtocolActions = manifest.contributes.actions;
-
-async function openTransfer(page: Page, language: "en" | "zh") {
-  const chinese = language === "zh";
-  const title = chinese ? "文件传输" : "File transfer";
-  await seedWorkbenchFixture(page, {
-    extraActions: fileProtocolActions,
-    language,
-    theme: chinese ? "dark" : "light",
-    transferSource: {
-      reference: {
-        hostId: "workbench-gui-host",
-        kind: "file",
-        id: "readback-fixture-source",
-        revision: "1",
-      },
-      name: "SOURCE.BIN",
-      length: "6",
-      mime: "application/octet-stream",
-    },
-  });
-  await page.goto("./#/");
-  await page.getByRole("button", { name: /Virtual serial/ }).click();
-  await page
-    .getByRole("button", { name: chinese ? "工作区菜单" : "Workspace menu" })
-    .press("ArrowDown");
-  await page.getByRole("menuitem", { name: title, exact: true }).click();
-  return page.getByRole("dialog", { name: title, exact: true });
-}
+const source = transferFile("readback-fixture-source", "SOURCE.BIN", "6");
 
 async function showRetryForm(page: Page, language: "en" | "zh") {
   const chinese = language === "zh";
@@ -98,7 +57,11 @@ test("readback verification requires a Kermit transfer pair and fits a narrow lo
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 620 });
-  const dialog = await openTransfer(page, "zh");
+  const dialog = await openProtocolTransfer(page, {
+    language: "zh",
+    theme: "dark",
+    transferSource: source,
+  });
   await dialog.getByRole("tab", { name: "校验", exact: true }).click();
   const panel = dialog.getByRole("tabpanel", { name: "校验", exact: true });
   await expect(
@@ -135,7 +98,11 @@ test("readback controls share the same row in a wide window", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1240, height: 780 });
-  const dialog = await openTransfer(page, "en");
+  const dialog = await openProtocolTransfer(page, {
+    language: "en",
+    theme: "light",
+    transferSource: source,
+  });
   await dialog.getByRole("tab", { name: "Verify", exact: true }).click();
   const panel = dialog.getByRole("tabpanel", { name: "Verify", exact: true });
   const send = panel.getByRole("combobox", { name: "Kermit send" });

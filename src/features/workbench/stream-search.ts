@@ -8,6 +8,7 @@ import {
 } from "@/lib/text-encoding";
 import { encodeSend } from "@serial-workbench/host-client";
 import {
+  partialCodeUnit,
   streamLiteralMatches,
   streamSearchChunks,
   type StreamMatch,
@@ -150,24 +151,33 @@ function searchLane(
     chunks: Uint8Array[];
     origins: { offset: number; itemIndex: number }[];
   };
+  const codec =
+    (direction === "rx" ? options.encoding : options.transmitEncoding) ??
+    "utf-8";
   const groups: Group[] = [];
   let group: Group | undefined;
   let total = 0;
   for (const chunk of streamSearchChunks(items, direction)) {
     total += chunk.bytes.length;
     if (total > MAX_BYTES) return { matches: [], error: "limit" };
+    let bytes = chunk.bytes;
     if (!chunk.continuous || !group) {
-      group = { start: chunk.start, length: 0, chunks: [], origins: [] };
+      // 只校正组首，后续分片可以接续前一片未完成的码元。
+      const skip =
+        chunk.fragmentOffset === undefined
+          ? 0n
+          : partialCodeUnit(codec, BigInt(chunk.fragmentOffset));
+      if (skip) bytes = bytes.subarray(1);
+      group = { start: chunk.start + skip, length: 0, chunks: [], origins: [] };
       groups.push(group);
     }
+    if (!bytes.length) continue;
     group.origins.push({ offset: group.length, itemIndex: chunk.itemIndex });
-    group.chunks.push(chunk.bytes);
-    group.length += chunk.bytes.length;
+    group.chunks.push(bytes);
+    group.length += bytes.length;
   }
-  let encoding = false;
-  const codec =
-    (direction === "rx" ? options.encoding : options.transmitEncoding) ??
-    "utf-8";
+  let invalidEncoding = false;
+  let incompleteTail = false;
   for (const group of groups) {
     const bytes = new Uint8Array(group.length);
     let at = 0;
@@ -190,7 +200,7 @@ function searchLane(
           throw new Error("Noncanonical encoding");
       }
     } catch {
-      encoding = true;
+      invalidEncoding = true;
       continue;
     }
     const offsets = new Uint32Array(text.length + 1);
@@ -204,6 +214,8 @@ function searchLane(
       i += length;
       offsets[i] = byteOffset;
     }
+    // 流式解码会暂存末尾的半个字符。保留已解码前缀的匹配，但不能据此过滤整段。
+    if (byteOffset !== bytes.length) incompleteTail = true;
     pattern.lastIndex = 0;
     let found: RegExpExecArray | null;
     let origin = 0;
@@ -217,15 +229,14 @@ function searchLane(
         if (pattern.lastIndex > text.length) break;
         continue;
       }
-      const before = Array.from(text.slice(Math.max(0, index - 2), index)).at(
-        -1,
-      );
-      const after = Array.from(text.slice(end, end + 2))[0];
-      if (
-        options.wholeWord &&
-        ((before && word.test(before)) || (after && word.test(after)))
-      )
-        continue;
+      if (options.wholeWord) {
+        const before = Array.from(text.slice(Math.max(0, index - 2), index)).at(
+          -1,
+        );
+        const after = Array.from(text.slice(end, end + 2))[0];
+        if ((before && word.test(before)) || (after && word.test(after)))
+          continue;
+      }
       const offset = offsets[index]!;
       while (
         origin + 1 < group.origins.length &&
@@ -255,12 +266,8 @@ function searchLane(
       });
     }
   }
-  return {
-    matches,
-    ...(encoding
-      ? matches.length
-        ? { partial: true }
-        : { error: "encoding" }
-      : {}),
-  };
+  if (invalidEncoding && !matches.length) return { matches, error: "encoding" };
+  return invalidEncoding || incompleteTail
+    ? { matches, partial: true }
+    : { matches };
 }

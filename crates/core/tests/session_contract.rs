@@ -119,6 +119,24 @@ fn tx_params_limit_decoded_bytes_even_when_base64_lengths_match() {
 }
 
 #[test]
+fn replay_search_counts_padding_and_rejects_noncanonical_bytes() {
+    let start = |query: &str| {
+        serde_json::from_value::<ReplaySearchCommand>(json!({
+            "kind": "start",
+            "searchId": "11111111-1111-4111-8111-111111111111",
+            "bytesBase64": query,
+        }))
+    };
+    let complete = "AAAA".repeat(REPLAY_SEARCH_MAX_BYTES / 3);
+    assert!(start(&format!("{complete}AA==")).is_ok());
+    assert!(start(&format!("{complete}AAA=")).is_err());
+    assert!(start(&format!("{complete}AAAA")).is_err());
+    for invalid in ["", "AB==", "AA=", "AA==AA=="] {
+        assert!(start(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
 fn lease_ttl_and_takeover_are_explicit_and_bounded() {
     for value in ["1", "2147483647"] {
         roundtrip::<LeaseAcquireParams>(json!({"kind":"exclusive","ttlMs":value}));

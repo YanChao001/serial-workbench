@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -7,7 +7,11 @@ import { operation, session } from "@/features/workbench/test-fixtures";
 import type { BrowserViewOpen } from "./browser-plugin-view";
 import { PluginViewLauncher } from "./plugin-view-launcher";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  sessions = [session("first"), session("second")];
+});
 
 const packageId = "swb.reference.chart";
 const archiveSha256 = "a".repeat(64);
@@ -15,7 +19,14 @@ const actionId = "swb.reference.chart.sample";
 const exportCsv = "swb.reference.chart.exportCsv";
 const saveChart = vi.fn();
 const invoke = vi.fn();
-const checkAction = vi.fn();
+const checkAction =
+  vi.fn<
+    (request: unknown, signal: AbortSignal) => Promise<{ allowed: boolean }>
+  >();
+const waitForOperation = vi.fn((accepted: unknown, _signal: AbortSignal) =>
+  Promise.resolve(accepted),
+);
+let sessions = [session("first"), session("second")];
 
 vi.mock("@/lib/tauri", () => ({
   hostSaveChartArtifact: (...args: unknown[]) => saveChart(...args),
@@ -31,12 +42,12 @@ vi.mock("@/providers/host-context", () => ({
           outputSchema: { "x-swb-file-result": "text/csv" },
         },
       ],
-      sessions: [session("first"), session("second")],
+      sessions,
       devices: [],
     },
     invoke,
     checkAction,
-    waitForOperation: (accepted: unknown) => Promise.resolve(accepted),
+    waitForOperation,
   }),
 }));
 vi.mock("@/providers/i18n", () => ({
@@ -56,17 +67,31 @@ vi.mock("./browser-plugin-view", () => ({
   }) => <button onClick={onClose}>Close {view.operationId}</button>,
 }));
 
-it("reuses each open session's chart after switching and after transient view pressure", async () => {
-  invoke.mockImplementation(({ target }: { target: { id: string } }) =>
-    Promise.resolve({
-      ...operation(`sampling-${target.id}`, target.id),
-      state: "running",
-      dependencies: [
-        { id: packageId, version: "0.1.0", digest: archiveSha256 },
-      ],
-    }),
-  );
-  checkAction.mockResolvedValue({ allowed: true });
+function sample(id: string, epoch = "1") {
+  return {
+    ...operation(`sampling-${id}-${epoch}`, id),
+    actionId,
+    target: {
+      kind: "session",
+      hostId: "host",
+      id,
+      sessionId: id,
+      sessionEpoch: epoch,
+    },
+    state: "running",
+    dependencies: [{ id: packageId, version: "0.1.0", digest: archiveSha256 }],
+  };
+}
+
+function gate() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+function mountChart() {
   const connection = {
     generation: "1",
     hostTarget: { kind: "host", hostId: "host", id: "host" },
@@ -76,33 +101,132 @@ it("reuses each open session's chart after switching and after transient view pr
     },
   } satisfies Partial<HostConnection>;
   const user = userEvent.setup();
-  render(
+  const chart = () => (
     <PluginViewLauncher
       connection={connection as unknown as HostConnection}
       packageId={packageId}
       displayName="Reference Chart"
       archiveSha256={archiveSha256}
       views={[{ id: "chart", actionId, feed: "derived", stateScopes: [] }]}
-    />,
+    />
   );
+  const { rerender, unmount } = render(chart());
   const open = screen.getByRole("button", { name: "plugins.openView" });
-  async function choose(firstOrSecond: number) {
+  async function choose(index: number) {
     await user.click(screen.getByRole("combobox"));
     await user.click(
       screen.getByRole("option", {
-        name: `plugins.viewSessionNumber ${firstOrSecond}`,
+        name: `plugins.viewSessionNumber ${index}`,
       }),
     );
   }
+  return { user, open, choose, rerender: () => rerender(chart()), unmount };
+}
+
+it.each(["allowed", "retired"])(
+  "ignores a late %s feed check after session replacement",
+  async (outcome) => {
+    sessions = [session("first")];
+    invoke.mockResolvedValue(sample("first"));
+    const access = gate();
+    checkAction.mockReturnValue(
+      access.promise.then(() => {
+        if (outcome === "retired")
+          throw new HostRequestError({
+            code: "NOT_FOUND",
+            message: "Retired",
+            retryable: false,
+          });
+        return { allowed: true };
+      }),
+    );
+    const { user, open, rerender } = mountChart();
+    await user.click(open);
+    await user.click(
+      await screen.findByRole("button", { name: "Close sampling-first-1" }),
+    );
+    await user.click(open);
+    expect(checkAction).toHaveBeenCalledTimes(1);
+    sessions = [{ ...session("first"), sessionEpoch: "2" }];
+    rerender();
+    await act(async () => access.release());
+    expect(
+      screen.queryByRole("button", { name: "Close sampling-first-1" }),
+    ).not.toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(checkAction.mock.calls[0]?.[1].aborted).toBe(true);
+    invoke.mockResolvedValue(sample("first", "2"));
+    await user.click(open);
+    expect(
+      await screen.findByRole("button", { name: "Close sampling-first-2" }),
+    ).toBeVisible();
+  },
+);
+
+it("retires only the old session's view after a new epoch opens", async () => {
+  invoke.mockResolvedValue(sample("first"));
+  const { user, open, choose, rerender } = mountChart();
+  await choose(1);
+  await user.click(open);
+  const view = await screen.findByRole("button", {
+    name: "Close sampling-first-1",
+  });
+  sessions = [session("first"), { ...session("second"), sessionEpoch: "2" }];
+  rerender();
+  expect(view).toBeVisible();
+  expect(screen.getByRole("combobox")).toHaveTextContent(
+    "plugins.viewSessionNumber 1",
+  );
+  sessions = sessions.map((item) => ({ ...item, sessionEpoch: "2" }));
+  rerender();
+  expect(view).not.toBeInTheDocument();
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the new waiter owned when the old sampling operation finishes late", async () => {
+  sessions = [session("first")];
+  const oldWait = gate();
+  const newWait = gate();
+  invoke
+    .mockResolvedValueOnce(sample("first"))
+    .mockResolvedValueOnce(sample("first", "2"));
+  waitForOperation
+    .mockImplementationOnce((accepted) => oldWait.promise.then(() => accepted))
+    .mockImplementationOnce((accepted) => newWait.promise.then(() => accepted));
+  const { user, open, rerender, unmount } = mountChart();
+  await user.click(open);
+  sessions = [{ ...session("first"), sessionEpoch: "2" }];
+  rerender();
+  expect(waitForOperation.mock.calls[0]?.[1].aborted).toBe(true);
+  expect(open).toBeEnabled();
+  await user.click(open);
+  await act(async () => oldWait.release());
+  expect(open).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "Close sampling-first-1" }),
+  ).not.toBeInTheDocument();
+  expect(waitForOperation.mock.calls[1]?.[1].aborted).toBe(false);
+  unmount();
+  expect(waitForOperation.mock.calls[1]?.[1].aborted).toBe(true);
+  await act(async () => newWait.release());
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
+it("reuses each open session's chart after switching and after transient view pressure", async () => {
+  invoke.mockImplementation(({ target }: { target: { id: string } }) =>
+    Promise.resolve(sample(target.id)),
+  );
+  checkAction.mockResolvedValue({ allowed: true });
+  const { user, open, choose } = mountChart();
   await choose(1);
   await user.click(open);
   await user.click(
-    await screen.findByRole("button", { name: "Close sampling-first" }),
+    await screen.findByRole("button", { name: "Close sampling-first-1" }),
   );
   await choose(2);
   await user.click(open);
   await user.click(
-    await screen.findByRole("button", { name: "Close sampling-second" }),
+    await screen.findByRole("button", { name: "Close sampling-second-1" }),
   );
   await choose(1);
 
@@ -118,7 +242,7 @@ it("reuses each open session's chart after switching and after transient view pr
   await waitFor(() => expect(open).toBeEnabled());
   await user.click(open);
   await expect(
-    screen.findByRole("button", { name: "Close sampling-first" }),
+    screen.findByRole("button", { name: "Close sampling-first-1" }),
   ).resolves.toBeVisible();
   expect(invoke).toHaveBeenCalledTimes(2);
 });

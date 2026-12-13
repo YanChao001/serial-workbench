@@ -1,15 +1,21 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
-import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
-
-const largeBurstSize = 16 * 1024;
-const burstCount = 3;
-const payloadSelector =
-  '.workbench-stream-row[data-direction="rx"]:last-child .workbench-payload';
+import {
+  binaryBytes,
+  burstCount,
+  chunkBytes,
+  largeBurstSize,
+  receiveIntervalMs,
+  payloadSelector,
+  expectReceiveFollowing,
+  startRenderingMeasurement,
+  expectRawBytes,
+  checkSlowReceive,
+} from "./receive-view";
 
 function multilingualBytes(burstSize: number) {
   const bytes = Buffer.alloc(burstCount * burstSize, 32);
@@ -34,20 +40,6 @@ function multilingualBytes(burstSize: number) {
   return bytes;
 }
 
-function binaryBytes() {
-  const bytes = Buffer.alloc(burstCount * largeBurstSize);
-  bytes.write("SWBtrace");
-  // 与四通道 Host 负载使用相同的固定帧值和字节序。
-  for (let sample = 1; sample < bytes.length / 8; sample++) {
-    const offset = 8 * sample;
-    bytes.writeUInt16BE(sample, offset);
-    bytes.writeUInt16BE(0xffff - sample, offset + 2);
-    bytes.writeUInt16BE((7 * sample) & 0xffff, offset + 4);
-    bytes.writeUInt16BE((31 * sample) & 0xffff, offset + 6);
-  }
-  return bytes;
-}
-
 const source = workbenchStreamItems().find(
   (item) => item.kind === "source" && item.event.kind === "rx",
 );
@@ -64,7 +56,7 @@ function receiveBurstItem(bytes: Buffer, offset: number) {
       eventSeq: String(sequence),
       time: {
         ...receiveEvent.time,
-        sourceMonoNs: String(sequence * 20_000_000),
+        sourceMonoNs: String(sequence * receiveIntervalMs * 1_000_000),
       },
       payload: {
         bytesBase64: bytes.toString("base64"),
@@ -170,18 +162,24 @@ function selectReceivePayload(page: Page) {
   });
 }
 
-async function expectReceiveFollowing(page: Page) {
-  const log = page.getByRole("log");
-  await expect(log).toHaveAttribute("data-following", "true");
-  await expect
-    .poll(() =>
-      log.evaluate(
-        (element) =>
-          element.scrollHeight - element.scrollTop - element.clientHeight,
-      ),
-    )
-    .toBeLessThanOrEqual(1);
-}
+test("selecting the entire receive payload excludes future batches", async ({
+  page,
+}) => {
+  await openReceiveFixture(page);
+  await displayBurst(page, Buffer.from("Hello"), 0, "Hello");
+  await page.locator(payloadSelector).evaluate((element) => {
+    const selection = document.getSelection();
+    if (!selection) throw new Error("Expected selectable receive text");
+    selection.setBaseAndExtent(element, element.childNodes.length, element, 0);
+  });
+  const selection = () =>
+    page.evaluate(() => document.getSelection()?.toString());
+  expect(await selection()).toBe("Hello");
+  await displayBurst(page, Buffer.from("World"), 5, "HelloWorld");
+  await displayBurst(page, Buffer.from("again"), 10, "HelloWorldagain");
+  expect(await selection()).toBe("Hello");
+  expect(await selectReceivePayload(page)).toBe("HelloWorldagain");
+});
 
 for (const [name, bytes] of [
   ["short multilingual UTF-8", multilingualBytes(1024)],
@@ -209,22 +207,9 @@ for (const [name, bytes] of [
       await page.evaluate(
         () => new Promise((resolve) => setTimeout(resolve, 120)),
       );
-      const { metrics: before } = await cdp.send("Performance.getMetrics");
+      const finish = await startRenderingMeasurement(cdp);
       const result = await displayBurst(page, input, offset, expected);
-      const { metrics: after } = await cdp.send("Performance.getMetrics");
-      const delta = (name: string) => {
-        const start = before.find((entry) => entry.name === name)?.value;
-        const end = after.find((entry) => entry.name === name)?.value;
-        if (start === undefined || end === undefined)
-          throw new Error(`Chromium did not return ${name}`);
-        return end - start;
-      };
-      return {
-        ...result,
-        layoutCount: delta("LayoutCount"),
-        layoutMs: 1000 * delta("LayoutDuration"),
-        styleMs: 1000 * delta("RecalcStyleDuration"),
-      };
+      return { ...result, ...(await finish()) };
     };
 
     const first = await measure(firstBytes, 0, firstText);
@@ -281,6 +266,37 @@ for (const [name, bytes] of [
     });
   });
 }
+
+test("copying a cross-node RX selection after append preserves CRLF and combining marks", async ({
+  page,
+}) => {
+  await openReceiveFixture(page);
+  const selected = "温度 e\u0301 🧪\r\n".repeat(512) + "尾";
+  const text = "[" + selected + "]";
+  const bytes = Buffer.from(text);
+  await displayBurst(page, bytes, 0, text);
+  const log = page.getByRole("log");
+  await log.focus();
+  await page.locator(payloadSelector).evaluate((element) => {
+    const start = element.firstChild;
+    const end = element.lastChild;
+    if (!(start instanceof Text) || !(end instanceof Text) || start === end)
+      throw new Error("Expected a selection spanning multiple text nodes");
+    document.getSelection()!.setBaseAndExtent(start, 1, end, end.length - 1);
+  });
+  await displayBurst(page, bytes, bytes.length, text + text);
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    selected,
+  );
+  await log.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
+  await page.getByRole("menuitem", { name: "Text", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
+    )
+    .toBe(selected);
+});
 
 test("receiving three fixed-frame bursts preserves typing, pointer input, and raw bytes", async ({
   browser,
@@ -408,28 +424,7 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
   await expectReceiveFollowing(page);
   expect(await selectReceivePayload(page)).toBe(expected);
 
-  const terminal = page.getByRole("region", { name: "Receive", exact: true });
-  await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
-  const expectedSha256 = createHash("sha256").update(bytes).digest("hex");
-  const renderedBytes = async () =>
-    Buffer.from(
-      (
-        await terminal
-          .getByRole("log")
-          .locator("[data-hex-source]")
-          .allTextContents()
-      )
-        .join("")
-        .replace(/\s/g, ""),
-      "hex",
-    );
-  await expect
-    .poll(async () => (await renderedBytes()).length)
-    .toBe(bytes.length);
-  const rawSha256 = createHash("sha256")
-    .update(await renderedBytes())
-    .digest("hex");
-  expect(rawSha256).toBe(expectedSha256);
+  const rawSha256 = await expectRawBytes(page, bytes);
   const report = {
     platform: process.platform,
     browser: browser.version(),
@@ -449,3 +444,32 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
     contentType: "application/json",
   });
 });
+
+const slowViewTest = test.extend({ trace: "off", screenshot: "off" });
+
+slowViewTest(
+  "slow receive view keeps editing, freeze and resume live during continuous delivery",
+  async ({ browser, page }, info) => {
+    slowViewTest.setTimeout(60_000);
+    await openReceiveFixture(page);
+    const bytes = binaryBytes();
+    const items = Array.from({ length: bytes.length / chunkBytes }, (_, i) =>
+      receiveBurstItem(
+        bytes.subarray(i * chunkBytes, (i + 1) * chunkBytes),
+        i * chunkBytes,
+      ),
+    );
+    await checkSlowReceive(page, browser, {
+      items,
+      workers: info.config.workers,
+      report: async (report) => {
+        const path = info.outputPath("receive-slow-view.json");
+        await writeFile(path, JSON.stringify(report, null, 2));
+        await info.attach("receive slow view", {
+          path,
+          contentType: "application/json",
+        });
+      },
+    });
+  },
+);

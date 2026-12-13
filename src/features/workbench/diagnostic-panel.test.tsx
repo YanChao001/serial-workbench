@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
@@ -186,6 +192,48 @@ it.each([
   expect(screen.queryByText(labels.linuxPermissions)).not.toBeInTheDocument();
   expect(screen.queryByText(code)).not.toBeInTheDocument();
 });
+
+it.each([en, zhCN])(
+  "reports a resource limit without assuming which capacity was exhausted",
+  async (messages) => {
+    const translated = workbenchToolLabels(
+      createTranslator(messages),
+    ).diagnostics;
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(
+      <DiagnosticPanel
+        labels={translated}
+        items={[]}
+        openError={{ ...failure, code: "LIMIT_EXCEEDED" }}
+        openTarget={{ retry }}
+      />,
+    );
+    expect(
+      screen.getByText(messages["nativeError.limitExceeded"]),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: translated.restoreAccess }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(failure.message)).not.toBeInTheDocument();
+
+    const details = screen.getByRole("button", { name: translated.details });
+    details.focus();
+    await user.keyboard("{Enter}");
+    const field = await screen.findByRole("textbox", {
+      name: translated.details,
+    });
+    expect(field).toHaveAttribute("readonly");
+    expect(field).toHaveValue("LIMIT_EXCEEDED");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(details).toHaveFocus());
+    expect(retry).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: translated.retryOpen }),
+    );
+    expect(retry).toHaveBeenCalledOnce();
+  },
+);
 
 it.each([en, zhCN])(
   "explains an unconfirmed flashing tool exit",

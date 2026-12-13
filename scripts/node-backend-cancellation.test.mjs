@@ -468,6 +468,7 @@ async function withBackend(t, source, run) {
       join(backend, "script-worker.mjs"),
       "utf8",
     );
+    const transport = readFileSync(join(backend, "transport.mjs"), "utf8");
     const bootstrap = readFileSync(join(backend, "bootstrap.mjs"), "utf8");
     const debuggerSource = readFileSync(
       join(backend, "script-debugger.mjs"),
@@ -478,6 +479,8 @@ async function withBackend(t, source, run) {
         "const scriptWorkerSource = " +
           JSON.stringify(workerSource) +
           ";\n" +
+          transport +
+          "\n" +
           debuggerSource +
           "\n" +
           bootstrap,

@@ -1,0 +1,157 @@
+# 接收视图与终端验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [协议字节分色](#协议字节分色disp-08) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+
+[长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
+
+[状态栏与运行状态](#状态栏与运行状态ux-06) · [时间格式与精度](#时间格式与精度disp-04perf-11) · [终端字体与 HEX 对齐](#终端字体与-hex-对齐disp-16term-14)
+
+## 收发方向和回放来源（DISP-05）
+
+[收发视图](../../src/features/workbench/stream-view.test.tsx)用相同内容核对 RX、TX 的方向、可读标签和发送回执。[终端交互](../../e2e/browser/ansi-interactions.spec.ts)区分本地键盘回显和设备实际返回。[回放面板](../../src/features/workbench/replay-panel.test.tsx)对同一内容分别单步读取发送与接收，核对回放标记和方向。历史配置边界保留在回放内，不能触发实时通知或新增串口日志。档案翻页仍按固定页显示。
+
+## 多字符编码（TERM-05）
+
+[已知字节与切分位置](../../src/lib/text-encoding.test.ts)覆盖 UTF-8、GBK、GB18030、Big5、Shift-JIS、Latin-1、UTF-16 小端和大端。核对发送预览、编码结果、各拆分位置的解码、无效序列和当前编码无法表示的字符。[浏览器用例](../../e2e/browser/text-encoding.spec.ts)核对手动切换、对已接收内容重新解释、保存和 UTF-16 行尾。与[连续单步](./replay.md#只读回放控制)共用原始字节，切换解释方式不改写数据。
+
+## HEX 格式与数值解释（DISP-02、DISP-03）
+
+Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核对跨行正选与反选仍指向原始字节。按不同端序解释整数与浮点，保留真实地址。2026-12-13 两项[工作台回归](../../e2e/browser/receive-history.spec.ts)通过。[格式模型](../../src/features/workbench/stream-hex.test.ts)覆盖 1、2、4、8 字节分组、尾部不足一组和长偏移。[数值模型](../../src/features/workbench/stream-number.test.ts)覆盖有符号与无符号、四种进制、跨块缺口、负零、无穷大与 NaN。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
+
+## 不可信终端序列（SEC-08）
+
+实时与历史记录都沿用工作台的 ANSI 和 HEX 入口。夹具使用合成字节，在正常窗口和窄窗口核对显示、滚动范围、可见焦点与原始内容。实时 OSC 8 只在用户主动激活后通过宿主 HTTP(S) 策略。相同记录出现在录制标签和回放时保留文字与颜色，终端链接列表和链接激活动作都关闭。查看录制的 HEX 或原始字节时，控制指令仍可按数据读取。
+
+检查终端收包期间原生或浏览器剪贴板、外链、文件保存和发送都没有新增调用。显式保存彩色快照时只写渲染文字与 SGR 颜色，显式复制继续复用已有剪贴板授权。窗口宽窄验证沿用现有工作台布局与控件，历史标签保持原展示位置。
+
+```sh
+pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts e2e/browser/capture-tail.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
+```
+
+本机无头 Chromium 的 24 项用例通过，包含 420×640 的录制尾部和 1240×760 的录制回放。覆盖生产界面和宿主动作的测试接线。四目标候选、实际 WebView 外链和剪贴板及正式安装另按适用环境复验。 [桌面边界](../testing.md#桌面边界)
+
+## 状态栏与运行状态（UX-06）
+
+在 440 px 窗口打开具备会话指标权限的 Virtual Echo。底栏收发字节数统计当前显示的数据，冻结和过滤后仍按视图计算。用键盘聚焦底栏的「运行状态」，按 Enter 查看 Host 的会话累计量和速率，按 Escape 关闭并回到入口。未打开详情时不额外轮询。会话累计量跨重连保留。撤权、读取失败或指标来自其他 Host、实例或会话时，清除对应旧值并显示不可用。下一次有效采样应恢复显示。用 [m1b-observability](../../e2e/browser/m1b-observability.spec.ts) 核对窄窗、显示口径和焦点。
+
+**写入错误计数。** 受控时钟推进到写入期限后，检查运行状态中的 `txWriteErrors`。后端及时返回取消并归为 `WRITE_TIMEOUT`，或 150 ms 清理期结束后由 Host 结算超时，两种情况都只计一次。用户主动取消不算写入错误。未确认范围仍按未知字节统计，迟到结果不再追加计数。见[设备线程测试](../../crates/host/src/device/sessions.rs)与[会话指标测试](../../crates/host/tests/session_observability.rs)。
+
+## 接收区右键操作（UX-08）
+
+在接收记录或准确的 HEX 字节选区打开上下文菜单。右键从指针打开，键盘从当前选区或聚焦的记录打开。菜单依次提供复制格式、发送选区预览、时间书签、在此分屏。失去选区或写入权限时，就近显示可用条件。
+
+```text
+宽窗                             窄窗
+接收记录 [文本  |  HEX]          接收记录
+右键 [复制为 ▸]                  [复制为 ▸]
+     [预览发送选区]               [预览发送选区]
+     [添加时间书签]              [添加时间书签]
+     [在此分屏]                  [在此分屏]
+预览：端口 / 原始字节 / 确认       预览：端口
+                                  最终字节
+                                  [确认发送]
+```
+
+- **选区发送。** 共享预览框显示目标端口、原始事件和实际发送的 HEX 字节。确认时重查留存字节和事件引用。核对未确认无 TX、实际发送字节一致、原草稿保留和焦点返回。切换会话、换代、失去写权限或选区失效后须重选。
+- **撤销读取权限。** 冻结后分别打开选区发送、复制导出和数值解析，再撤权。正文和预览字节应隐藏，查找、导出和解析面板关闭。发送预览保留原因并禁用确认，恢复权限后旧预览仍不可发送。核对没有写入、复制或导出，恢复后的正文继续跟随。
+- **书签与分屏。** 预览、书签和分屏都用选区首字节对应的源事件和原时间，覆盖多事件合并的 RX 行。书签按留存记录定位，清屏后不可用。分屏展开同一记录的文本和 HEX。只读回放保留复制、书签和分屏，拒绝写入。
+
+运行 `pnpm test:ui e2e/browser/receive-context.spec.ts e2e/browser/command-sequence.spec.ts --workers=1` 核对合并行内的精确事件、预览、书签和分屏。真实配对沿用 `e2e/paired-browser.mjs` 和带固定 Node 的隔离产品布局，核对跨事件选区的剪贴板、预览事件号、未确认零 TX 和确认后独立 Raw 字节读回。 [配对验收入口](./lan.md#真实配对工作台专项) · [运行时布局](../contracts/runtime-distribution.md#安装布局与启动)
+
+## 协议字节分色（DISP-08）
+
+在分帧或只读回放的字段预览选择一帧。先显示完整 HEX，再显示可选字段及其说明。窄窗让十六进制段和字段按钮自然换行，详情置于字段之后。宽窄版均可用键盘选择字段，详情显示值、原始字节、绝对半开区间和适用的位范围。
+
+定义中的校验类型与名称为 `header`、`address`、`length`、`payload`、`checksum` 的字段提供初始颜色。用户可为当前定义选定展示角色。任意名称的字段默认保留普通字节颜色。共享同一字节的字段可分别用字段按钮检查。解析失败后保留可读的完整原始 HEX。复验未覆盖字节、多个字段共用字节、明暗、错误定义、选择其他帧和只读回放。
+
+## 接收选区导出（DISP-20）
+
+从接收区的 HEX 或 ASCII 选取同一方向的连续原始字节。打开字节选区，确认方向、起止字节和总数，再选择 HTML 或 SVG。两种格式用同一份 HEX 和可打印 ASCII 展示数据。宽弹层将格式、主题和分页放在标签右侧，窄弹层按标签、选项与预览顺序纵排。保存按钮紧随预览，取消文件对话框保留当前选择。
+
+HTML 保存完整范围，打印时按段分页。SVG 每页最多 64 个十六字节行，一次保存当前页，选择器标明页号，文件内保留该页和完整范围。浅色或深色由用户明确选择。ASCII 中的尖括号、引号和 `&` 只作为文字输出。复验 64 位字节偏移、跨事件连续选区、缺口拒绝、短末页、权限变化及键盘选择。配对浏览器沿用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。通过「查找字节」的「记录筛选」选择 RX，在 420 像素宽度下跨两条记录选取 4 字节。以独立 CLI 读取的 Raw 事件核对下载的深色 HTML 和浅色 SVG 的文件名、字节范围、HEX、ASCII 转义和背景。结果记录在 `receipt.json` 的 `selectionDownloads`。原生保存对话框和发行包按[桌面边界](../testing.md#桌面边界)验收。
+
+Windows x64 候选 `cc4014fa` 通过隔离 Host、CLI 与无头 Chromium 的完整配对流程，Host 正常退出。独立 CLI 读回 RX 事件 9 和 12，与浏览器收到的事件一致。窄窗跨事件选取 `[61, 65)`，实际下载深色 `serial-selection-rx-61.html` 和浅色 `serial-selection-rx-61-p1.svg`。两份文件均含 `3C 26 3E 22`、同一半开范围和 `&lt;&amp;&gt;&quot;` 转义。键盘打开上下文菜单，复制取得同一组字节，未确认的发送预览产生 0 次 TX。收据与截图位于 `.cache/disp20-paired-cc4014fa/`，`receipt.json` SHA-256 为 `2b220206cbef8507853b28446d0df87ec9f888bd5267bba3c56507e89f34cf11`。HTML 与 SVG SHA-256 分别为 `3985d2eb7ea99e82b19d1f9c59fca1d9e2bcfc5a682d569095c56913912acf52`、`b204ca3e4f4b5d44bfbd88342af04d0cedf95e38e2cd7ae6b4c9eb10368b6fd6`。
+
+无头 Chromium 的界面夹具另在超过 JavaScript 安全整数的绝对偏移选取 1028 字节。选择 SVG 第 2 页后，预览和保存均只含 4 字节短末页，图幅为 860 × 100，文件同时标明整段范围与末页范围。切换 HTML 后，两页均保存。7 项 Vitest 覆盖选区有效性、转义、分页、保存前重新读取和取消保存。浏览器回归、类型、限定 lint 及生产配对构建通过。原生系统保存对话框、其他适用平台和正式发行仍待验。 [交付 PR #288](https://github.com/YanChao001/serial-workbench/pull/288)
+
+## 长记录翻页（DISP-15、PERF-06）
+
+交付与验证见 [PR #279](https://github.com/YanChao001/serial-workbench/pull/279)。
+
+以 `76ca4a5e` 和 `f2f8d41f` 查看同一条 524,299 字节 UTF-8 接收记录的第 9 页。Windows x64 无头 Chromium 三次由第 8 页翻到第 9 页，基线每次解开 699,088 个 Base64 字符，候选各解开 24 个。两版页码、绝对偏移和 `中LONG-TAIL` 一致。点击到正文写入 DOM 的样本分别为 1.8–3.9 ms 和 0.3–0.5 ms。复跑脚本为 `.cache/t06-record-page-probe.spec.ts`，两组 `record-page.json` 分别位于 `.cache/t06-record-page-probe-baseline/` 与 `.cache/t06-record-page-probe-candidate/` 的测试子目录，SHA-256 为 `cae6dafd0388ae78c575da90bc56facf51407bd12a0f4c5f953180345e9548` 和 `3ee186ade5af53e0e5330931df858a17e95708578a76ef341547ec38d20c6a31`。
+
+`stream-long-record.test.ts` 覆盖晚页的 4 字节回看、跨页边界与跨原始块续接、正文内 BOM、无效和未结束的 UTF-8，以及旧 UTF-16 的跨页代理对。Windows 通过 54 项定向 Vitest 和 10 项无头 Chromium 回归，涵盖查阅、恢复页码、HEX 原字节选择、只读回放和四档跟随像素对齐。持续接收首批长帧、60 FPS 与 T06 适用平台继续验收。
+
+## 长帧折叠（DISP-19）
+
+Windows x64 无头 Chromium 用基线 `88e62e22` 复现分帧列表在用户点击前呈现完整的 600 字节 HEX。候选 `09e2f879` 默认显示长度、事件与字节范围。短帧 `DE AD` 直接显示，扫描摘要持续标明 2 个未成帧字节。键盘展开后依次核对三页的全部 256、256、88 字节。第 3 页保留超过 JavaScript 安全整数的精确偏移 `[9007199254741612, 9007199254741700)`。收起移除正文节点、保留摘要焦点，重新展开停在上次页，分页未新增扫描。浏览器复核了 420 × 460 和 1240 × 760 窗口。
+
+原始流复验了 65,547 字节跨接收块长记录的部分数据提示、单页呈现、跨页 UTF-8 与 HEX 字节选择，以及返回记录时的页码恢复。发送失败夹具在折叠状态保留 65,537 字节、部分接纳和 IO_ERROR，正文仅在展开后呈现。分帧动作沿用授权并校验源范围与结果文件，展开从同一已验证结果取当前页。
+
+55 项定向 Vitest、12 项 Node 分帧与签名归档回归、5 项无头 Chromium 回归、类型检查、生产界面构建及限定 lint 通过。基线和候选日志分别为 `.cache/disp19-framing-red.log` 和 `.cache/disp19-final.log`，SHA-256 分别为 `b981f8ad86988978ce3aafb502bc22c37113671a3c407f9f17b8c8cbf0e52d05` 和 `9c78e79d4e57a4dd4efe9f04ff4fb70a89649d761da89b8e7b3a5d443a95138e`。窄窗截图为 `.cache/disp19-final/` 用例目录中的 `framing-preview-narrow.png`。原生 WebView、其他适用平台和正式候选仍待验。 [交付 PR #287](https://github.com/YanChao001/serial-workbench/pull/287)
+
+## 接收视图冻结（DISP-11）
+
+**回看与选择（DISP-10）。** 拖动滚动条向上回看，分别让新数据和松手先于滚动事件到达。视图应停在阅读位置，提示新到记录数。缩放后若仍在底部，保持跟随。不换行正文获得焦点后，PageUp 可回看，PageDown 滚到底部恢复跟随。横向移动和子控件自身的滚动不改变跟随状态。
+
+**持续追加。** 正向或反向选中一条正文，连续追加两段，原选区内容应不变。重新全选可读完整正文。[组件测试](../../src/features/workbench/receive-text.test.tsx)和[无头场景](../../e2e/browser/receive-layout-cost.spec.ts)覆盖文本节点内部及容器末尾两种选区边界。
+
+Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按[实时图表复跑步骤](./charts.md#实时字段图表viz-02)设置 `SWB_LIVE_CHART_FREEZE_TERMINAL=1`，关闭源码跳转专项。真实 Host 通过签名 TCP 插件接收独立回环对端的数据，显示缓存为 1 MiB。冻结后只显示偏移 0 的 `SWBtrace` 及 8 B 计数。负载结束时仍保留这份快照，状态区提示待显示更新与缓存裁剪。恢复显示后，跳到缓存开头，首条 RX 记录的可访问字节偏移为 7,213,568，恰为 8,262,144 减去 1,048,576。缓存裁剪提示仍可见，读者或录制队列缺口提示未出现。
+
+独立 Raw 读回连续的 506 个 RX 事件和 8,262,144 个字节，SHA-256 为 `2cee420f2ea20a3c1ce1e240db9b0a3afbcddf20ed4cdad124684ebc8ceaf83e`。录制正常封存，来源连续、容器完整，写入、落盘与验证水位均为 506。本轮收据在 `.cache/live-chart-benchmark/disp11-freeze-acceptance-20261208-075239/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `91400ee0f7b4c0cb0947907bbf8c459ab5561e033e9eae4f8b95e845b8075c7a` 和 `49b9137ebbd771f10bfeffb5ea2e0ec4e8beca3f876bd3a4ea3baa1fccbd7b4b`。
+
+54 项定向 Vitest 和 4 项中英文无头 Chromium 回归通过，涵盖冻结、恢复、固定状态区及在冻结期间缩小显示缓存。四目标与正式发行的复验随 T06 里程碑。 [交付 PR #280](https://github.com/YanChao001/serial-workbench/pull/280)
+
+## 查找与过滤的录制一致性（DISP-12）
+
+用[接收历史浏览器用例](../../e2e/browser/receive-history.spec.ts)核对文本搜索。只收到“中”的前两个 UTF-8 字节时，搜索“中”应提示结果不完整，选择「仅显示匹配」仍保留已有记录。补齐最后一个字节，恢复接收并重新搜索后，只显示匹配记录。非法编码与末尾未齐分别提示，HEX 始终按原字节搜索。
+
+到达报文声明的末尾时，正文和 ANSI 终端都要结束本条解码。将 `41 E4` 与 `B8 AD 42` 作为两条独立报文，正文应分别显示 `A�`、`��B`，ANSI 屏幕保留两条内容。普通串口或同一报文的连续两片应显示 `A中B`。检查[浏览器跨行复制](../../e2e/browser/receive-history.spec.ts)和[跨页解码](../../src/features/workbench/stream-long-record.test.ts)。
+
+用 UTF-16 大端和小端各投递一次 `ABC`，裁掉首字节，正文和文本搜索仍可定位 `BC`。对齐以报文内偏移为准，后续分片连续解码。HEX 保留全部留存字节，真正截断的末尾仍须报告不完整。见[裁剪与定位](../../src/features/workbench/stream-model.test.ts)。
+
+普通串口和同一消息的连续分片允许跨块匹配。把 `E4` 与 `B8 AD` 分别放进两条独立消息，解码不能拼成“中”，文本、正则或 HEX 也不能跨消息命中。手动跨行选中这三字节时，文本复制逐条解码，HEX 仍复制 `E4 B8 AD`。另测空消息和错误分片偏移。见[检索用例](../../src/features/workbench/stream-model.test.ts)。
+
+复用[字符重映射的真实配对用例](./io.md#字符重映射line-10)，由签名 TCP 插件连接独立回环对端，并启动原始录制。无头 Chromium 在接收区启用正则并选定 RX 方向，核对仅显示匹配及隐藏匹配。两个过滤条件生效时，从 420 CSS px 宽窗发送 8 字节，对端校验后回送 9 字节 `FILTER-RX`。接收区确认有两条待显示更新，画面中 RX 和 TX 行均已隐藏。恢复显示后，核对 HEX 原始值，切回双向后恢复 TX 行。
+
+Windows x64 使用 `5c9b71b2` 对应的界面资源。独立 Raw 查询与完整封存后的回放逐事件一致，包含两次 RX 共 26 字节及一次已接纳 TX 共 8 字节。录制来源连续，验证前缀为 4 条，包含 TX 意图。收据位于 `.cache/disp12-record-filter-isolated-20261208-080714/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `88f4b352b65725df76d38172f67c6675992935c5db3d57e5518a11044e347e72` 和 `f76928298df563ee14b46142076a3dcc9c00b64944986f0459e3e3ed2e833c39`。
+
+为保留正在运行的百万行测试，使用与 `capture_api_host.rs` 字节相同的临时 Cargo 测试入口生成独立程序。复跑可通过 `SWB_TEST_MAPPED_CAPTURE_ASSETS` 指定已构建的界面资源绝对路径，默认用 `dist-web`。59 项定向 Vitest、2 项无头 Chromium 回归与 Host 全目标 Clippy 通过。浏览器回归另覆盖跨记录正则、TX 专用过滤、隐藏匹配、非法正则及原事件定位。其余平台按阶段候选集中复验。 [交付 PR #281](https://github.com/YanChao001/serial-workbench/pull/281)
+
+## 多格式复制（DISP-13）
+
+在 Windows x64 无头 Chromium 生产界面中，从相邻 RX 事件选择同一个 5 字节区间 `[9007199254741022, 9007199254741027)`，包含一个跨事件的 UTF-8 字符。核对夹具收到的剪贴板写入内容，包括普通文本、HEX、带时间戳文本、C 数组、Python bytes 和 Base64。普通文本分别按 UTF-8 和 Latin-1 解码。时间戳分别选来源时间和接收时间，来源时间缺失的事件回退到接收时间，字节偏移完整保留。
+
+`bbdfedaf` 的界面资源可复现旧选区。选好字节后在复制按钮上按下鼠标，移出按钮释放并清除选区，再用 Enter 打开，旧版仍显示 5 字节供复制。候选 `861c9d6e` 的复制、数值查看、图表选区和显示选项共用激活处理。复核取消后的 Enter 或空格只读当前选区，正常点击仍能取得原选区，调整 HEX 排版不会恢复已清除的选区。写剪贴板返回失败时，保留当前格式与范围，重试得到相同字节。
+
+61 项定向 Vitest、5 项 Chromium 回归、类型和限定 lint 检查通过。复跑用 `e2e/browser/receive-history.spec.ts`、`receive-context.spec.ts` 和 `protocol-learning.spec.ts` 的选区场景。旧版失败日志为 `.cache/disp13-selection-stale-baseline.log`。修复后 `.cache/disp13-copy-verified/` 的用例子目录保存 `selection-copy.json`，SHA-256 为 `60304c675cf2413df30fbd293e9a2f13437cb5a0810146db68e83b07e70fcb53`。真实系统剪贴板和其他平台随阶段候选复验。 [交付 PR #282](https://github.com/YanChao001/serial-workbench/pull/282)
+
+## 行号、包号与原事件定位（DISP-14）
+
+Windows x64 无头 Chromium 使用 `a72db32e` 的界面资源复现旧行为。两段连续 RX 分别为事件 3 和事件 4，合并后只显示事件 4。候选 `f06eabf8` 保持行 1、包 1，标明两个原事件。分别按事件号跳转并复制事件 4 的定位号，核对其原始偏移为 2。右键预览、书签和分屏从同一范围取得来源。长记录按第二段事件号直接打开第 2 页，保持大于 JavaScript 安全整数的原字节偏移。
+
+发送意图及最终回执共用同一显示行和包号。记录仍在时，最终回执到达后沿用原发送意图标识定位。在意图与回执之间插入接收数据，让意图因行数或字节数超限而被淘汰。回执不能恢复旧发送或挤掉新接收。整批和逐条投递的显示与原始记录应一致。按方向过滤后跳转至留存事件，恢复未过滤记录，清屏或来源元数据淘汰后提示原事件不可用。可查阅的留存行和包仍可按各自编号定位。
+
+用[接收历史浏览器用例](../../e2e/browser/receive-history.spec.ts)在同一 RX 偏移投递多条空消息。冻结期间保持原画面，恢复后按条显示。清屏后在原偏移再发空消息和非空消息，只显示新事件。[书签定位](../../src/features/workbench/stream-location.test.ts)按来源和事件号查找，原事件淘汰后不能指向邻近数据。
+
+清屏与容量淘汰都按半开区间处理读者缺口。例如移除 `[100,151)` 后，序号 151 的源事件仍可见。核对[接收历史](../../src/lib/receive-history.test.ts)的显示记录与原始记录一致，缺口自身不会重现。
+
+宽窗英文与窄窗中文的只读归档夹具都验证了从已加载页面跳转、复制并粘贴完整定位号。原会话代次与事件号独立于回放会话和归档序号。66 项定向 Vitest、7 项无头 Chromium 回归、生产界面构建、类型及限定 lint 检查通过。旧版和候选日志分别为 `.cache/disp14-number-red-verified.log` 和 `.cache/disp14-location-browser.log`，SHA-256 为 `7e22b67fa36eec4819071661f9fe2d535bbf9fc14e6ef92b2c49691cf3e3c91a` 和 `bb17d0acdc3f9b6b2f1d7fe882f0d35e206ab9e07a83b241671810e9be3f36b0`。其余适用平台随阶段候选复验。 [交付 PR #283](https://github.com/YanChao001/serial-workbench/pull/283)
+
+## 时间格式与精度（DISP-04、PERF-11）
+
+在接收区的「显示选项」切换时间模式。绝对时间默认显示本地日期、时刻和毫秒，也可以只显示本地时刻或改用 UTC。切换到微秒或纳秒时，以原始墙钟小数和记录的分辨率为限。相对时间与行间隔独立于墙钟，共用另一组单位。切换仅影响当前视图，原始时间、数据订阅与录制内容保持不变。
+
+- 在[接收历史用例](../../e2e/browser/receive-history.spec.ts)中用 720 px 窗口核对键盘焦点、时间列和字节列。墙钟为 `.123456789`、分辨率为 1,000 ns 时，纳秒视图只显示 `.123456`。间隔 200,000,001 ns 改用毫秒显示为 200.000001 ms。
+- 在[时间展示测试](../../src/features/workbench/stream-presentation.test.ts)中，检查合并段以首块计算相对时间，行尾仍显示末块时间。例如前一行结束于 10 ns，下一行从 5 ns 合并到 15 ns，相对时间为 10 ns，行间隔未知。首块被完整裁掉后，实时视图可从同一起点的原始记录恢复时间。仅有压实副本时，从尚可核实的时间起算。
+- 合并显示的记录取行尾时间，首行、缺口、时钟变更、换代与时钟回退处不推算间隔。检查 TX 回执沿用原发送时刻。核对设备采样和跨机时间的来源、同步方式、往返、偏移及估计误差。[录制详情](../../e2e/browser/capture-tail.spec.ts)与实时视图均须区分未知误差和 0 ns。仅报告偏移时显示误差未知，偏移和误差均未提供时省略两项。跨机和外部仪器的实际同步精度单独验收。
+
+## 终端字体与 HEX 对齐（DISP-16、TERM-14）
+
+Windows x64 无头 Chromium 从终端排版设置录入 20 px、175% 行高和比例字体。基线 `ddf4b506` 的两行对应列最大横向偏差为 26.15625 CSS px。初始 Canvas 判定把比例字体误判为等宽，候选 `3ac5da81` 改用实际浏览器文本布局校验可打印 ASCII 的字宽。回退场景和 1.5 倍显示缩放下的 24 px Courier New 场景，地址后的第一组 HEX、第二组 HEX 及 ASCII 栏偏差均为 0 CSS px，实测行距分别为 35 与 30 CSS px。行号、包号和事件号可见。实际鼠标跨行拖选后，两组均从同一字节偏移复制得到 `11 FF`。
+
+设置回归核对中英文入口、保存值和发送区实际字体。ANSI 的连字开启和关闭均通过单元格选择及复制。154 项定向 Vitest、14 项无头 Chromium 回归、生产界面构建、类型及限定 lint 通过。持续接收在 1、1.25、1.5、2 倍显示缩放下的分隔线、时间戳和末行位置漂移为 0 CSS px。
+
+正反对照日志在 `.cache/disp16-hex-baseline.log` 与 `.cache/disp16-hex-final-verified.log`。最终用例目录同时保存列坐标、复制结果及 `hex-typography.png`。比例字体回退和 Courier New 的 `hex-typography.json` SHA-256 分别为 `f37f2b299e4eb4d4f196357b0239d749cf46a97c94b5e436fe40bcdc5f2b6115` 和 `da77c10bf579d936caf664ada7546873de4485a493a1d97a48d977b59434ec2a`。其余平台与原生 WebView 字体渲染随阶段候选复验。 [交付 PR #284](https://github.com/YanChao001/serial-workbench/pull/284)

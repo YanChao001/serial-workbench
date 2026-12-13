@@ -81,6 +81,7 @@ pub(crate) struct Session {
     projections: ProjectionStore,
     pub(crate) observability: Arc<Mutex<SessionObservability>>,
     input_pending: Arc<AtomicBool>,
+    control_in_progress: AtomicBool,
     binding_admission: OnceLock<OpenAdmission>,
     opened_by: Option<crate::auth::ActorReference>,
 }
@@ -90,6 +91,19 @@ struct OpeningOwner {
     join: OwnerJoin,
 }
 impl OpeningOwner {
+    // 先等实际清理，再确认线程退出。调用方结束等待不能释放设备。
+    fn released(&self) -> HostResult<bool> {
+        match &*self.completed.borrow() {
+            None => Ok(false),
+            Some(Err(error)) => Err(error.clone()),
+            Some(Ok(())) => Ok(self
+                .join
+                .lock()
+                .map_err(|_| unavailable())?
+                .as_ref()
+                .is_none_or(JoinHandle::is_finished)),
+        }
+    }
     async fn wait(&self) -> HostResult<()> {
         self.closing.store(true, Ordering::SeqCst);
         let mut completed = self.completed.clone();
@@ -676,8 +690,9 @@ impl DeviceService {
         if self.inner.closing.load(Ordering::SeqCst) {
             return Err(closing());
         }
-        let provider = self
-            .runtime_attachment()?
+        let attachment = self.runtime_attachment()?;
+        let provider = attachment
+            .as_ref()
             .map(|runtime| runtime.directory.plugin_transport(&target.id))
             .transpose()?
             .flatten();
@@ -887,10 +902,15 @@ impl DeviceService {
                 if snapshot.configuration != params.configuration
                     || session.plugin_binding != plugin_binding
                 {
-                    return Err(HostError::new(
+                    let mut error = HostError::new(
                         "CONFIGURATION_CONFLICT",
                         "Device is open with a different configuration",
-                    ));
+                    );
+                    error.details = Some(Box::new(JsonObject::from([(
+                        "revision".into(),
+                        JsonValue::String(snapshot.revision.to_string()),
+                    )])));
+                    return Err(error);
                 }
                 return Ok(OpenResult {
                     session_id: snapshot.session_id,
@@ -952,6 +972,10 @@ impl DeviceService {
             self.check_open(target, &params.configuration, admission)
                 .await?;
         }
+        let location = match (&attachment, &plugin) {
+            (Some(runtime), None) => runtime.directory.watch_location(&target.id)?,
+            _ => None,
+        };
         let (start, started) = mpsc::sync_channel(1);
         let (sender, receiver) = mpsc::sync_channel(8);
         let closing_signal = Arc::new(AtomicBool::new(false));
@@ -977,18 +1001,7 @@ impl DeviceService {
                 return Err(closing());
             }
             if let Some(previous) = opening.get(&target.id) {
-                if !previous
-                    .completed
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(Result::is_ok)
-                    || !previous
-                        .join
-                        .lock()
-                        .map_err(|_| unavailable())?
-                        .as_ref()
-                        .is_none_or(JoinHandle::is_finished)
-                {
+                if !previous.released().unwrap_or(false) {
                     return Err(HostError::new(
                         "HOST_BUSY",
                         "Device opening or cleanup remains owned",
@@ -998,16 +1011,7 @@ impl DeviceService {
                     let _ = join.join();
                 }
             }
-            opening.retain(|_, pending| {
-                !pending
-                    .completed
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(Result::is_ok)
-                    || pending.join.lock().map_or(true, |join| {
-                        !join.as_ref().is_none_or(JoinHandle::is_finished)
-                    })
-            });
+            opening.retain(|_, pending| !pending.released().unwrap_or(false));
             if opening.len() >= 16 {
                 return Err(HostError::new(
                     "LIMIT_EXCEEDED",
@@ -1113,9 +1117,14 @@ impl DeviceService {
             let expected = stored.map_or(U64::from(0), |v| v.revision);
             let value = object(&snapshot)?;
             let store = self.inner.store.clone();
-            let persisted =
-                blocking(move || store.compare_and_swap_document(&document_id, expected, value))
-                    .await?;
+            let persisted = blocking(move || {
+                // 打开、能力读取和验权都可能阻塞。接纳前复核定位，失败由原 owner 关闭句柄。
+                if let Some(location) = location {
+                    location.check()?;
+                }
+                store.compare_and_swap_document(&document_id, expected, value)
+            })
+            .await?;
             let target = Target {
                 host_id: self.inner.identity.host_id.clone(),
                 kind: ResourceKind::try_from("session")?,
@@ -1222,6 +1231,7 @@ impl DeviceService {
             projections: self.inner.projections.clone(),
             observability,
             input_pending: Arc::new(AtomicBool::new(false)),
+            control_in_progress: AtomicBool::new(false),
             binding_admission: admission
                 .filter(|request| request.binding.is_some())
                 .cloned()
@@ -1653,6 +1663,24 @@ impl Session {
             .map(|v| v.clone())
             .map_err(|_| unavailable())
     }
+    // 配置与 BREAK 共用调度器的独占轮次。持快照锁登记，提前返回或取消也释放标记。
+    pub(crate) fn begin_control_change(&self) -> impl Drop + '_ {
+        struct Change<'a>(&'a AtomicBool);
+        impl Drop for Change<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        self.control_in_progress.store(true, Ordering::SeqCst);
+        Change(&self.control_in_progress)
+    }
+    fn reconnect_snapshot(&self) -> HostResult<(SessionSnapshot, bool)> {
+        let state = self.snapshot.lock().map_err(|_| unavailable())?;
+        Ok((
+            state.clone(),
+            self.control_in_progress.load(Ordering::SeqCst),
+        ))
+    }
     pub(crate) fn allows_credential_write(&self, state: &SessionSnapshot) -> bool {
         self.plugin_binding.is_none() && state.device_id.as_str() != "virtual:echo"
     }
@@ -1713,6 +1741,15 @@ impl Session {
         command: ControlCommand,
         admission: Option<BackendAdmission>,
     ) -> BackendResult<ControlResult> {
+        self.submit_control(command, admission)?.await
+    }
+
+    // 投递失败可确定 owner 没有收到命令；投递后丢失回执不能推断驱动未执行。
+    pub(crate) fn submit_control(
+        &self,
+        command: ControlCommand,
+        admission: Option<BackendAdmission>,
+    ) -> HostResult<impl Future<Output = BackendResult<ControlResult>>> {
         let (send, receive) = oneshot::channel();
         {
             // 和 close 的状态迁移共用锁，关闭后不能再由普通查询填充邮箱。
@@ -1720,15 +1757,18 @@ impl Session {
             if matches!(command, ControlCommand::QueueStatus)
                 && matches!(state.state, SessionState::Closing | SessionState::Closed)
             {
-                return Err(HostError::new("HOST_BUSY", "Session is closing").into());
+                return Err(HostError::new("HOST_BUSY", "Session is closing"));
             }
             self.sender
                 .try_send(BackendCommand::Control(command, admission, send))
-                .map_err(|_| BackendError::from(unavailable()))?;
+                .map_err(|error| match error {
+                    mpsc::TrySendError::Full(_) => {
+                        HostError::new("HOST_BUSY", "Device owner mailbox is full")
+                    }
+                    mpsc::TrySendError::Disconnected(_) => unavailable(),
+                })?;
         }
-        receive
-            .await
-            .map_err(|_| BackendError::from(unavailable()))?
+        Ok(async move { receive.await.unwrap_or_else(|_| Err(unavailable().into())) })
     }
     pub async fn drain(
         &self,
@@ -1876,6 +1916,31 @@ fn rejected_write(error: HostError) -> BackendWrite {
     }
 }
 
+fn unknown_write(length: usize, error: HostError) -> BackendWrite {
+    BackendWrite {
+        accepted_ranges: vec![],
+        unknown_ranges: vec![ByteRange {
+            start: 0.into(),
+            end: (length as u64).into(),
+        }],
+        error: Some(error),
+    }
+}
+
+fn complete_write(
+    snapshot: &Mutex<SessionSnapshot>,
+    reply: oneshot::Sender<BackendResult<BackendWrite>>,
+    result: BackendResult<BackendWrite>,
+) {
+    // 必须在交回结果前关闭发送入口，避免排队请求在未知写入之后继续执行。
+    if !matches!(&result, Ok(write) if write.unknown_ranges.is_empty())
+        && let Ok(mut state) = snapshot.lock()
+    {
+        state.tx_gate = TxGate::ControlUnknown;
+    }
+    let _ = reply.send(result);
+}
+
 struct PendingWriteReply {
     job: Box<dyn PendingWrite>,
     reply: oneshot::Sender<BackendResult<BackendWrite>>,
@@ -1919,6 +1984,25 @@ impl BackendWait {
             error.message = "Serial operation wait expired".into();
         }
     }
+    fn normalize_write(
+        &self,
+        result: &mut BackendResult<BackendWrite>,
+        observability: &Mutex<SessionObservability>,
+    ) -> HostResult<()> {
+        let error = match result {
+            Ok(write) => write.error.as_mut(),
+            Err(error) => Some(error.error.as_mut()),
+        };
+        if let Some(error) = error {
+            // 领域超时也会请求原生取消，按回执的最终错误码计数。
+            self.normalize_error(error);
+            observability
+                .lock()
+                .map_err(|_| unavailable())?
+                .write_error(error);
+        }
+        Ok(())
+    }
 }
 struct OwnerContext {
     clock: Arc<dyn Clock>,
@@ -1928,6 +2012,18 @@ struct OwnerContext {
     runtime: Handle,
     replay_checks: Arc<Semaphore>,
 }
+
+const IDLE_MAILBOX_WAIT: Duration = Duration::from_millis(1);
+
+fn mailbox_wait_after_empty_read(elapsed: Duration) -> Duration {
+    // 非阻塞后端需要防空转，已等过的空读不再叠加 Windows 短计时器的开销。
+    if elapsed < IDLE_MAILBOX_WAIT {
+        IDLE_MAILBOX_WAIT
+    } else {
+        Duration::ZERO
+    }
+}
+
 fn owner_loop(
     mut backend: Box<dyn Transport>,
     receiver: mpsc::Receiver<BackendCommand>,
@@ -1949,7 +2045,7 @@ fn owner_loop(
     let mut pending: Option<PendingDrainReply> = None;
     let mut line_control: Option<PendingLineControlReply> = None;
     let mut close_reply = None;
-    let mut receive_ready = false;
+    let mut mailbox_wait = IDLE_MAILBOX_WAIT;
     loop {
         // 领域期限先请求取消；poll 仍优先收取已存在的完成证据。
         let write_cleanup_expired = writing.as_mut().is_some_and(|pending| {
@@ -1965,32 +2061,11 @@ fn owner_loop(
         if let Some(pending_write) = &mut writing
             && let Some(mut result) = pending_write.job.poll()
         {
-            let error = match &result {
-                Ok(write) => write.error.as_ref(),
-                Err(error) => Some(error.error.as_ref()),
-            };
-            if let Some(error) = error {
-                observability
-                    .lock()
-                    .map_err(|_| unavailable())?
-                    .write_error(error);
-            }
-            match &mut result {
-                Ok(BackendWrite {
-                    error: Some(error), ..
-                }) => pending_write.wait.normalize_error(error),
-                Err(error) => pending_write.wait.normalize_error(&mut error.error),
-                _ => {}
-            }
-            if (result
-                .as_ref()
-                .is_ok_and(|result| !result.unknown_ranges.is_empty())
-                || result.is_err())
-                && let Ok(mut state) = snapshot.lock()
-            {
-                state.tx_gate = TxGate::ControlUnknown;
-            }
-            let _ = writing.take().expect("pending write").reply.send(result);
+            pending_write
+                .wait
+                .normalize_write(&mut result, &observability)?;
+            let reply = writing.take().expect("pending write").reply;
+            complete_write(&snapshot, reply, result);
         }
         if writing.is_some() && write_cleanup_expired {
             let PendingWriteReply {
@@ -1999,24 +2074,21 @@ fn owner_loop(
                 wait,
                 ..
             } = writing.take().expect("pending write");
-            if let Ok(mut state) = snapshot.lock() {
-                state.tx_gate = TxGate::ControlUnknown;
+            let error = HostError::new(
+                if wait.timed_out {
+                    "WRITE_TIMEOUT"
+                } else {
+                    "CONTROL_UNKNOWN"
+                },
+                "Write backend did not retain a bounded settlement",
+            );
+            if wait.timed_out {
+                observability
+                    .lock()
+                    .map_err(|_| unavailable())?
+                    .write_error(&error);
             }
-            let _ = reply.send(Ok(BackendWrite {
-                accepted_ranges: vec![],
-                unknown_ranges: vec![ByteRange {
-                    start: 0.into(),
-                    end: (length as u64).into(),
-                }],
-                error: Some(HostError::new(
-                    if wait.timed_out {
-                        "WRITE_TIMEOUT"
-                    } else {
-                        "CONTROL_UNKNOWN"
-                    },
-                    "Write backend did not retain a bounded settlement",
-                )),
-            }));
+            complete_write(&snapshot, reply, Ok(unknown_write(length, error)));
         }
         if let Some(pending_drain) = &mut pending
             && let Some(mut result) = pending_drain.job.poll()
@@ -2117,13 +2189,6 @@ fn owner_loop(
             }
             break;
         }
-        // 连续接收立即进入下一次读，避免 Windows 的短等待被系统时钟粒度放大。
-        // 每个读块前仍处理一个控制命令，空闲后恢复等待以防非阻塞后端空转。
-        let mailbox_wait = if receive_ready {
-            Duration::ZERO
-        } else {
-            Duration::from_millis(1)
-        };
         let ready = checking_replay
             .as_mut()
             .and_then(|check| check.poll(closing.load(Ordering::SeqCst)));
@@ -2146,6 +2211,7 @@ fn owner_loop(
             }
         });
         let replay_verified = checked.is_some();
+        // 即使不等待，每次读取前也给控制命令一次处理机会。
         let command = checked.map_or_else(|| receiver.recv_timeout(mailbox_wait), Ok);
         match command {
             Ok(BackendCommand::SampleInputs(sample)) => {
@@ -2264,11 +2330,12 @@ fn owner_loop(
                         })
                     }
                     Err(error) => {
-                        let _ = send.send(Ok(BackendWrite {
+                        let write = BackendWrite {
                             accepted_ranges: error.accepted_ranges,
                             unknown_ranges: error.unknown_ranges,
                             error: Some(*error.error),
-                        }));
+                        };
+                        complete_write(&snapshot, send, Ok(write));
                     }
                 }
             }
@@ -2364,12 +2431,10 @@ fn owner_loop(
             Ok(value) => value.configuration.read_wait_ms.get().min(20),
             Err(_) => break,
         };
-        let read = backend.read(16 * 1024, Duration::from_millis(wait_ms));
-        receive_ready = read
-            .as_ref()
-            .is_ok_and(|block| !block.bytes.is_empty() || block.message.is_some());
-        match read {
-            Ok(block) if receive_ready => {
+        let read_started = Instant::now();
+        match backend.read(16 * 1024, Duration::from_millis(wait_ms)) {
+            Ok(block) if !block.bytes.is_empty() || block.message.is_some() => {
+                mailbox_wait = Duration::ZERO;
                 observability
                     .lock()
                     .map_err(|_| unavailable())?
@@ -2397,6 +2462,7 @@ fn owner_loop(
                     }
                 }
             }
+            Ok(_) => mailbox_wait = mailbox_wait_after_empty_read(read_started.elapsed()),
             Err(error) => {
                 {
                     let mut metrics = observability.lock().map_err(|_| unavailable())?;
@@ -2411,24 +2477,13 @@ fn owner_loop(
                     break;
                 }
             }
-            _ => {}
         }
     }
     if let Some(request) = checking_replay.take() {
         let _ = request.reply.send(Ok(rejected_write(unavailable())));
     }
     if let Some(PendingWriteReply { reply, length, .. }) = writing.take() {
-        if let Ok(mut state) = snapshot.lock() {
-            state.tx_gate = TxGate::ControlUnknown;
-        }
-        let _ = reply.send(Ok(BackendWrite {
-            accepted_ranges: vec![],
-            unknown_ranges: vec![ByteRange {
-                start: 0.into(),
-                end: (length as u64).into(),
-            }],
-            error: Some(unavailable()),
-        }));
+        complete_write(&snapshot, reply, Ok(unknown_write(length, unavailable())));
     }
     if let Some(PendingDrainReply { reply, .. }) = pending.take() {
         if let Ok(mut state) = snapshot.lock() {
@@ -2578,6 +2633,17 @@ mod mailbox_tests {
     use super::*;
     use crate::{test_support as support, transmission::TransmissionService};
     use std::{future::Future, pin::Pin, task::Poll};
+
+    #[test]
+    fn empty_reads_wait_only_when_the_backend_returned_early() {
+        let idle = Duration::from_millis(1);
+        for elapsed in [Duration::ZERO, Duration::from_nanos(999_999)] {
+            assert_eq!(mailbox_wait_after_empty_read(elapsed), idle);
+        }
+        for elapsed in [idle, Duration::from_millis(20)] {
+            assert_eq!(mailbox_wait_after_empty_read(elapsed), Duration::ZERO);
+        }
+    }
 
     #[tokio::test]
     async fn continuous_receive_drains_without_an_idle_mailbox_wait_and_still_closes() {
@@ -2986,13 +3052,55 @@ mod mailbox_tests {
     }
 
     #[tokio::test]
+    async fn write_deadline_counts_a_prompt_native_cancel_but_not_user_cancellation() {
+        let h = support::Harness::new().await;
+        let target = h.open("write-cancel-metrics").await;
+        let session = h.host.devices().session(&target).unwrap();
+        for (cancelled, code, errors) in [(true, "CANCELLED", 0), (false, "WRITE_TIMEOUT", 1)] {
+            let mut wait = BackendWait {
+                deadline: backend_deadline(h.clock.as_ref(), Duration::from_millis(10)),
+                cancelled: Arc::new(AtomicBool::new(false)),
+                native_cancelled: Arc::new(AtomicBool::new(false)),
+                cleanup_at: None,
+                timed_out: false,
+            };
+            let mut job = support::pending_write_on_cancel(
+                rejected_write(HostError::new("CANCELLED", "Native write cancelled")),
+                Some(Arc::new(support::Gate::default())),
+                wait.native_cancelled.clone(),
+            );
+            assert!(job.poll().is_none());
+            wait.cancelled.store(cancelled, Ordering::SeqCst);
+            h.clock.advance_ms(10);
+            assert!(!wait.cleanup_expired(h.clock.as_ref(), false));
+            let mut result = job
+                .poll()
+                .expect("native cancellation must unblock the write");
+            wait.normalize_write(&mut result, &session.observability)
+                .unwrap();
+            assert_eq!(result.unwrap().error.unwrap().code, code);
+            assert_eq!(
+                h.host.devices().metrics(&target).unwrap().tx_write_errors,
+                U64::from(errors)
+            );
+        }
+        h.host.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn write_deadline_requests_cancel_then_settles_without_advancing_domain_clock_again() {
+        assert_expired_write_settles_once(3).await;
+        assert_expired_write_settles_once(1).await;
+    }
+
+    async fn assert_expired_write_settles_once(accepted: usize) {
         let h = support::Harness::new().await;
         let target = h.open("write-domain-deadline").await;
         let session = h.host.devices().session(&target).unwrap();
         let gate = Arc::new(support::Gate::default());
         h.probe.steps.lock().unwrap().push_back(support::WriteStep {
-            accepted: 3,
+            // 同时覆盖后端迟到的全部接受和部分写入超时。
+            accepted,
             unknown: false,
             gate: Some(gate.clone()),
             advance_ms: 0,
@@ -3029,6 +3137,7 @@ mod mailbox_tests {
             .as_ref()
             .unwrap()
             .load(Ordering::SeqCst);
+        let errors = h.host.devices().metrics(&target).unwrap().tx_write_errors;
         gate.release();
         assert!(
             cancellation_observed,
@@ -3050,7 +3159,13 @@ mod mailbox_tests {
             }]
         );
         assert_eq!(result.error.unwrap().code, "WRITE_TIMEOUT");
+        assert_eq!(errors, 1.into());
         assert_shutdown_preserves_closed_unknown_evidence(&h, &target).await;
+        assert_eq!(
+            h.host.devices().metrics(&target).unwrap().tx_write_errors,
+            errors,
+            "releasing the late write must not count the timeout again"
+        );
     }
 
     #[tokio::test]
@@ -3336,6 +3451,80 @@ mod mailbox_tests {
     }
 
     #[tokio::test]
+    async fn full_mailbox_rejects_purge_without_driver_gap() {
+        let h = support::Harness::new().await;
+        let target = h.open("full-purge").await;
+        let service = TransmissionService::new(h.host.devices().clone());
+        let gate = hold_read(&h).await;
+        let mut queries = (0..8)
+            .map(|_| Box::pin(service.queue_status(&target)))
+            .collect::<Vec<_>>();
+        for query in &mut queries {
+            poll_pending(query.as_mut()).await;
+        }
+        let driver = h
+            .action(
+                &target,
+                "session.purge",
+                serde_json::json!({"direction":"rx","scope":"driver"}),
+            )
+            .await;
+        let both = h
+            .action(
+                &target,
+                "session.purge",
+                serde_json::json!({"direction":"tx","scope":"both"}),
+            )
+            .await;
+        gate.release();
+        for query in queries {
+            query.await.unwrap();
+        }
+        let prepared = h
+            .host
+            .streams()
+            .read_prepared(
+                &h.actor,
+                StreamReadParams {
+                    session_id: target.id.clone(),
+                    session_epoch: target.session_epoch.unwrap(),
+                    start_event_seq: 1.into(),
+                    max_events: 100.into(),
+                    max_bytes: (256 * 1024).into(),
+                },
+            )
+            .await
+            .unwrap();
+        let (page, lease) = prepared.into_parts();
+        drop(lease);
+        let sent = h.send(&target).await;
+        h.host.shutdown().await.unwrap();
+
+        for operation in [&driver, &both] {
+            assert_eq!(operation.state, OperationState::Failed);
+            assert_eq!(operation.error.as_ref().unwrap().code, "HOST_BUSY");
+        }
+        assert!(driver.result.is_none());
+        let Some(ActionResult::Purged(receipt)) = both.result else {
+            panic!("Missing application purge receipt");
+        };
+        assert_eq!(receipt.scope, PurgeScope::Both);
+        assert_eq!(receipt.outcome, PurgeOutcome::Partial);
+        assert!(!receipt.unknown_extent);
+        assert!(receipt.ranges.is_empty());
+        let mut controls = Vec::new();
+        for event in &page.events {
+            match &event.payload {
+                RawPayload::Gap(gap) => assert_ne!(gap.reason, SourceGapReason::Purge),
+                RawPayload::Control(value) => controls.push(value),
+                _ => {}
+            }
+        }
+        assert_eq!(controls, [&object(&receipt).unwrap()]);
+        assert_eq!(support::receipt(&sent).outcome, TxOutcome::Accepted);
+    }
+
+    #[tokio::test]
     async fn full_mailbox_tx_is_rejected_without_isolating_lease() {
         let h = support::Harness::new().await;
         let target = h.open("full-write").await;
@@ -3382,6 +3571,12 @@ impl DeviceService {
             .map(|runtime| runtime.clone())
             .map_err(|_| unavailable())
     }
+    pub(crate) fn watch_rebind(&self, device_id: &Id) -> HostResult<super::DeviceLocation> {
+        self.runtime_attachment()?
+            .ok_or_else(unavailable)?
+            .directory
+            .watch_rebind(device_id)
+    }
     pub fn list(&self) -> HostResult<DeviceList> {
         self.runtime_attachment()?
             .ok_or_else(unavailable)?
@@ -3398,6 +3593,19 @@ impl DeviceService {
     pub fn recent(&self) -> HostResult<RecentList> {
         super::RecentConnections::new(self.inner.store.clone()).list()
     }
+    fn reconnect_cleanup_ready(&self, device: &Id, session: &Session) -> HostResult<bool> {
+        match &*session.completed.borrow() {
+            None => return Ok(false),
+            Some(Err(error)) => return Err(error.clone()),
+            Some(Ok(())) => {}
+        }
+        // 上次重试可能尚未发布就失效，旧会话的完成信号不代表这个句柄也已释放。
+        let opening = self.inner.opening.lock().map_err(|_| unavailable())?;
+        opening
+            .get(device)
+            .map_or(Ok(true), |owner| owner.released())
+    }
+
     async fn check_open(
         &self,
         target: &Target,
@@ -3636,6 +3844,7 @@ impl DeviceService {
             let _pin = pin;
             let mut target = target;
             let mut schedule: Option<super::ReconnectResponsibility> = None;
+            let mut refresh_after: Option<(u64, bool)> = None;
             let mut attempts = 0;
             loop {
                 let Some(inner) = weak.upgrade() else {
@@ -3645,7 +3854,7 @@ impl DeviceService {
                 let Ok(session) = service.session(&target) else {
                     break;
                 };
-                let Ok(snapshot) = session.snapshot() else {
+                let Ok((snapshot, control_in_progress)) = session.reconnect_snapshot() else {
                     break;
                 };
                 if schedule.as_ref().is_some_and(|responsibility| {
@@ -3694,6 +3903,10 @@ impl DeviceService {
                                 "Saved binding or active configuration changed",
                             ));
                         }
+                        // 操作前先持久隔离，仍在线时等本次控制结果。断线后不能借此绕过隔离。
+                        if snapshot.state == SessionState::Open && control_in_progress {
+                            return Ok(());
+                        }
                         if snapshot.tx_gate == TxGate::ControlUnknown
                             || snapshot.control_state != ControlState::Clear
                         {
@@ -3719,8 +3932,8 @@ impl DeviceService {
                     break;
                 }
                 if snapshot.state == SessionState::Disconnected {
-                    let completed = session.completed.borrow().clone();
-                    if completed.as_ref().is_some_and(Result::is_err) {
+                    let cleanup = service.reconnect_cleanup_ready(&device.id, &session);
+                    if cleanup.is_err() {
                         let _ = service
                             .reconnect_status(
                                 &session,
@@ -3731,12 +3944,13 @@ impl DeviceService {
                             .await;
                         break;
                     }
-                    let settled = completed.as_ref().is_some_and(Result::is_ok)
+                    let settled = matches!(cleanup, Ok(true))
                         && !snapshot.lease.as_ref().is_some_and(|lease| {
                             matches!(lease.state, LeaseState::Active | LeaseState::Revoking)
                         });
                     if settled {
                         if schedule.is_none() {
+                            refresh_after = None;
                             schedule = super::ReconnectResponsibility::new(
                                 admission.actor.id().clone(),
                                 binding.clone(),
@@ -3748,10 +3962,28 @@ impl DeviceService {
                                 .reconnect_status(&session, ReconnectState::Waiting, attempts, None)
                                 .await;
                         }
-                        let list = runtime.directory.list_with_native_stale();
-                        let identity = list
-                            .as_ref()
-                            .ok()
+                        // 断线时先查是否需要重绑，实际打开前须等退避到期后发起的新扫描。
+                        // 每个阶段只请求一次，等候期间继续轮询停止和撤权。
+                        let due = schedule.as_ref().is_some_and(|s| s.backoff_elapsed());
+                        if refresh_after.is_none_or(|(_, at_deadline)| due && !at_deadline) {
+                            match runtime.directory.request_refresh() {
+                                Ok(started) => refresh_after = Some((started, due)),
+                                Err(error) => {
+                                    let _ = service
+                                        .reconnect_status(
+                                            &session,
+                                            ReconnectState::Stopped,
+                                            attempts,
+                                            Some(error),
+                                        )
+                                        .await;
+                                    break;
+                                }
+                            }
+                        }
+                        let identity = refresh_after
+                            .filter(|(started, _)| runtime.directory.refreshed_since(*started))
+                            .and_then(|_| runtime.directory.list_with_native_stale().ok())
                             .filter(|(_, native_stale)| !*native_stale)
                             .map(|(list, _)| {
                                 super::IdentityMatcher::match_device(
@@ -3772,11 +4004,14 @@ impl DeviceService {
                                     )),
                                 )
                                 .await;
+                            // 重绑须由用户确认后显式打开。结束旧责任并释放身份保留，
+                            // 以免目录再次变化时沿用旧绑定自动打开。
+                            break;
                         }
                         if let Some(schedule) = schedule.as_mut() {
                             let decision = schedule.poll(super::ReconnectGate {
                                 authorized: true,
-                                identity_exact: exact,
+                                identity_exact: due && exact,
                                 configuration_settled: true,
                                 epoch_current: true,
                                 closed: false,
@@ -3828,8 +4063,20 @@ impl DeviceService {
                                             }
                                             attempts = 0;
                                         }
+                                        Err(error) if error.code == "REQUIRES_REBIND" => {
+                                            let _ = service
+                                                .reconnect_status(
+                                                    &session,
+                                                    ReconnectState::RequiresRebind,
+                                                    attempts,
+                                                    Some(error),
+                                                )
+                                                .await;
+                                            break;
+                                        }
                                         Err(error) => {
                                             schedule.attempt_failed();
+                                            refresh_after = None;
                                             let _ = service
                                                 .reconnect_status(
                                                     &session,

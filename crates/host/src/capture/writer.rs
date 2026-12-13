@@ -57,6 +57,11 @@ struct StorageSample {
     low_space: bool,
 }
 
+struct LiveCheckpoints {
+    status: watch::Sender<CaptureSummary>,
+    clock: Arc<dyn Clock>,
+}
+
 pub struct CaptureWriter {
     path: PathBuf,
     format: CaptureFormat,
@@ -79,7 +84,7 @@ pub struct CaptureWriter {
     index_bytes: u64,
     checkpoint_bytes: u64,
     checkpoint_ns: u64,
-    checkpoint_status: Option<watch::Sender<CaptureSummary>>,
+    live: Option<LiveCheckpoints>,
     storage_sample: Option<StorageSample>,
     storage_stop: Option<CaptureStorageStop>,
     _guard: Option<crate::files::references::PathGuard>,
@@ -201,7 +206,7 @@ impl CaptureWriter {
             index_bytes: if format.uses_volume_index() { 0 } else { 128 },
             checkpoint_bytes: 0,
             checkpoint_ns: 0,
-            checkpoint_status: None,
+            live: None,
             storage_sample: None,
             storage_stop: None,
             _guard: Some(guard),
@@ -370,7 +375,7 @@ impl CaptureWriter {
             index_bytes,
             checkpoint_bytes: total,
             checkpoint_ns: 0,
-            checkpoint_status: None,
+            live: None,
             storage_sample: None,
             storage_stop: None,
             _guard: Some(guard),
@@ -621,39 +626,40 @@ impl CaptureWriter {
             record_ordinal: ordinal,
             entry,
         };
-        let json = serde_json::to_vec(&record).map_err(|_| corrupt())?;
-        let recorded = self
-            .format
-            .uses_recorder_clock()
-            .then(|| self.timeline.at(observed));
-        let time = recorded.map(u64::to_le_bytes);
-        let time_bytes = time.as_ref().map_or(&[][..], |value| value.as_slice());
-        let size = self.record_size(json.len())?;
+        // 每条记录就地编码为完整帧，不跨记录缓冲。短写仍由 write_all 补齐。
+        let timed = self.format.uses_recorder_clock();
+        let header_len = if timed { 12 } else { 4 };
+        let mut frame = Vec::with_capacity(512);
+        frame.resize(header_len, 0);
+        serde_json::to_writer(&mut frame, &record).map_err(|_| corrupt())?;
+        let json_len = frame.len() - header_len;
+        let size = self.record_size(json_len)?;
+        frame[..4].copy_from_slice(&(json_len as u32).to_le_bytes());
+        let recorded = timed.then(|| self.timeline.at(observed));
+        if let Some(time) = recorded {
+            frame[4..header_len].copy_from_slice(&time.to_le_bytes());
+        }
+        let checksum = record_digest(recorded, &frame[header_len..]);
+        frame.extend_from_slice(&checksum);
+        // 分卷沿用帧中保存的录制时间，磁盘采样和检查点仍按写入时刻推进。
+        let volume_time = recorded.unwrap_or(now);
         let rotate = self.volume_size > self.format.magic().len() as u64
             && (self.volume_size + size > self.limits.volume_bytes
                 || self.volume_clock.is_some_and(|start| {
-                    now.saturating_sub(start) >= self.limits.volume_duration_ns
+                    volume_time.saturating_sub(start) >= self.limits.volume_duration_ns
                 }));
         self.ensure_capacity(size, 1, u64::from(rotate), now)?;
         if rotate {
-            self.checkpoint()?;
+            self.checkpoint_and_reset_interval(now)?;
             self.file.take();
             self.volume_index.take();
             self.new_volume()?;
         }
-        self.volume_clock.get_or_insert(now);
+        self.volume_clock.get_or_insert(volume_time);
         let offset = self.volume_size;
         let file = self.file.as_mut().ok_or_else(corrupt)?;
-        file.write_all(&(json.len() as u32).to_le_bytes())
-            .map_err(io_error)?;
-        file.write_all(time_bytes).map_err(io_error)?;
-        file.write_all(&json).map_err(io_error)?;
-        let checksum = record_digest(recorded, &json);
-        file.write_all(&checksum).map_err(io_error)?;
-        self.volume_hash.update((json.len() as u32).to_le_bytes());
-        self.volume_hash.update(time_bytes);
-        self.volume_hash.update(&json);
-        self.volume_hash.update(checksum);
+        file.write_all(&frame).map_err(io_error)?;
+        self.volume_hash.update(&frame);
         self.volume_size += size;
         self.total += size;
         let location = IndexEntry {
@@ -678,8 +684,7 @@ impl CaptureWriter {
         if self.total.saturating_sub(self.checkpoint_bytes) >= 1024 * 1024
             || now.saturating_sub(self.checkpoint_ns) >= 1_000_000_000
         {
-            self.checkpoint()?;
-            self.checkpoint_ns = now;
+            self.checkpoint_and_reset_interval(now)?;
         }
         Ok(())
     }
@@ -692,27 +697,38 @@ impl CaptureWriter {
         if self.manifest.watermarks.written > self.manifest.watermarks.synced
             && now.saturating_sub(self.checkpoint_ns) >= 1_000_000_000
         {
-            self.checkpoint()?;
-            self.checkpoint_ns = now;
+            self.checkpoint_and_reset_interval(now)?;
         }
         Ok(())
     }
-    pub(crate) fn report_checkpoint_status(&mut self, sender: watch::Sender<CaptureSummary>) {
-        self.checkpoint_status = Some(sender);
+
+    pub(crate) fn track_checkpoints(
+        &mut self,
+        status: watch::Sender<CaptureSummary>,
+        clock: Arc<dyn Clock>,
+    ) {
+        self.live = Some(LiveCheckpoints { status, clock });
+    }
+
+    fn checkpoint_and_reset_interval(&mut self, now: u64) -> HostResult<()> {
+        self.checkpoint()?;
+        // 慢同步本身不计入下一个检查点间隔。离线写入沿用调用方提供的时间。
+        self.checkpoint_ns = self.live.as_ref().map_or(now, |live| live.clock.mono_ns());
+        Ok(())
     }
 
     fn publish_checkpoint_status(&self) {
         if self.manifest.state != CaptureState::Failed
-            && let Some(status) = &self.checkpoint_status
+            && let Some(live) = &self.live
         {
-            status.send_replace(self.summary());
+            live.status.send_replace(self.summary());
         }
     }
 
     fn checkpoint(&mut self) -> HostResult<()> {
         let pending_flush = self.file.is_some()
             && self.manifest.watermarks.flushed < self.manifest.watermarks.written;
-        if pending_flush {
+        if pending_flush || self.manifest.state == CaptureState::Finalizing {
             self.publish_checkpoint_status();
         }
         if let Some(file) = &mut self.file {
@@ -751,6 +767,10 @@ impl CaptureWriter {
         )?;
         self.manifest = candidate;
         self.checkpoint_bytes = self.total;
+        // 下一卷的创建和最终回读都可能阻塞，先公布本次已提交的前缀。
+        if pending_flush {
+            self.publish_checkpoint_status();
+        }
         Ok(())
     }
     pub fn summary(&self) -> CaptureSummary {
@@ -903,3 +923,7 @@ impl CaptureWriter {
         Ok(self.summary())
     }
 }
+
+#[cfg(test)]
+#[path = "writer_tests.rs"]
+mod tests;

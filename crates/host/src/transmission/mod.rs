@@ -423,7 +423,8 @@ impl TransmissionService {
         } else {
             None
         };
-        let bytes = if call.action_id.as_str() == "session.tx" {
+        let action = call.action_id.as_str();
+        let bytes = if action == "session.tx" {
             let params: TxParams = decode(&call.params)?;
             if params
                 .dispatch_window
@@ -442,35 +443,31 @@ impl TransmissionService {
         } else {
             None
         };
-        let paste = if call.action_id.as_str() == "transfer.paste" {
+        let paste = if action == "transfer.paste" {
             Some(file_transfer::PreparedPaste::new(decode(&call.params)?)?)
         } else {
             None
         };
-        let (queue, file_protocol) = if matches!(
-            call.action_id.as_str(),
-            "session.tx"
-                | "session.txCredential"
-                | "transfer.file"
-                | "transfer.paste"
-                | "replay.transmit"
-                | "session.configure"
-                | "session.control"
-                | "session.break"
-                | "session.setReadOnly"
-                | "tx.drain"
-                | "lease.acquire"
-        ) {
+        let (queue, file_protocol) = if is_tx_action(action)
+            || matches!(
+                action,
+                "session.configure"
+                    | "session.control"
+                    | "session.break"
+                    | "session.setReadOnly"
+                    | "tx.drain"
+                    | "lease.acquire"
+            ) {
             let runtime = self.runtime(&call.target)?;
             let file_protocol = runtime.capture_file_protocol(call.lease_id.as_ref())?;
-            let queue = runtime.reserve(if call.action_id.as_str() == "transfer.file" {
+            let queue = runtime.reserve(if action == "transfer.file" {
                 usize::try_from(
                     decode::<FileTransferParams>(&call.params)?
                         .chunk_bytes
                         .get(),
                 )
                 .map_err(|_| invalid())?
-            } else if call.action_id.as_str() == "replay.transmit" {
+            } else if action == "replay.transmit" {
                 file_transfer::REPLAY_CHUNK_MAX as usize
             } else if let Some(paste) = &paste {
                 paste.len()
@@ -480,10 +477,7 @@ impl TransmissionService {
                 bytes.as_ref().map_or(0, |bytes| bytes.len())
             })?;
             (Some(queue), Some(file_protocol))
-        } else if matches!(
-            call.action_id.as_str(),
-            "session.toolHandoff" | "session.purge"
-        ) {
+        } else if matches!(action, "session.toolHandoff" | "session.purge") {
             (
                 None,
                 Some(self.runtime(&call.target)?.capture_file_protocol(None)?),
@@ -552,14 +546,7 @@ impl TransmissionService {
                 Arc::new(ControlToken {
                     is_stop,
                     actor_id: operation.actor_id.clone(),
-                    is_tx: matches!(
-                        operation.action_id.as_str(),
-                        "session.tx"
-                            | "session.txCredential"
-                            | "transfer.file"
-                            | "transfer.paste"
-                            | "replay.transmit"
-                    ),
+                    is_tx: is_tx_action(operation.action_id.as_str()),
                     cancelled: Arc::new(AtomicBool::new(should_cancel)),
                     dispatch: tokio::sync::Mutex::new(()),
                     done: Notify::new(),
@@ -909,17 +896,12 @@ impl TransmissionService {
         {
             return Err(HostError::new("READ_ONLY", "Session is read only"));
         }
-        if matches!(
-            action,
-            "session.tx"
-                | "session.txCredential"
-                | "transfer.paste"
-                | "replay.transmit"
-                | "lease.acquire"
-                | "session.control"
-                | "session.break"
-                | "tx.drain"
-        ) {
+        if is_tx_action(action)
+            || matches!(
+                action,
+                "lease.acquire" | "session.control" | "session.break" | "tx.drain"
+            )
+        {
             require_tx_ready(state.tx_gate)?;
         }
         if let Some(revision) = accepted.call.expected_revision
@@ -1364,6 +1346,18 @@ fn deadline(now: u64, wait: DurationMs, max: u64) -> HostResult<u64> {
     }
     now.checked_add(wait.get() * 1_000_000).ok_or_else(invalid)
 }
+// 同一组写入入口参与排队、清空待发和发送门控。
+fn is_tx_action(action: &str) -> bool {
+    matches!(
+        action,
+        "session.tx"
+            | "session.txCredential"
+            | "transfer.file"
+            | "transfer.paste"
+            | "replay.transmit"
+    )
+}
+
 fn require_tx_ready(gate: TxGate) -> HostResult<()> {
     match gate {
         TxGate::Ready => Ok(()),

@@ -218,9 +218,10 @@ impl McpBridge {
             RpcRequest::Query(q)
                 if spec.action_id.as_str() == BuiltinAction::SubscriptionClose.action_id() =>
             {
-                q.params
-                    .get("subscriptionId")
-                    .and_then(|v| serde_json::from_value::<Id>(serde_json::to_value(v).ok()?).ok())
+                match q.params.get("subscriptionId") {
+                    Some(JsonValue::String(id)) => Id::try_from(id.as_str()).ok(),
+                    _ => None,
+                }
             }
             _ => None,
         };

@@ -1,7 +1,8 @@
-import type { StreamItem } from "@serial-workbench/contracts";
-import { streamSourceKey } from "./stream-model";
+import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
+import { continuesMessage, streamSourceKey } from "@/lib/stream-source";
 
 const SAMPLE_BYTES = 8192;
+type Receive = Extract<RawEvent, { kind: "rx" }>;
 
 /** 缺口两侧的字节不参与同一次编码识别。 */
 export function receiveEncodingSample(items: readonly StreamItem[]): string {
@@ -16,8 +17,8 @@ export function receiveTextSample(items: readonly StreamItem[]) {
 function collectReceiveSample(items: readonly StreamItem[], textOnly: boolean) {
   let sample = "";
   let latest = { bytes: "", completeMessage: false };
-  let source: string | undefined, end: string | undefined;
-  let messageId: string | undefined, revision: string | undefined;
+  let source: string | undefined;
+  let previous: Receive | undefined;
   for (const item of items) {
     if (
       item.kind === "reader_gap" ||
@@ -29,24 +30,22 @@ function collectReceiveSample(items: readonly StreamItem[], textOnly: boolean) {
         item.event.payload.message?.messageType === "binary")
     ) {
       sample = "";
-      source = undefined;
-      end = undefined;
+      previous = undefined;
     } else if (item.event.kind === "rx") {
       const key = streamSourceKey(item.event);
       const payload = item.event.payload;
       const message = payload.message;
       if (
+        !previous ||
         source !== key ||
-        end !== payload.byteStart ||
-        (textOnly &&
-          (message?.messageId !== messageId ||
-            revision !== item.event.configurationRevision))
+        previous.payload.byteEnd !== payload.byteStart ||
+        previous.configurationRevision !== item.event.configurationRevision ||
+        (textOnly && previous.time.clockId !== item.event.time.clockId) ||
+        !continuesMessage(previous, item.event)
       )
         sample = "";
-      messageId = message?.messageId;
-      revision = item.event.configurationRevision;
+      previous = item.event;
       source = key;
-      end = payload.byteEnd;
       if (sample.length < SAMPLE_BYTES) {
         const remaining = SAMPLE_BYTES - sample.length;
         sample += atob(

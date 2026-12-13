@@ -2,15 +2,17 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const SCOPES = new Set(["included", "excluded", "deferred"]);
-const STATUSES = new Set([
-  "not-started",
-  "in-progress",
-  "passed",
-  "failed",
-  "blocked",
-  "not-applicable",
-]);
-const PHASES = ["software", "hardware", "release"];
+const PHASE_NAMES = { software: "软件", hardware: "硬件", release: "发行" };
+const STATUS_NAMES = {
+  passed: "通过",
+  "in-progress": "进行中",
+  "not-started": "未开始",
+  blocked: "受阻",
+  "not-applicable": "不适用",
+  failed: "失败",
+};
+const PHASES = Object.keys(PHASE_NAMES);
+const STATUSES = new Set(Object.keys(STATUS_NAMES));
 
 /** @param {string} markdown @returns {string[]} */
 export function readMatrixIds(markdown) {
@@ -135,6 +137,92 @@ export function validateFeatureStatus(matrixIds, document) {
   return errors;
 }
 
+const priorities = ["先做", "跟进", "按需", "暂缓"];
+const owners = ["基座", "内置", "市场"];
+
+function tableRows(markdown) {
+  return new Map(
+    markdown
+      .split(/\r?\n/)
+      .filter((line) => line.trimStart().startsWith("|"))
+      .map((line) => {
+        const [, key, ...cells] = line
+          .split(/(?<!\\)\|/)
+          .map((cell) => cell.trim());
+        return [key, cells];
+      }),
+  );
+}
+
+// 使用明细重算，不在脚本里固定各阶段或主责的数量。
+export function validatePlanningTables(matrix, plan, features) {
+  const requirements = tableRows(matrix);
+  const progress = tableRows(plan);
+  const errors = [];
+  const included = [];
+  for (const feature of features) {
+    const { id, scope } = feature;
+    const tag =
+      requirements
+        .get(id)?.[1]
+        ?.split(/<br\s*\/?>/i)[0]
+        .replaceAll("**", "")
+        .trim() ?? "";
+    if (scope !== "included") {
+      const expected = scope === "excluded" ? "排除" : "延期";
+      if (tag !== expected) errors.push(id + " 范围应为" + expected);
+      continue;
+    }
+    const [priority, owner, ...extra] = tag.split(/\s*·\s*/);
+    if (
+      !priorities.includes(priority) ||
+      !owners.includes(owner) ||
+      extra.length
+    ) {
+      errors.push(id + " 需要一个优先级和一个主责");
+      continue;
+    }
+    included.push({ feature, priority, owner });
+  }
+  if (errors.length) return errors;
+
+  function check(rows, header, row, column, expected) {
+    const index = rows.get(header)?.indexOf(column) ?? -1;
+    if (rows.get(row)?.[index] !== String(expected))
+      errors.push([header, row, column].join(" / ") + " 应为 " + expected);
+  }
+  for (const priority of [...priorities, "长期纳入"]) {
+    const group =
+      priority === "长期纳入"
+        ? included
+        : included.filter((item) => item.priority === priority);
+    for (const owner of owners)
+      check(
+        requirements,
+        "优先级",
+        priority,
+        owner,
+        group.filter((item) => item.owner === owner).length,
+      );
+    check(requirements, "优先级", priority, "合计", group.length);
+  }
+  for (const [phase, label] of Object.entries(PHASE_NAMES)) {
+    for (const [state, column] of Object.entries(STATUS_NAMES)) {
+      const count = included.filter(
+        ({ feature }) => feature[phase].status === state,
+      ).length;
+      if (
+        state === "failed" &&
+        !count &&
+        !progress.get("验收")?.includes(column)
+      )
+        continue;
+      check(progress, "验收", label, column, count);
+    }
+  }
+  return errors;
+}
+
 async function main() {
   try {
     const matrix = await readFile(
@@ -154,11 +242,20 @@ async function main() {
         `matrix must contain exactly 247 unique feature IDs; found ${ids.length} rows and ${new Set(ids).size} unique IDs`,
       );
     }
+    if (!errors.length) {
+      const plan = await readFile(
+        new URL("../docs/plan.md", import.meta.url),
+        "utf8",
+      );
+      errors.push(...validatePlanningTables(matrix, plan, document.features));
+    }
     if (errors.length) {
       console.error(errors.join("\n"));
       process.exitCode = 1;
     } else {
-      console.log(`Feature status valid: ${ids.length} unique IDs.`);
+      console.log(
+        `Feature status valid: ${ids.length} unique IDs. Priority, ownership and acceptance totals match.`,
+      );
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

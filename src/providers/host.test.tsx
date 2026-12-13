@@ -1225,6 +1225,36 @@ it.each(["PERMISSION_DENIED", "STORAGE_UNAVAILABLE"])(
   },
 );
 
+it("keeps a pending workspace selection when the next request is already cancelled", async () => {
+  const connection = await createHostConnection(port());
+  const base = workspaceFixture();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(connection, "refreshScopes").mockResolvedValue([]);
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockImplementationOnce(async () => {
+      await gate;
+      return { kind: "workspace", value: base };
+    });
+  const workspace = createHostWorkspace(connection);
+  const pending = workspace.loadWorkspace("chosen");
+  await expect(
+    workspace.loadWorkspace("other", AbortSignal.abort()),
+  ).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(query).toHaveBeenCalledTimes(1);
+  release();
+  await expect(pending).resolves.toEqual(base);
+  expect(workspace.getSnapshot().state.workspace?.scope.target.id).toBe(
+    "chosen",
+  );
+  workspace.dispose();
+});
+
 it("loads workspace configuration without opening devices and saves against the returned revision and target", async () => {
   const connection = await createHostConnection(port());
   const parsed = parseReply({
@@ -2513,6 +2543,66 @@ it("routes typed workspace queries through their registered control and raw chan
   expect(otherSignals).toEqual([signal, signal]);
   workspace.dispose();
 });
+
+it.each(["caller", "workspace"] as const)(
+  "discards pending control reads and skips new ones after %s cancellation",
+  async (owner) => {
+    const connection = await createHostConnection(port());
+    const workspace = createHostWorkspace(connection);
+    const caller = new AbortController();
+    const capture: ObjectRef = {
+      hostId: "host",
+      kind: "capture",
+      id: "selected",
+    };
+    const base = workspaceFixture();
+    const query = vi
+      .spyOn(connection.client, "query")
+      .mockResolvedValueOnce({
+        kind: "host_metrics",
+        value: hostMetricsFixture(),
+      })
+      .mockResolvedValueOnce({ kind: "workspace", value: base })
+      .mockResolvedValueOnce({
+        kind: "recent",
+        value: { revision: "1", entries: [] },
+      })
+      .mockResolvedValueOnce({ kind: "document_json", value: { json: "{}" } })
+      .mockResolvedValueOnce({
+        kind: "workspace_import_preview",
+        value: base.document.value,
+      })
+      .mockResolvedValueOnce({
+        kind: "capture_status",
+        value: captureStatusFixture(capture),
+      });
+    const read = () => [
+      workspace.metrics(caller.signal),
+      workspace.loadWorkspace("chosen", caller.signal, { select: false }),
+      workspace.recentConnections(caller.signal),
+      workspace.exportWorkspace("chosen", caller.signal),
+      workspace.previewWorkspaceImport("chosen", "{}", caller.signal),
+      workspace.captureStatus(capture, caller.signal),
+    ];
+    const pending = read();
+    expect(query).toHaveBeenCalledTimes(pending.length);
+    if (owner === "caller") caller.abort();
+    else workspace.dispose();
+    const expectCancelled = (requests: typeof pending) =>
+      Promise.all(
+        requests.map((request) =>
+          expect(request).rejects.toMatchObject({ name: "AbortError" }),
+        ),
+      );
+    await expectCancelled(pending);
+    await expectCancelled(read());
+    expect(query).toHaveBeenCalledTimes(pending.length);
+    for (const [, waiting] of query.mock.calls)
+      expect(waiting?.aborted).toBe(true);
+    expect(caller.signal.aborted).toBe(owner === "caller");
+    if (owner === "caller") workspace.dispose();
+  },
+);
 
 it.each(["caller", "workspace"] as const)(
   "discards a late file page after %s cancellation",
@@ -3864,6 +3954,38 @@ it("reads the selected file metadata through its exact object reference and reje
   workspace.dispose();
   resolve({ kind: "file_metadata", value });
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+});
+
+function hostMetricsFixture() {
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "host_metrics", value: fixture("HostMetrics") },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "host_metrics"
+  )
+    throw new Error("fixture");
+  return { ...reply.result.value, hostId: "host", instanceEpoch: "7" };
+}
+
+it("only accepts metrics from the attached Host and instance", async () => {
+  const native = port();
+  const workspace = createHostWorkspace(await createHostConnection(native));
+  const current = hostMetricsFixture();
+  function respond(value: unknown) {
+    native.request.mockResolvedValueOnce(
+      parseReply({ ok: true, result: { kind: "host_metrics", value } }),
+    );
+  }
+  respond(current);
+  await expect(workspace.metrics()).resolves.toEqual(current);
+  respond({ ...current, hostId: "foreign" });
+  await expect(workspace.metrics()).rejects.toThrow(ContractValidationError);
+  respond({ ...current, instanceEpoch: "6" });
+  await expect(workspace.metrics()).rejects.toThrow(ContractValidationError);
+  workspace.dispose();
 });
 
 it("queries session observations with exact target epochs and rejects foreign or mismatched snapshots", async () => {

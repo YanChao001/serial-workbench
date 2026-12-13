@@ -6,6 +6,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { bytesToBase64 } from "@/lib/base64";
+import { continuesMessage } from "@/lib/stream-source";
 import { createTextDecoder } from "@/lib/text-encoding";
 import type { StreamHexSelection } from "./stream-hex-selection";
 import {
@@ -26,7 +27,12 @@ export const STREAM_COPY_FORMATS = [
 ] as const;
 export type StreamCopyFormat = (typeof STREAM_COPY_FORMATS)[number];
 
-type TimedPart = { start: number; end: number; time: EventTime };
+type TimedPart = {
+  start: number;
+  end: number;
+  time: EventTime;
+  endsMessage?: true;
+};
 
 export type StreamCopySample = {
   bytes: Uint8Array;
@@ -88,12 +94,21 @@ export function readStreamCopySample(
         const previous = parts.at(-1);
         if (previous && previousEvent === event)
           previous.end = Number(stop - raw.offset);
-        else
+        else {
+          // 用户可以跨报文选字节，但两个报文的字节不能拼成一个字符。
+          if (
+            previous &&
+            previousEvent?.kind === "rx" &&
+            event.kind === "rx" &&
+            !continuesMessage(previousEvent, event)
+          )
+            previous.endsMessage = true;
           parts.push({
             start: Number(position - raw.offset),
             end: Number(stop - raw.offset),
             time: event.time,
           });
+        }
         previousEvent = event;
         position = stop;
         if (position === limit) break;
@@ -115,8 +130,6 @@ export function formatStreamCopy(
 ): string {
   const { bytes, direction, offset, parts } = sample;
   switch (format) {
-    case "text":
-      return createTextDecoder(encoding).decode(bytes);
     case "hex":
       return formatHex(bytes);
     case "base64":
@@ -140,17 +153,21 @@ export function formatStreamCopy(
           .join("") +
         '"'
       );
+    case "text":
     case "timed": {
       const decoder = createTextDecoder(encoding);
+      if (format === "text" && !parts.some((part) => part.endsMessage))
+        return decoder.decode(bytes);
       return parts
-        .map(({ start, end, time }, index) => {
+        .map(({ start, end, time, endsMessage }, index) => {
+          const text = decoder.decode(bytes.subarray(start, end), {
+            stream: !endsMessage && index + 1 < parts.length,
+          });
+          if (format === "text") return text;
           const timestamp =
             timeSource === "source"
               ? (time.sourceWallTime ?? time.receivedWallTime)
               : time.receivedWallTime;
-          const text = decoder.decode(bytes.subarray(start, end), {
-            stream: index + 1 < parts.length,
-          });
           return [
             timestamp,
             direction,
@@ -158,7 +175,7 @@ export function formatStreamCopy(
             JSON.stringify(text),
           ].join("\t");
         })
-        .join("\n");
+        .join(format === "text" ? "" : "\n");
     }
   }
 }

@@ -142,6 +142,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("keeps the capture picker focusable while rejecting a duplicate request and an invalid file", async () => {
+  const { access } = fixture();
+  access.pickFile.mockResolvedValueOnce({
+    name: "logic.txt",
+    reference: source,
+    length: "32",
+    mime: "text/plain",
+  });
+  const choose = screen.getByRole("button", { name: "Choose capture" });
+  choose.focus();
+  fireEvent.click(choose);
+  expect(choose).not.toBeDisabled();
+  expect(choose).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(choose);
+  expect(access.pickFile).toHaveBeenCalledOnce();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Choose a .vcd or .csv capture.",
+  );
+  expect(choose).not.toHaveAttribute("aria-disabled");
+  expect(choose).toHaveFocus();
+  expect(access.fileMetadata).not.toHaveBeenCalled();
+});
+
 it("uses explicit CSV timing, preserves a cancelled selection, and displays exact RX and TX source locations", async () => {
   const { access, capture } = fixture();
   const choose = screen.getByRole("button", { name: "Choose capture" });

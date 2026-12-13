@@ -21,6 +21,7 @@ import {
   Download,
   Eraser,
   FileText,
+  Gauge,
   Info,
   Pause,
   Play,
@@ -79,18 +80,20 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { WorkbenchLabels } from "./labels";
-import {
-  projectStreamItems,
-  streamSourceKey,
-  type StreamMatch,
-} from "./stream-model";
+import { continuesMessage, isEmptyMessage } from "@/lib/stream-source";
+import { projectStreamItems, type StreamMatch } from "./stream-model";
 import {
   presentStreamTimes,
-  receivePacketTiming,
+  streamDuration,
+  streamTimeTitle,
   terminalTypographyStyle,
   compactStreamTime,
+  timeFormats,
+  timeUnits,
   workbenchStatus,
   type StreamPresentationLabels,
+  type StreamTimeFormat,
+  type StreamTimeUnit,
 } from "./stream-presentation";
 import {
   defaultHexFormat,
@@ -124,6 +127,11 @@ import {
   createStreamRowTextDecoder,
   visibleLongRecordPages,
 } from "./stream-long-record";
+import {
+  resetsStreamText,
+  usePlaybackRowText,
+  type PlaybackCursor,
+} from "./use-playback-row-text";
 import {
   LongStreamRecordView,
   type LongRecordReading,
@@ -177,12 +185,28 @@ function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
 
+type ScrollIntent =
+  | { top: number; direction: "up" | "down" }
+  | { top: number; direction: "drag"; review: () => void };
+
+function movedUp(element: HTMLElement, intent: ScrollIntent | null) {
+  return (
+    intent !== null &&
+    intent.direction !== "down" &&
+    element.scrollTop < intent.top - 0.5 &&
+    !atStreamEnd(element)
+  );
+}
+
 const RECEIVE_DIRECTION_GLYPH = "↓";
 
 const StreamRowMetadata = memo(function StreamRowMetadata({
   item,
   labels,
+  replayLabel,
   missingTime,
+  timeFormat,
+  timeUnit,
   relativeTime,
   direction,
   byteStart,
@@ -190,7 +214,10 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
 }: {
   item: HistoryStreamItem;
   labels: WorkbenchLabels;
+  replayLabel?: string;
   missingTime: string;
+  timeFormat: StreamTimeFormat;
+  timeUnit: StreamTimeUnit;
   /** Undefined in wall-clock mode. Null means the selected delta is unavailable. */
   relativeTime?: string | null;
   direction?: "rx" | "tx";
@@ -202,22 +229,32 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   const absolute = time?.sourceWallTime ?? time?.receivedWallTime;
   const text =
     relativeTime === undefined
-      ? absolute
-        ? compactStreamTime(absolute)
+      ? absolute && time
+        ? compactStreamTime(absolute, undefined, {
+            format: timeFormat,
+            unit: timeUnit,
+            resolutionNs: time.precision.resolutionNs,
+          })
         : missingTime
       : relativeTime === null
         ? missingTime
-        : `${relativeTime} ns`;
+        : streamDuration(relativeTime, timeUnit);
   const bytes =
     byteStart !== undefined && byteEnd !== undefined
       ? (BigInt(byteEnd) - BigInt(byteStart)).toString()
       : undefined;
+  const details = streamTimeTitle(item, labels);
+  const customTime =
+    relativeTime === undefined
+      ? timeFormat !== "localDateTime" || timeUnit !== "ms"
+      : timeUnit !== "ns";
   return (
     <div className="workbench-stream-meta">
+      {replayLabel}
       <time
         className="workbench-stream-time"
         dateTime={absolute}
-        title={receivePacketTiming(item, labels)}
+        title={customTime ? (details ? text + "\n" + details : text) : details}
       >
         {text}
       </time>
@@ -255,6 +292,7 @@ export type StreamViewProps = {
   terminalSettings?: TerminalSettings;
   presentationLabels?: StreamPresentationLabels;
   replay?: boolean;
+  playbackCursor?: PlaybackCursor;
   fixedPageKey?: number;
   allowTerminalLinks?: boolean;
   mappedReceive?: { rules: CharacterRemapRules; label: string };
@@ -266,6 +304,7 @@ export type StreamViewProps = {
   trimmed?: boolean;
   onOpenCapture?: (trigger: HTMLButtonElement) => void;
   onOpenActivity?: () => void;
+  onInspectMetrics?: (trigger: HTMLButtonElement) => void;
   onClearView?: () => void;
   captureActive?: boolean;
   chartReveal?: ChartSourceSelection;
@@ -306,11 +345,13 @@ export function StreamView({
   terminalSettings,
   presentationLabels,
   replay = false,
+  playbackCursor,
   fixedPageKey,
   allowTerminalLinks = false,
   mappedReceive,
   onOpenCapture,
   onOpenActivity,
+  onInspectMetrics,
   onClearView,
   captureActive = false,
   chartReveal,
@@ -407,14 +448,23 @@ export function StreamView({
       localMode ??
       terminalSettings?.receiveMode ??
       initialMode);
+  const readDenied = nativeErrorCode(error) === "PERMISSION_DENIED";
+  const showHexTools =
+    !readDenied && !showAnsi && !showMapped && mode !== "text";
   const hexFont = useTerminalHexFont(
-    mode !== "text" && !showAnsi && !showMapped,
+    showHexTools,
     terminalSettings?.typography,
   );
   const [timeMode, setTimeMode] = useState<
     "absolute" | "relative" | "interval"
   >("absolute");
-  const [freeze, setFreeze] = useState<ReceiveSnapshot | null>(null);
+  const [timeFormat, setTimeFormat] =
+    useState<StreamTimeFormat>("localDateTime");
+  const [wallUnit, setWallUnit] = useState<StreamTimeUnit>("ms");
+  const [durationUnit, setDurationUnit] = useState<StreamTimeUnit>("ns");
+  const timeUnit = timeMode === "absolute" ? wallUnit : durationUnit;
+  const [heldSnapshot, setFreeze] = useState<ReceiveSnapshot | null>(null);
+  const freeze = readDenied ? null : heldSnapshot;
   const frozen = freeze?.display ?? null;
   const rawItems = chartSourceItems ?? items;
   const [reviewed, setReviewed] = useState<ReadonlySet<string> | null>(null);
@@ -434,7 +484,7 @@ export function StreamView({
   const [searched, setSearched] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const rawSearchOpen = searchOpen && !showMapped;
+  const rawSearchOpen = searchOpen && !showMapped && !readDenied;
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [regex, setRegex] = useState(false);
@@ -461,10 +511,8 @@ export function StreamView({
   >(undefined);
   const content = useRef<HTMLDivElement>(null);
   const followInset = useRef(0);
-  const scrollIntent = useRef<{
-    top: number;
-    direction: "up" | "down" | "drag";
-  } | null>(null);
+  const scrollIntent = useRef<ScrollIntent | null>(null);
+  const followingActive = useRef(true);
   const touchY = useRef<number | null>(null);
   const [longRecordReading] = useState(
     () => new Map<string, LongRecordReading>(),
@@ -610,8 +658,23 @@ export function StreamView({
         : snapshot;
     });
   }, [historyMaxRecords, historyMaxBytes]);
+  // 拖动时 scrollTop 可能先于 scroll 事件改变。追加和松手都不能抹掉这次上滚。
+  const reviewPendingDrag = useCallback(() => {
+    const log = viewport.current;
+    const intent = scrollIntent.current;
+    if (
+      !followingActive.current ||
+      !log ||
+      intent?.direction !== "drag" ||
+      !movedUp(log, intent)
+    )
+      return false;
+    intent.review();
+    return true;
+  }, []);
   useEffect(() => {
     const release = (event: Event) => {
+      if (event.type === "pointerup") reviewPendingDrag();
       if (
         event.type !== "pointerup" ||
         scrollIntent.current?.direction === "drag"
@@ -627,7 +690,7 @@ export function StreamView({
       window.removeEventListener("pointercancel", release, true);
       window.removeEventListener("blur", release);
     };
-  }, []);
+  }, [reviewPendingDrag]);
   useStreamNotices(items, labels.gapHelp, replay ? undefined : labels);
   const pendingBoundary = useMemo(
     () => (frozen ? new Set(frozen.map(streamItemIdentity)) : reviewed),
@@ -643,7 +706,6 @@ export function StreamView({
   );
   const fixedPage = fixedPageKey !== undefined;
   const following = !fixedPage && !frozen && !reviewed;
-  const followingActive = useRef(true);
   const reviewHistory = () => {
     if (frozen || fixedPage) return;
     setReviewed((current) => current ?? new Set(items.map(streamItemIdentity)));
@@ -660,6 +722,14 @@ export function StreamView({
     setFreeze(null);
     setReviewed(null);
   }, []);
+  // 撤权时清除快照与查找结果，保留发送预览，让用户看到无法确认的原因。
+  useLayoutEffect(() => {
+    if (!readDenied) return;
+    setSearchOpen(false);
+    setNumberSample(undefined);
+    previousHexSelection.current = undefined;
+    resume();
+  }, [readDenied, resume]);
   const fixedPageHasRows = fixedPage && items.length > 0;
   const fixedPageScroll = useRef<{
     key: number | undefined;
@@ -703,21 +773,6 @@ export function StreamView({
     searchRows?.key === searchKey && searchRows.source === displayed
       ? searchRows
       : undefined;
-  const relativeTimes = Boolean(presentationLabels) && timeMode !== "absolute";
-  const times = useMemo(
-    () =>
-      relativeTimes
-        ? presentStreamTimes(
-            projected.map(({ itemIndex }) => {
-              const item = displayed[itemIndex]!;
-              return item.kind === "source" && item.displayTime
-                ? { ...item, event: { ...item.event, time: item.displayTime } }
-                : item;
-            }),
-          )
-        : undefined,
-    [displayed, projected, relativeTimes],
-  );
   const longRecords = useMemo(
     () => collectLongStreamRecords(projected, displayed),
     [projected, displayed],
@@ -731,65 +786,85 @@ export function StreamView({
       if (!retained.has(key)) longRecordReading.delete(key);
     }
   }, [longRecordReading, longRecords]);
+  const background =
+    playbackCursor && frozen && frozen !== items ? items : undefined;
+  const incoming = useMemo(() => {
+    if (!background) return;
+    const projection = projectStreamItems(background);
+    return {
+      projection,
+      hasLongRecords: collectLongStreamRecords(projection, background).size > 0,
+    };
+  }, [background]);
+  const playback =
+    playbackCursor &&
+    !readDenied &&
+    !(incoming?.hasLongRecords ?? longRecords.size)
+      ? {
+          ...playbackCursor,
+          source: items,
+          projection: incoming?.projection ?? projected,
+        }
+      : undefined;
+  const playbackRx = usePlaybackRowText(playback, frozen, "rx", receiveCodec);
+  const playbackTx = usePlaybackRowText(playback, frozen, "tx", sendCodec);
+  const awaitingPage = !!playback && !frozen && (!playbackRx || !playbackTx);
   const rows = useMemo(() => {
+    if (awaitingPage) return [];
     const receive = createStreamRowTextDecoder(receiveCodec);
     const send = createStreamRowTextDecoder(sendCodec);
-    let previousEnd: string | undefined;
-    let previousSource: string | undefined;
-    let previousTxEnd: string | undefined;
-    let previousTxSource: string | undefined;
+    const gapCounts = new Map<string, number>();
+    function gapKey(itemIndex: number) {
+      // 重叠批次可能再次带来同一缺口。行标识区分每次出现，通知仍按缺口去重。
+      const item = displayed[itemIndex]!;
+      const identity = item.displayRecord ?? streamItemIdentity(item);
+      const occurrence = gapCounts.get(identity) ?? 0;
+      gapCounts.set(identity, occurrence + 1);
+      return JSON.stringify(["gap", identity, occurrence]);
+    }
     const decoded = projected.map(({ item, itemIndex }, displayIndex) => {
-      if (item.kind === "reader_gap") {
+      if (resetsStreamText(item)) {
         receive.reset();
         send.reset();
-        previousEnd = undefined;
-        previousTxEnd = undefined;
+      }
+      if (item.kind === "reader_gap") {
+        const { reason, missingEventRange: range } = item.gap;
         return {
           itemIndex,
           displayIndex,
           kind: "gap",
-          text: `${item.gap.reason} [${item.gap.missingEventRange.start}, ${item.gap.missingEventRange.end})`,
+          gapKey: gapKey(itemIndex),
+          text: `${reason} [${range.start}, ${range.end})`,
         };
       }
       const event = item.event;
-      if (
-        event.kind === "configuration_boundary" ||
-        event.kind === "lifecycle" ||
-        event.kind === "gap"
-      ) {
-        receive.reset();
-        send.reset();
-        previousEnd = undefined;
-        previousTxEnd = undefined;
-      }
       if (event.kind === "gap") {
-        const range = event.payload.missingByteRange;
+        const { reason, missingByteRange: range } = event.payload;
         return {
           itemIndex,
           displayIndex,
           kind: "gap",
-          text: `${event.payload.reason}${range ? ` [${range.start}, ${range.end})` : ""}`,
+          gapKey: gapKey(itemIndex),
+          text: `${reason}${range ? ` [${range.start}, ${range.end})` : ""}`,
         };
       }
       if (event.kind === "rx") {
-        const source = streamSourceKey(event);
-        if (
-          previousEnd !== event.payload.byteStart ||
-          previousSource !== source
-        )
-          receive.reset();
-        previousEnd = event.payload.byteEnd;
-        previousSource = source;
         const longRecord = longRecords.get(itemIndex);
-        const { text, bytes } = receive.present(
-          event.payload.bytesBase64,
-          longRecord !== undefined,
-        );
+        const previous = projected[displayIndex - 1]?.item;
+        const { source, text, bytes } =
+          playbackRx?.get(itemIndex) ??
+          receive.present(event, longRecord !== undefined);
         return {
           itemIndex,
           displayIndex,
           kind: "rx",
           longRecord,
+          // 原始回放没有显示分组，仍须按报文边界分行。
+          joinsPrevious:
+            previous?.kind === "source" &&
+            previous.event.kind === "rx" &&
+            continuesMessage(previous.event, event),
+          emptyMessage: isEmptyMessage(event),
           text,
           hex: bytes && mode !== "text" ? formatHex(bytes) : undefined,
           hexSource: streamHexEventSource(event),
@@ -812,19 +887,10 @@ export function StreamView({
         };
       }
       if (event.kind === "tx" || event.kind === "tx_intent") {
-        const source = streamSourceKey(event);
-        if (
-          previousTxEnd !== event.payload.byteStart ||
-          previousTxSource !== source
-        )
-          send.reset();
-        previousTxEnd = event.payload.byteEnd;
-        previousTxSource = source;
         const longRecord = longRecords.get(itemIndex);
-        const { text, bytes } = send.present(
-          event.payload.bytesBase64,
-          longRecord !== undefined,
-        );
+        const { source, text, bytes } =
+          playbackTx?.get(itemIndex) ??
+          send.present(event, longRecord !== undefined);
         return {
           itemIndex,
           displayIndex,
@@ -885,6 +951,7 @@ export function StreamView({
         (mode === "text" || !!row.recordId) &&
         row.kind === "rx" &&
         previous?.kind === "rx" &&
+        row.joinsPrevious &&
         row.source === previous.source &&
         row.offset === previous.byteEnd &&
         row.recordId === previous.recordId &&
@@ -917,6 +984,9 @@ export function StreamView({
     labels,
     replay,
     longRecords,
+    awaitingPage,
+    playbackRx,
+    playbackTx,
   ]);
   useEffect(() => {
     if (
@@ -1077,7 +1147,7 @@ export function StreamView({
   }, [rawSearchOpen]);
   const followToEnd = useCallback(() => {
     const element = viewport.current;
-    if (!followingActive.current || !element) return;
+    if (!followingActive.current || !element || reviewPendingDrag()) return;
     const viewportHeight = element.clientHeight;
     if (viewportHeight === 0) return;
     const scrollHeight = element.scrollHeight;
@@ -1103,7 +1173,7 @@ export function StreamView({
     // 新补齐量不足一个 CSS 像素，浏览器会将目标钳制到末尾。
     element.scrollTop = scrollHeight + 1;
     if (scrollIntent.current) scrollIntent.current.top = element.scrollTop;
-  }, []);
+  }, [reviewPendingDrag]);
   useLayoutEffect(() => {
     followingActive.current = following;
     if (following && !showAnsi) followToEnd();
@@ -1250,8 +1320,24 @@ export function StreamView({
       currentSearch?.ranges,
     ],
   );
+  const relativeTimes = Boolean(presentationLabels) && timeMode !== "absolute";
+  const intervalRows = timeMode === "interval" ? visibleRows : undefined;
+  const times = useMemo(() => {
+    if (!relativeTimes) return;
+    let rowEnds: Set<number> | undefined;
+    if (intervalRows) {
+      rowEnds = new Set();
+      for (const row of intervalRows)
+        if (!row.continues) rowEnds.add(row.displayIndex);
+    }
+    return presentStreamTimes(
+      projected.map(({ itemIndex }) => displayed[itemIndex]!),
+      rowEnds,
+    );
+  }, [displayed, projected, relativeTimes, intervalRows]);
   const rowKey = useCallback(
     (row: (typeof rows)[number]) => {
+      if (row.gapKey) return row.gapKey;
       const item = displayed[row.itemIndex]!;
       const identity =
         item.displayRecord ??
@@ -1585,9 +1671,6 @@ export function StreamView({
           <span
             className={`workbench-direction ${row.kind === "tx" ? "text-primary" : replay ? "text-muted-foreground" : "text-foreground"}`}
           >
-            {replay && !fixedPage && presentationLabels
-              ? `${presentationLabels.replay} · `
-              : ""}
             {row.kind === "rx" &&
               !row.continuation &&
               (fixedPage ? (
@@ -1622,7 +1705,10 @@ export function StreamView({
             <StreamRowMetadata
               item={displayed[projected[row.displayIndex]!.itemIndex]!}
               labels={labels}
+              replayLabel={replay ? presentationLabels.replay : undefined}
               missingTime={presentationLabels.missingTime}
+              timeFormat={timeFormat}
+              timeUnit={timeUnit}
               relativeTime={
                 timeMode === "absolute"
                   ? undefined
@@ -1654,7 +1740,11 @@ export function StreamView({
             style={typographyStyle}
             hidden={row.kind === "tx" && !showTransmitEcho}
           >
-            {row.longRecord ? (
+            {row.emptyMessage ? (
+              <span className="select-none text-xs text-muted-foreground">
+                {labels.emptyMessage}
+              </span>
+            ) : row.longRecord ? (
               <LongStreamRecordView
                 key={row.longRecord.key}
                 revealRequest={locateRequest}
@@ -1764,6 +1854,8 @@ export function StreamView({
     displayed,
     projected,
     timeMode,
+    timeFormat,
+    timeUnit,
     mode,
     typographyStyle,
     wrapReceiveText,
@@ -1864,6 +1956,7 @@ export function StreamView({
         <WorkbenchIconButton
           ref={searchTrigger}
           label={labels.search}
+          disabled={readDenied}
           aria-expanded={rawSearchOpen}
           aria-controls={`${id}-search`}
           onClick={() => {
@@ -1877,12 +1970,13 @@ export function StreamView({
         <WorkbenchIconButton
           label={frozen ? labels.resume : labels.freeze}
           aria-pressed={Boolean(frozen)}
+          disabled={readDenied}
           onClick={() => {
             searching.current?.abort();
             found.current = undefined;
             if (frozen) resume();
             else {
-              setFreeze({ display: [...items], source: rawItems });
+              setFreeze({ display: items, source: rawItems });
               setReviewed(null);
             }
             setMatch(null);
@@ -1904,7 +1998,7 @@ export function StreamView({
             <FileText aria-hidden="true" />
           </WorkbenchIconButton>
         )}
-        {!showAnsi && !showMapped && mode !== "text" && (
+        {showHexTools && (
           <StreamCopyPopover
             readSelection={readHexSelection}
             readSample={(selection) =>
@@ -1919,7 +2013,7 @@ export function StreamView({
             labels={labels}
           />
         )}
-        {!showAnsi && !showMapped && mode !== "text" && onChartSelection ? (
+        {showHexTools && onChartSelection ? (
           <WorkbenchIconButton
             label={labels.chartReceiveSelection}
             {...chartSelection.triggerProps}
@@ -1942,7 +2036,7 @@ export function StreamView({
             <ChartLine aria-hidden="true" />
           </WorkbenchIconButton>
         ) : null}
-        {!showAnsi && !showMapped && mode !== "text" && (
+        {showHexTools && (
           <Popover
             onOpenChange={(open) => {
               if (!open) {
@@ -2205,24 +2299,92 @@ export function StreamView({
               </>
             )}
             {presentationLabels && (
-              <fieldset className="workbench-choice">
-                <legend className="sr-only">
-                  {presentationLabels.timeMode}
-                </legend>
-                {(["absolute", "relative", "interval"] as const).map(
-                  (value) => (
-                    <label key={value}>
-                      <input
-                        type="radio"
-                        name={`${id}-time`}
-                        checked={timeMode === value}
-                        onChange={() => setTimeMode(value)}
-                      />
-                      {presentationLabels[`${value}Time`]}
-                    </label>
-                  ),
+              <div className="workbench-time-options grid gap-2 text-sm">
+                <fieldset className="workbench-choice">
+                  <legend className="sr-only">
+                    {presentationLabels.timeMode}
+                  </legend>
+                  {(["absolute", "relative", "interval"] as const).map(
+                    (value) => (
+                      <label key={value}>
+                        <input
+                          type="radio"
+                          name={`${id}-time`}
+                          checked={timeMode === value}
+                          onChange={() => setTimeMode(value)}
+                        />
+                        {presentationLabels[`${value}Time`]}
+                      </label>
+                    ),
+                  )}
+                </fieldset>
+                {timeMode === "absolute" && (
+                  <label className="flex flex-wrap items-center justify-between gap-2">
+                    {presentationLabels.timeFormat}
+                    <Select
+                      value={timeFormat}
+                      onValueChange={(value) => {
+                        const format = timeFormats.find(
+                          (option) => option === value,
+                        );
+                        if (format) setTimeFormat(format);
+                      }}
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        aria-label={presentationLabels.timeFormat}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {timeFormats.map((format) => (
+                          <SelectItem key={format} value={format}>
+                            {presentationLabels[format]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
                 )}
-              </fieldset>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span id={id + "-time-unit"}>
+                    {timeMode === "absolute"
+                      ? presentationLabels.timePrecision
+                      : presentationLabels.durationUnit}
+                  </span>
+                  <fieldset
+                    className="workbench-choice"
+                    aria-labelledby={id + "-time-unit"}
+                    aria-describedby={
+                      timeMode === "absolute" ? id + "-time-help" : undefined
+                    }
+                  >
+                    {timeUnits.map((unit) => (
+                      <label key={unit}>
+                        <input
+                          type="radio"
+                          name={id + "-unit"}
+                          checked={unit === timeUnit}
+                          onChange={() =>
+                            timeMode === "absolute"
+                              ? setWallUnit(unit)
+                              : setDurationUnit(unit)
+                          }
+                        />
+                        {unit}
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
+                {timeMode === "absolute" && (
+                  <p
+                    id={id + "-time-help"}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {presentationLabels.timePrecisionHelp}
+                  </p>
+                )}
+              </div>
             )}
             <p className="text-muted-foreground text-xs">
               {labels.encodingHelp} · {ENCODING_NAMES[receiveCodec]}
@@ -2510,8 +2672,17 @@ export function StreamView({
               }
             }}
             onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) return;
+              if (event.defaultPrevented) return;
               const element = event.currentTarget;
+              const target = event.target;
+              const verticalPayloadKey =
+                target instanceof HTMLElement &&
+                target.matches('span[data-unwrapped="true"]') &&
+                ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(
+                  event.key,
+                ) &&
+                target.scrollHeight <= target.clientHeight;
+              if (target !== element && !verticalPayloadKey) return;
               if (
                 (rowWindow.enabled || fixedPage) &&
                 (event.key === "Home" || event.key === "End")
@@ -2549,6 +2720,7 @@ export function StreamView({
               scrollIntent.current = {
                 top: event.currentTarget.scrollTop,
                 direction: "drag",
+                review: reviewHistory,
               };
             }}
             onTouchStart={(event) => {
@@ -2583,10 +2755,7 @@ export function StreamView({
               if (fixedPageHasRows && !fixedPageScroll.current.restoring)
                 fixedPageScroll.current.position = element.scrollTop;
               rowWindow.sync(element);
-              const upward =
-                scrollIntent.current !== null &&
-                scrollIntent.current.direction !== "down" &&
-                element.scrollTop < scrollIntent.current.top - 0.5;
+              const upward = movedUp(element, scrollIntent.current);
               const downward =
                 scrollIntent.current !== null &&
                 scrollIntent.current.direction !== "up" &&
@@ -2667,6 +2836,16 @@ export function StreamView({
               </span>
             )}
           </div>
+          {onInspectMetrics && (
+            <WorkbenchIconButton
+              className="workbench-stream-metrics"
+              label={labels.metrics}
+              aria-haspopup="dialog"
+              onClick={(event) => onInspectMetrics(event.currentTarget)}
+            >
+              <Gauge aria-hidden="true" />
+            </WorkbenchIconButton>
+          )}
           <span role="group" aria-label={labels.displayedTxBytes}>
             <ArrowUp aria-hidden="true" />
             {formatByteSize(totals.tx)}

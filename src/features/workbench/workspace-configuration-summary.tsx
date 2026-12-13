@@ -1,5 +1,10 @@
 import { useId } from "react";
-import type { WorkspaceConfigurationInspection } from "@serial-workbench/contracts";
+import type {
+  TerminalMode,
+  TextEncoding,
+  WorkspaceConfigurationInspection,
+} from "@serial-workbench/contracts";
+import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
 
 export function WorkspaceConfigurationSummary({
@@ -15,8 +20,23 @@ export function WorkspaceConfigurationSummary({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const { workspace, groups, commands, scripts, credentialRefs } =
-    preview.configuration;
+  const {
+    format,
+    version,
+    workspace,
+    groups,
+    commands,
+    scripts,
+    credentialRefs,
+  } = preview.configuration;
+  const ports = new Map(
+    workspace.bindings.map(({ bindingId, portName }) => [bindingId, portName]),
+  );
+  function viewFormat(mode: TerminalMode, encoding?: TextEncoding | null) {
+    const label = t(`workbench.tools.${mode}`);
+    if (mode === "hex" || encoding === undefined) return label;
+    return `${label} ${encoding === null ? t("workbench.encodingAuto") : ENCODING_NAMES[encoding]}`;
+  }
   const workspaceName =
     (mode === "import" ? targetName : workspace.name) ||
     t("workbench.configuration.unnamedWorkspace");
@@ -33,13 +53,32 @@ export function WorkspaceConfigurationSummary({
           { name: workspaceName },
         )}
       </p>
-      {mode === "export" && workspace.views.length > 0 && (
+      <details className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
+        <summary className="cursor-pointer">
+          {format} v{version} · {t("workbench.tools.layout")}
+        </summary>
+        <p>
+          {t("workbench.tools.sidebarWidth")} {workspace.layout.sidebarWidth} px
+          · {t("workbench.tools.panelHeight")} {workspace.layout.panelHeight} px
+        </p>
+      </details>
+      {workspace.views.length > 0 && (
         <div className="grid min-w-0 gap-1">
           <h4 className="font-medium">{t("workbench.tools.views")}</h4>
-          <ul className="grid max-h-32 gap-1 overflow-auto">
+          <ul
+            className="grid max-h-32 gap-1 overflow-auto"
+            aria-label={t("workbench.tools.views")}
+          >
             {workspace.views.map((view) => (
               <li key={view.id} className="min-w-0 wrap-anywhere">
-                {view.name}
+                <span>{view.name}</span> ·{" "}
+                {ports.get(view.bindingId) ?? view.bindingId}
+                <p className="text-xs text-muted-foreground">
+                  {t("workbench.tools.rx")}{" "}
+                  {viewFormat(view.receiveMode, view.receiveEncoding)} ·{" "}
+                  {t("workbench.tools.tx")}{" "}
+                  {viewFormat(view.sendMode, view.sendEncoding)}
+                </p>
               </li>
             ))}
           </ul>
@@ -77,15 +116,25 @@ export function WorkspaceConfigurationSummary({
           <h4 className="font-medium">
             {t("workbench.configuration.scripts")}
           </h4>
-          <ul className="grid gap-1">
+          <ul
+            className="grid max-h-36 gap-2 overflow-auto"
+            aria-label={t("workbench.configuration.scripts")}
+          >
             {scripts.map((script, index) => (
               <li
                 key={`${script.packageId}/${script.actionId}`}
                 className="min-w-0 wrap-anywhere"
               >
-                <span>
-                  {script.actionId} {script.version}
-                </span>
+                <span>{script.actionId}</span>
+                <details className="text-xs">
+                  <summary className="cursor-pointer">
+                    {script.packageId} v{script.version} ·{" "}
+                    {t("workbench.configuration.archiveDigest")}
+                  </summary>
+                  <code className="block select-all">
+                    {script.archiveSha256}
+                  </code>
+                </details>
                 <p className="text-muted-foreground">
                   {t(
                     `workbench.configuration.script.${preview.scriptStatuses[index] ?? "unavailable"}`,
@@ -101,7 +150,7 @@ export function WorkspaceConfigurationSummary({
           <h4 className="font-medium">
             {t("workbench.configuration.credentials")}
           </h4>
-          <ul className="grid gap-1">
+          <ul className="grid max-h-32 gap-1 overflow-auto">
             {credentialRefs.map((credential) => (
               <li key={credential.slot} className="min-w-0 wrap-anywhere">
                 <span>{credential.slot}</span>

@@ -200,7 +200,7 @@ export type WorkspaceEditorProps = {
   disabled?: boolean;
   maxImportBytes?: string;
   labels: WorkspaceEditorLabels;
-  onChange?: (value: WorkspaceDocument) => void;
+  onChange?: (value: WorkspaceDocument, expected?: WorkspaceDocument) => void;
   onSelectView?: (viewId: string) => void;
   onAcknowledged?: (result: WorkspaceDocumentResult) => void;
   onSave?: (
@@ -363,12 +363,18 @@ function WorkspaceEditorDraft({
   const [observedRevision, setObservedRevision] = useState(
     base.document.revision,
   );
+  function hasNewerBase() {
+    return (
+      stateScopeKey(base.scope) === stateScopeKey(original.scope) &&
+      BigInt(base.document.revision) > BigInt(original.document.revision)
+    );
+  }
   if (observedRevision !== base.document.revision) {
     // 受控正文可能与外部快照一起变化，先核对更新前的草稿，避免把新快照误记为本地编辑。
     // 保存中已观察到的版本不在解除 busy 后追认，实际保存终态仍拥有自己的 CAS 基线。
     setObservedRevision(base.document.revision);
     if (
-      BigInt(base.document.revision) > BigInt(original.document.revision) &&
+      hasNewerBase() &&
       !pending.current &&
       !importPending.current &&
       !(importOpen && importJson) &&
@@ -410,10 +416,19 @@ function WorkspaceEditorDraft({
   );
   const bindingLabel = binding?.portName ?? bindingChoices[0]?.label;
   const dirty = !sameWorkspace(draft, original.document.value);
+  // 用户手动改回旧值时允许继续打字，退出已无修改的编辑器时才释放旧版本。
+  const releaseUnchanged = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    releaseUnchanged.current =
+      !dirty && value && hasNewerBase()
+        ? () => onChange?.(base.document.value, value)
+        : undefined;
+  });
   useEffect(
     () => () => {
       pending.current?.abort();
       pending.current = null;
+      releaseUnchanged.current?.();
     },
     [],
   );
@@ -490,12 +505,15 @@ function WorkspaceEditorDraft({
     if (!unchanged && signal)
       throw new Error(labels.editedWhileSaving ?? "New changes need saving");
   }
-  function applyLatest(result: WorkspaceDocumentResult) {
+  function restoreDocument(result: WorkspaceDocumentResult) {
     if (packagePreview) setCandidate(undefined);
     setOriginal(result);
     change(result.document.value);
     setConflicted(false);
     setLatestVersion(undefined);
+  }
+  function applyLatest(result: WorkspaceDocumentResult) {
+    restoreDocument(result);
     onAcknowledged?.(result);
   }
   async function reviewLatest() {
@@ -648,7 +666,9 @@ function WorkspaceEditorDraft({
     captures: labels.captures ?? "Capture references",
   };
   function discard() {
-    change(original.document.value);
+    // 编辑期间保留原修订以检测冲突。明确放弃后才采用已收到的较新版本。
+    if (hasNewerBase()) restoreDocument(base);
+    else change(original.document.value);
     setError(undefined);
   }
   useUnsavedWork({

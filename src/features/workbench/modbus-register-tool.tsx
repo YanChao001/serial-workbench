@@ -1,10 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useLayoutEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { bytesToBase64 } from "@/lib/base64";
-import { nativeErrorText } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
@@ -21,10 +20,10 @@ import {
 } from "./modbus-register-model";
 import {
   runModbusTransaction,
+  useModbusAction,
   type ModbusTransactionAccess,
 } from "./modbus-transaction";
 import { StructuredFieldTable } from "./structured-field-table";
-import { useToolAction } from "./transfer-capture-actions";
 
 const transports = ["rtu", "ascii", "tcp"] as const;
 
@@ -71,8 +70,10 @@ export default function ModbusRegisterTool({
   const monitor = useRef<AbortController>(undefined);
   const nextTransaction = useRef<number>(undefined);
   const latestAccess = useRef(access);
-  latestAccess.current = access;
-  const action = useToolAction((reason) => nativeErrorText(reason, t));
+  useLayoutEffect(() => {
+    latestAccess.current = access;
+  }, [access]);
+  const action = useModbusAction(access);
   const range = registerRange(draft);
   const targetAddress = writeAddress ?? draft.address;
   const write = selectRegisterWrite(draft, range, targetAddress, writeValue);
@@ -85,13 +86,15 @@ export default function ModbusRegisterTool({
       JSON.stringify(draft) !== JSON.stringify(initialRegisterDraft),
     retainAfterUnmount: false,
     discard: () => {
-      monitor.current?.abort();
+      action.invalidate();
       change(initialRegisterDraft);
     },
   });
-  useEffect(() => {
-    if (!access.available) monitor.current?.abort();
-  }, [access.available]);
+  useLayoutEffect(() => {
+    setMode((current) => (current === "watch" ? "stopping" : current));
+    setConfirmed(undefined);
+    setLast(undefined);
+  }, [action.scope]);
 
   function change(patch: Partial<RegisterDraft>) {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -119,10 +122,10 @@ export default function ModbusRegisterTool({
     monitor.current = polling;
     setMode(watch ? "watch" : "single");
     setLast(undefined);
-    void action.run(async (signal) => {
+    void action.run(async (signal, valid) => {
       const waiting = polling
-        ? AbortSignal.any([polling.signal, signal])
-        : signal;
+        ? AbortSignal.any([polling.signal, valid])
+        : valid;
       try {
         do {
           const current = latestAccess.current;
@@ -132,7 +135,7 @@ export default function ModbusRegisterTool({
             crypto.getRandomValues(new Uint16Array(1))[0]!;
           nextTransaction.current = (transactionId + 1) & 0xffff;
           const request = registerRequest(draft, range, transactionId, write);
-          const { attempts } = await runModbusTransaction(
+          const timeline = await runModbusTransaction(
             current,
             {
               transport: draft.transport,
@@ -142,8 +145,10 @@ export default function ModbusRegisterTool({
               lateResponseWaitMs: 100,
               retryLimit: 0,
             },
-            signal,
+            { signal, current: valid, beforeSubmit: waiting },
           );
+          if (!timeline || valid.aborted) return;
+          const { attempts } = timeline;
           const [attempt] = attempts;
           if (
             attempts.length !== 1 ||
@@ -155,7 +160,6 @@ export default function ModbusRegisterTool({
               "Modbus register operation requires one attempt",
             );
           const result = registerResult(draft, request, attempt, !!write);
-          signal.throwIfAborted();
           setLast({ result, write: !!write });
           if (result.words) setConfirmed(result.words);
           if (
@@ -188,7 +192,10 @@ export default function ModbusRegisterTool({
         if (!event.currentTarget.open) stopWatching();
       }}
     >
-      <summary className="cursor-pointer text-sm font-medium">
+      <summary
+        className="cursor-pointer text-sm font-medium"
+        onClick={stopWatching}
+      >
         {t("workbench.registers.title")}
       </summary>
       {!access.available ? (

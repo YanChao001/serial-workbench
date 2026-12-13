@@ -12,7 +12,11 @@ import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
-import type { Operation } from "@serial-workbench/contracts";
+import type {
+  Operation,
+  SerialConfiguration,
+  SessionSnapshot,
+} from "@serial-workbench/contracts";
 import type { HostInvocation } from "@/providers/host-context";
 import {
   UnsavedWorkContext,
@@ -73,12 +77,88 @@ it("holds control buttons until the admitted operation actually finishes", async
     screen.getByText("Waiting for the device to confirm DTR on."),
   ).toHaveAttribute("role", "status");
   expect(screen.getByRole("button", { name: "DTR on" })).toBeDisabled();
-  await act(async () => finish({ ...accepted, state: "succeeded" }));
+  await act(async () =>
+    finish({
+      ...accepted,
+      state: "succeeded",
+      result: {
+        kind: "control",
+        value: {
+          line: "dtr",
+          requested: true,
+          actual: true,
+          status: "confirmed",
+        },
+      },
+    }),
+  );
   expect(
     screen.queryByText("Waiting for the device to confirm DTR on."),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "DTR on" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(getUserLog()).toEqual([]);
 });
+
+it.each([
+  { line: "dtr", requested: true, button: "DTR on" },
+  { line: "rts", requested: false, button: "RTS off" },
+] as const)(
+  "warns once when the device confirms the opposite $line level and keeps the actual receipt",
+  async ({ line, requested, button }) => {
+    const accepted: Operation = {
+      ...operation(`opposite-${line}`),
+      actionId: "session.control",
+      target,
+      state: "queued",
+    };
+    const terminal: Operation = {
+      ...accepted,
+      state: "succeeded",
+      result: {
+        kind: "control",
+        value: { line, requested, actual: !requested, status: "confirmed" },
+      },
+    };
+    const props = {
+      session: session(),
+      target,
+      labels: controlLabels,
+      invoke: vi.fn().mockResolvedValue(accepted),
+      waitForOperation: vi.fn().mockResolvedValue(terminal),
+      watchActions: allowControlActions,
+    };
+    const view = render(
+      <SessionControls mode="controls" {...props} operations={[]} />,
+    );
+    const action = screen.getByRole("button", { name: button });
+    fireEvent.click(action);
+    const expected = requested
+      ? "DTR · Requested: On (Not applied) · Actual: Off · Confirmed"
+      : "RTS · Requested: Off (Not applied) · Actual: On · Confirmed";
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    expect(action).toBeEnabled();
+    expect(props.invoke).toHaveBeenCalledOnce();
+    view.rerender(
+      <SessionControls mode="controls" {...props} operations={[terminal]} />,
+    );
+    openReceipts();
+    expect(screen.getByLabelText("Control receipt")).toHaveTextContent(
+      expected,
+    );
+    expect(screen.getByRole("region", { name: "Receipt" })).toHaveTextContent(
+      controlLabels.operationText.states.succeeded,
+    );
+    expect(getUserLog()).toEqual([
+      expect.objectContaining({
+        module: "serial",
+        level: "warning",
+        message: expected,
+        count: 1,
+      }),
+    ]);
+  },
+);
 
 it("keeps parameters separate from the connected controls and receipts", () => {
   const readInputs = vi.fn();
@@ -262,8 +342,10 @@ it("keeps local parameters discard-only and confirms only matching applied field
   expect(onConfigurationApplied).not.toHaveBeenCalled();
 });
 
-it("remembers parameters only after every requested field has a matching applied terminal receipt", async () => {
-  const requested = { ...session().configuration, baudRate: "57600" };
+function setupConfigurationApply(
+  current: SessionSnapshot,
+  requested: SerialConfiguration,
+) {
   const admitted: Operation = {
     ...operation(),
     actionId: "session.configure",
@@ -282,7 +364,7 @@ it("remembers parameters only after every requested field has a matching applied
           status: "applied" as const,
           actual: requested[field],
         })),
-        readback: {},
+        readback: { ...requested },
         revision: "2",
         boundaryEventSeq: "9",
         txGate: "ready" as const,
@@ -297,27 +379,180 @@ it("remembers parameters only after every requested field has a matching applied
       }),
   );
   const onConfigurationApplied = vi.fn();
-  render(
-    <SessionControls
-      session={session()}
-      target={target}
-      operations={[]}
-      labels={controlLabels}
-      invoke={vi.fn().mockResolvedValue(admitted)}
-      watchActions={allowControlActions}
-      waitForOperation={waitForOperation}
-      onConfigurationApplied={onConfigurationApplied}
-    />,
-  );
-  fireEvent.change(screen.getByLabelText("Baud rate"), {
-    target: { value: "57600" },
+  const props = {
+    session: current,
+    target,
+    operations: [],
+    labels: controlLabels,
+    invoke: vi.fn().mockResolvedValue(admitted),
+    watchActions: allowControlActions,
+    waitForOperation,
+    onCancelOperation: vi.fn().mockResolvedValue(undefined),
+    onConfigurationApplied,
+  };
+  const view = render(<SessionControls {...props} />);
+  async function apply() {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apply configuration" }),
+    );
+    await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+    expect(onConfigurationApplied).not.toHaveBeenCalled();
+  }
+  function publish(
+    configurationRevision: string,
+    baudRate: string,
+    revision = configurationRevision,
+  ) {
+    const updated = {
+      ...props.session,
+      revision,
+      configurationRevision,
+      configuration: { ...props.session.configuration, baudRate },
+    };
+    view.rerender(<SessionControls {...props} session={updated} />);
+  }
+  return {
+    requested,
+    invoke: props.invoke,
+    apply,
+    onConfigurationApplied,
+    publish,
+    admitted,
+    onCancelOperation: props.onCancelOperation,
+    project(operations: Operation[], session = current) {
+      view.rerender(
+        <SessionControls
+          {...props}
+          session={session}
+          operations={operations}
+        />,
+      );
+    },
+    settle: (result: Operation = terminal) => act(async () => finish(result)),
+  };
+}
+
+async function pendingConfigurationApply(baudRate = "57600") {
+  const current = session();
+  const control = setupConfigurationApply(current, {
+    ...current.configuration,
+    baudRate,
   });
-  fireEvent.click(screen.getByRole("button", { name: "Apply configuration" }));
-  await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
-  expect(onConfigurationApplied).not.toHaveBeenCalled();
-  await act(async () => finish(terminal));
+  fireEvent.change(screen.getByLabelText("Baud rate"), {
+    target: { value: control.requested.baudRate },
+  });
+  await control.apply();
+  return control;
+}
+
+it.each([
+  {
+    dataBits: "5",
+    parity: "mark",
+    stopBits: "onePointFive",
+    flowControl: "rtsCts",
+  },
+  { dataBits: "6", parity: "space", stopBits: "two", flowControl: "dsrDtr" },
+  { dataBits: "7", parity: "even", stopBits: "one", flowControl: "xonXoff" },
+  { dataBits: "8", parity: "odd", stopBits: "two", flowControl: "none" },
+  { dataBits: "8", parity: "none", stopBits: "one", flowControl: "none" },
+] as const)(
+  "submits the displayed line settings $dataBits / $parity / $stopBits / $flowControl",
+  async (line) => {
+    const current = session();
+    current.configuration = {
+      ...current.configuration,
+      dataBits: line.dataBits === "8" ? "7" : "8",
+      parity: line.parity === "none" ? "even" : "none",
+      stopBits: line.stopBits === "one" ? "two" : "one",
+      flowControl: line.flowControl === "none" ? "rtsCts" : "none",
+    };
+    const requested = { ...current.configuration, ...line };
+    const control = setupConfigurationApply(current, requested);
+    const choices = [
+      [controlLabels.dataBits, line.dataBits],
+      [controlLabels.parity, controlLabels[line.parity]],
+      [controlLabels.stopBits, controlLabels[line.stopBits]],
+      [controlLabels.flowControl, controlLabels[line.flowControl]],
+    ] as const;
+    for (const [label, text] of choices) await selectOption(label, text);
+    for (const [label, text] of choices) {
+      const trigger = screen.getByRole("combobox", { name: label });
+      expect(trigger.textContent).toBe(text);
+    }
+    expect(control.invoke).not.toHaveBeenCalled();
+    await control.apply();
+    expect(control.invoke).toHaveBeenCalledExactlyOnceWith(
+      {
+        actionId: "session.configure",
+        target,
+        expectedRevision: current.revision,
+        executionMode: "interactive",
+        params: { requested },
+      },
+      expect.any(AbortSignal),
+    );
+    await control.settle();
+    expect(control.onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(
+      requested,
+    );
+  },
+);
+
+it.each(["1", "1500000", "18446744073709551615"])(
+  "sends exact custom baud %s and remembers it only after confirmation",
+  async (baudRate) => {
+    const { requested, invoke, onConfigurationApplied, settle } =
+      await pendingConfigurationApply(baudRate);
+    expect(screen.getByLabelText("Baud rate")).toHaveValue(baudRate);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        actionId: "session.configure",
+        params: { requested },
+      }),
+      expect.any(AbortSignal),
+    );
+    await settle();
+    expect(onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(requested);
+  },
+);
+
+it("accepts the current configuration receipt after an unrelated session revision", async () => {
+  const { requested, onConfigurationApplied, publish, settle } =
+    await pendingConfigurationApply();
+  publish("2", "57600", "3");
+  await settle();
   expect(onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(requested);
 });
+
+it.each(["clean", "edited"])(
+  "keeps the newer configuration as the baseline for a %s draft after a late receipt",
+  async (draft) => {
+    const { onConfigurationApplied, publish, settle } =
+      await pendingConfigurationApply();
+    const baud = screen.getByLabelText("Baud rate");
+    const reset = screen.getByRole("button", { name: "Reset configuration" });
+    publish("2", "57600");
+    publish("3", "38400");
+    expect(baud).toHaveValue("38400");
+    if (draft === "edited") {
+      fireEvent.change(baud, { target: { value: "19200" } });
+    }
+    await settle();
+    if (draft === "edited") {
+      expect(baud).toHaveValue("19200");
+      expect(reset).toBeEnabled();
+      fireEvent.click(reset);
+    }
+    expect(baud).toHaveValue("38400");
+    expect(reset).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Apply configuration" }),
+    ).toBeDisabled();
+    expect(onConfigurationApplied).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  },
+);
 
 it.each([
   "failed",
@@ -621,14 +856,214 @@ it("clears the current request fault after a successful retry while preserving t
   expect(getUserLog()[0]?.count).toBe(1);
 });
 
-it("blocks invalid numeric models and respects configuration and unknown control gates", () => {
-  const { invoke, props, rerender } = setup(session(), "parameters");
-  fireEvent.change(screen.getByLabelText("Baud rate"), {
-    target: { value: "0" },
-  });
+it.each(["succeeded", "unknown"] as const)(
+  "allows explicit reapplication of the entire configuration after a %s pending receipt, without remembering it",
+  async (state) => {
+    const current = {
+      ...session(),
+      txGate: "configuration_pending" as const,
+      revision: "8",
+    };
+    const requested = current.configuration;
+    const result: Operation = {
+      ...operation(),
+      target,
+      actionId: "session.configure",
+      state,
+      result: {
+        kind: "configuration",
+        value: {
+          requested,
+          fields: CONFIG_FIELDS.map((field) => ({
+            field,
+            status:
+              field === "parity"
+                ? state === "unknown"
+                  ? "unknown"
+                  : "rejected"
+                : "applied",
+            actual: field === "parity" ? undefined : requested[field],
+          })),
+          readback: { baudRate: requested.baudRate },
+          revision: "9",
+          boundaryEventSeq: "3",
+          txGate: "configuration_pending",
+        },
+      },
+    };
+    const props = {
+      session: current,
+      target,
+      labels: controlLabels,
+      operations: [],
+      invoke: vi
+        .fn()
+        .mockResolvedValue({ ...result, state: "queued", result: undefined }),
+      watchActions: allowControlActions,
+      waitForOperation: vi.fn().mockResolvedValue(result),
+      onConfigurationApplied: vi.fn(),
+    };
+    const view = render(<SessionControls {...props} />);
+    const button = screen.getByRole("button", {
+      name: controlLabels.applyConfiguration,
+    });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(
+      controlLabels.gates.configuration_pending,
+    );
+    expect(props.invoke).not.toHaveBeenCalled();
+    await userEvent.setup().click(button);
+    await waitFor(() => expect(props.waitForOperation).toHaveBeenCalledOnce());
+    expect(props.waitForOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ actionId: "session.configure" }),
+      expect.any(AbortSignal),
+      "terminal",
+    );
+    expect(props.invoke).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedRevision: "8",
+        actionId: "session.configure",
+        target,
+        params: { requested },
+      }),
+      expect.any(AbortSignal),
+    );
+    expect(props.onConfigurationApplied).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(button).toBeEnabled();
+    view.rerender(
+      <SessionControls {...props} session={{ ...current, readOnly: true }} />,
+    );
+    expect(button).toBeDisabled();
+    view.rerender(<SessionControls {...props} mode="controls" />);
+    expect(
+      screen.getByRole("button", { name: controlLabels.dtrOn }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: controlLabels.drain }),
+    ).toBeDisabled();
+    expect(props.invoke).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["cancelled", "succeeded", "unknown"] as const)(
+  "requests cancellation of the admitted configuration and follows the %s result",
+  async (state) => {
+    const control = await pendingConfigurationApply();
+    const { admitted, requested, project } = control;
+    const accepted: Operation = {
+      ...admitted,
+      state: "running",
+      revision: "2",
+    };
+    project([{ ...accepted, operationId: "unrelated" }, accepted]);
+    const apply = screen.getByRole("button", {
+      name: controlLabels.applyConfiguration,
+    });
+    const cancel = screen.getByRole("button", {
+      name: controlLabels.cancelConfiguration,
+    });
+    fireEvent.click(cancel);
+    const states = controlLabels.operationText.states;
+    await screen.findByText(states.cancel_requested);
+    expect(control.onCancelOperation).toHaveBeenCalledWith(
+      accepted,
+      expect.any(AbortSignal),
+    );
+    expect(cancel).toBeDisabled();
+    expect(apply).toBeDisabled();
+    expect(screen.queryByText(states.cancelled)).not.toBeInTheDocument();
+
+    const terminal: Operation = { ...accepted, state, revision: "3" };
+    if (state !== "cancelled")
+      terminal.result = {
+        kind: "configuration",
+        value: {
+          requested,
+          fields: CONFIG_FIELDS.map((field) =>
+            field === "baudRate"
+              ? { field, status: state === "unknown" ? "unknown" : "rejected" }
+              : { field, status: "applied", actual: requested[field] },
+          ),
+          readback: { ...session().configuration },
+          revision: "2",
+          boundaryEventSeq: "3",
+          txGate: "configuration_pending",
+        },
+      };
+    const pending: SessionSnapshot = {
+      ...session(),
+      revision: "3",
+      configurationRevision: "2",
+      txGate: "configuration_pending",
+    };
+    await control.settle(terminal);
+    project([terminal], state === "cancelled" ? session() : pending);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Baud rate")).toHaveValue("57600");
+    expect(apply).toBeEnabled();
+    expect(control.invoke).toHaveBeenCalledOnce();
+    expect(control.onConfigurationApplied).not.toHaveBeenCalled();
+    if (state === "cancelled") {
+      expect(screen.getByText(states.cancelled)).toBeInTheDocument();
+      return;
+    }
+    expect(
+      screen.getByText(controlLabels.pendingConfigurationHint),
+    ).toBeVisible();
+    fireEvent.click(screen.getByText(controlLabels.configurationReceipt));
+    const receipt = screen.getByRole("table", {
+      name: controlLabels.configurationReceipt,
+    });
+    expect(receipt).toHaveTextContent("57600");
+    expect(receipt).toHaveTextContent(
+      state === "unknown" ? controlLabels.unknown : controlLabels.rejected,
+    );
+    project([terminal], { ...pending, configurationRevision: "3" });
+    expect(receipt).not.toBeInTheDocument();
+  },
+);
+
+it("refreshes confirmed values from another view without overwriting local parameter edits", () => {
+  const { props, rerender } = setup(session(), "parameters");
+  const baud = screen.getByLabelText("Baud rate");
+  fireEvent.change(baud, { target: { value: "57600" } });
+  const updated = {
+    ...props.session,
+    revision: "2",
+    configurationRevision: "2",
+    configuration: {
+      ...props.session.configuration,
+      baudRate: "38400",
+      readWaitMs: "33",
+    },
+  };
+  rerender(
+    <SessionControls
+      {...props}
+      session={updated}
+      waitForOperation={async (value) => value}
+    />,
+  );
+  expect(baud).toHaveValue("57600");
+  expect(screen.getByLabelText("Read wait (ms)")).toHaveValue("33");
+  fireEvent.click(screen.getByRole("button", { name: "Reset configuration" }));
+  expect(baud).toHaveValue("38400");
   expect(
     screen.getByRole("button", { name: "Apply configuration" }),
   ).toBeDisabled();
+});
+
+it("blocks invalid numeric models and respects configuration and unknown control gates", () => {
+  const { invoke, props, rerender } = setup(session(), "parameters");
+  const baud = screen.getByLabelText("Baud rate");
+  const apply = screen.getByRole("button", { name: "Apply configuration" });
+  for (const value of ["0", "18446744073709551616"]) {
+    fireEvent.change(baud, { target: { value } });
+    expect(baud).toBeInvalid();
+    expect(apply).toBeDisabled();
+    fireEvent.click(apply);
+  }
   rerender(
     <SessionControls
       waitForOperation={async (value) => value}
@@ -742,13 +1177,39 @@ it("uses real typed control, finite BREAK, purge, drain and boundary actions", a
   ).toBeVisible();
 });
 
-it("disables read-only and flow-owned line controls and displays shared BREAK uncertainty", () => {
-  const current = session();
-  const { props, rerender } = setup({
-    ...current,
-    configuration: { ...current.configuration, flowControl: "rtsCts" },
-  });
-  expect(screen.getByRole("button", { name: "RTS on" })).toBeDisabled();
+it("locks only the line owned by the current flow mode and releases it on change", () => {
+  const { invoke, props, rerender } = setup();
+  for (const [flowControl, owned] of [
+    ["rtsCts", "RTS"],
+    ["dsrDtr", "DTR"],
+    ["xonXoff", null],
+    ["none", null],
+  ] as const) {
+    rerender(
+      <SessionControls
+        {...props}
+        waitForOperation={async (value) => value}
+        session={{
+          ...props.session,
+          configuration: { ...props.session.configuration, flowControl },
+        }}
+      />,
+    );
+    for (const line of ["DTR", "RTS"]) {
+      for (const level of ["on", "off"]) {
+        const button = screen.getByRole("button", { name: `${line} ${level}` });
+        if (line === owned) {
+          expect(button).toBeDisabled();
+          fireEvent.click(button);
+        } else expect(button).toBeEnabled();
+      }
+    }
+    expect(invoke).not.toHaveBeenCalled();
+  }
+});
+
+it("disables read-only line controls and displays shared BREAK uncertainty", () => {
+  const { props, rerender } = setup();
   const receipt = {
     ...operation(),
     target,

@@ -129,6 +129,17 @@ test("E2E rejects changed source, missing or substituted adjacent components and
   save();
   assert.deepEqual(e2eBuild.readE2EBuildReceipt(root), receipt);
   assert.throws(
+    () => e2eBuild.readE2EBuildReceipt(root, { virtualOnly: true }),
+    /virtual-only mode/,
+  );
+  save({ ...receipt, virtualOnly: true });
+  assert.throws(() => e2eBuild.readE2EBuildReceipt(root), /virtual-only mode/);
+  assert.throws(
+    () => e2eBuild.readE2EBuildReceipt(root, { virtualOnly: true }),
+    /--with-node-runtime/,
+  );
+  save();
+  assert.throws(
     () => e2eBuild.readE2EBuildReceipt(root, { withNodeRuntime: true }),
     /请先运行 pnpm e2e:build --with-node-runtime/,
   );
@@ -248,7 +259,25 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       "sign_reference_mdf4",
     ],
   );
+  const options = { virtualOnly: true, withNodeRuntime: true };
+  const isolated = e2eBuild.e2eBuildArgs(target, "desktop-app", options);
+  assert.equal(
+    isolated[isolated.indexOf("--features") + 1],
+    "e2e,serial-workbench-host/virtual-e2e",
+  );
+  for (const mode of [
+    { virtualOnly: true },
+    { ...options, firmwareFixture: true },
+  ])
+    assert.throws(
+      () => e2eBuild.e2eBuildArgs(target, "desktop-app", mode),
+      /Virtual-only/,
+    );
   for (const macTarget of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {
+    assert.throws(
+      () => e2eBuild.e2eBuildArgs(macTarget, "desktop-app", options),
+      /Virtual-only/,
+    );
     const args = e2eBuild.e2eBuildArgs(macTarget, "desktop-app");
     assert.equal(
       args[args.indexOf("--features") + 1],
@@ -267,6 +296,7 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       "macos_firmware_peer",
       "sign_reference_avrdude",
       "sign_reference_bossac",
+      "sign_reference_esptool",
     ])
       assert.ok(
         firmware.some(

@@ -3,7 +3,6 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use std::{
     collections::LinkedList,
-    io::Write,
     ops::Range,
     sync::{
         Mutex,
@@ -61,8 +60,37 @@ impl Drop for Lease {
 }
 pub(crate) struct Allocation {
     pub(crate) bytes: Arc<[u8]>,
-    _local: Lease,
+    local: Lease,
     _global: Lease,
+}
+// 预留、意图句柄与后端写入共同持有一次。源环和读者只持有 Allocation，
+// 最后一个外部持有者释放后，意图与回执即可随历史一起回收。
+pub(crate) struct TxPin {
+    allocation: Arc<Allocation>,
+    // 按字段顺序先释放分配，再扣减占用，析构时无需重新获取源锁。
+    _guard: PinnedBytes,
+}
+struct PinnedBytes {
+    total: Arc<AtomicUsize>,
+    bytes: usize,
+}
+impl TxPin {
+    fn new(allocation: Arc<Allocation>, pinned_bytes: Arc<AtomicUsize>) -> Arc<Self> {
+        let bytes = allocation.local.bytes;
+        pinned_bytes.fetch_add(bytes, Ordering::AcqRel);
+        Arc::new(Self {
+            allocation,
+            _guard: PinnedBytes {
+                total: pinned_bytes,
+                bytes,
+            },
+        })
+    }
+}
+impl Drop for PinnedBytes {
+    fn drop(&mut self) {
+        self.total.fetch_sub(self.bytes, Ordering::AcqRel);
+    }
 }
 pub(crate) struct SourceEvent {
     pub(crate) seq: u64,
@@ -100,7 +128,7 @@ pub(crate) struct SourceInner {
     pub(crate) global: Arc<Budget>,
     pub(crate) state: Mutex<SourceState>,
     pub(crate) changed: tokio::sync::Notify,
-    pub(crate) _metadata: (Lease, Lease),
+    pub(crate) metadata: (Lease, Lease),
 }
 pub(crate) struct SourceState {
     pub(crate) ring: LinkedList<Arc<SourceEvent>>,
@@ -111,6 +139,7 @@ pub(crate) struct SourceState {
     pub(crate) end: Option<SessionEndReason>,
     backend_end: Option<SessionEndReason>,
     pub(crate) pending_tx: usize,
+    pinned_tx_bytes: Arc<AtomicUsize>,
     pub(crate) tx_evidence_gap: bool,
     pub(crate) readers: Vec<std::sync::Weak<super::reader::ReaderInner>>,
 }
@@ -125,6 +154,7 @@ impl SourceState {
             end: None,
             backend_end: None,
             pending_tx: 0,
+            pinned_tx_bytes: Arc::new(AtomicUsize::new(0)),
             tx_evidence_gap: false,
             readers: vec![],
         }
@@ -152,6 +182,14 @@ impl SourceState {
         }
         None
     }
+    fn can_reclaim_for(&self, source: &SourceInner, cost: usize) -> bool {
+        // 即使清空本源，也无法释放固定开销、仍在持有的发送数据和其他源的占用。
+        let fixed = source.metadata.0.bytes + self.pinned_tx_bytes.load(Ordering::Acquire);
+        let reclaimable = source.budget.used().saturating_sub(fixed);
+        let global_floor = source.global.used().saturating_sub(reclaimable);
+        cost <= source.budget.limit.saturating_sub(fixed)
+            && cost <= source.global.limit.saturating_sub(global_floor)
+    }
     fn allocation(
         &mut self,
         source: &SourceInner,
@@ -170,11 +208,15 @@ impl SourceState {
                 Ok((local, global)) => {
                     return Ok(Arc::new(Allocation {
                         bytes,
-                        _local: local,
+                        local,
                         _global: global,
                     }));
                 }
                 Err(error) => {
+                    // 其他源可能已占用刚腾出的全局额度，每次淘汰前都要复核。
+                    if !self.can_reclaim_for(source, cost) {
+                        return Err(error);
+                    }
                     let Some(evicted) = self.ring.pop_front() else {
                         return Err(error);
                     };
@@ -261,7 +303,7 @@ impl StreamSource {
                 settled: false,
             },
             meta,
-            allocation,
+            pin: TxPin::new(allocation, state.pinned_tx_bytes.clone()),
             event_cost,
         })
     }
@@ -276,7 +318,7 @@ impl StreamSource {
         let mut state = self.0.state.lock().map_err(|_| busy())?;
         let end = state
             .tx
-            .checked_add(prepared.allocation.bytes.len() as u64)
+            .checked_add(prepared.pin.allocation.bytes.len() as u64)
             .ok_or_else(limit)?;
         state.next.checked_add(1).ok_or_else(limit)?;
         // A reserved, durably accepted intent remains audit evidence after close.
@@ -289,7 +331,7 @@ impl StreamSource {
                 start: state.tx,
                 end,
             },
-            allocation: prepared.allocation,
+            allocation: prepared.pin.allocation.clone(),
             cost: prepared.event_cost,
         });
         state.tx = end;
@@ -301,6 +343,7 @@ impl StreamSource {
             source: self.0.clone(),
             event,
             evidence: Mutex::new(TxEvidence::Pending(prepared.pending)),
+            pin: prepared.pin,
         })
     }
     pub fn initial_cursor(&self) -> Cursor {
@@ -645,15 +688,17 @@ impl SourceEvent {
     pub(crate) fn wire(&self, source: &SourceInner) -> HostResult<RawEvent> {
         self.wire_impl(source, true)
     }
-    pub(crate) fn wire_without_bytes(&self, source: &SourceInner) -> HostResult<(RawEvent, usize)> {
-        let bytes = match &self.payload {
+    pub(crate) fn wire_without_bytes(&self, source: &SourceInner) -> HostResult<RawEvent> {
+        self.wire_impl(source, false)
+    }
+    pub(crate) fn payload_len(&self) -> usize {
+        match &self.payload {
             SourcePayload::Rx { slice, .. } => slice.len(),
             SourcePayload::Intent { .. } | SourcePayload::Receipt { .. } => {
                 self.allocation.bytes.len()
             }
             _ => 0,
-        };
-        Ok((self.wire_impl(source, false)?, bytes.div_ceil(3) * 4))
+        }
     }
     fn wire_impl(&self, source: &SourceInner, encode: bool) -> HostResult<RawEvent> {
         let payload = match &self.payload {
@@ -713,50 +758,66 @@ impl SourceEvent {
 }
 fn encoded(bytes: &[u8], encode: bool) -> HostResult<Bytes> {
     if encode {
-        Bytes::try_from(STANDARD.encode(bytes).as_str())
+        Bytes::try_from(STANDARD.encode(bytes))
     } else {
         Bytes::try_from("")
     }
 }
 pub(crate) fn validate_settlement(value: &TxSettlement, length: usize) -> HostResult<()> {
-    if value.accepted_ranges.len() + value.unknown_ranges.len() > length {
+    validate_tx_ranges(
+        value.outcome,
+        &value.accepted_ranges,
+        &value.unknown_ranges,
+        length as u64,
+    )?;
+    if let Some(error) = &value.backend_error {
+        json_len(error, 4096)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_tx_receipt(receipt: &TxReceipt) -> HostResult<()> {
+    let length = receipt
+        .byte_end
+        .get()
+        .checked_sub(receipt.byte_start.get())
+        .ok_or_else(invalid)?;
+    validate_tx_ranges(
+        receipt.outcome,
+        &receipt.accepted_ranges,
+        &receipt.unknown_ranges,
+        length,
+    )
+}
+
+// 后端可以按任意顺序报告区间，Raw 与录制回放都按相同的相对偏移校验。
+fn validate_tx_ranges(
+    outcome: TxOutcome,
+    accepted: &[ByteRange],
+    unknown: &[ByteRange],
+    length: u64,
+) -> HostResult<()> {
+    if (accepted.len() + unknown.len()) as u64 > length {
         return Err(limit());
     }
-    let mut ranges: Vec<_> = value
-        .accepted_ranges
-        .iter()
-        .chain(&value.unknown_ranges)
-        .collect();
-    ranges.sort_by_key(|range| range.start.get());
+    let mut ranges: Vec<_> = accepted.iter().chain(unknown).collect();
+    ranges.sort_unstable_by_key(|range| range.start);
     let mut end = 0;
     for range in ranges {
-        if range.start.get() < end || range.start >= range.end || range.end.get() > length as u64 {
+        if range.start.get() < end || range.start >= range.end || range.end.get() > length {
             return Err(invalid());
         }
         end = range.end.get();
     }
-    let accepted: u64 = value
-        .accepted_ranges
-        .iter()
-        .map(|r| r.end.get() - r.start.get())
-        .sum();
-    match value.outcome {
-        TxOutcome::Accepted if accepted != length as u64 || !value.unknown_ranges.is_empty() => {
-            return Err(invalid());
-        }
-        TxOutcome::Rejected if accepted != 0 || !value.unknown_ranges.is_empty() => {
-            return Err(invalid());
-        }
-        TxOutcome::Partial
-            if accepted == 0 || accepted == length as u64 || !value.unknown_ranges.is_empty() =>
-        {
-            return Err(invalid());
-        }
-        TxOutcome::Unknown if value.unknown_ranges.is_empty() => return Err(invalid()),
-        _ => {}
-    }
-    if let Some(error) = &value.backend_error {
-        json_len(error, 4096)?;
+    let count: u64 = accepted.iter().map(|r| r.end.get() - r.start.get()).sum();
+    let valid = match outcome {
+        TxOutcome::Accepted => count == length && unknown.is_empty(),
+        TxOutcome::Rejected => count == 0 && unknown.is_empty(),
+        TxOutcome::Partial => count > 0 && count < length && unknown.is_empty(),
+        TxOutcome::Unknown => !unknown.is_empty(),
+    };
+    if !valid {
+        return Err(invalid());
     }
     Ok(())
 }
@@ -764,23 +825,5 @@ fn meta_cost(meta: &SourceMeta) -> HostResult<usize> {
     Ok(1024 + json_len(&meta.time, 65536)? * 4)
 }
 pub(crate) fn json_len(value: &impl Serialize, max: usize) -> HostResult<usize> {
-    struct Counter {
-        length: usize,
-        max: usize,
-    }
-    impl Write for Counter {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            if bytes.len() > self.max.saturating_sub(self.length) {
-                return Err(std::io::Error::other("raw limit"));
-            }
-            self.length += bytes.len();
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut counter = Counter { length: 0, max };
-    serde_json::to_writer(&mut counter, value).map_err(|_| limit())?;
-    Ok(counter.length)
+    serial_workbench_ipc::frame::encoded_length(value, max).map_err(|_| limit())
 }

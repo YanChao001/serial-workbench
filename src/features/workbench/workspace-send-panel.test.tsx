@@ -7,6 +7,10 @@ import {
 } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { defaults } from "@serial-workbench/contracts";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
 import { createDraftStore } from "./draft-store";
 import { WorkspaceSendPanel } from "./workspace-send-panel";
 import { labels, operation, session } from "./test-fixtures";
@@ -15,6 +19,146 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+function chooseEnding(name: string) {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: labels.lineEnding }), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name }), { key: "Enter" });
+}
+
+function customEndingDraft() {
+  const drafts = createDraftStore({ first: "A" });
+  const send = vi.fn().mockResolvedValue(operation());
+  const preview = vi.fn();
+  const current = session();
+  const panel = (bytesBase64: string) => (
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <WorkspaceSendPanel
+        drafts={drafts}
+        draftKey="first"
+        session={current}
+        labels={labels}
+        onSend={send}
+        onPreviewChange={preview}
+        terminalSettings={{
+          ...defaults.settings.terminal,
+          lineEnding: { kind: "custom", bytesBase64 },
+        }}
+        presentationLabels={{
+          customLineEnding: "Custom",
+          customLineEndingHex: "Custom ending (HEX)",
+        }}
+      />
+    </I18nContext.Provider>
+  );
+  const view = render(panel("AP8K"));
+  const update = (value: string) => view.rerender(panel(value));
+  return { drafts, send, preview, update };
+}
+
+it("uses the latest global custom bytes after switching endings or restoring a command override", async () => {
+  vi.useFakeTimers();
+  const { drafts, send, preview, update } = customEndingDraft();
+  function expectPreview(...suffix: number[]) {
+    act(() => vi.advanceTimersByTime(150));
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bytes: Uint8Array.of(65, ...suffix) }),
+    );
+  }
+  chooseEnding("LF");
+  expectPreview(10);
+  chooseEnding("Custom");
+  expectPreview(0, 255, 10);
+  chooseEnding("LF");
+  update("DQo=");
+  chooseEnding("Custom");
+  expectPreview(13, 10);
+  act(() =>
+    drafts.useCommand("first", {
+      summary: { id: "cmd", groupId: "group", name: "A", note: "" },
+      body: "A",
+      mode: "text",
+      encoding: "utf-8",
+      lineEnding: { kind: "custom", bytesBase64: "AA==" },
+    }),
+  );
+  update("AP8K");
+  expectPreview(0);
+  fireEvent.click(
+    screen.getByRole("button", { name: /Restore send line ending/ }),
+  );
+  expectPreview(0, 255, 10);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  });
+  expect(send.mock.calls[0]?.[0]).toEqual(Uint8Array.of(65, 0, 255, 10));
+});
+
+it.each(["", "0d A"])(
+  "preserves an explicit custom draft %j across changes to the global ending",
+  (customHex) => {
+    const { drafts, update } = customEndingDraft();
+    act(() => drafts.changeEnding("first", { kind: "custom", customHex }));
+    chooseEnding("LF");
+    update("DQo=");
+    chooseEnding("Custom");
+    const button = screen.getByRole("button", { name: labels.send });
+    if (customHex) expect(button).toBeDisabled();
+    else {
+      expect(button).toBeEnabled();
+      expect(screen.getByLabelText(labels.draftByteCount)).toHaveTextContent(
+        "1 B",
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    expect(
+      screen.getByRole("textbox", { name: "Custom ending (HEX)" }),
+    ).toHaveValue(customHex);
+  },
+);
+
+it("keeps manual endings with each remounted draft, including unfinished custom HEX", async () => {
+  const drafts = createDraftStore({ first: "AT", second: "B" });
+  const send = vi.fn().mockResolvedValue(operation());
+  const panel = (key: string) => (
+    <WorkspaceSendPanel
+      key={key}
+      drafts={drafts}
+      draftKey={key}
+      session={session()}
+      labels={labels}
+      presentationLabels={{
+        customLineEnding: "Custom",
+        customLineEndingHex: "Custom ending (HEX)",
+      }}
+      onSend={send}
+    />
+  );
+  const view = render(panel("first"));
+  chooseEnding("CRLF");
+  const count = () => screen.getByLabelText(labels.draftByteCount);
+  expect(count()).toHaveTextContent("4 B");
+  view.rerender(panel("second"));
+  expect(count()).toHaveTextContent("1 B");
+  chooseEnding("Custom");
+  const customInput = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    return screen.getByRole("textbox", { name: "Custom ending (HEX)" });
+  };
+  fireEvent.change(customInput(), { target: { value: "0d  A" } });
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  view.rerender(panel("first"));
+  expect(count()).toHaveTextContent("4 B");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  });
+  expect(send.mock.calls[0]?.[0]).toEqual(new Uint8Array([65, 84, 13, 10]));
+  view.rerender(panel("second"));
+  expect(customInput()).toHaveValue("0d  A");
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  expect(drafts.isDirty()).toBe(false);
 });
 
 it("encodes ASCII permission previews after the quiet interval and sends current edits immediately", async () => {

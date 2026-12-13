@@ -94,7 +94,7 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   const rust = job("rust");
   assert.match(
     rust,
-    /timeout-minutes: \$\{\{ matrix\.platform == 'macos-15-intel' && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e \|\| inputs\.device_files_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
+    /timeout-minutes: \$\{\{ \(matrix\.platform == 'windows-2022' \|\| matrix\.platform == 'macos-15-intel'\) && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e \|\| inputs\.device_files_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
   );
   assert.match(
     rust,

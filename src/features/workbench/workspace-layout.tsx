@@ -26,6 +26,7 @@ import type {
   SerialConfiguration,
   Operation,
   OpenParams,
+  RebindParams,
   WorkspaceDocument,
   SessionSnapshot,
   TerminalSettings,
@@ -55,7 +56,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { InfoIcon, LockKeyholeIcon } from "lucide-react";
+import { HistoryIcon, InfoIcon, LockKeyholeIcon } from "lucide-react";
 import type { WorkbenchLabels } from "./labels";
 import type { SendSourceMetadata } from "@/providers/host-context";
 import {
@@ -67,6 +68,7 @@ import { WorkbenchConnection } from "./workbench-connection";
 import { connectionPresets, type ConnectionPreset } from "./connection-presets";
 import { useRecentConnections } from "./use-recent-connections";
 import {
+  reconnectBlocksOpen,
   reconnectPending,
   reconnectStatusLabels,
   supportsAutomaticReconnect,
@@ -78,7 +80,6 @@ import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
 import type { SessionTemplateConnection } from "./session-template-tool";
 import type { BroadcastMemory } from "./broadcast-send-tool";
-import { SendHistoryTool } from "./send-history-tool";
 import { PluginTransportParameters } from "./plugin-transport-parameters";
 import { TcpConnectionParameters } from "./tcp-connection-parameters";
 import { UdpConnectionParameters } from "./udp-connection-parameters";
@@ -129,9 +130,12 @@ import {
 import {
   connectSessionTabs,
   enrichWorkspacePorts,
+  matchesRebind,
   reconcileWorkspaceTabs,
+  sameJsonValue,
   sameWorkspace,
 } from "./workspace-model";
+import { canWriteSession } from "./session-write";
 import { CONFIG_FIELDS } from "./serial-configuration";
 import { StreamView, type StreamViewProps } from "./stream-view";
 import type { StreamBookmark } from "./stream-location";
@@ -147,6 +151,7 @@ import {
   historyPosition,
   historyTrimmedAfter,
   type HistoryPosition,
+  type HistoryStreamItem,
 } from "@/lib/receive-history";
 import {
   WorkspaceSendPanel,
@@ -162,12 +167,13 @@ import {
 } from "./manual-recording-controls";
 import { CredentialSendControl } from "./credential-send-control";
 import { createDraftStore } from "./draft-store";
+import { useViewSend } from "./view-send";
 import { restoreViewDraftIdentity, viewDraftKey } from "./draft-identity";
 import { resolveViewDevice } from "./view-device";
 import { ActivityPanel } from "./activity-panel";
 import { WorkbenchLogPanel } from "./workbench-log-panel";
 import type { ReceiptReader } from "./transfer-receipts";
-import { type MetricsReader } from "./metrics-panel";
+import type { MetricsReader } from "./metrics-panel";
 import {
   CaptureStorageAlerts,
   type CaptureStatusReader,
@@ -183,6 +189,9 @@ import {
 } from "./window-layout-template";
 import "./workbench.css";
 
+const SendHistoryTool = lazy(async () => ({
+  default: (await import("./send-history-tool")).SendHistoryTool,
+}));
 const ReplayComparisonDialog = lazy(() => import("./replay-comparison-dialog"));
 const ReplayPeerPanel = lazy(async () => ({
   default: (await import("./replay-peer-panel")).ReplayPeerPanel,
@@ -297,7 +306,8 @@ type WorkbenchPanel =
   | "tasks"
   | "metrics"
   | "logs"
-  | "sendHistory";
+  | "sendHistory"
+  | "previousEpoch";
 const workbenchDialogSizes: Partial<
   Record<WorkbenchPanel, WorkbenchDialogSize>
 > = {
@@ -311,6 +321,7 @@ const workbenchDialogSizes: Partial<
   metrics: "large",
   logs: "large",
   sendHistory: "large",
+  previousEpoch: "large",
   diagnostics: "compact",
   framing: "large",
   offlineFixture: "large",
@@ -378,6 +389,7 @@ export type WorkbenchToolContext = {
   trackCapture: CaptureTracker;
   recentConnections: ReturnType<typeof useRecentConnections>;
   reviewDeviceBindingId?: string;
+  onDeviceRebound?: (selection: RebindParams) => void;
   selectedViewId?: string;
   session?: SessionSnapshot;
   configuration: SerialConfiguration;
@@ -441,6 +453,13 @@ export type WorkbenchToolContext = {
 type WorkbenchActionFailure = Omit<WorkbenchFailure, "message"> & {
   rfc2217?: Rfc2217OpenDiagnostic;
 };
+
+type ClearMarker = { source: string; position: HistoryPosition };
+function historyKey(item?: HistoryStreamItem) {
+  return item
+    ? streamSourceKey(item.kind === "source" ? item.event : item.gap)
+    : "";
+}
 
 export type WorkspaceLayoutProps = {
   receiveHistory?: StreamViewProps["historyLimits"];
@@ -884,6 +903,10 @@ export function WorkspaceLayout({
   }, [choiceScope, state.devices]);
   const [dialog, setDialog] = useState<WorkbenchPanel | null>(null);
   const [reviewDeviceBindingId, setReviewDeviceBindingId] = useState<string>();
+  const [confirmedRebind, setConfirmedRebind] = useState<{
+    scope: string;
+    selection: RebindParams;
+  }>();
   const [deviceListOpen, setDeviceListOpen] = useState(false);
   const recentConnections = useRecentConnections(
     host,
@@ -1000,8 +1023,9 @@ export function WorkspaceLayout({
   const dialogTrigger = useRef<HTMLElement | null>(null);
   const [broadcastMemory] = useState<BroadcastMemory>(() => new Map());
   const [clearThrough, setClearThrough] = useState<
-    ReadonlyMap<string, { source: string; position: HistoryPosition }>
+    ReadonlyMap<string, readonly ClearMarker[]>
   >(new Map());
+  const [openedHistory, setOpenedHistory] = useState<string>();
   const [viewModes, setViewModes] = useState<WindowViewModes>({});
   const [receiveBookmarks, setReceiveBookmarks] = useState<
     ReadonlyMap<string, readonly StreamBookmark[]>
@@ -1021,9 +1045,17 @@ export function WorkspaceLayout({
   const [sendPermissionPreview, setSendPermissionPreview] =
     useState<SendPermissionPreview | null>(null);
   const checkBytes = sendPermissionPreview?.bytes;
-  const [availability, setAvailability] = useState<
-    readonly HostActionAvailability[]
-  >([]);
+  const [observation, setObservation] = useState<{
+    owner: string;
+    watch: typeof watchActions;
+    values: readonly HostActionAvailability[];
+  }>();
+  // 快捷键在布局提交时就会注册，不能等旧订阅的清理 effect 才撤下授权。
+  const availability =
+    observation?.owner === nativeOwnershipKey &&
+    observation.watch === watchActions
+      ? observation.values
+      : [];
   const focusRevision = useRef(0);
   const pending = useRef(new Set<AbortController>());
   const watched = useRef(new Map<string, () => void>());
@@ -1313,15 +1345,7 @@ export function WorkspaceLayout({
   const session = state.sessions.find((value) => value.sessionId === sessionId);
   const stream = sessionId ? state.streams.get(sessionId) : undefined;
   const labelHostId = host.connection?.attachment.hostId;
-  const labelHost = host.connection
-    ? JSON.stringify([
-        labelHostId,
-        host.connection.attachment.instanceEpoch,
-        host.connection.generation,
-        host.connection.attachment.actorId,
-        host.connection.attachment.clientId,
-      ])
-    : undefined;
+  const labelHost = host.connection ? nativeOwnershipKey : undefined;
   const tabNameSources = useMemo(
     () =>
       new Map(
@@ -1452,6 +1476,11 @@ export function WorkspaceLayout({
       ),
     };
   }
+  const viewSend = useViewSend(
+    JSON.stringify([nativeOwnershipKey, workspaceKey, workspaceSelection]),
+    selected,
+    tabNameSources,
+  );
   const isReplay = !!sessionId && replayIds.has(sessionId);
   const isReplayPeer = isReplay && sessionId?.startsWith("replay-peer-");
   const remoteReplay = Boolean(lanConnection && isReplay && !isReplayPeer);
@@ -1741,6 +1770,8 @@ export function WorkspaceLayout({
       revealedOperationId?: string,
       reviewBindingId?: string,
     ) => {
+      // 新工具接管焦点，较早的打开请求完成时不能切换视图或关闭编辑器。
+      focusRevision.current++;
       if (returnPoint?.isConnected) dialogTrigger.current = returnPoint;
       else if (dialog === null) {
         const active = document.activeElement;
@@ -1991,8 +2022,11 @@ export function WorkspaceLayout({
     transportConfiguration?: Rfc2217SerialConfiguration,
     startup?: StartupConnection,
   ) {
+    const identity = rebindForDevice(deviceId, startup);
     if (
       connectionDefaultsLoading ||
+      (identity && identity.reboundDevice?.deviceId !== deviceId) ||
+      (openBlockedByReconnect && reconnectSession?.deviceId === deviceId) ||
       state.sessions.some(
         (value) =>
           value.deviceId === deviceId &&
@@ -2180,15 +2214,69 @@ export function WorkspaceLayout({
   }
   const disabled =
     !draftsReady || state.status !== "ready" || connectionDefaultsLoading;
-  const savedViewBinding = savedWorkspace?.bindings.find(
-    (entry) => entry.bindingId === selectedBinding?.bindingId,
-  );
-  const reboundDevice =
-    session?.state === "disconnected" &&
-    session.reconnect?.state === "requires_rebind" &&
-    savedViewBinding?.deviceId !== session.deviceId
-      ? resolveViewDevice(savedViewBinding, state.devices, state.devicesStale)
-      : undefined;
+  // 连接选择器可以指向另一个标签下的端口，重绑确认跟随目标及保存的绑定。
+  function rebindForDevice(id: string, startup?: StartupConnection) {
+    if (!id || !savedWorkspace) return;
+    const disconnected = state.sessions.find(
+      (value) =>
+        value.deviceId === id &&
+        value.state === "disconnected" &&
+        value.reconnect?.state === "requires_rebind",
+    );
+    if (
+      !disconnected ||
+      state.sessions.some(
+        (value) => value.deviceId === id && value.state === "open",
+      )
+    )
+      return;
+    const hostId =
+      state.devices.find((item) => item.deviceId === id)?.hostId ??
+      host.connection?.attachment.hostId ??
+      selectedTab?.source?.device.hostId;
+    const viewBinding =
+      session === disconnected
+        ? selectedBinding?.bindingId
+        : tabs.find(
+            (tab) => tab.sessionId === disconnected.sessionId && tab.view,
+          )?.view?.bindingId;
+    const preferred = startup
+      ? savedWorkspace.views.find((item) => item.id === startup.viewId)
+          ?.bindingId
+      : (presetFor(id)?.bindingId ?? viewBinding);
+    const matches = savedWorkspace.bindings.filter(
+      (entry) =>
+        entry.hostId === hostId &&
+        (entry.deviceId === id || entry.bindingId === viewBinding),
+    );
+    const binding =
+      matches.find((entry) => entry.bindingId === preferred) ?? matches[0];
+    if (!binding) return;
+    const scope = JSON.stringify([
+      captureOwnerScope,
+      disconnected.sessionId,
+      disconnected.sessionEpoch,
+      disconnected.revision,
+      binding.bindingId,
+    ]);
+    const candidate =
+      !state.devicesStale &&
+      state.devices.find(
+        (item) =>
+          item.hostId === binding.hostId && item.deviceId === binding.deviceId,
+      );
+    // 保存后设备 ID 可能不变，仍须核对本次确认的端口和完整指纹。
+    const reboundDevice =
+      candidate &&
+      binding.portName === candidate.systemName &&
+      sameJsonValue(binding.fingerprint, candidate.fingerprint) &&
+      (candidate.deviceId !== id ||
+        (confirmedRebind?.scope === scope &&
+          matchesRebind(binding, confirmedRebind.selection)))
+        ? candidate
+        : undefined;
+    return { disconnected, binding, scope, reboundDevice };
+  }
   const viewDevice = selectedTab?.source?.device ?? selectedBinding;
   const boundDevice = resolveViewDevice(
     viewDevice,
@@ -2196,37 +2284,51 @@ export function WorkspaceLayout({
     state.devicesStale,
     selectedTab?.view?.name,
   );
+  const fallbackId = viewDevice
+    ? (boundDevice?.deviceId ?? "")
+    : (state.devices[0]?.deviceId ?? "");
+  const requestedId = deviceChoice || session?.deviceId || fallbackId;
+  const rebind = rebindForDevice(requestedId);
   const deviceId = scopedChoice?.preset
     ? deviceChoice
     : deviceChoice ||
-      reboundDevice?.deviceId ||
+      rebind?.reboundDevice?.deviceId ||
       state.devices.find((device) => device.deviceId === session?.deviceId)
         ?.deviceId ||
-      (viewDevice
-        ? (boundDevice?.deviceId ?? "")
-        : (state.devices[0]?.deviceId ?? ""));
+      fallbackId;
   const device = state.devices.find((value) => value.deviceId === deviceId);
   const selectedOpenFailure =
     openError && failure?.deviceId === deviceId ? failure : undefined;
   const connectionSession = state.sessions.find(
     (value) => value.deviceId === deviceId && value.state === "open",
   );
-  const reconnectSession =
-    isReplay ||
-    isCapture ||
-    connectionSession ||
-    (!deviceChoice && reboundDevice)
-      ? undefined
-      : session?.state === "disconnected" &&
-          session.reconnect &&
-          (!deviceChoice || deviceChoice === session.deviceId)
-        ? session
-        : state.sessions.find(
-            (value) =>
-              value.deviceId === deviceId &&
-              value.state === "disconnected" &&
-              reconnectPending(value.reconnect),
-          );
+  const selectedRebind =
+    !deviceId || requestedId === deviceId ? rebind : rebindForDevice(deviceId);
+  function reconnectForSelection() {
+    if (isReplay || isCapture || connectionSession) return;
+    const pending = state.sessions.find(
+      (value) =>
+        value.deviceId === deviceId &&
+        value.state === "disconnected" &&
+        reconnectPending(value.reconnect),
+    );
+    if (pending) return pending;
+    if (selectedRebind)
+      return selectedRebind.reboundDevice?.deviceId === deviceId
+        ? undefined
+        : selectedRebind.disconnected;
+    if (rebind?.reboundDevice) return;
+    if (
+      session?.state === "disconnected" &&
+      session.reconnect &&
+      (!deviceChoice || deviceChoice === session.deviceId)
+    )
+      return session;
+  }
+  const reconnectSession = reconnectForSelection();
+  const openBlockedByReconnect = reconnectBlocksOpen(
+    reconnectSession?.reconnect,
+  );
   const connectionSessionForFeedback =
     connectionSession ??
     state.sessions.find(
@@ -2433,16 +2535,20 @@ export function WorkspaceLayout({
     closeActionId,
   ]);
   useEffect(() => {
-    setAvailability([]);
     let active = true;
     const stop = watchActions(inputs, (values) => {
-      if (active) setAvailability(values);
+      if (active)
+        setObservation({
+          owner: nativeOwnershipKey,
+          watch: watchActions,
+          values,
+        });
     });
     return () => {
       active = false;
       stop();
     };
-  }, [watchActions, inputs]);
+  }, [nativeOwnershipKey, watchActions, inputs]);
   function allowed(actionId: string, checkedInput?: HostActionCheckInput) {
     const input =
       checkedInput ?? inputs.find((value) => value.actionId === actionId);
@@ -2559,9 +2665,9 @@ export function WorkspaceLayout({
     sendAllowed &&
     !isCapture &&
     target &&
-    session?.state === "open" &&
-    !session.readOnly &&
-    session.txGate === "ready"
+    session &&
+    canWriteSession(session) &&
+    !isClosing(session)
       ? {
           target,
           port:
@@ -2586,24 +2692,27 @@ export function WorkspaceLayout({
           configurationRevision: session.configurationRevision,
         }
       : undefined;
+  // 协议临时独占只限制新写入。录制仍归原会话与配置，按真实回执判定交错。
+  const recordingTarget =
+    writableViewScope && session?.txGate === "ready" ? target : undefined;
   const recordingScope =
     renderTool &&
     toolLabels?.manualRecording &&
     draftsReady &&
     state.status === "ready" &&
     host.connection &&
-    historyDestination
+    recordingTarget
       ? JSON.stringify([
           nativeOwnershipKey,
-          historyDestination.target.hostId,
-          historyDestination.target.sessionId,
-          historyDestination.target.sessionEpoch,
+          recordingTarget.hostId,
+          recordingTarget.sessionId,
+          recordingTarget.sessionEpoch,
           session?.configurationRevision,
         ])
       : undefined;
   const recording = useManualSendRecording(
     recordingScope,
-    historyDestination?.target,
+    recordingTarget,
     host.waitForOperation,
     readFileReceipts,
     toolLabels?.manualRecording?.title ?? "",
@@ -2684,12 +2793,27 @@ export function WorkspaceLayout({
     );
   }
   const cleared = clearThrough.get(selected ?? "");
-  const firstItem = stream?.items[0];
-  const streamIdentity =
-    firstItem?.kind === "source" ? firstItem.event : firstItem?.gap;
-  const historySource = streamIdentity ? streamSourceKey(streamIdentity) : "";
-  const marker =
-    cleared?.source === historySource ? cleared?.position : undefined;
+  const historySource = historyKey(stream?.items[0]);
+  const marker = cleared?.find(
+    (item) => item.source === historySource,
+  )?.position;
+  const previous =
+    !isReplay && !isCapture && !stream?.error
+      ? stream?.previousEpoch
+      : undefined;
+  const previousSource = historyKey(previous?.items[0]);
+  const previousClear = cleared?.find((item) => item.source === previousSource);
+  const previousItems = useMemo(
+    () => historyAfter(previous?.items ?? [], previousClear?.position),
+    [previous?.items, previousClear],
+  );
+  const historyScope = previousItems.length
+    ? JSON.stringify([captureOwnerScope, selected, previousSource])
+    : undefined;
+  useEffect(() => {
+    if (dialog === "previousEpoch" && openedHistory !== historyScope)
+      setDialog(null);
+  }, [dialog, openedHistory, historyScope]);
   const items = useMemo(
     () => historyAfter(stream?.items ?? [], marker),
     [stream?.items, marker],
@@ -2871,10 +2995,12 @@ export function WorkspaceLayout({
     ],
   );
   const takeoverScope = JSON.stringify([
-    host.connection?.generation,
+    nativeOwnershipKey,
     target,
     mcpClient?.actorId,
   ]);
+  const activeTakeoverScope = useRef(takeoverScope);
+  activeTakeoverScope.current = takeoverScope;
   const takeoverState =
     takeoverReceipt?.scope === takeoverScope
       ? takeoverReceipt.state
@@ -2906,18 +3032,22 @@ export function WorkspaceLayout({
     setTakeoverReceipt({ scope: takeoverScope, state: "pending" });
     const takeControl = host.takeover;
     const actorId = mcpClient.actorId;
-    void act(async (signal) => {
-      try {
-        await takeControl(target, actorId, signal);
-        if (!signal.aborted)
-          setTakeoverReceipt({ scope: takeoverScope, state: "done" });
-      } catch (error) {
-        if (!signal.aborted) setTakeoverReceipt(undefined);
-        throw error;
-      } finally {
-        takeoverInProgress.current = false;
-      }
-    }, "connection");
+    void act(
+      async (signal) => {
+        try {
+          await takeControl(target, actorId, signal);
+          if (!signal.aborted)
+            setTakeoverReceipt({ scope: takeoverScope, state: "done" });
+        } catch (error) {
+          if (!signal.aborted) setTakeoverReceipt(undefined);
+          throw error;
+        } finally {
+          takeoverInProgress.current = false;
+        }
+      },
+      "connection",
+      () => activeTakeoverScope.current === takeoverScope,
+    );
   };
   function closeView(id: string) {
     focusRevision.current++;
@@ -2945,17 +3075,31 @@ export function WorkspaceLayout({
     ready: !disabled && state.status === "ready",
     watchActions: watchAvailableActions,
   });
-  const chartScope = JSON.stringify([
-    workspaceKey,
-    selected,
-    sessionId,
-    session?.sessionEpoch,
-    host.connection?.generation,
-  ]);
-  const activeChartScope = useRef(chartScope);
-  activeChartScope.current = chartScope;
+  // 空视图在 Host 就绪前后保持挂载。切换接收来源后再创建新的视图。
+  const receiveViewKey = JSON.stringify(
+    sessionId
+      ? [
+          nativeOwnershipKey,
+          workspaceKey,
+          workspaceSelection,
+          selected,
+          sessionId,
+          session?.sessionEpoch,
+        ]
+      : [selected ?? "unconnected"],
+  );
+  const receiveScope =
+    nativeErrorCode(stream?.error) === "PERMISSION_DENIED"
+      ? undefined
+      : receiveViewKey;
+  const activeReceiveScope = useRef(receiveScope);
+  activeReceiveScope.current = receiveScope;
   const currentChartLink =
-    chartLink?.scope === chartScope ? chartLink : undefined;
+    chartLink?.scope === receiveScope ? chartLink : undefined;
+  useLayoutEffect(() => {
+    if (!receiveScope && chartLink?.scope === receiveViewKey)
+      setChartLink(undefined);
+  }, [chartLink, receiveScope, receiveViewKey]);
   const panelHeight = savedWorkspace?.layout.panelHeight;
   useLayoutEffect(() => {
     workbenchRoot.current
@@ -3226,7 +3370,7 @@ export function WorkspaceLayout({
           );
           const binding =
             matches?.find(
-              (item) => item.bindingId === savedViewBinding?.bindingId,
+              (item) => item.bindingId === selectedRebind?.binding.bindingId,
             ) ?? matches?.[0];
           showDialog("devices", trigger, undefined, binding?.bindingId);
         }}
@@ -3386,12 +3530,28 @@ export function WorkspaceLayout({
         ) : (
           <StreamView
             allowTerminalLinks={!isReplay && !isCapture}
+            toolbarStatus={
+              historyScope && (
+                <>
+                  <span className="workbench-toolbar-spacer" />
+                  <WorkbenchIconButton
+                    label={t("workbench.reconnect.history")}
+                    onClick={(event) => {
+                      setOpenedHistory(historyScope);
+                      showDialog("previousEpoch", event.currentTarget);
+                    }}
+                  >
+                    <HistoryIcon aria-hidden="true" />
+                  </WorkbenchIconButton>
+                </>
+              )
+            }
             mappedReceive={
               receiveRules && toolLabels?.mappedReceive
                 ? { rules: receiveRules, label: toolLabels.mappedReceive }
                 : undefined
             }
-            key={`${selected ?? "unconnected"}:${session?.sessionEpoch ?? ""}`}
+            key={receiveViewKey}
             items={items}
             chartSourceItems={sourceItems}
             chartReveal={currentChartLink?.reveal}
@@ -3420,10 +3580,11 @@ export function WorkspaceLayout({
             onChartSelection={
               renderTool &&
               toolLabels?.framing &&
+              receiveScope &&
               session?.state === "open" &&
               !disabled
                 ? (selection, trigger) => {
-                    setChartLink({ scope: chartScope, selection });
+                    setChartLink({ scope: receiveScope, selection });
                     showDialog("framing", trigger);
                   }
                 : undefined
@@ -3438,11 +3599,7 @@ export function WorkspaceLayout({
             encoding={receiveEncoding}
             sendEncoding={sendEncoding}
             keyboard={
-              sendAllowed &&
-              host.connection &&
-              session?.state === "open" &&
-              session.txGate === "ready" &&
-              !session.readOnly
+              historyDestination && host.connection && session
                 ? {
                     scope: JSON.stringify([
                       captureOwnerScope,
@@ -3488,15 +3645,33 @@ export function WorkspaceLayout({
             }
             onOpenCapture={(trigger) => showDialog("capture", trigger)}
             onOpenActivity={() => showDialog("activity")}
+            onInspectMetrics={
+              state.status === "ready" &&
+              !isReplay &&
+              !isCapture &&
+              session?.state === "open" &&
+              !isClosing(session) &&
+              target &&
+              target.hostId === host.connection?.attachment.hostId &&
+              readMetrics &&
+              readSessionMetrics &&
+              catalog.some((spec) => spec.actionId === "host.metrics") &&
+              catalog.some((spec) => spec.actionId === "session.metrics")
+                ? (trigger) => showDialog("metrics", trigger)
+                : undefined
+            }
             onClearView={() =>
               setClearThrough((current) =>
-                new Map(current).set(selected ?? "", {
-                  source: historySource,
-                  position: historyPosition(
-                    stream?.items ?? [],
-                    stream?.removed,
-                  ),
-                }),
+                new Map(current).set(selected ?? "", [
+                  {
+                    source: historySource,
+                    position: historyPosition(
+                      stream?.items ?? [],
+                      stream?.removed,
+                    ),
+                  },
+                  ...(previousClear ? [previousClear] : []),
+                ]),
               )
             }
             captureActive={
@@ -3569,7 +3744,7 @@ export function WorkspaceLayout({
                 <ManualRecordingControls
                   labels={toolLabels.manualRecording}
                   recording={recording}
-                  available={recordingScope !== undefined}
+                  available={!!recordingScope && !!historyDestination}
                   onReview={(definition, trigger) => {
                     showDialog("commandSequence", trigger);
                     setSequenceRecording({
@@ -3671,6 +3846,7 @@ export function WorkspaceLayout({
           preprocessDraftOwners={preprocessDraftOwners}
           preprocessScope={nativeOwnershipKey}
           preprocessQuery={preprocessQuery}
+          viewSend={viewSend}
           waitForSend={host.waitForOperation}
           holdSend={
             writableViewScope && target
@@ -3775,21 +3951,23 @@ export function WorkspaceLayout({
               ],
         )}
         title={
-          dialog
-            ? (toolLabels?.[dialog as WorkbenchTool] ??
-              (dialog === "serialBridge"
-                ? t("serialBridge.title")
-                : undefined) ??
-              labels[
-                dialog as
-                  | "capture"
-                  | "activity"
-                  | "tasks"
-                  | "metrics"
-                  | "logs"
-                  | "sendHistory"
-              ])
-            : ""
+          dialog === "previousEpoch"
+            ? `${t("workbench.reconnect.history")} · ${labels.readOnly}`
+            : dialog
+              ? (toolLabels?.[dialog as WorkbenchTool] ??
+                (dialog === "serialBridge"
+                  ? t("serialBridge.title")
+                  : undefined) ??
+                labels[
+                  dialog as
+                    | "capture"
+                    | "activity"
+                    | "tasks"
+                    | "metrics"
+                    | "logs"
+                    | "sendHistory"
+                ])
+              : ""
         }
         closeLabel={labels.closeView}
         returnFocus={dialogTrigger}
@@ -3938,6 +4116,29 @@ export function WorkspaceLayout({
               />
             )}
             {dialog === "logs" && <WorkbenchLogPanel />}
+            {dialog === "previousEpoch" &&
+              previous &&
+              openedHistory === historyScope && (
+                <div className="flex h-full min-h-0">
+                  <StreamView
+                    items={previousItems}
+                    trimmed={
+                      previous.removed
+                        ? historyTrimmedAfter(
+                            previous.removed,
+                            previousClear?.position,
+                          )
+                        : previous.trimmed && !previousClear
+                    }
+                    encoding={receiveEncoding}
+                    sendEncoding={sendEncoding}
+                    initialMode={selectedTab?.view?.receiveMode}
+                    terminalSettings={terminalSettings}
+                    presentationLabels={presentationLabels}
+                    labels={labels}
+                  />
+                </div>
+              )}
             {dialog === "liveComparison" && (
               <Suspense fallback={null}>
                 <LiveSessionComparison
@@ -3986,12 +4187,40 @@ export function WorkspaceLayout({
                 "activity",
                 "logs",
                 "sendHistory",
+                "previousEpoch",
                 "liveComparison",
               ].includes(dialog) &&
               renderTool?.(dialog as WorkbenchTool, {
                 trackCapture,
                 recentConnections,
                 reviewDeviceBindingId,
+                onDeviceRebound: selectedRebind
+                  ? (selection) => {
+                      if (
+                        selection.bindingId !== selectedRebind.binding.bindingId
+                      )
+                        return;
+                      setConfirmedRebind({
+                        scope: selectedRebind.scope,
+                        selection,
+                      });
+                      if (
+                        scopedChoice &&
+                        scopedChoice.deviceId !== selection.deviceId
+                      ) {
+                        setDeviceChoice((current) =>
+                          current === scopedChoice &&
+                          current.deviceId ===
+                            selectedRebind.disconnected.deviceId
+                            ? {
+                                owner: current.owner,
+                                deviceId: selection.deviceId,
+                              }
+                            : current,
+                        );
+                      }
+                    }
+                  : undefined,
                 selectedViewId: isCapture ? undefined : selectedTab?.id,
                 session: isCapture
                   ? undefined
@@ -4033,6 +4262,7 @@ export function WorkspaceLayout({
                         device,
                         canOpen:
                           canConnectionSequence &&
+                          !openBlockedByReconnect &&
                           opening === null &&
                           !connectionSession,
                         inspectSession: (target, snapshot) => {
@@ -4058,14 +4288,14 @@ export function WorkspaceLayout({
                 templateConnection:
                   dialog === "sessionTemplates"
                     ? {
-                        deviceId: device?.deviceId,
-                        deviceName: device?.systemName,
+                        device,
                         eligible: supportsSessionTemplates(
                           device?.fingerprint.transport,
                         ),
                         canOpen:
                           !disabled &&
                           !state.devicesStale &&
+                          !openBlockedByReconnect &&
                           opening === null &&
                           !connectionSession &&
                           supportsSessionTemplates(
@@ -4137,6 +4367,7 @@ export function WorkspaceLayout({
                             !isCapture &&
                             !disabled &&
                             !state.devicesStale &&
+                            !openBlockedByReconnect &&
                             opening === null &&
                             device
                               ? () => void open(deviceId)
@@ -4202,8 +4433,7 @@ export function WorkspaceLayout({
                   !state.devicesStale &&
                   opening === null &&
                   session &&
-                  !reconnectPending(session.reconnect) &&
-                  session.reconnect?.state !== "requires_rebind" &&
+                  !reconnectBlocksOpen(session.reconnect) &&
                   state.devices.some(
                     (entry) => entry.deviceId === session.deviceId,
                   )
@@ -4240,11 +4470,12 @@ export function WorkspaceLayout({
                   void beforeReplace().then((allowed) => {
                     if (
                       !allowed ||
-                      activeChartScope.current !== chartScope ||
+                      !receiveScope ||
+                      activeReceiveScope.current !== receiveScope ||
                       stillCurrent?.() === false
                     )
                       return;
-                    setChartLink({ scope: chartScope, reveal: source });
+                    setChartLink({ scope: receiveScope, reveal: source });
                     setDialog(null);
                   }),
                 openError:

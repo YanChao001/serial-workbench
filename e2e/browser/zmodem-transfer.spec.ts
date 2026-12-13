@@ -1,54 +1,15 @@
 /// <reference lib="dom" />
-import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 import { zhCN as t } from "../../src/i18n/zh-CN";
-
-const manifest: unknown = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../packages/plugin-sdk/examples/reference-file-protocol/manifest.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-if (!validateNodePackageManifest(manifest))
-  throw new Error("Invalid file protocol manifest");
-
-function file(id: string, name: string, length: string) {
-  return {
-    reference: {
-      hostId: "workbench-gui-host",
-      kind: "file",
-      id,
-      revision: "1",
-    },
-    name,
-    length,
-    mime: "application/octet-stream",
-  };
-}
 
 test("ZMODEM sends only after explicit selection and a valid peer file name", async ({
   page,
 }, testInfo) => {
-  const source = file("zmodem-source", "数据.bin", "1025");
+  const source = transferFile("zmodem-source", "数据.bin", "1025");
   await page.setViewportSize({ width: 1240, height: 780 });
-  await seedWorkbenchFixture(page, {
-    extraActions: manifest.contributes.actions,
+  const dialog = await openProtocolTransfer(page, {
     transferSource: source,
-  });
-  await page.goto("./#/");
-  await page.getByRole("button", { name: "Open Virtual serial" }).click();
-  await page.getByRole("button", { name: "Workspace menu" }).press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "File transfer", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "File transfer",
-    exact: true,
   });
   const raw = dialog.getByRole("tab", { name: "Raw" });
   const zmodem = dialog.getByRole("tab", { name: "ZMODEM" });
@@ -99,22 +60,15 @@ test("ZMODEM sends only after explicit selection and a valid peer file name", as
 test("ZMODEM receive binds two distinct resources in a Chinese dark narrow dialog", async ({
   page,
 }, testInfo) => {
-  const prefix = file("zmodem-prefix", "partial.bin", "512");
-  const target = file("zmodem-target", "received.bin", "0");
+  const prefix = transferFile("zmodem-prefix", "partial.bin", "512");
+  const target = transferFile("zmodem-target", "received.bin", "0");
   await page.setViewportSize({ width: 420, height: 540 });
-  await seedWorkbenchFixture(page, {
-    extraActions: manifest.contributes.actions,
+  const dialog = await openProtocolTransfer(page, {
     language: "zh",
     theme: "dark",
     transferSource: prefix,
     captureTarget: target,
   });
-  await page.goto("./#/");
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await page.getByRole("button", { name: /Virtual serial/ }).click();
-  await page.getByRole("button", { name: "工作区菜单" }).press("ArrowDown");
-  await page.getByRole("menuitem", { name: "文件传输", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "文件传输", exact: true });
   await dialog.getByRole("tab", { name: "ZMODEM" }).click();
   const panel = dialog.getByRole("tabpanel", { name: "ZMODEM" });
   const receive = panel.getByRole("radio", { name: "接收", exact: true });
@@ -177,21 +131,10 @@ test("ZMODEM receive binds two distinct resources in a Chinese dark narrow dialo
 test("automatic ZMODEM waits only after explicitly arming a selected target", async ({
   page,
 }, testInfo) => {
-  const target = file("auto-target", "received.bin", "0");
+  const target = transferFile("auto-target", "received.bin", "0");
   await page.setViewportSize({ width: 420, height: 540 });
-  await seedWorkbenchFixture(page, {
-    extraActions: manifest.contributes.actions,
+  const dialog = await openProtocolTransfer(page, {
     captureTarget: target,
-  });
-  await page.goto("./#/");
-  await page.getByRole("button", { name: "Open Virtual serial" }).click();
-  await page.getByRole("button", { name: "Workspace menu" }).press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "File transfer", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "File transfer",
-    exact: true,
   });
   await dialog.getByRole("tab", { name: "ZMODEM" }).click();
   const panel = dialog.getByRole("tabpanel", { name: "ZMODEM" });

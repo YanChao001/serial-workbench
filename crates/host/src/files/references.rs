@@ -26,6 +26,19 @@ const BLOCK: usize = 16384;
 pub(crate) const MAX_FILE: u64 = 1024 * 1024 * 1024;
 const PROOF_BUDGET: u64 = 8 * 1024 * 1024;
 const PROOF_ENTRIES: usize = 64;
+/// 计量最终返回的记录，包含可选设备标识。引用超限时不写入正文。
+pub(crate) struct RecordBudget {
+    pub remaining: usize,
+    pub device_id: Option<Id>,
+}
+impl RecordBudget {
+    pub fn fit(&self, record: ReplayRecord) -> Option<(ReplayRecord, usize)> {
+        let record = record.with_device_id(self.device_id.clone());
+        let size = serial_workbench_ipc::frame::encoded_length(&record, self.remaining).ok()?;
+        Some((record, size))
+    }
+}
+
 type ReadProofs = Arc<Mutex<VecDeque<(ObjectRef, Arc<ReadProof>)>>>;
 #[derive(Clone)]
 pub struct FileService {
@@ -188,7 +201,7 @@ impl FileService {
             offset: params.offset,
             next_offset: next.into(),
             total_bytes: total.into(),
-            bytes_base64: Bytes::try_from(STANDARD.encode(bytes).as_str())?,
+            bytes_base64: Bytes::try_from(STANDARD.encode(bytes))?,
             fingerprint,
             at_end: next == total,
         })
@@ -380,7 +393,8 @@ impl FileService {
         actor: &AuthenticatedActor,
         ordinal: U64,
         json: &[u8],
-    ) -> HostResult<ReplayRecord> {
+        budget: RecordBudget,
+    ) -> HostResult<Option<(ReplayRecord, usize)>> {
         if json.len() > crate::capture::format::MAX_RECORD {
             return Err(limit());
         }
@@ -395,34 +409,36 @@ impl FileService {
             id: id.clone(),
             revision: Some(1.into()),
         };
-        let document = RecordDocument {
-            format_version: "0.1".into(),
-            source_ref: source.clone(),
-            authority,
+        let Some(response) = budget.fit(ReplayRecord::Reference {
+            record_ref: reference.clone(),
             record_ordinal: ordinal,
-            fingerprint: fingerprint.clone(),
-            bytes_base64: Bytes::try_from(STANDARD.encode(json).as_str())?,
+            json_bytes: (json.len() as u64).into(),
+            json_sha256: fingerprint.clone(),
+            device_id: None,
+        }) else {
+            return Ok(None);
         };
-        if self.store.read_document(&doc_key(&id)?)?.is_none() {
+        let key = doc_key(&id)?;
+        if self.store.read_document(&key)?.is_none() {
+            let document = RecordDocument {
+                format_version: "0.1".into(),
+                source_ref: source.clone(),
+                authority,
+                record_ordinal: ordinal,
+                fingerprint,
+                bytes_base64: Bytes::try_from(STANDARD.encode(json))?,
+            };
             let value =
                 serde_json::from_value(serde_json::to_value(&document).map_err(|_| invalid())?)
                     .map_err(|_| invalid())?;
-            if let Err(error) =
-                self.store
-                    .compare_and_swap_document(&doc_key(&id)?, 0.into(), value)
+            if let Err(error) = self.store.compare_and_swap_document(&key, 0.into(), value)
                 && error.code.as_str() != "REVISION_CONFLICT"
             {
                 return Err(error);
             }
         }
         self.record_document(&reference, actor, "content.read")?;
-        Ok(ReplayRecord::Reference {
-            record_ref: reference,
-            record_ordinal: ordinal,
-            json_bytes: (json.len() as u64).into(),
-            json_sha256: fingerprint,
-            device_id: None,
-        })
+        Ok(Some(response))
     }
     pub fn new(store: Store, auth: AuthService, identity: HostIdentity) -> Self {
         Self {

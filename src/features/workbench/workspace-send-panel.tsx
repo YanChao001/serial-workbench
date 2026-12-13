@@ -12,7 +12,7 @@ import type {
 } from "@serial-workbench/contracts";
 import type { TextSendPreview } from "@/lib/text-encoding";
 import { SendPanel, type SendPanelProps } from "./send-panel";
-import type { DraftStore } from "./draft-store";
+import type { DraftEnding, DraftStore } from "./draft-store";
 import {
   CommandLibraryButton,
   type CommandLibrarySource,
@@ -40,6 +40,8 @@ export function WorkspaceSendPanel({
   | "onDraftChange"
   | "onPreviewChange"
   | "command"
+  | "manualEnding"
+  | "onManualEndingChange"
   | "onClearCommandEnding"
   | "onClearDraft"
 > & {
@@ -50,14 +52,19 @@ export function WorkspaceSendPanel({
 }) {
   const snapshot = useCallback(() => drafts.get(draftKey), [drafts, draftKey]);
   const draft = useSyncExternalStore(drafts.subscribe, snapshot, snapshot);
-  const commandSnapshot = useCallback(
-    () => drafts.getCommand(draftKey),
+  const optionsSnapshot = useCallback(
+    () => drafts.getOptions(draftKey),
     [drafts, draftKey],
   );
-  const command = useSyncExternalStore(
+  const options = useSyncExternalStore(
     drafts.subscribe,
-    commandSnapshot,
-    commandSnapshot,
+    optionsSnapshot,
+    optionsSnapshot,
+  );
+  const command = options?.command;
+  const changeEnding = useCallback(
+    (ending: DraftEnding) => drafts.changeEnding(draftKey, ending),
+    [drafts, draftKey],
   );
   const onDraftChange = useCallback(
     (value: string) => drafts.change(draftKey, value),
@@ -125,6 +132,8 @@ export function WorkspaceSendPanel({
       draft={draft}
       draftReadOnly={draftReadOnly}
       command={command}
+      manualEnding={options?.ending}
+      onManualEndingChange={changeEnding}
       onClearCommandEnding={clearCommandEnding}
       onClearDraft={clearDraft}
       mode={command?.mode ?? props.mode}

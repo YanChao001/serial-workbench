@@ -1,0 +1,358 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import chart from "../crates/host/resources/node-packages/chart.json" with { type: "json" };
+import { runTar } from "./archive-tool.mjs";
+import { COMPONENTS, inspectComponents } from "./components-build.mjs";
+import { removeProjectPath } from "./fs-utils.mjs";
+import {
+  bundledInventory,
+  cargoInventory,
+  noticeInventory,
+  npmInventory,
+  supplementMissing,
+} from "./license-inventory.mjs";
+
+function fixture(t) {
+  const project = resolve(import.meta.dirname, "..");
+  const parent = join(project, ".cache");
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, "license-inventory-"));
+  t.after(() => removeProjectPath(project, root));
+  return {
+    root,
+    write(name, data) {
+      const path = join(root, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(
+        path,
+        typeof data === "string" || Buffer.isBuffer(data)
+          ? data
+          : JSON.stringify(data),
+      );
+    },
+  };
+}
+
+test("pnpm inventory keeps tool records, scoped names and unresolved platform packages", (t) => {
+  const { root, write } = fixture(t);
+  write("hashed_peer/node_modules/@scope/tool/package.json", {
+    name: "@scope/tool",
+    version: "1.0.0",
+    license: "MIT",
+  });
+  write("stale/node_modules/pkg/package.json", {
+    name: "pkg",
+    version: "1.0.0",
+    license: "MIT",
+  });
+  write("present/node_modules/blank/package.json", {
+    name: "blank",
+    version: "1.0.0",
+  });
+  write("present/node_modules/blank/Readme.md", "License notes");
+  write("present/node_modules/blank/index.js", "not a notice");
+  const lock = [
+    "---",
+    "lockfileVersion: '9.0'",
+    "importers: { .: { packageManagerDependencies: {} } }",
+    "packages:",
+    "  '@scope/tool@1.0.0': {resolution: {integrity: hash}}",
+    "---",
+    "lockfileVersion: '9.0'",
+    "importers: { .: {} }",
+    "patchedDependencies: { 'pkg@2.0.0': patchHash }",
+    "packages:",
+    "  pkg@2.0.0: {resolution: {integrity: h1}, os: [linux], cpu: [arm64], libc: [musl]}",
+    "  blank@1.0.0: {resolution: {integrity: h2}}",
+    "snapshots:",
+    "  'pkg@2.0.0(peer@1.0.0)': {}",
+  ].join("\n");
+  const result = npmInventory(lock, root);
+  assert.deepEqual(
+    result.map((item) => [
+      item.name,
+      item.version,
+      item.group,
+      item.license,
+      item.missing,
+    ]),
+    [
+      ["@scope/tool", "1.0.0", "package-manager", "MIT", null],
+      ["pkg", "2.0.0", "workspace", null, "manifest"],
+      ["blank", "1.0.0", "workspace", null, "declaration"],
+    ],
+  );
+  assert.deepEqual(
+    result[2].reviewFiles.map(({ name }) => name),
+    ["Readme.md"],
+  );
+  assert.match(result[2].reviewFiles[0].sha256, /^[0-9a-f]{64}$/);
+  assert.equal(result[1].patch, "patchHash");
+  assert.equal(result[1].integrity, "h1");
+  assert.deepEqual(result[1].os, ["linux"]);
+  assert.deepEqual(result[1].cpu, ["arm64"]);
+  assert.deepEqual(result[1].libc, ["musl"]);
+  assert.throws(() => npmInventory(lock.replace("9.0", "10.0"), root), /v9/);
+});
+
+const cratesIo = "registry+https://github.com/rust-lang/crates.io-index";
+
+test("Cargo inventory separates inherited, patched, registry and unknown package sources", (t) => {
+  const { root, write } = fixture(t);
+  write(
+    "Cargo.toml",
+    '[workspace]\nmembers = ["app"]\n[workspace.package]\nversion="1"\nlicense="MIT"\n[patch.crates-io]\nvendor={path="vendor"}',
+  );
+  write(
+    "app/Cargo.toml",
+    '[package]\nname="app"\nversion.workspace=true\nlicense.workspace=true',
+  );
+  write(
+    "vendor/Cargo.toml",
+    '[package]\nname="vendor"\nversion="2"\nlicense="MIT OR Apache-2.0"',
+  );
+  write(
+    "cache/index.crates.io-abcdef/lib-3/Cargo.toml",
+    '[package]\nname="lib"\nversion="3"\nlicense-file="LICENSE"',
+  );
+  write(
+    "Cargo.lock",
+    [
+      '[[package]]\nname="app"\nversion="1"',
+      '[[package]]\nname="vendor"\nversion="2"',
+      '[[package]]\nname="lib"\nversion="3"\nsource="' +
+        cratesIo +
+        '"\nchecksum="hash"',
+      '[[package]]\nname="lib"\nversion="3"\nsource="registry+other"',
+    ].join("\n"),
+  );
+  const rows = cargoInventory(root, join(root, "cache"));
+  assert.equal(rows[0].license, "MIT");
+  assert.equal(rows[1].source, "vendor/Cargo.toml");
+  assert.equal(rows[1].license, "MIT OR Apache-2.0");
+  assert.equal(rows[2].checksum, "hash");
+  assert.equal(rows[2].licenseFile, "LICENSE");
+  assert.equal(rows[2].missing, null);
+  assert.equal(rows[3].missing, "manifest");
+});
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function pack(
+  staging,
+  { name = "demo", version = "1.0.0", license = "MIT" } = {},
+) {
+  const entry = "demo-1.0.0/Cargo.toml";
+  staging.write(
+    entry,
+    `[package]\nname="${name}"\nversion="${version}"\nlicense="${license}"`,
+  );
+  return runTar(["-czf", "-", "-C", staging.root, "--", entry]).stdout;
+}
+
+test("Cargo inventory reads only locked crates.io archives with matching package identities", (t) => {
+  const { root, write } = fixture(t);
+  const staging = fixture(t);
+  write("Cargo.toml", "[workspace]\nmembers = []");
+  const files = () => readdirSync(root, { recursive: true }).sort();
+  function inspect(bytes, checksum = sha256(bytes), source = cratesIo) {
+    write("registry/cache/index.crates.io-abcdef/demo-1.0.0.crate", bytes);
+    write(
+      "Cargo.lock",
+      `[[package]]\nname="demo"\nversion="1.0.0"\nsource="${source}"\n` +
+        (checksum ? `checksum="${checksum}"` : ""),
+    );
+    const before = files();
+    const [row] = cargoInventory(root, join(root, "registry/src"));
+    assert.deepEqual(files(), before);
+    return row;
+  }
+
+  const original = pack(staging);
+  const verified = inspect(original);
+  assert.equal(verified.missing, null);
+  assert.equal(verified.license, "MIT");
+  assert.equal(verified.manifestSource, "crate");
+
+  const forged = pack(staging, { license: "Apache-2.0" });
+  for (const [reason, row] of [
+    ["checksum mismatch", inspect(forged, sha256(original))],
+    ["wrong package name", inspect(pack(staging, { name: "other" }))],
+    ["wrong package version", inspect(pack(staging, { version: "2.0.0" }))],
+    ["missing checksum", inspect(original, null)],
+    ["other registry", inspect(original, sha256(original), "registry+other")],
+  ]) {
+    assert.equal(row.missing, "manifest", reason);
+    assert.equal(row.license, null, reason);
+  }
+});
+
+test("registry supplements isolate failures and leave local inventory unchanged", async (t) => {
+  const archive = pack(fixture(t));
+  const version = "1.0.0";
+  const integrity =
+    "sha512-" + createHash("sha512").update("pkg").digest("base64");
+  const npm = {
+    version,
+    source: "npm-registry",
+    integrity,
+    missing: "manifest",
+  };
+  const pnpm = [
+    { ...npm, name: "altered" },
+    { ...npm, name: "offline" },
+    { ...npm, name: "matched" },
+    { ...npm, name: "installed", missing: null, license: "MIT" },
+    { ...npm, name: "custom", source: "file:custom.tgz" },
+    { ...npm, name: "patched", patch: "patchHash" },
+    { ...npm, name: "unlocked", integrity: null },
+  ];
+  const crate = {
+    version,
+    source: cratesIo,
+    checksum: sha256(archive),
+    missing: "manifest",
+  };
+  const cargo = [
+    { ...crate, name: "demo" },
+    { ...crate, name: "private", source: "registry+other" },
+    { ...crate, name: "unchecked", checksum: null },
+  ];
+  const original = structuredClone({ pnpm, cargo });
+  const requests = [];
+  async function request(url, options) {
+    const name = new URL(url).pathname.split("/").at(-2);
+    requests.push([name, options?.redirect]);
+    if (name === "offline") throw new Error("offline");
+    if (name === "demo") return new Response(archive);
+    return Response.json({
+      name,
+      version,
+      dist: { integrity: name === "altered" ? "sha512-other" : integrity },
+      license: "ISC",
+    });
+  }
+
+  const result = await supplementMissing(pnpm, cargo, request);
+  assert.deepEqual({ pnpm, cargo }, original);
+  assert.deepEqual(requests.sort(), [
+    ["altered", "error"],
+    ["demo", "error"],
+    ["matched", "error"],
+    ["offline", "error"],
+  ]);
+  const byName = new Map(result.pnpm.map((row) => [row.name, row]));
+  assert.equal(result.pnpm.length, 3);
+  assert.ok(byName.get("altered").issue);
+  assert.ok(byName.get("offline").issue);
+  assert.equal(byName.get("matched").issue, null);
+  assert.equal(byName.get("matched").license, "ISC");
+  assert.equal(byName.get("matched").manifestSource, "npm-metadata");
+  assert.equal(result.cargo.length, 1);
+  assert.equal(result.cargo[0].name, "demo");
+  assert.equal(result.cargo[0].issue, null);
+  assert.equal(result.cargo[0].license, "MIT");
+  assert.equal(result.cargo[0].manifestSource, "crate");
+});
+
+test("notice checks distinguish source, missing and changed web files from untested output", (t) => {
+  const { root, write } = fixture(t);
+  write("LICENSE", "license");
+  write("NOTICE", "Source: resources/one.LICENSE and two.LICENSE\r\n");
+  write("resources/one.LICENSE", "one");
+  write("src-tauri/tauri.conf.json", {
+    bundle: {
+      resources: { "../resources/one.LICENSE": "third-party/one.LICENSE" },
+    },
+  });
+  write("dist/LICENSE", "other");
+  const lookup = (dist) =>
+    new Map(noticeInventory(root, dist).map((row) => [row.source, row]));
+  assert.equal(lookup().get("NOTICE").issue, null);
+  const result = lookup(join(root, "dist"));
+  assert.equal(result.get("LICENSE").issue, "web-changed");
+  assert.equal(result.get("NOTICE").issue, "web-missing");
+  assert.equal(
+    result.get("resources/one.LICENSE").desktop,
+    "third-party/one.LICENSE",
+  );
+  assert.equal(result.get("resources/two.LICENSE").issue, "source-missing");
+});
+
+test("bundled declarations follow the current release list and original archive bytes", (t) => {
+  const { root, write } = fixture(t);
+  const header = Buffer.alloc(64);
+  header.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+  header.writeUInt16LE(62, 18);
+  for (const component of COMPONENTS) write(component, header);
+  const { manifest } = inspectComponents(
+    { version: "1", target: "x86_64-unknown-linux-gnu", platform: "linux" },
+    root,
+  );
+  const rows = bundledInventory(resolve(import.meta.dirname, ".."));
+  const identities = (items) =>
+    items
+      .map(({ id, version, archiveSha256 }) => [id, version, archiveSha256])
+      .sort();
+  assert.deepEqual(identities(rows), identities(manifest.bundledNodePackages));
+  for (const row of rows) {
+    assert.equal(row.issue, null, row.id);
+    assert.equal(row.source, "swb.product");
+    assert.equal(row.license, "Apache-2.0");
+    assert.match(row.manifestSha256, /^[0-9a-f]{64}$/);
+    assert.deepEqual(
+      row.notices.slice(0, 2).map((file) => file.path),
+      ["LICENSE", "NOTICE"],
+    );
+  }
+  assert.deepEqual(
+    rows.flatMap((row) =>
+      row.notices.slice(2).map((file) => [row.id, file.path]),
+    ),
+    [
+      ["swb.reference.fields", "third-party/yaml.LICENSE"],
+      ["swb.builtin.websocket", "third-party/ws.LICENSE"],
+    ],
+  );
+});
+
+test("unmatched bundled metadata or archives cannot inherit a license from reference sources", (t) => {
+  const { root, write } = fixture(t);
+  const base = "crates/host/resources/node-packages/";
+  const archive = readFileSync(
+    resolve(import.meta.dirname, "..", base, "chart.zip"),
+  );
+  write(base + "previous/history.json", {});
+  write(base + "absent.json", chart);
+  write(base + "changed.json", chart);
+  write(base + "changed.zip", "changed");
+  write(base + "missing.zip", archive);
+  write(base + "version.json", { ...chart, version: "0.0.0" });
+  write(base + "version.zip", archive);
+  write(base + "manifest.json", { ...chart, manifestSha256: "0".repeat(64) });
+  write(base + "manifest.zip", archive);
+  const rows = bundledInventory(root);
+  assert.deepEqual(
+    rows.map(({ issue }) => issue),
+    [
+      "archive-missing",
+      "archive-changed",
+      "manifest-changed",
+      "descriptor-missing",
+      "identity-mismatch",
+    ],
+  );
+  for (const row of rows) {
+    assert.equal(row.license, null);
+    assert.equal(row.missing, "manifest");
+  }
+});

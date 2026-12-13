@@ -121,14 +121,14 @@ async function openSession(page: Page) {
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toBeVisible();
 }
-async function openTool(page: Page, name: string) {
+async function openTool(page: Page, name: string, fromMenu = false) {
   const trigger = page.getByRole("button", {
     name: "Workspace menu",
     exact: true,
   });
   await expect(trigger).toBeVisible();
   const direct = page.getByRole("button", { name, exact: true });
-  if (await direct.isVisible()) await direct.click();
+  if (!fromMenu && (await direct.isVisible())) await direct.click();
   else {
     await trigger.focus();
     await trigger.press("ArrowDown");
@@ -436,6 +436,81 @@ for (const readOnly of [false, true])
     await expect(trigger).toBeFocused();
   });
 
+test("a read-only session observes the OS queue on demand and stops at zero without draining", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { observations, readOnly: true });
+  await openSession(page);
+  const setPending = (pendingBytes: string) =>
+    page.evaluate((bytes) => {
+      window.workbenchFixture.queueSample = {
+        pendingBytes: bytes,
+        observedAt: new Date().toISOString(),
+      };
+    }, pendingBytes);
+  const reads = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.queryInputs.filter(
+        (query) => query.actionId === "tx.queueStatus",
+      ),
+    );
+  const inputCount = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          (query) => query.actionId === "session.inputs",
+        ).length,
+    );
+
+  await setPending("37");
+  const dialog = await openTool(page, en["workbench.tools.controls"]);
+  const queue = dialog.getByRole("region", {
+    name: en["workbench.tools.osQueue"],
+  });
+  const wait = queue.getByRole("button", {
+    name: en["workbench.tools.osQueueWait"],
+  });
+  await expect(wait).toBeEnabled();
+  await expect.poll(inputCount).toBeGreaterThanOrEqual(2);
+  expect(await reads()).toEqual([]);
+
+  await wait.click();
+  await expect(queue.getByText("37 B", { exact: true })).toBeVisible();
+  await expect(
+    queue.getByRole("button", { name: en["workbench.tools.osQueueStop"] }),
+  ).toBeEnabled();
+  await setPending("0");
+  await expect(queue.getByText("0 B", { exact: true })).toBeVisible();
+  await expect(queue.getByRole("status")).toHaveText(
+    en["workbench.tools.osQueueEmpty"],
+  );
+  await expect(wait).toBeEnabled();
+
+  const completed = await reads();
+  expect(completed.length).toBeGreaterThanOrEqual(2);
+  for (const request of completed) {
+    expect(request.params).toEqual({});
+    expect(request.target).toEqual({
+      hostId: "workbench-gui-host",
+      kind: "session",
+      id: "session",
+      sessionId: "session",
+      sessionEpoch: "1",
+    });
+  }
+  // Independent input sampling continues after queue observation has ended.
+  const inputsAfterZero = await inputCount();
+  await expect.poll(inputCount).toBeGreaterThanOrEqual(inputsAfterZero + 2);
+  expect(await reads()).toHaveLength(completed.length);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        ["tx.drain", "tx.waitBoundary", "session.purge"].includes(actionId),
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("unsupported input sampling displays unknown rather than inferred control-line state", async ({
   page,
 }, info) => {
@@ -498,6 +573,56 @@ test("unsupported input sampling displays unknown rather than inferred control-l
   await page.screenshot({ path: info.outputPath("inputs-unsupported.png") });
 });
 
+test("a narrow live footer opens runtime status on demand and restores keyboard focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 440, height: 620 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, observations });
+  await page.goto("./#/");
+  const footer = page.locator(".workbench-stream-totals");
+  const inspect = footer.getByRole("button", {
+    name: en["workbench.metrics"],
+    exact: true,
+  });
+  const open = page.getByRole("button", {
+    name: "Open Virtual serial",
+    exact: true,
+  });
+  await expect(open).toBeEnabled();
+  await expect(inspect).toHaveCount(0);
+  await open.click();
+  await expect(inspect).toBeInViewport();
+  await expect(
+    footer.getByRole("group", { name: en["workbench.displayedRxBytes"] }),
+  ).toBeInViewport();
+  await expect(
+    footer.getByRole("group", { name: en["workbench.displayedTxBytes"] }),
+  ).toBeInViewport();
+  expect(
+    await footer.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.queryInputs.filter(
+        (q) =>
+          q.actionId === "host.metrics" || q.actionId === "session.metrics",
+      ),
+    ),
+  ).toEqual([]);
+  await inspect.focus();
+  await inspect.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.metrics"],
+    exact: true,
+  });
+  await expect(dialog.getByText("222 B/s", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(inspect).toBeFocused();
+});
+
 for (const theme of ["light", "dark"] as const)
   test(`session metrics display explicit exact counters and unavailable estimates in ${theme}`, async ({
     page,
@@ -509,7 +634,7 @@ for (const theme of ["light", "dark"] as const)
     );
     await seedWorkbenchFixture(page, { theme, observations });
     await openSession(page);
-    const dialog = await openTool(page, en["workbench.tools.metrics"]);
+    const dialog = await openTool(page, en["workbench.tools.metrics"], true);
     const metrics = dialog.getByRole("region", {
       name: en["workbench.sessionMetrics"],
       exact: true,

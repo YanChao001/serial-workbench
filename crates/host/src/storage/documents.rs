@@ -219,11 +219,17 @@ impl Database {
     }
     pub fn workspace_page(&self, after: Option<&Id>) -> HostResult<Vec<(Id, Id, U64, String)>> {
         // 用不可逆的文档键分页，翻页游标不暴露被权限过滤的工作区标识。
-        let mut statement = self.connection
+        // 分页前排除截断的文档。新格式若改变名称类型，只保留目录入口供显式读取。
+        let mut statement = self
+            .connection
             .prepare(
-                "SELECT w.document_id,w.workspace_id,d.revision,json_extract(d.value_json,'$.value.name')
+                "SELECT w.document_id,w.workspace_id,d.revision,
+                        CASE WHEN json_type(d.value_json,'$.value.name')='text'
+                             THEN json_extract(d.value_json,'$.value.name') END
                  FROM workspace_directory w JOIN documents d ON d.id=w.document_id
-                 WHERE w.document_id>?1 AND json_extract(d.value_json,'$.value.archived') IS NOT 1
+                 WHERE w.document_id>?1
+                   AND CASE WHEN json_valid(d.value_json)
+                            THEN json_extract(d.value_json,'$.value.archived') IS NOT 1 END
                  ORDER BY w.document_id LIMIT 64",
             )
             .map_err(|_| unavailable())?;
@@ -297,6 +303,90 @@ mod workspace_directory_tests {
         assert_eq!(page[0].1, id("bench"));
         assert_eq!(page[0].2, U64::from(1));
         assert_eq!(page[0].3, "Saved bench");
+    }
+
+    #[test]
+    fn damaged_and_newer_workspaces_do_not_block_directory_recovery_after_restart() {
+        const DOCUMENTS: [(&str, &str); 2] = [
+            ("damaged", r#"{"formatVersion":"0.1","value":"#),
+            ("newer", r#"{"formatVersion":"2.0","value":{"name":42}}"#),
+        ];
+        let directory = tempfile::tempdir().unwrap();
+        {
+            let store = Store::open(directory.path()).unwrap();
+            for name in ["damaged", "newer", "working"] {
+                WorkspaceService::new(store.clone(), id(name))
+                    .save(
+                        0.into(),
+                        WorkspaceDocument {
+                            name: name.into(),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+            }
+            store
+                .request(|database| {
+                    for (name, json) in DOCUMENTS {
+                        database
+                            .connection
+                            .execute(
+                                "UPDATE documents SET value_json=?1 WHERE id=(
+                                    SELECT document_id FROM workspace_directory WHERE workspace_id=?2)",
+                                params![json, name],
+                            )
+                            .map_err(|_| unavailable())?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let store = Store::open(directory.path()).unwrap();
+        let page = store.workspace_page(None).unwrap();
+        assert_eq!(page.len(), 2);
+        assert!(
+            page.iter()
+                .any(|(_, key, _, name)| key.as_str() == "working" && name == "working")
+        );
+        assert!(
+            page.iter()
+                .any(|(_, key, _, name)| key.as_str() == "newer" && name.is_empty())
+        );
+        let working = WorkspaceService::new(store.clone(), id("working"));
+        let exported = working.export_json().unwrap();
+        for (name, _) in DOCUMENTS {
+            let service = WorkspaceService::new(store.clone(), id(name));
+            let error = service.read().unwrap_err();
+            if name == "newer" {
+                assert_eq!(error.code, "FUTURE_FORMAT");
+            }
+            assert_eq!(
+                service.save(1.into(), Default::default()).unwrap_err().code,
+                error.code
+            );
+            assert_eq!(
+                service.import_json(1.into(), &exported).unwrap_err().code,
+                error.code
+            );
+        }
+        store
+            .request(|database| {
+                for (name, original) in DOCUMENTS {
+                    let stored: (String, String) = database
+                        .connection
+                        .query_row(
+                            "SELECT d.revision,d.value_json FROM documents d JOIN workspace_directory w
+                             ON d.id=w.document_id WHERE w.workspace_id=?1",
+                            [name],
+                            |row| Ok((row.get(0)?, row.get(1)?)),
+                        )
+                        .map_err(|_| unavailable())?;
+                    assert_eq!(stored.0, "1");
+                    assert_eq!(stored.1, original);
+                }
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]

@@ -92,9 +92,12 @@ function OperationActionsView({
         eventKey={action.eventKey}
         noticeKey={`${operation.operationId}:${action.failureIndex}`}
         log={{
-          module: operation.actionId.startsWith("capture.")
-            ? "capture"
-            : "transfer",
+          module:
+            operation.actionId === "session.configure"
+              ? "serial"
+              : operation.actionId.startsWith("capture.")
+                ? "capture"
+                : "transfer",
           level: "error",
           message: action.error ?? "",
           code: action.errorCode,

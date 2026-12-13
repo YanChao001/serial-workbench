@@ -1,0 +1,123 @@
+# 数据分析与导出验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[高级统计窗口](#高级统计窗口viz-05) · [专业频谱、瀑布图与直方图](#专业频谱瀑布图与直方图viz-04) · [专业跨源 XY 与李萨如](#专业跨源-xy-与李萨如viz-06) · [离线 UART 波形包](#离线-uart-波形包diag-08) · [字段图表 CSV](#字段图表-csvviz-13)
+
+[MDF4 专业导出](#mdf4-专业导出viz-13)
+
+## 高级统计窗口（VIZ-05）
+
+高级统计扩展的动作是 `swb.reference.statistics.windows`，作用目标为 Host。输入包含 `firstPosition`、`expectedSlots`、`samples` 和 `window`，可附 `unit`。样本值可用安全整数或十进制字符串传输，小数用字符串。以下输入声明 5、6、7 三个计划槽位，提交其中两个值。
+
+```json
+{
+  "firstPosition": "5",
+  "expectedSlots": 3,
+  "unit": "V",
+  "samples": [
+    { "position": "5", "value": "1.25" },
+    { "position": "7", "value": 2 }
+  ],
+  "window": { "kind": "count", "length": "2", "step": "1" }
+}
+```
+
+前两窗分别覆盖 `[5, 7)`、`[6, 8)`，两窗的缺值率均为 1/2。最后一窗裁剪为 `[7, 8)`，缺值率为 0。时间窗使用 `kind: "time"`，并声明 `clockId`、`originMonoNs` 和 `periodNs`，窗口长度和步长用纳秒。单次上限为 8192 个计划槽、512 个样本及 128 个窗口。
+
+运行 `node --test scripts/reference-statistics.test.mjs`，验证输入和报告 schema、半开边界、高位整数、尾窗、全缺样、无计划采样点及取消。准备验收包时，使用 `pnpm exec esbuild packages/plugin-sdk/examples/reference-statistics/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/reference-statistics/main.js`，再调用 `sign_reference_statistics` 示例签名。安装后按来源信任流程登记，并通过 Host 动作读回报告文件。
+
+四目标原生检查复用实际 Host 的 `native_node_dynamic_statistics_reads_windows_from_signed_package`。用 `pnpm plugin-sdk:fixture` 编译时纳入同源窗口扩展，测试按真实包清单和临时密钥签名。核对来源验证、显式执行信任、启用、Host 调用和有界结果读取，同时检查高位时间边界及两类空窗。
+
+插件详情在统计包已启用并获得执行信任后显示「高级统计窗口」。样本区接收计划槽位和已有样本的 JSON。载入示例与样本标签同区，窄窗在输入前换行。时间窗才显示时钟标识、原点和采样周期。宽窗左侧放样本区，右侧放窗口条件。窄窗按样本、条件、计算、报告纵排。
+
+```text
+宽窗                                         窄窗
+样本 JSON   [载入示例] │ 窗口条件            样本 JSON   [载入示例]
+计划槽位与数据说明     │ 类型 [按样本 ▾]      计划槽位与数据说明
+[可编辑的样本 JSON]    │ 长度输入   步长输入   [可编辑的样本 JSON]
+                      │ 单位、可选时钟参数    窗口条件
+[计算] 运行状态或失败                        类型、长度、步长、可选时钟参数
+报告摘要                                    [计算] 运行状态或失败
+选择窗口 ▾                                  报告摘要
+序号与时间边界、有效及缺值 │ 统计值          选择窗口 ▾
+展开对比表（表内滚动）                       序号与时间边界、有效及缺值
+                                            统计值、展开对比表（表内滚动）
+```
+
+长度和步长同组，标签允许换行，输入沿底边对齐。类型下拉铺满窗口条件区，与输入用相同的共享控件高度。长度、步长和所有纳秒输入以十进制文本保留完整精度。计算区紧接表单，等待期间在操作旁显示状态，输入不合法时把焦点移到出错字段。失败后保留输入。
+
+报告摘要显示声明的采样范围、窗口参数及时钟。先用下拉按序号查看明细，有跨窗比较需求时再展开下方的表。明细宽窗按范围与覆盖、统计值两组并排，窄窗按同一顺序换行。技术值和数字沿用等宽字和等宽数字。对比表只在自身区域滚动。用键盘核对窗口选择、对比表和半开边界。全缺样显示缺值率 100%，没有计划采样点时显示缺值率不可用。尾窗保留实际结束边界和裁剪说明。修改条件后清理旧报告。运行 `pnpm test:ui e2e/browser/plugins.spec.ts --grep "professional window statistics" --workers=1`，核对中英、明暗、宽窄表单与结果、长时钟、64 位纳秒、不同分母、尾窗、两种空窗和报告一致性拒绝。签名 Host 用例用十进制字符串输入 4.25 并从实际结果文件读回。
+
+## 专业频谱、瀑布图与直方图（VIZ-04）
+
+通过签名统计扩展调用 Host 动作 `swb.reference.statistics.spectrum`。声明 `clockId`、`firstPosition`、`expectedSlots` 和 `periodNs`，提交带十进制字符串位置及数值的 `samples`。遗漏槽位即缺样。在 `window` 选 8 至 512 点的二次幂长度，设定不大于长度的 `hop`，选择矩形或周期 Hann 窗、保留均值或去均值，以及缺样跳过（`skip`）或补零（`zero`）。跨越末尾的不足窗保留尾部数量。每次最多 4096 个计划槽及 32 个完整窗。
+
+已知金样用 1 ms 间隔输入 `0, 2, 0, -2, 0, 2, 0, -2`，选 8 点矩形窗。核对 1000 Hz 采样率、250 Hz 主峰和约 6.021 dB 幅度。直方图范围选 0 至 2、分两箱，低于范围的计数为 2，范围内依次为 4 和 2。另接八个缺样槽时，瀑布图第二行仍保留起止位置、相对时间与空窗标记。用混合正弦和周期 Hann 窗对照逐频点直接 DFT。相关命令为 `node --test scripts/reference-statistics.test.mjs`。签名 Host 用例在同一包中实际调用频谱动作并读回报告。
+
+启用受信统计扩展，在插件详情展开「频谱与分布」，载入频率示例并计算。核对首窗 250 Hz、第二窗 500 Hz、第三窗全缺样，以及两端在内的分箱计数和上下溢出。运行 `pnpm test:ui e2e/browser/plugins.spec.ts --grep "professional spectrum" --workers=1`，以模拟 Host 的有界结果读取验证界面和选窗。设备实录和市场发行分别保留独立证据。
+
+## 专业跨源 XY 与李萨如（VIZ-06）
+
+通过高级统计签名扩展调用 Host 动作 `swb.reference.statistics.alignXY`。`x` 和 `y` 都要提供 `sourceId`、`clockId` 和按时间非递减的 `samples`，每轴最多 128 点。样本包含十进制字符串 `monoNs` 和 `value`，空值使用 `null`。已知采集中断在之后的第一个样本标记 `gapBefore: true`。以 X 的样本为输出位置，设置 `method: "exact"` 仅配对同一时刻，或用 `method: "linear"` 在同一连续区段的两个 Y 样本间插值。`maxGapNs` 为 X 时钟上的最大 Y 点间隔，超限也会断开连续曲线。
+
+共享时钟使用同一 `clockId` 并省略 `anchors`。两个时钟分别读到同一同步事件时，传入 `{ "xMonoNs": "18000000000000000000", "yMonoNs": "100" }` 作为一对锚点。第二次同步事件定义漂移斜率。以上述锚点及 `{ "xMonoNs": "18000000000000000003", "yMonoNs": "102" }` 为例，Y 的一个纳秒对应 X 的 1.5 纳秒。Y 的 `100`、`101` 分别取值 `0`、`6` 时，X 时间 `18000000000000000001` 的插值为 `4`，权重为 `2/3`。报告保留两端时间和数组索引。连续图形按 `breakBefore` 断线。缺值、无精确匹配、区段断开、多个同刻 Y 候选或超过 Y 两端时核对报告原因。
+
+运行 `node --test scripts/reference-statistics.test.mjs`，核对高位时间、比例、间隙、范围外和取消。使用相位差四分之一周期的正弦、余弦样本，比对两路时钟校准后的李萨如单位圆。四目标 CI 的 `native_node_dynamic_statistics_reads_windows_from_signed_package` 在相同签名安装上用真实 Host 验证插值报告。在工作台「插件」页展开已经启用且获得执行信任的统计窗口与 XY 包，打开「跨源 XY」。载入李萨如示例并对齐通道，核对 33 个配对点、两个时钟、同步锚点、比率和散点切换。用样本序号选择第二点，核对两条原始 Y 记录和权重。运行 `pnpm test:ui e2e/browser/plugins.spec.ts --grep "professional XY" --workers=1`，覆盖完整插件入口、结果摘要、键盘定位和非法 JSON 的焦点。在实时分帧或只读回放的「字段曲线」绘制当前范围，选择字段后分别「暂存为 X 轴」和「暂存为 Y 轴」。打开跨源 XY，载入暂存通道，核对原始十进制值、帧末接收时间和缺口。相同采集时钟可直接对齐，独立时钟先录入锚点。在结果中选点，核对暂存帧号、事件、字节范围和回放录制序号。撤回回放权限后，核对已载入的 JSON 与来源定位清除，重新授权时旧暂存不会恢复。实时与回放入口分别在 `framing-tool.spec.ts` 和 `replay-layout.spec.ts` 复验。独立设备和发行继续专项验收。
+
+## 离线 UART 波形包（DIAG-08）
+
+`swb.reference.uart-waveform.inspect` 接收 `format` 和原文件的 `captureBase64`。选 `csv` 时另传十进制字符串 `sampleRateHz`。支持 VCD 的一位数字变量、分层作用域、位索引和 `s` 至 `fs` 的 timescale，以及带表头的数字 CSV。按样本导出时首列用 `Sample Number`、`Sample Index` 或 `Sample`。按数字状态变化导出时首列用 `Time [s]`，支持精确十进制秒。保留 CSV 采样编号缺口、VCD 停止采集区间及 `X/Z`。单次输入上限为 384 KiB。
+
+`swb.reference.uart-waveform.decode` 在相同输入上增加 `rx`、`tx` 中至少一个通道名，以及 `uart`。`baud` 为十进制字符串，数据位可选 5–8，校验支持无、奇、偶、mark、space，停止位支持 `"1"`、`"1.5"`、`"2"`，`inverted` 控制极性。结果按方向报告起始位、数据位、校验位和停止位的采样 tick，并区分 BREAK、毛刺、校验或停止位错误、未知和截断。时钟描述中的每 tick 时长是 `tickFs / tickDivisor` 飞秒。每路最多返回 48 个区间，续页向同一输入传相应的 `rxAfter` 或 `txAfter`，值为上一页的 `nextTick`。
+
+工作台以所选 `file` 为动作目标，在 `sourceRef` 提供带修订的原文件引用。Host 校验该文件引用及字节，再交给签名动作。已有报告及操作回执的读取随原文件的读取授权生效或撤销。历史保存文件引用和分析参数，完整样本正文只用于本次执行。SDK 可用 `host` 目标直接提供样本，读取权限限定在调用目标。
+
+运行 `pnpm plugin-sdk:fixture` 构建入口并准备[固定 Node 资源根](./extensions.md#签名运行时与-sdk)。Host 用例在隔离 profile 中以固定测试种子签发参考归档。复验独立签发时，可调用 `sign_reference_uart_waveform`，参数依次为 `.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs`、32 字节测试种子文件、新 ZIP、来源 ID 和密钥 ID。隔离测试使用 `test-source`、`test-key` 及 32 个值为 7 的字节。将 `SWB_TEST_SIGNED_UART_WAVEFORM` 设为该归档的绝对路径。
+
+首方 `swb.builtin.uart-waveform` 使用同一分析代码。用 esbuild 对 `reference-uart-waveform/builtin.ts` 加 `--bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none` 构建，再以 `sign_builtin_uart_waveform <编译入口> <32 字节版本种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 生成归档和收据。更新 `crates/host/resources/node-packages/uart-waveform.json` 中的归档、入口摘要及来源公钥，随同 ZIP 登记到 Host 内嵌列表。发行组件清单登记相同归档摘要。专项目标检查从空 profile 预置首方归档，启动固定 Node 并等待动作目录发布，再按动作依赖核对实际归档摘要。
+
+```sh
+node --test scripts/reference-uart-waveform.test.mjs
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_ -- --ignored --test-threads=1 --nocapture
+pnpm exec vitest run src/features/workbench/uart-waveform-tool.test.tsx
+pnpm test:ui e2e/browser/uart-waveform.spec.ts
+```
+
+下方 UART 结果保留各候选的历史记录，本机 `.cache/` 指向原环境收据。后续主线闭环及候选摘要见本节末尾的交付 PR。
+
+Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后的参考归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。该参考归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。加入首方归档后固定 Node 专项 11 项通过，覆盖当前归档与重建入口摘要、超过安全整数的大样本、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。日志放在 `.cache/uart-waveform/`。
+
+追加 [sigrok 原始采样与来源](../../scripts/test-fixtures/uart/README.md) 后，固定 Node 专项 14 项通过。ChronoVu LA8 在 1 MHz 下采集 115200 baud 的 8E1 和 8N1。转换前保留每个原样本，VCD 和数字 CSV 解码后逐位对照原电平与索引。8E1 的 56 字节和 8N1 的 41 个完整字节均与 sigrok 基准一致。2 MHz 双路捕获共核对 9 个完整 RX 字节、7 个完整 TX 字节与重叠区间。8N1 和双路捕获分别在 `[3564,3650)`、`[1617,1786)` 保留末帧的位观察并标记截断。前两段也从内嵌 ZIP 取出已核对入口摘要的实际模块，在固定 Node 中复验。日志与源哈希收据位于 `.cache/uart-waveform/sigrok-hardware/`。
+
+从工作台菜单打开「离线 UART 波形」，选择文件。数字 CSV 填实际采样率，读取通道后为 RX、TX 指定线路和串口参数，再解码。对照两路时间轴、帧的原始范围和逐位 tick，检查空通道、校验错误、BREAK 两端及下一段。组件夹具覆盖 CSV 采样率、取消选择、两路原始位置与异 Host 回执拒绝。无头 Chromium 的 UART 和诊断回归 4 项通过，核对 1240 px 英文宽窗、410 px 中文窄窗、文件选择错误和关闭后焦点归还。Windows 构建时以 `RAYON_NUM_THREADS=1` 降低打包内存峰值。
+
+工作台无头实测回归使用同一候选的生产页面。隔离桌面桥接按工作台实际请求读取原文件，运行与首方归档入口摘要一致的 Node 模块，并以文件引用、长度及 SHA-256 返回操作结果。CSV 路径核对 2 MHz 下 RX `58–232`、TX `500–674` 及 RX 截断采样 `1 @ 1781`。VCD 路径核对首帧 `1270–2225`、校验和位中心 `0 @ 1313`，并用原续页游标从 48 帧连续读完余下 8 帧。UART 4 项、诊断 2 项无头 Chromium 通过，日志为 `.cache/uart-waveform/windows-measured-uart-browser.log`。
+
+本机资源恢复后，Windows 固定 Node 的三项原生 Host 复验通过。M3 双路金样和正式参考包安装均通过，空 profile 启动也进入首方检查、解码动作。首方依赖摘要为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`，本轮参考包为 `398e18f404f447508653add76d8a349762120be144cb761215ffed91a4cc593e`。两包均核对 VCD 的 `0x53`、有效偶校验和 BREAK `115..247`，CSV 的 `0x53` 与样本范围 `9007199254740998..9007199254741158`，以及倒序 CSV 拒绝。日志为 `.cache/uart-waveform/windows-uart-cold-start-confirmed.log`。真实系统文件对话框、现场仪器及其他适用平台继续在独立环境验收。
+
+在 `main@e95f4781` 上复验的 [PR #123](https://github.com/YanChao001/serial-workbench/pull/123) 通过 3 项固定 Node 原生 Host、22 项 Node、2 项 Vitest 和 7 项无头 Chromium。Host 识别 `instrument.uart[0]` 与 `instrument.uart[1]`，拒绝等长但内容不同的输入和错误目标，接受同键重查并从历史省略原始样本。撤销原文件内容读取权后，真实 Raw 报告读取和操作回执查询均得到 `PERMISSION_DENIED`。空 profile 的首方归档 SHA-256 为 `0579b1e51e5f5c1707d9a292b147bad7c2a47e0225138ba0c35b01ebd76b9f45`。可从 `.cache/uart-waveform/file-authority-evidence-path.txt` 定位带摘要的本机收据。适用平台、隔离原生桌面、现场仪器和发行保留待验。
+
+## 字段图表 CSV（VIZ-13）
+
+在实时分帧或回放字段图表绘制数值字段，点击「导出 CSV」。打开压缩曲线后核对 CSV 行数仍与当前范围的帧数一致。再选择「最近 32 帧」及 XY，核对 CSV 从原图表帧序号开始，包含同一帧的 X 和 Y、原始码值以及各自来源。已确认的采集缺口保留缺失帧数，校验失败和无法确认来源的帧标为无效。对跨收块样本检查事件和字节半开区间、录制序号及原始 HEX。取消系统保存对话框时界面不显示保存成功。
+
+运行 `pnpm exec vitest run src/features/workbench/field-chart-model.test.ts` 和 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 检查精确偏移、压缩及筛选、同帧配对与保存入口。另见[离屏 PNG 验证](./extensions.md#图表参考包后台采样)和 [MDF4 导出与读回](#mdf4-专业导出viz-13)。真实系统保存对话框按对应场景验收。
+
+## MDF4 专业导出（VIZ-13）
+
+专业动作 `swb.pro.mdf4.exportMdf4` 接收 `startTimeNs`（UTC 起点）、1 至 16 个 `channels` 和至多 256 个 `samples`。每个样本含 `elapsedNs` 及与通道顺序对应的 `values`。时间、浮点和整数均以十进制字符串提交，`null` 标记该通道缺值。输出为有序 MDF 4.10，保留秒主通道、精确纳秒列、单位和无效位。帧的事件和字节范围沿用半开区间，首末录制序号均包含对应记录。
+
+文件头链接到文件历史块，保存创建工具及插件版本。历史时间取自快照最后一个样本的 UTC 时间。同一快照在不同机器或导出入口得到相同字节。独立读回同时核对历史块与测量数据。
+
+签名包的原生无窗口用例还会封存虚拟串口录制，打开只读回放，在桌面桥接与实际 stdio MCP 上分别导出同一快照并比较字节。仅有实时会话授权时，MCP 回放导出被拒绝。撤回原录制的读取授权后，MCP 无法读取已生成的文件和操作回执。桌面在保存选择返回前撤回同一授权时不落盘。
+
+运行 `node --test scripts/mdf4-export.test.mjs` 核对格式标识、上下界、倒退时间和取消。可将 `asammdf==8.8.33` 安装到独立目录，将 `SWB_MDF4_READER_ROOT` 设为其绝对路径后复验。读取器检查三个不等间隔样本、UTF-8 单位、缺值过滤、超安全整数的定位及有符号 64 位边界。用 `pnpm plugin-sdk:fixture` 准备专业包入口，再用 `sign_reference_mdf4` 对编译后的 `.cache/plugin-sdk/examples/reference-mdf4/main.js` 签名。工作台在已启用专业包时显示「导出 MDF4」。运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 核对最近 32 帧的双轴、原始时间、录制序号、缺口、回放代次与保存取消。四目标 CI 和离线安装场景运行 `native_mdf4_saved_bytes_match_the_signed_mcp_export`。它用独立 profile 安装并启用签名包，拒绝无会话授权的调用，再从桌面和实际 stdio MCP 用同一快照发起两次操作。核对取消保存、已签名归档摘要和文件逐字节相等。运行后保留验收文件及 SHA-256 日志。 [ASAM MDF](https://www.asam.net/standards/detail/mdf/) · [asammdf](https://pypi.org/project/asammdf/8.8.33/)
+
+候选 `de931df5` 在四个隔离桌面完成系统保存和取消，核对焦点回到工作台。SVG、PNG 和 MDF4 各自逐字节一致。CSV 核对样本值、事件半开区间和原始字节位置。两种 macOS 架构的实际选择路径指向已验签的归档和未改动的回放副本。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16010718012) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16009728361) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16009908471) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16010004059)
+
+四个目标均用同一快照核对桌面与实际 stdio MCP 的四种格式输出，并复验撤回读取授权后文件无法读取。四个目标的回放 MDF4 逐字节一致。 [Windows Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16011544538) · [Ubuntu Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16014576618) · [macOS ARM64 Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16012000645) · [macOS Intel Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16011829411)
+
+MATLAB R2025b Update 7 与 Vehicle Network Toolbox 25.2 读回 Ubuntu 的系统保存文件和桌面与 MCP 使用同一快照导出的文件。收据记录两份原始文件的摘要，验收核对纳秒时间、无效样本、64 位数值和录制来源。 [质量门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/job/146286350267) · [MATLAB 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16015050654)
+
+图表导出使用固定的实时样本与封存录制核对精度，采集设备的专用验收归对应的接入与采集需求。正式发行需在发布方签发的公开 HTTPS 目录安装 MDF4，并用正式签名应用复验四格式导出和 MATLAB 读回。

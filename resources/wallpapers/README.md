@@ -6,6 +6,6 @@
 2. 按相对路径字符排序，可用 `001-名称.jpg`。展示名去掉数字前缀和扩展名，默认背景由 Rust 定义为纯色。
 3. [manifest.json](./manifest.json) 必须恰好覆盖全部图片，每张登记唯一稳定 ASCII ID，以 `bundled:` 开头，后缀非空，仅含字母、数字和 `._:-`。全长含前缀最多 128 字符。
 
-[bundled-wallpapers.ts](../../src/lib/bundled-wallpapers.ts) 通过 Vite glob 收录，桌面与网页使用内容哈希 URL。设置仅存 `{ "kind": "bundled", "id": "bundled:001" }`，改名/替图时保留 ID；删除 ID 后不再解析，不兼容旧文件名身份。
+[bundled-wallpapers.ts](../../src/lib/bundled-wallpapers.ts) 通过 Vite glob 收录，桌面与网页使用内容哈希 URL。设置仅存 `{ "kind": "bundled", "id": "bundled:001" }`，改名或替换图片时保留 ID。删除 ID 后，旧设置无法再定位图片。文件名不参与匹配。
 
 缩略图使用平滑预览，窗口加载原图，图片位于皮肤网格前并共用背景透明度。新增资源核对来源许可、默认背景、缩略图和明暗效果。

@@ -1,6 +1,6 @@
 import type { Messages } from "./zh-CN";
-import { enRecovery } from "./en-recovery";
-import { enShell } from "./en-shell";
+import { enRecovery } from "./en-recovery.ts";
+import { enShell } from "./en-shell.ts";
 
 /** 与默认语言保持相同词条；缺词或拼错键会在类型检查中报错。 */
 export const en = {
@@ -557,6 +557,8 @@ export const en = {
   "workbench.devices": "Devices",
   "workbench.refresh": "Refresh",
   "workbench.open": "Open",
+  "workbench.openResetHint":
+    "Opening this port may change DTR or RTS and reset some devices.",
   "workbench.opening": "Opening",
   "workbench.noDevices": "No serial ports",
   "workbench.retryHost": "Retry local service connection",
@@ -632,8 +634,6 @@ export const en = {
   "workbench.clearDraft": "Clear send draft",
   "workbench.search": "Search bytes",
   "workbench.searchCase": "Match case",
-  "workbench.diagnostics.capacity":
-    "Permission records are full, so connection access cannot be confirmed. Keep diagnostic details instead of repeatedly retrying.",
   "workbench.diagnostics.port": "Port",
   "workbench.diagnostics.driver": "Driver",
   "workbench.diagnostics.state": "Connection",
@@ -688,6 +688,7 @@ export const en = {
   "workbench.configurationUncertain":
     "Connection parameter change needs confirmation",
   "workbench.controlEvent": "Serial control event",
+  "workbench.emptyMessage": "Empty message · 0 B",
   "workbench.emptyStream": "Waiting for bytes",
   "workbench.send": "Send",
   "workbench.unconnectedDraft": "Unconnected draft",
@@ -1228,7 +1229,7 @@ export const en = {
   "workbench.connectionDuration": "Current connection",
   "workbench.rxBytes": "Received data across reconnects",
   "workbench.txAcceptedBytes": "Accepted send data across reconnects",
-  "workbench.txUnknownBytes": "Send data with unknown outcome",
+  "workbench.txUnknownBytes": "TX with unknown outcome across reconnects",
   "workbench.rxReadErrors": "Read errors across reconnects",
   "workbench.txWriteErrors": "Write errors across reconnects",
   "workbench.rxBytesPerSecond": "Receive rate",
@@ -1329,6 +1330,9 @@ export const en = {
   "workbench.tools.writeWaitFixed": "Fixed timeout (advanced)",
   "workbench.tools.reconnectBackoffMs": "Reconnect backoff (ms)",
   "workbench.tools.applyConfiguration": "Apply configuration",
+  "workbench.tools.cancelConfiguration": "Request cancellation",
+  "workbench.tools.pendingConfigurationHint":
+    "Sending is paused until all settings are confirmed. Review and reapply the full configuration.",
   "workbench.tools.resetConfiguration": "Reset configuration",
   "workbench.tools.invalidConfiguration":
     "Enter positive integers within the supported range",
@@ -1348,6 +1352,15 @@ export const en = {
   "workbench.tools.throughOperation": "Through operation",
   "workbench.tools.queueWaitMs": "Queue wait (ms)",
   "workbench.tools.waitBoundary": "Wait for boundary",
+  "workbench.tools.osQueue": "OS transmit queue",
+  "workbench.tools.osQueueWait": "Wait for zero (up to 5 s)",
+  "workbench.tools.osQueueStop": "Stop waiting",
+  "workbench.tools.osQueueWatching": "Waiting for zero pending bytes…",
+  "workbench.tools.osQueueEmpty": "Zero pending bytes at last sample",
+  "workbench.tools.osQueueTimeout": "Wait timed out",
+  "workbench.tools.osQueueStopped": "Stopped waiting",
+  "workbench.tools.osQueueHint":
+    "A zero sample does not confirm driver drain, delivery or a reply. Stopping the wait leaves transmission unchanged.",
   "workbench.tools.inputSignalsUnavailable":
     "CTS / DSR / RI / CD sampling is unavailable",
   "workbench.tools.waitOutcome":
@@ -1548,6 +1561,7 @@ export const en = {
   "workbench.startup.invalidParameters": "Enter a valid JSON object.",
   "workbench.startup.run": "Run script",
   "workbench.configuration.scripts": "Script dependencies",
+  "workbench.configuration.archiveDigest": "Package archive SHA-256",
   "workbench.configuration.script.matched": "Installed and trusted",
   "workbench.configuration.script.missing": "Install the signed package",
   "workbench.configuration.script.changed":
@@ -1652,11 +1666,11 @@ export const en = {
   "workbench.tools.removeView": "Remove view",
   "workbench.tools.availableSerialPorts": "Select serial port",
   "workbench.tools.readWaitHint":
-    "The default is 20 ms for idle reads and cancellation checks. Available data is delivered immediately; a smaller value increases idle wakeups.",
+    "Each read waits up to 20 ms by default, also the per-read limit. Drivers can batch data. Shorter waits check for cancellation and closure more often.",
   "workbench.tools.writeWaitHint":
-    "This is a write deadline, not a delay between sends. The default is 1000 ms. Automatic sends calculate their deadline from the byte count and baud rate; 20 ms is too short for many low-speed writes.",
+    "Timing starts when the backend begins writing. Queue time is separate. The default is 1000 ms. Automatic mode uses the byte count and line settings.",
   "workbench.tools.reconnectHint":
-    "The initial retry delay defaults to 500 ms and grows after failures. It applies only when automatic reconnection is enabled. A shorter delay opens the device more frequently.",
+    "Automatic retries start after disconnect cleanup. The initial delay defaults to 500 ms and doubles after each failed open up to the configured limit.",
   "workbench.tools.createWorkspace": "Create",
   "workbench.tools.saveWorkspaceAs": "Save copy",
   "workbench.tools.workspaceCopySuffix": "copy",
@@ -2312,6 +2326,11 @@ export const en = {
   "loopback.ber": "Bit error rate",
   "loopback.throughput": "Loopback throughput",
   "loopback.latency": "Mean round-trip",
+  "loopback.review":
+    "Checked {checked} of {total} frames against raw records. CRC-32 matched on {matching}. Observed {repeated} repeated echoes.",
+  "loopback.crc": "RX sequence {sequence} · CRC-32 TX {tx} / RX {rx}",
+  "loopback.repeated": "Identical to an earlier echo",
+  "loopback.unverified": "Insufficient raw data to check the full frame",
   "loopback.details": "Show frame details",
   "loopback.frame": "Frame {number}, {bytes} B received, {outcome}",
   "loopback.range": "RX bytes [{start}, {end})",
@@ -2789,7 +2808,7 @@ export const en = {
   "repeatSend.startTimeout": "Start condition timeout (ms)",
   "repeatSend.stopHex": "Stop after receiving (HEX)",
   "repeatSend.expectHex": "Expected reply after each send (HEX)",
-  "repeatSend.replyTimeout": "Reply timeout (ms)",
+  "repeatSend.replyTimeout": "Reply timeout after write (ms)",
   "repeatSend.preview": "{count} bytes per round",
   "repeatSend.invalidHex":
     "Enter complete HEX bytes. Each field supports up to 256 bytes.",
@@ -2849,7 +2868,7 @@ export const en = {
   "workbench.framing.header": "Header (HEX)",
   "workbench.framing.footer": "Footer (HEX)",
   "workbench.framing.escape": "Escape byte (HEX)",
-  "workbench.framing.idle": "Idle interval (ms)",
+  "workbench.framing.idle": "Gap between RX blocks (ms)",
   "workbench.framing.limit": "Maximum frame length (bytes)",
   "workbench.framing.scan": "Scan frames",
   "workbench.learning.title": "Protocol learning",
@@ -3020,7 +3039,7 @@ export const en = {
   "workbench.timeline.send": "Send request",
   "workbench.timeline.pending":
     "Waiting for the Host to settle this transaction",
-  "workbench.timeline.timeout": "Response timeout (ms)",
+  "workbench.timeline.timeout": "Response timeout after write (ms)",
   "workbench.timeline.lateWindow": "Late window (ms)",
   "workbench.timeline.retry": "Read retries",
   "workbench.timeline.invalidRequest":
@@ -3605,6 +3624,14 @@ export const en = {
   "workbench.tools.customLineEnding": "Custom line ending",
   "workbench.tools.customLineEndingHex": "Custom line ending (HEX)",
   "workbench.tools.timeMode": "Time display",
+  "workbench.tools.timeFormat": "Time format",
+  "workbench.tools.localDateTime": "Local date and time",
+  "workbench.tools.localTimeOnly": "Local time only",
+  "workbench.tools.utcDateTime": "UTC date and time",
+  "workbench.tools.timePrecision": "Time precision",
+  "workbench.tools.durationUnit": "Time unit",
+  "workbench.tools.timePrecisionHelp":
+    "Microseconds and nanoseconds appear only when the recorded time supports them.",
   "workbench.tools.absoluteTime": "Absolute",
   "workbench.tools.relativeTime": "Relative",
   "workbench.tools.intervalTime": "Interval",
@@ -3806,6 +3833,7 @@ export const en = {
   "workbench.reconnect.stop": "Stop reconnecting",
   "workbench.reconnect.stopping": "Stopping reconnect",
   "workbench.reconnect.reviewDevice": "Review device binding",
+  "workbench.reconnect.history": "History before disconnect",
   "workbench.reconnect.settings": "Auto reconnect",
   "workbench.reconnect.enable": "Enable reconnect",
   "workbench.reconnect.initialDelay": "First delay (ms)",

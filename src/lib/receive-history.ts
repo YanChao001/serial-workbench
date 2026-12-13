@@ -1,11 +1,16 @@
 import type {
+  ByteRange,
   EventTime,
   RawEvent,
   StreamItem,
 } from "@serial-workbench/contracts";
 import type { ReceiveHistory } from "./generated/bindings";
 import generatedDefaults from "./generated/client-defaults.json";
-import { streamSourceKey } from "./stream-source";
+import {
+  continuesMessage,
+  isEmptyMessage,
+  streamSourceKey,
+} from "./stream-source";
 
 export type { ReceiveHistory } from "./generated/bindings";
 export const DEFAULT_RECEIVE_HISTORY: Readonly<ReceiveHistory> =
@@ -58,6 +63,7 @@ export function subscribeReceiveHistoryLimits(listener: () => void) {
 export type HistoryStreamItem = StreamItem & {
   displayRecord?: string;
   receiveIdleMs?: ReceiveIdleMs;
+  receiveStart?: ReceiveStart;
   displayTime?: EventTime;
 };
 export type HistoryPosition = {
@@ -66,11 +72,13 @@ export type HistoryPosition = {
   txEnd: string;
 };
 type RxEvent = Extract<RawEvent, { kind: "rx" }>;
+type ReceiveStart = { sourceMonoNs: string; byteEnd: string };
 type Segment = {
   event: RxEvent;
+  receiveStart?: ReceiveStart;
   parts: string[];
   length: number;
-  cached?: HistoryStreamItem;
+  cached?: HistoryStreamItem & { kind: "source"; event: RxEvent };
 };
 type Entry =
   | {
@@ -93,6 +101,22 @@ const initialPosition = (): HistoryPosition => ({
 });
 const maximum = (left: string, right: string) =>
   BigInt(left) > BigInt(right) ? left : right;
+// ReaderGap 是 [start, end)，历史位置与 Raw 游标都指向已覆盖的最后一个事件。
+function lastMissingEvent({ start, end }: ByteRange): string {
+  const first = BigInt(start);
+  const after = BigInt(end);
+  return first > 0n && first < after ? String(after - 1n) : "0";
+}
+function receiveRecordId(event: RxEvent): string {
+  return JSON.stringify([
+    streamSourceKey(event),
+    event.eventSeq,
+    event.payload.byteStart,
+  ]);
+}
+function retainedStart(start: ReceiveStart | undefined, byteStart: string) {
+  return start && BigInt(start.byteEnd) > BigInt(byteStart) ? start : undefined;
+}
 function shiftedMessage(
   message: RxEvent["payload"]["message"],
   offset: number,
@@ -135,63 +159,72 @@ export function historyPosition(
     if (item.kind === "reader_gap") {
       position.eventSeq = maximum(
         position.eventSeq,
-        item.gap.missingEventRange.end,
+        lastMissingEvent(item.gap.missingEventRange),
       );
       continue;
     }
     const { event } = item;
     position.eventSeq = maximum(position.eventSeq, event.eventSeq);
-    if (event.kind === "rx")
+    if (event.kind === "rx" && !isEmptyMessage(event))
       position.rxEnd = maximum(position.rxEnd, event.payload.byteEnd);
     if (event.kind === "tx" || event.kind === "tx_intent")
       position.txEnd = maximum(position.txEnd, event.payload.byteEnd);
   }
   return position;
 }
-/** 清空以字节边界为准，后到回执及已合并的接收段均不会使旧内容重现。 */
+/** 有数据的记录按字节边界清空，空报文和控制记录按事件序号清空。 */
 export function historyAfter(
   items: readonly HistoryStreamItem[],
   position?: HistoryPosition,
 ): readonly HistoryStreamItem[] {
-  if (!position) return items;
-  return items.flatMap((item): HistoryStreamItem[] => {
+  return position ? collectAfter(items, position) : items;
+}
+function collectAfter(
+  items: Iterable<HistoryStreamItem>,
+  position: HistoryPosition,
+): HistoryStreamItem[] {
+  const result: HistoryStreamItem[] = [];
+  for (const item of items) {
     if (item.kind === "source") {
       const { event } = item;
-      if (event.kind === "rx") {
-        if (BigInt(event.payload.byteEnd) <= BigInt(position.rxEnd)) return [];
+      if (event.kind === "rx" && !isEmptyMessage(event)) {
+        if (BigInt(event.payload.byteEnd) <= BigInt(position.rxEnd)) continue;
         if (BigInt(event.payload.byteStart) < BigInt(position.rxEnd)) {
           const removed = Number(
             BigInt(position.rxEnd) - BigInt(event.payload.byteStart),
           );
-          return [
-            {
-              ...item,
-              event: {
-                ...event,
-                payload: {
-                  ...event.payload,
-                  byteStart: position.rxEnd,
-                  message: shiftedMessage(event.payload.message, removed),
-                  bytesBase64: btoa(
-                    atob(event.payload.bytesBase64).slice(removed),
-                  ),
-                },
+          result.push({
+            ...item,
+            receiveStart: retainedStart(item.receiveStart, position.rxEnd),
+            event: {
+              ...event,
+              payload: {
+                ...event.payload,
+                byteStart: position.rxEnd,
+                message: shiftedMessage(event.payload.message, removed),
+                bytesBase64: btoa(
+                  atob(event.payload.bytesBase64).slice(removed),
+                ),
               },
             },
-          ];
+          });
+          continue;
         }
-        return [item];
+        result.push(item);
+      } else if (event.kind === "tx" || event.kind === "tx_intent") {
+        if (BigInt(event.payload.byteEnd) > BigInt(position.txEnd))
+          result.push(item);
+      } else if (BigInt(event.eventSeq) > BigInt(position.eventSeq)) {
+        result.push(item);
       }
-      if (event.kind === "tx" || event.kind === "tx_intent")
-        return BigInt(event.payload.byteEnd) > BigInt(position.txEnd)
-          ? [item]
-          : [];
-      return BigInt(event.eventSeq) > BigInt(position.eventSeq) ? [item] : [];
+    } else if (
+      BigInt(lastMissingEvent(item.gap.missingEventRange)) >
+      BigInt(position.eventSeq)
+    ) {
+      result.push(item);
     }
-    return BigInt(item.gap.missingEventRange.end) > BigInt(position.eventSeq)
-      ? [item]
-      : [];
-  });
+  }
+  return result;
 }
 export function historyTrimmedAfter(
   removed: HistoryPosition | undefined,
@@ -205,12 +238,45 @@ export function historyTrimmedAfter(
   );
 }
 
+/** 满载时每个小读块都可能淘汰一条。立即释放旧引用，累计到一半再压实数组。 */
+class HistoryQueue<T> {
+  private values: (T | undefined)[] = [];
+  private head = 0;
+
+  get length() {
+    return this.values.length - this.head;
+  }
+  get first(): T {
+    return this.values[this.head]!;
+  }
+  set first(value: T) {
+    this.values[this.head] = value;
+  }
+  push(item: T) {
+    this.values.push(item);
+  }
+  removeFirst() {
+    this.values[this.head++] = undefined;
+    if (this.head >= this.length) {
+      this.values = this.values.slice(this.head);
+      this.head = 0;
+    }
+  }
+  snapshot(): T[] {
+    // 仅 head 之前的槽位已被释放。
+    return this.values.slice(this.head) as T[];
+  }
+  *[Symbol.iterator]() {
+    for (let i = this.head; i < this.values.length; i++) yield this.values[i]!;
+  }
+}
+
 /** 连续接收按显示记录保留，物理读块压实为有界段，容量只计实际数据字节。 */
 export class ReceiveHistoryBuffer {
-  private entries: Entry[] = [];
+  private entries = new HistoryQueue<Entry>();
   private transmissions = new Map<string, Extract<Entry, { kind: "record" }>>();
   private retainedBytes = 0;
-  private sources: StreamItem[] = [];
+  private sources = new HistoryQueue<StreamItem>();
   private sourceBytes = 0;
   private receiveIdleMs = DEFAULT_RECEIVE_IDLE_MS;
   private activeReceive?: Extract<Entry, { kind: "rx" }>;
@@ -223,13 +289,36 @@ export class ReceiveHistoryBuffer {
 
   append(items: readonly HistoryStreamItem[]) {
     for (const item of items) {
+      if (item.kind === "source" && item.event.kind === "tx") {
+        // 同一批中的早先记录也可能已挤掉发送意图。迟到回执不再占用两个窗口的容量。
+        this.trim();
+        const { byteStart, byteEnd } = item.event.payload;
+        if (
+          this.removed.txEnd !== "0" &&
+          BigInt(byteEnd) <= BigInt(this.removed.txEnd) &&
+          BigInt(byteStart) < BigInt(byteEnd)
+        )
+          continue;
+      }
       if (this.options.preserveSource) {
         this.sources.push(item);
         this.sourceBytes += dataSize(item);
       }
+      let displayItem = item;
       if (item.kind === "source" && item.event.kind === "rx") {
-        this.appendReceive(item.event, item.displayRecord, item.receiveIdleMs);
-        continue;
+        if (!isEmptyMessage(item.event)) {
+          this.appendReceive(
+            item.event,
+            item.displayRecord,
+            item.receiveIdleMs,
+            item.receiveStart,
+          );
+          continue;
+        }
+        displayItem = {
+          ...item,
+          displayRecord: item.displayRecord ?? receiveRecordId(item.event),
+        };
       }
       const key = historyTxRecordKey(item);
       const previous = key ? this.transmissions.get(key) : undefined;
@@ -249,7 +338,7 @@ export class ReceiveHistoryBuffer {
       const size = dataSize(item);
       const entry: Extract<Entry, { kind: "record" }> = {
         kind: "record",
-        item,
+        item: displayItem,
         size,
         txKey: key,
       };
@@ -273,44 +362,58 @@ export class ReceiveHistoryBuffer {
   }
 
   items(): readonly HistoryStreamItem[] {
-    return this.entries.flatMap((entry): HistoryStreamItem[] => {
-      if (entry.kind === "record") return [entry.item];
-      return entry.segments.map((segment) => {
-        if (!segment.cached) {
+    const items: HistoryStreamItem[] = [];
+    for (const entry of this.entries) {
+      if (entry.kind === "record") {
+        items.push(entry.item);
+        continue;
+      }
+      for (const segment of entry.segments) {
+        if (!segment.cached || segment.parts.length > 1) {
+          // 首块是上次快照。Base64 每三个字节独立编码，只需重算不足一组的尾部和新增字节。
+          const groups = segment.cached
+            ? Math.floor(segment.parts[0]!.length / 3)
+            : 0;
+          const prefix =
+            segment.cached?.event.payload.bytesBase64.slice(0, groups * 4) ??
+            "";
           const binary = segment.parts.join("");
+          const bytesBase64 = prefix + btoa(binary.slice(groups * 3));
           segment.parts = [binary];
           segment.cached = {
             kind: "source",
             displayRecord: entry.id,
             receiveIdleMs: entry.receiveIdleMs,
+            receiveStart: segment.receiveStart,
             event: {
               ...segment.event,
-              payload: { ...segment.event.payload, bytesBase64: btoa(binary) },
+              payload: { ...segment.event.payload, bytesBase64 },
             },
           };
         }
-        return segment.cached;
-      });
-    });
+        items.push(segment.cached);
+      }
+    }
+    return items;
   }
   sourceItems(): readonly StreamItem[] {
     return this.trimmed
-      ? historyAfter(this.sources, this.removed)
-      : this.sources.slice();
+      ? collectAfter(this.sources, this.removed)
+      : this.sources.snapshot();
   }
 
   private trimSources() {
-    let removed = 0;
-    let clipped = false;
+    let changed = false;
     while (
-      this.sources.length - removed > MAX_SOURCE_EVENTS ||
+      this.sources.length > MAX_SOURCE_EVENTS ||
       this.sourceBytes > this.limits.maxBytes
     ) {
-      const item = this.sources[removed]!;
+      changed = true;
+      const item = this.sources.first;
       const size = dataSize(item);
       const excess = this.sourceBytes - this.limits.maxBytes;
       if (
-        this.sources.length - removed <= MAX_SOURCE_EVENTS &&
+        this.sources.length <= MAX_SOURCE_EVENTS &&
         excess > 0 &&
         excess < size &&
         item.kind === "source" &&
@@ -320,39 +423,58 @@ export class ReceiveHistoryBuffer {
         position.rxEnd = String(
           BigInt(item.event.payload.byteStart) + BigInt(excess),
         );
-        this.sources[removed] = historyAfter([item], position)[0]!;
+        this.sources.first = historyAfter([item], position)[0]!;
         this.sourceBytes -= excess;
-        clipped = true;
         break;
       }
       this.sourceBytes -= size;
-      removed++;
+      this.sources.removeFirst();
     }
-    if (removed > 0) this.sources = this.sources.slice(removed);
-    return clipped || removed > 0;
+    if (changed) this.restoreFirstTime();
+    return changed;
+  }
+
+  private restoreFirstTime() {
+    // 容量裁掉整个首块时，只在 Raw 窗口仍保留同一起点时补取时间。
+    // 无须复制每块的时间表，也不遍历完整历史。
+    const entry = this.entries.first;
+    const segment = entry?.kind === "rx" && entry.segments[0];
+    const raw = this.sources.first;
+    if (
+      !segment ||
+      segment.receiveStart ||
+      raw?.kind !== "source" ||
+      raw.event.kind !== "rx"
+    )
+      return;
+    const { event } = raw;
+    if (
+      isEmptyMessage(event) ||
+      event.payload.byteStart !== segment.event.payload.byteStart ||
+      BigInt(event.payload.byteEnd) >= BigInt(segment.event.payload.byteEnd) ||
+      streamSourceKey(event) !== streamSourceKey(segment.event) ||
+      event.time.clockId !== segment.event.time.clockId
+    )
+      return;
+    segment.receiveStart = {
+      sourceMonoNs: event.time.sourceMonoNs,
+      byteEnd: event.payload.byteEnd,
+    };
+    segment.cached = undefined;
   }
   private appendReceive(
     event: RxEvent,
     recordId?: string,
     recordedIdleMs?: ReceiveIdleMs,
+    receiveStart?: ReceiveStart,
   ) {
     let entry = this.activeReceive;
     const last = entry?.segments.at(-1)?.event;
     const elapsed = last
-      ? BigInt(event.time.sourceMonoNs) - BigInt(last.time.sourceMonoNs)
+      ? BigInt(receiveStart?.sourceMonoNs ?? event.time.sourceMonoNs) -
+        BigInt(last.time.sourceMonoNs)
       : -1n;
-    const previousMessage = last?.payload.message;
     const message = event.payload.message;
-    const messageChanged =
-      previousMessage?.messageId !== message?.messageId ||
-      previousMessage?.messageType !== message?.messageType ||
-      (previousMessage &&
-        message &&
-        last &&
-        BigInt(previousMessage.fragmentOffset) +
-          BigInt(last.payload.byteEnd) -
-          BigInt(last.payload.byteStart) !==
-          BigInt(message.fragmentOffset));
     if (
       !last ||
       streamSourceKey(last) !== streamSourceKey(event) ||
@@ -361,20 +483,15 @@ export class ReceiveHistoryBuffer {
       last.time.precision.source !== event.time.precision.source ||
       last.time.precision.resolutionNs !== event.time.precision.resolutionNs ||
       last.payload.byteEnd !== event.payload.byteStart ||
-      messageChanged ||
+      !continuesMessage(last, event) ||
+      elapsed < 0n ||
       (recordId
         ? recordId !== entry?.id
-        : elapsed < 0n || elapsed > BigInt(this.receiveIdleMs) * 1_000_000n)
+        : elapsed > BigInt(this.receiveIdleMs) * 1_000_000n)
     ) {
       entry = {
         kind: "rx",
-        id:
-          recordId ??
-          JSON.stringify([
-            streamSourceKey(event),
-            event.eventSeq,
-            event.payload.byteStart,
-          ]),
+        id: recordId ?? receiveRecordId(event),
         segments: [],
         size: 0,
         receiveIdleMs: recordId
@@ -403,10 +520,17 @@ export class ReceiveHistoryBuffer {
               message: shiftedMessage(event.payload.message, offset),
             },
           },
+          receiveStart: offset === 0 ? receiveStart : undefined,
           parts: [],
           length: 0,
         };
         current.segments.push(segment);
+      } else {
+        // 段内单调时间不回退。压实前只保留首块时间和有效字节边界。
+        segment.receiveStart ??= {
+          sourceMonoNs: segment.event.time.sourceMonoNs,
+          byteEnd: segment.event.payload.byteEnd,
+        };
       }
       const part = binary.slice(
         offset,
@@ -424,7 +548,6 @@ export class ReceiveHistoryBuffer {
           byteEnd: String(BigInt(event.payload.byteStart) + BigInt(offset)),
         },
       };
-      segment.cached = undefined;
     }
     current.size += binary.length;
     this.retainedBytes += binary.length;
@@ -433,28 +556,27 @@ export class ReceiveHistoryBuffer {
     if (item.kind === "reader_gap") {
       this.removed.eventSeq = maximum(
         this.removed.eventSeq,
-        item.gap.missingEventRange.end,
+        lastMissingEvent(item.gap.missingEventRange),
       );
       return;
     }
     const { event } = item;
-    if (event.kind === "rx")
+    if (event.kind === "rx" && !isEmptyMessage(event))
       this.removed.rxEnd = maximum(this.removed.rxEnd, event.payload.byteEnd);
     else if (event.kind === "tx" || event.kind === "tx_intent")
       this.removed.txEnd = maximum(this.removed.txEnd, event.payload.byteEnd);
     else this.removed.eventSeq = maximum(this.removed.eventSeq, event.eventSeq);
   }
   private trim(): boolean {
-    let removed = 0;
     let changed = false;
     while (
-      this.entries.length - removed > this.limits.maxRecords ||
+      this.entries.length > this.limits.maxRecords ||
       this.retainedBytes > this.limits.maxBytes
     ) {
       changed = true;
-      const entry = this.entries[removed]!;
+      const entry = this.entries.first;
       if (
-        this.entries.length - removed <= this.limits.maxRecords &&
+        this.entries.length <= this.limits.maxRecords &&
         entry.kind === "rx" &&
         entry.size > this.retainedBytes - this.limits.maxBytes
       ) {
@@ -490,11 +612,14 @@ export class ReceiveHistoryBuffer {
                 message: shiftedMessage(segment.event.payload.message, count),
               },
             };
+            segment.receiveStart = retainedStart(
+              segment.receiveStart,
+              segment.event.payload.byteStart,
+            );
             segment.cached = undefined;
           }
           excess -= count;
         }
-        this.trimmed = true;
         break;
       }
       if (entry.kind === "rx") {
@@ -506,11 +631,9 @@ export class ReceiveHistoryBuffer {
         if (entry.txKey) this.transmissions.delete(entry.txKey);
       }
       this.retainedBytes -= entry.size;
-      removed++;
+      this.entries.removeFirst();
     }
-    if (removed === 0) return changed;
-    this.entries = this.entries.slice(removed);
-    this.trimmed = true;
-    return true;
+    if (changed) this.trimmed = true;
+    return changed;
   }
 }

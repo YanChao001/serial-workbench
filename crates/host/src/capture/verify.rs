@@ -298,6 +298,24 @@ fn scan_directory(
                 }
             };
             continuous &= !breaks_continuity(&record.entry);
+            // 录制可从源中段开始。此后每条事件或读者缺口都须紧接上一个已验证位置。
+            let raw_span = match &record.entry {
+                CaptureEntry::Event(event) => Some((event.event_seq.get(), event.event_seq.get())),
+                CaptureEntry::ReaderGap(gap) if !redacted => {
+                    let range = &gap.missing_event_range;
+                    Some((range.start.get(), range.end.get() - 1))
+                }
+                _ => None,
+            };
+            if let Some((first, last)) = raw_span {
+                let previous = sequences.entry(source.clone()).or_insert(first - 1);
+                if previous.checked_add(1) != Some(first) {
+                    continuous = false;
+                    all = false;
+                    break;
+                }
+                *previous = last;
+            }
             match &record.entry {
                 CaptureEntry::Redacted(record) => {
                     let bounds = redaction_bounds.entry(source).or_default();
@@ -322,14 +340,6 @@ fn scan_directory(
                     mixed_source_clocks |= *host != event.host_id
                         || *epoch != event.instance_epoch
                         || *clock != event.time.clock_id;
-                    let key = source.clone();
-                    if let Some(last) = sequences.insert(key, event.event_seq.get())
-                        && event.event_seq.get() != last + 1
-                    {
-                        continuous = false;
-                        all = false;
-                        break;
-                    }
                     match &event.payload {
                         RawPayload::TxIntent(intent) => {
                             pending.insert(SettlementKey::intent(source, intent));
@@ -354,10 +364,6 @@ fn scan_directory(
                     pending.remove(&key);
                 }
                 CaptureEntry::ReaderGap(gap) if redacted => {
-                    if gap.missing_event_range.end <= gap.missing_event_range.start {
-                        all = false;
-                        break;
-                    }
                     let bounds = redaction_bounds.entry(source).or_default();
                     bounds.event_position = bounds
                         .event_position
@@ -365,9 +371,7 @@ fn scan_directory(
                     bounds.rx_line_end = None;
                     bounds.tx_line_end = None;
                 }
-                CaptureEntry::ReaderGap(gap) => {
-                    sequences.insert(source, gap.missing_event_range.end.get().saturating_sub(1));
-                }
+                CaptureEntry::ReaderGap(_) => {}
             }
             if rebuild_index || indexed {
                 index.records.push(expected);
@@ -513,7 +517,11 @@ pub(super) struct DecodedFrame {
     pub(super) frame: EncodedFrame,
 }
 
-fn read_frame(file: &mut impl Read, format: CaptureFormat) -> HostResult<EncodedFrame> {
+fn read_frame(
+    file: &mut impl Read,
+    format: CaptureFormat,
+    mut json: Vec<u8>,
+) -> HostResult<EncodedFrame> {
     let mut size = [0; 4];
     file.read_exact(&mut size).map_err(|_| corrupt())?;
     let len = u32::from_le_bytes(size) as usize;
@@ -527,7 +535,11 @@ fn read_frame(file: &mut impl Read, format: CaptureFormat) -> HostResult<Encoded
     } else {
         None
     };
-    let mut json = vec![0; len];
+    if len > json.capacity() {
+        json = vec![0; len];
+    } else {
+        json.resize(len, 0);
+    }
     file.read_exact(&mut json).map_err(|_| corrupt())?;
     let mut hash = [0; 32];
     file.read_exact(&mut hash).map_err(|_| corrupt())?;
@@ -545,7 +557,7 @@ fn read_frame(file: &mut impl Read, format: CaptureFormat) -> HostResult<Encoded
 }
 
 fn decode_record(file: &mut impl Read, format: CaptureFormat) -> HostResult<DecodedFrame> {
-    let frame = read_frame(file, format)?;
+    let frame = read_frame(file, format, Vec::new())?;
     let record = serde_json::from_slice(&frame.json).map_err(|_| corrupt())?;
     Ok(DecodedFrame { record, frame })
 }
@@ -591,7 +603,11 @@ impl<'a> SearchVolumeReader<'a> {
         }
     }
 
-    pub(super) fn read(&mut self, location: &IndexEntry) -> HostResult<EncodedFrame> {
+    pub(super) fn read(
+        &mut self,
+        location: &IndexEntry,
+        json: Vec<u8>,
+    ) -> HostResult<EncodedFrame> {
         if self
             .current
             .as_ref()
@@ -613,7 +629,7 @@ impl<'a> SearchVolumeReader<'a> {
             file.seek(SeekFrom::Start(location.offset.get()))
                 .map_err(io_error)?;
         }
-        let frame = read_frame(file, self.format)?;
+        let frame = read_frame(file, self.format, json)?;
         if frame.length != location.length.get() {
             return Err(corrupt());
         }

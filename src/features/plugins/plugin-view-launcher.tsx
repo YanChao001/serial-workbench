@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type {
   NodePackageView,
@@ -80,8 +80,12 @@ export function PluginViewLauncher({
     exporting: boolean;
   } | null>(null);
   const [saved, setSaved] = useState(false);
+  const [scope, setScope] = useState<{
+    connection: HostConnection;
+    session: string;
+  }>();
   const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  useLayoutEffect(() => () => pending.current?.abort(), []);
 
   const available = views.filter((view) =>
     state.catalog.some(
@@ -90,10 +94,36 @@ export function PluginViewLauncher({
         action.targetKinds.includes("session"),
     ),
   );
-  const sessions = state.sessions.filter((session) => session.state === "open");
+  const sessions = useMemo(
+    () => state.sessions.filter((session) => session.state === "open"),
+    [state.sessions],
+  );
   const session =
     sessions.find((session) => sessionKey(session) === selected) ??
     (selected === "" && sessions.length === 1 ? sessions[0] : undefined);
+  const active =
+    !scope ||
+    (scope.connection === connection &&
+      sessions.some((item) => sessionKey(item) === scope.session));
+  useLayoutEffect(() => {
+    if (active) return;
+    // Retire only this view and its waiter. Accepted tasks remain owned by the Host.
+    pending.current?.abort();
+    pending.current = null;
+    setBusy(false);
+    setBrowserView(null);
+    setError(null);
+    setSaved(false);
+    setScope(undefined);
+  }, [active]);
+  useLayoutEffect(() => {
+    const feeds = derivedFeeds.get(connection);
+    if (!feeds?.size) return;
+    const openSessions = new Set(sessions.map(sessionKey));
+    for (const [key, feed] of feeds) {
+      if (!openSessions.has(feed.session)) feeds.delete(key);
+    }
+  }, [connection, sessions]);
   const exports =
     !connection.browser && chartPackages.includes(packageId)
       ? chartFormats
@@ -124,6 +154,7 @@ export function PluginViewLauncher({
     setError(null);
     setSaved(false);
     const sessionIdentity = sessionKey(session);
+    setScope({ connection, session: sessionIdentity });
     const feedKey =
       view?.feed === "derived"
         ? JSON.stringify([packageId, view.id, sessionIdentity])
@@ -169,10 +200,12 @@ export function PluginViewLauncher({
               retryable: false,
             });
         } catch (reason) {
+          if (owner.signal.aborted) return;
           if (!retiredFeed(reason)) throw reason;
           forgetFeed();
           operationId = null;
         }
+        owner.signal.throwIfAborted();
       }
       if (!operationId) {
         const accepted = await invoke(
@@ -184,6 +217,7 @@ export function PluginViewLauncher({
           },
           owner.signal,
         );
+        owner.signal.throwIfAborted();
         const operation = await waitForOperation(
           accepted,
           owner.signal,
@@ -202,10 +236,6 @@ export function PluginViewLauncher({
         if (feedKey) {
           const feeds =
             derivedFeeds.get(connection) ?? new Map<string, DerivedFeed>();
-          const openSessions = new Set(sessions.map(sessionKey));
-          for (const [key, feed] of feeds) {
-            if (!openSessions.has(feed.session)) feeds.delete(key);
-          }
           feeds.set(feedKey, {
             session: sessionIdentity,
             archiveSha256,
@@ -249,11 +279,14 @@ export function PluginViewLauncher({
       );
       if (owner.signal.aborted) await hostCloseNodeView(opened);
     } catch (reason) {
+      if (owner.signal.aborted) return;
       if (retiredFeed(reason)) forgetFeed();
-      if (!owner.signal.aborted) setError({ reason, exporting: !view });
+      setError({ reason, exporting: !view });
     } finally {
-      pending.current = null;
-      if (!owner.signal.aborted) setBusy(false);
+      if (pending.current === owner) {
+        pending.current = null;
+        if (!owner.signal.aborted) setBusy(false);
+      }
     }
   }
 
@@ -329,7 +362,7 @@ export function PluginViewLauncher({
           </Button>
         ))}
       </div>
-      {browserView ? (
+      {active && browserView ? (
         <BrowserPluginView
           connection={connection}
           view={browserView}

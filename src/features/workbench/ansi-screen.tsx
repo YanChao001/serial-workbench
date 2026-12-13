@@ -27,10 +27,13 @@ import { useOpenExternal } from "@/hooks/use-external-links";
 import { useTextEncoding } from "@/hooks/use-text-encoding";
 import { isMacOS } from "@/lib/platform";
 import { saveTextExport } from "@/lib/tauri";
-import { createTextDecoder } from "@/lib/text-encoding";
 import { CommandsContext } from "@/providers/commands-context";
 import type { WorkbenchLabels } from "./labels";
-import { ansiReceiveTail, type AnsiReceive } from "./ansi-receive";
+import {
+  ansiReceiveTail,
+  createAnsiBatchDecoder,
+  type AnsiReceive,
+} from "./ansi-receive";
 import { ANSI_PALETTES, ansiColorSnapshot } from "./ansi-colors";
 import {
   createAnsiKeyboardWriter,
@@ -44,11 +47,8 @@ import { AnsiHistoryControls } from "./ansi-history-controls";
 import { AnsiSearchControls } from "./ansi-search-controls";
 import { AnsiShellControls } from "./ansi-shell-controls";
 import { appendAnsiLocalEcho } from "./ansi-local-echo";
-import { decodeBytes } from "./stream-model";
 import { terminalTypographyStyle } from "./stream-presentation";
 import { useAnsiPaste } from "./use-ansi-paste";
-
-const WRITE_BATCH_BYTES = 64 * 1024;
 
 function joinOperatorRuns(text: string): [number, number][] {
   return Array.from(text.matchAll(/[!#%&*+./:;<=>?^|~-]{2,}/g), (match) => [
@@ -60,7 +60,7 @@ function joinOperatorRuns(text: string): [number, number][] {
 type Projection = {
   terminal: Terminal;
   fit: FitAddon;
-  decoder: ReturnType<typeof createTextDecoder>;
+  decodeBatch: ReturnType<typeof createAnsiBatchDecoder>;
   observer: ResizeObserver;
   wanted: readonly AnsiReceive[];
   offset: number;
@@ -106,7 +106,7 @@ function project(
   return {
     terminal,
     fit,
-    decoder: createTextDecoder(encoding),
+    decodeBatch: createAnsiBatchDecoder(encoding),
     observer,
     wanted: [],
     offset: 0,
@@ -137,20 +137,13 @@ function drain(projection: Projection) {
   )
     return;
 
-  const chunks: string[] = [];
-  let size = 0;
-  while (
-    projection.offset < projection.wanted.length &&
-    size < WRITE_BATCH_BYTES
-  ) {
-    const packet = projection.wanted[projection.offset]!;
-    const bytes = decodeBytes(packet.payload.bytesBase64);
-    chunks.push(projection.decoder.decode(bytes, { stream: true }));
-    projection.offset += 1;
-    size += bytes.length;
-  }
+  const { offset, text } = projection.decodeBatch(
+    projection.wanted,
+    projection.offset,
+  );
+  projection.offset = offset;
   projection.writing = true;
-  projection.terminal.write(chunks.join(""), () => {
+  projection.terminal.write(text, () => {
     projection.writing = false;
     drain(projection);
   });

@@ -11,7 +11,7 @@ import {
 } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { bytesToBase64 } from "@/lib/base64";
+import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import type {
   HostActionAvailability,
@@ -296,11 +296,7 @@ function PeerExchange({
                     })}
                   </span>
                   <code className="wrap-anywhere font-mono text-sm">
-                    {formatHex(
-                      Uint8Array.from(atob(response.bytesBase64), (character) =>
-                        character.charCodeAt(0),
-                      ),
-                    )}
+                    {formatHex(base64ToBytes(response.bytesBase64))}
                   </code>
                 </li>
               ))}

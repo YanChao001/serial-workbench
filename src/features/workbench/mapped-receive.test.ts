@@ -1,8 +1,15 @@
 import type { MessageFragment, StreamItem } from "@serial-workbench/contracts";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { bytesToBase64 } from "@/lib/base64";
+import {
+  createTextDecoder,
+  encodeText,
+  prepareTextEncoding,
+} from "@/lib/text-encoding";
 import type { CharacterRemapRules } from "./character-remap";
+import { receiveEncodingSample, receiveTextSample } from "./encoding-sample";
 import { projectMappedReceive } from "./mapped-receive";
+import { createStreamRowTextDecoder } from "./stream-long-record";
 import { txItem } from "./test-fixtures";
 
 const absolute = 9_007_199_254_741_100n;
@@ -18,7 +25,7 @@ function rx(
   offset: number,
   bytes: string | Uint8Array,
   message?: MessageFragment,
-): StreamItem {
+) {
   const origin = txItem("tx");
   if (origin.kind !== "source") throw new Error("Missing source event fixture");
   const data =
@@ -37,7 +44,7 @@ function rx(
         ...(message ? { message } : {}),
       },
     },
-  };
+  } satisfies StreamItem;
 }
 
 function message(
@@ -48,6 +55,118 @@ function message(
 ): MessageFragment {
   return { messageId, fragmentOffset, messageLength, messageType };
 }
+
+beforeAll(() => prepareTextEncoding("gb18030"));
+
+it.each(["utf-8", "gb18030", "utf-16le", "utf-16be"] as const)(
+  "keeps every %s split pending only in its continuous segment",
+  (encoding) => {
+    const data = encodeText("😀", encoding);
+    const texts = (items: StreamItem[]) =>
+      projectMappedReceive(items, encoding, {
+        ...rules,
+        letterCase: "keep",
+      }).rows.flatMap((row) =>
+        row.kind === "rx" && row.result.ok ? [row.result.text] : [],
+      );
+    for (let cut = 1; cut < data.length; cut++) {
+      const head = data.subarray(0, cut);
+      const tail = data.subarray(cut);
+      const first = rx(1, 0, head);
+      const last = rx(3, cut, tail);
+      const boundary = { ...first.event, eventSeq: "2" };
+      const row = createStreamRowTextDecoder(encoding);
+      expect(row.present(first.event, false).text).toBe("");
+      expect(row.present(last.event, false).text).toBe("😀");
+      expect(texts([first])).toEqual([""]);
+      expect(texts([first, last])).toEqual(["😀"]);
+      const interrupted: Record<string, StreamItem[]> = {
+        seek: [first, rx(1, 0, tail)],
+        epoch: [
+          first,
+          { ...last, event: { ...last.event, sessionEpoch: "2" } },
+        ],
+        configuration: [
+          first,
+          { ...last, event: { ...last.event, configurationRevision: "2" } },
+        ],
+        disconnect: [
+          first,
+          {
+            kind: "source",
+            event: {
+              ...boundary,
+              kind: "lifecycle",
+              payload: { state: "disconnected" },
+            },
+          },
+          last,
+        ],
+        sourceGap: [
+          first,
+          {
+            kind: "source",
+            event: {
+              ...boundary,
+              kind: "gap",
+              payload: { reason: "backend_loss", knownExtent: false },
+            },
+          },
+          last,
+        ],
+        readerGap: [
+          first,
+          {
+            kind: "reader_gap",
+            gap: {
+              hostId: boundary.hostId,
+              instanceEpoch: boundary.instanceEpoch,
+              sessionId: boundary.sessionId,
+              sessionEpoch: boundary.sessionEpoch,
+              reason: "reader_overflow",
+              missingEventRange: { start: "2", end: "3" },
+            },
+          },
+          last,
+        ],
+      };
+      const isolated = [
+        createTextDecoder(encoding).decode(head),
+        createTextDecoder(encoding).decode(tail, { stream: true }),
+      ];
+      row.present(first.event, true);
+      row.reset();
+      expect(row.present(last.event, false).text).toBe(isolated[1]);
+      for (const [reason, items] of Object.entries(interrupted)) {
+        const note = `${reason} at byte ${cut}`;
+        expect(texts(items), note).toEqual(isolated);
+        expect(receiveEncodingSample(items), note).toBe(
+          String.fromCharCode(...tail),
+        );
+        expect(receiveTextSample(items).bytes, note).toBe(
+          String.fromCharCode(...tail),
+        );
+      }
+    }
+  },
+);
+
+it("uses the same clock and message fragment boundaries for mapped detection and text", () => {
+  const head = rx(1, 0, "A", message("id", "0", "3"));
+  const tail = rx(2, 1, "B", message("id", "1", "3"));
+  const otherClock = {
+    ...tail,
+    event: { ...tail.event, time: { ...tail.event.time, clockId: "other" } },
+  };
+  expect(receiveTextSample([head, tail]).bytes).toBe("AB");
+  expect(receiveEncodingSample([head, otherClock])).toBe("AB");
+  for (const after of [otherClock, rx(2, 1, "B", message("id", "2", "3"))]) {
+    expect(receiveTextSample([head, after]).bytes).toBe("B");
+    expect(
+      projectMappedReceive([head, after], "utf-8", rules).rows,
+    ).toHaveLength(2);
+  }
+});
 
 it("combines contiguous UTF-8, newline and backspace fragments without crossing a separate message", () => {
   const input = [

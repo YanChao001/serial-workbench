@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
-import { compactStreamTime, presentStreamTimes } from "./stream-presentation";
+import { historyAfter, ReceiveHistoryBuffer } from "@/lib/receive-history";
+import {
+  compactStreamTime,
+  presentStreamTimes,
+  streamDuration,
+  streamTimeTitle,
+} from "./stream-presentation";
+import { labels, txItem } from "./test-fixtures";
 
 it("shows local wall time with milliseconds without a UTC suffix", () => {
   expect(compactStreamTime("2026-11-11T05:50:01.001Z", "Asia/Shanghai")).toBe(
@@ -35,6 +42,201 @@ function source(ns: string, clockId = "clock"): StreamItem {
   return { kind: "source", event };
 }
 
+it("uses the recorded wall-clock digits and respects the declared resolution", () => {
+  const timestamp = "2026-11-11T01:02:03.123456789+08:00";
+  const options = {
+    format: "utcDateTime",
+    unit: "ns",
+    resolutionNs: "1",
+  } as const;
+  expect(
+    compactStreamTime(timestamp, undefined, {
+      ...options,
+      unit: "ms",
+      resolutionNs: "1000000000",
+    }),
+  ).toBe("2026-11-10 17:02:03Z");
+  expect(compactStreamTime(timestamp, undefined, options)).toBe(
+    "2026-11-10 17:02:03.123456789Z",
+  );
+  expect(
+    compactStreamTime(timestamp, undefined, {
+      ...options,
+      resolutionNs: "1000000",
+    }),
+  ).toBe("2026-11-10 17:02:03.123Z");
+  expect(
+    compactStreamTime("2026-11-10T17:02:03.456Z", undefined, options),
+  ).toBe("2026-11-10 17:02:03.456Z");
+  expect(compactStreamTime("2026-11-10T17:02:03Z", undefined, options)).toBe(
+    "2026-11-10 17:02:03Z",
+  );
+  expect(
+    compactStreamTime(timestamp, "Asia/Shanghai", {
+      ...options,
+      format: "localTimeOnly",
+      unit: "µs",
+    }),
+  ).toBe("01:02:03.123456");
+  expect(
+    compactStreamTime(timestamp, "UTC", {
+      ...options,
+      format: "localDateTime",
+      unit: "s",
+    }),
+  ).toBe("2026-11-10 17:02:03");
+});
+
+it("rescales exact elapsed nanoseconds without float rounding or zeroing short intervals", () => {
+  expect(streamDuration("18446744073709551615", "s")).toBe(
+    "18446744073.709551615 s",
+  );
+  expect(streamDuration("1", "ms")).toBe("0.000001 ms");
+  expect(streamDuration("12500", "µs")).toBe("12.5 µs");
+  expect(streamDuration("0", "s")).toBe("0 s");
+  expect(streamDuration("999", "ns")).toBe("999 ns");
+});
+
+it("keeps the ordinary receive title compact and distinguishes the source clock from an idle threshold", () => {
+  const item = source("1");
+  expect(streamTimeTitle(item, labels)).toBeUndefined();
+  expect(streamTimeTitle({ ...item, receiveIdleMs: 100 }, labels)).toBe(
+    "Receive idle gap 100 ms · Host read · 1000000 ns",
+  );
+});
+
+it("reports the displayed TX clock, signed offset and uncertainty without rounding", () => {
+  const item = txItem("tx");
+  if (item.kind !== "source") throw new Error("Expected a source event");
+  const displayTime = {
+    ...item.event.time,
+    clockId: "peer-clock",
+    sourceWallTime: "2026-11-08T23:59:59.999999999Z",
+    sourceMonoNs: "9007199254740993",
+    precision: {
+      source: "line_capture" as const,
+      resolutionNs: "20",
+      syncMethod: "ptp",
+      offsetEstimateNs: "-9007199254740993",
+      offsetErrorNs: "0",
+      rttNs: "139",
+    },
+  };
+  const shown = { ...item, displayTime };
+  const title = streamTimeTitle(shown, labels);
+  expect(title).toContain("Line capture · 20 ns");
+  expect(title).not.toContain("Receive idle gap");
+  expect(title).toContain("Clock ID · peer-clock");
+  expect(title).toContain("Synchronization · ptp");
+  expect(title).toContain(displayTime.sourceWallTime);
+  expect(title).toContain(displayTime.receivedWallTime);
+  expect(title).toContain("Estimated offset · -9007199254740993 ns");
+  expect(title).toContain("Offset uncertainty · 0 ns");
+  expect(title).toContain("Round trip · 139 ns");
+  expect(presentStreamTimes([shown])[0]?.time).toBe(displayTime);
+  expect(
+    streamTimeTitle(
+      {
+        ...item,
+        displayTime: {
+          ...displayTime,
+          precision: { ...displayTime.precision, offsetErrorNs: undefined },
+        },
+      },
+      labels,
+    ),
+  ).toContain("Offset uncertainty · Unknown");
+});
+
+it("keeps hidden blocks in the clock history without measuring against them", () => {
+  const times = presentStreamTimes(
+    [
+      source("10"),
+      source("20"),
+      source("100", "other"),
+      source("30"),
+      source("25"),
+      source("35"),
+      source("42"),
+    ],
+    new Set([1, 3, 5, 6]),
+  );
+  expect(times[1]).toMatchObject({ relativeNs: "10", intervalNs: null });
+  expect(times[3]).toMatchObject({ relativeNs: "20", intervalNs: null });
+  expect(times[5]).toMatchObject({ relativeNs: "10", intervalNs: null });
+  expect(times[6]).toMatchObject({ relativeNs: "17", intervalNs: "7" });
+});
+
+function chunk(index: number, elapsed: number, session = "session") {
+  const item = source(String(9_007_199_254_740_993n + BigInt(elapsed)));
+  if (item.kind !== "source" || item.event.kind !== "rx")
+    throw new Error("Expected an RX fixture");
+  item.event.sessionId = session;
+  item.event.eventSeq = String(index + 1);
+  item.event.time.precision.resolutionNs = "1";
+  item.event.payload = {
+    byteStart: String(index * 2),
+    byteEnd: String(index * 2 + 2),
+    bytesBase64: "QUI=",
+  };
+  return item;
+}
+
+it("keeps compacted RX origins and detects a clock reset hidden by a later chunk", () => {
+  const history = new ReceiveHistoryBuffer();
+  history.append([chunk(0, 10), chunk(1, 14), chunk(2, 5)]);
+  const frozen = history.items();
+  history.append([
+    chunk(3, 15),
+    chunk(4, 200_000_015),
+    chunk(5, 200_000_024),
+    chunk(0, 200_000_025, "other"),
+    chunk(1, 200_000_032, "other"),
+  ]);
+  expect(presentStreamTimes(frozen)[1]?.relativeNs).toBe("0");
+  const displayed = history.items();
+  expect(presentStreamTimes(displayed)).toMatchObject([
+    { relativeNs: "4", intervalNs: null },
+    { relativeNs: "10", intervalNs: null },
+    { relativeNs: "200000019", intervalNs: "200000009" },
+    { relativeNs: "7", intervalNs: null },
+  ]);
+  const rebuilt = new ReceiveHistoryBuffer();
+  rebuilt.append(displayed);
+  expect(presentStreamTimes(rebuilt.items())).toEqual(
+    presentStreamTimes(displayed),
+  );
+});
+
+it("drops the RX time anchor only when its last byte is cleared or trimmed", () => {
+  const history = new ReceiveHistoryBuffer();
+  history.append([chunk(0, 10), chunk(1, 14)]);
+  const displayed = history.items();
+  for (const removed of [1, 2]) {
+    const relativeNs = removed === 1 ? "4" : "0";
+    const cleared = historyAfter(displayed, {
+      eventSeq: "1",
+      rxEnd: String(removed),
+      txEnd: "0",
+    });
+    expect(presentStreamTimes(cleared)[0]?.relativeNs).toBe(relativeNs);
+    history.setLimits({ maxRecords: 1, maxBytes: 4 - removed });
+    expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe(relativeNs);
+  }
+  expect(presentStreamTimes(displayed)[0]?.relativeNs).toBe("4");
+});
+
+it("uses the first retained raw time when trimming a compacted RX prefix", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 8, maxBytes: 5 },
+    { preserveSource: true },
+  );
+  history.append([chunk(0, 10), chunk(1, 15), chunk(2, 22), chunk(3, 28)]);
+  expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe("13");
+  history.append([chunk(4, 35)]);
+  expect(presentStreamTimes(history.items())[0]?.relativeNs).toBe("13");
+});
+
 it("subtracts U64 timestamps without losing nanoseconds above Number precision", () => {
   const times = presentStreamTimes([
     source("9007199254740993"),
@@ -52,6 +254,20 @@ it("starts a new relative origin when a replay seeks backwards on the same clock
   const times = presentStreamTimes([source("30"), source("10"), source("15")]);
   expect(times[1]).toMatchObject({ relativeNs: "0", intervalNs: null });
   expect(times[2]).toMatchObject({ relativeNs: "5", intervalNs: "5" });
+});
+
+it("detects a backwards seek even when another source separates two samples", () => {
+  const times = presentStreamTimes([
+    source("10"),
+    source("30"),
+    source("40", "other"),
+    source("20"),
+    source("25"),
+    source("45", "other"),
+  ]);
+  expect(times[3]).toMatchObject({ relativeNs: "0", intervalNs: null });
+  expect(times[4]).toMatchObject({ relativeNs: "5", intervalNs: "5" });
+  expect(times[5]).toMatchObject({ relativeNs: "5", intervalNs: null });
 });
 
 it("marks missing time and refuses intervals across a reader gap or a different clock", () => {
@@ -75,6 +291,8 @@ it("marks missing time and refuses intervals across a reader gap or a different 
   expect(times[1]).toMatchObject({ absolute: null, intervalNs: null });
   expect(times[2]).toMatchObject({ relativeNs: "10", intervalNs: null });
   expect(times[3]).toMatchObject({ relativeNs: "0", intervalNs: null });
+  const sought = presentStreamTimes([source("30"), gap, source("10")]);
+  expect(sought[2]).toMatchObject({ relativeNs: "0", intervalNs: null });
 });
 
 it("uses source wall time when supplied and refuses an interval over a source gap or epoch", () => {

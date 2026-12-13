@@ -1,6 +1,6 @@
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
 import { historyTxRecordKey } from "@/lib/receive-history";
-import { streamSourceKey } from "@/lib/stream-source";
+import { isEmptyMessage, streamSourceKey } from "@/lib/stream-source";
 
 type ReceiveEvent = Extract<RawEvent, { kind: "rx" }>;
 type ReceiveRange = { event: ReceiveEvent; start: bigint; end: bigint };
@@ -15,15 +15,31 @@ function receiveKey(event: ReceiveEvent) {
   ]);
 }
 
+// 空报文没有可相交的字节区间，同一偏移上的多条消息按原始事件区分。
+function emptyMessageKey(event: ReceiveEvent) {
+  if (!isEmptyMessage(event)) return;
+  return JSON.stringify([
+    receiveKey(event),
+    event.eventSeq,
+    event.payload.byteStart,
+  ]);
+}
+
 export function indexStreamSourceEvents(
   items: readonly StreamItem[],
 ): StreamSourceEvents {
   const receive = new Map<string, ReceiveRange[]>();
+  const emptyMessages = new Map<string, ReceiveEvent>();
   const transmit = new Map<string, RawEvent[]>();
   for (const item of items) {
     if (item.kind !== "source") continue;
     const { event } = item;
     if (event.kind === "rx") {
+      const emptyKey = emptyMessageKey(event);
+      if (emptyKey) {
+        emptyMessages.set(emptyKey, event);
+        continue;
+      }
       const key = receiveKey(event);
       const ranges = receive.get(key) ?? [];
       ranges.push({
@@ -45,6 +61,11 @@ export function indexStreamSourceEvents(
     if (event.kind !== "rx") {
       const key = historyTxRecordKey({ kind: "source", event });
       return (key && transmit.get(key)) || [event];
+    }
+    const emptyKey = emptyMessageKey(event);
+    if (emptyKey) {
+      const original = emptyMessages.get(emptyKey);
+      return original ? [original] : [];
     }
     const ranges = receive.get(receiveKey(event));
     if (!ranges) return [];

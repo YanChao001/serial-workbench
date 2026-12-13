@@ -972,8 +972,8 @@ fn encode_dcb(mut baseline: DCB, config: &SerialConfiguration) -> BackendResult<
         }
         FlowControl::XonXoff => {
             baseline._bitfield |= (1 << 8) | (1 << 9);
-            baseline.XonChar = 0x11;
-            baseline.XoffChar = 0x13;
+            baseline.XonChar = super::XON as i8;
+            baseline.XoffChar = super::XOFF as i8;
         }
     }
     Ok(baseline)
@@ -996,7 +996,9 @@ fn decode_dcb(actual: &DCB, policy: &SerialConfiguration) -> BackendResult<Seria
         (false, false, 0 | 1, 0 | 1, 0) => FlowControl::None,
         (true, false, 0 | 1, 2, 0) => FlowControl::RtsCts,
         (false, true, 2, 0 | 1, 0) => FlowControl::DsrDtr,
-        (false, false, 0 | 1, 0 | 1, 3) => FlowControl::XonXoff,
+        (false, false, 0 | 1, 0 | 1, 3) => {
+            super::decode_xon_xoff(actual.XonChar as u8, actual.XoffChar as u8)?
+        }
         _ => {
             return Err(super::unsupported(
                 "Driver returned an unsupported flow-control combination",
@@ -1139,6 +1141,256 @@ mod tests {
         assert!(error.is_none());
     }
 
+    async fn private_pipe() -> (
+        tokio::net::windows::named_pipe::NamedPipeServer,
+        OwnedHandle,
+    ) {
+        use std::os::windows::fs::OpenOptionsExt;
+        use tokio::{net::windows::named_pipe::ServerOptions, time::timeout};
+
+        // 仅对端交给 Tokio。被测句柄使用串口的 OVERLAPPED 事件和取消路径。
+        let name = format!(r"\\.\pipe\swb-serial-io-{}", uuid::Uuid::new_v4());
+        let peer = ServerOptions::new()
+            .first_pipe_instance(true)
+            .max_instances(1)
+            .reject_remote_clients(true)
+            .create(&name)
+            .unwrap();
+        let client = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_OVERLAPPED)
+            .open(name)
+            .unwrap();
+        let wait = Duration::from_secs(5);
+        timeout(wait, peer.connect()).await.unwrap().unwrap();
+        (peer, client.into())
+    }
+
+    #[tokio::test]
+    async fn private_pipe_reaps_cancel_and_keeps_prefix_on_disconnect() {
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            time::timeout,
+        };
+
+        let (mut peer, client) = private_pipe().await;
+        let wait = Duration::from_secs(5);
+        let mut api = Win32Api(client.as_raw_handle());
+
+        // 对端尚未发送，零预算会在真实 ReadFile 提交后取消并回收请求。
+        let mut empty = [0; 8];
+        let cancelled = overlapped_io(
+            &mut api,
+            IoBuffer::Read(&mut empty),
+            Duration::ZERO,
+            None,
+            None,
+        );
+        assert!(matches!(
+            cancelled,
+            IoCompletion::Unconfirmed(ERROR_OPERATION_ABORTED)
+        ));
+
+        let request = [0, 0xff, 0x11, 0x13];
+        let sent = overlapped_io(&mut api, IoBuffer::Write(&request), wait, None, None);
+        let receipt = settle_write(0, request.len(), sent);
+        assert_eq!(
+            receipt.accepted_ranges,
+            [super::super::range(0, request.len())]
+        );
+        assert!(receipt.unknown_ranges.is_empty() && receipt.error.is_none());
+        let mut received = [0; 4];
+        timeout(wait, peer.read_exact(&mut received))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(received, request);
+
+        let reply = [0xfe, 0x0d, 0x0a, 0];
+        timeout(wait, peer.write_all(&reply))
+            .await
+            .unwrap()
+            .unwrap();
+        let mut peer = Some(peer);
+        let (block, error) = read_burst(16, wait, |bytes, budget| {
+            let result = overlapped_io(&mut api, IoBuffer::Read(bytes), budget, None, None);
+            if let Some(peer) = peer.take() {
+                peer.disconnect().unwrap();
+            }
+            result
+        })
+        .unwrap();
+        assert_eq!(&*block.bytes, &reply);
+        let error = error.expect("the burst must report the disconnect after its prefix");
+        let details = serde_json::to_value(&error.error.details).unwrap();
+        let code: u32 = details["osCode"].as_str().unwrap().parse().unwrap();
+        assert!(
+            [ERROR_BROKEN_PIPE, ERROR_PIPE_NOT_CONNECTED, ERROR_NO_DATA].contains(&code),
+            "{details}"
+        );
+    }
+
+    #[tokio::test]
+    async fn private_pipe_cancel_after_peer_reads_prefix_keeps_pending_write_unknown() {
+        use super::super::NativePort;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio::{io::AsyncReadExt, time::timeout};
+
+        let (mut peer, client) = private_pipe().await;
+        let (mut port, claims) = test_port(client, false);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let bytes = Arc::<[u8]>::from(vec![0x5a; TX_MAX_BYTES]);
+        let payload = Arc::downgrade(&bytes);
+        let mut write = port
+            .begin_write(
+                WritePayload::owned(bytes),
+                Duration::from_secs(30),
+                cancelled.clone(),
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap();
+        assert!(write.poll().is_none());
+
+        // 对端只消费前缀，单次 WriteFile 仍在等待管道腾出空间。
+        let wait = Duration::from_secs(5);
+        let mut prefix = [0; 4];
+        timeout(wait, peer.read_exact(&mut prefix))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(prefix, [0x5a; 4]);
+        assert!(write.poll().is_none(), "expected a blocked WriteFile");
+        assert!(payload.strong_count() > 0);
+        cancelled.store(true, Ordering::SeqCst);
+
+        // 等原生线程回收请求并释放载荷，避免把 owner 超时返回的未知结果当成原生取消成功。
+        let receipt = timeout(wait, async {
+            loop {
+                if payload.strong_count() == 0
+                    && let Some(result) = write.poll()
+                {
+                    break result.unwrap();
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("pending WriteFile was not reaped on cancellation");
+        assert!(receipt.accepted_ranges.is_empty());
+        assert_eq!(
+            receipt.unknown_ranges,
+            [super::super::range(0, TX_MAX_BYTES)]
+        );
+        let error = receipt.error.unwrap();
+        assert_eq!(error.code, "CANCELLED");
+        let details = serde_json::to_value(&error.details).unwrap();
+        assert_eq!(details["osCode"], ERROR_OPERATION_ABORTED.to_string());
+        assert!(
+            port.resource()
+                .unwrap()
+                .claim
+                .isolated
+                .load(Ordering::SeqCst)
+        );
+        assert_eq!(claims.lock().unwrap().len(), 1);
+        port.close().unwrap();
+        assert!(claims.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn private_pipe_read_cancel_does_not_abort_blocked_write() {
+        use super::super::NativePort;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            time::timeout,
+        };
+
+        let (mut peer, client) = private_pipe().await;
+        let (mut port, claims) = test_port(client, false);
+        let bytes: Arc<[u8]> = (0..TX_MAX_BYTES)
+            .map(|i| (i ^ (i >> 8) ^ (i >> 16)) as u8)
+            .collect();
+        let mut write = port
+            .begin_write(
+                WritePayload::owned(bytes.clone()),
+                Duration::from_secs(30),
+                Arc::new(AtomicBool::new(false)),
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap();
+        assert!(write.poll().is_none());
+        let wait = Duration::from_secs(5);
+        let mut received = vec![0; bytes.len()];
+        timeout(wait, peer.read_exact(&mut received[..4]))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(received[..4], bytes[..4]);
+        assert!(write.poll().is_none(), "expected a blocked WriteFile");
+
+        // 同一句柄上的 WriteFile 仍未完成，取消只能针对这次 ReadFile。
+        let resource = port.resource().unwrap();
+        let mut reply = [0; 4];
+        let read = |buffer: &mut [u8], budget| {
+            WindowsPort::io(resource, IoBuffer::Read(buffer), budget, None, None)
+        };
+        assert!(matches!(
+            read(&mut reply, Duration::ZERO),
+            IoCompletion::Unconfirmed(ERROR_OPERATION_ABORTED)
+        ));
+        let marker = [0xff, 0x11, 0x13, 0];
+        timeout(wait, peer.write_all(&marker))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(read(&mut reply, wait), IoCompletion::Completed(4)));
+        assert_eq!(reply, marker);
+        assert!(
+            write.poll().is_none(),
+            "read cancellation disturbed the write"
+        );
+
+        timeout(wait, peer.read_exact(&mut received[4..]))
+            .await
+            .expect("write did not resume when the peer drained the pipe")
+            .unwrap();
+        assert!(
+            received.as_slice() == bytes.as_ref(),
+            "write payload changed"
+        );
+        let receipt = timeout(wait, async {
+            loop {
+                if let Some(result) = write.poll() {
+                    break result.unwrap();
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("missing write completion");
+        assert_eq!(
+            receipt.accepted_ranges,
+            [super::super::range(0, bytes.len())]
+        );
+        assert!(receipt.unknown_ranges.is_empty() && receipt.error.is_none());
+        assert!(!resource.claim.isolated.load(Ordering::SeqCst));
+
+        // 后续标记必须紧跟原始载荷，不能有重复提交的尾部。
+        let sent = WindowsPort::io(resource, IoBuffer::Write(&marker), wait, None, None);
+        assert!(matches!(sent, IoCompletion::Completed(4)));
+        let mut tail = [0; 4];
+        timeout(wait, peer.read_exact(&mut tail))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(tail, marker);
+        port.close().unwrap();
+        assert!(claims.lock().unwrap().is_empty());
+    }
+
     #[test]
     fn continuous_reads_have_a_short_finite_first_byte_wait() {
         for (requested, actual) in [(0, 1), (1, 1), (5, 2), (20, 2), (500, 2)] {
@@ -1151,21 +1403,25 @@ mod tests {
     type TestClaims = super::super::SerialClaims;
 
     fn isolated_event_port() -> (WindowsPort, TestClaims) {
-        let id = Id::try_from("isolated-event-port").unwrap();
+        let handle = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
+        assert!(!handle.is_null());
+        test_port(unsafe { OwnedHandle::from_raw_handle(handle) }, true)
+    }
+
+    fn test_port(handle: OwnedHandle, isolated: bool) -> (WindowsPort, TestClaims) {
+        let id = Id::try_from("test-native-port").unwrap();
         let claims = Arc::new(std::sync::Mutex::new(std::collections::HashMap::from([(
             super::super::SerialOwner::Native(id.clone()),
             vec![super::super::SerialAddress::locator(
-                "test-event".to_owned(),
+                "test-handle".to_owned(),
             )],
         )])));
-        let handle = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
-        assert!(!handle.is_null());
         let resource = Arc::new(PortResource::new(
-            unsafe { OwnedHandle::from_raw_handle(handle) },
+            handle,
             super::super::SerialClaim {
                 id,
                 claims: claims.clone(),
-                isolated: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                isolated: Arc::new(std::sync::atomic::AtomicBool::new(isolated)),
                 released: false,
             },
         ));
@@ -1268,6 +1524,10 @@ mod tests {
                     assert_eq!(api.written[0].Parity, wire);
                     assert_eq!(api.written[0].StopBits, stop);
                     assert_eq!(api.written[0]._bitfield, expected_flags);
+                    if flow_control == FlowControl::XonXoff {
+                        assert_eq!(api.written[0].XonChar, 0x11);
+                        assert_eq!(api.written[0].XoffChar, 0x13);
+                    }
                     assert_eq!(actual.data_bits, data_bits);
                     assert_eq!(actual.parity, parity);
                     assert_eq!(actual.stop_bits, stop_bits);
@@ -1285,6 +1545,8 @@ mod tests {
             Parity: SPACEPARITY,
             StopBits: TWOSTOPBITS,
             _bitfield: 0x303,
+            XonChar: 0x11,
+            XoffChar: 0x13,
             ..Default::default()
         };
         let mut api = States {
@@ -1551,19 +1813,67 @@ mod tests {
     }
 
     #[test]
+    fn dcb_distinguishes_custom_baud_requests_from_driver_readback() {
+        for (baud, reported) in [
+            (1, 1),
+            (250_000, 250_000),
+            (1_500_000, 921_600),
+            (u32::MAX, u32::MAX),
+        ] {
+            let requested = SerialConfiguration {
+                baud_rate: PositiveU64::try_from(U64::from(u64::from(baud))).unwrap(),
+                ..Default::default()
+            };
+            let observed = DCB {
+                BaudRate: reported,
+                ByteSize: 8,
+                _bitfield: 0x1011,
+                ..Default::default()
+            };
+            let mut api = States {
+                reads: [Ok(DCB::default()), Ok(observed)].into(),
+                written: vec![],
+                calls: vec![],
+            };
+            let actual = apply_configuration(&mut api, &requested).unwrap();
+            assert_eq!(api.calls, ["get", "set", "get"]);
+            assert_eq!(api.written[0].BaudRate, baud);
+            assert_eq!(actual.baud_rate.get(), u64::from(reported));
+            let receipt = super::super::configuration_receipt(&requested, &actual).unwrap();
+            let field = receipt
+                .fields
+                .iter()
+                .find(|field| field.field == "baudRate")
+                .unwrap();
+            let expected = if baud == reported {
+                FieldStatus::Applied
+            } else {
+                FieldStatus::Rejected
+            };
+            assert_eq!(field.status, expected);
+            assert_eq!(
+                receipt.readback["baudRate"],
+                JsonValue::String(reported.to_string())
+            );
+            assert_eq!(field.actual.as_ref(), receipt.readback.get("baudRate"));
+        }
+    }
+
+    #[test]
     fn dcb_rejects_baud_overflow_instead_of_truncation() {
         let config = SerialConfiguration {
             baud_rate: PositiveU64::try_from(U64::from(u64::from(u32::MAX) + 1)).unwrap(),
             ..Default::default()
         };
-        assert_eq!(
-            encode_dcb(DCB::default(), &config)
-                .err()
-                .unwrap()
-                .error
-                .code,
-            "UNSUPPORTED_CAPABILITY"
-        );
+        let mut api = States {
+            reads: [Ok(DCB::default())].into(),
+            written: vec![],
+            calls: vec![],
+        };
+        let error = apply_configuration(&mut api, &config).unwrap_err();
+        assert_eq!(error.error.code, "UNSUPPORTED_CAPABILITY");
+        assert_eq!(api.calls, ["get"]);
+        assert!(api.written.is_empty());
     }
 
     #[test]
@@ -1575,6 +1885,8 @@ mod tests {
             Parity: 4,
             StopBits: 2,
             _bitfield: 0x303,
+            XonChar: 0x11,
+            XoffChar: 0x13,
             ..Default::default()
         };
         let actual = decode_dcb(&observed, &requested).unwrap();
@@ -1583,6 +1895,20 @@ mod tests {
         assert_eq!(actual.parity, Parity::Space);
         assert_eq!(actual.stop_bits, StopBits::Two);
         assert_eq!(actual.flow_control, FlowControl::XonXoff);
+        for (start, stop) in [(0x12, 0x13), (0x11, 0x12)] {
+            let mut changed = observed;
+            changed.XonChar = start;
+            changed.XoffChar = stop;
+            assert_eq!(
+                decode_dcb(&changed, &requested).unwrap_err().error.code,
+                "UNSUPPORTED_CAPABILITY"
+            );
+            changed._bitfield &= !0x300;
+            assert_eq!(
+                decode_dcb(&changed, &requested).unwrap().flow_control,
+                FlowControl::None
+            );
+        }
         // 单向 XON 不是请求的完整双向 XON/XOFF，不能读回成成功。
         assert!(
             decode_dcb(

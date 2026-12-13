@@ -9,7 +9,9 @@ export const waylandLaunchScenarios = [
 
 /** 原生窗口测试会主动激活窗口，必须在启动构建或进程前明确选择前台运行。 */
 export function parseE2EOptions(args) {
+  const basic = ["fresh", "persisted", "centered"];
   const modes = {
+    "virtual-only": basic,
     "terminal-manual": ["terminal-manual"],
     "terminal-automated": ["terminal-automated"],
     "chart-automated": ["chart-automated"],
@@ -45,7 +47,7 @@ export function parseE2EOptions(args) {
     )
   )
     throw new Error(
-      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --file-transfer | --device-tls | --marketplace | --send-preprocess | --protocol-learning | --device-files | --lan].",
+      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--virtual-only | --terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --file-transfer | --device-tls | --marketplace | --send-preprocess | --protocol-learning | --device-files | --lan].",
     );
   if (!args.includes("--interactive"))
     throw new Error(
@@ -54,9 +56,11 @@ export function parseE2EOptions(args) {
     );
   return {
     skipBuild: args.includes("--skip-build"),
+    ...(specialized[0] === "virtual-only" && { virtualOnly: true }),
     withNodeRuntime:
       specialized.some(
         (mode) =>
+          mode === "virtual-only" ||
           /^(terminal|chart)-/.test(mode) ||
           mode === "firmware" ||
           mode === "offline-fixture" ||
@@ -71,6 +75,6 @@ export function parseE2EOptions(args) {
           mode === "protocol-learning" ||
           mode === "device-files",
       ) || args.includes("--with-node-runtime"),
-    phases: modes[specialized[0]] ?? ["fresh", "persisted", "centered"],
+    phases: modes[specialized[0]] ?? basic,
   };
 }

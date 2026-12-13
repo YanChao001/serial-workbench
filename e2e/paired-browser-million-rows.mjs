@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
+import { startFrameProbe } from "./paired-browser-frame-probe.mjs";
 import { processMemory } from "./paired-browser-process-memory.mjs";
 import { startRenderingTrace } from "./paired-browser-rendering-trace.mjs";
 
@@ -22,64 +23,8 @@ async function receive(kind) {
   return message;
 }
 
-async function startFrameProbe(page, captureScriptSources = false) {
-  await page.evaluate((captureScriptSources) => {
-    const started = performance.now();
-    const callbacks = [];
-    const longFrames = [];
-    let handle;
-    function frame(time) {
-      callbacks.push(time - started);
-      handle = requestAnimationFrame(frame);
-    }
-    function collect(entries) {
-      for (const entry of entries) {
-        if (entry.startTime < started) continue;
-        longFrames.push({
-          startMs: entry.startTime - started,
-          durationMs: entry.duration,
-          blockingMs: entry.blockingDuration,
-          scripts: entry.scripts.map((script) => ({
-            invoker: script.invoker,
-            durationMs: script.duration,
-            forcedStyleAndLayoutMs: script.forcedStyleAndLayoutDuration,
-            ...(captureScriptSources
-              ? {
-                  source: script.sourceURL?.split(/[?#]/, 1)[0],
-                  sourceFunction: script.sourceFunctionName,
-                  sourcePosition: script.sourceCharPosition,
-                }
-              : {}),
-          })),
-        });
-      }
-    }
-    const observer = PerformanceObserver.supportedEntryTypes.includes(
-      "long-animation-frame",
-    )
-      ? new PerformanceObserver((list) => collect(list.getEntries()))
-      : undefined;
-    observer?.observe({ type: "long-animation-frame" });
-    handle = requestAnimationFrame(frame);
-    window.finishMillionRowFrameProbe = () => {
-      cancelAnimationFrame(handle);
-      if (observer) {
-        collect(observer.takeRecords());
-        observer.disconnect();
-      }
-      delete window.finishMillionRowFrameProbe;
-      return {
-        startedAtUnixMs: performance.timeOrigin + started,
-        elapsedMs: performance.now() - started,
-        callbacks,
-        longFrames: observer ? longFrames : null,
-      };
-    };
-  }, captureScriptSources);
-}
-
 async function readFrameProbe(page) {
-  const timing = await page.evaluate(() => window.finishMillionRowFrameProbe());
+  const timing = await page.evaluate(() => window.finishWorkbenchFrameProbe());
   const intervals = timing.callbacks
     .slice(1)
     .map((time, index) => time - timing.callbacks[index])
@@ -168,7 +113,7 @@ async function startReplayVisibilityProbe(receiveLog) {
 async function reportReplayRenderer(page) {
   try {
     const evidence = await page.evaluate(() => {
-      const frames = window.finishMillionRowFrameProbe?.();
+      const frames = window.finishWorkbenchFrameProbe?.();
       return {
         messages: window.millionRowReplayMessages,
         visibility: window.finishMillionRowReplayVisibility?.(),
@@ -584,7 +529,7 @@ try {
   const idleFrames = await readFrameProbe(page);
   if (traceReplay) {
     await startReplayVisibilityProbe(receiveLog);
-    await startFrameProbe(page, true);
+    await startFrameProbe(page, { captureScriptSources: true });
     replayRendererActive = true;
   }
   if (process.env.SWB_MILLION_ROWS_RENDER_TRACE === "1") {

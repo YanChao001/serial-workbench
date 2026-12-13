@@ -1,0 +1,173 @@
+# 插件与市场验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[签名运行时与 SDK](#签名运行时与-sdk) · [市场目录与归档](#宿主市场目录与归档fut-07) · [签名参考包](#签名参考包) · [终端参考包验收](#终端参考包验收) · [图表参考包后台采样](#图表参考包后台采样) · [自动化参考包后台应答](#自动化参考包后台应答)
+
+## 签名运行时与 SDK
+
+先按[资源准备](../../resources/runtime/README.md)准备目标平台的正式资源根，用绝对路径设置 `SWB_NODE_RUNTIME_TEST_ROOT`；macOS 在构建前还须绑定同套 `SWB_NODE_RUNTIME_BUILD_IMAGE`。完整环境及执行顺序以[专项工作流](../../.github/workflows/runtime-preflight.yml)为准。按影响从下列入口选用，默认 workspace 的 ignored 项不计通过：
+
+```sh
+cargo test --locked -p serial-workbench-host --test node_packages verified_backend_ -- --ignored --test-threads=1
+cargo test --locked -p serial-workbench-host --lib native_node_ -- --ignored --test-threads=1 --nocapture
+```
+
+前者经签名包安装、确认、启用运行实际处理器；后者覆盖撤权与提交竞态、恢复、父子任务、worker 故障、结果访问与 Raw/Capture 连续性。macOS 另跑 `cargo test --locked -p serial-workbench-host --lib native_macos_ -- --ignored --test-threads=1` 核验监护和实际退出。逻辑时钟推进、取消 ACK 与 OS 进程退出是不同证据。
+
+托管定向复测启用 `runtime_preflight` 并选择单一 `runtime_preflight_target`。`runtime_preflight_suite=host-ipc` 运行串口写入入队后的轮转、派生和 Raw 管道及 Host 与 Node 自动恢复。`macos-signature` 在所选 macOS 架构运行已复现失败的后台用例及原生安装布局与启动故障。默认 `all` 执行基础运行时检查。安装布局、Windows 安装器与更新、Linux／macOS 离线安装及 macOS 签名诊断各用独立 suite。`runtime_preflight` 与 `native_preflight` 互斥。里程碑仍用同一候选的完整四目标工作流验收。
+
+任务 Raw 专项使用同一原生资源根。测试持续接收 Virtual 数据，在后端准备页后暂缓交付，并核对四个 Raw 名额用满时的控制回执、取消、内存释放与录制回放。
+
+```sh
+cargo test --locked -p serial-workbench-host --lib native_node_task_raw_lane -- --ignored --test-threads=1 --nocapture
+```
+
+任务派生专项使用签名包从实际 Raw 事件发布样本，检查字节范围、配置摘要、满额时控制和录制、两路分页、过期、撤权及取消后的名额释放。将 `SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 指向同源程序，可对照相同 Operation 的公开成功回包。需要保留签名 ZIP 与实际回包时，将 `SWB_TEST_DERIVED_EVIDENCE` 设为尚不存在的证据目录。仍按 T06 核验固定负载的延迟与峰值。
+
+```sh
+cargo test --locked -p serial-workbench-host --lib native_node_task_derived_lane -- --ignored --test-threads=1 --nocapture
+```
+
+**作者 SDK 与 CLI/MCP：** `pnpm plugin-sdk:fixture` 检查作者类型并编译示例。将 `SWB_TEST_NODE_SDK_FIXTURE` 指向 `.cache/plugin-sdk/examples/native-parity.js` 的绝对路径，`SWB_TEST_CLI_BIN` / `SWB_TEST_MCP_BIN` 指向同源两程序，再运行：
+
+```sh
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_ -- --ignored --test-threads=1 --nocapture
+```
+
+这组通过官方 MCP SDK 和实际 CLI 检查公开目录、动作/查询、重放、结果读取与窄撤权，不替代 GUI、隔离视图或真实 MCP 产品客户端。
+
+### 宿主市场目录与归档（FUT-07）
+
+从仓库根运行 `cargo test --locked -p serial-workbench-host --test marketplace`。初始化 `marketplace/` 并将固定 Node 26.13.0 放到 `PATH` 后，用 `-- --include-ignored` 同时运行独立市场签发互通。测试使用隔离 Host 存储和临时目录，不需要公网服务。核对签名覆盖原始字节、目录身份与公钥、有效期、序号并发和重启后的回退拒绝。搜索核对兼容版本顺序、中文与全角检索、评分时间和公开讨论出处。
+
+SDK 兼容验收在同一签名目录中列出 `"0.1"`、`"0.2"`、`"0.3"` 和未知兼容值。核对当前 Host 选择最新的兼容发行，以及 SDK 值变化或同代际升级新增具名执行资源后重新确认执行信任。隔离 HTTPS 验收下载 SDK 声明不符的归档、错误声明为 `"0.1"` 的固件首字节规则和目录错标为 `"0.2"` 的具名映像，确认拒绝时安装记录保持原样。再用声明相符的目录安装同一份归档。安装记录验收核对旧 Host 拒绝未来格式并保留原件。新版在移除最后一个需要格式 `"3"` 的包后恢复到相应的格式 `"2"` 或 `"1"`。
+
+Windows x64 隔离对照使用 `ac4a65a1` 的 Host 和 CLI，以及两份一次性签名的测试包。两份归档分别声明 SDK `"0.2"` 和带首字节规则的历史 SDK `"0.1"`。新版经实际本机 IPC 安装后，修订从 12 增至 13，格式从 `"1"` 变为 `"2"`。旧版均返回 `FUTURE_FORMAT`，SQLite 安装字段及各自的全部包文件逐字节一致。新版卸载后，修订为 14，格式恢复 `"1"`。旧版重新读到原有 12 个包，初始安装内容及 101 个包文件保持原字节。隔离收据 `.cache/market-sdk-compatibility/downgrade-proof/compatibility-roundtrip-receipt.json` 记录新旧二进制和测试归档的摘要。约 32 MB 的历史双平台 esptool 测试包在旧调试 Host 达到 30 秒安装上限。正式目录及实际归档的安装耗时继续按发行专项核对。
+
+SDK `"0.3"` 在 Windows x64 用同一独立 profile 逐次安装签名的 `"0.2"` 包和声明具名映像的 `"0.3"` 包，再逐个卸载。真实本机 IPC 写入格式 `"1"` → `"2"` → `"3"` → `"2"` → `"1"`，修订由 12 增至 16。新版重启可读格式 `"3"`。支持 SDK `"0.2"` 的旧 Host 重启后返回 `FUTURE_FORMAT` 并保留原件。两次卸载后旧版分别读回格式 `"2"` 和 `"1"`，正文和插件文件逐字节对照各自的原始状态。工具未启用。收据在 `.cache/linux-named-image/roundtrip/restart-proof-p0ilmxtl/receipt.json`。
+
+下方 Windows 市场结果为早期候选证据，本机 `.cache/` 日志供原环境复查。当前软件状态查[四目标验收](#fut-07-software-acceptance)。 [早期交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
+
+Windows 的归档用例核对来源未获认可及已撤销时拒绝、归档字节变化及清单版本不符时拒绝、同源相容升级继承启用和执行信任、扩张用途后要求重新确认。独立市场使用固定 Node 的五项检查也通过。Host 初次归档集成日志在 `.cache/host-marketplace/windows-host-upgrade.log`。
+
+本机操作入口用 `market search`，配置方法见[宿主市场来源](../development.md#宿主市场来源)。Windows 的七项 `marketplace` 集成测试通过，其中实际 IPC 核对普通身份、缺失配置、HTTP URL 和将来配置格式的拒绝，签名目录核对两页评分投影与摘要变化。另有一项隔离 HTTPS 测试通过，覆盖临时 CA 信任链、未受信证书、分块响应、重定向、压缩及超额数据。用 `cargo test --locked -p serial-workbench-host --test marketplace_https market_https_checks_tls -- --ignored` 复验传输边界，机器上需有 OpenSSL 3 或将 `SWB_TEST_OPENSSL` 指向其绝对路径。日志在 `.cache/host-marketplace/https/windows-https-tests.log`。公开正式目录、独立原生桌面和跨平台发行继续验收。
+
+同源 CLI 与 Host 在独立 profile 检查缺失配置、HTTP 来源、续页缺少摘要和选择 LAN 路由这四种调用，确认 JSON 错误及退出码。自有 Host 用 `host stop` 正常结束。带二进制摘要的收据在 `.cache/host-marketplace/https/cli-receipt.json`。
+
+Windows 的联网安装用例在同一 Host 进程启用临时 CA，使用真实本机 IPC、回环 HTTPS 和签名 ZIP。普通身份和未经认可的来源均被拒绝。旧目录选择不触发 ZIP 请求。首次安装生成停用包，重试返回同一操作且仅下载一次。夹具批准并启用该包后，同源相容升级保留执行信任和启用状态。取消下载和撤销来源分别让服务端观察到连接关闭，两个失败路径均保留升级后的安装摘要和 revision 4。结果为 7 项市场集成和 2 项隔离 HTTPS 测试通过。日志在 `.cache/host-marketplace/install/windows-market-install.log`。
+
+同源 CLI 冒烟取当前安装 revision 后提交独立操作。两个 CLI 进程复用保存的市场上下文和请求 ID，得到同一操作 ID。无市场配置的操作以 `MARKET_NOT_CONFIGURED` 结算，向已结算操作请求取消不改变终态。普通上下文、调用方提供的归档 URL 和对非市场操作的市场取消均被拒绝。隔离 Host 正常退出，候选二进制摘要与结果见 `.cache/host-marketplace/install/cli-install-receipt.json`。
+
+Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --workers=1`，10 项通过。1240 × 840 英文场景核对显式搜索、评分数量与时间、讨论 URL、分页摘要、公钥指纹、版本切换和准确安装回执。410 × 520 中文场景实测展开侧栏时的窄正文，收起后核对按钮可达。取消接纳时焦点移至等待状态，实际结算后在同一处读到取消终态，安装列表保持原值。无头场景使用受控 Native IPC，与隔离 HTTPS 集成共同取证。日志和宽窄画面在 `.cache/host-marketplace/workbench/`。正式目录、原生窗口和适用平台按阶段接续验收。
+
+运行 `cargo test --locked -p serial-workbench-host --example stage_market_release`，按[整理市场发布候选](../development.md#整理市场发布候选)生成实际静态目录。Windows 8 项测试覆盖原样目录、签名、所有版本的归档、签名来源和清单、摘要不符、静态路径冲突、后续归档缺失时清理，以及过期前版的回退和同序号变更拒绝。独立 Node 签发工具使用临时目录密钥为实际 IO-15 ZIP 签发两个序号，候选工具保留原始索引、签名与归档字节，Node 搜索复核第二版摘要和包 ID。回环 HTTPS 用例读取候选工具生成的静态文件并经真实 Host 安装同一个 ZIP，之后运行 IO-15 收发闭环。日志及收据在 `.cache/host-marketplace/publication/`。正式目录仍需发行者签发，以及实际公开评分来源和 HTTPS 端点验收。
+
+在 `main@35a21f15` 上复验时，8 项发布整理、7 项市场 Host、3 项真实 HTTPS、10 项固定 Node 和 17 项无头 Chromium 通过。真实 HTTPS 核对兼容升级、旧目录选择拒绝、取消和撤权后的下载连接关闭。IO-15 的测试归档 SHA-256 为 `834bed7081d941430fd66e09d97320ff216313cc11836fed2ece96cabbe106d2`。收发各 450 字节，独立接收端校验认证标签并恢复 `00 41 FF`。无效公钥及仅有查询权时均为零 TX。浏览器复验评分出处、版本选择、取消及预览失败时零发送。同源 CLI 在隔离 profile 核对同键回执、缺少市场来源的失败终态、取消后的终态保持及调用方提供 URL 时的拒绝，Host 正常结束。从 `.cache/host-marketplace/main-sync-evidence-path.txt` 定位带二进制摘要的收据、日志和宽窄窗截图。 [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
+
+在 `main@106b806b` 的 Windows x64 环境复验时，签名归档升级偶发在移动暂存目录时收到系统拒绝访问。当前 FUT-07 修复对短暂占用做限时重试，每次恢复目录守卫并复核身份，重新检查取消和授权后才允许原子移动。用 `cargo test --locked -p serial-workbench-host --lib node_packages::install::tests::windows_publish -- --test-threads=1` 验证占用解除后完成发布、重试前撤权时保留暂存目录。修复后两项目录回归、两项隔离 HTTPS 和连续 15 轮市场目录套件通过。本机收据在 `.cache/fut07-baseline/` 的 `windows-installer-origin-8-106b806b.log`、`windows-fix-windowsPublish.log`、`windows-fix-https.log` 与 `windows-fix-catalog-stress.log`。
+
+里程碑的 `marketplace_e2e` 在四个隔离桌面用临时 HTTPS 目录和签名测试包。桌面检查评分和来源提示，显式认可发布者后安装首个版本，再搜索并升级第二个版本。宿主读回核对已验证来源、版本和归档摘要，独立回环对端核对两笔实际下载。收据为 `marketplace-desktop-receipt.json` 和 `signed-peer-receipt.json`，随原生桌面产物保留。公开发行端点与正式签发材料继续独立验收。
+
+#### 四目标软件验收
+
+<a name="fut-07-software-acceptance"></a>
+
+候选 `80a3540c62f4d3d8d0c7b28d9c6dc2ab89e38c51` 的完整四目标 CI 通过。固定 Node 的独立签发、Host 市场目录、隔离 HTTPS 和发布整理在每个 Rust 目标分别通过 5、7、2 和 8 项。Windows 本机综合检查通过。 [交付 PR #216](https://github.com/YanChao001/serial-workbench/pull/216) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721)
+
+原生桌面核对评分时间与讨论出处、发布者认可、签名包 `1.0.0` 的首次安装及 `1.1.0` 的相容升级。每个平台均从独立对端观察到两次实际归档请求。用各运行器签发目录中的 SHA-256 核对安装回执，ZIP 的平台标记由各运行器的归档库写入。
+
+| 平台        | Host 收据                                                                                                                     | 原生桌面收据                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Windows x64 | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924693303) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924507145) |
+| Linux x64   | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924841474) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924326743) |
+| macOS arm64 | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924676804) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924054538) |
+| macOS Intel | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924279912) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924377143) |
+
+市场软件场景使用隔离 HTTPS、合成归档和测试签发材料，硬件验收不适用。正式发行需要公开目录身份、实际评分出处、正式签发和 HTTPS 端点。收到相应公开配置和签发归档后，按[整理市场发布候选](../development.md#整理市场发布候选)复核目录与归档的原始字节，再在正式端点复验搜索、安装和升级。
+
+## 签名参考包
+
+桌面 Rust 用例先运行 `pnpm build` 准备 dist。真实窗口使用[同源原生构建](./clients.md#原生桌面)。
+
+## 终端参考包验收
+
+「串口监听」通过公开 SDK 提供所选串口的只读收发视图。以同一候选的桌面、Host、CLI 和 MCP 在独立 profile 验收，真实窗口遵守[桌面边界](../testing.md#桌面边界)。收据记录包摘要、Host、会话代次和 Virtual 输入的字节范围及摘要。
+
+终端源码位于 [SDK 示例](../../packages/plugin-sdk/examples/reference-terminal/)。先运行 `pnpm plugin-sdk:fixture`。签名工具读取单独准备的 32 字节 Ed25519 测试种子，输出 ZIP 和一行包含包摘要、来源 ID 和公钥的 JSON。保存 stdout 作为本轮签名收据，公钥用该收据核对。
+
+已交付的签名参考包变更后递增版本，用原来源签发。验收包内修复时从上一版已安装状态升级，核对启用、执行信任和新的界面表现。
+
+```sh
+cargo run --locked -p serial-workbench-host --example sign_reference_terminal -- .cache/plugin-sdk/examples/reference-terminal/main.js <测试种子文件> <新ZIP绝对路径> terminal-reference local-acceptance
+```
+
+按[真实 Node 包](#签名运行时与-sdk)准备 `SWB_NODE_RUNTIME_TEST_ROOT`，将 `SWB_TEST_SIGNED_TERMINAL_RECEIPT` 设为签名收据的绝对路径。无头桥接测试使用文件选择夹具，覆盖实际管理事务、精确 Virtual 会话上的视图资源与 Raw reader、撤权和重新激活。测试关闭 reader 后继续录制，重开读取留存数据，并回放已完成的录制核对关闭前、中、后的 RX 字节与会话代次。嵌入式 Host 场景暂缓视图确认，用正常 Virtual Echo 输入验证缺口与后续数据，再核对协议上限的 TX 意图完整到达。Host 分段测试检查后段同长度篡改。无头 Chromium 测试载入实际壳脚本和 SDK 终端包，检查 sandbox 端口、确认序号、缺口提示、恢复后的内容、设备文字安全和 iframe 重载。原生窗口、实际产品客户端及平台差异按下面的场景验收。
+
+将 `SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 指向同源的两个程序。无头桥接用例会在同一 Host 上对照桌面 reader、实际 CLI 和官方 MCP SDK 读到的会话数据与录制结果，再撤销 MCP 对该会话和录制的读取授权，复核 CLI 仍可读取。两个变量均缺失时日志会记录跳过这部分用例，四目标里程碑 CI 提供两个程序。
+
+同时将 `SWB_TEST_TERMINAL_HOST_BIN` 指向按[发行资源布局](../contracts/runtime-distribution.md#安装布局与启动)准备、能自行定位固定 Node 的同源正式 Host 程序。正式进程用例在独立 profile 和无关工作目录启动该二进制，进程环境去掉 PATH，核对已持有的 Host PID 和实际 Node PID。签名终端共用管理、视图、录制和三入口断言，最后由实际 CLI 停止 Host 并等待真实退出。仅复跑嵌入式 Host 时，可用全名 `native_reference_terminal_install_enable_and_revoke_through_desktop_bridge` 选择用例。
+
+```sh
+pnpm build
+cargo build --locked -p serial-workbench-cli -p serial-workbench-mcp --bins
+cargo test --locked -p serial-workbench-host --lib pages_retain_the_verified_digest
+cargo test --locked -p serial-workbench --lib native_reference_terminal_ -- --ignored --test-threads=1 --nocapture
+pnpm test:ui e2e/browser/plugin-view.spec.ts
+```
+
+要在同一正式 Host 上加跑 Claude Code MCP 客户端验收，将 `SWB_TEST_CLAUDE_CODE_BIN` 设为已安装程序的绝对路径，将 `SWB_TEST_TERMINAL_PRODUCT_OUTPUT` 指向本轮新建的空目录，然后只运行 `native_reference_terminal_uses_installed_runtime_through_formal_host`。Windows 若需要指定 Git Bash，请设置 `CLAUDE_CODE_GIT_BASH_PATH`。用例给实际 stdio 适配器授予同一 Virtual 会话及录制输出的精确读取权，通过客户端发现并调用签名动作，核对完成录制的引用和正文。撤销授权后用同一身份重新连接，检查目录和原引用。客户端使用临时配置及本地预设模型响应，记录目录保留客户端事件和授权前后的调用。
+
+在独立桌面或已约定的前台时段，保持 `SWB_TEST_SIGNED_TERMINAL_RECEIPT` 指向本轮签名收据并运行 `pnpm test:e2e --interactive --terminal-manual --skip-build`。runner 核对已准备固定 Node 的构建，启动独立 Host 和桌面程序，并输出 `terminal-inputs.json`。从该文件复制来源 ID、密钥 ID 和公钥十六进制，使用实际文件对话框选择其中的 ZIP 和录制路径。在无其他输入的 Virtual Echo 会话中依次发送 `writes` 中的三个 HEX 值，分别在关窗前、关窗期间和重开后发送，关闭发送区的额外行尾。完成录制、停用和撤权步骤后退出应用。runner 等待本轮 Host 停止，再按本轮 Host 及实例代次回放核对完整录制、同一会话和全部 69 字节。窗口焦点、显示、语言、主题、缩放及隔离观察另记录在同一 `artifacts/e2e/signed-terminal-*` 目录。
+
+四目标独立桌面通过 `pnpm test:e2e --interactive --terminal-automated --skip-build` 执行签名场景。`pnpm e2e:build --with-node-runtime` 在同一次 Cargo 构建准备桌面、伴随程序、签名工具和录制核对工具。runner 校验收据中的工具路径和摘要，再在 Host 退出后运行预编译的录制核对工具。场景使用真实主窗、Host 和独立 Wry 渲染器。从主窗安装并显式授权，录制期间通过实际 CLI 追加读取权，核对关闭和重开中的 Raw 确认位置、累计 RX 字节、撤权停止及最终回放。
+
+Windows 四目标桌面作业和 Windows 原生预检各用真实系统对话框执行一次完整签名场景。先构建并自检一次辅助程序，WebDriver 在打开和保存时调用同一个程序。它只操作该次启动的应用 PID 所拥有的前台对话框，确认文件名控件持有键盘焦点后由系统键盘输入路径，读回核对再按 Enter。随后按 Host 实际登记的目标路径验证开始录制。打开和保存分别记录原生窗口句柄、所属应用、输入方式、提交路径和焦点返回。证据为 `native-picker-open.json`、`native-picker-save.json` 和同一次原生场景日志。Linux 与 macOS 的自动化使用文件选择夹具，其他原生桌面观察按阶段出口验收。
+
+同一次 Windows 签名场景用系统键盘输入 `Ctrl+=` 和 `Ctrl+0`，从真实 WebView2 controller 观察前台主窗和插件窗各自的放大与恢复。插件窗口在确认回读录制期间的输入后保留放大前后的原生截图。仅复验签名场景时，在[手动 CI](../../.github/workflows/ci.yml)设置 `native_preflight=true`、Windows x64 目标和 `desktop_e2e=false`。四目标里程碑继续执行基础桌面用例和参考包场景。
+
+验收撤权后重新信任并启用同一个签名包。从恢复的目录入口新开视图，核对桌面连接的 generation 未变化、旧视图已关闭、新视图确认了关窗前后的完整 RX。Windows 还通过桌面控件把英语深色切换为中文浅色，待新视图确认读取后保存原生截图，和先前的英语深色截图一起核对。
+
+需要从桌面核对录制正文时，用本地用户控制入口给桌面身份授予所选输出引用的 `content.read`。验证录制期间追加权限时，先开始录制，再提交这项授权。随后发送已知字节，停止录制并回放核对。Host 定向用例使用 `cargo test --locked -p serial-workbench-host --test capture_api_host`。同组还覆盖源读取或目标写入撤销后空闲录制的真实终态。
+
+1. 在桌面插件页打开「管理来源」，认可测试来源。点击「安装插件」，选择来源和文件。核对列表显示插件名称、版本和「等待授权」，展开行核对签名来源。归档摘要通过 Host 回执核对。用普通 MCP 身份检查目录，再用正确的包摘要和当前 revision 请求确认执行信任。应观察到目录隐藏该动作、请求被拒绝，信任记录和 revision 保持原值。随后由本地用户确认同一份包并显式启用。
+2. 用同一 Virtual 会话录制已知输入。为核对结果，给验收身份单独授予所选录制输出的 `content.read`。打开只读终端的隔离 iframe，关页后继续输入，再重开视图。核对录制覆盖关页前、中、后的字节及顺序，旧视图订阅已释放，新视图按快照与游标接续。慢读者或游标过期时应显示缺口或从可用录制补读，核对恢复区间，不能用屏幕最后一行推断录制完整。
+3. 给三个入口的测试身份授予相同的目标读取范围，对照同一源、会话代次和字节区间的可见结果。选一个身份读取录制的结果引用，确认可读后撤销其内容权限。再次读取原区间和该引用，正文均应被拒绝，其余获准读者仍可读取。验证有副作用的动作时，用一次接纳的回执观察终态，独立调用分别核对接纳和实际执行次数。
+
+保留同一桌面连接复查执行信任撤销及重新启用。签名终端桥接用例逐次对照实际 Host 目录可见性和传给窗口的目录变更通知。`pnpm exec vitest run src/providers/host-controller.test.ts` 同时检查旧连接通知和晚到目录页。
+
+`pnpm test:ui e2e/browser/plugins.spec.ts e2e/browser/smoke.spec.ts` 通过受控桌面 IPC 检查安装页、按名称和版本识别插件、来源、信任后显式启用及失败提示。用例检查界面中的权限说明和实际意图携带的原包摘要，覆盖暗色和中文窄窗口。原生文件对话框和实际窗口按[桌面边界](../testing.md#桌面边界)验收。
+
+## 图表参考包后台采样
+
+先按终端参考包步骤运行 `pnpm build` 并构建同源 CLI 和 MCP，再执行 `pnpm plugin-sdk:fixture`。图表后台编译为单个入口，签名归档从该文件读取 `dist/main.mjs`。复用独立的 32 字节 Ed25519 测试种子和已准备的固定 Node。将签名 stdout 保存为收据，并把 `SWB_TEST_SIGNED_CHART_RECEIPT` 设为其绝对路径。`SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 分别指向同源 CLI 和 MCP 程序。
+
+```sh
+cargo run --locked -p serial-workbench-host --example sign_reference_chart -- .cache/plugin-sdk/examples/reference-chart/main.js <测试种子文件> <新ZIP绝对路径> chart-reference local-acceptance
+cargo test --locked -p serial-workbench --lib native_chart_samples_exact_rx_from_the_signed_reference_package -- --ignored --test-threads=1 --nocapture
+node --test scripts/reference-chart.test.mjs
+pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts
+```
+
+在独立 Virtual Echo 会话安装签名包，确认执行信任后启用。核对签名清单的解析器通过 Host 目录可发现，跨 RX 事件拼成的样本携带实际事件游标与原始字节区间。CLI 和实际 stdio MCP 对照桌面桥的分页结果。验证普通身份的会话授权边界及撤销执行信任后的目录撤回。超长输入失败时保留原始输入和此前样本，用受控 SDK 输入验证未完成记录不会跨缺口发布。
+
+桌面桥接用例在生产 Operation 运行中开启图表。首个样本发布前视图保持等待，输入两个完整样本后先读取这两项，再发送最后一段并经同一视图读完。重开后对照留存页，撤销执行信任后复查读页。用例还经真实 MCP 发起离屏 SVG、PNG 和 CSV 导出，核对同一结果引用的字节与桌面保存的文件一致。CSV 列出样本序号、十进制电压及确切会话的事件和字节区间。PNG 为 640 × 360，验证文件签名、分块校验、刻度及与 SVG 对应的采样像素。无头 Chromium 用实际壳和图表脚本验证 iframe 隔离、留存缺口、曲线与样本值。
+
+实际图表窗口可在[手动 CI](../../.github/workflows/ci.yml)选择 `native_preflight=true`、目标和 `native_preflight_chart=true`。独立桌面上经插件页安装签名包，开窗后切回工作台发送一组电压。第一个样本获实际隔离 iframe 确认后关闭图表，再发送两个样本。回到插件页分别选择「另存为 SVG…」「另存为 CSV…」和「另存为 PNG…」，核对曲线坐标、CSV 样本与范围、PNG 画面和三个文件的摘要。Windows CI 通过实际系统保存对话框选择目标并记录焦点返回，其他平台由夹具提供目标。重开图表并核对同一任务的三项样本。随后让 runner 停止并重启持有的 Host，核对新进程和代次，以及重开的原生窗口随旧连接关闭。SVG、收据与原始日志保存在 `artifacts/e2e/signed-chart-*`。需验收图表的完整四目标候选设置 `desktop_chart=true`，Windows 桌面作业共用一套构建和固定 Node，并执行签名终端及图表场景。
+
+## 自动化参考包后台应答
+
+先按终端参考包步骤运行 `pnpm build` 并构建同源 CLI 和 MCP，再执行 `pnpm plugin-sdk:fixture`。复用独立的 32 字节 Ed25519 测试种子和已准备的固定 Node。把签名 stdout 保存为收据，将 `SWB_TEST_SIGNED_AUTOMATION_RECEIPT` 设为其绝对路径。`SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 分别指向同源 CLI 和 MCP 程序。
+
+```sh
+cargo run --locked -p serial-workbench-host --example sign_reference_automation -- .cache/plugin-sdk/examples/reference-automation/main.js <测试种子文件> <新ZIP绝对路径> automation-reference local-acceptance
+cargo test --locked -p serial-workbench --lib native_automation_uses_exact_responses_and_keeps_capture_running -- --ignored --nocapture
+```
+
+用例在 Virtual Echo 会话核对两次应答和 RX 范围，再验证应答不符、收到前缀后超时、迟到应答和等待应答时取消。测试暂停一条设备回显，在观察到原始写入回执且越过配置的应答期限后放行。同一 Host 时钟核对实际到达时间，原请求仍结算为超时，迟到证据指回该请求和原始字节区间，后续步骤不执行。两条用例均从独立 MCP 身份送入竞争写入，检查原始流中的排队意图及租约结算后的实际发送。停止录制后逐字节核对 55 字节。真实 MCP 程序在同一会话另执行一步，CLI 读取同一结果引用并核对正文。撤销 MCP 的会话读取权限后复查结果读取工具和 CLI 的独立读取权。
+
+`node --test scripts/node-backend-cancellation.test.mjs` 向实际 Node bootstrap 先发送带 `CANCELLED` 的 Raw 回执，并验证任务在收到取消控制帧之前已报告取消。真实 Host 中的授权复核、父动作终态和录制连续性仍由原生用例验证。
+
+长脚本用同一签名包与运行时执行 `cargo test --locked -p serial-workbench --lib native_automation_long_script_survives_caller_disconnect_and_settles_workers -- --ignored --nocapture`。实际 MCP 以独立模式接纳六轮脚本，关停发起进程后观察任务进度继续推进，重新连接后通过 MCP 和 CLI 读回同一结果。第二次运行在观察到首轮完成且 worker 仍存活时提交取消，分别核对接纳与终态、未提交后续子项、worker 实际退出以及录制的原始字节和会话代次。
+
+完整四目标 CI 的原生 runtime 验收步骤使用每个目标实际安装布局，构建、签名并运行终端、图表、自动化和 MDF4 四个参考包的无窗口用例。产物分别保留在 `artifacts/reference-terminal`、`artifacts/reference-chart`、`artifacts/reference-automation` 和 `artifacts/reference-mdf4`。各平台的原生窗口和实际离线安装遵循阶段出口另行验收。

@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { catalog, clientDefaults, defaults } from "./json-fixtures";
 import { TX_MAX_BYTES } from "../../packages/contracts/src/generated/types";
 import type {
@@ -17,6 +17,7 @@ import type {
   ObjectRef,
   SettingsDocumentResult,
   SessionInputs,
+  QueueStatus,
   SessionMetrics,
   HostMetrics,
   HostError,
@@ -49,6 +50,7 @@ import type {
   DiagnosticsReport,
   HostSettingsEffectsReceipt,
   LocalNodeIntent,
+  LocalDocumentIntent,
   LocalBrowserAccess,
   WindowGeometry,
   SelectedFileResource,
@@ -96,6 +98,9 @@ type FixtureExtensionReply =
   | { error: HostError };
 
 export type WorkbenchFixture = {
+  readonly watchingSession: boolean;
+  publishSession: (snapshot: SessionSnapshot) => number;
+  finishSessionClose?: () => void;
   publishDeviceDirectory: (
     devices: DeviceDescriptor[],
     stale?: boolean,
@@ -132,7 +137,13 @@ export type WorkbenchFixture = {
   ) => number;
   lanSwitches: { generation: string | null; route: LanRoute | null }[];
   rawSubscriptions: string[];
-  emitRaw: (items: unknown[], sessionId?: string, readerId?: string) => number;
+  emitRaw: (
+    items: unknown[],
+    sessionId?: string,
+    readerId?: string,
+    hold?: boolean,
+  ) => number;
+  releaseRawBatch?: () => void;
   endRaw: (error: HostError, sessionId?: string, readerId?: string) => number;
   unexpectedCommands: string[];
   hostQueries: string[];
@@ -144,16 +155,23 @@ export type WorkbenchFixture = {
   pluginEnableFailure: boolean | "terminal";
   limitPluginReads: boolean;
   queryInputs: Query[];
+  queueSample?: QueueStatus;
   configureCheckDelayMs: number;
   configureAllowed: boolean;
   deniedReplayReads: string[];
-  delayNextReplayReadCheckMs: number;
+  replayReadCheckGate?: {
+    sessionId: string;
+    entered: boolean;
+    waiting: Promise<void>;
+    release: () => void;
+  };
   deniedRawSessions: string[];
   rawCursorGate?: Promise<void>;
   releaseRawCursor?: () => void;
   sendHistoryReadable: boolean;
   manualSendRevision: string;
   manualSendAcceptedBytes?: number;
+  manualSendUnknownBytes?: number;
   manualSendState?: "queued" | "running";
   invocations: Call[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
@@ -290,6 +308,25 @@ const fixtureOperation: Operation = {
     },
   },
 };
+// 点击后界面会先进入等待状态。确认对应任务的请求已送达，再让夹具发出终态。
+export async function waitForAutomationCancellation(
+  page: Page,
+  operationId: string,
+) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations.some(
+            (call) =>
+              call.actionId === "operation.cancel" && call.target.id === id,
+          ),
+        operationId,
+      ),
+    )
+    .toBe(true);
+}
+
 export async function seedWorkbenchFixture(
   page: Page,
   {
@@ -328,6 +365,7 @@ export async function seedWorkbenchFixture(
     device,
     secondDevice,
     watchDeviceDirectory = false,
+    watchSessionChanges = false,
     plugin,
     pendingTakeover,
     lanOwner,
@@ -391,6 +429,7 @@ export async function seedWorkbenchFixture(
     device?: DeviceDescriptor;
     secondDevice?: DeviceDescriptor;
     watchDeviceDirectory?: boolean;
+    watchSessionChanges?: boolean;
     pendingTakeover?: BrowserTakeoverRequest;
     lanOwner?: { hostId: string; address: string };
     nodeThemes?: FixtureNodeThemes;
@@ -759,6 +798,7 @@ export async function seedWorkbenchFixture(
     appVersion: "0.1.0",
     desktop: desktopStatus,
     windowGeometry: geometry,
+    watchSessionChanges,
     openedSession: {
       ...fixtureSession,
       deviceId: device?.deviceId ?? fixtureSession.deviceId,
@@ -824,6 +864,7 @@ export async function seedWorkbenchFixture(
       appVersion,
       desktop,
       windowGeometry,
+      watchSessionChanges,
       openedSession,
       secondSession,
       observationProfile,
@@ -1226,48 +1267,117 @@ export async function seedWorkbenchFixture(
     const dropListeners = new Set<number>();
     let experimentRecordingReadable = true;
     let devicePosition = 0;
-    function deviceCursor(): Cursor {
+    let currentSession: SessionSnapshot = openedSession;
+    const sessionScope = {
+      scopeId: "session:" + openedSession.sessionId,
+      target: {
+        hostId: hostAttachment.attachment.hostId,
+        kind: "session" as const,
+        id: openedSession.sessionId,
+        sessionId: openedSession.sessionId,
+        sessionEpoch: openedSession.sessionEpoch,
+      },
+    };
+    function stateCursor(scopeId: string, position: number | string): Cursor {
       const { hostId, instanceEpoch } = hostAttachment.attachment;
-      return {
-        hostId,
-        instanceEpoch,
-        scopeId: "host.devices",
-        position: String(devicePosition),
-      };
+      return { hostId, instanceEpoch, scopeId, position: String(position) };
+    }
+    function publishState(
+      previousCursor: Cursor,
+      cursor: Cursor,
+      revision: string,
+      eventType: string,
+      payload: unknown,
+      replaced = false,
+    ) {
+      let delivered = 0;
+      for (const [subscriptionId, entry] of [...stateChannels]) {
+        if (entry.scopeId !== cursor.scopeId) continue;
+        const callback = callbacks.get(entry.callback);
+        if (!callback) continue;
+        // Host 的 commit_for_target 结束旧代订阅，换代边界只能从新快照读取。
+        if (replaced) {
+          stateChannels.delete(subscriptionId);
+          callbacks.delete(entry.callback);
+        }
+        callback({
+          index: entry.index++,
+          message: {
+            channel: "state",
+            requestId: entry.requestId,
+            body: replaced
+              ? {
+                  type: "subscriptionEnded",
+                  subscriptionId,
+                  error: {
+                    code: "EPOCH_MISMATCH",
+                    message: "Session epoch changed",
+                    retryable: false,
+                  },
+                }
+              : {
+                  type: "delta",
+                  subscriptionId,
+                  delta: {
+                    previousCursor,
+                    cursor,
+                    revision,
+                    eventType,
+                    payload,
+                  },
+                },
+          },
+        });
+        delivered++;
+      }
+      return delivered;
     }
     const fixture: WorkbenchFixture = {
+      get watchingSession() {
+        return [...stateChannels.values()].some(
+          (entry) => entry.scopeId === sessionScope.scopeId,
+        );
+      },
+      publishSession(snapshot) {
+        if (
+          !watchSessionChanges ||
+          snapshot.sessionId !== currentSession.sessionId
+        )
+          throw new Error("Unknown session fixture");
+        const replaced = snapshot.sessionEpoch !== currentSession.sessionEpoch;
+        const previousCursor = stateCursor(
+          sessionScope.scopeId,
+          currentSession.revision,
+        );
+        if (replaced) {
+          manualTxEnd = 0;
+          sessionScope.target = {
+            ...sessionScope.target,
+            sessionEpoch: snapshot.sessionEpoch,
+          };
+        }
+        currentSession = snapshot;
+        fixture.manualSendRevision = snapshot.revision;
+        return publishState(
+          previousCursor,
+          stateCursor(sessionScope.scopeId, snapshot.revision),
+          snapshot.revision,
+          "session.changed",
+          snapshot,
+          replaced,
+        );
+      },
       publishDeviceDirectory(devices, stale = false) {
         const payload = { devices, stale };
         hostQueryResults["device.list"].value = payload;
-        const previousCursor = deviceCursor();
-        devicePosition++;
-        const cursor = deviceCursor();
-        let delivered = 0;
-        for (const [subscriptionId, entry] of stateChannels) {
-          if (entry.scopeId !== cursor.scopeId) continue;
-          const callback = callbacks.get(entry.callback);
-          if (!callback) continue;
-          callback({
-            index: entry.index++,
-            message: {
-              channel: "state",
-              requestId: entry.requestId,
-              body: {
-                type: "delta",
-                subscriptionId,
-                delta: {
-                  previousCursor,
-                  cursor,
-                  revision: String(devicePosition + 1),
-                  eventType: "devices.changed",
-                  payload,
-                },
-              },
-            },
-          });
-          delivered++;
-        }
-        return delivered;
+        const previousCursor = stateCursor("host.devices", devicePosition++);
+        return publishState(
+          previousCursor,
+          stateCursor("host.devices", devicePosition),
+          String(devicePosition + 1),
+          "devices.changed",
+          payload,
+        );
       },
       setExperimentRecordingReadable(readable, notify) {
         experimentRecordingReadable = readable;
@@ -1436,7 +1546,7 @@ export async function seedWorkbenchFixture(
         }
         return delivered;
       },
-      emitRaw(items, sessionId, readerId) {
+      emitRaw(items, sessionId, readerId, hold = false) {
         const bytes = items.reduce<bigint>(
           (total, item) =>
             total +
@@ -1462,10 +1572,17 @@ export async function seedWorkbenchFixture(
             cursor: entry.cursor,
             items,
           };
-          callbacks.get(entry.callback)?.({
-            message: batch,
-            index: entry.index++,
-          });
+          const receive = callbacks.get(entry.callback);
+          const frame = { message: batch, index: entry.index++ };
+          if (!hold) receive?.(frame);
+          else {
+            if (!receive || fixture.releaseRawBatch)
+              throw new Error("Expected one pending Raw batch");
+            fixture.releaseRawBatch = () => {
+              fixture.releaseRawBatch = undefined;
+              receive(frame);
+            };
+          }
         }
         return delivered;
       },
@@ -1517,7 +1634,6 @@ export async function seedWorkbenchFixture(
       configureCheckDelayMs: 0,
       configureAllowed: true,
       deniedReplayReads: [],
-      delayNextReplayReadCheckMs: 0,
       deniedRawSessions: [],
       sendHistoryReadable: true,
       manualSendRevision: openedSession.revision,
@@ -2599,13 +2715,11 @@ export async function seedWorkbenchFixture(
               };
             }
             case "host_apply_document_intent": {
-              const intent = args.intent as {
-                kind: string;
-                expectedRevision: string;
-                params: { value: SharedSettings | WorkspaceDocument };
-                workspaceId?: string;
-              };
-              if (intent.kind === "workspaceSave") {
+              const intent = args.intent as LocalDocumentIntent;
+              if (
+                intent.kind === "workspaceSave" ||
+                intent.kind === "deviceRebind"
+              ) {
                 const workspaceId =
                   intent.workspaceId ?? workspaceState.scope.target.id;
                 const base = workspaceDocuments.get(workspaceId) ?? {
@@ -2618,12 +2732,38 @@ export async function seedWorkbenchFixture(
                   },
                   document: {
                     revision: "0",
-                    value: intent.params.value as WorkspaceDocument,
+                    value: currentWorkspace.document.value,
                   },
                 };
                 if (intent.expectedRevision !== base.document.revision)
                   throw { code: "CONFLICT" };
-                const value = intent.params.value as WorkspaceDocument;
+                let value: WorkspaceDocument;
+                if (intent.kind === "deviceRebind") {
+                  const { deviceId, bindingId, expectedDevice } = intent.params;
+                  const device = hostQueryResults[
+                    "device.list"
+                  ].value.devices.find((entry) => entry.deviceId === deviceId);
+                  if (
+                    !device ||
+                    device.systemName !== expectedDevice?.systemName ||
+                    JSON.stringify(device.fingerprint) !==
+                      JSON.stringify(expectedDevice.fingerprint)
+                  )
+                    throw { code: "REBIND_TARGET_CHANGED" };
+                  value = {
+                    ...base.document.value,
+                    bindings: base.document.value.bindings.map((binding) =>
+                      binding.bindingId === bindingId
+                        ? {
+                            ...binding,
+                            deviceId,
+                            portName: device.systemName,
+                            fingerprint: device.fingerprint,
+                          }
+                        : binding,
+                    ),
+                  };
+                } else value = intent.params.value as WorkspaceDocument;
                 if (base.document.value.archived)
                   throw { code: "WORKSPACE_DELETED" };
                 if (value.archived && workspaceId === "default")
@@ -2647,7 +2787,10 @@ export async function seedWorkbenchFixture(
                     "workspace-" + currentWorkspace.document.revision,
                   rootOperationId:
                     "workspace-" + currentWorkspace.document.revision,
-                  actionId: "workspace.save",
+                  actionId:
+                    intent.kind === "deviceRebind"
+                      ? "device.rebind"
+                      : "workspace.save",
                   target: currentWorkspace.scope.target,
                   result: { kind: "workspace", value: currentWorkspace },
                 };
@@ -2665,6 +2808,19 @@ export async function seedWorkbenchFixture(
                 params: args.params,
               });
               if (connectFailure) throw connectFailure;
+              if (
+                watchSessionChanges &&
+                args.deviceId === openedSession.deviceId
+              ) {
+                const scopes = hostQueryResults["state.scopes"].value.scopes;
+                if (
+                  !scopes.some(
+                    (scope) => scope.scopeId === sessionScope.scopeId,
+                  )
+                )
+                  scopes.push(sessionScope);
+                return currentSession;
+              }
               return secondSession?.deviceId === args.deviceId
                 ? secondSession
                 : openedSession;
@@ -2855,6 +3011,49 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (
+                  watchSessionChanges &&
+                  call.actionId === "session.close" &&
+                  currentSession.state === "disconnected"
+                ) {
+                  if (
+                    fixture.finishSessionClose ||
+                    call.target.sessionId !== currentSession.sessionId ||
+                    call.target.sessionEpoch !== currentSession.sessionEpoch
+                  )
+                    throw new Error("Unexpected session close");
+                  await new Promise<void>((resolve) => {
+                    fixture.finishSessionClose = resolve;
+                  });
+                  fixture.finishSessionClose = undefined;
+                  fixture.publishSession({
+                    ...currentSession,
+                    state: "closing",
+                    txGate: "closing",
+                    revision: String(BigInt(currentSession.revision) + 1n),
+                  });
+                  const closed: SessionSnapshot = {
+                    ...currentSession,
+                    state: "closed",
+                    txGate: "disconnected",
+                    revision: String(BigInt(currentSession.revision) + 1n),
+                  };
+                  fixture.publishSession(closed);
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        actionId: call.actionId,
+                        requestId: call.requestId,
+                        operationId: "fixture-close",
+                        rootOperationId: "fixture-close",
+                        target: call.target,
+                        result: { kind: "session", value: closed },
+                      },
+                    },
+                  };
+                }
                 if (
                   lanOwner &&
                   replayOperation &&
@@ -3273,26 +3472,36 @@ export async function seedWorkbenchFixture(
                   automationFile = JSON.stringify({
                     outcome: "completed",
                     source: call.params.source,
+                    seed: call.params.seed,
+                    runTag: "ab1234567890cdef",
+                    frameBytes: size,
+                    requestedFrames: count,
+                    comparedFrames: count,
                     sentBytes: count * size,
                     comparedBits: count * (size - 16) * 8,
                     bitErrors: 0,
                     bitErrorRate: 0,
                     throughputBytesPerSecond: 12800,
                     latencyNs: { min: 5000000, max: 5000000, mean: 5000000 },
-                    frames: [
-                      {
-                        sequence: 1,
-                        operationId: "loopback-tx-1",
-                        outcome: "compared",
-                        receivedBytes: size,
-                        source: {
-                          ...call.target,
-                          direction: "rx",
-                          byteStart: "10",
-                          byteEnd: String(10 + size),
-                        },
+                    frames: Array.from({ length: count }, (_, index) => ({
+                      sequence: index + 1,
+                      operationId: `loopback-tx-${index + 1}`,
+                      outcome: "compared",
+                      receivedBytes: size,
+                      comparedBits: (size - 16) * 8,
+                      bitErrors: 0,
+                      latencyNs: 5000000,
+                      source: {
+                        hostId: call.target.hostId,
+                        sessionId: call.target.sessionId,
+                        sessionEpoch: call.target.sessionEpoch,
+                        direction: "rx",
+                        eventStart: String(index * 3 + 2),
+                        eventEnd: String(index * 3 + 3),
+                        byteStart: String(10 + size * index),
+                        byteEnd: String(10 + size * (index + 1)),
                       },
-                    ],
+                    })),
                   });
                 }
                 if (calendar) {
@@ -3676,8 +3885,18 @@ export async function seedWorkbenchFixture(
                   const { target, requestId, expectedRevision, executionMode } =
                     request.params;
                   if (
+                    watchSessionChanges &&
+                    (currentSession.state !== "open" ||
+                      target.sessionId !== currentSession.sessionId ||
+                      target.sessionEpoch !== currentSession.sessionEpoch)
+                  )
+                    throw new Error("Write outside the current open session");
+                  if (
                     expectedRevision !== fixture.manualSendRevision &&
-                    !(fixture.manualSendState && expectedRevision === undefined)
+                    !(
+                      (fixture.manualSendState || watchSessionChanges) &&
+                      expectedRevision === undefined
+                    )
                   )
                     return {
                       ok: false,
@@ -3694,9 +3913,19 @@ export async function seedWorkbenchFixture(
                   const start = String(manualTxEnd);
                   manualTxEnd += length;
                   const limit = String(manualTxEnd);
-                  const accepted = fixture.manualSendAcceptedBytes ?? length;
+                  const unknown = fixture.manualSendUnknownBytes ?? 0;
+                  const accepted =
+                    fixture.manualSendAcceptedBytes ?? length - unknown;
+                  const outcome = unknown
+                    ? "unknown"
+                    : accepted === length
+                      ? "accepted"
+                      : accepted === 0
+                        ? "rejected"
+                        : "partial";
                   const operation: Operation = {
                     ...sentOperation,
+                    state: unknown ? "unknown" : sentOperation.state,
                     target,
                     requestId,
                     executionMode: executionMode ?? sentOperation.executionMode,
@@ -3714,15 +3943,17 @@ export async function seedWorkbenchFixture(
                         acceptedRanges: accepted
                           ? [{ start: "0", end: String(accepted) }]
                           : [],
-                        unknownRanges: [],
-                        outcome:
-                          accepted === length
-                            ? "accepted"
-                            : accepted === 0
-                              ? "rejected"
-                              : "partial",
+                        unknownRanges: unknown
+                          ? [
+                              {
+                                start: String(accepted),
+                                end: String(accepted + unknown),
+                              },
+                            ]
+                          : [],
+                        outcome,
                         peerAcknowledged: false,
-                        ...(accepted < length && {
+                        ...(outcome === "partial" && {
                           backendError: {
                             code: "PARTIAL_WRITE",
                             message: "The fixture backend accepted a prefix",
@@ -3887,7 +4118,7 @@ export async function seedWorkbenchFixture(
                   };
               }
               if (
-                automation &&
+                (automation || watchSessionChanges) &&
                 query.actionId === "session.get" &&
                 query.target.id === openedSession.sessionId
               )
@@ -3896,13 +4127,13 @@ export async function seedWorkbenchFixture(
                   result: {
                     kind: "session",
                     value: {
-                      ...openedSession,
+                      ...currentSession,
                       configurationRevision:
                         fixture.suiteConfigurationRevision ??
-                        openedSession.configurationRevision,
+                        currentSession.configurationRevision,
                       revision:
                         fixture.calendarSessionRevision ??
-                        openedSession.revision,
+                        currentSession.revision,
                     },
                   },
                 };
@@ -4638,6 +4869,11 @@ export async function seedWorkbenchFixture(
                   },
                 };
               }
+              if (query.actionId === "tx.queueStatus" && fixture.queueSample)
+                return {
+                  ok: true,
+                  result: { kind: "queue", value: fixture.queueSample },
+                };
               if (query.actionId === "session.inputs")
                 return observationProfile?.inputs &&
                   observationProfile.inputs !== "unsupported"
@@ -4705,15 +4941,14 @@ export async function seedWorkbenchFixture(
                     },
                   };
                 }
+                const gate = fixture.replayReadCheckGate;
                 if (
                   query.params.actionId === "replay.read" &&
-                  fixture.delayNextReplayReadCheckMs > 0
+                  gate &&
+                  gate.sessionId === query.target.id
                 ) {
-                  const delay = fixture.delayNextReplayReadCheckMs;
-                  fixture.delayNextReplayReadCheckMs = 0;
-                  await new Promise<void>((resolve) =>
-                    setTimeout(resolve, delay),
-                  );
+                  gate.entered = true;
+                  await gate.waiting;
                 }
                 if (
                   query.params.actionId === "replay.read" &&
@@ -4801,6 +5036,7 @@ export async function seedWorkbenchFixture(
               if (query.actionId === "stream.cursor") {
                 if (fixture.rawCursorGate) await fixture.rawCursorGate;
                 const sessionScoped =
+                  watchSessionChanges ||
                   [".sequence", ".rule", ".loopback"].some((suffix) =>
                     automation?.action.actionId.endsWith(suffix),
                   ) ||
@@ -4846,8 +5082,15 @@ export async function seedWorkbenchFixture(
                 };
               if (query.actionId === "state.snapshot") {
                 const scopeId = query.params.scopeId;
-                if (scopeId === "host.devices") {
-                  const cursor = deviceCursor();
+                if (
+                  scopeId === "host.devices" ||
+                  (watchSessionChanges && scopeId === sessionScope.scopeId)
+                ) {
+                  const devices = scopeId === "host.devices";
+                  const cursor = stateCursor(
+                    scopeId,
+                    devices ? devicePosition : currentSession.revision,
+                  );
                   return {
                     ok: true,
                     result: {
@@ -4856,8 +5099,12 @@ export async function seedWorkbenchFixture(
                         hostId: cursor.hostId,
                         instanceEpoch: cursor.instanceEpoch,
                         cursor,
-                        revision: String(devicePosition + 1),
-                        state: hostQueryResults["device.list"].value,
+                        revision: devices
+                          ? String(devicePosition + 1)
+                          : currentSession.revision,
+                        state: devices
+                          ? hostQueryResults["device.list"].value
+                          : currentSession,
                       },
                     },
                   };
@@ -5057,6 +5304,7 @@ export async function seedWorkbenchFixture(
               )
                 throw new Error("Invalid raw subscription fixture request");
               const sessionId = request.target.sessionId ?? request.target.id;
+              if (watchSessionChanges) fixture.queryInputs.push(request);
               if (fixture.deniedRawSessions.includes(sessionId)) {
                 throw {
                   code: "PERMISSION_DENIED",
@@ -5096,6 +5344,7 @@ export async function seedWorkbenchFixture(
                 typeof channel.id !== "number"
               )
                 throw new Error("Invalid state subscription fixture request");
+              if (watchSessionChanges) fixture.queryInputs.push(request);
               const subscriptionId = `workbench-gui-subscription-${nextSubscription++}`;
               stateChannels.set(subscriptionId, {
                 callback: channel.id,

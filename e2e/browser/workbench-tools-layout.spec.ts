@@ -1371,6 +1371,8 @@ test("send history restores pins after page reload and resends only on confirmat
     exact: true,
   });
   const search = dialog.getByRole("searchbox");
+  await expect(search).toHaveAccessibleName(en["sendHistory.search"]);
+  await expect(search).toBeFocused();
   await search.fill("unmatched");
   await expect(dialog.getByText("No matching retained sends.")).toBeVisible();
   await search.fill("Virtual serial");
@@ -1432,4 +1434,9 @@ test("send history restores pins after page reload and resends only on confirmat
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual([
     "U1RBVFVTPw==",
   ]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: en["workbench.tools.more"], exact: true }),
+  ).toBeFocused();
 });

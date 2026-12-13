@@ -1,8 +1,10 @@
 import { expect, it, vi } from "vitest";
 import type { HistoryStreamItem } from "@/lib/receive-history";
-import { bytesToBase64 } from "@/lib/base64";
+import * as base64 from "@/lib/base64";
+import { ansiReceiveTail, createAnsiBatchDecoder } from "./ansi-receive";
 import {
   collectLongStreamRecords,
+  createStreamRowTextDecoder,
   LONG_RECORD_PAGE_BYTES,
   presentLongRecordPage,
 } from "./stream-long-record";
@@ -15,7 +17,7 @@ function packet(
   offset: number,
   declared: bigint,
   sequence: string,
-): HistoryStreamItem {
+) {
   const source = txItem("tx");
   if (source.kind !== "source") throw new Error("Missing fixture");
   return {
@@ -26,7 +28,7 @@ function packet(
       eventSeq: sequence,
       kind: "rx",
       payload: {
-        bytesBase64: bytesToBase64(data),
+        bytesBase64: base64.bytesToBase64(data),
         byteStart: (address + BigInt(offset)).toString(),
         byteEnd: (address + BigInt(offset + data.length)).toString(),
         message: {
@@ -37,8 +39,70 @@ function packet(
         },
       },
     },
-  };
+  } satisfies HistoryStreamItem;
 }
+
+function adjacentMessages() {
+  const first = packet(Uint8Array.of(65, 0xe4), 0, 2n, "1");
+  const next = packet(Uint8Array.of(0xb8, 0xad, 66), 2, 3n, "2");
+  next.event.payload.message.messageId = "next";
+  next.event.payload.message.fragmentOffset = "0";
+  return [first, next] as const;
+}
+
+it("finishes each complete message without combining bytes from adjacent messages", () => {
+  const [first, next] = adjacentMessages();
+  const decoder = createStreamRowTextDecoder("utf-8");
+  expect(decoder.present(first.event, false).text).toBe("A\uFFFD");
+  expect(decoder.present(next.event, false).text).toBe("\uFFFD\uFFFDB");
+});
+
+it("preserves both ANSI messages but never joins their incomplete characters", () => {
+  const packets = ansiReceiveTail(adjacentMessages());
+  expect(createAnsiBatchDecoder("utf-8")(packets, 0)).toEqual({
+    text: "A\uFFFD\uFFFD\uFFFDB",
+    offset: 2,
+  });
+});
+
+it("keeps an unfinished serial character across successive ANSI writes", () => {
+  const packets = ansiReceiveTail(adjacentMessages()).map((event) => ({
+    ...event,
+    payload: { ...event.payload, message: undefined },
+  }));
+  const decode = createAnsiBatchDecoder("utf-8");
+  const first = decode(packets.slice(0, 1), 0);
+  expect(first).toEqual({ text: "A", offset: 1 });
+  expect(decode(packets, first.offset)).toEqual({ text: "中B", offset: 2 });
+});
+
+it("holds an incomplete character until the last fragment at a full-width offset", () => {
+  const length = 9_007_199_254_740_993n;
+  const first = packet(Uint8Array.of(0xe4, 0xb8), 0, length, "1").event;
+  const last = packet(Uint8Array.of(0xad), 2, length, "2").event;
+  first.payload.message.fragmentOffset = String(length - 3n);
+  last.payload.message.fragmentOffset = String(length - 1n);
+  const decoder = createStreamRowTextDecoder("utf-8");
+  expect(decoder.present(first, false).text).toBe("");
+  expect(decoder.present(last, false).text).toBe("中");
+});
+
+it.each([false, true])(
+  "decodes split UTF-8 only within one message (folded=%s)",
+  (folded) => {
+    const head = packet(Uint8Array.of(0xe4), 0, 3n, "1").event;
+    const tail = packet(Uint8Array.of(0xb8, 0xad), 1, 3n, "2").event;
+    const decoder = createStreamRowTextDecoder("utf-8");
+    decoder.present(head, folded);
+    expect(decoder.present(tail, false).text).toBe("中");
+    decoder.reset();
+    decoder.present(head, folded);
+    tail.payload.message.messageId = "other";
+    tail.payload.message.fragmentOffset = "0";
+    tail.payload.message.messageLength = "2";
+    expect(decoder.present(tail, false).text).toBe("\uFFFD\uFFFD");
+  },
+);
 
 it("pages a long retained message and decodes UTF-8 across the page boundary", () => {
   const start = new Uint8Array(LONG_RECORD_PAGE_BYTES).fill(65);
@@ -63,6 +127,39 @@ it("pages a long retained message and decodes UTF-8 across the page boundary", (
     end: address + count,
     text: "中Z",
     hex: "B8 AD 5A",
+  });
+  const packets = ansiReceiveTail(items);
+  const decode = createAnsiBatchDecoder("utf-8");
+  expect(decode(packets, 0)).toEqual({ text: first.text, offset: 1 });
+  expect(decode(packets, 1)).toEqual({ text: last.text, offset: 2 });
+});
+
+it("does not flush an unfinished message as a broken character when displaying its current last page", () => {
+  const declared = BigInt(LONG_RECORD_PAGE_BYTES + 1);
+  const items = [packet(Uint8Array.of(65, 0xf0, 0x9f), 0, declared, "1")];
+  const page = () => {
+    const record = collectLongStreamRecords(
+      projectStreamItems(items),
+      items,
+    ).get(0)!;
+    return presentLongRecordPage(record, 0, "split", "utf-8");
+  };
+  expect(page()).toMatchObject({ text: "A", hex: "41 F0 9F" });
+  items.push(packet(Uint8Array.of(0x98, 0x80), 3, declared, "2"));
+  expect(page()).toMatchObject({ text: "A😀", hex: "41 F0 9F 98 80" });
+});
+
+it("flushes a truncated character at the declared end of a retained long message", () => {
+  const length = BigInt(LONG_RECORD_PAGE_BYTES + 1);
+  const items = [
+    packet(Uint8Array.of(65, 0xe4), LONG_RECORD_PAGE_BYTES - 1, length, "1"),
+  ];
+  const record = collectLongStreamRecords(projectStreamItems(items), items).get(
+    0,
+  )!;
+  expect(presentLongRecordPage(record, 0, "split", "utf-8")).toMatchObject({
+    text: "A\uFFFD",
+    hex: "41 E4",
   });
 });
 
@@ -103,7 +200,7 @@ it("reads only the UTF-8 lookbehind for a late page, preserving an interior BOM 
   decoder.decode(prefix, { stream: true });
   const expected = decoder.decode(tail);
 
-  const atob = vi.spyOn(globalThis, "atob");
+  const decode = vi.spyOn(base64, "base64ToBytes");
   try {
     expect(presentLongRecordPage(record, 8, "split", "utf-8")).toEqual({
       offset: address + BigInt(prefix.length),
@@ -111,15 +208,45 @@ it("reads only the UTF-8 lookbehind for a late page, preserving an interior BOM 
       text: expected,
       hex: "AA EF BB BF E2 28 A1 F0",
     });
-    const decoded = atob.mock.calls.reduce(
+    const decoded = decode.mock.calls.reduce(
       (length, [encoded]) => length + encoded.length,
       0,
     );
+    expect(decoded).toBeGreaterThan(0);
     expect(decoded).toBeLessThanOrEqual(24);
   } finally {
-    atob.mockRestore();
+    decode.mockRestore();
   }
 });
+
+it.each(["utf-16le", "utf-16be"] as const)(
+  "realigns a retained %s message after an odd-byte seek without changing HEX or dropping a split surrogate",
+  (encoding) => {
+    const bytes = new Uint8Array(LONG_RECORD_PAGE_BYTES + 1);
+    bytes[0] = 0xaa;
+    const view = new DataView(bytes.buffer);
+    const little = encoding === "utf-16le";
+    for (let index = 1; index < bytes.length - 4; index += 2)
+      view.setUint16(index, 0x41, little);
+    view.setUint16(bytes.length - 4, 0xd83d, little);
+    view.setUint16(bytes.length - 2, 0xde00, little);
+    const retained = packet(bytes, 1, BigInt(bytes.length + 1), "2");
+    const record = collectLongStreamRecords(projectStreamItems([retained]), [
+      retained,
+    ]).get(0)!;
+    const expected = "A".repeat((bytes.length - 5) / 2);
+    expect(presentLongRecordPage(record, 1, "text", encoding).text).toBe("😀");
+    const first = presentLongRecordPage(record, 0, "split", encoding);
+    expect(first.text).toBe(expected);
+    expect(first.hex.startsWith("AA ")).toBe(true);
+    const row = createStreamRowTextDecoder(encoding).present(
+      retained.event,
+      false,
+    );
+    expect(row.text).toBe(expected + "😀");
+    expect(row.bytes?.[0]).toBe(0xaa);
+  },
+);
 
 it.each(["utf-16le", "utf-16be"] as const)(
   "continues a %s surrogate across pages without rescanning the prefix",
@@ -143,19 +270,20 @@ it.each(["utf-16le", "utf-16be"] as const)(
       items,
     ).get(0);
     if (!record) throw new Error("Missing long message");
-    const atob = vi.spyOn(globalThis, "atob");
+    const decode = vi.spyOn(base64, "base64ToBytes");
     try {
       expect(presentLongRecordPage(record, 3, "text", encoding).text).toBe(
         "🧪\uFEFF",
       );
+      expect(decode).toHaveBeenCalled();
       expect(
-        atob.mock.calls.reduce(
+        decode.mock.calls.reduce(
           (length, [encoded]) => length + encoded.length,
           0,
         ),
       ).toBeLessThanOrEqual(12);
     } finally {
-      atob.mockRestore();
+      decode.mockRestore();
     }
   },
 );
@@ -178,14 +306,14 @@ it.each([
       items,
     ).get(0);
     if (!record) throw new Error("Missing long message");
-    const atob = vi.spyOn(globalThis, "atob");
+    const decode = vi.spyOn(base64, "base64ToBytes");
     try {
       expect(presentLongRecordPage(record, 2, "text", encoding).text).toBe(
         expected,
       );
-      expect(atob.mock.calls).toEqual([["Qek="]]);
+      expect(decode.mock.calls).toEqual([["Qek="]]);
     } finally {
-      atob.mockRestore();
+      decode.mockRestore();
     }
   },
 );

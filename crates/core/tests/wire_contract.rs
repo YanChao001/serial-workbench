@@ -181,6 +181,24 @@ fn call() -> Value {
 }
 
 #[test]
+fn counters_accept_borrowed_and_escaped_decimal_text() {
+    for raw in [
+        r#""18446744073709551615""#,
+        r#""1844674407370955161\u0035""#,
+    ] {
+        let counter: U64 = serde_json::from_str(raw).unwrap();
+        assert_eq!(counter.get(), u64::MAX);
+        assert_eq!(
+            serde_json::to_string(&counter).unwrap(),
+            r#""18446744073709551615""#
+        );
+    }
+    for raw in [r#""\u00300""#, r#""18446744073709551616""#, "42"] {
+        assert!(serde_json::from_str::<U64>(raw).is_err(), "{raw}");
+    }
+}
+
+#[test]
 fn counters_roundtrip_without_javascript_precision_loss() {
     let n: U64 = serde_json::from_value(json!("9007199254740993")).unwrap();
     assert_eq!(serde_json::to_value(n).unwrap(), json!("9007199254740993"));
@@ -190,6 +208,20 @@ fn counters_roundtrip_without_javascript_precision_loss() {
     );
     let max = U64::try_from("18446744073709551615").unwrap();
     assert_eq!(max.checked_next().unwrap_err().code, "COUNTER_EXHAUSTED");
+}
+
+#[test]
+fn owned_base64_reuses_storage_and_checks_the_same_wire_format() {
+    use serial_workbench_core::Bytes;
+
+    let encoded = String::from("AEH/");
+    let start = encoded.as_ptr();
+    let bytes = Bytes::try_from(encoded).unwrap();
+    assert_eq!(bytes.as_str().as_ptr(), start);
+    assert_eq!(bytes, Bytes::try_from("AEH/").unwrap());
+    for invalid in ["A", "AB==", "AAB=", "===="] {
+        assert!(Bytes::try_from(invalid.to_owned()).is_err());
+    }
 }
 
 #[test]

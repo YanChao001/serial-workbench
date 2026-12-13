@@ -6,13 +6,14 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
           "https://github.com/YanChao001/serial-workbench/pull/47",
-          "https://github.com/YanChao001/serial-workbench/pull/318"
+          "https://github.com/YanChao001/serial-workbench/pull/318",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -29,14 +30,15 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
           "https://github.com/YanChao001/serial-workbench/pull/45",
           "https://github.com/YanChao001/serial-workbench/pull/49",
-          "https://github.com/YanChao001/serial-workbench/pull/319"
+          "https://github.com/YanChao001/serial-workbench/pull/319",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -53,12 +55,13 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/47",
-          "https://github.com/YanChao001/serial-workbench/pull/320"
+          "https://github.com/YanChao001/serial-workbench/pull/320",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -98,13 +101,14 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
           "https://github.com/YanChao001/serial-workbench/pull/45",
-          "https://github.com/YanChao001/serial-workbench/pull/323"
+          "https://github.com/YanChao001/serial-workbench/pull/323",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -121,13 +125,14 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
           "https://github.com/YanChao001/serial-workbench/pull/99",
-          "https://github.com/YanChao001/serial-workbench/pull/324"
+          "https://github.com/YanChao001/serial-workbench/pull/324",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -144,12 +149,13 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/47",
-          "https://github.com/YanChao001/serial-workbench/pull/322"
+          "https://github.com/YanChao001/serial-workbench/pull/322",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -166,13 +172,14 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
           "https://github.com/YanChao001/serial-workbench/pull/45",
-          "https://github.com/YanChao001/serial-workbench/pull/325"
+          "https://github.com/YanChao001/serial-workbench/pull/325",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -329,12 +336,13 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
-          "https://github.com/YanChao001/serial-workbench/pull/45"
+          "https://github.com/YanChao001/serial-workbench/pull/45",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -368,12 +376,13 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
-          "https://github.com/YanChao001/serial-workbench/pull/45"
+          "https://github.com/YanChao001/serial-workbench/pull/45",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -390,10 +399,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -410,10 +420,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -430,10 +441,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -450,10 +462,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -470,10 +483,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -729,11 +743,12 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
-          "https://github.com/YanChao001/serial-workbench/pull/42"
+          "https://github.com/YanChao001/serial-workbench/pull/42",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -750,10 +765,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -948,8 +964,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": []
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/61",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
+        ]
       },
       "hardware": {
         "status": "not-started",
@@ -1016,11 +1035,13 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
-          "https://github.com/YanChao001/serial-workbench/pull/42"
+          "https://github.com/YanChao001/serial-workbench/pull/42",
+          "https://github.com/YanChao001/serial-workbench/pull/61",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -1316,8 +1337,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": []
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/61",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
+        ]
       },
       "hardware": {
         "status": "not-started",
@@ -1333,8 +1357,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": []
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/61",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
+        ]
       },
       "hardware": {
         "status": "not-started",
@@ -1371,10 +1398,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -2501,7 +2529,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "not-started",
+        "status": "in-progress",
         "evidence": []
       },
       "hardware": {
@@ -2962,7 +2990,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "not-started",
+        "status": "in-progress",
         "evidence": []
       },
       "hardware": {
@@ -2979,8 +3007,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/82"]
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/82",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
+        ]
       },
       "hardware": {
         "status": "not-started",
@@ -3079,7 +3110,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "not-started",
+        "status": "in-progress",
         "evidence": []
       },
       "hardware": {
@@ -3420,10 +3451,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -3682,8 +3714,12 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/76"]
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/76",
+          "https://github.com/YanChao001/serial-workbench/pull/61",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
+        ]
       },
       "hardware": {
         "status": "not-started",
@@ -3724,7 +3760,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "not-started",
+        "status": "in-progress",
         "evidence": []
       },
       "hardware": {
@@ -3894,7 +3930,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "not-started",
+        "status": "in-progress",
         "evidence": []
       },
       "hardware": {
@@ -4032,7 +4068,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "not-started",
+        "status": "in-progress",
         "evidence": []
       },
       "hardware": {
@@ -4354,12 +4390,13 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/47",
-          "https://github.com/YanChao001/serial-workbench/pull/320"
+          "https://github.com/YanChao001/serial-workbench/pull/320",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -4393,10 +4430,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -4413,10 +4451,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
-          "https://github.com/YanChao001/serial-workbench/pull/40"
+          "https://github.com/YanChao001/serial-workbench/pull/40",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
         ]
       },
       "hardware": {
@@ -4548,8 +4587,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/82"]
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/82",
+          "https://github.com/YanChao001/serial-workbench/pull/379"
+        ]
       },
       "hardware": {
         "status": "not-started",

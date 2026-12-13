@@ -118,6 +118,121 @@ fn json(output: &Output) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn config_show_projects_only_effective_cli_settings_without_creating_a_profile() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = directory.path().join("private-profile");
+    for (source, level, level_source) in [
+        ("default", "info", "default"),
+        ("environment", "debug", "environment"),
+        ("argument", "off", "environment"),
+    ] {
+        let mut child = command(directory.path(), &profile);
+        child
+            .current_dir(directory.path())
+            .args(["config", "show", "--json"]);
+        match source {
+            "default" => {
+                child.env_remove("SWB_PROFILE").env_remove("SWB_LOG_LEVEL");
+            }
+            "environment" => {
+                child.env("SWB_LOG_LEVEL", "DEBUG");
+            }
+            _ => {
+                child
+                    .args(["--profile", "relative-private-profile"])
+                    .env("SWB_PROFILE", "")
+                    .env("SWB_LOG_LEVEL", "off");
+            }
+        }
+        let result = output(child).await;
+        assert!(result.status.success());
+        assert!(result.stderr.is_empty());
+        assert_eq!(
+            json(&result),
+            serde_json::json!({
+                "profileReference": "host:profile",
+                "profileSource": source,
+                "logLevel": level,
+                "logLevelSource": level_source,
+            })
+        );
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+    }
+}
+
+#[tokio::test]
+async fn config_show_rejects_invalid_overrides_and_remote_routes() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = directory.path().join("private-profile");
+    for (extra, level) in [
+        (
+            &["--lan-peer", "peer", "--lan-address", "127.0.0.1:9000"][..],
+            "info",
+        ),
+        (&["--out", "unused"][..], "info"),
+        (&[][..], "private-secret"),
+    ] {
+        let mut child = command(directory.path(), &profile);
+        child
+            .current_dir(directory.path())
+            .args(["config", "show"])
+            .args(extra)
+            .env("SWB_LOG_LEVEL", level);
+        let result = output(child).await;
+        assert_eq!(result.status.code(), Some(2));
+        assert_eq!(json(&result)["error"]["code"], "INVALID_ARGUMENT");
+        assert!(!String::from_utf8_lossy(&result.stdout).contains("private-secret"));
+        assert!(!String::from_utf8_lossy(&result.stderr).contains("private-secret"));
+        assert!(!profile.exists());
+    }
+}
+
+#[tokio::test]
+async fn invalid_batch_keeps_original_and_reports_position_without_echoing_input() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = directory.path().join("private-profile");
+    let batch = directory.path().join("private-input.json");
+    for (original, expected) in [
+        (
+            r#"{"schemaVersion":1,"private-future-field":true,"steps":[]}"#,
+            "--batch-json JSON at line 1 column",
+        ),
+        (
+            r#"{"schemaVersion":2,"steps":[{"kind":"query","actionId":"startup.config.get","target":{"kind":"host"},"params":{}}]}"#,
+            "schemaVersion 1",
+        ),
+    ] {
+        std::fs::write(&batch, original).unwrap();
+        let mut child = command(directory.path(), &profile);
+        child
+            .args([
+                "run",
+                "--mode",
+                "attach",
+                "--timeout-ms",
+                "500",
+                "--batch-json",
+            ])
+            .arg(&batch);
+        let result = output(child).await;
+        assert_eq!(result.status.code(), Some(2));
+        let value = json(&result);
+        assert_eq!(value["error"]["code"], "INVALID_ARGUMENT");
+        assert!(
+            value["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(expected)
+        );
+        for stream in [&result.stdout, &result.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains("private-"));
+        }
+        assert_eq!(std::fs::read_to_string(&batch).unwrap(), original);
+        assert!(!profile.exists());
+    }
+}
+
+#[tokio::test]
 async fn environment_profile_connects_to_the_selected_host_with_quiet_info_logging() {
     let fixture = Fixture::new().await;
     let mut child = fixture.command();

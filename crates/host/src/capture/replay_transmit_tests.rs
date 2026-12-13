@@ -93,18 +93,73 @@ fn replay_transmit_demands_a_single_source_and_never_copies_unsettled_intents() 
 }
 
 #[test]
-fn replay_transmit_rejects_conflicting_known_and_unknown_ranges() {
-    let first = tx_record(1, "captured", false);
-    let mut second = tx_record(2, "captured", true);
-    let CaptureEntry::Event(event) = &mut second.entry else {
+fn replay_transmit_keeps_source_order_for_noncontiguous_accepted_ranges() {
+    let intent = tx_record(1, "captured", false);
+    let mut settlement = tx_record(2, "captured", true);
+    let CaptureEntry::Event(event) = &mut settlement.entry else {
         panic!("expected event")
     };
     let RawPayload::Tx(receipt) = &mut event.payload else {
         panic!("expected settlement")
     };
-    receipt.unknown_ranges[0].start = 2.into();
-    assert_eq!(
-        plan(vec![first, second], None).err().unwrap().code,
-        "CAPTURE_CORRUPT"
-    );
+    // 与 send-panel 的未知回执样本一致。偏移 1 和 4 未被接受，偏移 2 未确认。
+    receipt.accepted_ranges = vec![
+        ByteRange {
+            start: 3.into(),
+            end: 4.into(),
+        },
+        ByteRange {
+            start: 0.into(),
+            end: 1.into(),
+        },
+    ];
+    receipt.unknown_ranges = vec![ByteRange {
+        start: 2.into(),
+        end: 3.into(),
+    }];
+    let replay = plan(vec![intent, settlement], None).unwrap();
+    assert_eq!(replay.bytes, [1, 4]);
+    let offsets = replay
+        .spans
+        .iter()
+        .map(|span| {
+            (
+                span.source.byte_start.unwrap().get(),
+                span.source.byte_end.unwrap().get(),
+                span.output_offset.get(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(offsets, [(20, 21, 0), (23, 24, 1)]);
+}
+
+#[test]
+fn replay_transmit_rejects_invalid_settlements_before_extracting_bytes() {
+    for (outcome, unknown) in [
+        (TxOutcome::Unknown, Some((2, 5))), // overlaps accepted [0, 3)
+        (TxOutcome::Unknown, Some((3, 6))), // exceeds the five-byte intent
+        (TxOutcome::Unknown, None),
+        (TxOutcome::Accepted, None), // accepted prefix alone is incomplete
+    ] {
+        let first = tx_record(1, "captured", false);
+        let mut second = tx_record(2, "captured", true);
+        let CaptureEntry::Event(event) = &mut second.entry else {
+            panic!("expected event")
+        };
+        let RawPayload::Tx(receipt) = &mut event.payload else {
+            panic!("expected settlement")
+        };
+        receipt.outcome = outcome;
+        receipt.unknown_ranges = unknown
+            .map(|(start, end)| ByteRange {
+                start: U64::from(start),
+                end: U64::from(end),
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(
+            plan(vec![first, second], None).err().unwrap().code,
+            "CAPTURE_CORRUPT"
+        );
+    }
 }

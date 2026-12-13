@@ -56,6 +56,7 @@ function fixture(t) {
   };
   const run = () =>
     buildApplication(plan, {
+      checkDisk: () => {},
       buildComponents: async () => ({
         files: [],
         manifest: { components: [] },

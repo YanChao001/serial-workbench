@@ -12,7 +12,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-const metrics: HostMetrics = {
+const metrics = {
   hostId: "host",
   instanceEpoch: "1",
   processId: "42",
@@ -22,7 +22,7 @@ const metrics: HostMetrics = {
   source: { usedBytes: "13", peakBytes: "20", limitBytes: "40" },
   reader: { usedBytes: "3", peakBytes: "5", limitBytes: "10" },
   captureQueue: { usedBytes: "7", peakBytes: "8", limitBytes: "16" },
-};
+} satisfies HostMetrics;
 it("updates Host metrics automatically, keeps exact values in details and cancels on close", async () => {
   vi.useFakeTimers();
   let pending: AbortSignal | undefined;
@@ -51,6 +51,8 @@ it("updates Host metrics automatically, keeps exact values in details and cancel
   expect(screen.getByRole("alert")).toHaveTextContent(
     labels.operationText.failure("PERMISSION_DENIED"),
   );
+  expect(screen.queryByTitle(metrics.rssBytes)).not.toBeInTheDocument();
+  expect(screen.getByText(labels.metricUnavailable)).toBeInTheDocument();
   expect(
     screen
       .getByRole("region", { name: labels.metrics })
@@ -142,11 +144,14 @@ const sessionMetrics: SessionMetrics = {
   frameCountsAvailable: false,
 };
 
-it("reports an invalid session sample through the serial log without showing stale session data", async () => {
+it("clears stale session values on epoch mismatch and restores them on a valid sample", async () => {
   vi.useFakeTimers();
   const readSession = vi
     .fn()
-    .mockResolvedValue({ ...sessionMetrics, sessionEpoch: "9" });
+    .mockResolvedValueOnce(sessionMetrics)
+    .mockResolvedValueOnce({ ...sessionMetrics, sessionEpoch: "9" })
+    .mockResolvedValueOnce({ ...sessionMetrics, sessionEpoch: "9" })
+    .mockResolvedValue({ ...sessionMetrics, rxBytesPerSecond: "444" });
   render(
     <>
       <Toaster />
@@ -165,11 +170,17 @@ it("reports an invalid session sample through the serial log without showing sta
     </>,
   );
   await act(async () => {});
+  expect(screen.getByTitle(sessionMetrics.rxBytes)).toBeInTheDocument();
+  expect(screen.getByText("222 B/s")).toBeInTheDocument();
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
   await act(async () => vi.advanceTimersByTimeAsync(0));
   expect(screen.getByRole("alert")).toHaveTextContent(
     labels.operationText.failure("EPOCH_MISMATCH"),
   );
   expect(screen.queryByTitle(sessionMetrics.rxBytes)).not.toBeInTheDocument();
+  expect(screen.queryByText("222 B/s")).not.toBeInTheDocument();
+  expect(screen.getByText(labels.metricUnavailable)).toBeInTheDocument();
+  expect(screen.getByTitle(metrics.rssBytes)).toBeInTheDocument();
   expect(getUserLog()).toMatchObject([
     { module: "serial", code: "EPOCH_MISMATCH", count: 1 },
   ]);
@@ -180,6 +191,9 @@ it("reports an invalid session sample through the serial log without showing sta
       .getByRole("region", { name: labels.sessionMetrics })
       .querySelector('[role="alert"]'),
   ).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByText("444 B/s")).toBeInTheDocument();
+  expect(screen.getByTitle(sessionMetrics.rxBytes)).toBeInTheDocument();
 });
 
 it("reads authoritative counters for the active session alongside Host memory", async () => {

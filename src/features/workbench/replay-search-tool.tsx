@@ -131,7 +131,7 @@ export function ReplaySearchTool({
   const [jumping, setJumping] = useState(false);
   const active = useRef<Attempt | undefined>(undefined);
   const revision = useRef(0);
-  const launching = useRef(false);
+  const launching = useRef<number | undefined>(undefined);
   const jump = useRef<AbortController | undefined>(undefined);
   const contentId = useId();
   const open =
@@ -234,9 +234,9 @@ export function ReplaySearchTool({
   }
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (launching.current || locked) return;
-    launching.current = true;
     const started = revision.current;
+    if (launching.current === started || locked) return;
+    launching.current = started;
     setView({ phase: "preparing" });
     let failure: Failure = "workbench.replaySearchInvalid";
     try {
@@ -268,7 +268,7 @@ export function ReplaySearchTool({
     } catch (error) {
       if (started === revision.current) showRequestError(error, failure);
     } finally {
-      launching.current = false;
+      if (launching.current === started) launching.current = undefined;
     }
   }
   function next() {
@@ -287,7 +287,8 @@ export function ReplaySearchTool({
   async function stop() {
     const attempt = active.current;
     if (!attempt || view.phase === "stopping") return;
-    const started = revision.current;
+    // A replacement search may still be waiting for this same cursor to stop.
+    const started = ++revision.current;
     setView((before) => ({ ...before, phase: "stopping", failure: undefined }));
     try {
       await retire(attempt);

@@ -2,7 +2,50 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import test from "node:test";
-import { createPluginTransportLane } from "../crates/host/src/node_backend/transport.mjs";
+import {
+  createHostFrameReader,
+  createPluginTransportLane,
+} from "../crates/host/src/node_backend/transport.mjs";
+
+test("Host input handles split headers and UTF-8 bodies across mixed lanes", () => {
+  const raw = { flag: 0x8000_0000, maxReply: 32 };
+  const derived = { flag: 0x4000_0000, maxReply: 8 };
+  const expected = [
+    ["串口", raw],
+    [42, derived],
+    [true, undefined],
+  ];
+  const input = Buffer.concat(
+    expected.flatMap(([value, lane]) => {
+      const body = Buffer.from(JSON.stringify(value));
+      const header = Buffer.alloc(4);
+      header.writeUInt32LE(body.length + (lane?.flag ?? 0));
+      return [header, body];
+    }),
+  );
+  for (let width = 1; width <= input.length; width++) {
+    const output = [];
+    const read = createHostFrameReader(16, raw, derived, (message, lane) =>
+      output.push([message, lane]),
+    );
+    for (let start = 0; start < input.length; start += width)
+      assert.ok(read(input.subarray(start, start + width)));
+    assert.deepEqual(output, expected);
+  }
+  for (const tagged of [
+    0,
+    17,
+    raw.flag + 33,
+    derived.flag + 9,
+    raw.flag + derived.flag + 1,
+  ]) {
+    const read = createHostFrameReader(16, raw, derived, assert.fail);
+    const header = Buffer.alloc(4);
+    header.writeUInt32LE(tagged);
+    assert.ok(read(header.subarray(0, 3)));
+    assert.equal(read(header.subarray(3)), false);
+  }
+});
 
 const credential = "a".repeat(43);
 

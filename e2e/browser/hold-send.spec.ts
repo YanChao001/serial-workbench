@@ -158,3 +158,102 @@ test("one send button handles short presses and repeating in the active workbenc
   expect(await written()).toBe(9);
   await page.keyboard.up("Space");
 });
+
+test("a released hold keeps its pending receipt and distinguishes unknown bytes from rejection", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    manualSendReceipts: true,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const send = page.getByRole("region", { name: "Send", exact: true });
+  const draft = send.getByRole("textbox", { name: "Send draft" });
+  const button = send.getByRole("button", { name: "Send", exact: true });
+  const busy = send.getByRole("button", { name: "Sending", exact: true });
+  const details = send.getByRole("button", { name: "Receipt", exact: true });
+  const receipt = page.getByRole("status", { name: "Receipt", exact: true });
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter(({ actionId }) => actionId === "session.tx")
+        .map(({ params }) => params.bytesBase64),
+    );
+
+  await draft.fill("NO");
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  await page.evaluate(() => {
+    window.workbenchFixture.manualSendAcceptedBytes = 0;
+  });
+  await button.focus();
+  await page.keyboard.down("Space");
+  await page.clock.runFor(350);
+  await expect.poll(calls).toHaveLength(1);
+  await expect(button).not.toHaveAttribute("aria-busy");
+  await page.clock.runFor(500);
+  await page.keyboard.up("Space");
+  await details.click();
+  await expect(receipt).toContainText("Rejected");
+  await expect(receipt).toContainText("Bytes not accepted by backend: [0, 2)");
+  await expect(receipt).not.toContainText("Bytes with unknown outcome");
+  await page.keyboard.press("Escape");
+
+  await draft.fill("DATA");
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.manualSendAcceptedBytes = 1;
+    fixture.manualSendUnknownBytes = 2;
+    fixture.manualSendState = "queued";
+  });
+  await button.focus();
+  await page.keyboard.down("Space");
+  await page.clock.runFor(350);
+  await expect.poll(calls).toHaveLength(2);
+  await expect(button).toBeFocused();
+  await page.keyboard.up("Space");
+  await expect(busy).toBeDisabled();
+  await details.click();
+  await expect(receipt).toContainText("manual-tx-2");
+  await expect(receipt).toContainText("Queued");
+  await page.evaluate(() => {
+    window.workbenchFixture.manualSendState = "running";
+  });
+  await page.clock.runFor(500);
+  await expect(receipt).toContainText("Running");
+  await page.keyboard.press("Escape");
+  await draft.fill("NEXT");
+  await draft.press("Control+Enter");
+  await page.clock.runFor(500);
+  await expect(busy).toBeDisabled();
+  expect(await calls()).toHaveLength(2);
+
+  await page.evaluate(() => {
+    delete window.workbenchFixture.manualSendState;
+  });
+  await page.clock.runFor(500);
+  await expect(button).toBeEnabled();
+  await expect(button).not.toHaveAttribute("aria-busy");
+  await expect(draft).toHaveValue("NEXT");
+  await details.click();
+  await expect(receipt).toContainText("manual-tx-2");
+  await expect(receipt).toContainText("Outcome unknown");
+  await expect(receipt).not.toContainText(/Rejected|Completed/);
+  await expect(receipt).toContainText("Requested bytes: [2, 6)");
+  await expect(receipt).toContainText("Bytes accepted by backend: [2, 3)");
+  await expect(receipt).toContainText("Bytes with unknown outcome: [3, 5)");
+  await expect(receipt).toContainText("Bytes not accepted by backend: [5, 6)");
+  await expect(receipt).toContainText("No device acknowledgement provided");
+  await page.keyboard.press("Escape");
+  // 退场动画由浏览器计时，卸载后才会排入恢复焦点的任务。
+  await expect(page.locator(".workbench-send-receipt")).toHaveCount(0);
+  await page.clock.runFor(1);
+  await expect(details).toBeFocused();
+  expect(await calls()).toEqual([
+    Buffer.from("NO").toString("base64"),
+    Buffer.from("DATA").toString("base64"),
+  ]);
+});

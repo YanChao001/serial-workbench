@@ -73,7 +73,9 @@ export function OperationFailureNotices({
           level: operation.state === "failed" ? "error" : "warning",
           code: operation.errorCode,
           context: operationName(operation.actionId, text),
-          message: text.failure(operation.errorCode),
+          message: operation.errorCode
+            ? text.failure(operation.errorCode)
+            : text.states[operation.state],
         });
       }
       current.states.delete(key);

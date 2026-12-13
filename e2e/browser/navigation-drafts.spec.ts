@@ -153,9 +153,15 @@ test("returning to the workbench reuses restored drafts without a loading flash"
     exact: true,
   });
   const workbench = page.locator('#app-sidebar-navigation a[href="#/"]');
-  // 首次设置模块加载不混入后续切换的测量。
-  await settings.click();
-  await expect(page.locator("#settings-theme")).toBeVisible();
+  // 设置页图库也读取 client_state，等它就绪再测返回工作台的读取次数。
+  const openSettings = async () => {
+    await settings.click();
+    await expect(page.locator("#settings-theme")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Add wallpapers", exact: true }),
+    ).toBeEnabled();
+  };
+  await openSettings();
   const samples: { returnMs: number; reads: number; loadingFlashes: number }[] =
     [];
   for (let repeat = 0; repeat < 3; repeat++) {
@@ -193,8 +199,7 @@ test("returning to the workbench reuses restored drafts without a loading flash"
       }),
     );
     await probe.dispose();
-    await settings.click();
-    await expect(page.locator("#settings-theme")).toBeVisible();
+    if (repeat < 2) await openSettings();
   }
   const evidence = testInfo.outputPath("navigation-drafts.json");
   await writeFile(

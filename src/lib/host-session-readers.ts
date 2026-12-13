@@ -44,6 +44,26 @@ type ReaderResume = {
   recoveries: number;
 };
 
+type PreviousEpoch = NonNullable<HostStreamView["previousEpoch"]>;
+
+function resizePreviousEpoch(
+  previous: PreviousEpoch,
+  limits: Readonly<ReceiveHistory>,
+) {
+  // 仅在用户调整容量时重建，沿用接收区的分段、字节裁剪和已移除位置。
+  const history = new ReceiveHistoryBuffer(limits);
+  Object.assign(history.removed, previous.removed);
+  history.append(previous.items);
+  return history.trimmed
+    ? {
+        ...previous,
+        items: history.items(),
+        trimmed: true,
+        removed: { ...history.removed },
+      }
+    : previous;
+}
+
 export function createSessionReaders(
   connection: HostConnection,
   onUpdate: (
@@ -65,9 +85,10 @@ export function createSessionReaders(
       controller: AbortController;
       listeners: Set<() => void>;
       snapshot: () => ReaderResume;
+      previousDisplay: () => PreviousEpoch | undefined;
       authorizedAgain: () => void;
       failureCode: () => string | undefined;
-      observeRevision: (revision: SessionSnapshot["revision"]) => void;
+      observeSession: (next: SessionSnapshot) => void;
       retire: () => void;
       resize: (limits: Readonly<ReceiveHistory>) => void;
       setReceiveIdleMs: (value: ReceiveIdleMs) => void;
@@ -106,6 +127,7 @@ export function createSessionReaders(
     session: SessionSnapshot,
     notifications: Set<() => void>,
     resume?: ReaderResume,
+    previousEpoch?: PreviousEpoch,
   ) {
     const controller = new AbortController();
     let authorizedAgain = false;
@@ -121,6 +143,8 @@ export function createSessionReaders(
       resume?.history ??
       new ReceiveHistoryBuffer(undefined, { preserveSource: true });
     let historyChanged = false;
+    let historyHidden =
+      nativeErrorCode(resume?.view.error) === "PERMISSION_DENIED";
     const entry = {
       epoch: session.sessionEpoch,
       controller,
@@ -129,17 +153,31 @@ export function createSessionReaders(
         authorizedAgain = true;
       },
       failureCode: () => nativeErrorCode(view.error),
-      observeRevision: (revision: SessionSnapshot["revision"]) => {
-        if (BigInt(revision) > BigInt(latestRevision))
-          latestRevision = revision;
+      observeSession: (next: SessionSnapshot) => {
+        if (BigInt(next.revision) > BigInt(latestRevision))
+          latestRevision = next.revision;
+        if (next.state !== "open" && previousEpoch) {
+          previousEpoch = undefined;
+          if (view.previousEpoch) {
+            view = { ...view, previousEpoch: undefined };
+            publish();
+          }
+        }
       },
       retire: () => {
         closed = true;
         controller.abort();
+        endSourceAccess();
       },
       resize: (limits: Readonly<ReceiveHistory>) => {
-        if (!owned() || !history.setLimits(limits)) return;
-        historyChanged = true;
+        if (!owned()) return;
+        const changed = history.setLimits(limits);
+        const resized =
+          previousEpoch && resizePreviousEpoch(previousEpoch, limits);
+        if (!changed && resized === previousEpoch) return;
+        previousEpoch = resized;
+        if (view.previousEpoch) view = { ...view, previousEpoch };
+        historyChanged ||= changed;
         publish();
       },
       setReceiveIdleMs: (value: ReceiveIdleMs) => {
@@ -148,11 +186,30 @@ export function createSessionReaders(
         publish();
       },
       snapshot: (): ReaderResume => ({
-        view: { ...readView(), error: null },
+        view: readView(),
         history,
         cursor: resumeCursor,
         recoveries: 0,
       }),
+      previousDisplay: (): PreviousEpoch | undefined => {
+        if (
+          closed ||
+          !authorized ||
+          historyHidden ||
+          connection.generation !== originalGeneration ||
+          connection.attachment.hostId !== originalHost ||
+          connection.attachment.instanceEpoch !== originalInstance
+        )
+          return;
+        const items = historyChanged ? history.items() : view.items;
+        if (!items.length) return;
+        return {
+          sessionEpoch: session.sessionEpoch,
+          items,
+          trimmed: history.trimmed,
+          removed: { ...history.removed },
+        };
+      },
     };
     readers.set(session.sessionId, entry);
     const owned = () => !disposed && readers.get(session.sessionId) === entry;
@@ -170,7 +227,7 @@ export function createSessionReaders(
     let recoveries = resume?.recoveries ?? 0;
     let authorized = false;
     const readView = () => {
-      if (historyChanged) {
+      if (historyChanged && !historyHidden) {
         view = {
           ...view,
           items: history.items(),
@@ -193,8 +250,13 @@ export function createSessionReaders(
       for (const notify of notifications) notify();
     };
     const endSourceAccess = () => {
+      previousEpoch = undefined;
       if (!view.sourceSubscriptionId) return;
-      view = { ...view, sourceSubscriptionId: undefined };
+      view = {
+        ...view,
+        sourceSubscriptionId: undefined,
+        previousEpoch: undefined,
+      };
       publish();
     };
     const fail = (error: unknown) => {
@@ -242,11 +304,17 @@ export function createSessionReaders(
           sessionEpoch: numeric(session.sessionEpoch),
         }),
       );
+      // 仅明确拒读后隐藏显示和原始记录。同代缓存与游标留在读者内，供重新授权接续。
+      if (nativeErrorCode(error) === "PERMISSION_DENIED") historyHidden = true;
       view = {
-        ...view,
+        ...(historyHidden
+          ? { items: [], trimmed: false, receiveIdleMs: view.receiveIdleMs }
+          : view),
         error: error instanceof Error ? error : new Error(String(error)),
         sourceSubscriptionId: undefined,
+        previousEpoch: undefined,
       };
+      previousEpoch = undefined;
       publish();
       controller.abort();
     };
@@ -476,10 +544,17 @@ export function createSessionReaders(
       controller.signal.addEventListener("abort", channel.unsubscribe, {
         once: true,
       });
+      if (historyHidden) {
+        historyHidden = false;
+        historyChanged = true;
+      }
+      const snapshot = readView();
       view = {
-        ...view,
-        sourceItems: view.sourceItems ?? history.sourceItems(),
+        ...snapshot,
+        error: null,
+        sourceItems: snapshot.sourceItems ?? history.sourceItems(),
         sourceSubscriptionId: channel.subscriptionId,
+        previousEpoch,
       };
       publish();
       await credit.flush(channel.subscriptionId);
@@ -536,18 +611,33 @@ export function createSessionReaders(
       if (reader.failureCode() !== "PERMISSION_DENIED") return;
       startReader(session, reader.listeners, reader.snapshot());
     },
-    update(session: SessionSnapshot) {
+    update(session: SessionSnapshot, previous?: SessionSnapshot) {
       const reader = readers.get(session.sessionId);
       if (!reader) return;
       if (reader.epoch === session.sessionEpoch) {
-        reader.observeRevision(session.revision);
         if (session.state === "closed") reader.retire();
+        else reader.observeSession(session);
         return;
       }
+      // Host 重新打开时先发布 open，再发布 idle。以旧代的重连事实识别交接，
+      // 只保留上一代显示快照，待新代独立取得 Raw 订阅后才交给界面。
+      const previousEpoch =
+        previous?.sessionEpoch === reader.epoch &&
+        previous.sessionId === session.sessionId &&
+        previous.deviceId === session.deviceId &&
+        previous.state === "disconnected" &&
+        (previous.reconnect?.state === "waiting" ||
+          previous.reconnect?.state === "attempting") &&
+        session.state === "open" &&
+        BigInt(session.sessionEpoch) === BigInt(reader.epoch) + 1n &&
+        !pendingAuthorization?.(session)
+          ? reader.previousDisplay()
+          : undefined;
       reader.controller.abort();
       readers.delete(session.sessionId);
       onUpdate(session.sessionId, undefined);
-      if (reader.listeners.size > 0) startReader(session, reader.listeners);
+      if (reader.listeners.size > 0)
+        startReader(session, reader.listeners, undefined, previousEpoch);
     },
     dispose() {
       disposed = true;

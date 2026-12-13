@@ -149,6 +149,76 @@ async fn paste_cancellation_ends_pacing_without_sending_the_tail() {
 }
 
 #[tokio::test]
+async fn configuration_gate_blocks_file_transfer_across_clients_until_confirmed() {
+    let h = Harness::new().await;
+    let target = h.open("file-config").await;
+    let reference = source(&h, &[1, 2, 3, 4, 5]);
+    let operator = h.new_actor("configure-client");
+    let configure = |revision: u64| {
+        let mut call = h.call_as(
+            &operator,
+            &target,
+            "session.configure",
+            serde_json::json!({"requested": SerialConfiguration {
+                parity: Parity::Even,
+                ..Default::default()
+            }}),
+        );
+        call.expected_revision = Some(revision.into());
+        call
+    };
+    let transfer = || {
+        let mut data = params(&reference);
+        data["chunkBytes"] = serde_json::json!("5");
+        let mut call = h.call(&target, "transfer.file", data);
+        call.execution_mode = Some(ExecutionMode::Independent);
+        call
+    };
+    h.probe
+        .partial_configuration
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let change = h.host.invoke(&operator, configure(1)).await.unwrap();
+    let partial = h.wait_as(&operator, &change.operation_id).await;
+    let Some(ActionResult::Configuration(receipt)) = partial.result else {
+        panic!("missing partial configuration receipt");
+    };
+    assert_eq!(receipt.tx_gate, TxGate::ConfigurationPending);
+    let before = h.host.devices().snapshot(&target).await.unwrap();
+    let attempt = h.invoke(transfer()).await;
+    let blocked = h.wait(&attempt.operation_id).await;
+    assert_eq!(
+        h.write_count(),
+        0,
+        "file TX reached backend before configuration confirmation"
+    );
+    assert_eq!(blocked.error.unwrap().code, "CONFIGURATION_PENDING");
+    let after = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(after.revision, before.revision);
+    assert_eq!(after.lease, before.lease);
+
+    h.probe
+        .partial_configuration
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let change = h
+        .host
+        .invoke(&operator, configure(receipt.revision.get()))
+        .await
+        .unwrap();
+    let confirmed = h.wait_as(&operator, &change.operation_id).await;
+    assert!(
+        matches!(confirmed.result, Some(ActionResult::Configuration(v)) if v.tx_gate == TxGate::Ready)
+    );
+    let retry = h.invoke(transfer()).await;
+    assert_eq!(
+        h.wait(&retry.operation_id).await.state,
+        OperationState::Succeeded
+    );
+    assert_eq!(h.write_count(), 1);
+    assert_eq!(h.probe.writes.lock().unwrap()[0].1, [1, 2, 3, 4, 5]);
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn file_transfer_preserves_partial_and_cancel() {
     let mut h = Harness::new().await;
     let gate = Arc::new(Gate::default());

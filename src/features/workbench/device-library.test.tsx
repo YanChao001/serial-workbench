@@ -47,10 +47,12 @@ function renderFavorites(content: ReactNode) {
 
 function pendingResult() {
   let resolve!: (result: WorkspaceDocumentResult) => void;
-  const promise = new Promise<WorkspaceDocumentResult>((done) => {
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<WorkspaceDocumentResult>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 function props(): DeviceLibraryProps {
   return {
@@ -273,6 +275,118 @@ it("compares USB locations and requires a fresh choice when the selected device 
   expect(action).toBeEnabled();
   expect(newDevice.getByText("usb/3/1")).toBeVisible();
   expect(onRebindDevice).not.toHaveBeenCalled();
+});
+
+it.each(["identity change", "removal"])(
+  "requires a fresh choice when the original device returns after %s",
+  async (event) => {
+    const { work, value } = registry();
+    const base = props();
+    const onRebindDevice = vi.fn().mockResolvedValue(deviceRebound());
+    const content = (devices: DeviceLibraryProps["devices"]) => (
+      <UnsavedWorkContext.Provider value={value}>
+        <DeviceLibrary
+          {...base}
+          devices={devices}
+          onRebindDevice={onRebindDevice}
+        />
+      </UnsavedWorkContext.Provider>
+    );
+    const view = renderFavorites(content(base.devices));
+    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+    choose();
+    expect(action).toBeEnabled();
+    const oldSave = [...work.values()][0]!.save!;
+    const changed = device();
+    changed.fingerprint.topologyPath = "usb/2/7";
+    const other = device("device-b");
+    view.rerender(content(event === "removal" ? [other] : [changed, other]));
+    expect(action).toBeDisabled();
+    expect(screen.getByText(deviceLabels.rebindTargetChanged)).toBeVisible();
+
+    view.rerender(content(base.devices));
+    expect(action).toBeDisabled();
+    expect(screen.getByText(deviceLabels.rebindTargetChanged)).toBeVisible();
+    expect([...work.values()][0]?.save).toBeUndefined();
+    await expect(oldSave()).rejects.toThrow(deviceLabels.chooseDevice);
+    expect(onRebindDevice).not.toHaveBeenCalled();
+
+    choose();
+    expect(action).toBeEnabled();
+    expect(screen.queryByText(deviceLabels.rebindTargetChanged)).toBeNull();
+    fireEvent.click(action);
+    await savedDevice().findByText("COM9");
+    expect(onRebindDevice).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["DEVICE_NOT_FOUND", "DISCOVERY_STALE", "REBIND_TARGET_CHANGED"])(
+  "requires a fresh choice after %s even if the directory looks unchanged",
+  async (code) => {
+    const result = pendingResult();
+    const onRebindDevice = vi.fn().mockReturnValueOnce(result.promise);
+    const content = () => (
+      <DeviceLibrary {...props()} onRebindDevice={onRebindDevice} />
+    );
+    const view = renderFavorites(content());
+    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+    choose();
+    fireEvent.click(action);
+    await act(async () => result.reject({ code }));
+    view.rerender(content());
+    expect(action).toBeDisabled();
+    const candidate = within(
+      screen.getByRole("region", { name: deviceLabels.replacementDevice }),
+    );
+    expect(candidate.getByRole("status")).toHaveTextContent(
+      deviceLabels.rebindTargetChanged,
+    );
+    fireEvent.click(action);
+    expect(onRebindDevice).toHaveBeenCalledOnce();
+    choose();
+    expect(action).toBeEnabled();
+    expect(candidate.queryByRole("status")).toBeNull();
+  },
+);
+
+it("preserves a newer choice when the submitted device disappears", async () => {
+  const result = pendingResult();
+  const onRebindDevice = vi.fn().mockReturnValueOnce(result.promise);
+  renderFavorites(
+    <DeviceLibrary {...props()} onRebindDevice={onRebindDevice} />,
+  );
+  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+  choose();
+  fireEvent.click(action);
+  choose("device-b");
+  await act(async () => result.reject({ code: "DEVICE_NOT_FOUND" }));
+  expect(action).toBeEnabled();
+  expect(
+    screen.getByLabelText("Choose a device explicitly Binding 1"),
+  ).toHaveTextContent("COM2");
+});
+
+it("keeps a rebind choice across unrelated directory and metadata updates", async () => {
+  const base = props();
+  const onRebindDevice = vi.fn().mockResolvedValue(deviceRebound());
+  const view = renderFavorites(
+    <DeviceLibrary {...base} onRebindDevice={onRebindDevice} />,
+  );
+  choose();
+  view.rerender(
+    <DeviceLibrary
+      {...base}
+      devices={[device("other"), { ...device(), driver: "driver-v2" }]}
+      onRebindDevice={onRebindDevice}
+    />,
+  );
+  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+  expect(action).toBeEnabled();
+  expect(screen.queryByText(deviceLabels.rebindTargetChanged)).toBeNull();
+  fireEvent.click(action);
+  await savedDevice().findByText("COM9");
+  expect(onRebindDevice).toHaveBeenCalledOnce();
+  expect(onRebindDevice.mock.calls[0]?.[1].deviceId).toBe("device-a");
 });
 
 it("keeps Host history separate and uses readable device and parameter summaries", () => {

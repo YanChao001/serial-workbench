@@ -271,10 +271,10 @@ for (const scenario of [
         exact: true,
       });
       const tabs = modes.getByRole("tab");
+      await expect(tabs).toHaveCount(8);
       const tops = await tabs.evaluateAll((items) =>
         items.map((item) => item.getBoundingClientRect().top),
       );
-      expect(tops.length).toBe(8);
       expect(new Set(tops).size).toBe(1);
       const before = await modes.boundingBox();
       await tabs.first().focus();

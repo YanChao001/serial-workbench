@@ -3,12 +3,17 @@ use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_cred
 use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
+    clock::SystemClock,
+    device::{TransportOpener, virtual_backend::VirtualTransport},
     ipc::{ConnectionContext, HandlerFuture, HostServer, RequestHandler},
 };
 use std::{
     path::PathBuf,
     process::{Output, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
@@ -26,12 +31,27 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::start(None).await
+    }
+    async fn start(opener: Option<TransportOpener>) -> Self {
         // macOS exposes /tmp through a symlink; keep production path checks intact.
         let temp = std::env::temp_dir().canonicalize().unwrap();
         let directory = tempfile::tempdir_in(temp).unwrap();
         let mut server = HostServer::bind(directory.path()).await.unwrap();
         let host_id = server.store().identity().unwrap().host_id;
-        let host = Host::new(server.store(), server.auth()).await.unwrap();
+        let host = match opener {
+            Some(opener) => {
+                Host::with_runtime(
+                    server.store(),
+                    server.auth(),
+                    Arc::new(SystemClock::new().unwrap()),
+                    opener,
+                )
+                .await
+            }
+            None => Host::new(server.store(), server.auth()).await,
+        }
+        .unwrap();
         let (stop, done) = oneshot::channel();
         let running = tokio::spawn(async move {
             server
@@ -958,6 +978,326 @@ async fn headless_denial_stops_the_batch_and_preserves_the_saved_context() {
     assert!(context.is_file());
     assert!(!String::from_utf8_lossy(&output.stdout).contains("requestContext"));
     f.finish().await;
+}
+
+#[tokio::test]
+async fn headless_device_open_reports_busy_and_access_denied_after_admission() {
+    for (code, exit) in [("DEVICE_BUSY", 5), ("ACCESS_DENIED", 3)] {
+        let f = Fixture::start(Some(Arc::new(move |device, _| {
+            assert_eq!(device.as_str(), "virtual:echo");
+            Err(HostError::new(code, "Device open failed").into())
+        })))
+        .await;
+        f.grant_device_access().await;
+        let request = uuid::Uuid::new_v4().to_string();
+        let open = headless_invoke(
+            "device.open",
+            json!({"hostId":f.host_id,"kind":"device","id":"virtual:echo"}),
+            json!({"configuration":SerialConfiguration::default()}),
+            &request,
+        );
+        let path = f.file(
+            "open.json",
+            json!({"schemaVersion":1, "steps":[open, headless_list()]}),
+        );
+        let context = f.directory.path().join("open-context.json");
+        let output = f
+            .cli(&[
+                "run",
+                "--mode",
+                "attach",
+                "--timeout-ms",
+                "10000",
+                "--batch-json",
+                path.to_str().unwrap(),
+                "--context-out",
+                context.to_str().unwrap(),
+            ])
+            .await;
+        let report = headless_report(&output, exit);
+        assert_eq!(report["error"]["code"], code);
+        assert_eq!(report["steps"].as_array().unwrap().len(), 1);
+        let step = &report["steps"][0];
+        assert_eq!(step["state"], "terminal");
+        assert_eq!(step["requestId"], request);
+        assert_eq!(step["operation"]["state"], "failed");
+        assert_eq!(step["operation"]["error"]["code"], code);
+
+        let recovered = f
+            .json(&[
+                "operation",
+                "get",
+                "--request-id",
+                &request,
+                "--request-context-json",
+                context.to_str().unwrap(),
+            ])
+            .await;
+        assert_eq!(operation(&recovered)["operationId"], step["operationId"]);
+        assert_eq!(operation(&recovered)["error"]["code"], code);
+        f.finish().await;
+    }
+}
+
+struct SettledWrite(Option<BackendWrite>);
+
+impl PendingWrite for SettledWrite {
+    fn poll(&mut self) -> Option<BackendResult<BackendWrite>> {
+        self.0.take().map(Ok)
+    }
+}
+
+// 校验位固定为 none，DTR 固定为低电平。首笔写入可指定后端接收范围。
+struct ControlledSerial {
+    inner: VirtualTransport,
+    writes: Arc<AtomicUsize>,
+    first_write: Option<BackendWrite>,
+}
+
+impl Transport for ControlledSerial {
+    fn capabilities(&self) -> TransportCapabilities {
+        self.inner.capabilities()
+    }
+
+    fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {
+        self.inner.read(limit, wait)
+    }
+
+    fn begin_write(
+        &mut self,
+        bytes: WritePayload,
+        wait: Duration,
+        cancelled: Arc<AtomicBool>,
+        closing: Arc<AtomicBool>,
+    ) -> BackendResult<Box<dyn PendingWrite>> {
+        self.writes.fetch_add(1, Ordering::SeqCst);
+        if let Some(result) = self.first_write.take() {
+            assert_eq!(&bytes[..], b"abcd");
+            return Ok(Box::new(SettledWrite(Some(result))));
+        }
+        self.inner.begin_write(bytes, wait, cancelled, closing)
+    }
+
+    fn configure(&mut self, requested: &SerialConfiguration) -> BackendResult<ConfigApplication> {
+        let mut application = self.inner.configure(&SerialConfiguration {
+            parity: Parity::None,
+            ..requested.clone()
+        })?;
+        if requested.parity != Parity::None {
+            application
+                .fields
+                .iter_mut()
+                .find(|field| field.field == "parity")
+                .expect("virtual parity readback")
+                .status = FieldStatus::Rejected;
+        }
+        Ok(application)
+    }
+
+    fn control(&mut self, mut command: ControlCommand) -> BackendResult<ControlResult> {
+        if let ControlCommand::SetLine {
+            line: ControlLine::Dtr,
+            value,
+        } = &mut command
+        {
+            *value = false;
+        }
+        self.inner.control(command)
+    }
+
+    fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
+        self.inner.begin_drain(request)
+    }
+
+    fn close(&mut self) -> BackendResult<()> {
+        self.inner.close()
+    }
+}
+
+async fn assert_batch_stops_before_tx(
+    action: &str,
+    params: Value,
+    first_write: Option<BackendWrite>,
+    exit: i32,
+) -> Value {
+    let expected_writes = usize::from(first_write.is_some());
+    let writes = Arc::new(AtomicUsize::new(0));
+    let probe = writes.clone();
+    let f = Fixture::start(Some(Arc::new(move |device, configuration| {
+        assert_eq!(device.as_str(), "virtual:echo");
+        Ok(Box::new(ControlledSerial {
+            inner: VirtualTransport::new(configuration.clone()),
+            writes: probe.clone(),
+            first_write: first_write.clone(),
+        }))
+    })))
+    .await;
+    f.grant_device_access().await;
+    let opened = f
+        .call(
+            "device.open",
+            json!({"hostId":f.host_id,"kind":"device","id":"virtual:echo"}),
+            json!({"configuration":SerialConfiguration::default()}),
+            &uuid::Uuid::new_v4().to_string(),
+        )
+        .await;
+    let opened = f.settled(opened).await;
+    let session = &operation(&opened)["result"]["value"];
+    let target = json!({"hostId":f.host_id,"kind":"session","id":session["sessionId"],
+        "sessionId":session["sessionId"],"sessionEpoch":session["sessionEpoch"]});
+    let first_id = uuid::Uuid::new_v4().to_string();
+    let tx_id = uuid::Uuid::new_v4().to_string();
+    let mut first = headless_invoke(action, target.clone(), params, &first_id);
+    if action != "session.tx" {
+        first["expectedRevision"] = session["revision"].clone();
+    }
+    let tx = headless_invoke(
+        "session.tx",
+        target,
+        json!({"bytesBase64":"YWJj","writeWaitMs":"1000"}),
+        &tx_id,
+    );
+    let path = f.file(
+        "batch.json",
+        json!({"schemaVersion":1, "steps":[first, tx]}),
+    );
+    let context = f.directory.path().join("batch-context.json");
+    let context = context.to_str().unwrap();
+    let output = f
+        .cli(&[
+            "run",
+            "--mode",
+            "attach",
+            "--timeout-ms",
+            "10000",
+            "--batch-json",
+            path.to_str().unwrap(),
+            "--context-out",
+            context,
+        ])
+        .await;
+    let report = headless_report(&output, exit);
+    assert_eq!(report["steps"].as_array().unwrap().len(), 1);
+    let step = &report["steps"][0];
+    assert_eq!(step["state"], "terminal");
+    assert_eq!(step["requestId"], first_id);
+    assert_eq!(step["actionId"], action);
+
+    let recovered = f
+        .json(&[
+            "operation",
+            "get",
+            "--request-id",
+            &first_id,
+            "--request-context-json",
+            context,
+        ])
+        .await;
+    assert_eq!(operation(&recovered)["operationId"], step["operationId"]);
+    assert_eq!(operation(&recovered)["state"], step["operation"]["state"]);
+    assert_eq!(operation(&recovered)["result"], step["operation"]["result"]);
+    let missing = f
+        .cli(&[
+            "operation",
+            "get",
+            "--request-id",
+            &tx_id,
+            "--request-context-json",
+            context,
+        ])
+        .await;
+    assert_eq!(missing.status.code(), Some(2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&missing.stdout).unwrap()["error"]["code"],
+        "NOT_FOUND"
+    );
+    f.finish().await;
+    assert_eq!(writes.load(Ordering::SeqCst), expected_writes);
+    report
+}
+
+async fn assert_serial_change_stops_before_tx(action: &str, params: Value) -> Value {
+    let report = assert_batch_stops_before_tx(action, params, None, 1).await;
+    assert_eq!(report["error"]["code"], "BATCH_OPERATION_FAILED");
+    let step = &report["steps"][0];
+    assert_eq!(step["operation"]["state"], "succeeded");
+    step["operation"]["result"]["value"].clone()
+}
+
+#[tokio::test]
+async fn headless_incomplete_write_stops_before_next_tx_and_preserves_ranges() {
+    // 两次均只确认 a。未知例中 bc 在途，d 确定未提交。
+    for (exit, code, state, outcome, unknown) in [
+        (6, "BATCH_PARTIAL", "succeeded", "partial", json!([])),
+        (
+            7,
+            "BATCH_UNCONFIRMED",
+            "unknown",
+            "unknown",
+            json!([{"start":"1","end":"3"}]),
+        ),
+    ] {
+        let write = BackendWrite {
+            accepted_ranges: vec![ByteRange {
+                start: 0.into(),
+                end: 1.into(),
+            }],
+            unknown_ranges: serde_json::from_value(unknown.clone()).unwrap(),
+            error: Some(HostError::new("WRITE_TIMEOUT", "Serial write wait expired")),
+        };
+        let report = assert_batch_stops_before_tx(
+            "session.tx",
+            json!({"bytesBase64":"YWJjZA==","writeWaitMs":"1000"}),
+            Some(write),
+            exit,
+        )
+        .await;
+        assert_eq!(report["error"]["code"], code);
+        let operation = &report["steps"][0]["operation"];
+        assert_eq!(operation["state"], state);
+        assert_eq!(operation["result"]["kind"], "tx");
+        let receipt = &operation["result"]["value"];
+        assert_eq!(receipt["operationId"], operation["operationId"]);
+        assert_eq!(receipt["outcome"], outcome);
+        assert_eq!(receipt["bytesBase64"], "YWJjZA==");
+        assert_eq!(receipt["acceptedRanges"], json!([{"start":"0","end":"1"}]));
+        assert_eq!(receipt["unknownRanges"], unknown);
+        assert_eq!(receipt["backendError"]["code"], "WRITE_TIMEOUT");
+    }
+}
+
+#[tokio::test]
+async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receipt() {
+    let requested = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(115200)).unwrap(),
+        parity: Parity::Even,
+        ..Default::default()
+    };
+    let receipt =
+        assert_serial_change_stops_before_tx("session.configure", json!({"requested":requested}))
+            .await;
+    assert_eq!(receipt["txGate"], "configuration_pending");
+    assert_eq!(receipt["readback"]["baudRate"], "115200");
+    assert_eq!(receipt["requested"]["parity"], "even");
+    assert_eq!(receipt["readback"]["parity"], "none");
+    assert!(
+        receipt["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|field| field["field"] == "parity" && field["status"] == "rejected")
+    );
+}
+
+#[tokio::test]
+async fn headless_control_mismatch_stops_before_tx_and_preserves_the_receipt() {
+    let receipt =
+        assert_serial_change_stops_before_tx("session.control", json!({"line":"dtr","value":true}))
+            .await;
+    assert_eq!(receipt["line"], "dtr");
+    assert_eq!(receipt["requested"], true);
+    assert_eq!(receipt["status"], "confirmed");
+    assert_eq!(receipt["actual"], false);
 }
 
 #[tokio::test]

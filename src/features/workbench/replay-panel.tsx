@@ -406,16 +406,17 @@ export function ReplayPanel({
     clearArchive,
   ]);
 
+  const pageRecords = page?.records;
   const records = useMemo(
     () =>
-      page?.records.flatMap((record) =>
+      pageRecords?.flatMap((record) =>
         record.kind === "inline"
           ? [record.record]
           : expanded[record.recordOrdinal]
             ? [expanded[record.recordOrdinal]!]
             : [],
       ) ?? [],
-    [expanded, page],
+    [expanded, pageRecords],
   );
   const archiveMode = !!activeArchive;
   const archiveNavigation =
@@ -1054,7 +1055,15 @@ export function ReplayPanel({
         <StreamView
           key={playbackPage?.readerGeneration ?? "unread"}
           fixedPageKey={archivePage?.request}
-          replay={archiveMode}
+          replay
+          playbackCursor={
+            !archiveMode && page && records.length === page.records.length
+              ? {
+                  first: records[0]?.recordOrdinal ?? page.nextRecord,
+                  next: page.nextRecord,
+                }
+              : undefined
+          }
           items={items}
           chartReveal={linked?.reveal}
           onChartSelection={

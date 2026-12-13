@@ -1,0 +1,142 @@
+# Host 负载与契约验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[Host 软件场景](#host-软件验收) · [高吞吐短测](#受控高吞吐短测perf-01) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [长稳证据](#长稳证据perf-08) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
+
+## Host 软件验收
+
+T01、T03、T04、T05、T06、T08 需要单独运行。用同一提交构建 Host、CLI、MCP 和测试程序，再运行下方脚本。
+
+```sh
+cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp --bins
+cargo build --locked -p serial-workbench-host --example software_scenarios
+node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <尚不存在的证据目录>
+```
+
+默认 harness 在 `src-tauri/target/debug/examples/`，Windows 带 .exe；从相邻 debug 查找正式程序。wrapper 只接受实际 600 秒 T06、六场景/18 断言、有效源与相对证据路径、telemetry 及全部自有进程退出记录。成功后才删除临时 profile，失败保留现场；POSIX 持有进程组有界停止，Windows 由持有的 Job 收容子进程。
+
+Windows 的 `software_scenarios` 在专用 4 MiB 栈上启动 Tokio，普通 `cargo build` 即可准备验收程序。旧候选若出现 `0xC00000FD`，可用 `harness.log` 确认栈溢出后，仅以 `-C link-arg=/STACK:4194304` 重链该候选的验收程序。保留首次失败并用同一负载复验，Host、Node runtime 和性能预算沿用原候选。
+
+| 场景 | 必须覆盖                                                 |
+| ---- | -------------------------------------------------------- |
+| T01  | 三客户端同会话，RX/TX hash，partial/unknown 不重放       |
+| T03  | 客户端离开后任务继续，退出结算，重启 epoch 不重发        |
+| T04  | 能力/逐字段配置结果、BREAK 清理和隔离                    |
+| T05  | 写盘故障、轮转恢复、崩溃前缀；注入错误与真实满盘分别记录 |
+| T06  | 慢读者隔离、控制响应、丢失核算及 600 秒遥测              |
+| T08  | 离页继续录制、完成验证、只读回放/seek                    |
+
+完整 JSON/断言名称由 [wrapper](../../scripts/test-host-scenarios.mjs) 和 [harness](../../crates/host/examples/software_scenarios.rs) 维护。样本须覆盖时长、单调时间与字节、相邻不超过 3 秒；RSS 为实际进程树，队列取 Host 指标，延迟取客户端单调时钟并按 nearest-rank 核对。11,520 B/s 是软件参考负载；记录实际目标、系统和程序哈希。
+
+Node 组合负载在同一套六场景上复用 T06 的发生器、Raw 慢读者、控制遥测和录制。先运行 `pnpm plugin-sdk:fixture`，然后指定已校验资源目录及编译后的公开 SDK 示例。证据目录与基座运行分别提供。
+
+```sh
+node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <新证据目录> --node-runtime <已准备的资源目录> --node-parser .cache/plugin-sdk/examples/t06-parser.js
+```
+
+发生器在录制、读者及签名解析任务就绪后启动。验收核对发生器、快速 Raw 读者、解析器、回放的字节与 SHA-256，以及派生页的全部偏移范围、慢读者过期和恢复。逐秒校验派生留存和读页占用、峰值与限额；读页排空后确认读页占用归零，历史峰值与留存样本仍可观测。Node 运行在独立私有 Host，并由实际 CLI 停止该 Host，再确认 Node 进程退出。组合 RSS 采集 Host、验收客户端及实际 Node owner，辅助进程另行取证。原始包、派生样本、逐秒控制及队列遥测、录制和退出证据随报告留存。
+
+Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
+
+### 受控高吞吐短测（PERF-01）
+
+在根目录运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::controlled_capture_rate::records_and_reads_three_payload_rates -- --exact --ignored --nocapture --test-threads=1`。只需本机临时目录和内存对端，无需物理串口、浏览器或签名包。[短测实现](../../crates/host/tests/support/controlled_capture_rate.rs)复用受控设备、IPC 和[录制读回](../../crates/host/tests/support/paired_browser_recording.rs)。
+
+按 8N1 每字节 10 位换算目标负载。独立线程以单调时钟每 10 毫秒送一批递增的 64 位大端序号，每档 1,000 批。检查 `controlled_capture_rate` 收据里的供数耗时、最大迟到、满槽次数、控制查询及停止时点。`actualBytesPerSecond` 按输入字节与实际供数时长计算。`cadenceMet` 要求未遇满槽且最大迟到小于一个供数周期。满槽只重试到下一供数时点，持续占满即报未交付的批次。数据完整和按时供数分别判断。Raw 分页核对事件顺序、偏移和逐字节内容。停止操作与录制任务均结算后，独立验证封存、回放和摘要，并对照 `afterRelease` 检查读者及录制队列占用回到基线。
+
+2026-12-13，Windows 内存对端首两轮每档采集 201 次控制响应。下表只汇总这两轮，每轮共核对 2,100 万字节。三档均未满槽或错过下一供数时点，Raw 与发生器逐字节相同，录制字节数及 SHA-256 一致。写入、刷新、同步、验证水位均为 1,000。
+
+| 等效目标 | 输入字节数 |     实际供数（B/s） | 最迟一批比计划晚 |   控制响应 P95 |
+| -------- | ---------: | ------------------: | ---------------: | -------------: |
+| 3 Mbps   |  3,000,000 |     299,982–299,985 |   3.514–3.753 ms | 5.932–6.777 ms |
+| 6 Mbps   |  6,000,000 |     599,964–599,985 |   2.054–3.457 ms | 5.440–6.105 ms |
+| 12 Mbps  | 12,000,000 | 1,199,971–1,199,991 |   1.608–1.661 ms | 4.839–7.019 ms |
+
+同日后续两轮均未通过。一轮在 12 Mbps 停止前录制已为 `Failed`，当时未采到原因。下一轮在 6 Mbps 的批号 760（从 0 计）到下一供数时点仍满槽，12 Mbps 未运行。两次现象分别跟踪，暂不归因。
+
+改为整帧提交、按同步完成时间重置检查点间隔后，三轮复测的 3 和 12 Mbps 档均按时完成，四种水位均为 1,000。6 Mbps 首轮满槽一次，最迟 7.001 毫秒，数据核对通过、节拍未过。第二轮在批号 7 满槽超时，已经送入 42,000 字节。第三轮三档均通过，6 Mbps 最大迟到 9.978 毫秒，接近 10 毫秒周期。再加醒来时间采样后，两轮三档全部通过，共核对 4,200 万字节。两轮最大入队迟到分别为 8.563 和 9.739 毫秒，最大醒来迟到分别为 8.552 和 9.684 毫秒。未复现满槽，先前的满槽与录制失败仍待定位。
+
+再改为按实际编码长度预留读者正文后，三档复跑两轮，4,200 万字节全部读回，封存验证通过且读者和录制队列释放。首轮 12 Mbps 的第 2 批醒来晚 0.627 毫秒，距上次入队 9.913 毫秒，遇一次满槽，重试 5.148 毫秒后入队，未通过节拍。第二轮三档通过。
+
+空读已等待至少 1 毫秒时去掉下一次控制队列的额外等待，非阻塞空读仍等待。另复测两轮，三档均按时完成，无满槽。各轮最大入队迟到分别为 3.021 和 1.218 毫秒，控制查询 P95 为 4.238–5.131 毫秒。共 4,200 万字节，逐字节读回和录制摘要均与输入一致。短测尚不能确定先前满槽的原因。
+
+复跑时各档独立清理并汇总失败。先查 `controlled_source_rate` 区分供数与录制，再查 `controlled_capture_rate` 的封存和释放结果。用 `maxWakeLateUs` 核对供数线程醒来的时间。`peerRead` 逐批核对成功接收次数和顺序，`maxTakeLateUs` 是接收返回相对计划时点的最大迟到。成功入队发生在 `try_send` 开始与返回之间，读者可能先于发送调用返回。用 `maxDelayLowerUs`、`maxDelayUpperUs` 界定入队至观察到接收返回的最长时延，不能据此精确推算出槽时刻。
+
+若满槽，`firstFullSlot` 记录距上次入队的间隔和重试时间。`previous.read.beginVsSend` 标记上一批进入读取时是在尝试发送之前、发送返回之后还是与之重叠。读者已进入等待也可能未及时返回，不能只凭满槽认定磁盘变慢。若录制提前结束，保存四项水位、存储停止原因、录制队列峰值和操作错误。任一档超时、断言失败或未达节拍，整轮失败。
+
+加入取数时点后再测两轮。每档收发各 1,000 批，逐字节比对和录制读回合计 4,200 万字节。无满槽，四项水位各为 1,000，释放后读者和录制队列占用归零。首轮三档通过。第二轮 3 Mbps 的供数线程最晚醒来时已迟到 16.864 毫秒，最大入队迟到 16.879 毫秒，最大接收返回迟到 16.888 毫秒。该档入队到接收返回的最长时延在 0.134–0.141 毫秒之间。6 和 12 Mbps 均通过，仍按 3 Mbps 供数未达节拍判整轮失败。控制查询 P95 为 4.862–6.796 毫秒。
+
+`610bd160` 将满槽重试截止点收紧到下一批计划时点之前，首次晚醒仍按实测时间记录。复测两轮，每轮 3、6、12 Mbps 各 1,000 批、201 次控制查询，共核对 4,200 万字节和录制摘要。六组均无满槽，均满足节拍。最大醒来、入队、接收返回迟到分别为 7.719、7.734、7.738 毫秒。控制响应 P95 为 4.551–9.628 毫秒。短测不排除偶发调度延迟。
+
+以上仅覆盖 Host 数据通路。实机验收仍需逐档固定适配器、独立发生器、流控和持续时间，核对对端、接收、录制各自的缺失、重复和乱序计数。慢读者、Node 组合负载和长稳分别验收。
+
+### 四目标签名解析器组合负载
+
+在[手动 CI](../../.github/workflows/ci.yml)设置 `runtime_preflight=true`、`runtime_preflight_suite=host-signed-t06` 和 `runtime_preflight_target=all`。每个目标从同一候选构建 Host、CLI、MCP 和 `software_scenarios`，用 `pnpm plugin-sdk:fixture` 准备解析器。六个场景使用同一组构建产物。T06 在固定 Node 上运行签名解析器并持续 600 秒。Linux 在断网命名空间经 `scripts/test-host-offline.mjs` 执行，Windows 和两种 macOS 架构经 `scripts/test-host-scenarios.mjs` 执行。
+
+从 `host-signed-t06-<target>-attempt-<n>` 核对候选提交、目标架构、程序与解析器摘要和固定 Node 的清单摘要。逐目标检查发生器、快速 Raw、解析器和录制的字节与摘要一致。慢 Raw 读者报告缺口，派生读者从过期游标恢复，全部派生样本可读回，排空后的读页占用归零。控制延迟、队列峰值和实际进程树 RSS 应有连续样本，所有自有进程均须退出。Linux 在 `offline/` 下另有隔离前后的网络观察和运行收据。归档只收录合成场景证据，Linux 隔离目录中的临时文件、主目录和私有 profile 留在运行器。图表可见帧率、物理高波特率和发行长稳仍走各自验收。
+
+候选 `d4e6698efbced0e9f7034802c6e771e148490b87` 在四个原生目标均通过六场景和 18 项断言。独立复核校验签名包内的解析器、逐条读回封存录制，并核对发生器、快速 Raw 读者、解析器及录制的字节与摘要。各平台收到 59 或 60 处慢读者缺口，派生游标恢复后读回全部样本，读页占用排空至零。每个平台记录 602 个遥测样本，13 个自有进程与独立统计的 Node 解析器进程均已退出。 [同候选四目标作业](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061)
+
+| 目标                | 负载时长（秒） |  接收字节 | 派生样本 | 控制往返 P95（毫秒） | 原始归档                                                                                              |
+| ------------------- | -------------: | --------: | -------: | -------------------: | ----------------------------------------------------------------------------------------------------- |
+| Windows x64         |        600.060 | 6,911,400 |      598 |                5.855 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16607958631) |
+| Ubuntu x64          |        600.053 | 6,911,302 |      599 |                2.236 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16609095531) |
+| macOS Apple Silicon |        600.070 | 6,909,481 |      542 |                4.300 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16608823680) |
+| macOS Intel         |        600.187 | 6,911,257 |      549 |                5.929 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16609777119) |
+
+Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份为同一普通用户，只有关闭的回环接口，没有能对外通信的地址和路由。各归档仅包含候选收据和合成场景证据。
+
+#### 背压与流控（PERF-04）
+
+本次四目标的签名负载与既有慢盘、Raw 停止专项共同完成软件验收。慢读者的缺口不会改变快速读者和录制的数据。暂停数据卷写入后，录制到达独立队列上限会停止并释放额度，采集及快速读者继续收取。选择 Raw 停止策略时可观察到 `READER_OVERFLOW`。当前公开订阅以 `UNSUPPORTED_CAPABILITY` 拒绝源端流控请求，设备流控仍由用户明确配置。上述两个专项已在 `20c78f65` 的四目标 Rust 日志中独立查到通过，相关流与录制代码和用例逐文件等同于本次候选。本机以当前候选复验 `stream_budget` 和 `capture_integrity`，65 项通过，百万条压力用例沿用默认跳过。实体线路流控与正式发行继续验收。 [四目标策略日志](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083) · [订阅契约](../contracts/stream-and-operations-v0.md#原始事件与独立-reader)
+
+**发送预留与接收历史。** 以 Stop 和 DropWithGap 两种读者各保留一字节未读 RX。单源或全局预算无法容纳新发送时，若清空本源也无济于事，预留应返回 `LIMIT_EXCEEDED`，该字节仍可读。覆盖预留未提交、已提交、回执已结算但后端仍持有数据，以及另一会话占用全局预算。释放后重试应能按原策略回收历史。见[读者用例](../../crates/host/src/stream/reader.rs)。
+
+**录制与 IPC 预算。** 给 [Raw 和录制读者](../../crates/host/src/stream/reader.rs)各分配 256 KiB，投递一块 16 KiB RX。两者应读到相同内容，预算差额等于 Raw 投递预留。用 [16 路录制回归](../../crates/host/tests/capture_integrity.rs)在最后一路发送 54 KiB，独立读回发送意图与回执，核对代次、字节与操作号。停止后录制队列和全部读者占用回到基线，回放不触发再次发送。
+
+同一负载在按原始长度四倍预留时，54 KiB 发送已完成，录制却以 `LIMIT_EXCEEDED` 结束。改为按单份 Base64 长度预留后，两条记录均通过验证。另以 64 KiB 对照投递预算，内部录制能读到两条，普通 Raw 在同样大小的窗口中因额外的 IPC 预留超限。两者仍受逻辑队列约束。若 128 KiB 意图和回执同时积压，连同元数据会超过 256 KiB 窗口。
+
+**缺口计账。** 用 `cargo test --locked -p serial-workbench-host --lib stream::reader::tests -- --test-threads=1` 覆盖慢读者。仅合并同方向的连续区间，空读和已脱敏的 TX 不计入丢失字节。分段超过读者预留空间或批次上限时仍给出精确事件范围，省略字节范围。连事件缺口都放不下时按 `READER_OVERFLOW` 结束，检查预算归还。回放遇缺口一律丢弃半帧。字节损失已知为空时从下一个对齐位置继续，范围未知时停在边界。[回放用例](../../src/features/workbench/session-comparison-model.test.ts)
+
+### Windows 签名解析器组合负载复验
+
+2026-12-12 在 Windows x64 候选 `3ec3ad5d` 上，普通调试构建的验收程序在 T03/T08 前序场景出现 `0xC00000FD`。保留原日志，仅把验收程序重链为 4 MiB 栈。Host、CLI、MCP、签名解析器和固定 Node 资源的 SHA-256 在重试中一致。重试通过六场景和 18 项断言，所有 13 个自有进程均已退出。
+
+采样持续 600.13 秒，共 602 个样本，实际吞吐约 11,518 B/s。发生器、快速 Raw 读者、签名解析器和封存录制均核对了 6,912,115 字节及同一 SHA-256。慢 Raw 读者得到 59 个缺口，解析读者确认 `CURSOR_EXPIRED` 后恢复，597 个派生样本全部读回，派生读页内存排空至 0 B。控制请求往返 P95 为 5.92 ms、P99 为 9.50 ms。Host、验收客户端与 Node owner 的进程树 RSS 峰值为 195.9 MiB。源、读者、录制队列峰值依次为 16.00、6.07、4.18 MiB。
+
+输入摘要与首次失败在 `.cache/t06-current-node-3ec3ad5d/`。成功收据 `receipt-retry-stack/result.json` 的 SHA-256 为 `87fbd8c6a19bfc4ec19fb9ecd6860d59ff7d26dc5bcd7a951133c1cd215b888d`，`T06-samples.json` 的 SHA-256 为 `72ce3c473d7511c1fd5565fd5a1b7033f44dcd65728b58fbbda76052425490a1`。本轮覆盖 Windows 软件参考负载。实时 60 FPS、物理高波特率、其他平台与 72 小时发行长稳继续验收。
+
+标准 Cargo 构建的 `07c91b1e` 验收程序保留 PE 默认的 1 MiB 栈保留，由专用线程以 4 MiB 栈运行。7 项 example 单测通过，随后六场景再次通过 18 项断言和 13 个自有进程退出核对。采样 600.09 秒，602 个样本，发生器、快速 Raw、解析器及封存录制均核对同一份 6,911,759 字节。慢读者报告 59 个缺口，派生读者从过期游标恢复并读回全部 597 项。控制响应 P95 为 5.72 ms、P99 为 10.06 ms，采样进程树 RSS 峰值 199.1 MiB。标准构建收据 `receipt-stock/result.json` 的 SHA-256 为 `1bc1faf2beefab0462d6453fe096d4eb6b172881fd52d5ad061a8107ec755cea`，对应组件摘要见 `input-stock.json`。
+
+## 长稳证据（PERF-08）
+
+[离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
+
+1. **运行前**写入 `plan.json`，用 `node scripts/check-soak.mjs --plan <长稳目录>` 检查，单独留存输出的计划摘要。候选 `candidate` 用完整提交号，`runs` 至少覆盖 Windows、macOS、Linux。每项登记 `target`（Rust 目标）、`artifactSha256`（发行包）、`machine`（机器和系统）、`workload`、`reconnect`、`handleSource`（句柄或描述符统计口径）、`roles`（常驻进程角色）及最大采样间隔 `maxGapSeconds`。
+2. **提前确定预算**。各项 `limits` 填进程树 RSS 和三个队列的峰值上限（沿用下方字节字段名）、同负载首尾净增长上限 `rssGrowthBytes` 和 `handleGrowth`、控制延迟 `controlP95Ms`。
+3. **各目标独立采集** `<target>/samples.jsonl`，每行记录 `target`、从启动起单调递增的 `elapsedSeconds`、累计收发字节 `bytesObserved` 和 `bytesSent`、`cpuPercent`、`controlLatencyMs`、`sourceQueueBytes`、`readerQueueBytes`、`captureQueueBytes`。完整进程树 `ownedProcesses` 按进程记录 `pid`、`role`、`rssBytes`、`handles`，另记合计 `processTreeRssBytes`、`processTreeHandles`。缺测留因，不能补零。
+4. **运行后**在各目标目录保留 `result.json`。写入 `mode: "release"`、`planSha256`、实测候选及从 `target` 至 `handleSource` 的实际信息、带时区的 `startedAt` 与 `endedAt`、`sampleCount`、原始采样文件的 `samplesSha256`。摘要统一用小写十六进制。
+
+用 `node scripts/check-soak.mjs --release <长稳目录>` 核对各平台采样时段、收发增量、峰值、增长和 P95。首尾样本须在运行窗口内，至少相隔 72 小时。若启动后 1 小时才开始采样，运行时间至少须达 73 小时。开头、结尾与相邻样本间的空档都不能超过 `maxGapSeconds`。输出 `manual-review` 后，仍须对照事先留存的计划、发行包与运行日志，复核进程树覆盖、吞吐中断、重连、数据缺口和资源趋势。
+
+## Host 数据库提交中断恢复（SESS-06）
+
+在隔离 profile 中启动独立 SQLite 写入进程。用小页缓存将未提交修改写入主库，强制结束并回收进程，从只读连接得到 `SQLITE_READONLY_ROLLBACK` 后，再启动实际 Host。验证已提交的 v1、v2 文档、Host 身份和原数据恢复，v2 串口预约仍保留，原回滚日志由 SQLite 清理。用同组操作恢复测试核对未知回执和旧请求去重。 [实际子进程用例](../../crates/host/src/storage/hot_rollback_tests.rs) · [复验入口](../testing.md#持续集成)
+
+未来格式用例保留真实热日志，另外将主库头改成已支持版本，模拟中断发生在版本页已写出时。Host 以回滚后的已提交版本为准。未来数据库、Host 身份不匹配、外部超级日志引用、零页主库旁的日志和 WAL 边车分别验证拒绝及原件逐字节保留。 [SQLite 回滚错误](https://www.sqlite.org/rescode.html#readonly_rollback)
+
+候选 `8a98394b66b92e4780542b9a891c0107406226b7` 的 Windows x64、Linux x64、macOS Intel 与 Apple Silicon 均实际运行并通过 6 项启动恢复和 17 项操作恢复用例。四份工件均含同一检出提交、目标三元组、v1/v2 已提交状态恢复和未来格式原件逐字节保留的日志。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16453306647) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16452906482) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16453056979) · [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16451942614) · [交付 PR #355](https://github.com/YanChao001/serial-workbench/pull/355)
+
+同一候选通过 Linux 原生 tty0tty 回归。再次确认 Host 与监护失联后旧请求未重发、受保护目标收到零字节，另一个端口能正常传输。AVRDUDE、esptool 和 BOSSA 的写入、独立读回及取消交还也通过。 [Linux 串口原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48639561890/artifacts/16451479187)
+
+## M3 契约冻结
+
+以至少两个仅使用公开 SDK 的参考插件验证终端、协议事务、长脚本、网络和独占工具交接、合成 UART 波形及图表离屏导出。核对 schema 与类型、获准入口的结果、revision/epoch、撤权、取消、unknown、写盘恢复及未来格式。完成不兼容版本拒绝、实际 MCP 产品客户端、正式 Node 离线包、后台整套升级和故障回收后冻结 v1。
+
+DIAG-08 的 M3 金样由 [签名 Host 用例](../../crates/host/tests/client_parity/uart_gold.rs) 生成双通道 8N1 电平，再通过 [公开 SDK 示例](../../packages/plugin-sdk/examples/uart-gold.ts) 读取字节、原始采样区间和相对纳秒偏移。用例核对两路共用的采样时钟、超过 JavaScript 安全整数的采样序号，以及获准客户端通过文件引用读回的实际结果。先按[签名运行时](./extensions.md#签名运行时与-sdk)准备 `SWB_NODE_RUNTIME_TEST_ROOT` 并运行 `pnpm plugin-sdk:fixture`，再按需选择 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_gold_ -- --ignored --nocapture`。四目标 CI 的原生 runtime 检查包含该用例。VCD 和带采样率的 CSV 导入、校验位与 BREAK 在 M5 验收。
+
+v1 候选在本机 IPC、HTTP、配对 WebSocket 和 LAN TCP 给 0.1 客户端返回 `PROTOCOL_UNSUPPORTED`。核对 `supportedProtocolVersions` 为 `["1.0"]`、`upgradeTarget` 为 `"1.0"`，并确认同一 Host 可随后接受 1.0 客户端。原签名扩展清单按 `hostProtocolVersion: "0.1"` 复验。
+
+Windows 的 `windows-nsis-wire-v1` 运行时预检从已合入的 `ffff1fe` 构建旧套件，从当前候选构建新套件。测试密钥签名后执行实际桌面升级。两次 WebView 附着分别核对协议 0.1 与 1.0，以及相同 Host 身份、递增代次、原 profile 和卸载注册。收据记录两份源码提交、实际协商协议，以及旧 CLI 连接新 Host 时取得的版本拒绝和升级目标。正式发行签名按 T14 验收。

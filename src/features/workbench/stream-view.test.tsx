@@ -11,9 +11,51 @@ import { Toaster, toast } from "sonner";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import * as base64 from "@/lib/base64";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
 import { StreamView } from "./stream-view";
+import { workbenchToolLabels } from "./tool-labels";
 import { labels, txItem } from "./test-fixtures";
 import { compactStreamTime } from "./stream-presentation";
+it.each(["text", "hex"] as const)(
+  "keeps empty messages distinct at the same byte offset during %s replay",
+  (mode) => {
+    const source = txItem("tx");
+    if (source.kind !== "source") throw new Error("Expected source fixture");
+    const items: StreamItem[] = ["a", "", "", "b"].map((value, index) => ({
+      kind: "source",
+      event: {
+        ...source.event,
+        kind: "rx",
+        eventSeq: String(index + 1),
+        payload: {
+          byteStart: index === 0 ? "0" : "1",
+          byteEnd: index === 3 ? "2" : "1",
+          bytesBase64: btoa(value),
+          message: {
+            messageId: `message-${index}`,
+            messageType: "binary",
+            messageLength: String(value.length),
+            fragmentOffset: "0",
+          },
+        },
+      },
+    }));
+    render(<StreamView items={items} labels={labels} replay mode={mode} />);
+    const log = screen.getByRole("log");
+    const rows = log.querySelectorAll('[data-direction="rx"]');
+    expect(rows).toHaveLength(4);
+    for (const row of [rows[1]!, rows[2]!]) {
+      expect(row).toHaveTextContent("Empty message · 0 B");
+      expect(row.querySelector(".workbench-payload")).toBeNull();
+      expect(row.querySelector("[data-hex-source]")).toBeNull();
+    }
+    expect(rows[0]).toHaveTextContent(mode === "text" ? "a" : "61");
+    expect(rows[3]).toHaveTextContent(mode === "text" ? "b" : "62");
+  },
+);
+
 it("notifies live configuration changes without adding rows to received data", async () => {
   const source = txItem("tx");
   if (source.kind !== "source") throw new Error("Missing source");
@@ -362,12 +404,9 @@ it("uses shared receive defaults while keeping an uncontrolled display switch us
   expect(screen.getByRole("radio", { name: "Text" })).toBeChecked();
 });
 const presentationLabels = {
-  timeMode: "Time display",
-  absoluteTime: "Absolute",
-  relativeTime: "Relative",
+  ...workbenchToolLabels(createTranslator(en)).presentation,
   intervalTime: "Block interval",
   missingTime: "Unavailable",
-  replay: "Replay",
 };
 const first: StreamItem = {
   kind: "source",
@@ -446,6 +485,82 @@ it("retains the selected prefix of plain receive text while appending", () => {
   expect(content.firstChild).toBe(node);
   expect(content).toHaveTextContent("HelloWorld");
   expect(range.toString()).toBe("ell");
+});
+
+it("measures intervals between merged row ends and preserves the initial time anchor", () => {
+  const rx = (index: number, sourceMonoNs: string): StreamItem => ({
+    kind: "source",
+    event: {
+      ...first.event,
+      kind: "rx",
+      eventSeq: String(index + 1),
+      time: { ...first.event.time, sourceMonoNs },
+      payload: {
+        bytesBase64: "QQ==",
+        byteStart: String(index),
+        byteEnd: String(index + 1),
+      },
+    },
+  });
+  const view = render(
+    <StreamView
+      items={[rx(0, "10"), rx(1, "14"), rx(2, "21"), rx(3, "28")].map(
+        (item, index) => ({
+          ...item,
+          displayRecord: index < 2 ? "first" : "second",
+        }),
+      )}
+      labels={labels}
+      presentationLabels={presentationLabels}
+    />,
+  );
+  const timestamps = () =>
+    Array.from(
+      view.container.querySelectorAll("time.workbench-stream-time"),
+      (node) => node.textContent,
+    );
+  fireEvent.click(screen.getByRole("button", { name: labels.encodingHelp }));
+  fireEvent.click(screen.getByRole("radio", { name: "Block interval" }));
+  expect(timestamps()).toEqual(["Unavailable", "14 ns"]);
+  fireEvent.click(screen.getByRole("radio", { name: "Relative" }));
+  expect(timestamps()).toEqual(["4 ns", "18 ns"]);
+});
+
+it("changes wall formats and elapsed units independently while retaining the original timestamp", async () => {
+  const absolute = "2026-11-08T05:06:07.123456789Z";
+  const item = {
+    ...first,
+    displayTime: { ...first.event.time, sourceWallTime: absolute },
+  };
+  const view = render(
+    <StreamView
+      items={[item]}
+      labels={labels}
+      presentationLabels={presentationLabels}
+    />,
+  );
+  const stamp = view.container.querySelector("time.workbench-stream-time")!;
+  expect(stamp).toHaveTextContent(compactStreamTime(absolute));
+  fireEvent.click(screen.getByRole("button", { name: labels.encodingHelp }));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Time format" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.click(
+    await screen.findByRole("option", { name: "UTC date and time" }),
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "µs" }));
+  expect(stamp).toHaveTextContent("2026-11-08 05:06:07.123456Z");
+  fireEvent.click(screen.getByRole("radio", { name: "Relative" }));
+  expect(screen.queryByRole("combobox", { name: "Time format" })).toBeNull();
+  expect(stamp).toHaveTextContent("0 ns");
+  fireEvent.click(screen.getByRole("radio", { name: "ms" }));
+  expect(stamp).toHaveTextContent("0 ms");
+  fireEvent.click(screen.getByRole("radio", { name: "Block interval" }));
+  expect(screen.getByRole("radio", { name: "ms" })).toBeChecked();
+  expect(stamp).toHaveTextContent("Unavailable");
+  fireEvent.click(screen.getByRole("radio", { name: "Absolute" }));
+  expect(stamp).toHaveTextContent("2026-11-08 05:06:07.123456Z");
+  expect(stamp).toHaveAttribute("datetime", absolute);
 });
 
 it.each(["configuration", "epoch", "offset"] as const)(
@@ -631,6 +746,48 @@ it("reflects controlled mode changes and reports user receive mode selection", (
   view.rerender(<StreamView items={[first]} labels={labels} mode="hex" />);
   expect(screen.getByText("48 65 6C 6C 6F")).toBeInTheDocument();
 });
+it("opens metrics from the live footer without changing displayed byte counts", () => {
+  const onInspectMetrics = vi.fn();
+  const view = render(
+    <StreamView
+      items={[first]}
+      labels={labels}
+      onInspectMetrics={onInspectMetrics}
+    />,
+  );
+  const button = screen.getByRole("button", { name: labels.metrics });
+  expect(button).toHaveAttribute("aria-haspopup", "dialog");
+  expect(onInspectMetrics).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(onInspectMetrics).toHaveBeenCalledWith(button);
+  expect(
+    screen.getByRole("group", { name: labels.displayedRxBytes }),
+  ).toHaveTextContent("5 B");
+  expect(
+    screen.getByRole("group", { name: labels.displayedTxBytes }),
+  ).toHaveTextContent("0 B");
+  view.rerender(<StreamView items={[first]} labels={labels} replay />);
+  expect(
+    screen.queryByRole("button", { name: labels.metrics }),
+  ).not.toBeInTheDocument();
+});
+it("freezes and resumes an unchanged snapshot without decoding RX bytes again", () => {
+  const decode = vi.spyOn(base64, "base64ToBytes");
+  try {
+    render(<StreamView items={[first]} labels={labels} encoding="utf-8" />);
+    expect(decode).toHaveBeenCalled();
+    decode.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+    expect(screen.getByRole("log")).toHaveTextContent("Hello");
+    fireEvent.click(screen.getByRole("button", { name: labels.resume }));
+    expect(screen.getByRole("log")).toHaveTextContent("Hello");
+    expect(decode).not.toHaveBeenCalled();
+  } finally {
+    decode.mockRestore();
+  }
+});
+
 it("freezes rendering while new Host items continue arriving, then resumes latest bytes", () => {
   const view = render(<StreamView items={[first]} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
@@ -775,6 +932,24 @@ it("decodes split UTF-8 only within an uninterrupted source epoch", () => {
   };
   const view = render(<StreamView items={[prefix, suffix]} labels={labels} />);
   expect(screen.getByText("€")).toBeInTheDocument();
+  const nextClock = {
+    ...suffix,
+    event: {
+      ...suffix.event,
+      time: { ...suffix.event.time, clockId: "other" },
+    },
+  };
+  view.rerender(<StreamView items={[prefix, nextClock]} labels={labels} />);
+  expect(screen.getByText("€")).toBeInTheDocument();
+  const nextConfiguration = {
+    ...suffix,
+    event: { ...suffix.event, configurationRevision: "2" },
+  };
+  view.rerender(
+    <StreamView items={[prefix, nextConfiguration]} labels={labels} />,
+  );
+  expect(screen.queryByText("€")).not.toBeInTheDocument();
+  expect(screen.getByText("��")).toBeInTheDocument();
   const nextEpoch: StreamItem = {
     ...suffix,
     event: { ...suffix.event!, sessionEpoch: "2" },
@@ -932,28 +1107,15 @@ it.each([
 );
 
 it("keeps receiving live while reviewing history and follows again after returning to latest", () => {
-  const view = render(<StreamView items={[first]} labels={labels} />);
-  const log = screen.getByRole("log");
-  let height = 1000;
-  let top = 800;
-  Object.defineProperties(log, {
-    scrollHeight: { get: () => height },
-    clientHeight: { value: 200 },
-    scrollTop: {
-      get: () => top,
-      set: (value: number) => {
-        top = Math.max(0, Math.min(value, height - 200));
-      },
-    },
-  });
+  const { view, log, size, append } = followViewport();
   view.rerender(<StreamView items={[first]} labels={labels} />);
-  height = 1400;
+  size.height = 1400;
   fireEvent.scroll(log);
   expect(screen.getByRole("button", { name: "Freeze" })).toBeInTheDocument();
   fireEvent.wheel(log, { deltaY: -40 });
   log.scrollTop = 760;
   fireEvent.scroll(log);
-  view.rerender(<StreamView items={[first, second]} labels={labels} />);
+  append();
   expect(log).toHaveTextContent("World");
   expect(screen.getByRole("button", { name: "Freeze" })).toBeInTheDocument();
   expect(
@@ -965,6 +1127,91 @@ it("keeps receiving live while reviewing history and follows again after returni
     screen.queryByRole("button", { name: labels.returnToLatest }),
   ).not.toBeInTheDocument();
   expect(log.scrollTop).toBe(1200);
+});
+
+function followViewport() {
+  const view = render(<StreamView items={[first]} labels={labels} />);
+  const log = screen.getByRole("log");
+  const size = { height: 1000, viewport: 200 };
+  let top = 800;
+  Object.defineProperties(log, {
+    scrollHeight: { get: () => size.height },
+    clientHeight: { get: () => size.viewport },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) => {
+        top = Math.max(0, Math.min(value, size.height - size.viewport));
+      },
+    },
+  });
+  const append = () =>
+    view.rerender(<StreamView items={[first, second]} labels={labels} />);
+  return { view, log, size, append };
+}
+
+it.each(["append", "release"])(
+  "preserves an upward drag when %s precedes the scroll event",
+  (beforeScroll) => {
+    const { log, size, append } = followViewport();
+    fireEvent.pointerDown(log);
+    log.scrollTop = 740;
+    if (beforeScroll === "release") fireEvent.pointerUp(window);
+    size.height = 1400;
+    append();
+    fireEvent.scroll(log);
+    if (beforeScroll === "append") fireEvent.pointerUp(window);
+    expect(log.scrollTop).toBe(740);
+    expect(log).toHaveAttribute("data-following", "false");
+    expect(screen.getByText("Updates: 1")).toBeVisible();
+    expect(log).toHaveTextContent("HelloWorld");
+    fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+    fireEvent.click(screen.getByRole("button", { name: labels.resume }));
+    expect(log).toHaveAttribute("data-following", "true");
+    expect(log.scrollTop).toBe(1200);
+  },
+);
+
+it("keeps following when a resize clamps the drag to the new bottom", () => {
+  const { log, size, append } = followViewport();
+  fireEvent.pointerDown(log);
+  size.viewport = 260;
+  log.scrollTop = 740;
+  fireEvent.scroll(log);
+  fireEvent.pointerUp(window);
+  size.height = 1400;
+  append();
+  expect(log).toHaveAttribute("data-following", "true");
+  expect(log.scrollTop).toBe(1140);
+});
+
+it("pauses on PageUp from focused unwrapped text only for vertical log navigation", () => {
+  const { log, size, append } = followViewport();
+  const options = screen.getByRole("button", { name: labels.encodingHelp });
+  fireEvent.click(options);
+  fireEvent.click(screen.getByRole("switch", { name: labels.wrapReceiveText }));
+  fireEvent.click(options);
+  const text = screen.getByText("Hello");
+  text.focus();
+  expect(text).toHaveFocus();
+  fireEvent.keyDown(text, { key: "ArrowLeft" });
+  fireEvent.keyDown(text, { key: "Home" });
+  expect(log).toHaveAttribute("data-following", "true");
+  Object.defineProperty(text, "scrollHeight", { value: 20 });
+  Object.defineProperty(text, "clientHeight", { value: 10, writable: true });
+  fireEvent.keyDown(text, { key: "PageUp" });
+  expect(log).toHaveAttribute("data-following", "true");
+  Object.defineProperty(text, "clientHeight", { value: 20 });
+  fireEvent.keyDown(text, { key: "PageUp" });
+  log.scrollTop = 600;
+  fireEvent.scroll(log);
+  size.height = 1400;
+  append();
+  expect(log.scrollTop).toBe(600);
+  expect(log).toHaveAttribute("data-following", "false");
+  fireEvent.keyDown(text, { key: "PageDown" });
+  log.scrollTop = 1200;
+  fireEvent.scroll(log);
+  expect(log).toHaveAttribute("data-following", "true");
 });
 
 it("does not freeze when clicking receive text is followed by layout growth", () => {
@@ -1009,27 +1256,14 @@ it("keeps following when an automatic clamp removes scrolling during a pointer g
 });
 
 it("keeps history review when layout changes reach the end without a downward user gesture", () => {
-  const view = render(<StreamView items={[first]} labels={labels} />);
-  const log = screen.getByRole("log");
-  let height = 1000;
-  let top = 800;
-  Object.defineProperties(log, {
-    scrollHeight: { get: () => height },
-    clientHeight: { value: 200 },
-    scrollTop: {
-      get: () => top,
-      set: (value: number) => {
-        top = Math.max(0, Math.min(value, height - 200));
-      },
-    },
-  });
+  const { log, size, append } = followViewport();
   fireEvent.wheel(log, { deltaY: -8 });
   log.scrollTop = 792;
   fireEvent.scroll(log);
   const latest = screen.getByRole("button", { name: labels.returnToLatest });
   expect(latest).toBeVisible();
-  height = 992;
-  view.rerender(<StreamView items={[first, second]} labels={labels} />);
+  size.height = 992;
+  append();
   fireEvent.scroll(log);
   expect(latest).toBeVisible();
   expect(latest).toHaveTextContent("Updates: 1");

@@ -459,15 +459,35 @@ async fn native_view_reveal_guards_current_generation_even_when_the_document_sur
 }
 
 #[tokio::test]
-async fn destroying_window_releases_real_host_subscription_without_stopping_host() {
+async fn destroying_window_releases_subscription_and_preserves_independent_open() {
     use serial_workbench_core::*;
-    use serial_workbench_host::{Host, ipc::HostServer};
+    use serial_workbench_host::{Host, clock::SystemClock, device::DeviceService, ipc::HostServer};
     use std::{sync::Arc, time::Duration};
     use tauri::ipc::Channel;
 
     let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let mut server = HostServer::bind(directory.path()).await.unwrap();
-    let host = Host::new(server.store(), server.auth()).await.unwrap();
+    // 仅阻塞虚拟设备的打开线程，确保旧窗口退出时操作已派发且尚未完成。
+    let opening = Arc::new(tokio::sync::Notify::new());
+    let started = opening.clone();
+    let (release, gate) = std::sync::mpsc::channel();
+    let gate = std::sync::Mutex::new(gate);
+    let open = DeviceService::virtual_opener();
+    let host = Host::with_runtime(
+        server.store(),
+        server.auth(),
+        Arc::new(SystemClock::new().unwrap()),
+        Arc::new(move |device, config| {
+            started.notify_one();
+            gate.lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(15))
+                .unwrap();
+            open(device, config)
+        }),
+    )
+    .await
+    .unwrap();
     let (stop, done) = tokio::sync::oneshot::channel();
     let handler = host.clone();
     let running = tokio::spawn(async move {
@@ -479,6 +499,25 @@ async fn destroying_window_releases_real_host_subscription_without_stopping_host
     });
     let bridge = DesktopHostBridge::new(directory.path().to_path_buf());
     let attached = bridge.attach("main").await.unwrap();
+    let instance = bridge.instances.lock().unwrap().active["main"];
+    let device = Target {
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: Id::try_from("virtual:echo").unwrap(),
+        ..local_control::host_target(&attached.attachment).unwrap()
+    };
+    crate::file_resource_commands::invoke_control(
+        &bridge,
+        "main",
+        attached.generation,
+        "auth.authorize",
+        serde_json::json!({
+            "clientId": attached.attachment.client_id,
+            "permissions": ["metadata.read", "device.modify"],
+            "targets": [device],
+        }),
+    )
+    .await
+    .unwrap();
     let snapshot = bridge
         .request(
             "main",
@@ -511,7 +550,32 @@ async fn destroying_window_releases_real_host_subscription_without_stopping_host
         .await
         .unwrap();
     assert_eq!(host.projections().reader_count(), 1);
-    bridge.destroy_window("main", attached.generation).await;
+    let operation = |reply| {
+        let RpcResult::Operation(result) = reply_result(reply).unwrap() else {
+            panic!("expected an operation");
+        };
+        result.operation
+    };
+    let request = local_control::query(
+        &attached.attachment,
+        device,
+        BuiltinAction::DeviceOpen,
+        serde_json::json!({"configuration":SerialConfiguration::default()}),
+    )
+    .unwrap();
+    let call = local_control::call(&attached.attachment, request, local_request_id());
+    let accepted = operation(
+        bridge
+            .request("main", RpcRequest::Invoke(call))
+            .await
+            .unwrap(),
+    );
+    assert_eq!(accepted.execution_mode, ExecutionMode::Independent);
+    tokio::time::timeout(Duration::from_secs(5), opening.notified())
+        .await
+        .unwrap();
+    bridge.destroy_instance_for_test("main", instance);
+    bridge.retire_instance("main", instance).await;
     tokio::time::timeout(Duration::from_secs(3), async {
         while host.projections().reader_count() != 0 {
             tokio::task::yield_now().await;
@@ -528,6 +592,41 @@ async fn destroying_window_releases_real_host_subscription_without_stopping_host
         .with_current_generation("main", replacement.generation, || Ok(()))
         .await
         .unwrap();
+    let current = &replacement.attachment;
+    assert_eq!(current.host_id, attached.attachment.host_id);
+    assert_eq!(current.instance_epoch, attached.attachment.instance_epoch);
+    let lookup = || {
+        let request = local_control::query(
+            current,
+            local_control::host_target(current).unwrap(),
+            BuiltinAction::OperationGet,
+            OperationGetParams::ById {
+                operation_id: accepted.operation_id.clone(),
+                request_context: None,
+            },
+        )
+        .unwrap();
+        bridge.request("main", RpcRequest::OperationGet(request))
+    };
+    let pending = operation(lookup().await.unwrap());
+    assert_eq!(pending.operation_id, accepted.operation_id);
+    assert_eq!(pending.state, OperationState::Running);
+    release.send(()).unwrap();
+    let settled = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let current = operation(lookup().await.unwrap());
+            if current.state.is_terminal() {
+                break current;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(settled.operation_id, accepted.operation_id);
+    assert_eq!(settled.request_id, accepted.request_id);
+    assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
+    assert!(matches!(settled.result, Some(ActionResult::Opened(_))));
     drop(bridge);
     stop.send(()).unwrap();
     running.await.unwrap().unwrap();

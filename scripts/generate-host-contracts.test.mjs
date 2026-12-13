@@ -11,10 +11,49 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
+import { poolContractSchemas } from "./contract-schema-pool.mjs";
 import {
   buildArtifacts,
+  exportRustContracts,
   generateHostContracts,
 } from "./generate-host-contracts.mjs";
+
+test("Rust export checks the Cargo target volume before compiling", () => {
+  const target = join(tmpdir(), "configured target");
+  const root = join(tmpdir(), "project");
+  for (const available of [4, 25]) {
+    const calls = [];
+    let environment;
+    const run = () =>
+      exportRustContracts("output", root, {
+        metadata(cwd, env) {
+          calls.push(["metadata", cwd]);
+          environment = env;
+          return { target_directory: target };
+        },
+        statfs(path) {
+          calls.push(["disk", path]);
+          return { bsize: 1024 ** 3, bavail: available };
+        },
+        run(command, args, options) {
+          calls.push([command, args[0], options.cwd]);
+          assert.equal(options.env, environment);
+          return { status: 0 };
+        },
+      });
+    const checks = [
+      ["metadata", root],
+      ["disk", target],
+    ];
+    if (available === 4) {
+      assert.throws(run, /低于 5 GiB/);
+      assert.deepEqual(calls, checks);
+    } else {
+      run();
+      assert.deepEqual(calls, [...checks, ["cargo", "run", root]]);
+    }
+  }
+});
 
 // 此处仅测试生成管线；真实 Rust fixture 另由 contracts 包的测试消费。
 const viewSchemas = Object.fromEntries(
@@ -118,6 +157,22 @@ test("standalone validators run as browser ESM without Ajv runtime imports", asy
   }
 });
 
+test("Host validator bytes do not depend on fixture coverage or order", async () => {
+  const files = exportedFiles();
+  const fixtures = JSON.parse(files.get("fixtures.json"));
+  const original = await buildArtifacts(files);
+  const raw = { name: "raw", schema: "RawBatch", value: "ok" };
+  for (const valid of [
+    [raw, ...fixtures.valid],
+    [...fixtures.valid, raw],
+    [],
+  ]) {
+    files.set("fixtures.json", JSON.stringify({ ...fixtures, valid }));
+    const actual = await buildArtifacts(files);
+    assert.equal(actual.get("validators.mjs"), original.get("validators.mjs"));
+  }
+});
+
 test("view validation output changes only for schemas the view accepts", async () => {
   const files = exportedFiles();
   const before = await buildArtifacts(files);
@@ -211,6 +266,36 @@ test("shared Rust definitions stay within the browser validator code budget", as
   );
 });
 
+test("Host entries share only identical rewritten definitions and leave view roots independent", () => {
+  const field = { type: "string", maxLength: 4 };
+  const item = { type: "array", items: { $ref: "#/definitions/Field" } };
+  const schemas = {
+    Field: { ...field, maxLength: 3 },
+    Item: {
+      $schema: "http://json-schema.org/draft-07/schema#",
+      title: "Item",
+      ...item,
+      definitions: { Field: field },
+    },
+    Other: {
+      $ref: "#/definitions/Item",
+      definitions: { Item: item, Field: field },
+    },
+  };
+  const host = poolContractSchemas(schemas, { reuseRoots: true });
+  assert.match(host.entries.Item, /shared\/definitions\/Item$/);
+  assert.match(host.entries.Field, /roots\/definitions\/Field$/);
+  assert.match(
+    poolContractSchemas(schemas).entries.Item,
+    /roots\/definitions\/Item$/,
+  );
+  schemas.Item.definitions.Field = { ...field, maxLength: 5 };
+  assert.match(
+    poolContractSchemas(schemas, { reuseRoots: true }).entries.Item,
+    /roots\/definitions\/Item$/,
+  );
+});
+
 test("pooling preserves conflicting local definitions, recursion and literal $ref data", async () => {
   const files = exportedFiles();
   const root = (value) => ({
@@ -290,6 +375,57 @@ test("the generator refuses fixture schema names absent from Rust schemas", asyn
     }),
   );
   await assert.rejects(buildArtifacts(files), /Missing/);
+});
+
+test("tagged Host variants preserve union constraints and only specialize disjoint required fields", async () => {
+  const files = exportedFiles();
+  const manifest = JSON.parse(files.get("schemas.json"));
+  const variant = (tag, type) => ({
+    type: "object",
+    required: ["kind", "value"],
+    properties: { kind: { type: "string", const: tag }, value: { type } },
+    additionalProperties: false,
+  });
+  const first = variant("sample", "string");
+  const second = variant("counter", "integer");
+  const optional = { ...first, required: ["value"] };
+  const literal = { oneOf: [first, second] };
+  Object.assign(manifest.schemas, {
+    Tagged: literal,
+    SameTag: { oneOf: [first, variant("sample", "integer")] },
+    OptionalTag: { oneOf: [optional, second] },
+    EmptyTag: { oneOf: [variant("", "string"), second] },
+    ReservedTag: { oneOf: [variant("constructor", "string"), second] },
+    Literal: { const: literal },
+  });
+  files.set("schemas.json", JSON.stringify(manifest));
+  const artifacts = await buildArtifacts(files);
+  const code = artifacts.get("validators.mjs");
+  const validators = await import(
+    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+  );
+  assert.match(code, /discriminator/);
+  assert.deepEqual(JSON.parse(artifacts.get("schemas.json")), manifest);
+  assert.equal(validators.validateTagged({ kind: "sample", value: "x" }), true);
+  assert.equal(validators.validateTagged({ kind: "counter", value: 1 }), true);
+  for (const bad of [
+    null,
+    [],
+    { value: "x" },
+    { kind: "other", value: "x" },
+    { kind: "sample", value: 1 },
+    { kind: "counter", value: 1, extra: true },
+  ]) {
+    assert.equal(validators.validateTagged(bad), false);
+  }
+  assert.equal(validators.validateSameTag({ kind: "sample", value: 1 }), true);
+  assert.equal(validators.validateOptionalTag({ value: "x" }), true);
+  assert.equal(validators.validateEmptyTag({ kind: "", value: "x" }), true);
+  assert.equal(
+    validators.validateReservedTag({ kind: "constructor", value: "x" }),
+    true,
+  );
+  assert.equal(validators.validateLiteral(literal), true);
 });
 
 test("compact JSON preserves recursive bounds in full validators and keeps view schemas canonical", async () => {

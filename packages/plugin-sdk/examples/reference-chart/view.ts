@@ -2,6 +2,7 @@
 import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
 import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
 import { sampleStatistics } from "./sample-statistics";
+import { VoltageWindow } from "./sample-window";
 
 const status = document.querySelector<HTMLElement>("#status");
 const values = document.querySelector<HTMLTableSectionElement>("#values");
@@ -11,13 +12,58 @@ const paint = plot?.getContext("2d");
 if (!status || !values || !statistics || !plot || !paint)
   throw new Error("Chart layout is missing");
 
-const samples: { position: string; voltage: number }[] = [];
-let firstPosition = 1n;
-let lastPosition = 0n;
+const trace = new VoltageWindow();
+const { samples } = trace;
 let lost = false;
-let locale: ViewLocale = "en";
 let state: "waiting" | "reading" | "stopped" = "waiting";
-let number = new Intl.NumberFormat("en", { maximumFractionDigits: 5 });
+let summary = sampleStatistics([], trace.expectedCount);
+
+function createFormats(locale: ViewLocale) {
+  return {
+    locale,
+    number: new Intl.NumberFormat(locale, { maximumFractionDigits: 5 }),
+    detail: new Intl.NumberFormat(locale, { maximumSignificantDigits: 8 }),
+    percentage: new Intl.NumberFormat(locale, {
+      style: "percent",
+      maximumFractionDigits: 2,
+    }),
+  };
+}
+
+type Formats = ReturnType<typeof createFormats>;
+const formats: Partial<Record<ViewLocale, Formats>> = {};
+let current: Formats;
+
+function setText(element: HTMLElement, text: string) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+const statLabels = [
+  ["minimum", "Minimum", "最小值"],
+  ["maximum", "Maximum", "最大值"],
+  ["average", "Mean", "均值"],
+  ["deviation", "Population standard deviation", "总体标准差"],
+  ["p50", "P50", "P50"],
+  ["p95", "P95", "P95"],
+  ["p99", "P99", "P99"],
+  ["valid", "Valid points", "有效点"],
+  ["missing", "Missing points", "缺点"],
+] as const;
+
+const rows = statLabels.map(([key, en, zh]) => {
+  const group = document.createElement("div");
+  const term = document.createElement("dt");
+  const value = document.createElement("dd");
+  group.append(term, value);
+  return { key, en, "zh-CN": zh, group, term, value };
+});
+statistics.replaceChildren(...rows.map(({ group }) => group));
+
+// 同一采样点会跨页保留，序号只解析一次。淘汰后不再持有该点。
+const coordinates = new WeakMap<
+  (typeof samples)[number],
+  { position: bigint; x: number; y: number }
+>();
 
 function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   const { width, height } = canvas.getBoundingClientRect();
@@ -25,23 +71,20 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
   context.scale(scale, scale);
-  if (!samples.length || width < 120 || height < 100) return;
+  const metrics = summary.metrics;
+  if (!metrics || width < 120 || height < 100) return;
   const style = getComputedStyle(canvas);
   const left = 56,
     right = width - 16,
     top = 18,
     bottom = height - 31;
-  const numbers = samples.map((sample) => sample.voltage);
-  const low = Math.min(...numbers),
-    high = Math.max(...numbers);
+  const { minimum: low, maximum: high } = metrics;
   const padding = (high - low) * 0.06 || 0.5;
   const min = low - padding,
     max = high + padding;
-  const first = firstPosition;
-  const last = lastPosition;
+  const first = trace.firstPosition;
+  const last = trace.lastPosition;
   const span = Number(last - first) || 1;
-  const x = (position: string) =>
-    left + (Number(BigInt(position) - first) / span) * (right - left);
   const y = (value: number) =>
     bottom - ((value - min) / (max - min)) * (bottom - top);
 
@@ -57,7 +100,7 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     context.moveTo(left, line);
     context.lineTo(right, line);
     context.stroke();
-    context.fillText(number.format(value), left - 8, line);
+    context.fillText(current.number.format(value), left - 8, line);
   }
   context.textAlign = "left";
   context.fillText(String(first), left, bottom + 17);
@@ -71,17 +114,23 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   context.beginPath();
   let previous: bigint | undefined;
   for (const sample of samples) {
-    const position = BigInt(sample.position);
-    const coordinates = [x(sample.position), y(sample.voltage)] as const;
-    if (previous === undefined || position !== previous + 1n)
-      context.moveTo(...coordinates);
-    else context.lineTo(...coordinates);
-    previous = position;
+    let point = coordinates.get(sample);
+    if (!point) {
+      point = { position: BigInt(sample.position), x: 0, y: 0 };
+      coordinates.set(sample, point);
+    }
+    point.x = left + (Number(point.position - first) / span) * (right - left);
+    point.y = y(sample.voltage);
+    if (previous === undefined || point.position !== previous + 1n)
+      context.moveTo(point.x, point.y);
+    else context.lineTo(point.x, point.y);
+    previous = point.position;
   }
   context.stroke();
   for (const sample of samples) {
+    const { x, y } = coordinates.get(sample)!;
     context.beginPath();
-    context.arc(x(sample.position), y(sample.voltage), 2.5, 0, Math.PI * 2);
+    context.arc(x, y, 2.5, 0, Math.PI * 2);
     context.fill();
   }
 }
@@ -89,70 +138,50 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
 const render = () => draw(plot, paint);
 function renderStatus() {
   if (!status) return;
-  const zh = locale === "zh-CN";
+  const zh = current.locale === "zh-CN";
   if (state === "stopped") {
-    status.textContent = zh ? "图表读取已停止" : "Chart reading stopped";
+    setText(status, zh ? "图表读取已停止" : "Chart reading stopped");
   } else if (state === "waiting") {
-    status.textContent = zh ? "正在等待样本…" : "Waiting for samples…";
+    setText(status, zh ? "正在等待样本…" : "Waiting for samples…");
   } else {
-    status.textContent = zh
-      ? `${samples.length} 个样本${lost ? " · 早期数据已过期" : ""}`
-      : `${samples.length} samples${lost ? " · Earlier data expired" : ""}`;
+    setText(
+      status,
+      zh
+        ? `${samples.length} 个样本${lost ? " · 早期数据已过期" : ""}`
+        : `${samples.length} samples${lost ? " · Earlier data expired" : ""}`,
+    );
   }
 }
 
 function renderStatistics() {
-  if (!statistics) return;
-  const zh = locale === "zh-CN";
-  const summary = sampleStatistics(
-    samples.map(({ voltage }) => voltage),
-    lastPosition - firstPosition + 1n,
-  );
-  const metrics = summary.metrics;
-  const detail = new Intl.NumberFormat(locale, { maximumSignificantDigits: 8 });
-  const percentage = new Intl.NumberFormat(locale, {
-    style: "percent",
-    maximumFractionDigits: 2,
-  });
-  const format = (value: number | undefined) =>
-    value === undefined ? "—" : `${detail.format(value)} V`;
-  const missing = `${summary.missingCount.toLocaleString(locale)} / ${summary.expectedCount.toLocaleString(locale)}`;
-  const entries: [string, string][] = [
-    [zh ? "最小值" : "Minimum", format(metrics?.minimum)],
-    [zh ? "最大值" : "Maximum", format(metrics?.maximum)],
-    [zh ? "均值" : "Mean", format(metrics?.average)],
-    [
-      zh ? "总体标准差" : "Population standard deviation",
-      format(metrics?.deviation),
-    ],
-    ["P50", format(metrics?.p50)],
-    ["P95", format(metrics?.p95)],
-    ["P99", format(metrics?.p99)],
-    [zh ? "有效点" : "Valid points", detail.format(summary.validCount)],
-    [
-      zh ? "缺点" : "Missing points",
-      summary.missingRate === undefined
-        ? missing
-        : `${missing} (${percentage.format(summary.missingRate)})`,
-    ],
-  ];
-  statistics.replaceChildren(
-    ...entries.map(([label, text]) => {
-      const group = document.createElement("div");
-      const term = document.createElement("dt");
-      const value = document.createElement("dd");
-      term.textContent = label;
-      value.textContent = text;
-      group.append(term, value);
-      return group;
-    }),
-  );
+  const { number, detail, percentage } = current;
+  const { metrics, missingCount, expectedCount, missingRate } = summary;
+  for (const row of rows) {
+    if (row.key === "valid") {
+      setText(row.value, detail.format(summary.validCount));
+    } else if (row.key === "missing") {
+      const missing = `${number.format(missingCount)} / ${number.format(expectedCount)}`;
+      setText(
+        row.value,
+        missingRate === undefined
+          ? missing
+          : `${missing} (${percentage.format(missingRate)})`,
+      );
+    } else {
+      const value = metrics?.[row.key];
+      setText(
+        row.value,
+        value === undefined ? "—" : `${detail.format(value)} V`,
+      );
+    }
+  }
 }
 
-function renderLocale(next: ViewLocale) {
-  locale = next;
+function renderLocale(locale: ViewLocale) {
+  current = formats[locale] ??= createFormats(locale);
   const zh = locale === "zh-CN";
-  number = new Intl.NumberFormat(locale, { maximumFractionDigits: 5 });
+  for (const row of rows) setText(row.term, row[locale]);
+
   document.documentElement.lang = locale;
   document.title = zh ? "电压曲线" : "Voltage trace";
   const labels = {
@@ -167,7 +196,7 @@ function renderLocale(next: ViewLocale) {
   };
   for (const [id, label] of Object.entries(labels)) {
     const element = document.getElementById(id);
-    if (element) element.textContent = label;
+    if (element) setText(element, label);
   }
   plot?.setAttribute(
     "aria-label",
@@ -175,7 +204,7 @@ function renderLocale(next: ViewLocale) {
   );
   samples.forEach((sample, index) => {
     const cell = values?.rows[index]?.cells[1];
-    if (cell) cell.textContent = number.format(sample.voltage);
+    if (cell) setText(cell, current.number.format(sample.voltage));
   });
   renderStatus();
   renderStatistics();
@@ -192,24 +221,11 @@ const view = connectDerivedView({
   onLocale: renderLocale,
   onPage(page, gap) {
     lost ||= gap !== undefined;
-    lastPosition = BigInt(page.nextPosition);
-    for (const sample of page.samples) {
-      if (
-        typeof sample.value !== "number" ||
-        !Number.isFinite(sample.value) ||
-        sample.provenance.unit !== "V"
-      )
-        continue;
-      samples.push({ position: sample.position, voltage: sample.value });
-      const row = values.insertRow();
-      row.insertCell().textContent = sample.position;
-      row.insertCell().textContent = number.format(sample.value);
-    }
-    while (samples.length > 128) {
-      values.deleteRow(0);
-      samples.shift();
-      firstPosition = BigInt(samples[0]!.position);
-    }
+    trace.append(page, values, current.number);
+    summary = sampleStatistics(
+      samples.map(({ voltage }) => voltage),
+      trace.expectedCount,
+    );
     state = "reading";
     renderStatus();
     renderStatistics();

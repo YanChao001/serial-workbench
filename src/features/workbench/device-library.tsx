@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   DeviceDescriptor,
   DeviceFingerprint,
@@ -28,7 +34,7 @@ import { Info } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
-import { sameJsonValue } from "./workspace-model";
+import { matchesRebind, sameJsonValue } from "./workspace-model";
 import { resolveRecentDevice } from "./connection-presets";
 import { formatSerialLine } from "./serial-configuration";
 
@@ -93,6 +99,7 @@ export type DeviceLibraryProps = {
     signal?: AbortSignal,
   ) => Promise<WorkspaceDocumentResult>;
   onAcknowledged?: (result: WorkspaceDocumentResult) => void;
+  onRebound?: (selection: RebindParams) => void;
   recentLoading?: boolean;
   recentError?: string;
   onRetryRecent?: () => void;
@@ -130,6 +137,7 @@ function LibraryContent({
   onSaveFavorites,
   onRebindDevice,
   onAcknowledged,
+  onRebound,
   recentLoading,
   recentError,
   onRetryRecent,
@@ -141,9 +149,14 @@ function LibraryContent({
       (device) => `${device.hostId}:${device.deviceId}` === activeDevice,
     ) ?? devices[0];
   const [activeBinding, setActiveBinding] = useState(reviewBindingId);
-  const [selection, setSelection] = useState<RebindSelection>();
+  const [choice, setChoice] = useState<
+    RebindSelection | { bindingId: string }
+  >();
+  const selection = choice && "expectedDevice" in choice ? choice : undefined;
   const latestSelection = useRef(selection);
-  latestSelection.current = selection;
+  useLayoutEffect(() => {
+    latestSelection.current = selection;
+  }, [selection]);
   const [confirmed, setConfirmed] = useState(workspace);
   const incomingRevision = workspace?.document.revision;
   const previousRevision = useRef(incomingRevision);
@@ -198,10 +211,13 @@ function LibraryContent({
       device.hostId === confirmed?.scope.target.hostId &&
       device.fingerprint.transport !== "plugin",
   );
+  const matchingCandidate = selection && availableCandidate(selection);
+  // 设备消失或证据变化后仅保留提示归属。原信息再次出现也须手动重选。
+  if (selection && !matchingCandidate)
+    setChoice({ bindingId: selection.bindingId });
   const currentSelection =
-    selection?.bindingId === binding?.bindingId ? selection : undefined;
-  const confirmedCandidate =
-    currentSelection && availableCandidate(currentSelection);
+    choice?.bindingId === binding?.bindingId ? choice : undefined;
+  const confirmedCandidate = currentSelection && matchingCandidate;
   const favorite =
     binding && document?.favoriteBindingIds.includes(binding.bindingId);
   const blocked = disabled || !confirmed;
@@ -215,7 +231,7 @@ function LibraryContent({
   }
   function changeSelection(next: RebindSelection | undefined) {
     latestSelection.current = next;
-    setSelection(next);
+    setChoice(next);
   }
   async function act<T>(
     action: (signal: AbortSignal) => Promise<T>,
@@ -282,6 +298,7 @@ function LibraryContent({
         throw new DOMException("Workspace changed", "AbortError");
       setConfirmed(result);
       onAcknowledged?.(result);
+      return matches(result);
     } finally {
       if (expectedReceipt.current === receipt)
         expectedReceipt.current = undefined;
@@ -302,36 +319,38 @@ function LibraryContent({
     if (
       !onRebindDevice ||
       !selection ||
+      selection !== latestSelection.current ||
+      !matchingCandidate ||
       !document?.bindings.some(
         (binding) => binding.bindingId === selection.bindingId,
-      ) ||
-      !availableCandidate(selection)
+      )
     )
       throw new Error(labels.chooseDevice);
     const snapshot = selection;
     try {
-      await mutate(
+      const confirmedSelection = await mutate(
         (base, requestSignal) => onRebindDevice(base, snapshot, requestSignal),
         (saved) =>
           saved.document.value.bindings.some(
             (binding) =>
-              binding.bindingId === snapshot.bindingId &&
               binding.hostId === saved.scope.target.hostId &&
-              binding.deviceId === snapshot.deviceId &&
-              binding.portName === snapshot.expectedDevice.systemName &&
-              sameJsonValue(
-                binding.fingerprint,
-                snapshot.expectedDevice.fingerprint,
-              ),
+              matchesRebind(binding, snapshot),
           ),
         signal,
       );
+      if (confirmedSelection && latestSelection.current === snapshot)
+        onRebound?.(snapshot);
     } catch (reason) {
+      const code = nativeErrorCode(reason);
       if (
-        nativeErrorCode(reason) === "REBIND_TARGET_CHANGED" &&
-        latestSelection.current === snapshot
-      )
-        changeSelection(undefined);
+        latestSelection.current === snapshot &&
+        (code === "DEVICE_NOT_FOUND" ||
+          code === "DISCOVERY_STALE" ||
+          code === "REBIND_TARGET_CHANGED")
+      ) {
+        latestSelection.current = undefined;
+        setChoice({ bindingId: snapshot.bindingId });
+      }
       throw reason;
     }
     if (latestSelection.current === snapshot) changeSelection(undefined);
@@ -344,8 +363,8 @@ function LibraryContent({
   useUnsavedWork({
     id: `device-library-rebind-${workspace?.scope.target.hostId}-${workspace?.scope.target.id}`,
     label: labels.rebind,
-    dirty: Boolean(selection),
-    save: rebind,
+    dirty: Boolean(choice),
+    save: selection ? rebind : undefined,
     discard: () => changeSelection(undefined),
   });
   return (

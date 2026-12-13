@@ -168,7 +168,7 @@ impl FileService {
         }
         let start = params.offset.get() as usize;
         let end = (start + params.max_bytes.get() as usize).min(bytes.len());
-        let encoded = Bytes::try_from(STANDARD.encode(&bytes[start..end]).as_str())?;
+        let encoded = Bytes::try_from(STANDARD.encode(&bytes[start..end]))?;
         self.auth.require(actor, "content.read", &authority)?;
         Ok(Some(FileReadResult {
             file_ref: ObjectRef {

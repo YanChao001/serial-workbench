@@ -3,7 +3,10 @@ import { validateActionSpec } from "../../packages/contracts/src/generated/valid
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { builtinAutomation } from "./json-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  waitForAutomationCancellation,
+} from "./workbench.fixture";
 
 const ruleId = "swb.builtin.automation.rule";
 const action = builtinAutomation.contributes.actions.find(
@@ -173,17 +176,7 @@ test("keeps an accepted cancellation pending until the Host supplies a terminal 
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop",
   );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-rule",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-rule");
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
   );
@@ -232,17 +225,7 @@ test("a delayed stop reply cannot block stopping a newer rule", async ({
   await arm.click();
   await expect(status).toContainText("fixture-rule-2");
   await stop.click();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-rule-2",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-rule-2");
   await page.evaluate(() =>
     window.workbenchFixture.releaseAutomationCancelReply(),
   );
@@ -507,17 +490,7 @@ test("closing the panel during cancellation authorization preserves the explicit
   await page.evaluate(() =>
     window.workbenchFixture.releaseAutomationRuleReply(),
   );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-rule",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-rule");
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
   );

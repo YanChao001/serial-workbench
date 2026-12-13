@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "sonner";
 import type {
+  WorkspaceConfigurationInspection,
   WorkspaceDocument,
   WorkspaceDocumentResult,
 } from "@serial-workbench/contracts";
@@ -21,6 +22,9 @@ import {
 } from "./workspace-editor";
 import { session } from "./test-fixtures";
 import { controlLabels } from "./session-controls.test-fixtures";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
 import {
   UnsavedWorkContext,
   type UnsavedWork,
@@ -236,6 +240,81 @@ function base(): WorkspaceDocumentResult {
   };
 }
 
+it("previews unchanged views and disambiguates scripts before applying a package", async () => {
+  const original = base();
+  const workspace = original.document.value;
+  workspace.views[0]!.receiveEncoding = null;
+  workspace.bindings[0]!.portName = "COM5";
+  const preview: WorkspaceConfigurationInspection = {
+    workspaceRevision: original.document.revision,
+    configuration: {
+      format: "serial-workbench-configuration",
+      version: 1,
+      workspace,
+      commands: [],
+      groups: [],
+      scripts: ["org.example", "org.example.motor"].map((packageId, index) => ({
+        packageId,
+        actionId: "org.example.motor.read",
+        version: "1.2.0",
+        archiveSha256: String(index + 1).repeat(64),
+      })),
+      credentialRefs: [
+        { slot: "gateway", hostId: "other", referenceId: "opaque-ref" },
+      ],
+    },
+    scriptStatuses: ["matched", "missing"],
+  };
+  const apply = vi.fn();
+  const save = vi.fn();
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <WorkspaceEditor
+        base={original}
+        labels={labels}
+        onPreviewImport={async () => preview}
+        onApplyConfiguration={apply}
+        onSave={save}
+      />
+    </I18nContext.Provider>,
+  );
+  clickFileAction(labels.import);
+  fireEvent.change(configurationContent(), {
+    target: { value: JSON.stringify(preview.configuration) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+  const summary = within(
+    await screen.findByRole("region", {
+      name: "Configuration package contents",
+    }),
+  );
+  const layout = summary.getByText(/serial-workbench-configuration v1/);
+  fireEvent.click(layout);
+  expect(summary.getByText(/Saved sidebar width 224 px/)).toBeVisible();
+  const views = summary.getByRole("list", { name: "Views" });
+  expect(views).toHaveTextContent("Motor · COM5");
+  expect(views).toHaveTextContent("RX Text Auto · TX HEX");
+  const [first, second] = within(
+    summary.getByRole("list", { name: "Script dependencies" }),
+  ).getAllByRole("listitem");
+  expect(first).toHaveTextContent("org.example v1.2.0");
+  expect(first).toHaveTextContent("Installed and trusted");
+  expect(second).toHaveTextContent("Install the signed package");
+  const digest = summary.getByText("2".repeat(64));
+  expect(digest).not.toBeVisible();
+  fireEvent.click(
+    summary.getByText("org.example.motor v1.2.0 · Package archive SHA-256"),
+  );
+  expect(digest).toBeVisible();
+  expect(summary.getByText("1".repeat(64))).not.toBeVisible();
+  expect(
+    summary.getByText("Bind a credential on the current host"),
+  ).toBeVisible();
+  expect(summary.queryByText(/opaque-ref/)).toBeNull();
+  expect(apply).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+});
+
 async function selectSetting(label: string, value: string) {
   const trigger = screen.getByRole("combobox", { name: label });
   trigger.focus();
@@ -370,6 +449,110 @@ it("adopts a clean external revision for lifecycle discard and subsequent saves"
     expect.any(AbortSignal),
   );
   expect(work?.dirty).toBe(false);
+});
+
+it.each(["button", "lifecycle"])(
+  "restores a newer shared revision on explicit %s discard after a conflict",
+  async (path) => {
+    const original = base();
+    const remote = base();
+    remote.document.revision = "8";
+    remote.document.value.name = "Updated elsewhere";
+    remote.document.value.captures = [
+      { hostId: "host", kind: "capture", id: "recovered", revision: "1" },
+    ];
+    let work: UnsavedWork | undefined;
+    const registry: ContextType<typeof UnsavedWorkContext> = {
+      requestLeave: async () => true,
+      releaseScope: () => {},
+      register: (next) => {
+        work = next;
+      },
+      unregister: () => {},
+    };
+    const save = vi
+      .fn<NonNullable<WorkspaceEditorProps["onSave"]>>()
+      .mockRejectedValueOnce({ code: "REVISION_CONFLICT" })
+      .mockImplementationOnce(async (current, value) => ({
+        ...current,
+        document: { revision: "9", value },
+      }));
+    const change = vi.fn();
+    const acknowledge = vi.fn();
+    const reload = vi.fn();
+    const content = (snapshot: WorkspaceDocumentResult) => (
+      <UnsavedWorkContext value={registry}>
+        <WorkspaceEditor
+          base={snapshot}
+          labels={labels}
+          onChange={change}
+          onSave={save}
+          onAcknowledged={acknowledge}
+          onReload={reload}
+        />
+      </UnsavedWorkContext>
+    );
+    const view = render(content(original));
+    const name = screen.getByRole("textbox", { name: labels.workspaceName });
+    fireEvent.change(name, { target: { value: "Local edit" } });
+    view.rerender(content(remote));
+    fireEvent.click(screen.getByRole("button", { name: labels.save }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(labels.conflict);
+    expect(save.mock.calls[0]?.[0]).toBe(original);
+    expect(name).toHaveValue("Local edit");
+
+    if (path === "button")
+      fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+    else await act(async () => work?.discard());
+    expect(name).toHaveValue("Updated elsewhere");
+    expect(change).toHaveBeenLastCalledWith(remote.document.value);
+    expect(work?.dirty).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: labels.reload }),
+    ).not.toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+
+    fireEvent.change(name, { target: { value: "Next edit" } });
+    fireEvent.click(screen.getByRole("button", { name: labels.save }));
+    await waitFor(() => expect(acknowledge).toHaveBeenCalledOnce());
+    expect(save.mock.calls[1]?.[0]).toBe(remote);
+    expect(save.mock.calls[1]?.[1].captures).toEqual(
+      remote.document.value.captures,
+    );
+  },
+);
+
+it("keeps a newer save receipt on discard only in its own workspace scope", async () => {
+  const original = base();
+  const save = vi
+    .fn<NonNullable<WorkspaceEditorProps["onSave"]>>()
+    .mockImplementation(async (current, value) => ({
+      ...current,
+      document: { revision: "8", value },
+    }));
+  const content = (snapshot: WorkspaceDocumentResult) => (
+    <WorkspaceEditor base={snapshot} labels={labels} onSave={save} />
+  );
+  const view = render(content(original));
+  const name = () =>
+    screen.getByRole("textbox", { name: labels.workspaceName });
+  fireEvent.change(name(), { target: { value: "Saved here" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.save }));
+  await screen.findByRole("status");
+  fireEvent.change(name(), { target: { value: "Another edit" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+  expect(name()).toHaveValue("Saved here");
+
+  const other = base();
+  other.scope.target.hostId = "other-host";
+  other.document.value.name = "Other bench";
+  view.rerender(content(other));
+  fireEvent.change(name(), { target: { value: "Other edit" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+  expect(name()).toHaveValue("Other bench");
+  expect(save).toHaveBeenCalledOnce();
 });
 
 it("uses the initial view once while allowing later view selection", async () => {

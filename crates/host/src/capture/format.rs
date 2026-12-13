@@ -114,7 +114,13 @@ impl CaptureFormat {
     pub(crate) fn validate_entry(self, entry: &CaptureEntry) -> HostResult<()> {
         let redacted = self.mode() == CaptureMode::Redacted;
         match entry {
-            CaptureEntry::ReaderGap(_) => Ok(()),
+            CaptureEntry::ReaderGap(gap) => {
+                let range = &gap.missing_event_range;
+                if range.start.get() == 0 || range.end <= range.start {
+                    return Err(corrupt());
+                }
+                Ok(())
+            }
             CaptureEntry::Redacted(record) if redacted => {
                 if record.event_start.get() == 0
                     || record.event_end <= record.event_start
@@ -133,7 +139,8 @@ impl CaptureFormat {
                 }
                 Ok(())
             }
-            CaptureEntry::Event(_) | CaptureEntry::TxSettlement(_) if !redacted => Ok(()),
+            CaptureEntry::Event(event) if !redacted && event.event_seq.get() != 0 => Ok(()),
+            CaptureEntry::TxSettlement(_) if !redacted => Ok(()),
             _ => Err(corrupt()),
         }
     }
@@ -147,6 +154,39 @@ pub(crate) fn breaks_continuity(entry: &CaptureEntry) -> bool {
             matches!(record.result, CaptureRedactedResult::Omitted { .. })
         }
         CaptureEntry::TxSettlement(_) => false,
+    }
+}
+
+/// 字节连续性由调用方核对。只有同一非空消息的连续分片能跨记录解码或搜索。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct MessageIdentity {
+    id: Id,
+    kind: String,
+    byte_origin: u64,
+    length: U64,
+    empty: bool,
+}
+
+impl MessageIdentity {
+    pub(super) fn from_fragment(
+        fragment: MessageFragment,
+        start: u64,
+        byte_len: usize,
+    ) -> HostResult<Self> {
+        let offset = fragment.fragment_offset.get();
+        if offset
+            .checked_add(byte_len as u64)
+            .is_none_or(|end| end > fragment.message_length.get())
+        {
+            return Err(corrupt());
+        }
+        Ok(Self {
+            id: fragment.message_id,
+            kind: fragment.message_type,
+            byte_origin: start.checked_sub(offset).ok_or_else(corrupt)?,
+            length: fragment.message_length,
+            empty: byte_len == 0,
+        })
     }
 }
 

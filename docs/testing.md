@@ -2,29 +2,35 @@
 
 <a name="测试与验收"></a>
 
-从仓库根运行，选择与改动相关的检查。记录源码、平台、命令、结果和相关未测项。跨进程或实机的跑法见[专项验收](./acceptance.md)，通过的结果见[验证基线](./plan.md#验证基线)。
+从仓库根目录运行，按改动选择检查。记录候选提交、平台、命令、实际命中的用例及结果。工作树有影响结果的未提交改动时注明范围。过滤后零命中、平台跳过、缺少依赖或未执行的场景单列待验。跨进程与实机步骤见[专项验收](./acceptance.md)，逐项结果见[需求账本](./feature-status.json)。
+
+[日常检查](#日常验证范围) · [桌面边界](#桌面边界) · [Rust 与生成](#rust-与生成) · [文档验证](#文档验证) · [CI 模式](#持续集成) · [失败复验](#失败定位与复验顺序)
 
 ## 日常验证范围
 
-| 变化                        | 选择                                                                                                           |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 文档、链接或路径            | 检查 Markdown 格式、相对文件和标题链接。命令与事实对照脚本、配置或代码。涉及账本时核对阶段汇总并运行账本校验。 |
-| TypeScript 业务、状态与组件 | 受影响 Vitest、typecheck、lint；界面接线再选 browser 场景                                                      |
-| 工程脚本                    | `node --test <相关.test.mjs>`，核对实际命中及平台条件                                                          |
-| Host/Rust                   | 受影响包/target 的测试、fmt/Clippy；独立程序交叉测试先构建同源入口                                             |
-| DTO、命令注册或契约         | 对应生成/check、Rust 与 TS fixture，再验证语义边界                                                             |
-| 存储、权限、取消、恢复      | 成功及实际失败路径、冲突、未来格式、原件、撤权、晚结果和资源责任                                               |
-| 里程碑                      | 整体复审、`pnpm verify`、无头 UI、手动触发一次完整四目标 CI 和所属正式场景                                     |
+| 变化                        | 选择                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| 文档、链接或路径            | 按[文档验证](#文档验证)核对格式、链接、命令与证据。                                              |
+| TypeScript 业务、状态与组件 | 相关 Vitest、`pnpm typecheck`、`pnpm lint`，界面接线再选无头浏览器场景                           |
+| 工程脚本                    | `node --test <相关.test.mjs>`，核对实际命中及平台条件                                            |
+| Host/Rust                   | 受影响包和目标的测试、格式及 Clippy 检查，跨程序测试先构建同源入口                               |
+| DTO、命令注册或契约         | [对应生成与检查](./development.md#契约与功能接线)、Rust 和 TS 样例，以及实际调用语义             |
+| 存储、权限、取消、恢复      | 选取受影响的成功与失败路径，如保存冲突、未来格式保护、撤权、晚到结果或资源回收                   |
+| 里程碑                      | 综合复审、`pnpm verify`、无头 UI、工作区 Rust 检查，集中运行[完整四目标 CI](#完整候选)和适用专项 |
 
-文档修改可用 `pnpm exec prettier --check <文件>` 检查格式。涉及阶段和需求时，再运行 `pnpm planning:check` 与 `node --test scripts/check-feature-status.test.mjs`。已有验收结果需追溯到对应候选、命令及证据。仓库或应用配置的说明用 `pnpm config:check` 核对。
+运行完整脚本测试 `pnpm test:scripts` 时，先用 `node -v` 核对 [CI 使用的 Node 版本](../.nvmrc)。日历和自动化用例会直接加载插件代码，依赖 `Temporal` 和 `node:worker_threads` 的 `locks`。若提示这些能力缺失，先核对实际运行测试的 Node。
+
+可在同一轮脚本测试中启用两个独立对端。将 `SWB_TEST_PYTHON` 设为 Python 3 可执行文件路径，复验[设备文件新建与删除](./acceptance/transfer.md#micropython-设备文件新建xfer-06)。将 `SWB_MDF4_READER_ROOT` 设为独立安装 `asammdf==8.8.33` 的目录绝对路径，并确保 `python` 可用，复验 [MDF4 读回](./acceptance/analysis.md#mdf4-专业导出viz-13)。两项都不需要物理串口。
 
 从实际用户行为、契约或故障后果选测试。优先复用能发现同类回归的现有用例，在真实系统、平台差异或跨进程行为会改变结论时做集成验证。夹具只准备用到的输入。定向检查足以支持当前判断时停止复跑，阶段出口执行相应正式验收。删除功能时同步清理专属用例。
+
+变更[基座与插件边界](./architecture.md#宿主随包和市场插件)涉及本机串口时，在离线且相关插件停用的环境中验证受影响的基本操作。插件参与设备操作时，再按实际流程核对授权、写入仲裁和资源交还。
 
 异步用例分别核对接纳、执行者实际收到信号和最终结算。用真实状态或回执放行下一步，超时用于诊断缺少的阶段。跨进程就绪文件须在内容写完后原子发布。授权变更尤其要等执行者实际收到取消，再验旧任务结果和资源回收。
 
 Rust 候选提交前，对受影响的包运行 `cargo clippy --locked -p <包> --all-targets -- -D warnings`。共享契约、清单校验、父模块导入或夹具发生变化时，纳入直接调用方、示例和集成测试。里程碑候选再运行工作区范围的检查。
 
-共享文档默认值变更须同时核对 Core、生成 fixture 与 Host 文档集成测试；系统默认值和用户显式命名分别验证，不能只跑默认值所在包。
+变更工作区等共享数据的默认值时，同时核对 Core、生成样例与 Host 的[共享文档测试](../crates/host/tests/shared_documents.rs)和[Host IPC 用例](../crates/host/tests/shared_documents_host.rs)。系统默认值和用户显式命名分别验证。
 
 ## 设计与复核测试门槛
 
@@ -35,15 +41,9 @@ Rust 候选提交前，对受影响的包运行 `cargo clippy --locked -p <包> 
 
 ## 前端与脚本
 
-```sh
-pnpm exec vitest run <受影响文件>
-pnpm typecheck
-pnpm lint
-node --test <相关脚本.test.mjs>
-pnpm verify --jobs 1
-```
+日常按上表选择。例如修改连接默认值的前端处理时，用 `pnpm exec vitest run src/lib/client-connection-defaults.test.ts`。修改验证调度时，用 `node --test scripts/verify.test.mjs`。
 
-verify 的步骤见 [verify.mjs](../scripts/verify.mjs)，日志写入 `.cache/verify/`。共用预览端口或报告目录的浏览器测试串行运行。
+`pnpm verify` 运行 Vitest、脚本测试、格式、lint、类型、配置、品牌和版本检查。全部通过后构建桌面前端。默认最多并行三组，资源紧张时用 `pnpm verify --jobs 1`。日志见 `.cache/verify/`。无头 UI、Rust、Host 契约与 Native 绑定检查、`pnpm planning:check` 需要按范围另行运行。[执行顺序](../scripts/verify.mjs) · [命令定义](../package.json)
 
 组件测试 mock Tauri 门面，传输测试 mock 底层；进程测试用独立 profile 和自有进程。常规无头 UI 核对长草稿经过连续按键和大段插入后的完整内容。
 
@@ -58,54 +58,34 @@ pnpm exec playwright install --only-shell chromium
 pnpm test:ui
 ```
 
-此入口构建生产 `dist-web/` 并运行 `e2e/browser/`，检查子路径资源、工作台、设置、键盘、无障碍、CSP 与运行时错误。视觉改动按 [GUI 验收与证据](./gui-design.md#验收与证据)在实际宽窄窗口核对受影响的布局、反馈和焦点，并查看代表性生成截图。
+此入口先构建 `dist-web/`，再运行 `e2e/browser/`。定向复验可用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1`。已确认预览产物与候选一致时，可用 `pnpm test:browser` 复用该构建。
+
+[Playwright 配置](../playwright.config.ts)默认用两个 worker。多次运行共用端口 1435 和 `artifacts/browser/`，等上一轮结束后再开下一轮。默认仅失败时自动截图并保留 trace。视觉改动按[界面验收](./gui-design.md#验收与证据)查看用例显式保存的代表性画面或在允许的环境核对实际窗口。
 
 ## 桌面边界
 
-真实应用窗口、测试 exe、原生截图和安装器测试仅在独立 CI、虚拟机或用户安排的前台时段运行。隐藏子进程控制台不能阻止 GUI 抢占焦点。`pnpm e2e:build` 只构建测试程序。`pnpm test:installer --interactive` 会启动原生测试 exe，适用同一前台边界。
+Windows x64 在没有接线或不应访问现有端口时，可用 `pnpm e2e:build --virtual-only` 构建。安排好前台时段后运行 `pnpm test:e2e --interactive --skip-build --virtual-only`，核对初次启动、持久化和居中三组真实窗口场景。此模式使用随包 Node 和空系统端口目录，不与其他专项混用。常规验收重新构建相应的测试程序。Windows 无驱动时先用[私有管道和虚拟窗口](./acceptance/connections.md#虚拟串口对conn-11)，Linux 和 macOS 使用系统 PTY。负载计时先单独运行，并发压力另记。
 
-实际窗口的构建、运行和证据保留见[原生桌面验收](./acceptance.md#原生桌面)。
+真实应用窗口、测试 exe、原生截图和交互式安装器测试仅在独立 CI、虚拟机或用户安排的前台时段运行。隐藏子进程控制台不能阻止 GUI 抢占焦点。`pnpm e2e:build` 只构建测试程序。`pnpm test:installer` 默认跳过需启动原生安装器的用例。Windows 上备齐所需工具后，按同一前台边界运行 `pnpm test:installer --interactive`。[安装器测试](../scripts/installer-layout.test.mjs)
+
+实际窗口的构建、运行和证据保留见[原生桌面验收](./acceptance/clients.md#原生桌面)。
 
 ## Rust 与生成
 
-无头包可直接 `cargo test --locked -p serial-workbench-core`；根默认成员不包含桌面。桌面检查先 `pnpm build` 准备 dist，再选择包：
+无头包可直接运行 `cargo test --locked -p serial-workbench-core`。根 [Cargo.toml](../Cargo.toml) 的默认成员不含桌面包，`--workspace` 包含桌面包。桌面检查先用 `pnpm build` 准备 `dist/`，生成绑定遇到旧类型阻塞时按[生成顺序](./development.md#契约与功能接线)处理。
 
 ```sh
 cargo test --locked -p serial-workbench --lib
 cargo fmt --all -- --check
 ```
 
-日常先复用默认 target，并顺序执行 Cargo 与生成任务。确认有用户正在使用的程序占用默认产物、且当前检查需要重建该产物时，可为无头检查复用 `--target-dir .cache/local-acceptance-target`，例如 `cargo test --locked --target-dir .cache/local-acceptance-target -p serial-workbench --lib`。仅设置 `--target` 仍会争用默认根目录锁。 [占用排查与清理](./development.md#排障与清理)
+优先复用默认 target。已有程序占用且必须重建产物时，可为无头检查指定独立目录，例如 `cargo test --locked --target-dir .cache/local-acceptance-target -p serial-workbench-host --lib`。只设置 `--target` 仍会争用根目录锁。[占用排查与清理](./development.md#排障与清理)
 
 共享 target 的 Cargo 与生成顺序执行。跨工作树或恢复旧 mtime 后，核对受影响的本项目 crate 确实重编，并按产物路径与摘要确认实际运行版本。Windows 重建前确认占用产物的自有测试进程已退出。里程碑跑 `cargo test --locked --workspace` 和 `cargo clippy --locked --workspace --all-targets -- -D warnings`，生成入口见[开发指南](./development.md#契约与功能接线)。
 
-**串口与客户端：** `cargo test --locked -p serial-workbench-host --test serial_backend --test pty_roundtrip` 在目标 OS 上运行；PTY 被 cfg 排除不计通过。先在同一 target 构建 Host、CLI、MCP，再跑 `cargo test --locked -p serial-workbench-host --test client_parity`。Host 夹具普通 Operation 等待为 5 秒，十子动作的 15 秒聚合观察不能算作 5 秒门槛通过。
+### 串口与客户端
 
-`host-ipc` 定向预检保存虚拟串口对的 Host IPC 日志，Unix 同时读取原生 PTY 转发、重开、拒绝过期身份与释放日志。外部驱动按[虚拟串口对](./acceptance.md#虚拟串口对conn-11)独立验收。
-
-同一 `host-ipc` 预检保存 `tool-handoff-recipes.log` 和 `tool-handoff-ipc.log`。前者使用目标匹配的已签名、启用且获信任的测试包，核对配方发现与当前工具监督能力；后者核对未授权或缺少受信安装的请求被拒绝后，原会话仍可发送并取得回执。 [烧录交接验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)
-
-Linux 实际 tty0tty 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在一次性 GitHub 托管 Linux VM 从固定上游提交编译并临时加载模块，用普通用户验证端点和权限，保存 `tty0tty-native.log`。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)
-
-同一预检用官方 esptool 5.7.0 签名包分别执行 ESP32 默认和 ROM 配方。默认配方使用从固定源码构建的 QEMU，启动前核对 UART 发送完成事件。两套配方各保留原始 UART 输出和独立 Flash 映像，以及构建和签名收据。 [esptool 专项验收](./acceptance.md#linux-esptool-签名参考包auto-18xfer-07)
-
-Windows 实际 com0com 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-com0com`。专项在一次性 GitHub 托管 Windows VM 核验上游压缩包摘要和安装程序签名，按当前系统策略安装、配对及卸载。`com0com-native.log` 记录 Windows 和 PnP 状态，驱动可用时补录实际收发检查。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)
-
-签名 RFC 2217 与第三方 ser2net 互通用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-ser2net`。专项从 Ubuntu 已签名的软件源取得固定版本，只解包 ser2net，在回环地址运行测试进程并保存 `ser2net.log`。 [RFC 2217](./acceptance.md#rfc-2217net-06)
-
-远程串口的软件复验用 `runtime_preflight=true` 和 `runtime_preflight_suite=remote-serial`。目标选 `all` 时在四个支持目标运行同一候选，也可选单个目标定位差异。专项按测试名核对 TCP 两角色、RFC 2217 协商及控制线、WebSocket 消息及权限，并上传各协议日志。 [签名插件传输](./acceptance.md#签名插件传输)
-
-多客户端写入仲裁的软件复验用 `runtime_preflight=true` 和 `runtime_preflight_suite=lan-write`。目标可选 `all` 或单个目标。专项通过实际配对 TLS 核对同一会话的读者游标、租约、竞争写入和定向接管，并用受控 Host 测试核对轮转、清理和期限。各项日志保存到 `runtime-preflight-<target>`。 [多客户端写入仲裁](./acceptance.md#多客户端写入仲裁net-11)
-
-通用串口网络桥共用 `lan-write` 专项，保留独立的 `lan-write-serial-bridge*.log`。无头界面运行 `pnpm test:ui e2e/browser/serial-bridge.spec.ts --workers=1`。 [串口网络桥](./acceptance.md#串口网络桥net-07)
-
-IPv6 的配对和双栈用 `runtime_preflight_suite=lan-addresses`，目标可选 `all` 或单个目标。专项用两份隔离的真实 Host，核对双栈回环与本机链路本地地址的互换角色和断线恢复，每种模式各保留收据。 [IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09)
-
-UDP 的接口与数据报专项用 `runtime_preflight_suite=udp-interfaces`，目标可选 `all` 或单个目标。隔离 runner 的独立对端核对随包签名 UDP 单播、IPv4 广播和双栈组播。 [UDP 专项](./acceptance.md#udpnet-02)
-
-百万条回放专项用 `runtime_preflight_suite=replay-million`，目标可选 `all` 或单个目标。每个目标使用实际 Host 和无头 Chromium，在同一封存归档上串行核对常速及四倍降速的滚动、搜索与并行录制。 [百万条验收](./acceptance.md#百万条归档与并行录制复验)
-
-签名解析器的 T06 软件负载使用 `runtime_preflight=true` 和 `runtime_preflight_suite=host-signed-t06`。`runtime_preflight_target=all` 会使用同一候选运行 Windows x64、Linux x64、macOS arm64 和 macOS Intel。也可选择单个目标定位差异。逐目标查看 `host-signed-t06-<target>-attempt-<n>` 内的候选记录、报告和遥测。Linux 还需核对断网观测。 [T06 专项](./acceptance.md#四目标签名解析器组合负载)
+`cargo test --locked -p serial-workbench-host --test serial_backend --test pty_roundtrip` 在目标 OS 上运行；PTY 被 cfg 排除不计通过。先在同一 target 构建 Host、CLI、MCP，再跑 `cargo test --locked -p serial-workbench-host --test client_parity`。Host 夹具普通 Operation 等待为 5 秒，十子动作的 15 秒聚合观察不能算作 5 秒门槛通过。
 
 Windows 连接耗时可在空闲实机端口上复测。先生成桌面 `dist/`，将 `SWB_CONNECT_SAMPLE_PORT` 设为端口名，再执行下列命令。测试在独立 Host 配置上打开并关闭端口三次，不发送字节。默认使用 9600 8N1，可用 `SWB_CONNECT_SAMPLE_CONFIGURATION` 提供 Core `SerialConfiguration` JSON。观察 `serial-connect` 回执中的授权、打开、查询和总耗时。
 
@@ -113,74 +93,125 @@ Windows 连接耗时可在空闲实机端口上复测。先生成桌面 `dist/`�
 cargo test --locked -p serial-workbench --lib measure_native_serial_connection -- --ignored --nocapture --test-threads=1
 ```
 
-需要固定 Node、签名包或实际 SDK 客户端时，见[签名运行时与 SDK](./acceptance.md#签名运行时与-sdk)。
+需要固定 Node、签名包或实际 SDK 客户端时，见[签名运行时与 SDK](./acceptance/extensions.md#签名运行时与-sdk)。
 
 ## 文档验证
 
-- 用 `git diff --check` 和 `pnpm exec prettier --check <文件>` 核对改动。全面复核时分别使用主库与市场仓库的 Git 跟踪文件清单。
-- 核对相对路径和标题锚点。跨子模块链接指向当前 gitlink 对应的独立仓库版本。命令的入口、参数、环境和运行目录对照脚本或配置。
-- 比对需求矩阵、账本、路线与专项验收，核对候选提交、实际执行的步骤和可查收据。报告区分当前状态、带日期的快照、历史证据及待验设计。变更产品范围或账本时运行 `pnpm planning:check` 及 `node --test scripts/check-feature-status.test.mjs`。
-- 修改包分发清单时运行 `node --test scripts/components-build.test.mjs`，核对清单和实际内嵌归档。
+- **日常修改**　用 `git diff --check` 检查未暂存差异，暂存后用 `git diff --cached --check`。对改动的文件运行 Prettier，例如 `pnpm exec prettier --check docs/testing.md CONTRIBUTING.md`。新文件也要纳入检查。
+- **链接和命令**　核对相对路径、标题锚点、运行目录、参数及环境。移动章节时搜索旧路径、标题和跨节指引。跨子模块链接使用主库 gitlink 对应的独立仓库版本。
+- **需求和进度**　对照矩阵、账本、界面入口与路线统计，运行 `pnpm planning:check` 和 `node --test scripts/check-feature-status.test.mjs`。命令按矩阵明细重算优先级和主责汇总，按账本中纳入的条目核对路线的三阶段统计。分级或主责变化时，另核对[插件索引](./requirements.md#按场景查插件)、[任务顺序](./plan.md#当前任务顺序)及暂缓清单。验收变化按实际场景、候选和收据逐项核对。
+- **配置与模板**　PR 模板用 `node --test scripts/release-notes.test.mjs`，仓库或应用配置用 `pnpm config:check`，包分发清单用 `node --test scripts/components-build.test.mjs`。涉及工作流条件时，用 `node --test scripts/ci-workflow.test.mjs scripts/ci-quality-gate.test.mjs` 核对调用关系、参数组合和结果判定。
+- **全面复核**　用 `git ls-files "*.md"` 取主库清单，另查未跟踪文件。市场已初始化时用 `git -C marketplace ls-files "*.md"` 单独核对。批量格式检查可用 `pnpm exec prettier --check "docs/**/*.md"`，按清单补查其他目录。
 
 ## 持续集成
 
-日常用本机定向检查，文档改动走[文档验证](#文档验证)。阶段或发行候选按[全平台路线](./plan.md#全平台开发与里程碑验收)集中运行一次[手动 CI](../.github/workflows/ci.yml)。在候选分支选 `desktop_e2e=true`、`native_preflight=false`、`runtime_preflight=false`，按下表加选专项。
+日常按改动范围做本地检查，里程碑候选按[全平台路线](./plan.md#全平台开发与里程碑验收)集中运行一次完整 CI。进入[手动工作流](../.github/workflows/ci.yml)，选择候选分支和下列一种模式。
 
-以同一候选 SHA 核对质量门禁、Windows x64、Linux x64、macOS arm64/x64 的 Rust 与原生桌面作业及对应收据。只计实际执行通过的步骤。首发核心链路还核对 `mapped-capture-<target>` 和 `session-crash-workbench-<target>`。 [原始录制](./acceptance.md#原始字节日志log-01) · [崩溃恢复](./acceptance.md#会话崩溃恢复sess-06)
+| 目的                       | 工作流输入                                                                             | 查看结果                                                                            |
+| -------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 完整四目标验收             | `desktop_e2e=true`，其余三个模式开关都关闭                                             | [完整候选](#完整候选)                                                               |
+| 单独检查配对浏览器         | `paired_workbench=true`                                                                | [四目标浏览器与 Windows 桌面授权](./acceptance/lan.md#四目标浏览器工作台验收fut-08) |
+| 原生桌面定向复验           | `native_preflight=true`，指定 `native_preflight_target`                                | [原生预检](#原生预检)                                                               |
+| Host、运行时或安装定向复验 | `runtime_preflight=true`，指定 `runtime_preflight_suite` 和 `runtime_preflight_target` | [运行时预检](#运行时预检)                                                           |
 
-| 完整候选的附加选项         | 对应收据或验收                                                                                                                                                  |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `marketplace_e2e=true`     | `marketplace-host-*`、`calibration-host-*` 和 `desktop-e2e-*`。 [市场](./acceptance.md#宿主市场目录与归档fut-07) · [字段标定](./acceptance.md#字段标定proto-16) |
-| `send_preprocess_e2e=true` | `send-preprocess-host-*`、`desktop-e2e-*` 中的 `send-preprocess-desktop-*`。 [发送前预处理](./acceptance.md#发送前预处理io-15)                                  |
-| `file_transfer_e2e=true`   | `file-transfer-host-*` 及原生桌面收据。 [文件协议](./acceptance.md#kermit-短包单文件收发xfer-02) · [传后校验](./acceptance.md#kermit-单次重传xfer-05)           |
-| `desktop_chart=true`       | 四目标系统保存收据，以及 MATLAB Vehicle Network Toolbox 对本轮 Ubuntu 桌面和 MCP 导出的读回结果。 [图表导出](./acceptance.md#mdf4-专业导出viz-13)               |
-| `device_files_e2e=true`    | `device-files-host-*` 及原生桌面收据。 [设备文件](./acceptance.md#micropython-设备文件真实配对xfer-06)                                                          |
-| `sqlite_log_e2e=true`      | 四目标 `sqlite-log-host-*` 收据。 [结构化日志](./acceptance.md#结构化日志log-03)                                                                                |
-| `device_tls_e2e=true`      | 系统身份 Host 收据和四目标原生 WSS 收据。 [系统身份](./acceptance.md#系统身份回环net-08sec-05)                                                                  |
-| `wayland_e2e=true`         | 附加 KDE Wayland GlobalShortcuts v1/v2 验收。 [桌面全局发送](./acceptance.md#桌面全局发送热键)                                                                  |
+**三个专项开关互斥。** `paired_workbench`、`runtime_preflight`、`native_preflight` 同时开启两个或以上会导致作业失败。需要多个专项时，对同一候选分别派发。`desktop_e2e` 控制桌面覆盖范围，可与原生预检配合使用。[配对检查](../.github/workflows/paired-workbench.yml) · [运行时检查](../.github/workflows/runtime-preflight.yml)
+
+### 完整候选
+
+核对同一 SHA 的前端、浏览器、Rust、Linux Node 后台、生成物和原生桌面作业。Rust 与原生桌面覆盖 Windows x64、Linux x64、macOS arm64/x64。`desktop_e2e=false` 时[质量门禁](../scripts/ci-quality-gate.mjs)可接受桌面作业跳过，这样的运行不能登记为完整四目标验收。首发核心链路还核对 `mapped-capture-<target>` 和 `session-crash-workbench-<target>`。 [原始录制](./acceptance/logging.md#原始字节日志log-01) · [崩溃恢复](./acceptance/logging.md#会话崩溃恢复sess-06)
+
+| 完整候选的附加选项         | 对应收据或验收                                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `marketplace_e2e=true`     | `marketplace-host-*`、`calibration-host-*` 和 `desktop-e2e-*`。 [市场](./acceptance/extensions.md#宿主市场目录与归档fut-07) · [字段标定](./acceptance/protocols.md#字段标定proto-16) |
+| `send_preprocess_e2e=true` | `send-preprocess-host-*`、`desktop-e2e-*` 中的 `send-preprocess-desktop-*`。 [发送前预处理](./acceptance/protocols.md#发送前预处理io-15)                                             |
+| `file_transfer_e2e=true`   | `file-transfer-host-*` 及原生桌面收据。 [文件协议](./acceptance/transfer.md#kermit-短包单文件收发xfer-02) · [传后校验](./acceptance/transfer.md#kermit-单次重传xfer-05)              |
+| `desktop_chart=true`       | 四目标系统保存收据，以及 MATLAB Vehicle Network Toolbox 对本轮 Ubuntu 桌面和 MCP 导出的读回结果。 [图表导出](./acceptance/analysis.md#mdf4-专业导出viz-13)                           |
+| `device_files_e2e=true`    | `device-files-host-*` 及原生桌面收据。 [设备文件](./acceptance/transfer.md#micropython-设备文件真实配对xfer-06)                                                                      |
+| `sqlite_log_e2e=true`      | 四目标 `sqlite-log-host-*` 收据。 [结构化日志](./acceptance/logging.md#结构化日志log-03)                                                                                             |
+| `device_tls_e2e=true`      | 系统身份 Host 收据和四目标原生 WSS 收据。 [系统身份](./acceptance/network.md#系统身份回环net-08sec-05)                                                                               |
+| `wayland_e2e=true`         | 附加 KDE Wayland GlobalShortcuts v1/v2 验收。 [桌面全局发送](./acceptance/io.md#桌面全局发送热键)                                                                                    |
 
 市场 Host 可在已初始化子模块、固定 Node 和 OpenSSL 3 的环境运行 `node scripts/ci-marketplace.mjs`。文件协议 Host 可在固定运行时就绪后先运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`，再设置 `SWB_FILE_TRANSFER_TARGET`、`SWB_NODE_RUNTIME_TEST_ROOT` 运行 `node scripts/ci-file-transfer.mjs`。
-
-原生定向复验设置 `native_preflight=true`，常规桌面场景启用 `desktop_e2e=true`。`native_preflight_target` 可选单个目标，`macos` 覆盖两种架构，`windows-and-macos` 同时包含 Windows。其他选择见下表。
-
-| 预检目标                             | 复验范围与附加条件                                                                                                                                   |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `linux-desktop`                      | Ubuntu 22.04 X11 与 Ubuntu 26.04 KDE Wayland v1/v2。                                                                                                 |
-| `file-drop`                          | 四目标真实系统文件拖放和命令槽，X11 使用 2 倍缩放。 [文件拖放](./acceptance.md#文件拖放发送io-18)                                                    |
-| `device-tls`                         | 四目标原生 WSS。单独复验 Windows 对话框或同配置恢复时，选 `x86_64-pc-windows-msvc` 并加选 `device_tls_e2e=true`。                                    |
-| `recorded-peer`                      | 四目标录制选择、被动回放与互动匹配。 [录制模拟](./acceptance.md#录制交互模拟log-09)                                                                  |
-| `replay-transmit`、`replay-readonly` | 四目标发送式或只读回放。`linux-replay-readonly` 只复验 Linux。 [发送式](./acceptance.md#发送式回放保护log-14) · [只读](./acceptance.md#只读回放控制) |
-| `windows-firmware`                   | Windows 双签名包烧录生命周期、USB DFU 和 OpenOCD 原生工作台。 [烧录专项](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)                     |
-| `linux-firmware`                     | Ubuntu x64 的原生工作台、真实 GTK 文件选择和双签名包烧录。 [Linux 烧录专项](./acceptance.md#linux-原生工作台烧录auto-18xfer-07)                      |
-| `macos-firmware`                     | macOS 两架构的原生文件选择、AVRDUDE、BOSSA 烧录及串口交还。 [Mac 烧录专项](./acceptance.md#macos-原生工作台烧录auto-18xfer-07)                       |
-| `linux-openocd`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，烧录后从独立 ST-Link 对端核对 Flash。                                                                |
-| `linux-usb-dfu`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，通过独立 USB DFU 对端核对跨两个扇区的写入和读回。                                                    |
-| `macos-input`                        | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                              |
-| `wayland-global-send`                | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                  |
-
-图表仅复验失败目标时加选 `native_preflight_chart=true`。设备文件预检加选 `device_files_e2e=true`。Ubuntu 同时复验 SESS-06 时开启 `desktop_e2e=true`。
-
-系统凭据重绑定向复验设置 `runtime_preflight=true`、`runtime_preflight_suite=credential-sequence`，由 `runtime_preflight_target` 选择平台，核对 `credential-sequence-preflight-<target>-attempt-<n>`。Linux 使用私有 D-Bus，macOS 使用一次性 Keychain。 [系统密钥槽](./acceptance.md#系统密钥槽的录制和重绑)
-
-Linux USB DFU 的 Host 复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-usb-dfu`。工作台复验使用 `native_preflight=true` 和 `native_preflight_target=linux-usb-dfu`。核对原生选文件后的焦点、擦除范围、USB 对端的独立读回和操作终态。 [Linux USB DFU](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07)
-
-Linux OpenOCD 的 Host 复验使用同一平台的 `runtime_preflight_suite=linux-openocd`。核对双目录构建、同一候选签名包和独立 ST-Link 对端的擦除、写入、读回与取消记录。工作台复验使用 `native_preflight=true` 和 `native_preflight_target=linux-openocd`，在隔离 X11 桌面记录 GTK 选文件、确认范围、实际写入、独立 Flash 读回和操作终态。 [Linux OpenOCD](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07)
-
-macOS 烧录进程前置检查在同一候选上分别派发两次。均设置 `runtime_preflight=true`、`native_preflight=false` 和 `runtime_preflight_suite=macos-tool-owner`，将 `runtime_preflight_target` 分别设为 `aarch64-apple-darwin` 和 `x86_64-apple-darwin`。在各自的 `runtime-preflight-<target>` 产物中核对 `artifacts/runtime-preflight/macos-tool-owner/` 下的 `source.txt` 和 `result.log`。专项使用普通用户运行的测试夹具核对子进程限制，以及取消、超时和模拟 Host 进程退出后的回收。结果只登记为进程前置证据，正式 Host 接入与设备验收另行取证。 [macOS 受控烧录进程前置验收](./acceptance.md#macos-受控烧录进程前置验收auto-18xfer-07)
-
-macOS 签名串口配方使用同样的两个定向目标，设置 `runtime_preflight_suite=macos-signed-serial`。每个目标核对 `artifacts/runtime-preflight/macos-signed-serial/` 的 `source.txt` 与 `result.log`，确认候选、运行架构和实际交接结果。验收构建仅在普通用户的 GitHub 托管 runner 为专用原生 PTY 设置测试设备身份。 [macOS 签名串口配方](./acceptance.md#macos-签名串口配方auto-18xfer-07)
-
-AVRDUDE 的实际工具验收选择 `runtime_preflight_suite=macos-avrdude`，对上述两个目标分别派发。专项固定源码及工具链，比较两次构建，再安装签名参考包并运行三个 Host 用例。 [macOS AVRDUDE](./acceptance.md#macos-avrdude-签名参考包auto-18xfer-07)
-
-BOSSA 的实际工具验收选择 `runtime_preflight_suite=macos-bossac`，对上述两个目标分别派发。专项复用签名检查、原生 Host 交接与独立 SAM-BA 对端，核对整片擦除确认、末页填充、读回损坏、取消和串口交还。 [macOS BOSSA](./acceptance.md#macos-bossa-签名参考包auto-18xfer-07)
-
-Linux 串口烧录的失联隔离复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在 `tty0tty-native.log` 核对旧工具仍活、目标拒绝打开、旧操作没有重发和另一原生端点实际收发。 [Linux 烧录失联后的串口隔离](./acceptance.md#linux-烧录失联后的串口隔离auto-18xfer-07)
-
-Host 数据库提交中断复验设置 `runtime_preflight=true` 和 `runtime_preflight_suite=sqlite-startup`。`runtime_preflight_target` 可选 `all` 或单个目标。每个目标在 `runtime-preflight-<target>` 产物中保留实际候选、目标架构、`hot-rollback.log` 和 `operation-recovery.log`。用例通过子进程强杀产生真实回滚日志，并检查已提交数据和未来格式原件。 [Host 数据库提交中断验收](./acceptance.md#host-数据库提交中断恢复sess-06)
-
-Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance.md#桌面全局发送热键)取证。
-
 完整检查中，Linux x64 签名插件后台单独执行 `verified_backend_`，与 Ubuntu Rust 的 workspace、隔离网络软件场景、600 秒负载和安装布局检查共同纳入门禁。Ubuntu 使用锁定归档缓存时重新核验其签名、长度和摘要。同源 Cargo 产物按 `compiler-artifact` 核对路径与特性后复用。 [工作流](../.github/workflows/ci.yml)
+
+### 原生预检
+
+常规桌面场景启用 `desktop_e2e=true`。`native_preflight_target` 可选单个目标，`macos` 覆盖两种架构，`windows-and-macos` 还包括 Windows。其他选择见下表。
+
+| 预检目标                                                                    | 复验范围与附加条件                                                                                                                                                 |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `linux-desktop`                                                             | Ubuntu 22.04 X11 与 Ubuntu 26.04 KDE Wayland v1/v2。                                                                                                               |
+| `file-drop`                                                                 | 四目标真实系统文件拖放和命令槽，X11 使用 2 倍缩放。 [文件拖放](./acceptance/transfer.md#文件拖放发送io-18)                                                         |
+| `device-tls`                                                                | 四目标原生 WSS。单独复验 Windows 对话框或同配置恢复时，选 `x86_64-pc-windows-msvc` 并加选 `device_tls_e2e=true`。                                                  |
+| `recorded-peer`                                                             | 四目标录制选择、被动回放与互动匹配。 [录制模拟](./acceptance/replay.md#录制交互模拟log-09)                                                                         |
+| `windows-offline-fixture`、`linux-offline-fixture`、`macos-offline-fixture` | 在对应平台验证工作台的[离线录制夹具](./acceptance/replay.md#离线录制夹具auto-19)。macOS 包含两种架构。                                                             |
+| `replay-transmit`、`replay-readonly`                                        | 四目标发送式或只读回放。`linux-replay-readonly` 只复验 Linux。 [发送式](./acceptance/replay.md#发送式回放保护log-14) · [只读](./acceptance/replay.md#只读回放控制) |
+| `windows-firmware`                                                          | Windows 双签名包烧录生命周期、USB DFU 和 OpenOCD 原生工作台。 [烧录专项](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)                          |
+| `linux-firmware`                                                            | Ubuntu x64 的原生工作台、真实 GTK 文件选择和双签名包烧录。 [Linux 烧录专项](./acceptance/firmware.md#linux-原生工作台烧录auto-18xfer-07)                           |
+| `macos-firmware`                                                            | macOS 两架构的原生文件选择、AVRDUDE、BOSSA、esptool 烧录及串口交还。 [Mac 烧录专项](./acceptance/firmware.md#macos-原生工作台烧录auto-18xfer-07)                   |
+| `linux-openocd`                                                             | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，烧录后从独立 ST-Link 对端核对 Flash。                                                                              |
+| `linux-usb-dfu`                                                             | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，通过独立 USB DFU 对端核对跨两个扇区的写入和读回。                                                                  |
+| `macos-input`                                                               | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                                            |
+| `wayland-global-send`                                                       | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                                |
+
+- 图表单独复验选失败目标和 `native_preflight_chart=true`。`linux-desktop` 和 `file-drop` 不启用仅测图表的模式。设备文件另选 `device_files_e2e=true`。
+- Ubuntu 同时复验 SESS-06 时，选 `x86_64-unknown-linux-gnu` 和 `desktop_e2e=true`。
+- 仅复验 Windows 签名参考包时，选 `x86_64-pc-windows-msvc` 和 `desktop_e2e=false`。[参考包场景](./acceptance/extensions.md#签名运行时与-sdk)
+
+Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance/io.md#桌面全局发送热键)取证。
+
+### 运行时预检
+
+从[手动 CI](../.github/workflows/ci.yml)启用 `runtime_preflight`，用 `runtime_preflight_suite` 选择场景，`runtime_preflight_target` 选择目标。CI 调用[运行时工作流](../.github/workflows/runtime-preflight.yml)校验组合。套件 `all` 只跑常规预检，目标 `all` 表示四个平台目标。下表标注“四目标”的专项可选 `all` 或单个目标，其他专项每次指定一个适用目标。
+
+| 平台        | 目标值                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| Windows x64 | `x86_64-pc-windows-msvc`                                                                                |
+| Linux x64   | `x86_64-unknown-linux-gnu`                                                                              |
+| macOS       | Apple Silicon 用 `aarch64-apple-darwin`，Intel 用 `x86_64-apple-darwin`。双架构复验用同一候选分别派发。 |
+
+#### 主机、网络与性能
+
+| 套件                  | 目标     | 复核重点                                                                                                                                                                                                                                                                          |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host-ipc`            | 单个目标 | 核对 Host IPC、Unix PTY 和串口回收。检查 `tool-handoff-recipes.log` 中的配方发现及 `tool-handoff-ipc.log` 中拒绝交接后的原会话收发。[虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11) · [烧录交接验收](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07) |
+| `credential-sequence` | 单个目标 | Linux 私有 D-Bus、macOS 临时 Keychain。核对 `credential-sequence-preflight-<target>-attempt-<n>`。[系统密钥槽](./acceptance/automation.md#系统密钥槽的录制和重绑)                                                                                                                 |
+| `sqlite-startup`      | 四目标   | 检查进程中断后的热回滚、已提交数据和未来格式原件。收据为 `hot-rollback.log` 和 `operation-recovery.log`。[Host 数据库提交中断验收](./acceptance/host.md#host-数据库提交中断恢复sess-06)                                                                                           |
+| `remote-serial`       | 四目标   | TCP 两角色、RFC 2217 协商与控制线、WebSocket 消息和权限。[签名插件传输](./acceptance/network.md#签名插件传输)                                                                                                                                                                     |
+| `lan-write`           | 四目标   | 双 Host TLS 路由中的独立游标、租约、竞争写入和定向接管。桥接日志为 `lan-write-serial-bridge*.log`。[多客户端写入仲裁](./acceptance/lan.md#多客户端写入仲裁net-11) · [串口网络桥](./acceptance/network.md#串口网络桥net-07)                                                        |
+| `lan-addresses`       | 四目标   | 双栈回环与本机链路本地地址的角色互换和断线恢复。[IPv6 专项](./acceptance/lan.md#ipv6-链路本地地址net-09)                                                                                                                                                                          |
+| `udp-interfaces`      | 四目标   | 签名 UDP 单播、IPv4 广播和双栈组播。[UDP 专项](./acceptance/network.md#udpnet-02)                                                                                                                                                                                                 |
+| `replay-million`      | 四目标   | 对同一封存归档依次验证常速和四倍降速下的滚动、搜索与并行录制。[百万条验收](./acceptance/archive.md#百万条归档与并行录制复验)                                                                                                                                                      |
+| `host-signed-t06`     | 四目标   | 逐目标核对 `host-signed-t06-<target>-attempt-<n>` 中的候选、报告和遥测。Linux 另查断网观测。[T06 专项](./acceptance/host.md#四目标签名解析器组合负载)                                                                                                                             |
+
+常规产物在 `runtime-preflight-<target>`。网络桥界面可单独运行 `pnpm test:ui e2e/browser/serial-bridge.spec.ts --workers=1`。
+
+#### 驱动与设备工具
+
+| 套件                      | 平台    | 复核重点                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `windows-com0com`         | Windows | 隔离 VM 的安装、配对、PnP 状态和卸载。用 `com0com-native.log` 区分驱动部署与实际收发。[虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)                                                                                                                                                                                                                                        |
+| `linux-tty0tty`           | Linux   | 隔离 VM 先验 PTY 和 tty0tty，卸载后再用 [QEMU 双串口](./acceptance/connections.md#虚拟串口对conn-11)核对接收积压时的 XOFF/XON。检查 `tty0tty-native.log` 中的失联隔离、旧操作未重发和其他端点收发。[Linux 烧录失联后的串口隔离](./acceptance/firmware.md#linux-烧录失联后的串口隔离auto-18xfer-07) · [esptool 专项验收](./acceptance/firmware.md#linux-esptool-签名参考包auto-18xfer-07) |
+| `linux-ser2net`           | Linux   | 从 Ubuntu 签名源解包，在回环地址验证 RFC 2217，核对 `ser2net.log`。[RFC 2217](./acceptance/network.md#rfc-2217net-06)                                                                                                                                                                                                                                                                    |
+| `linux-usb-dfu`           | Linux   | 核对 USB 对端、擦除范围、独立读回和终态。[Linux USB DFU](./acceptance/firmware.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07)                                                                                                                                                                                                                                                            |
+| `linux-openocd`           | Linux   | 核对同源双目录构建、签名包和 ST-Link 对端的写入、读回与取消。[Linux OpenOCD](./acceptance/firmware.md#linux-openocd-探测与写入读回auto-18xfer-07)                                                                                                                                                                                                                                        |
+| `macos-tool-owner`        | macOS   | 普通用户下的子进程限制、取消、超时和 Host 退出后的回收。[macOS 受控烧录进程前置验收](./acceptance/firmware.md#macos-受控烧录进程前置验收auto-18xfer-07)                                                                                                                                                                                                                                  |
+| `macos-signed-serial`     | macOS   | 在原生 PTY 上验证签名配方交接。[macOS 签名串口配方](./acceptance/firmware.md#macos-签名串口配方auto-18xfer-07)                                                                                                                                                                                                                                                                           |
+| `macos-avrdude`           | macOS   | 比较两次构建，安装签名参考包，核对三个 Host 用例。[macOS AVRDUDE](./acceptance/firmware.md#macos-avrdude-签名参考包auto-18xfer-07)                                                                                                                                                                                                                                                       |
+| `macos-bossac`            | macOS   | 整片擦除确认、末页填充、读回损坏、取消及串口交还。[macOS BOSSA](./acceptance/firmware.md#macos-bossa-签名参考包auto-18xfer-07)                                                                                                                                                                                                                                                           |
+| `macos-esptool-extension` | macOS   | 独立扩展、隔离对端、默认 stub 写入与整片读回。[原生 Host 证据](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回)                                                                                                                                                                                                                                                          |
+
+macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `artifacts/runtime-preflight/<套件名>/`。原生工作台另选[原生预检](#原生预检)。[macos-firmware 七个场景](./acceptance/firmware.md#macos-esptool-工作台场景)分别核对系统选文件、确认、独立读回和串口交还。
+
+#### 签名、安装与升级
+
+| 平台    | 套件                                                                                                                                                           |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows | `windows-nsis-stage` 检查暂存布局，`windows-nsis-switch` 验证整套切换与恢复，`windows-nsis-desktop-update` 验证桌面更新，`windows-nsis-wire-v1` 验证协议升级。 |
+| macOS   | `macos-signature` 检查签名，`macos-offline-installer` 检查离线安装。                                                                                           |
+| Linux   | `linux-offline-installer` 检查 Debian 包离线安装。                                                                                                             |
+
+结果按[安装与发行验收](./acceptance/release.md)记录，区分测试签名和正式签名。
 
 ### 失败定位与复验顺序
 
@@ -190,7 +221,7 @@ Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/
 
 期限内的事件可能在下一次轮询才被读到。边界用例固定事件源时间，单独控制观察进度，核对最后一次读取和完整来源。真实运行再验证跨进程接线及结果一致性。
 
-Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑文件交接、实验包交换、字符重映射和按住连发。MicroPython 设备文件按专项步骤单独复验。 [真实配对工作台专项](./acceptance.md#真实配对工作台专项)
+Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑文件交接、实验包交换、字符重映射和按住连发。MicroPython 设备文件按专项步骤单独复验。 [真实配对工作台专项](./acceptance/lan.md#真实配对工作台专项)
 
 Git Bash 以 `cygpath` 转换运行器临时路径供 Cargo 与 Node 共用。日志、截图和原始回执留在该目录，CI 分别报告进程失败和收据缺失。按住连发的 Host、浏览器两份回执均存在且用例通过后，作业摘要记录候选提交、两笔 Raw 写入、精确回显和松手停写。
 
@@ -202,11 +233,11 @@ npm 镜像返回 `ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS` 时，可用 `pnpm audit -
 
 ## 专项验收
 
-跨进程或实机步骤见[专项验收指南](./acceptance.md)。
+[按主题查找全部专项](./acceptance.md#按主题查找)，或从下列常用用例开始。
 
-- <a name="终端参考包验收"></a>[签名终端](./acceptance.md#终端参考包验收) · <a name="图表参考包后台采样"></a>[图表](./acceptance.md#图表参考包后台采样) · <a name="自动化参考包后台应答"></a>[自动化](./acceptance.md#自动化参考包后台应答)
-- [离线 UART 波形包](./acceptance.md#离线-uart-波形包diag-08)
-- [协议学习模式](./acceptance.md#协议学习模式proto-12fut-05)
-- <a name="host-软件验收"></a>[Host 软件场景](./acceptance.md#host-软件验收) · <a name="独立录制格式"></a>[独立录制格式](./acceptance.md#独立录制格式)
-- [WSS 服务器证书指纹](./acceptance.md#wss-服务器证书指纹net-08) · [专用 CA 导入](./acceptance.md#专用-ca-证书导入net-08) · [Windows 系统客户端身份](./acceptance.md#windows-系统客户端身份net-08sec-05) · [四目标系统身份回环](./acceptance.md#系统身份回环net-08sec-05)
-- <a name="m3-契约冻结"></a>[M3 契约冻结](./acceptance.md#m3-契约冻结) · <a name="安装与发行验收"></a>[安装与发行验收](./acceptance.md#安装与发行验收)
+- <a name="终端参考包验收"></a>[签名终端](./acceptance/extensions.md#终端参考包验收) · <a name="图表参考包后台采样"></a>[图表](./acceptance/extensions.md#图表参考包后台采样) · <a name="自动化参考包后台应答"></a>[自动化](./acceptance/extensions.md#自动化参考包后台应答)
+- [离线 UART 波形包](./acceptance/analysis.md#离线-uart-波形包diag-08)
+- [协议学习模式](./acceptance/protocols.md#协议学习模式proto-12fut-05)
+- <a name="host-软件验收"></a>[Host 软件场景](./acceptance/host.md#host-软件验收) · <a name="独立录制格式"></a>[独立录制格式](./acceptance/logging.md#独立录制格式)
+- [WSS 服务器证书指纹](./acceptance/network.md#wss-服务器证书指纹net-08) · [专用 CA 导入](./acceptance/network.md#专用-ca-证书导入net-08) · [Windows 系统客户端身份](./acceptance/network.md#windows-系统客户端身份net-08sec-05) · [四目标系统身份回环](./acceptance/network.md#系统身份回环net-08sec-05)
+- <a name="m3-契约冻结"></a>[M3 契约冻结](./acceptance/host.md#m3-契约冻结) · <a name="安装与发行验收"></a>[安装与发行验收](./acceptance/release.md#安装与发行验收)

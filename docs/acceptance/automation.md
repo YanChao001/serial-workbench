@@ -1,0 +1,290 @@
+# 自动化与脚本验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[启动配置预览](#启动配置预览auto-15) · [无头批次与退出契约](#无头批次与退出契约auto-11auto-17) · [命令序列](#命令序列io-10) · [响应匹配与重试](#响应匹配与重试io-16) · [自动应答](#自动应答proto-14) · [规则触发](#规则触发auto-07)
+
+[日历定时任务](#日历定时任务auto-08) · [手工发送录制](#手工发送录制auto-04) · [测试用例与断言](#测试用例与断言auto-05) · [测试套件与报告](#测试套件与报告auto-06) · [参数化与数据驱动](#参数化与数据驱动auto-09)
+
+[用户脚本运行](#用户脚本运行auto-01) · [脚本编辑器](#脚本编辑器auto-02) · [用户脚本调试](#用户脚本调试auto-03) · [有序会话钩子](#有序会话钩子)
+
+## 启动配置预览（AUTO-15）
+
+运行 `serial-workbench-cli config show --json` 查看本次 CLI 的配置来源。命令只解析[共享启动配置](../development.md#mcp-与共享配置)，不访问 profile、不连接或启动 Host，也不接受 LAN 路由。两个进程的启动参数和环境可以不同。用 `startup.config.get` 查询运行中的 Host 时，需要目标当前的 `metadata.read` 权限。嵌入式 Host 若未注入配置快照，会返回 `STARTUP_CONFIG_UNAVAILABLE`。[Host 配置用例](../../crates/host/tests/startup_configuration_host.rs)
+
+- 按 `--profile`、`SWB_PROFILE`、平台默认目录的优先级核对 `profileSource`。返回的 `profileReference` 固定为 `host:profile`，不公开路径。核对 `SWB_LOG_LEVEL` 对应的 `logLevel` 和 `logLevelSource`，未设置时应为 `info` 和 `default`。
+- 用无效覆盖、未知字段和未来版本批次核对退出码 2 与 `INVALID_ARGUMENT`。反序列化错误只报告文件选项和行列，保留原文件。运行 `cargo test --locked -p serial-workbench-cli --test startup_config` 复验。工作区文档的迁移、冲突及恢复另按[工作区专项](./clients.md#工作区打开与恢复sess-02)核对。
+
+## 无头批次与退出契约（AUTO-11／AUTO-17）
+
+[桌面桥回归](../../src-tauri/src/host_bridge/tests.rs) `destroying_window_releases_subscription_and_preserves_independent_open` 在虚拟设备打开已派发但尚未结束时销毁窗口实例。确认旧订阅已释放，新实例重附同一 Host 与代次，按原操作 ID 查到 `Running`。放行后同一请求和操作返回 `Succeeded` 与 `Opened`。此例验证显式独立模式，窗口生命周期由桥接夹具触发。交互模式另按[控制租约](../contracts/stream-and-operations-v0.md)核对断开行为。
+
+使用真实 CLI 和独立 Host 检查附着、离线与多步骤执行。附着用已有 Host，对照设备列表、Virtual Echo 打开及最终发送回执。重放相同请求上下文及请求 ID，核对同一操作。检查拒绝授权、Host 目标不匹配和目录空闲时的纯附着行为。批次期限用长任务区分接纳与终态，并按原上下文恢复查询。Unix 用例向批次自己的 CLI 子进程发送终止信号，核对取消回执和后续真实终态。
+
+离线第一次运行针对已被 Host 占用的 profile，确认返回 `HOST_BUSY`（退出码 5），原 Host 继续运行。关闭原测试 Host 后，使用已核准的 profile 运行同套 Host 可执行文件。检查真实终态、实际独立进程退出及 profile 仍可访问。
+
+第三条命令显式运行离线用例，执行前将 `SWB_TEST_HEADLESS_HOST_BIN` 设为第一条命令构建的 Host 可执行文件绝对路径。默认目录见[命令行入门](../development.md#从命令行查看目录)。
+
+```sh
+cargo build --locked -p serial-workbench-cli -p serial-workbench-host --bins
+cargo test --locked -p serial-workbench-cli --test commands headless_ -- --test-threads=1
+cargo test --locked -p serial-workbench-cli --test commands headless_offline_ -- --ignored --test-threads=1
+```
+
+单独核对设备打开失败时，运行 `cargo test --locked -p serial-workbench-cli --test commands headless_device_open_reports_busy_and_access_denied_after_admission -- --exact --test-threads=1`。测试 Host 只提供虚拟对端。接纳后分别返回 `DEVICE_BUSY` 和 `ACCESS_DENIED`，核对退出码 5 和 3、失败终态、单行报告、后续步骤未执行及原请求上下文重查。
+
+运行 `cargo test --locked -p serial-workbench-cli --test commands stops_before_tx_and_preserves_the_receipt -- --test-threads=1`。真实 CLI 附着到测试 Host。第一例接受 115200 波特率但拒绝偶校验。第二例请求拉高 DTR，虚拟对端确认实际电平为低。两例均保留 Host 的 `succeeded` 回执和实际值，批次返回 1。用原请求上下文查回同一回执，下一步发送请求应查无操作，虚拟对端没有收到写入。
+
+用 `cargo test --locked -p serial-workbench-cli --test commands headless_incomplete_write_stops_before_next_tx_and_preserves_ranges -- --exact` 复验异常发送。真实 CLI 提交两步，受控对端只接收第一次调用。两例都确认首字节，部分写入退出码为 6，另有 `[1,3)` 结果未知时退出码为 7。核对单行 JSON、`WRITE_TIMEOUT` 与原请求重查的操作号、终态和完整范围。下一步请求查不到操作。[Linux CLI 验收](https://github.com/YanChao001/serial-workbench/actions/runs/49072974269/job/150955667488)另验证附着、离线独占与释放、期限和 Unix 信号取消。
+
+批次参数和报告字段见[无头批次](../development.md#无头批次auto-11auto-17)。现场串口、四目标门禁和正式离线包按各自环境验收。
+
+组合验收使用真实 CLI 在同一批次开始录制搜索、执行控制查询并继续第二页。核对 64 和 6 个命中及原始字节边界，再用第二个批次请求原游标，确认该游标仍归属第一条 Raw 通道。将 `SWB_TEST_CLI_BIN` 指向同源 CLI，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host cli_batch_replay_search_ -- --ignored --test-threads=1`。
+
+## 命令序列（IO-10）
+
+自动化参考包提供 `swb.reference.automation.sequence`。已授权的调用者传入所选会话、UTF-8 JSON 文档字符串 `definition` 和当前 Raw 游标 `startEventSeq`。用 `stream.cursor` 为同一 Host 会话代次取快照，提交其 `cursor.position + 1`。可用 `pnpm plugin-sdk:fixture` 构建当前参考包，然后按[自动化参考包](./extensions.md#自动化参考包后台应答)安装和授权。发送目录、鉴权和取消使用普通 Host 动作入口。
+
+```json
+{
+  "version": 1,
+  "variables": { "channel": "01" },
+  "steps": [
+    {
+      "kind": "send",
+      "hex": "AA ${channel}",
+      "expect": { "hex": "4F 4B", "timeoutMs": 200 }
+    },
+    {
+      "kind": "repeat",
+      "count": 2,
+      "steps": [
+        { "kind": "delay", "milliseconds": 20 },
+        { "kind": "send", "hex": "50" }
+      ]
+    },
+    {
+      "kind": "if",
+      "variable": "channel",
+      "equals": "01",
+      "then": [{ "kind": "send", "hex": "BB" }]
+    }
+  ]
+}
+```
+
+预校验覆盖所有分支、变量、HEX 和最坏执行路径。`onMatch` 是匹配当前应答后执行的可选步骤组。`onTimeout` 是终止前可选的无应答补救组。该组最多执行明确配置的发送和等待，任务保留超时结果，避免后续匹配被旧应答触发。错误应答、源事件断档、配置变化和部分写入结束任务。应答结果保留本轮 TX 操作 ID、定义位置及匹配字节的 Raw 区间。等待和执行后续分支时，前一轮事务租约已释放。
+
+用 `node --test scripts/command-sequence.test.mjs` 核对循环顺序、匹配与超时分支、无写入拒绝、未确认写入和取消。签名后台用例 `native_automation_uses_exact_responses_and_keeps_capture_running` 还直接调用当前序列动作，核对两次匹配应答的源区间、实际 TX 终态，以及超时补救后停止后续步骤。独立对端分别提供匹配、超时、错误及分段应答，将发送日志与每次 TX 回执和源字节范围对照。在工作区菜单打开「命令序列」，载入示例或打开已有 UTF-8 JSON。检查目标会话、展开的发送字节、延时和匹配或超时分支，另存时核对版本与内容。点击运行后核对当前 Raw 游标、独立任务和回执中的接收区间。关闭并重开面板后，可以从原任务继续观察或停止。`pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/repeat-send.spec.ts --workers 1` 覆盖文件、预览、显式启动、最新游标、拒权和实际取消。取消选文件或导入错误保留编辑中的定义。桌面保存等待真实写盘回执，浏览器按钮只发起下载。任务状态查询失败后可重查或请求停止，错误 Raw 作用域在提交前被拒绝。
+
+首方 `swb.builtin.automation` 自 0.1.1 起在同一包登记 `swb.builtin.automation.sequence` 和定时发送。`node --test scripts/product-automation.test.mjs scripts/components-build.test.mjs` 核对当前锁定归档和组件描述。四目标的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 验证首启、重启、写权限拒绝、两轮 Virtual Echo 与延时，`node_packages::product::tests` 核对 0.1.0 升级时启用、停用和卸载状态。正式签名包在独立环境断网安装后，复验动作登记、工作台入口和上述对端场景。
+
+## 响应匹配与重试（IO-16）
+
+通用入口在工作区的「命令序列」。步骤 `expect` 中配置应答 HEX 与 `timeoutMs`，省略 `retry` 时只发送一次。显式重试最多三次，每次提供不同的请求 `hex` 与可区分的预期应答 `expectHex`。只有一次完整写入确认、连续 Raw 证据以及无应答超时均成立时才尝试下一帧。迟到应答、应答前缀、交错写入、Raw 缺口以及任何未知写入范围均应停止自动发送。Modbus 工作台的重试入口仅接受单播读取。
+
+签名自动化专项配置发送 `53`、期待 `A4`，让对端静默，再配置一次发送 `54` 并回复 `A5`。核对两次不同的 TX 操作标识、对端实际发送顺序、首次超时、第二次匹配及来源区间。关闭重试时核对首次超时后零补发。重连场景等待首笔 `55` 的 Raw TX 确认，再制造读端断线并重新打开同一设备。同一会话 ID 的新代次收到迟到字节 `A6`，旧任务结束且对端未接收重试帧 `56`。通过公开 `operation.get` 按原操作 ID 取回与原始事件相同的 TX 回执，并核对操作仍归属旧任务树。
+
+运行 `node --test scripts/command-sequence.test.mjs scripts/modbus-transaction.test.mjs scripts/product-automation.test.mjs`，并用命令序列的无头 Chromium 检查逐次预览、定义错误和结果。用固定 Node 运行 `native_node_bundled_protocol_registers_on_first_start_and_restart` 核对签名包的实际重试和显式重开；`device_runtime` 中的 `reconnect_after_settled_disconnect_uses_same_session_new_epoch_and_does_not_replay_tx` 另核对自动重连。实机需要可独立控制应答与断线的物理串口对端，按相同字节和时序对照设备接收记录与 Host 回执。正式签名候选可用后，在独立环境断网安装并复验随包动作登记、工作台入口和重连。 [签名重试交付](https://github.com/YanChao001/serial-workbench/pull/73) · [历史四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/45410295894)
+
+## 自动应答（PROTO-14）
+
+在「规则触发」载入自动应答示例。当前会话确实位于帧边界时，保留 `startAtBoundary: true`。规则使用 `{ "kind": "hex", "hex": "50 49 4E 47" }` 匹配完整请求，并通过 `effect` 的 `bytesBase64` 指定应答。`responseDelayMs` 接受 0–10,000 的整数毫秒，省略时为 0。预览核对请求 `50 49 4E 47`、应答 `50 4F 4E 47` 和 250 毫秒延时。正则或字段条件也可使用相同的延时发送效果。
+
+武装后先发一个等长的不匹配帧，再把匹配请求分成两段注入。核对单次武装仅回复一次，保存匹配原始字节范围和应答写入回执。等待延时期间的手工发送可以完成，实际应答以同一事务租约完整发送。另在等待中取消、造成原始缺口或改变线路配置，核对零应答且无残留租约。新一次武装使用新游标。
+
+用产品固定 Node 运行 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs`，核对对齐、限值、取消和重新验权。运行 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 检查宽窄界面、定义错误和提交参数。隔离 Host 的签名包首启与重启测试使用独立虚拟对端，核对真实 RX/TX 及并发手工发送的顺序。物理串口和正式发行另行验收。
+
+## 规则触发（AUTO-07）
+
+工具窗先列目标会话，再给规则编辑器。定义错误紧随编辑器，成功验证后在操作按钮前展示条件、效果和时限。载入、保存、武装与停止共用工具窗小尺寸。宽窗按钮并排，窄窗自然换行。接纳、武装、取消与结果放在独立状态区，长操作标识和通知消息在区内换行。显式武装时将初始状态带入可见范围，键盘焦点留在原来的控件。命令效果使用当前 Host 目录的动作类型和目标。在宽窄窗都把未登记、不能从会话执行或应改用专用效果的提示紧贴定义字段。错误沿用主题语义色和现有字号，自然换行并关联键盘焦点。在可用命令点击武装后，沿用下方任务状态区反馈当前授权结果。编辑和保存仍可继续，窄窗按钮依旧按空间换行。
+
+```text
+宽窗                                  窄窗
+目标会话                              目标会话
+[规则定义编辑器]                      [规则定义编辑器]
+定义或动作目标反馈                    定义或动作目标反馈
+条件、效果和时限                      条件、效果和时限
+[载入示例] [保存] [武装] [停止]         [载入示例] [保存]
+任务状态与来源                        [武装] [停止]
+                                      任务状态与来源
+```
+
+在工作台菜单打开「规则触发」，明确选择当前可写会话并检查规则条件、效果和观察时限。载入示例后点击「武装规则」，待收到 Host 武装进度，再由对端分块发送包含 `ALARM` 的 UTF-8 行。首个换行用于同步边界。核对通知内容、原会话代次和准确的接收字节区间。定长字段规则从明确对齐的空闲位置武装，分别用正确校验、错误校验、源断档、配置变化和会话关闭验证派发范围。
+
+用相同条件在两个客户端同时武装，核对唯一的活动监听和重复武装的 `already_armed` 结果。分别验证串口效果的确认写入、取消与租约释放，以及向同会话已授权插件转交写库或命令动作的真实结果。切换或撤销客户端权限后，确认后续动作按最新授权拒绝。正式发行环境另核对插件安装登记和 0.1.3 升级。
+
+分别在权限预检和 Host 接纳回执期间停止。预检中止后没有派发请求，已派发时等待确切的操作标识再申请取消。关闭面板后切到设置，等候通知并重开面板核对来源。再验证任务结果早于接纳回执到达，以及关闭面板时已发起的取消继续结算。
+
+定向软件验证使用 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs` 和 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1`。隔离原生环境沿用随包自动化首次登记与重启专项，真实设备与发行分别收集独立证据。
+
+带固定 Node 布局的生产 Host 使用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。在配对浏览器武装规则后关闭面板，确认放弃未保存的定义。向 Virtual Echo 发送带起始换行的 `RULE:BENCH` 行，重开面板查看同一任务和命令序列回执。用 CLI 核对两个操作的共同根、会话代次、规则命中的 11 字节来源，以及序列一次写出并匹配的 `RULE:ACK`。将 `workspace.save` 设为规则效果，核对 420 像素宽窗提示目标不支持，武装按钮不可用，WebSocket 没有发送该规则，工作区内容和修订保持一致。浏览器夹具还验证未登记和保留动作的提示、精确会话参数的 Host 预检、拒权后保留草稿，以及修正定义时清除旧反馈。`receipt.json` 的 `ruleCommand` 保留配对证据。单独的写库插件、实机对端和发行安装仍按本项验收。
+
+## 日历定时任务（AUTO-08）
+
+按工具窗内容宽度分列。定点模式保留时间和字节输入，cron 模式宽窗两列排日期条件，窄窗依序纵排。UTC 预览与有效性提示置于操作之前。观察区使用统一反馈和等宽数字，长收据按文字边界换行，在有界列表中可用键盘滚动。显式武装时将初始状态带入可见范围，后续状态更新保持当前滚动位置。
+
+```text
+日历宽窗                               日历窄窗
+目标会话 [定点][cron]                  目标会话 [定点][cron]
+[表达式]        [时区]                [表达式]
+[结束时间]      [次数]                [时区]
+[发送字节 / 载入]                     [结束时间]
+UTC 预览 [武装] [停止]                 [次数] [发送字节 / 载入]
+任务状态 [逐轮收据]                    UTC 预览 [武装] [停止]
+                                       任务状态 [逐轮收据]
+```
+
+首方自动化 0.1.5 和参考自动化 0.1.10 分别登记 `swb.builtin.automation.calendar` 与 `swb.reference.automation.calendar`。在工作台菜单打开「日历定时任务」，选择指定时刻或 cron，填写发送字节或导入当前发送草稿。核对目标会话和 UTC 预览，在明确武装后检查独立任务。Host 接纳后先等待武装进度。关闭并重新打开面板，按原操作 ID 等待停止终态或查看回执。同会话有另一活动计划时，继续核对原操作。未提交的表单由未保存工作确认保护。一次执行提供 `schedule: { kind: "once", at }`，`at` 带明确的 UTC 偏移。循环执行提供 `schedule: { kind: "cron", expression, timeZone }` 和带偏移的 `endAt`。cron 按分钟、小时、日、月、星期填写，支持列表、区间、步进和英文月、星期缩写。指定日期和星期范围时任一匹配即可，两者之一覆盖全部范围时按另一字段。时区采用 IANA 名称。还须传当前会话修订 `sessionRevision` 和 `bytesBase64`，循环可设置 1–32 次尝试，默认 1 次。Host 已确认零写入的超窗尝试计入次数并留存操作 ID。单次武装的结束时间最多距 Host 当前时间 366 天。
+
+运行 `node --test scripts/calendar-*.test.mjs` 核对夏令时跨越、已过期定点、休眠后跳过错过的时隙、回拨、派发前再次复核、取消、用完和归还配额，以及真实回执结构下的逐次结算。检查每轮操作 ID、计划与观察时间、跳过的区间和写入确认。运行 `cargo test --locked -p serial-workbench-host --lib tx_calendar_window_is_checked_at_device_dispatch_after_host_waiting`，用可控 Host 时钟核对有效窗口、已过期的请求，以及正常接纳后停在设备派发前直至过期的请求。用 `pnpm test:ui e2e/browser/calendar-schedule.spec.ts --workers=1` 验证入口、无效日期、权威会话修订变更和关闭面板后的停止。隔离真实 Host 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 核对签名登记、定点写入和实际子回执。另武装一个未来计划后正常关停，重启后复用原授权身份。经过原时隙及迟到窗口，复核原操作的真实非成功终态、修订和零子操作保持一致。独立设备对端与正式安装环境另行收集证据。
+
+异常退出专项使用独立临时 profile。将 `SWB_TEST_CALENDAR_HOST_BIN` 设为已准备固定 Node 布局中的 Host 程序绝对路径，将 `SWB_TEST_CALENDAR_CRASH_OUTPUT` 设为新证据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test startup_main calendar_process_recovery::signed_calendar_does_not_replay_after_host_process_loss -- --ignored --exact --test-threads=1`。测试在计划武装后、原时隙前终止自己启动的 Host。重启后核对 Host 与操作者身份、递增的 Host 与会话代次，以及已派发父任务的 `unknown` 终态。跨过原时隙和迟到窗口后，核对修订稳定、零子操作及零原始收发。显式武装新计划应产生一次 Virtual Echo 收发。`receipt.json` 记录程序和签名归档摘要、代次和两项操作。
+
+改参数和撤权专项使用相同环境变量与另一个证据目录。运行 `cargo test --locked -p serial-workbench-host --test startup_main calendar_process_recovery::signed_calendar_checks_reconfiguration_and_revocation_before_writing -- --ignored --exact --test-threads=1`。先在任务已武装后将 Virtual Echo 从 9600 改为 19200，核对配置回读和新修订。原计划应留下 `transmit_unconfirmed` 结果，指向以 `REVISION_CONFLICT` 拒绝的子写入，已接纳与未知范围均为空。再武装一个新计划并撤销发起者的 `device.modify`。计划应在到期前以 `PERMISSION_DENIED` 中止，无子写入。跨过两个原时隙及迟到窗口后对照 Raw，确认零实际写入、零回显。恢复权限后显式武装新计划，核对精确收发字节以及两个旧终态保持稳定。
+
+## 手工发送录制（AUTO-04）
+
+沿用接收区确认窗和发送区录制弹层。宽窗按目标、HEX、确认与回执顺序。窄窗同一列换行，保持原有共用按钮高度。取消或关闭预览保留接收区焦点，仅确认发送可加入录制。录制计数继续显示已确认的动作，另在命令序列查看发送顺序。
+
+```text
+宽窗                            窄窗
+目标 · 字节数 · 来源            目标 · 字节数
+[原始 HEX 预览]                 来源
+[确认发送] [实际回执]           [原始 HEX 预览]
+                                [确认发送]
+                                实际回执
+```
+
+打开可写会话，在发送区选择「录制手工发送」，明确开始后手工发送一段普通字节。从接收区选取连续 HEX 字节，先预览并取消，再打开预览并明确确认。再在发送历史预览一条旧发送，确认重发前没有新增写入。明确确认重发后，以本次写入的回执加入录制。停止录制并检查完整回执计数，在命令序列中预览相同的 HEX、写入期限和有证据的等待。单次写入期限超出 5 秒时，录制保留已确认前缀。等待用工作台观察到完整写入后到下次手工提交的单调时钟，线级时序继续用实际线路采样核对。预览、另存和运行分别触发。生成到编辑器前后的未保存内容受同一离开流程保护。独立对端验收记录原始 TX 和发送顺序。
+
+用 `pnpm test src/features/workbench/manual-send-recording.test.ts src/features/workbench/send-history.test.tsx` 核对完整回执、顺序、缺失证据、写入交错及等待上限。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/receive-context.spec.ts --workers 1` 核对录制稿、选区取消、精确修订和显式运行。真实配对浏览器沿用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。先用 CLI 核对取消选区预览后仅有原手工 TX，再确认发送两字节并立即关闭预览，观察录制仍保留两项真实回执。复核草稿的发送顺序、写入期限和选区 HEX，显式运行后用独立 Raw 读数核对新增两次 TX。`receipt.json` 的 `manualRecording` 保存证据。用 `node --test scripts/command-sequence.test.mjs` 核对执行器使用指定写入期限，旧定义沿用默认期限。首方自动化 0.1.2 保留 0.1.0、0.1.1 作为可验证前驱。其他手工动作、系统密钥解析和长文件动作继续按同项验收。
+
+### 录制字节的输入引用
+
+在原录制弹层用共享复选框选择「将发送字节保存为输入引用」。默认保留原录制方式。引用模式按确认顺序给每段发送分配名称。命令序列工具内沿用已有的定义和预览分栏，临时 HEX 字段置于预览栏。窄窗先显示定义和文件操作，再显示临时输入与预览。输入用共享高度、等宽字体和掩码，长名称可换行。未填或无效时可导出定义，运行保持不可用。
+
+```text
+宽窗                                  窄窗
+[JSON 定义]   [运行所需输入]           [JSON 定义]
+[另存 JSON]   [recorded_send_1]       [另存 JSON]
+              [发送引用、等待]         [运行所需输入]
+[运行]         任务状态                [recorded_send_1]
+                                      [发送引用、等待] [运行]
+```
+
+从原录制切到引用模式，发送两段测试字节后生成草稿。核对 JSON 只含名称、占位符、顺序及时限。保存并重新打开，确认临时值为空。输入不完整的 HEX 时不接纳 Host 操作。输入替换字节后，预览显示引用，显式运行使用本次值。再次另存和重开均只含引用。退出面板或替换定义会清除临时输入。用独立 Raw 读端对照原发送与替换后的实际 TX。引用使用版本 1 的 `variables`，值为 `null`，须用于顶层发送步骤的完整 HEX 模板，原有字面变量继续适用。工作台在运行前绑定为普通版本 1 JSON。`manual-reference-sequence.json` 与收据 `manualRecording` 可从配对专项取用。
+
+每项引用可在掩码输入旁选择二进制文件。宽栏保持输入和「选择文件」并排，窄栏在同一引用下排列，状态紧随对应输入。选择后显示绑定的字节数。取消、空文件、超过 256 字节及读取失败保留该输入原有值。关闭工具或更换定义后忽略未完成的文件读取。
+
+```text
+宽栏                              窄栏
+recorded_send_2                   recorded_send_2
+[掩码 HEX] [选择文件]             [掩码 HEX]
+已绑定 4 字节                     [选择文件]
+                                  已绑定 4 字节
+```
+
+重新打开带引用的 JSON 后，用文件选择器为其中一项绑定含 00 和 FF 的短文件。复验取消、257 字节越界、重新导出、输入清空以及显式运行后的独立 Raw TX。序列不包含本地文件路径，打开时由用户重新选择。`receipt.json` 中的 `manualRecording.selectedFileHex` 记录独立 TX 已核对的四字节样本。无头回归持住已选文件的读取，关窗后重新导入同一引用，再释放旧读，核对新窗口仍缺输入且没有 Host 接纳。桌面原生文件选择器沿用隔离环境的原生窗口验收。
+
+为含输入引用的发送步骤配置三个重试帧，其中一个由普通变量展开为 `00`。打开草稿能预览全部重试，输入绑定为 `00` 后定位到冲突的重试帧并禁用运行。改用不同的输入后，显式运行只提交一次，Host 入参包含实际绑定值。配对验收先通过独立 Raw 端确认冲突期间没有新增 TX，再由 Virtual Echo 返回预期应答，核对实际文件字节及匹配后没有多发重试帧。
+
+### 长文件范围的录制和重绑
+
+命令序列宽窗仍用「序列定义」和「执行预览」两栏。预览中每个文件槽按名称显示偏移、长度和写入期限，临时绑定在同一槽内。窄窗按定义、文件操作、槽位、预览和运行纵排。取消选择保留原绑定，换定义或关窗清除各次运行的文件选择。
+
+文件传输专项用一个 770 字节文件，从偏移 1 发送 768 字节，按 256 字节分块。用 `cargo test --locked -p serial-workbench-host --test file_transfer -- --test-threads=1` 核对实际写入的三个分块、封卷首尾页和原 TX 区间。另在首块阻塞时接纳一笔普通发送，核对整段文件的物理写入独占保持，但首尾 TX 跨度含其他请求的预留位置。录制遇这种证据只保留前缀。用 `pnpm exec vitest run src/features/workbench/manual-send-recording.test.ts` 检查生成的版本 2 定义只含槽位、偏移、长度和时序参数。无头工作台检查窄窗预览、导出和未绑定零写入。使用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/transfer-progress.spec.ts --workers=1` 从传输表单确认同样的范围，关窗时丢弃表单草稿，停止录制后等待原操作封卷，核对文件槽位和确切参数。
+
+完整重绑验收须从实际传输入口录制，另存并重开，将另一份满足范围的文件选入同一槽位。确认前用独立 Raw 核对零写入，显式运行后核对文件写入子任务、偏移和三个实际分块。另验缺文件、文件长度不足、版本过期、关闭后晚结果和中途取消。原生选择器、配对文件交接、系统密钥及实物线路按各自路径取证。
+
+签名 Host 回执专项复用固定 Node 资源根 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。文件来源无读取权时，序列在接纳前返回 `PERMISSION_DENIED`。授权后以同一会话执行 `FE`、文件范围、`FD`，查询父子记录和 768 字节接纳回执，再从独立 Raw 按游标读完所有页，逐字节核对两个普通发送和三个文件分块。第二次执行在源授权有效时查询前一序列的文件回执，期望 `PERMISSION_DENIED`。再在本次文件子任务回执交付前撤权，核对原文件子任务终态仍为成功，父任务以 `PERMISSION_DENIED` 停止，尾部 `F1` 的发送未接纳。
+
+实际配对录制和重绑沿用 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。同源 Host 相邻放置固定 Node 资源。独立 CLI 从录制前的游标核对浏览器预览零 TX，显式发送后同一操作留下三个分块。停止录制后下载 `manual-file-range-sequence.json`，重新导入并核对偏移、长度、时序和文件槽。编辑时添加第二槽和首尾字节。分别选择两份替换文件，核对预览没有任何上传或 TX。用键盘显式运行，检查只有一次 `begin`、`append`、`seal` 和 `submitSequence`，后者与内部调用共用请求 ID。独立 Raw 逐字节核对 `FE`、第一槽 `[1, 769)` 的三个分块、第二槽 `[5, 517)` 的两个分块和 `FD`。`manual-recording-receipt.json` 保留事件号、操作 ID、范围、分块长度和 SHA-256。完整配对套件通过时，`receipt.json` 同时记录 Host 的正常退出结果。
+
+2026-11-29 的 Windows 签名 Host 与配对 Chromium 通过完整配对套件。两个文件槽合计 1,280 字节，加上首尾两次普通发送，共 7 笔确认写入。本机收据和宽窄窗截图在 `.cache/recorded-command-sequence/paired-multi-slot-079a8000afa94e428f76ca778801575b/evidence-verified/`。另用 `cargo test --locked -p serial-workbench-host --test browser_pairing` 回归进行中的浏览器文件回执、跨连接上传拒绝、同键查回和撤权回收。
+
+### 系统密钥槽的录制和重绑
+
+先运行 `cargo test --locked -p serial-workbench-host --lib credential_store::tests -- --test-threads=1`。Windows 测试以独有名称创建并清理合成系统凭据。真实本机 IPC 核对普通连接拒绝、用户控制连接接纳与客户端原身份。隔离 Host 对端回查完整写入和部分未知范围，检查缺失、跨 Host、修订冲突、派发前撤权时无凭据写入，同键查回只用原回执。Raw 和操作数据库用字节及 Base64 检查样本正文；存在 WAL 时同样检查。当前 Windows 本机证明保留在 `.cache/recorded-command-sequence/windows-confirmed-credential-retest.log`。
+
+`cargo test --locked -p serial-workbench-ipc --lib serial_credentials::tests -- --test-threads=1` 使用私有 profile 验证创建锁、同名同值重试和同名异值拒绝。Host 用例再从同一原生创建接口保存测试凭据，经真实 Control IPC 显式确认，并由独立测试对端核对实际写入。两部分日志为 `.cache/recorded-command-sequence/windows-named-credential.log`。
+
+`pnpm test:ui e2e/browser/credential-send.spec.ts --workers=1` 用桌面桥接夹具验证英文宽窗和中文窄窗。遮罩输入只进入保存命令，保存后清空。凭据名称、端口、代次与时限进入发送确认，返回和重新预览期间均零次写入。模拟接纳回执丢失后，重查复用原请求 ID，夹具记录一次写入。模拟 Host 保留未知终态时，界面显示 1 字节已接纳和 1 字节未确认，确认面退出且原请求只派发一次。窗口截图和回归结果保留在 `.cache/recorded-command-sequence/credential-workbench-ui/`。本机真实窗口按原生桌面门禁复验。
+
+`pnpm test:ui e2e/browser/credential-send.spec.ts e2e/browser/command-sequence.spec.ts --workers=1` 使用桌面桥接夹具，从同一会话依次发送普通首帧、凭据帧和普通尾帧。三个回执确认后，生成稿按顺序显示两条普通帧和一个带写入期限的凭据槽。保存的 JSON 与预览稿一致，省略本机名称、HEX 和 Base64 正文。预览和导出期间没有额外写入或序列提交。截图与结果在 `.cache/recorded-command-sequence/credential-recording-ui-retest/`。定向 Vitest 核对回执乱序、未知写入截停及非法凭据槽字段。
+
+Linux 的通用凭据测试使用独立 D-Bus 会话和已解锁的测试集合。设置 `SWB_TEST_ISOLATED_SECRET_SERVICE=1`，运行 `cargo test --locked -p serial-workbench-ipc --lib linux_named_credential_round_trip_is_idempotent_and_bound_to_host -- --ignored --nocapture`。用例核对原始二进制字节、同值重试、同名异值拒绝、不同 Host 无匹配项和测试清理。继续从工作台保存，再确认发送及序列重绑，用独立对端与原始录制核对结果。 [Secret Service](https://specifications.freedesktop.org/secret-service/latest/)
+
+四目标候选启用 `device_tls_e2e` 时，系统身份作业同时运行本机凭据用例并保留 `credential-control-receipt.json`。macOS 使用隔离用户的临时默认钥匙串，在作业结束后还原默认钥匙串和搜索列表。Linux 使用独立 D-Bus 与已解锁的测试集合。测试经真实本机 Control 创建凭据并确认发送，核对普通连接、外部 Host 和旧代次的拒绝、同名重试、独立测试对端的精确字节和 Raw 脱敏缺口。
+
+重绑用例在 430×620 的无头窗口录入每槽的本机名称。进入确认页前禁止接纳，确认页初始焦点在「返回」。缺失引用得到拒绝，夹具记录零写入。换为另一凭据后模拟丢失提交回执，重查使用原请求 ID、游标、已选引用和会话修订。夹具记录一次序列执行，定义保持便携。18 项界面回归在 `.cache/recorded-command-sequence/credential-rebind-ui/`，凭据界面复验及窄窗截图在 `.cache/recorded-command-sequence/credential-rebind-final-ui/`。固定 Node 26.13.0 的命令序列与签名产物测试核对只越过本次确切 TX 缺口、相邻缺口截停、未确认凭据写入截停和当前归档摘要。收据在 `.cache/recorded-command-sequence/node-signed-credential-sequence.log`。
+
+按[签名运行时与 SDK](./extensions.md#签名运行时与-sdk)准备对应平台的固定 Node 资源根，设置 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上先将同套资源的 `runtime/node-image.json` 绑定到 `SWB_NODE_RUNTIME_BUILD_IMAGE`。在隔离环境运行 `cargo test --locked -p serial-workbench-host --lib native_system_credential_sequence_binds_all_slots_before_writing -- --ignored --nocapture --test-threads=1`。macOS 使用临时默认钥匙串并设置 `SWB_TEST_ISOLATED_KEYCHAIN=1`。Linux 使用私有 D-Bus 会话及独立、已解锁的 Secret Service 集合，并设置 `SWB_TEST_ISOLATED_SECRET_SERVICE=1`。里程碑的 `device_tls_e2e` 在四个目标上准备环境并保留 `credential-sequence-<target>-attempt-<attempt>` 收据，内含候选提交和测试日志。
+
+隔离 Host 随包加载签名自动化，从真实本机 Control IPC 保存和读取系统凭据。普通连接、跨 Host 引用及第二个槽缺失均在写入前拒绝。模拟原生传输对端核对普通首帧、凭据帧和普通尾帧。独立 Raw 读者看见两笔普通 TX 及唯一的脱敏凭据区间。确认样本凭据删除后，同键查回原操作，替换同键绑定返回冲突。另核对撤权和取消后的尾步、会话换代重绑及混合文件序列。原 Windows 专项的收据在 `.cache/recorded-command-sequence/windows-signed-credential-control-ipc-retest.log`。
+
+同一用例分别在凭据子写入已进入后端、实际回执仍等待时提交用户取消或撤销该会话的写入授权。取消回执先报告父操作「取消中」，两个场景均等子写入结算。后端报告已接纳后，保留子写入的完整范围，父操作分别结算 `CANCELLED` 和 `PERMISSION_DENIED`，持有的事务租约到期，尾帧无接纳。独立对端与 Raw 核对首帧及唯一凭据区间。同键重查回到原终态，旧会话修订的新请求被拒绝。SQLite 和存在的 WAL 中均无合成凭据字节、Base64 或本机名称。收据在 `.cache/recorded-command-sequence/windows-signed-credential-interruption.log`。
+
+录制用例由本机控制身份登记 `.swbr` 目标，获准的普通客户端经真实 IPC 开始和停止 Raw 录制。等签名序列结算并完成录制封存后，用容器验证器检查 5 条记录和完整封存状态。精确读回两笔普通 TX 及 `[1, 9)` 的 TX 脱敏区间。容器可完整校验，源连续性按脱敏缺口标记，普通写入均已结算。逐条记录及目录文件均无合成凭据字节、Base64 或本机名称。收据在 `.cache/recorded-command-sequence/windows-signed-credential-capture.log`。
+
+会话换代用例由普通客户端经真实 IPC 关闭、重开同一模拟原生端口，核对会话 ID 保持原值、代次递增。重开前生成的确认在新代次返回 `EPOCH_MISMATCH`，独立对端写入数和新代次 Raw 游标均保持原值。取得新修订、配置修订和 Raw 起点后显式确认，独立对端核对普通首帧、凭据帧和普通尾帧。收据在 `.cache/recorded-command-sequence/windows-signed-credential-session-epoch.log`。
+
+换代回归再以版本 3 混合序列复验。录制模型的单测用普通帧、凭据、文件范围和尾帧的连续回执生成 JSON，文件槽保留偏移 1 和长度 768，草稿省略本地文件引用和操作标识。18 项无头 Chromium 中的组合用例核对文件与凭据都绑定后才能确认，导出省略本地绑定，接纳响应丢失后原请求保留两个绑定。Windows 固定 Node 签名执行器经真实 Control IPC 接受混合确认。文件未获读取授权时返回 `PERMISSION_DENIED`，模拟对端和 Raw 没有新增写入。授予该文件的读取权限后，以同一请求发送首帧、凭据帧、三个 256 字节文件块和尾帧。文件子回执属于本次父任务，接纳 768 字节，未知 0 字节。独立 Raw 核对五笔普通 TX 和凭据的 `[1, 9)` 脱敏区间。同键重查返回同一操作，模拟对端仅收到六笔写入。收据为 `.cache/recorded-command-sequence/windows-mixed-recording-unit.log`、`.cache/recorded-command-sequence/windows-mixed-sequence-ui.log` 和 `.cache/recorded-command-sequence/windows-signed-mixed-sequence.log`。
+
+Windows 日志尾部与保存回归另核对分组 HEX 和带引号 Base64 凭据的脱敏。用合成样本从磁盘读取日志尾部并原子写出 JSON，检查保存的字节与预览相同，两个凭据字段完整遮蔽，状态字段和源日志保留。见[桌面诊断包](./desktop.md#桌面诊断包diag-06)的修复前后收据。
+
+生产前端、Host、CLI、MCP 和固定 Node 的真实配对复验以 `6a81d4f4` 为产品候选。长文件重绑仍以一次上传发出七笔匹配范围的 TX。配对浏览器能预览版本 3 并提示在本机桌面端重绑。浏览器无名称绑定字段，运行按钮不可用，独立 CLI Raw 和交接信封核对预览零写入、零新增上传。Host 正常退出。证据在 `.cache/recorded-command-sequence/windows-paired-automation-012-e61561c61ca44b9a8d05d0026d963539/evidence/`。
+
+SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS Intel 通过软件验收。各目标使用实际系统凭据提供方，经本机 Control IPC 验证保存、授权、重绑和签名序列。隔离测试对端核对实际送达的字节，录制核对只保留精确的 TX 脱敏区间。Windows 收据取自第二轮定向复跑，其余目标沿用同一候选第一轮的通过结果。 [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/attempts/2) · [Windows x64 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15914208676) · [Linux x64 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15908938429) · [macOS arm64 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15910516941) · [macOS Intel 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15911833536)
+
+同一候选在 Windows 本机的两个隔离 Host 间导入公开配置，旧引用在目标 Host 被拒绝，重建后才使用目标系统凭据。无窗口桌面桥接验证真实 Control IPC 和凭据管理器。12 项桌面库测试与 24 项前端测试覆盖诊断脱敏、公开证书指纹和保存行为。本机收据在 `.cache/sec05-cross/` 的 `windows-90ade42b-local-evidence.json` 和 `windows-90ade42b-diagnostics-evidence.json`。独立物理接线、跨物理机与正式签名安装需各自取证。
+
+隔离原生桌面和物理对端复验使用本机临时凭据。从工作台依次发送普通首帧、凭据帧和普通尾帧，停止录制并保存。核对生成稿只保留槽名、顺序和写入期限，预览时没有读取实际凭据或派发写入。重新打开草稿后先以缺失和其他 Host 的引用确认零写入，再绑定同一 Host 的另一项合成凭据。显式运行后由对端核对两个普通帧及替换后的凭据帧，Raw 中间只保留对应 TX 区间的 `redacted` 缺口。检查导出序列、录制文件和诊断省略出站样本的正文及编码形式。另验会话换代、撤权、取消与同键重查，并用新的 Host 复验原引用需要重新绑定。
+
+## 测试用例与断言（AUTO-05）
+
+从工作区打开「命令序列」。配置 `{"kind":"send","hex":"53","expect":{"hex":"A4","timeoutMs":100,"retry":[{"hex":"54","expectHex":"A5"}]}}` 作为一个步骤。对端收到 53 时保持静默，收到 54 时回 A5。预览应显示备用请求和期望应答。显式运行后，从回执展开核对首轮超时、第二轮匹配、两个不同操作 ID 以及第二轮的 RX 区间。确认设备支持同一业务动作的重试，并提供可在应答中区分每次尝试的相关字节。
+
+用 `node --test scripts/command-sequence.test.mjs` 核对迟到旧应答、部分写入、缺失 TX 证据、重试之间的外部写入、预算和最终超时分支。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts --workers 1` 核对预览、重叠应答拒绝、显式运行和逐次结果。固定 Node 原生用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 对照签名包的完整写入与进程内独立对端响应。实际串口对端和正式离线发行继续专项验收。
+
+## 测试套件与报告（AUTO-06）
+
+在可写会话的工作区菜单打开「测试套件」。载入示例，或打开 `{"version":1,"name":"Bench","cases":[{"name":"Echo","sequence":{"version":1,"steps":[{"kind":"send","hex":"53","expect":{"hex":"53"}}]}}]}`。也可给某项设置 `"skip":true`。用独立对端分别给出正确应答、错误应答和迟到应答，核对用例按顺序接纳、失败或无法确认后跳过其余项。停止时核对请求阶段与 Host 取消终态分别显示，报告保留原任务 ID。导出 JUnit XML 和 HTML，核对内容与面板一致。JUnit 用 skipped 元素承载取消记录并另列取消计数，HTML 显示各自状态和最近实际趋势。同一窗口重新打开面板时核对报告仍属于原会话与原定义。逐次核对新游标和 Host 配置修订。仅写入且没有应答断言时，保留当前真实结果并阻止后续用例。存在未归属应答时要求确认对端已结束上一轮并重新打开会话。
+
+运行 `pnpm test src/features/workbench/test-suite.test.ts` 核对报告可解析、显示转义、取消和不确定结果。用 `pnpm test:ui e2e/browser/test-suite.spec.ts --workers 1` 核对工作台接线、二次运行趋势和实际保存请求。桌面原生选择器与真实串口对端继续结合正式候选验收。
+
+## 参数化与数据驱动（AUTO-09）
+
+在「测试套件」载入「载入数据驱动示例」，再从「CSV 输入」替换用例的 CSV。首行使用唯一的列名。用 `"data":{"csv":"Byte\\n83\\n84\\n","bindings":{"payload":{"column":"Byte","type":"u8"}}}` 为 `${payload}` 提供两轮输入。也可用 `"table":{"columns":["Byte"],"rows":[[83],[84]]}` 替换 `csv` 字段。绑定类型支持十六进制字节 `hex`、十进制字节 `u8`、编码成十六进制的 UTF-8 字节 `utf8` 和字面文本 `text`。每轮按序列中的模板位置验证转换结果。
+
+核对一份带表头、跨行引号字段的 UTF-8 CSV。结果应显示每条记录开始的物理行号，变量表从第 1 个数据行计数。让第一轮匹配、第二轮超时、第三轮跳过，核对面板、JUnit XML 和 HTML 的来源位置，以及前两轮的 Host 操作 ID。在最后一行设置越界字节，核对导入拒绝并保留原草稿。编辑定义时也应禁止运行无效套件。运行 `pnpm exec vitest run src/features/workbench/test-suite.test.ts` 和 `pnpm test:ui e2e/browser/test-suite.spec.ts --workers 1` 复验。真实串口对端按同一顺序核对实际字节、应答与报告，正式发行使用同一候选验收。
+
+## 用户脚本运行（AUTO-01）
+
+在本机工作台打开已授权的 Virtual Echo 会话，选「运行脚本」，粘贴 [SDK 示例](../../packages/plugin-sdk/README.md#本机用户脚本)。确认窗核对目标、语言及源码摘要。返回编辑后修改一字，旧摘要无法提交。普通配对客户端或未确认的通用动作请求应被拒绝。业务客户端没有当前精确会话读写权时，本机确认仍不能执行。
+
+选择确认后从任务回执核对原始 `00 FF`、TX 操作 ID、日志及真实终态。从独立 Raw 连接对照 TX 回执和 RX。打开另一个会话后提交旧修订，检查拒绝且原会话无新增发送。运行带长延时的脚本，等 worker 已开始后请求停止，等真实退出后核对 `liveWorkers=0` 与零后续写入。撤权后按相同场景核对已有任务收回及后续调用被拒绝。宽窄窗分别验证关闭后草稿与任务归属、待确认的提示、焦点返回和不同会话的晚结果。
+
+在 `SWB_NODE_RUNTIME_TEST_ROOT` 指向经过验证的发行资源目录时，运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。该用例断言相同请求键重放仍为原操作，持久输入仅保留源码摘要，取消和撤权均实际回收 worker，独立 Raw 没有后续写入，同时拒绝该 Raw 读取者取得脚本结果正文。运行 `node --test scripts/trusted-script-worker.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs` 复查源码摘要、失败日志、worker 终态、任务 Raw 通道与归档。无头工作台复验使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts --workers=1`。Lua/Python 与外部适配器按 M5 的专用运行时另行验收。
+
+## 脚本编辑器（AUTO-02）
+
+在无头或隔离本机工作台打开 Virtual Echo 和「运行脚本」。以宽窗检查片段与源码、行号与高亮、语法诊断和回执；在窄窗检查片段菜单、滚动边界和底部按钮。切换 JS/TS 后复查同一草稿。语法错误跳回具体行，修改后消失。输入 `serial.s` 后用补全选 `send`。Esc 先关闭补全，Tab 可走出源码区。插入片段和撤销都保留当前选区的编辑次序，操作前后核对 Host 无新增任务。
+
+就地选择「确认并运行…」，返回编辑时核对焦点和原稿。确认后核对源码摘要、当前会话、输出、任务状态与实际停止。用活动回执复验已接纳任务在关窗后仍可查看，中文窄窗保持源码和输出从上到下排列。正式安装后按相同路径核对编辑器、随包许可和离线加载。
+
+无头路径使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts e2e/browser/loopback-tool.spec.ts --workers=1`。正式与预览构建的许可证使用 `node --test scripts/vite-license.test.mjs scripts/portable.test.mjs` 校验。真实会话、签名 Host、授权与 worker 回收复用 [AUTO-01 专项](#用户脚本运行auto-01)。
+
+## 用户脚本调试（AUTO-03）
+
+使用已授权的 Virtual Echo，在同一源码编辑器设定断点并显式调试。选择带类型声明和本地函数的 TS 示例。核对命中行与原稿一致，单步进入后可选择调用者栈帧查看变量，单步越过和继续遵守当前暂停版本。切换帧、继续或换代后重发旧指令，检查旧暂停不可修改。普通配对客户端和共享同一串口的其他业务身份不能读取或控制该调试会话。
+
+暂停期间由独立客户端验证串口流可读，由另一插件验证激活和查询可完成。先运行一次普通脚本，再重复调试，覆盖 Inspector 会话编号与实际线程 ID 分离。核对进程只使用内部 Inspector 会话。在发送语句前的断点请求取消或撤权，观察真实退出、`liveWorkers=0` 和独立 Raw 零新增写入。源码摘要、会话代次、后续输出与停止均保留实际操作归属。重开工具时只能恢复仍属于当前会话和身份的任务视图。
+
+运行 `node --test scripts/node-backend-cancellation.test.mjs scripts/trusted-script-worker.test.mjs scripts/product-automation.test.mjs` 复查生产 Node 启动器、相邻任务、栈帧、取消和签名归档。固定原生运行时用 [AUTO-01 签名 Host 命令](#用户脚本运行auto-01) 复验普通脚本、实际暂停中独立业务身份读取 Raw、取消及撤权后的 worker 回收。运行 `cargo test --locked -p serial-workbench-host --lib queued_debug_snapshot_requires_its_business_actor_at_delivery`，核对已经排队的快照在业务撤权后返回拒绝。外部语言按 M5 对应运行时另验。
+
+运行 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts e2e/browser/loopback-tool.spec.ts --workers=1`，保存英文宽窗及中文窄窗的无头画面。检查行号和键盘断点、确切源码和断点确认、切换调用帧、源码定位、等待与焦点移交。窄窗重开后保持当前任务可停止，撤权或实际终态到达后丢弃迟到的变量和调用栈。
+
+## 有序会话钩子
+
+按[签名运行时](./extensions.md#签名运行时与-sdk)准备资源后，运行 `cargo test --locked -p serial-workbench-host --lib native_node_task_session_hooks_ -- --ignored --nocapture`。签名任务通过 Virtual Echo 核对原代次的打开、实际 RX、最终 TX 回执与关闭，并在回调失败时验证 reader 名额释放。运行 `cargo test --locked -p serial-workbench-host --test session_lifecycle --test stream_budget` 覆盖底层故障、未结算 TX、撤权重授与旧代次的收尾。 `node --test scripts/node-backend-cancellation.test.mjs` 复验迟到页、租约释放及缺口续读。

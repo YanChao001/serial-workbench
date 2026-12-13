@@ -1,4 +1,5 @@
 use super::*;
+use crate::{clock::SystemClock, device::DeviceService};
 use serial_workbench_client::ControlConnection;
 use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
@@ -128,6 +129,17 @@ fn denied(reply: RpcReply, code: &str) {
     assert_eq!(error.code, code, "{error:?}");
 }
 
+async fn virtual_echo_host(owner: &HostServer) -> Host {
+    Host::with_runtime(
+        owner.store(),
+        owner.auth(),
+        Arc::new(SystemClock::new().unwrap()),
+        DeviceService::virtual_opener(),
+    )
+    .await
+    .unwrap()
+}
+
 #[tokio::test]
 async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     check_shared_capture_revision(None).await;
@@ -164,9 +176,9 @@ async fn check_shared_capture_revision(loopback_port: Option<&str>) {
         .unwrap();
     let operator = super::operator(&owner, &owner_profile);
     let auth = owner.auth();
-    let host = Host::new(owner.store(), auth.clone()).await.unwrap();
     let mut configuration = SerialConfiguration::default();
-    let physical_device = if let Some(port) = loopback_port {
+    let (host, physical_device) = if let Some(port) = loopback_port {
+        let host = Host::new(owner.store(), auth.clone()).await.unwrap();
         let devices = host.devices().refresh().await.unwrap();
         assert!(!devices.stale);
         configuration.baud_rate = PositiveU64::try_from(U64::from(115_200)).unwrap();
@@ -176,9 +188,9 @@ async fn check_shared_capture_revision(loopback_port: Option<&str>) {
             .filter(|device| device.system_name == port);
         let device = ports.next().expect("Approved COM port is absent");
         assert!(ports.next().is_none(), "COM port is ambiguous");
-        Some(device)
+        (host, Some(device))
     } else {
-        None
+        (virtual_echo_host(&owner).await, None)
     };
     let device_id = physical_device
         .as_ref()
@@ -855,7 +867,7 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
         .set_shares(&operator(&peer, &peer_profile), owner_endpoint.peer(), &[])
         .unwrap();
     let store = owner.store();
-    let host = Host::new(store.clone(), owner.auth()).await.unwrap();
+    let host = virtual_echo_host(&owner).await;
     let device = Target {
         host_id: owner_id.clone(),
         kind: ResourceKind::try_from("device").unwrap(),

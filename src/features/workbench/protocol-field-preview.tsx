@@ -343,10 +343,12 @@ export default function ProtocolFieldPreview({
       </h3>
       <div className="space-y-2">
         {frames.length > 0 ? (
-          <label className="grid gap-1.5 text-sm" htmlFor={id + "-frame"}>
-            <span>{t("workbench.fields.frame")}</span>
+          <div className="grid gap-1.5 text-sm">
+            <label htmlFor={id + "-frame"}>{t("workbench.fields.frame")}</label>
             <OptionsSelect
               id={id + "-frame"}
+              disabled={valuesDirty}
+              aria-describedby={valuesDirty ? id + "-frame-locked" : undefined}
               value={frame ? frameId(frame) : "empty"}
               options={[
                 ...(readOnly
@@ -367,7 +369,15 @@ export default function ProtocolFieldPreview({
                 setResult(undefined);
               }}
             />
-          </label>
+            {valuesDirty && (
+              <p
+                id={id + "-frame-locked"}
+                className="text-xs text-muted-foreground"
+              >
+                {t("workbench.fieldChart.selectionLocked")}
+              </p>
+            )}
+          </div>
         ) : null}
         <label className="grid gap-1.5 text-sm" htmlFor={id + "-format"}>
           <span>{t("workbench.fields.format")}</span>

@@ -3,8 +3,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import type { OperationSummary } from "@serial-workbench/contracts";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { zhCN } from "@/i18n/zh-CN";
+import { nativeErrorText } from "@/lib/native-error";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { OperationFailureNotices } from "./operation-failure-notices";
+import { operationText } from "./operation-text";
 import { labels, operation } from "./test-fixtures";
 
 vi.mock("sonner", () => ({ toast: { custom: vi.fn(), dismiss: vi.fn() } }));
@@ -29,6 +34,58 @@ function Shell({ operations }: { operations: readonly OperationSummary[] }) {
     </>
   );
 }
+
+it.each([
+  ["en", en, "Failed", "Interrupted", "Outcome unconfirmed"],
+  ["zh-CN", zhCN, "失败", "已中断", "结果待确认"],
+] as const)(
+  "reports the actual terminal state in %s when no error code was supplied",
+  (locale, messages, failed, interrupted, unknown) => {
+    const t = createTranslator(messages);
+    const text = operationText(t, (code) => nativeErrorText({ code }, t));
+    const content = (operations: OperationSummary[]) => (
+      <OperationFailureNotices
+        ready
+        scopeKey={locale}
+        operations={operations}
+        text={text}
+      />
+    );
+    const view = render(content([]));
+    const cases = [
+      ["failed", "error", failed, undefined],
+      ["interrupted", "warning", interrupted, undefined],
+      ["unknown", "warning", unknown, undefined],
+      [
+        "failed",
+        "error",
+        t("nativeError.permissionDenied"),
+        "PERMISSION_DENIED",
+      ],
+    ] as const;
+    view.rerender(
+      content(
+        cases.map(([state, , , errorCode], index) => ({
+          ...operation(`terminal-${locale}-${index}`),
+          actionId: "session.tx",
+          state,
+          errorCode,
+        })),
+      ),
+    );
+    expect(toast.custom).toHaveBeenCalledTimes(cases.length);
+    for (const [index, [, level, message]] of cases.entries()) {
+      const [renderToast] = vi.mocked(toast.custom).mock.calls[index]!;
+      render(renderToast(index));
+      expect(
+        screen.getByText(`${t("workbench.send")}: ${message}`),
+      ).toBeVisible();
+      expect(getUserLog()).toContainEqual(
+        expect.objectContaining({ level, message }),
+      );
+    }
+  },
+);
 
 it("notifies a transfer failure after its tool was closed and the user navigated to settings", () => {
   const running = {

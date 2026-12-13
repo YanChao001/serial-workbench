@@ -12,6 +12,7 @@ import type {
   NodeSourceListParams,
   Query,
 } from "@serial-workbench/contracts";
+import { base64ToBytes } from "@/lib/base64";
 import type { HostConnection } from "@/lib/host-client";
 import type { LocalNodeIntent } from "@/lib/tauri";
 import type { MessageKey } from "@/i18n/zh-CN";
@@ -116,7 +117,7 @@ export async function readNodeInstallation(
 
     if (page.bytesBase64.length > 4 * Math.ceil(DETAIL_PAGE_SIZE / 3))
       throw new ContractValidationError("Invalid plugin details range");
-    const chunk = atob(page.bytesBase64);
+    const chunk = base64ToBytes(page.bytesBase64);
     if (
       !chunk.length ||
       chunk.length > DETAIL_PAGE_SIZE ||
@@ -126,8 +127,7 @@ export async function readNodeInstallation(
 
     bytes ??= new Uint8Array(total);
     digest ??= page.jsonSha256;
-    for (let index = 0; index < chunk.length; index++)
-      bytes[offset + index] = chunk.charCodeAt(index);
+    bytes.set(chunk, offset);
     offset += chunk.length;
   } while (offset < bytes.length);
 

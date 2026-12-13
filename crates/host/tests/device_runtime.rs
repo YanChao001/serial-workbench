@@ -1,7 +1,8 @@
 use serial_workbench_core::*;
 use serial_workbench_host::{
-    device::{DeviceProvider, DeviceRuntime, virtual_backend::VirtualTransport},
+    device::{DeviceProvider, DeviceRuntime, TransportOpener, virtual_backend::VirtualTransport},
     state::{ProjectionLimits, ProjectionStore},
+    stream::{SessionEndReason, StreamKey},
 };
 use std::{
     sync::{
@@ -16,6 +17,8 @@ use support::{Gate, id};
 struct Provider {
     devices: Mutex<HostResult<Vec<DeviceDescriptor>>>,
     opens: Mutex<Vec<DeviceDescriptor>>,
+    opener: Option<TransportOpener>,
+    binding_checks: AtomicUsize,
     gate: Mutex<Option<Arc<Gate>>>,
     publish_gate: Mutex<Option<Arc<Gate>>>,
     active: AtomicUsize,
@@ -44,6 +47,9 @@ impl DeviceProvider for Provider {
         config: &SerialConfiguration,
     ) -> BackendResult<Box<dyn Transport>> {
         self.opens.lock().unwrap().push(device.clone());
+        if let Some(open) = &self.opener {
+            return open(&device.device_id, config);
+        }
         Ok(Box::new(VirtualTransport::new(config.clone())))
     }
 }
@@ -67,6 +73,8 @@ fn provider(host: &Id) -> Arc<Provider> {
             capabilities: VirtualTransport::new(SerialConfiguration::default()).capabilities(),
         }])),
         opens: Mutex::new(vec![]),
+        opener: None,
+        binding_checks: AtomicUsize::new(0),
         gate: Mutex::new(None),
         publish_gate: Mutex::new(None),
         active: AtomicUsize::new(0),
@@ -320,6 +328,21 @@ async fn only_active_responsibility_retains_opaque_identity_across_disappearance
     h.host.shutdown().await.unwrap();
 }
 
+fn saved_binding(device: &DeviceDescriptor, enabled: bool) -> DeviceBinding {
+    DeviceBinding {
+        binding_id: id("probe"),
+        host_id: device.host_id.clone(),
+        device_id: device.device_id.clone(),
+        port_name: Some(device.system_name.clone()),
+        fingerprint: device.fingerprint.clone(),
+        configuration: SerialConfiguration::default(),
+        reconnect: ReconnectPolicy {
+            enabled,
+            ..ReconnectPolicy::default()
+        },
+    }
+}
+
 async fn attach(
     h: &support::Harness,
     enabled: bool,
@@ -338,24 +361,15 @@ async fn attach(
         .find(|d| d.fingerprint.transport == DeviceTransportKind::Serial)
         .unwrap();
     let target = h.device(device.device_id.as_str());
-    let binding = Arc::new(Mutex::new(DeviceBinding {
-        binding_id: id("probe"),
-        host_id: h.host_id.clone(),
-        device_id: device.device_id.clone(),
-        port_name: Some(device.system_name.clone()),
-        fingerprint: device.fingerprint.clone(),
-        configuration: SerialConfiguration::default(),
-        reconnect: ReconnectPolicy {
-            enabled,
-            ..ReconnectPolicy::default()
-        },
-    }));
+    let binding = Arc::new(Mutex::new(saved_binding(device, enabled)));
     let saved = binding.clone();
+    let provider = p.clone();
     h.host
         .devices()
         .attach_runtime(
             runtime.clone(),
             Arc::new(move |_, reference| {
+                provider.binding_checks.fetch_add(1, Ordering::SeqCst);
                 assert_eq!(reference.workspace_id, id("bench"));
                 assert_eq!(reference.binding_id, id("probe"));
                 Ok(saved.lock().unwrap().clone())
@@ -373,6 +387,17 @@ fn bound_params() -> OpenParams {
             binding_id: id("probe"),
         }),
     }
+}
+async fn open_bound(h: &support::Harness, device: &Target) -> HostResult<OpenResult> {
+    h.host
+        .devices()
+        .open_authorized(
+            &h.actor,
+            device,
+            bound_params(),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .await
 }
 fn session_target(h: &support::Harness, opened: &OpenResult) -> Target {
     Target {
@@ -556,6 +581,150 @@ async fn reconnect_after_settled_disconnect_uses_same_session_new_epoch_and_does
     assert_eq!(h.write_count(), 1);
     h.host.shutdown().await.unwrap();
 }
+// 首次轮询可能已经取得操作前的快照，等后续复核也完成再放行后端。
+async fn observe_reconnect_during_control(
+    h: &support::Harness,
+    provider: &Provider,
+    target: &Target,
+) -> SessionSnapshot {
+    let checks = provider.binding_checks.load(Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let snapshot = h.host.devices().snapshot(target).await.unwrap();
+            if snapshot.control_state != ControlState::Asserting
+                && (snapshot.reconnect.as_ref().unwrap().state != ReconnectState::Idle
+                    || provider.binding_checks.load(Ordering::SeqCst) >= checks + 3)
+            {
+                return snapshot;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+async fn disconnect_and_await_next_epoch(h: &support::Harness, device: &Target, target: &Target) {
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(h, device, target, "waiting").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+    h.clock.advance_ms(500);
+    let next = Target {
+        session_epoch: Some(target.session_epoch.unwrap().checked_next().unwrap()),
+        ..target.clone()
+    };
+    await_reconnect_state(h, device, &next, "idle").await;
+    assert_eq!(h.probe.opens.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn reconnect_after_finite_break_depends_on_confirmed_clear() {
+    for clear_fails in [false, true] {
+        let h = support::Harness::new().await;
+        let (_, provider, device, _) = attach(&h, true).await;
+        let opened = open_bound(&h, &device).await.unwrap();
+        let target = session_target(&h, &opened);
+        h.probe.clear_fails.store(clear_fails, Ordering::SeqCst);
+        let pulse = h
+            .invoke(h.call(
+                &target,
+                "session.break",
+                serde_json::json!({"durationMs":"100"}),
+            ))
+            .await;
+
+        // 用手动时钟维持 BREAK，等观察任务复核过进行中的隔离，再允许清线。
+        support::until(|| h.probe.break_asserted.load(Ordering::SeqCst)).await;
+        let during = observe_reconnect_during_control(&h, &provider, &target).await;
+        h.clock.advance_ms(100);
+        let done = h.wait(&pulse.operation_id).await;
+        let status = during.reconnect.unwrap();
+        assert_eq!(status.state, ReconnectState::Idle, "{status:?}");
+        assert_eq!(during.control_state, ControlState::Asserted);
+        let snapshot = h.host.devices().snapshot(&target).await.unwrap();
+        if clear_fails {
+            assert_eq!(done.state, OperationState::Unknown);
+            assert!(matches!(
+                done.result,
+                Some(ActionResult::Break(ref receipt)) if receipt.clear.status == ControlStatus::Failed
+            ));
+            assert_eq!(snapshot.control_state, ControlState::Unknown);
+            assert_eq!(snapshot.tx_gate, TxGate::ControlUnknown);
+            await_reconnect_state(&h, &device, &target, "stopped").await;
+            let shutdown = h.host.shutdown().await.unwrap_err();
+            assert_eq!(shutdown.code, "SHUTDOWN_INCOMPLETE");
+            let report: ShutdownReport =
+                serde_json::from_value(serde_json::to_value(shutdown.details.unwrap()).unwrap())
+                    .unwrap();
+            assert_eq!(report.mode, ShutdownMode::CancelAndSettle);
+            assert!(!report.completed);
+            assert!(report.unsettled_operation_ids.is_empty());
+            assert_eq!(report.quarantined_sessions, vec![target]);
+            assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
+        } else {
+            assert_eq!(done.state, OperationState::Succeeded);
+            assert_eq!(snapshot.control_state, ControlState::Clear);
+            assert_eq!(snapshot.tx_gate, TxGate::Ready);
+            disconnect_and_await_next_epoch(&h, &device, &target).await;
+            h.host.shutdown().await.unwrap();
+        }
+    }
+}
+
+async fn gated_configuration(partial: bool) -> (support::Harness, Target, Target, Arc<Gate>, Id) {
+    let gate = Arc::new(Gate::default());
+    let hold = gate.clone();
+    let h = support::Harness::with_probe(support::Probe {
+        on_configured: Some(Box::new(move |_| hold.hold())),
+        ..Default::default()
+    })
+    .await;
+    let (_, provider, device, _) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    h.probe
+        .partial_configuration
+        .store(partial, Ordering::SeqCst);
+    let mut requested = SerialConfiguration::default();
+    if partial {
+        requested.parity = Parity::Even;
+    }
+    let mut call = h.call(
+        &target,
+        "session.configure",
+        serde_json::json!({"requested": requested}),
+    );
+    call.expected_revision = Some(opened.revision);
+    let operation = h.invoke(call).await;
+    gate.entered().await;
+    let during = observe_reconnect_during_control(&h, &provider, &target).await;
+    let status = during.reconnect.unwrap();
+    assert_eq!(status.state, ReconnectState::Idle, "{status:?}");
+    assert_eq!(during.tx_gate, TxGate::ConfigurationPending);
+    (h, device, target, gate, operation.operation_id)
+}
+
+#[tokio::test]
+async fn reconnect_waits_for_configuration_result_before_stopping() {
+    for partial in [false, true] {
+        let (h, device, target, gate, operation) = gated_configuration(partial).await;
+        gate.release();
+        let done = h.wait(&operation).await;
+        assert_eq!(done.state, OperationState::Succeeded);
+        let Some(ActionResult::Configuration(receipt)) = done.result else {
+            panic!("expected configuration receipt");
+        };
+        if partial {
+            assert_eq!(receipt.tx_gate, TxGate::ConfigurationPending);
+            await_reconnect_state(&h, &device, &target, "stopped").await;
+        } else {
+            assert_eq!(receipt.tx_gate, TxGate::Ready);
+            disconnect_and_await_next_epoch(&h, &device, &target).await;
+        }
+        h.host.shutdown().await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn explicit_close_cancels_registered_reconnect_responsibility() {
     let h = support::Harness::new().await;
@@ -585,18 +754,34 @@ async fn explicit_close_cancels_registered_reconnect_responsibility() {
 async fn actual_revocation_stops_responsibility_and_restored_permission_does_not_revive_it() {
     let h = support::Harness::new().await;
     let (_, _, device, _) = attach(&h, true).await;
-    let opened = h
-        .host
-        .devices()
-        .open_authorized(
-            &h.actor,
-            &device,
-            bound_params(),
-            Arc::new(AtomicBool::new(false)),
-        )
-        .await
-        .unwrap();
+    let opened = open_bound(&h, &device).await.unwrap();
     let target = session_target(&h, &opened);
+    revoke_and_restore_permission(&h, &device, &target).await;
+    assert_no_reconnect_after_revocation(&h, &target).await;
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn revocation_stops_reconnect_before_pending_configuration_returns() {
+    let (h, device, target, gate, operation) = gated_configuration(false).await;
+    // 在途配置仍持有临时隔离。撤权须独立停止重连，恢复权限也不能重建原责任。
+    revoke_and_restore_permission(&h, &device, &target).await;
+    let pending = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(pending.tx_gate, TxGate::ConfigurationPending);
+    assert_eq!(
+        h.store.get(&h.actor, &operation).unwrap().state,
+        OperationState::Running
+    );
+    gate.release();
+    let done = h.wait(&operation).await;
+    assert_eq!(done.state, OperationState::Succeeded);
+    let resumed = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(resumed.tx_gate, TxGate::Ready);
+    assert_no_reconnect_after_revocation(&h, &target).await;
+    h.host.shutdown().await.unwrap();
+}
+
+async fn revoke_and_restore_permission(h: &support::Harness, device: &Target, target: &Target) {
     let operator = h
         .auth
         .authenticate_user_control(
@@ -614,25 +799,34 @@ async fn actual_revocation_stops_responsibility_and_restored_permission_does_not
             },
         )
         .unwrap();
-    await_reconnect_state(&h, &device, &target, "stopped").await;
+    await_reconnect_state(h, device, target, "stopped").await;
+    let snapshot = h.host.devices().snapshot(target).await.unwrap();
+    let stopped = snapshot.reconnect.unwrap();
+    assert_eq!(stopped.last_error.unwrap().code, "PERMISSION_DENIED");
     h.auth
         .authorize(
             &operator,
             AuthorizeParams {
                 client_id: h.actor.client_id().clone(),
                 permissions: vec!["device.modify".into()],
-                targets: vec![device],
+                targets: vec![device.clone()],
                 expires_at: None,
             },
         )
         .unwrap();
+    h.auth.require(&h.actor, "device.modify", device).unwrap();
+}
+
+async fn assert_no_reconnect_after_revocation(h: &support::Harness, target: &Target) {
     h.probe.read_fails.store(true, Ordering::SeqCst);
     support::until(|| h.probe.closes.load(Ordering::SeqCst) == 1).await;
     h.probe.read_fails.store(false, Ordering::SeqCst);
     h.clock.advance_ms(100000);
     tokio::time::sleep(Duration::from_millis(60)).await;
     assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
-    h.host.shutdown().await.unwrap();
+    let state = h.host.devices().snapshot(target).await.unwrap();
+    assert_eq!(state.state, SessionState::Disconnected);
+    assert_eq!(state.reconnect.unwrap().state, ReconnectState::Stopped);
 }
 #[tokio::test]
 async fn binding_change_and_cancel_each_stop_future_reconnects() {
@@ -662,32 +856,492 @@ async fn binding_change_and_cancel_each_stop_future_reconnects() {
         h.host.shutdown().await.unwrap();
     }
 }
+enum ReopenStage {
+    Open,
+    Capabilities { fail_close: Option<Arc<Gate>> },
+}
+
+struct GatedCapabilities {
+    transport: Box<dyn Transport>,
+    gate: Arc<Gate>,
+    fail_close: Option<Arc<Gate>>,
+}
+
+impl Transport for GatedCapabilities {
+    fn capabilities(&self) -> TransportCapabilities {
+        self.gate.hold();
+        self.transport.capabilities()
+    }
+
+    fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {
+        self.transport.read(limit, wait)
+    }
+
+    fn begin_write(
+        &mut self,
+        bytes: WritePayload,
+        wait: Duration,
+        cancelled: Arc<AtomicBool>,
+        closing: Arc<AtomicBool>,
+    ) -> BackendResult<Box<dyn PendingWrite>> {
+        self.transport.begin_write(bytes, wait, cancelled, closing)
+    }
+
+    fn configure(&mut self, config: &SerialConfiguration) -> BackendResult<ConfigApplication> {
+        self.transport.configure(config)
+    }
+
+    fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
+        self.transport.control(command)
+    }
+
+    fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
+        self.transport.begin_drain(request)
+    }
+
+    fn close(&mut self) -> BackendResult<()> {
+        if let Some(gate) = &self.fail_close {
+            gate.hold();
+            return Err(HostError::new("TEST_CLOSE_FAILED", "Rejected handle close failed").into());
+        }
+        self.transport.close()
+    }
+}
+
+struct PendingReopen {
+    h: support::Harness,
+    provider: Arc<Provider>,
+    gate: Arc<Gate>,
+    original: DeviceDescriptor,
+    old: Target,
+}
+
+async fn delayed_reconnect(stage: ReopenStage) -> PendingReopen {
+    use serial_workbench_host::{Host, workspace::WorkspaceService};
+
+    let mut h = support::Harness::new().await;
+    h.host.shutdown().await.unwrap();
+    let gate = Arc::new(Gate::default());
+    let delayed = gate.clone();
+    let probe = h.probe.clone();
+    let open = support::scripted_opener(probe.clone(), h.clock.clone());
+    let mut p = provider(&h.host_id);
+    Arc::get_mut(&mut p).unwrap().opener = Some(Arc::new(move |device, config| {
+        let mut transport = open(device, config)?;
+        if probe.opens.load(Ordering::SeqCst) == 2 {
+            match &stage {
+                ReopenStage::Open => delayed.hold(),
+                ReopenStage::Capabilities { fail_close } => {
+                    transport = Box::new(GatedCapabilities {
+                        transport,
+                        gate: delayed.clone(),
+                        fail_close: fail_close.clone(),
+                    });
+                }
+            }
+        }
+        Ok(transport)
+    }));
+    h.host =
+        Host::with_device_provider(h.store.clone(), h.auth.clone(), h.clock.clone(), p.clone())
+            .await
+            .unwrap();
+    // 沿用夹具中已获 device.modify 的客户端，用户控制身份不直接打开设备。
+    let devices = h.host.devices();
+    let list = devices.refresh().await.unwrap();
+    let a = list
+        .devices
+        .into_iter()
+        .find(|d| d.system_name == "COM42")
+        .unwrap();
+    let device = h.device(a.device_id.as_str());
+    WorkspaceService::new(h.store.clone(), id("bench"))
+        .save(
+            0.into(),
+            WorkspaceDocument {
+                bindings: vec![saved_binding(&a, true)],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let opened = open_bound(&h, &device).await.unwrap();
+    let old = session_target(&h, &opened);
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(&h, &device, &old, "waiting").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+    h.clock.advance_ms(500);
+    gate.entered().await;
+    PendingReopen {
+        h,
+        provider: p,
+        gate,
+        original: a,
+        old,
+    }
+}
+
+impl PendingReopen {
+    async fn rejected(&self) -> ReconnectStatus {
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                let state = self
+                    .h
+                    .host
+                    .devices()
+                    .snapshot(&self.old)
+                    .await
+                    .expect("stale COM42 open advanced the epoch");
+                assert_eq!(state.state, SessionState::Disconnected);
+                let status = state.reconnect.unwrap();
+                if status.state != ReconnectState::Attempting
+                    && self.h.probe.closes.load(Ordering::SeqCst) == 2
+                {
+                    return status;
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .expect("the superseded handle must close before retry")
+    }
+}
+
+#[tokio::test]
+async fn reconnect_discards_late_open_when_the_original_port_changes_owners() {
+    assert_renumbered_reconnect(ReopenStage::Open, false).await;
+}
+
+#[tokio::test]
+async fn reconnect_discards_late_open_even_if_the_original_port_returns() {
+    assert_renumbered_reconnect(ReopenStage::Open, true).await;
+}
+
+#[tokio::test]
+async fn reconnect_discards_late_open_when_the_port_moves_during_capabilities() {
+    assert_renumbered_reconnect(ReopenStage::Capabilities { fail_close: None }, false).await;
+}
+
+#[tokio::test]
+async fn reconnect_stops_when_an_unpublished_handle_fails_to_close() {
+    let close = Arc::new(Gate::default());
+    let f = delayed_reconnect(ReopenStage::Capabilities {
+        fail_close: Some(close.clone()),
+    })
+    .await;
+    let device = f.h.device(f.original.device_id.as_str());
+    move_port_during_reopen(&f, false).await;
+    close.entered().await;
+    // 退避到期且目录已刷新，未完成的清理不能消耗新的尝试。
+    f.h.clock.advance_ms(1_000);
+    let devices = f.h.host.devices();
+    let during = tokio::time::timeout(Duration::from_secs(3), async {
+        devices.refresh().await?;
+        devices.snapshot(&f.old).await
+    })
+    .await;
+    close.release();
+    let during = during.unwrap().unwrap();
+    assert_eq!(during.state, SessionState::Disconnected);
+    let pending = during.reconnect.unwrap();
+    assert_eq!(pending.attempts, U64::from(1));
+    assert!(matches!(
+        pending.state,
+        ReconnectState::Attempting | ReconnectState::Waiting
+    ));
+    await_reconnect_state(&f.h, &device, &f.old, "stopped").await;
+    let stopped = devices.snapshot(&f.old).await.unwrap().reconnect.unwrap();
+    assert_eq!(stopped.attempts, U64::from(1));
+    assert_eq!(stopped.last_error.unwrap().code, "CONTROL_UNKNOWN");
+    assert_eq!(f.h.probe.opens.load(Ordering::SeqCst), 2);
+    let shutdown = f.h.host.shutdown().await.unwrap_err();
+    assert_eq!(shutdown.code, "SHUTDOWN_INCOMPLETE");
+    let report: ShutdownReport =
+        serde_json::from_value(serde_json::to_value(shutdown.details.unwrap()).unwrap()).unwrap();
+    assert!(!report.completed);
+    assert!(
+        report
+            .failures
+            .iter()
+            .any(|error| error.code == "TEST_CLOSE_FAILED")
+    );
+}
+
+async fn move_port_during_reopen(f: &PendingReopen, restore_original: bool) {
+    let devices = f.h.host.devices();
+    let device = f.h.device(f.original.device_id.as_str());
+    // 重试已取走 A 的旧定位。接纳前 A 被重编号，B 占用 COM42，A 的不透明 ID 保持不变。
+    let refresh = tokio::time::timeout(Duration::from_secs(3), async {
+        {
+            let mut directory = f.provider.devices.lock().unwrap();
+            let ports = directory.as_mut().unwrap();
+            let mut b = ports[0].clone();
+            b.device_id = id("other-provider-id");
+            b.fingerprint.serial_number = Some("unit-b".into());
+            b.fingerprint.topology_path = Some("socket-b".into());
+            ports[0].system_name = "COM43".into();
+            ports.push(b);
+        }
+        let list = devices.refresh().await.unwrap();
+        assert!(
+            list.devices
+                .iter()
+                .any(|d| d.device_id == device.id && d.system_name == "COM43")
+        );
+        assert!(
+            list.devices
+                .iter()
+                .any(|d| d.device_id != device.id && d.system_name == "COM42")
+        );
+        if restore_original {
+            {
+                let mut directory = f.provider.devices.lock().unwrap();
+                let ports = directory.as_mut().unwrap();
+                ports.truncate(1);
+                ports[0].system_name = "COM42".into();
+            }
+            let restored = devices.refresh().await.unwrap();
+            assert!(restored.devices.contains(&f.original));
+        }
+    })
+    .await;
+    f.gate.release();
+    refresh.unwrap();
+}
+
+async fn assert_renumbered_reconnect(stage: ReopenStage, restore_original: bool) {
+    let f = delayed_reconnect(stage).await;
+    let devices = f.h.host.devices();
+    let device = f.h.device(f.original.device_id.as_str());
+    move_port_during_reopen(&f, restore_original).await;
+    assert_eq!(f.rejected().await.state, ReconnectState::Waiting);
+    f.h.clock.advance_ms(1_000);
+    let next = Target {
+        session_epoch: Some(f.old.session_epoch.unwrap().checked_next().unwrap()),
+        ..f.old.clone()
+    };
+    await_reconnect_state(&f.h, &device, &next, "idle").await;
+    let current = devices.snapshot(&next).await.unwrap();
+    assert_eq!(current.state, SessionState::Open);
+    assert_eq!(current.device_id, device.id);
+    let attempts = f.provider.opens.lock().unwrap().clone();
+    assert_eq!(attempts.len(), 3);
+    assert_eq!(attempts[1].system_name, "COM42");
+    let expected = if restore_original { "COM42" } else { "COM43" };
+    assert_eq!(attempts[2].system_name, expected);
+    assert_eq!(attempts[2].fingerprint, f.original.fingerprint);
+    f.h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn reconnect_requires_rebind_when_a_duplicate_appears_during_open() {
+    let f = delayed_reconnect(ReopenStage::Open).await;
+    let devices = f.h.host.devices();
+    let mut duplicate = f.original.clone();
+    duplicate.device_id = id("duplicate-provider-id");
+    duplicate.system_name = "COM43".into();
+    duplicate.fingerprint.topology_path = Some("socket-b".into());
+    f.provider
+        .devices
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .push(duplicate);
+    let list = tokio::time::timeout(Duration::from_secs(3), devices.refresh())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(list.devices.contains(&f.original));
+    assert!(list.devices.iter().any(|d| d.system_name == "COM43"));
+
+    // 在下一次扫描前就必须处理已确认的歧义，不能先转回普通退避等待。
+    let scan = Arc::new(Gate::default());
+    *f.provider.gate.lock().unwrap() = Some(scan.clone());
+    f.gate.release();
+    let rejected = f.rejected().await;
+    f.provider
+        .devices
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .truncate(1);
+    scan.release();
+    assert_eq!(rejected.state, ReconnectState::RequiresRebind);
+    assert_eq!(rejected.last_error.unwrap().code, "REQUIRES_REBIND");
+    f.h.clock.advance_ms(100_000);
+    let restored = devices.refresh().await.unwrap();
+    assert!(restored.devices.contains(&f.original));
+    assert!(!restored.devices.iter().any(|d| d.system_name == "COM43"));
+    let unchanged = devices.snapshot(&f.old).await.unwrap();
+    assert_eq!(unchanged.state, SessionState::Disconnected);
+    assert_eq!(
+        unchanged.reconnect.unwrap().state,
+        ReconnectState::RequiresRebind
+    );
+    assert_eq!(f.h.probe.opens.load(Ordering::SeqCst), 2);
+    f.h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn reconnect_waits_for_a_scan_started_after_disconnect_before_using_the_port() {
+    let h = support::Harness::new().await;
+    let (_, p, device, _) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    // 旧扫描已取得原设备，断线后才交付结果。下一轮才会看见插口变化。
+    let old = Arc::new(Gate::default());
+    *p.publish_gate.lock().unwrap() = Some(old.clone());
+    old.entered().await;
+    p.devices.lock().unwrap().as_mut().unwrap()[0]
+        .fingerprint
+        .topology_path = Some("different-socket".into());
+    let fresh = Arc::new(Gate::default());
+    *p.gate.lock().unwrap() = Some(fresh.clone());
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(&h, &device, &target, "waiting").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+    h.clock.advance_ms(500);
+    old.release();
+    fresh.entered().await;
+    assert_rebind_after_scan(&h, &p, &device, &target, &fresh).await;
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn reconnect_rechecks_identity_when_backoff_expires_even_after_a_successful_scan() {
+    let h = support::Harness::new().await;
+    let (runtime, p, device, _) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(&h, &device, &target, "waiting").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+
+    // 退避期间已成功扫描到原设备。下一次扫描尚未交付时，同名端口换了插口。
+    runtime.refresh().await.unwrap();
+    let fresh = Arc::new(Gate::default());
+    *p.gate.lock().unwrap() = Some(fresh.clone());
+    fresh.entered().await;
+    p.devices.lock().unwrap().as_mut().unwrap()[0]
+        .fingerprint
+        .topology_path = Some("different-socket".into());
+    h.clock.advance_ms(500);
+    assert_rebind_after_scan(&h, &p, &device, &target, &fresh).await;
+    h.host.shutdown().await.unwrap();
+}
+
+async fn assert_rebind_after_scan(
+    h: &support::Harness,
+    p: &Provider,
+    device: &Target,
+    target: &Target,
+    fresh: &Gate,
+) {
+    // 足够跨过一次尝试的全部绑定复核，目录阻塞不能妨碍撤权和停止检查。
+    let checks = p.binding_checks.load(Ordering::SeqCst);
+    support::until(|| {
+        h.probe.opens.load(Ordering::SeqCst) != 1
+            || p.binding_checks.load(Ordering::SeqCst) >= checks + 8
+    })
+    .await;
+    let opens = h.probe.opens.load(Ordering::SeqCst);
+    fresh.release();
+    assert_eq!(opens, 1, "reopened using a stale device identity");
+    await_reconnect_state(h, device, target, "requires_rebind").await;
+    let status = h
+        .host
+        .devices()
+        .snapshot(target)
+        .await
+        .unwrap()
+        .reconnect
+        .unwrap();
+    assert_eq!(status.attempts, U64::from(0));
+    assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn duplicate_serial_requires_review_but_explicit_open_can_keep_the_original_device_id() {
+    let h = support::Harness::new().await;
+    let (runtime, p, device, binding) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    {
+        let mut devices = p.devices.lock().unwrap();
+        let devices = devices.as_mut().unwrap();
+        let mut duplicate = devices[0].clone();
+        duplicate.device_id = id("duplicate");
+        duplicate.system_name = "COM43".into();
+        duplicate.fingerprint.topology_path = Some("socket-b".into());
+        devices.push(duplicate);
+    }
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(&h, &device, &target, "requires_rebind").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+    h.clock.advance_ms(500);
+    // 原设备仍在同一位置。确认这只设备时，绑定字段可以完全不变。
+    let original = runtime.descriptor(&device.id).unwrap();
+    assert_eq!(original.system_name, "COM42");
+    assert_eq!(original.fingerprint, binding.lock().unwrap().fingerprint);
+    assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
+    let confirmed = open_bound(&h, &device).await.unwrap();
+    assert_eq!(confirmed.session_id, opened.session_id);
+    assert_eq!(
+        confirmed.session_epoch,
+        opened.session_epoch.checked_next().unwrap()
+    );
+    await_reconnect_state(&h, &device, &session_target(&h, &confirmed), "idle").await;
+    assert_eq!(h.probe.opens.load(Ordering::SeqCst), 2);
+    h.host.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn topology_change_is_observable_requires_rebind_and_never_opens() {
     let h = support::Harness::new().await;
-    let (runtime, p, device, _) = attach(&h, true).await;
-    let opened = h
-        .host
-        .devices()
-        .open_authorized(
-            &h.actor,
-            &device,
-            bound_params(),
-            Arc::new(AtomicBool::new(false)),
-        )
-        .await
-        .unwrap();
+    let (runtime, p, device, binding) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
     let target = session_target(&h, &opened);
     p.devices.lock().unwrap().as_mut().unwrap()[0]
         .fingerprint
         .topology_path = Some("different-socket".into());
-    runtime.refresh().await.unwrap();
+    let moved = runtime.refresh().await.unwrap();
+    let moved = moved
+        .devices
+        .iter()
+        .find(|d| d.system_name == "COM42")
+        .unwrap();
     h.probe.read_fails.store(true, Ordering::SeqCst);
     support::until(|| h.probe.closes.load(Ordering::SeqCst) == 1).await;
     h.probe.read_fails.store(false, Ordering::SeqCst);
     h.clock.advance_ms(100000);
     await_reconnect_state(&h, &device, &target, "requires_rebind").await;
+    let moved_target = h.device(moved.device_id.as_str());
+    let error = open_bound(&h, &moved_target).await.unwrap_err();
+    assert_eq!(error.code, "REQUIRES_REBIND");
+    // 已提示重绑后，即使旧位置重新出现，也不能再由原责任认领设备。
+    p.devices.lock().unwrap().as_mut().unwrap()[0]
+        .fingerprint
+        .topology_path = Some("socket-a".into());
+    h.clock.advance_ms(500);
+    let restored = runtime.refresh().await.unwrap();
+    let restored = restored
+        .devices
+        .iter()
+        .find(|d| d.system_name == "COM42")
+        .unwrap();
+    assert_ne!(restored.device_id, device.id);
+    assert_eq!(
+        h.host.devices().snapshot(&target).await.unwrap().state,
+        SessionState::Disconnected
+    );
+    // 更新已确认的绑定本身不打开端口，下一次显式打开才登记新责任。
+    binding.lock().unwrap().device_id = restored.device_id.clone();
     assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
+    let confirmed = h.device(restored.device_id.as_str());
+    let reopened = open_bound(&h, &confirmed).await.unwrap();
+    await_reconnect_state(&h, &confirmed, &session_target(&h, &reopened), "idle").await;
+    assert_eq!(h.probe.opens.load(Ordering::SeqCst), 2);
     h.host.shutdown().await.unwrap();
 }
 
@@ -737,22 +1391,81 @@ async fn host_restart_advances_epoch_and_does_not_restore_old_reconnect_responsi
     host.shutdown().await.unwrap();
 }
 
+fn history(target: &Target) -> StreamReadParams {
+    StreamReadParams {
+        session_id: target.id.clone(),
+        session_epoch: target.session_epoch.unwrap(),
+        start_event_seq: 1.into(),
+        max_events: 20.into(),
+        max_bytes: 65536.into(),
+    }
+}
+
+async fn read_rx(h: &support::Harness, target: &Target, expected: &str) -> StreamReadResult {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let (page, _lease) = h
+                .host
+                .streams()
+                .read_prepared(&h.actor, history(target))
+                .await
+                .unwrap()
+                .into_parts();
+            assert!(!page.has_more);
+            assert!(page.events.iter().all(|event| event.session_id == target.id
+                && Some(event.session_epoch) == target.session_epoch));
+            if let Some(rx) = page.events.iter().find_map(|event| match &event.payload {
+                RawPayload::Rx(rx) => Some(rx),
+                _ => None,
+            }) {
+                assert_eq!(rx.bytes_base64.as_str(), expected);
+                assert_eq!(rx.byte_start, U64::from(0));
+                return page;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
 #[tokio::test]
 async fn settled_rx_failure_with_old_queued_tx_reconnects_without_replaying_queue() {
-    let h = support::Harness::new().await;
-    let (_, _, device, _) = attach(&h, true).await;
-    let opened = h
+    let (peer, incoming) = std::sync::mpsc::sync_channel::<&[u8]>(1);
+    let incoming = Mutex::new(incoming);
+    let h = support::Harness::with_probe(support::Probe {
+        read_source: Some(Box::new(move |limit, wait| {
+            let bytes = incoming
+                .lock()
+                .unwrap()
+                .recv_timeout(wait)
+                .unwrap_or_default();
+            assert!(bytes.len() <= limit);
+            Ok(ReadBlock {
+                bytes: bytes.into(),
+                message: None,
+            })
+        })),
+        ..Default::default()
+    })
+    .await;
+    let (runtime, provider, device, _) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    let reader = h
         .host
-        .devices()
-        .open_authorized(
+        .streams()
+        .open_session_events(
             &h.actor,
-            &device,
-            bound_params(),
-            Arc::new(AtomicBool::new(false)),
+            &StreamKey {
+                session_id: target.id.clone(),
+                session_epoch: opened.session_epoch,
+            },
         )
         .await
         .unwrap();
-    let target = session_target(&h, &opened);
+    peer.try_send(b"before").unwrap();
+    read_rx(&h, &target, "YmVmb3Jl").await;
     let gate = Arc::new(Gate::default());
     h.probe.steps.lock().unwrap().push_back(support::WriteStep {
         accepted: 5,
@@ -792,6 +1505,24 @@ async fn settled_rx_failure_with_old_queued_tx_reconnects_without_replaying_queu
     support::until(|| h.probe.closes.load(Ordering::SeqCst) == 1).await;
     h.probe.read_fails.store(false, Ordering::SeqCst);
     await_reconnect_state(&h, &device, &target, "waiting").await;
+    let before = read_rx(&h, &target, "YmVmb3Jl").await;
+    // 同型号的另一只适配器占用旧端口，原设备带着同一份身份依据换号回来。
+    let mut original = provider.devices.lock().unwrap().as_ref().unwrap()[0].clone();
+    let mut replacement = original.clone();
+    replacement.device_id = id("replacement");
+    replacement.fingerprint.serial_number = Some("unit-b".into());
+    replacement.fingerprint.topology_path = Some("socket-b".into());
+    *provider.devices.lock().unwrap() = Ok(vec![replacement.clone()]);
+    runtime.refresh().await.unwrap();
+    original.system_name = "COM43".into();
+    *provider.devices.lock().unwrap() = Ok(vec![replacement, original]);
+    let restored = runtime.refresh().await.unwrap();
+    assert!(
+        restored
+            .devices
+            .iter()
+            .any(|entry| entry.device_id == device.id && entry.system_name == "COM43")
+    );
     h.clock.advance_ms(500);
     let next = Target {
         session_epoch: Some(opened.session_epoch.checked_next().unwrap()),
@@ -799,7 +1530,23 @@ async fn settled_rx_failure_with_old_queued_tx_reconnects_without_replaying_queu
     };
     await_reconnect_state(&h, &device, &next, "idle").await;
     assert_eq!(h.probe.opens.load(Ordering::SeqCst), 2);
+    peer.try_send(b"after").unwrap();
+    let after = read_rx(&h, &next, "YWZ0ZXI=").await;
+    assert!(
+        !after
+            .events
+            .iter()
+            .any(|event| matches!(event.payload, RawPayload::TxIntent(_) | RawPayload::Tx(_)))
+    );
+    // 新代已接收，旧代读取器仍可重读已结算的历史和断线终态。
+    let (retained, end) = reader.read_prepared(history(&target)).await.unwrap();
+    assert_eq!(retained.into_parts().0, before);
+    assert!(matches!(
+        end.unwrap().reason,
+        SessionEndReason::BackendFault { .. }
+    ));
     assert_eq!(h.write_count(), 1);
+    assert_eq!(h.probe.writes.lock().unwrap()[0].1, [1, 2, 3, 4, 5]);
     h.host.shutdown().await.unwrap();
 }
 

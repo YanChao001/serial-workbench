@@ -1,4 +1,5 @@
 import {
+  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -24,7 +25,6 @@ import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/lib/settings-model";
 import { restoreSidebarWidth, sidebarWidthFields } from "@/lib/client-settings";
-import { WorkbenchTools } from "@/features/workbench/workbench-tools";
 import { workbenchToolLabels } from "@/features/workbench/tool-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
@@ -46,6 +46,12 @@ import {
 } from "@/features/workbench/protocol-learning-model";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { useFirmwareTask } from "@/features/workbench/use-firmware-task";
+
+// 串口基本收发不依赖工具面板。首次打开面板时加载，保留工作台和已连接会话。
+const WorkbenchTools = lazy(async () => ({
+  default: (await import("@/features/workbench/workbench-tools"))
+    .WorkbenchTools,
+}));
 
 function advertisesReplayParam(
   catalog: readonly ActionSpec[],
@@ -174,16 +180,15 @@ export default function Overview({
     });
     return true;
   }
-  const latestWorkspaceDrafts = useRef(workspaceDrafts);
-  latestWorkspaceDrafts.current = workspaceDrafts;
   const workspaceScope = JSON.stringify([
     attachmentKey,
     scopeOf(workspaceBase),
   ]);
   const workspaceDraft = workspaceDrafts[workspaceScope];
   const setWorkspaceDraft = useCallback(
-    (value: WorkspaceDocument) =>
+    (value: WorkspaceDocument, expected?: WorkspaceDocument) =>
       setWorkspaceDrafts((current) => {
+        if (expected && current[workspaceScope] !== expected) return current;
         if (sameWorkspace(value, workspaceBase?.document.value)) {
           const next = { ...current };
           delete next[workspaceScope];
@@ -492,6 +497,7 @@ export default function Overview({
       takeoverDone: t("workbench.takeoverDone"),
       terminal: t("workbench.terminal"),
       text: t("workbench.text"),
+      binary: t("websocketConnection.binary"),
       hex: t("workbench.hex"),
       split: t("workbench.split"),
       freeze: t("workbench.freeze"),
@@ -543,6 +549,7 @@ export default function Overview({
       configurationApplied: t("workbench.configurationApplied"),
       configurationUncertain: t("workbench.configurationUncertain"),
       controlEvent: t("workbench.controlEvent"),
+      emptyMessage: t("workbench.emptyMessage"),
       emptyStream: t("workbench.emptyStream"),
       send: t("workbench.send"),
       draft: t("workbench.draft"),
@@ -816,6 +823,7 @@ export default function Overview({
       rejected: t("workbench.rejected"),
       emptyDraft: t("workbench.emptyDraft"),
       sendLimit: t("workbench.sendLimit"),
+      fileProtocolConflict: t("nativeError.fileProtocolConflict"),
       sendNotAllowed: t("workbench.sendNotAllowed"),
       streamUnavailable: t("workbench.streamUnavailable"),
       errorDetails: t("workbench.errorDetails"),
@@ -908,7 +916,6 @@ export default function Overview({
                   request: activeIdentity.current.request + 1,
                 };
                 activeIdentity.current = expected;
-                const before = latestWorkspaceDrafts.current[workspaceScope];
                 const width =
                   workspaceSidebar?.width ?? settings?.settings.sidebarWidth;
                 const { sidebarWidthCustom: _custom, ...layout } = value.layout;
@@ -923,12 +930,15 @@ export default function Overview({
                   signal,
                 );
                 if (signal?.aborted) return;
-                if (!acknowledge(result, expected)) return;
-                if (latestWorkspaceDrafts.current[workspaceScope] === before)
-                  setWorkspaceDrafts((current) => ({
-                    ...current,
-                    [workspaceScope]: result.document.value,
-                  }));
+                if (!acknowledge(result, expected) || !workspaceDraft) return;
+                // 只结清本次提交的草稿。已保存内容由工作区最新修订提供。
+                setWorkspaceDrafts((current) => {
+                  if (current[workspaceScope] !== workspaceDraft)
+                    return current;
+                  const next = { ...current };
+                  delete next[workspaceScope];
+                  return next;
+                });
               }
             : undefined
         }

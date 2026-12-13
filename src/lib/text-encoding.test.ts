@@ -15,12 +15,13 @@ beforeAll(async () => {
   await prepareTextEncoding("gbk");
 });
 it.each([
-  ["utf-8", "你好", [0xe4, 0xbd, 0xa0, 0xe5, 0xa5, 0xbd]],
+  ["utf-8", "你😀", [0xe4, 0xbd, 0xa0, 0xf0, 0x9f, 0x98, 0x80]],
   ["gbk", "你好", [0xc4, 0xe3, 0xba, 0xc3]],
+  ["gb18030", "你😀", [0xc4, 0xe3, 0x94, 0x39, 0xfc, 0x36]],
   ["big5", "中文", [0xa4, 0xa4, 0xa4, 0xe5]],
   ["shift-jis", "日本", [0x93, 0xfa, 0x96, 0x7b]],
-  ["utf-16le", "你好", [0x60, 0x4f, 0x7d, 0x59]],
-  ["utf-16be", "你好", [0x4f, 0x60, 0x59, 0x7d]],
+  ["utf-16le", "你😀", [0x60, 0x4f, 0x3d, 0xd8, 0x00, 0xde]],
+  ["utf-16be", "你😀", [0x4f, 0x60, 0xd8, 0x3d, 0xde, 0x00]],
   ["latin1", "é", [0xe9]],
   ["ascii", "ABC", [65, 66, 67]],
 ] satisfies [TextEncoding, string, number[]][])(
@@ -39,11 +40,19 @@ it.each([
     expect([...observed]).toEqual(expected);
     observed.fill(0);
     expect([...preview.readBytes()]).toEqual(expected);
+    for (let cut = 1; cut < bytes.length; cut++) {
+      const decoder = createTextDecoder(encoding, { fatal: true });
+      expect(
+        decoder.decode(bytes.subarray(0, cut), { stream: true }) +
+          decoder.decode(bytes.subarray(cut)),
+        `split at byte ${cut}`,
+      ).toBe(text);
+    }
     const decoder = createTextDecoder(encoding, { fatal: true });
-    expect(
-      decoder.decode(bytes.slice(0, 1), { stream: true }) +
-        decoder.decode(bytes.slice(1)),
-    ).toBe(text);
+    const chunks = expected.map((byte) =>
+      decoder.decode(Uint8Array.of(byte), { stream: true }),
+    );
+    expect(chunks.join("") + decoder.decode()).toBe(text);
     expect(convertSendDraft(text, "text", "hex", encoding)).toEqual({
       ok: true,
       draft: expected

@@ -5,12 +5,8 @@ import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
-import {
-  compileIntegerSampler,
-  ProtocolFieldError,
-} from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
-import { chartReadingValue } from "./field-chart-model";
-import { sampleFieldTrace } from "./field-chart-trace";
+import { compileChartSampler } from "./field-chart-model";
+import { collectColumnTrace, sampleFieldTrace } from "./field-chart-trace";
 import { createFixedReceiveScan } from "./fixed-receive-frame-scan";
 
 export const liveChartCapacity = 1_000_000;
@@ -65,13 +61,10 @@ export type LiveChartPreview = {
 export function createLiveChart(input: LiveChartInput) {
   const { width, fields } = input;
   const anchor = parseU64(input.anchor);
-  const { codec, definition } = compileProtocolFieldDocument(
-    input.definition,
-    input.format,
-  );
+  const document = compileProtocolFieldDocument(input.definition, input.format);
   if (
     anchor === undefined ||
-    width !== codec.byteLength ||
+    width !== document.codec.byteLength ||
     !fields.length ||
     fields.length > liveChartChannelLimit ||
     new Set(fields).size !== fields.length
@@ -80,19 +73,7 @@ export function createLiveChart(input: LiveChartInput) {
 
   const columns = fields.map(() => new Float64Array(liveChartCapacity));
   const values = new Float64Array(fields.length);
-  const sample =
-    compileIntegerSampler(definition, width, fields) ??
-    ((bytes: Uint8Array, values: Float64Array) => {
-      try {
-        const readings = codec.decode(bytes);
-        for (const [index, field] of fields.entries()) {
-          values[index] = chartReadingValue(readings, field) ?? NaN;
-        }
-      } catch (error) {
-        if (!(error instanceof ProtocolFieldError)) throw error;
-        values.fill(NaN);
-      }
-    });
+  const sample = compileChartSampler(document, fields);
   const offsets = new BigUint64Array(liveChartCapacity);
   const firstEvents = new BigUint64Array(liveChartCapacity);
   const lastEvents = new BigUint64Array(liveChartCapacity);
@@ -142,32 +123,17 @@ export function createLiveChart(input: LiveChartInput) {
     end: number,
     mark?: (phase: keyof LiveChartPreviewWork) => void,
   ): Trace {
-    const column = columns[channel]!;
-    const segments: { index: number; value: number }[][] = [];
-    let current: (typeof segments)[number] | undefined;
-    let minimum = Infinity;
-    let maximum = -Infinity;
-    for (let index = start; index < end; index++) {
-      const slot = index % liveChartCapacity;
-      const value = column[slot]!;
-      if (!Number.isFinite(value)) {
-        current = undefined;
-        continue;
-      }
-      if (!current || breaks[slot]) {
-        current = [];
-        segments.push(current);
-      }
-      current.push({ index, value });
-      minimum = Math.min(minimum, value);
-      maximum = Math.max(maximum, value);
-    }
+    const {
+      segments,
+      min: minimum,
+      max: maximum,
+      scale,
+    } = collectColumnTrace(columns[channel]!, breaks, start, end);
     mark?.("scanMs");
     const id = fields[channel]!;
     if (!segments.length)
       return { id, path: "", minimum: undefined, maximum: undefined };
 
-    const scale = Math.max(Math.abs(minimum), Math.abs(maximum)) || 1;
     const min = minimum / scale;
     const range = maximum / scale - min;
     const x = (index: number) =>

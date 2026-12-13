@@ -7,7 +7,6 @@ import type {
   SessionSnapshot,
   WireFrame,
 } from "@serial-workbench/contracts";
-import type { ProjectionEvent } from "@serial-workbench/host-client";
 import { HostRequestError } from "@serial-workbench/host-client";
 import {
   DEFAULT_RECEIVE_HISTORY,
@@ -75,6 +74,17 @@ async function setupReader(
     scopeId: "opaque-raw",
     position: "0",
   });
+  const stateCursor = () => ({
+    ...cursor(),
+    scopeId: "opaque-state",
+    position: session.revision,
+  });
+  let stateChannel: {
+    id: string;
+    query: Query;
+    deliver: (frame: WireFrame) => void;
+  };
+  let stateCount = 0;
   const deliveries: Array<{
     query: Query;
     batch: (value: RawBatch) => void;
@@ -93,6 +103,20 @@ async function setupReader(
           result: {
             kind: "scopes",
             value: { scopes: [{ scopeId: "opaque-state", target: target() }] },
+          },
+        };
+      if (query.actionId === "state.snapshot")
+        return {
+          ok: true,
+          result: {
+            kind: "snapshot",
+            value: {
+              hostId: attachment.hostId,
+              instanceEpoch: attachment.instanceEpoch,
+              revision: session.revision,
+              cursor: stateCursor(),
+              state: JSON.parse(JSON.stringify(session)),
+            },
           },
         };
       if (query.actionId === "device.list")
@@ -135,7 +159,10 @@ async function setupReader(
       }
       throw new Error(query.actionId);
     }),
-    subscribe: vi.fn(),
+    subscribe: vi.fn(async (query, deliver) => {
+      stateChannel = { id: `state-${stateCount++}`, query, deliver };
+      return stateChannel.id;
+    }),
     unsubscribe: vi.fn().mockResolvedValue(undefined),
     rawUnsubscribe: vi.fn().mockResolvedValue(undefined),
     ack: vi.fn().mockResolvedValue(undefined),
@@ -172,25 +199,6 @@ async function setupReader(
     }),
   };
   const connection = await createHostConnection(native);
-  let project: (event: ProjectionEvent) => void = () => {};
-  const emitSession = () =>
-    project({
-      type: "snapshot",
-      snapshot: {
-        hostId: attachment.hostId,
-        instanceEpoch: attachment.instanceEpoch,
-        revision: session.revision,
-        cursor: { ...cursor(), scopeId: "opaque-state" },
-        state: JSON.parse(JSON.stringify(session)),
-      },
-    });
-  vi.spyOn(connection.client, "subscribe").mockImplementation(
-    async (_id, listener) => {
-      project = listener;
-      emitSession();
-      return () => {};
-    },
-  );
   const connectDevice = vi.fn(async () => session);
   const workspace = createHostWorkspace(connection, {
     connectDevice,
@@ -236,11 +244,288 @@ async function setupReader(
     batch,
     session,
     updateSession(value: SessionSnapshot) {
+      const previousCursor = stateCursor();
       session = value;
-      emitSession();
+      stateChannel.deliver({
+        channel: "state",
+        requestId: stateChannel.query.requestId,
+        body: {
+          type: "delta",
+          subscriptionId: stateChannel.id,
+          delta: {
+            eventType: "session.changed",
+            cursor: stateCursor(),
+            previousCursor,
+            revision: session.revision,
+            payload: JSON.parse(JSON.stringify(session)),
+          },
+        },
+      });
+    },
+    replaceSessionTarget(value: SessionSnapshot) {
+      session = value;
+      stateChannel.deliver({
+        channel: "state",
+        requestId: stateChannel.query.requestId,
+        body: {
+          type: "subscriptionEnded",
+          subscriptionId: stateChannel.id,
+          error: {
+            code: "EPOCH_MISMATCH",
+            message: "Session epoch changed",
+            retryable: false,
+          },
+        },
+      });
     },
   };
 }
+describe("Raw history across automatic reconnect", () => {
+  function recovering(session: SessionSnapshot): SessionSnapshot {
+    return {
+      ...session,
+      revision: String(BigInt(session.revision) + 1n),
+      state: "disconnected",
+      reconnect: { state: "attempting", attempts: "1" },
+    };
+  }
+  function reopened(session: SessionSnapshot): SessionSnapshot {
+    return {
+      ...session,
+      revision: String(BigInt(session.revision) + 1n),
+      sessionEpoch: String(BigInt(session.sessionEpoch) + 1n),
+      state: "open",
+      reconnect: undefined,
+    };
+  }
+
+  it("re-resolves the session after EPOCH_MISMATCH and keeps only the preceding display without replaying writes or cursors", async () => {
+    const h = await setupReader();
+    const id = h.session.sessionId;
+    const read = () => h.workspace.getSnapshot().state.streams.get(id);
+    const stop = h.workspace.watchSession(id, () => {});
+    try {
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+      // Both records are still waiting for the UI's coalesced snapshot.
+      h.batch(0, "0", "2", 2);
+      const attempt = recovering(h.session);
+      const next = reopened(attempt);
+      h.updateSession(attempt);
+      h.replaceSessionTarget(next);
+      expect(read()?.previousEpoch).toBeUndefined();
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
+      expect(read()?.items).toEqual([]);
+      expect(h.native.unsubscribe).toHaveBeenCalledExactlyOnceWith(
+        "state-0",
+        "3",
+      );
+      expect(h.native.rawUnsubscribe).toHaveBeenCalledExactlyOnceWith(
+        "raw-0",
+        "3",
+      );
+      const control = vi
+        .mocked(h.native.request)
+        .mock.calls.flatMap(([request]) =>
+          request.method === "action.query" &&
+          request.params.actionId.startsWith("state.")
+            ? [request.params]
+            : [],
+        );
+      expect(control.map((query) => query.actionId)).toEqual([
+        "state.scopes",
+        "state.snapshot",
+        "state.scopes",
+        "state.snapshot",
+      ]);
+      const target = { sessionId: id, sessionEpoch: next.sessionEpoch };
+      expect(control.at(-1)?.target).toMatchObject(target);
+      expect(
+        vi.mocked(h.native.subscribe).mock.calls.at(-1)?.[0],
+      ).toMatchObject({
+        actionId: "state.subscribe",
+        target,
+        params: { after: { scopeId: "opaque-state", position: next.revision } },
+      });
+      expect(h.native.rawRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: expect.objectContaining({
+            actionId: "stream.cursor",
+            target: expect.objectContaining(target),
+          }),
+        }),
+        "3",
+      );
+      expect(h.deliveries[1]?.query).toMatchObject({
+        actionId: "stream.subscribe",
+        target,
+        params: { after: { position: "0" } },
+      });
+      const previous = read()?.previousEpoch;
+      expect(previous).toMatchObject({
+        sessionEpoch: h.session.sessionEpoch,
+        items: [
+          { event: { sessionEpoch: h.session.sessionEpoch, eventSeq: "1" } },
+          { event: { sessionEpoch: h.session.sessionEpoch, eventSeq: "2" } },
+        ],
+        trimmed: false,
+      });
+      expect(previous).not.toHaveProperty("sourceItems");
+      expect(previous).not.toHaveProperty("sourceSubscriptionId");
+      h.batch(0, "2", "3");
+      h.batch(1, "0", "1");
+      const first = [
+        { event: { sessionEpoch: next.sessionEpoch, eventSeq: "1" } },
+      ];
+      expect(read()).toMatchObject({
+        items: first,
+        sourceItems: first,
+        error: null,
+      });
+      expect(read()?.previousEpoch).toBe(previous);
+
+      setReceiveHistoryLimits({ ...DEFAULT_RECEIVE_HISTORY, maxRecords: 1 });
+      expect(read()?.previousEpoch).toMatchObject({
+        trimmed: true,
+        items: [{ event: { eventSeq: "2" } }],
+      });
+      expect(previous?.items).toHaveLength(2);
+
+      const retry = recovering(next);
+      h.updateSession(retry);
+      expect(read()?.previousEpoch).toBeUndefined();
+      h.replaceSessionTarget(reopened(retry));
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-2"));
+      expect(read()?.previousEpoch).toMatchObject({
+        sessionEpoch: next.sessionEpoch,
+        items: first,
+      });
+      expect(read()?.previousEpoch).not.toHaveProperty("previousEpoch");
+      expect(h.connectDevice).not.toHaveBeenCalled();
+      expect(
+        vi
+          .mocked(h.native.request)
+          .mock.calls.every(([request]) => request.method === "action.query"),
+      ).toBe(true);
+      stop();
+      expect(read()).toBeUndefined();
+    } finally {
+      setReceiveHistoryLimits(DEFAULT_RECEIVE_HISTORY);
+      h.workspace.dispose();
+    }
+  });
+
+  it.each(["rebind", "stopped", "device-changed", "epoch-skipped"])(
+    "does not transfer display history after %s",
+    async (kind) => {
+      const h = await setupReader();
+      const id = h.session.sessionId;
+      const read = () => h.workspace.getSnapshot().state.streams.get(id);
+      const stop = h.workspace.watchSession(id, () => {});
+      try {
+        await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+        h.batch(0, "0", "1");
+        const attempt = recovering(h.session);
+        if (kind === "rebind" || kind === "stopped")
+          attempt.reconnect = {
+            state: kind === "rebind" ? "requires_rebind" : "stopped",
+            attempts: "0",
+          };
+        const next = reopened(attempt);
+        if (kind === "device-changed") next.deviceId = "another-device";
+        if (kind === "epoch-skipped")
+          next.sessionEpoch = String(BigInt(next.sessionEpoch) + 1n);
+        h.updateSession(attempt);
+        expect(read()?.items).toHaveLength(1);
+        expect(h.deliveries).toHaveLength(1);
+        h.updateSession(next);
+        await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
+        expect(read()?.previousEpoch).toBeUndefined();
+        expect(read()?.items).toEqual([]);
+        h.updateSession({
+          ...attempt,
+          revision: String(BigInt(next.revision) + 1n),
+        });
+        expect(read()?.sourceSubscriptionId).toBe("raw-1");
+      } finally {
+        stop();
+        h.workspace.dispose();
+      }
+    },
+  );
+
+  it("discards the previous display on loss of source access and clears stream snapshots at disposal", async () => {
+    const h = await setupReader();
+    const id = h.session.sessionId;
+    const read = () => h.workspace.getSnapshot().state.streams.get(id);
+    h.workspace.watchSession(id, () => {});
+    try {
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+      h.batch(0, "0", "1");
+      const attempt = recovering(h.session);
+      h.updateSession({
+        ...attempt,
+        reconnect: { state: "waiting", attempts: "0" },
+      });
+      h.replaceSessionTarget(reopened(attempt));
+      await waitFor(() => expect(read()?.previousEpoch).toBeDefined());
+      const current = h.deliveries[1]!;
+      current.lifecycle({
+        requestId: current.query.requestId,
+        channel: "raw",
+        body: {
+          type: "subscriptionEnded",
+          subscriptionId: current.id,
+          error: {
+            code: "PERMISSION_DENIED",
+            message: "Revoked",
+            retryable: false,
+          },
+        },
+      });
+      expect(read()?.previousEpoch).toBeUndefined();
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-2"));
+      expect(read()?.previousEpoch).toBeUndefined();
+    } finally {
+      h.workspace.dispose();
+    }
+    expect(read()).toBeUndefined();
+  });
+
+  it("never exposes the previous display when Raw authorization fails on the new target", async () => {
+    const h = await setupReader();
+    const id = h.session.sessionId;
+    const read = () => h.workspace.getSnapshot().state.streams.get(id);
+    const exposed = vi.fn();
+    const stop = h.workspace.watchSession(id, () => {
+      if (read()?.previousEpoch) exposed();
+    });
+    try {
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+      h.batch(0, "0", "1");
+      const attempt = recovering(h.session);
+      h.updateSession(attempt);
+      vi.mocked(h.native.rawSubscribe).mockRejectedValue(
+        new HostRequestError({
+          code: "PERMISSION_DENIED",
+          message: "No Raw access",
+          retryable: false,
+        }),
+      );
+      h.replaceSessionTarget(reopened(attempt));
+      await waitFor(() =>
+        expect(read()?.error).toMatchObject({ code: "PERMISSION_DENIED" }),
+      );
+      expect(exposed).not.toHaveBeenCalled();
+      expect(read()?.items).toEqual([]);
+      expect(read()?.sourceSubscriptionId).toBeUndefined();
+      expect(read()?.previousEpoch).toBeUndefined();
+    } finally {
+      stop();
+      h.workspace.dispose();
+    }
+  });
+});
+
 describe("Host raw reader owner", () => {
   it("reserves advertised reader memory separately from the delivery credit window", async () => {
     const h = await setupReader({
@@ -428,14 +713,65 @@ describe("Host raw reader owner", () => {
     },
   );
 
+  it.each(["closed", "new-epoch"])(
+    "never publishes an old subscription alongside a %s projection",
+    async (kind) => {
+      const h = await setupReader();
+      const id = h.session.sessionId;
+      const stop = h.workspace.watchSession(id, () => {});
+      await waitFor(() => expect(h.deliveries).toHaveLength(1));
+      h.batch(0, "0", "2", 2);
+      const seen: { subscription?: string; count: number }[] = [];
+      const unsubscribe = h.workspace.subscribe(() => {
+        const state = h.workspace.getSnapshot().state;
+        if (state.sessions.find((s) => s.sessionId === id)?.revision !== "2")
+          return;
+        const view = state.streams.get(id);
+        seen.push({
+          subscription: view?.sourceSubscriptionId,
+          count: view?.items.length ?? 0,
+        });
+      });
+      try {
+        h.updateSession({
+          ...h.session,
+          revision: "2",
+          state: kind === "closed" ? "closed" : "open",
+          sessionEpoch:
+            kind === "closed"
+              ? h.session.sessionEpoch
+              : String(BigInt(h.session.sessionEpoch) + 1n),
+        });
+        expect(seen.length).toBeGreaterThan(0);
+        for (const frame of seen)
+          expect(frame).toEqual({
+            subscription: undefined,
+            count: kind === "closed" ? 2 : 0,
+          });
+      } finally {
+        unsubscribe();
+        stop();
+        h.workspace.dispose();
+      }
+    },
+  );
+
   it("quietly retires a closed session without clearing received bytes or reopening Raw", async () => {
     vi.mocked(reportClientError).mockClear();
     const h = await setupReader();
     const stop = h.workspace.watchSession(h.session.sessionId, () => {});
     await waitFor(() => expect(h.deliveries).toHaveLength(1));
     h.batch(0, "0", "1");
+    expect(
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
+        ?.sourceSubscriptionId,
+    ).toBe(h.deliveries[0]!.id);
     h.updateSession({ ...h.session, state: "closed", revision: "2" });
     expect(h.native.rawUnsubscribe).toHaveBeenCalledWith("raw-0", "3");
+    expect(
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
+        ?.sourceSubscriptionId,
+    ).toBeUndefined();
     const old = h.deliveries[0]!;
     old.lifecycle({
       requestId: old.query.requestId,
@@ -650,7 +986,10 @@ describe("Host raw reader owner", () => {
           ...h.session,
           revision: "2",
           state: change === "closed-projection" ? "closed" : "open",
-          sessionEpoch: change === "new-epoch" ? "42" : h.session.sessionEpoch,
+          sessionEpoch:
+            change === "new-epoch"
+              ? String(BigInt(h.session.sessionEpoch) + 1n)
+              : h.session.sessionEpoch,
         });
       resolve(
         parseReply({
@@ -715,6 +1054,63 @@ describe("Host raw reader owner", () => {
     ).toBe(false);
     stop();
     h.workspace.dispose();
+  });
+
+  it("rechecks write access across read-only transitions without reviving a late allow or restarting Raw", async () => {
+    const h = await setupReader();
+    const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+    try {
+      await waitFor(() => expect(h.deliveries).toHaveLength(1));
+      const target = h.deliveries[0]!.query.target;
+      const observed: (boolean | null)[] = [];
+      let finish!: () => void;
+      let checks = 0;
+      vi.spyOn(h.connection.client, "query").mockImplementation(
+        async (query) => {
+          if (query.actionId !== "action.check")
+            throw new Error(query.actionId);
+          const check = ++checks;
+          if (check === 2)
+            await new Promise<void>((resolve) => {
+              finish = resolve;
+            });
+          return {
+            kind: "action_check",
+            value: { actionId: "session.tx", target, allowed: check < 3 },
+          };
+        },
+      );
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "performance"],
+      });
+      h.workspace.watchActions(
+        [
+          {
+            actionId: "session.tx",
+            target,
+            params: { bytesBase64: "QQ==", writeWaitMs: "10" },
+          },
+        ],
+        (values) => observed.push(values[0]?.result?.allowed ?? null),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(observed).toEqual([null, true]);
+      h.updateSession({ ...h.session, revision: "2", readOnly: true });
+      expect(observed.at(-1)).toBeNull();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(checks).toBe(2);
+      h.updateSession({ ...h.session, revision: "3", readOnly: false });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(observed.slice(2)).not.toContain(true);
+      expect(observed.at(-1)).toBe(false);
+      expect(h.deliveries).toHaveLength(1);
+      expect(h.native.rawUnsubscribe).not.toHaveBeenCalled();
+    } finally {
+      stop();
+      h.workspace.dispose();
+      vi.useRealTimers();
+    }
   });
 
   it("does not retire a live raw reader when unrelated controls or same-epoch metadata change", async () => {
@@ -1231,17 +1627,32 @@ describe("Host raw reader owner", () => {
     }
   });
 
-  it("retains received bytes and its cursor when explicitly recovering a denied same-epoch reader", async () => {
+  it("hides denied bytes until the same-epoch subscription resumes from its original cursor", async () => {
     const h = await setupReader();
+    const read = () =>
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId);
+    const expectHidden = () => {
+      expect(read()).toMatchObject({
+        error: { code: "PERMISSION_DENIED" },
+        items: [],
+        trimmed: false,
+      });
+      expect(read()?.sourceSubscriptionId).toBeUndefined();
+      expect(read()?.sourceItems).toBeUndefined();
+      expect(read()?.removed).toBeUndefined();
+    };
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const stop = h.workspace.watchSession(h.session.sessionId, () => {});
     try {
       await waitFor(() => expect(h.deliveries).toHaveLength(1));
       h.batch(0, "0", "1");
       await waitFor(() => expect(h.native.rawRequest).toHaveBeenCalledTimes(3));
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
-          ?.sourceSubscriptionId,
-      ).toBe(h.deliveries[0]?.id);
+      expect(read()?.sourceSubscriptionId).toBe(h.deliveries[0]?.id);
+      const originalView = read();
+      expect(originalView?.sourceItems).toHaveLength(1);
       const original = vi.mocked(h.native.rawRequest).getMockImplementation()!;
       vi.mocked(h.native.rawRequest).mockResolvedValue(
         parseReply({
@@ -1267,17 +1678,22 @@ describe("Host raw reader owner", () => {
           },
         },
       });
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
-          ?.sourceSubscriptionId,
-      ).toBeUndefined();
+      expect(read()?.sourceSubscriptionId).toBeUndefined();
       await waitFor(() =>
-        expect(
-          h.workspace.getSnapshot().state.streams.get(h.session.sessionId)
-            ?.error,
-        ).toMatchObject({ code: "PERMISSION_DENIED" }),
+        expect(read()?.error).toMatchObject({ code: "PERMISSION_DENIED" }),
       );
+      expectHidden();
       vi.mocked(h.native.rawRequest).mockImplementation(original);
+      const subscribe = vi
+        .mocked(h.native.rawSubscribe)
+        .getMockImplementation()!;
+      vi.mocked(h.native.rawSubscribe).mockImplementationOnce(
+        async (...args) => {
+          const id = await subscribe(...args);
+          await ready;
+          return id;
+        },
+      );
       await h.workspace.trustedConnect(
         h.session.deviceId,
         undefined,
@@ -1287,18 +1703,20 @@ describe("Host raw reader owner", () => {
       expect(h.deliveries[1]?.query.params.after).toMatchObject({
         position: "1",
       });
+      expectHidden();
+      release();
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
+      expect(read()?.items).toEqual(originalView?.items);
+      expect(read()?.sourceItems).toEqual(originalView?.sourceItems);
       h.batch(0, "1", "2");
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
-      ).toHaveLength(1);
+      expect(read()?.items).toHaveLength(1);
       h.batch(1, "1", "2");
-      expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId),
-      ).toMatchObject({
+      expect(read()).toMatchObject({
         error: null,
         items: [expect.any(Object), expect.any(Object)],
       });
     } finally {
+      release();
       stop();
       h.workspace.dispose();
     }
@@ -1732,9 +2150,11 @@ describe("Host raw reader owner", () => {
     expect(h.deliveries.at(-1)?.query.params.after).toMatchObject({
       position: "1",
     });
-    expect(
-      h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
-    ).toHaveLength(1);
+    const denied = h.workspace
+      .getSnapshot()
+      .state.streams.get(h.session.sessionId);
+    expect(denied?.items).toEqual([]);
+    expect(denied?.sourceItems).toBeUndefined();
     await waitFor(() =>
       expect(h.native.rawUnsubscribe).toHaveBeenCalledTimes(4),
     );

@@ -58,6 +58,37 @@ test("mixed input uses the selected send encoding and submits the HEX draft with
     ]);
 });
 
+test("an unconnected send draft can undo and redo without opening a port or sending", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft" });
+  await draft.fill("AT");
+  await draft.press("ControlOrMeta+BracketRight");
+  await expect(draft).toHaveValue("  AT");
+
+  const shortcuts = ["ControlOrMeta+Shift+z"];
+  if (process.platform !== "darwin") shortcuts.push("Control+y");
+  for (const shortcut of shortcuts) {
+    await draft.press("ControlOrMeta+z");
+    await expect(draft).toHaveValue("AT");
+    await draft.press(shortcut);
+    await expect(draft).toHaveValue("  AT");
+    await expect(draft).toBeFocused();
+  }
+  expect(
+    await page.evaluate(() => {
+      const { connectCalls, invocations, sentBytes } = window.workbenchFixture;
+      return {
+        connectCalls,
+        tx: invocations.filter((call) => call.actionId === "session.tx"),
+        sentBytes,
+      };
+    }),
+  ).toEqual({ connectCalls: [], tx: [], sentBytes: [] });
+});
+
 test("multiline sending keeps keyboard selection and undo while mixed comments stay out of TX", async ({
   page,
 }) => {

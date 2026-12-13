@@ -1,7 +1,7 @@
 import {
   ContractValidationError,
   HOST_PROTOCOL_VERSION,
-  parseWireFrame,
+  parseHostToClientFrame,
   type IpcMessage,
   type Query,
   type RpcRequest,
@@ -67,7 +67,10 @@ class BrowserSocket {
           event.data.length > MAX_FRAME_BYTES
         )
           throw new ContractValidationError("Invalid Host WebSocket message");
-        this.receive(parseWireFrame(JSON.parse(event.data)), event.data.length);
+        this.receive(
+          parseHostToClientFrame(JSON.parse(event.data)),
+          event.data.length,
+        );
       } catch (error) {
         this.close(error instanceof Error ? error : connectionClosed());
       }
@@ -508,14 +511,20 @@ export async function createBrowserHostConnection(
       // Host 为每条 Control 连接保留一条 Raw 附着。视图用同一浏览器身份单独附着。
       const pending = createBrowserHostConnection(credential, {
         expectedHostId: connection.attachment.hostId,
+      }).then((view) => {
+        // 在交给等待方之前接管连接，覆盖兑现与 await 恢复之间的取消。
+        if (lifetime.aborted) {
+          view.dispose();
+          throw hostAbortError();
+        }
+        lifetime.addEventListener("abort", view.dispose, {
+          once: true,
+          signal: view.browser.closed,
+        });
+        return view;
       });
-      void pending.then(
-        (view) => {
-          if (lifetime.aborted) view.dispose();
-        },
-        () => {},
-      );
       const view = await waitForHost(pending, lifetime);
+      lifetime.throwIfAborted();
       if (
         view.attachment.instanceEpoch !== connection.attachment.instanceEpoch ||
         view.attachment.actorId !== connection.attachment.actorId ||
@@ -526,7 +535,6 @@ export async function createBrowserHostConnection(
           "Browser view Host attachment changed",
         );
       }
-      lifetime.addEventListener("abort", view.dispose, { once: true });
       return view;
     }
     return {

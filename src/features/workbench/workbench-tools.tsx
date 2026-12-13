@@ -149,7 +149,7 @@ export function WorkbenchTools({
   host: HostContextValue;
   base?: WorkspaceDocumentResult;
   draft?: WorkspaceDocument;
-  onChange: (value: WorkspaceDocument) => void;
+  onChange: (value: WorkspaceDocument, expected?: WorkspaceDocument) => void;
   onAcknowledged: (result: WorkspaceDocumentResult) => void;
   onLoaded: (result: WorkspaceDocumentResult) => void;
   onCancelOperation?: (
@@ -294,6 +294,20 @@ export function WorkbenchTools({
   const watchHostActions = host.watchActions;
   const catalog = host.state.catalog;
   const connection = host.connection;
+  const readQueue = useCallback(
+    async (target: Target, signal: AbortSignal) => {
+      if (!connection || connection.attachment.hostId !== target.hostId)
+        throw new Error("HOST_UNAVAILABLE");
+      const result = await connection.client.query(
+        connection.buildQuery("tx.queueStatus", target, {}),
+        signal,
+      );
+      signal.throwIfAborted();
+      if (result.kind !== "queue") throw new ContractValidationError();
+      return result.value;
+    },
+    [connection],
+  );
   const previewRedaction = useCallback(
     async (params: CaptureRedactionPreviewParams, signal: AbortSignal) => {
       if (!connection) throw new Error("HOST_UNAVAILABLE");
@@ -354,6 +368,7 @@ export function WorkbenchTools({
       return undefined;
     return {
       target,
+      configurationRevision: context.session.configurationRevision,
       startEventSeq: modbusStartEventSeq(context.items, target),
       invoke,
       waitForOperation: host.waitForOperation,
@@ -428,7 +443,8 @@ export function WorkbenchTools({
           configuration={context.configuration}
           session={context.session}
           error={
-            context.openError?.deviceId === context.templateConnection.deviceId
+            context.openError?.deviceId ===
+            context.templateConnection.device?.deviceId
               ? context.openError?.message
               : undefined
           }
@@ -455,6 +471,7 @@ export function WorkbenchTools({
         onWriteWaitModeChange={context.onWriteWaitModeChange}
         contextKey={attachmentKey}
         readInputs={host.sessionInputs}
+        readQueue={connection ? readQueue : undefined}
         session={context.session}
         target={context.target}
         operations={host.state.operations}
@@ -463,6 +480,7 @@ export function WorkbenchTools({
         invoke={invoke}
         waitForOperation={host.waitForOperation}
         watchActions={watchActions}
+        onCancelOperation={onCancelOperation}
         onConfigurationApplied={context.onConfigurationChange}
       />
     ) : (
@@ -530,6 +548,7 @@ export function WorkbenchTools({
           hostId={host.connection?.attachment.hostId}
           devicesStale={host.state.devicesStale}
           reviewBindingId={context.reviewDeviceBindingId}
+          onRebound={context.onDeviceRebound}
           workspace={base}
           recent={recent}
           labels={labels.devices}
@@ -1113,6 +1132,7 @@ export function WorkbenchTools({
       return (
         <LoopbackTool
           key={key}
+          sourceItems={context.sourceItems}
           operations={host.state.operations}
           access={
             access &&
@@ -1123,6 +1143,7 @@ export function WorkbenchTools({
               ? {
                   ...access,
                   source,
+                  instanceEpoch: connection.attachment.instanceEpoch,
                   async prepare(params, signal) {
                     const startEventSeq = await readSequenceCursor(
                       connection,
@@ -1427,6 +1448,8 @@ export function WorkbenchTools({
     const sessionAccess = protocolSessionAccess();
     const modbusTimeline = sessionAccess && {
       ...sessionAccess,
+      invoke: host.invoke,
+      requireAllowed,
       available: catalog.some(
         (spec) =>
           spec.actionId === modbusTimelineAction &&

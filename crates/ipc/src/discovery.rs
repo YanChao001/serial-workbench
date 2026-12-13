@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use serial_workbench_core::*;
 use std::{io::Read, path::Path};
 
+const DISCOVERY_MAX_BYTES: usize = 65_536;
+
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub enum DiscoveryFormat {
     // 1.0 was emitted by a v1 development candidate before separating the wire and record.
@@ -26,11 +28,14 @@ pub struct DiscoveryRecord {
 }
 impl DiscoveryRecord {
     pub fn read(path: &Path) -> HostResult<Self> {
-        let bytes = read_bounded_metadata(path, 65536).ok_or_else(unavailable)?;
+        let bytes =
+            read_bounded_metadata(path, DISCOVERY_MAX_BYTES as u64).ok_or_else(unavailable)?;
         serde_json::from_slice(&bytes).map_err(|_| unavailable())
     }
     pub fn write(&self, path: &Path) -> HostResult<()> {
-        crate::write_atomic(path, &serde_json::to_vec(self).map_err(|_| unavailable())?)
+        let bytes =
+            crate::frame::encode_frame(self, DISCOVERY_MAX_BYTES).map_err(|_| unavailable())?;
+        crate::write_atomic(path, &bytes)
     }
 }
 
@@ -62,19 +67,47 @@ mod tests {
         (root, namespace)
     }
 
-    #[test]
-    fn discovery_rejects_an_aliased_file() {
-        let (_root, namespace) = private_namespace();
-        let saved = namespace.join("discovery.json");
-        let record = DiscoveryRecord {
+    fn fixture_record() -> DiscoveryRecord {
+        DiscoveryRecord {
             host_id: Id::try_from("fixture-host").unwrap(),
             instance_epoch: 7.into(),
             endpoint: "fixture-endpoint".into(),
             pid: 123,
             format: DiscoveryFormat::V0_1,
             executable: None,
-        };
+        }
+    }
+
+    #[test]
+    fn oversized_discovery_keeps_the_last_readable_record() {
+        let (_root, namespace) = private_namespace();
+        let saved = namespace.join("discovery.json");
+        let mut record = fixture_record();
+        record.endpoint.clear();
+        let overhead = serde_json::to_vec(&record).unwrap().len();
+        record.endpoint = "a".repeat(DISCOVERY_MAX_BYTES - overhead);
         record.write(&saved).unwrap();
+        assert_eq!(
+            fs::metadata(&saved).unwrap().len(),
+            DISCOVERY_MAX_BYTES as u64
+        );
+        record.endpoint.push('b');
+        assert_eq!(
+            record.write(&saved).unwrap_err().code,
+            "STORAGE_UNAVAILABLE"
+        );
+        let previous = DiscoveryRecord::read(&saved).unwrap();
+        assert_eq!(
+            previous.endpoint,
+            record.endpoint[..record.endpoint.len() - 1]
+        );
+    }
+
+    #[test]
+    fn discovery_rejects_an_aliased_file() {
+        let (_root, namespace) = private_namespace();
+        let saved = namespace.join("discovery.json");
+        fixture_record().write(&saved).unwrap();
         assert!(DiscoveryRecord::read(&saved).is_ok());
         let alias = namespace.join("alias.json");
         fs::hard_link(&saved, &alias).unwrap();

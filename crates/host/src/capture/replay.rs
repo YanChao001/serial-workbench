@@ -3,8 +3,12 @@ use super::{
     recorded_peer::RecordedPeer,
     verify::{index_replay_directory, read_record_bytes},
 };
+use crate::files::references::RecordBudget;
 use serial_workbench_core::*;
+use serial_workbench_ipc::frame::encoded_length;
 use std::path::{Path, PathBuf};
+
+type RecordFit = HostResult<Option<(ReplayRecord, usize)>>;
 
 const REPLAY_SESSION_PREFIX: &str = "replay-";
 
@@ -266,7 +270,7 @@ impl ReplayReader {
         range: ReplayArchiveRange,
         max: usize,
         max_bytes: usize,
-        mut publish: impl FnMut(U64, &[u8]) -> HostResult<ReplayRecord>,
+        mut publish: impl FnMut(U64, &[u8], RecordBudget) -> RecordFit,
     ) -> HostResult<ReplayReadResult> {
         validate_read_budget(max, max_bytes)?;
         let total = self.archive.index.records.len();
@@ -305,7 +309,7 @@ impl ReplayReader {
             let next = if backwards { edge } else { position + 1 };
             result.next_record = (next as u64 + 1).into();
             result.at_end = next == total;
-            let overhead = serde_json::to_vec(&result).map_err(|_| corrupt())?.len();
+            let overhead = encoded_length(&result, max_bytes).map_err(|_| reply_limit())?;
             let remaining = max_bytes.saturating_sub(used + records.len() + overhead);
             let device_id = SourceIdentity::entry(&record.entry)
                 .device_id(&self.archive.sources)
@@ -344,7 +348,7 @@ impl ReplayReader {
         now: u64,
         mode: ReplayReadMode,
         report_playback: bool,
-        mut publish: impl FnMut(U64, &[u8]) -> HostResult<ReplayRecord>,
+        mut publish: impl FnMut(U64, &[u8], RecordBudget) -> RecordFit,
     ) -> HostResult<ReplayReadResult> {
         validate_read_budget(max, max_bytes)?;
         self.archive.ensure_directory()?;
@@ -402,7 +406,7 @@ impl ReplayReader {
             }
 
             let envelope = self.reply(advanced, vec![], report_playback);
-            let overhead = serde_json::to_vec(&envelope).map_err(|_| corrupt())?.len();
+            let overhead = encoded_length(&envelope, max_bytes).map_err(|_| reply_limit())?;
             let remaining = max_bytes.saturating_sub(used + records.len() + overhead);
             let device_id = SourceIdentity::entry(&record.entry)
                 .device_id(&self.archive.sources)
@@ -448,13 +452,16 @@ fn validate_read_budget(max: usize, max_bytes: usize) -> HostResult<()> {
 }
 
 fn validate_reply_budget(result: &ReplayReadResult, max_bytes: usize) -> HostResult<()> {
-    if serde_json::to_vec(result).map_err(|_| corrupt())?.len() > max_bytes {
-        return Err(HostError::new(
-            "LIMIT_EXCEEDED",
-            "Replay reply exceeds requested batch budget",
-        ));
-    }
-    Ok(())
+    encoded_length(result, max_bytes)
+        .map(|_| ())
+        .map_err(|_| reply_limit())
+}
+
+fn reply_limit() -> HostError {
+    HostError::new(
+        "LIMIT_EXCEEDED",
+        "Replay reply exceeds requested batch budget",
+    )
 }
 
 fn bounded_replay_record(
@@ -463,31 +470,46 @@ fn bounded_replay_record(
     device_id: Option<Id>,
     remaining: usize,
     first: bool,
-    publish: &mut impl FnMut(U64, &[u8]) -> HostResult<ReplayRecord>,
-) -> HostResult<Option<(ReplayRecord, usize)>> {
-    let ordinal = record.record_ordinal;
-    let inline = ReplayRecord::Inline {
-        record,
-        device_id: device_id.clone(),
-    };
-    let size = serde_json::to_vec(&inline).map_err(|_| corrupt())?.len();
-    if size <= remaining {
-        return Ok(Some((inline, size)));
+    publish: &mut impl FnMut(U64, &[u8], RecordBudget) -> RecordFit,
+) -> RecordFit {
+    let fitted = fit_record(record, device_id, remaining, |ordinal, budget| {
+        if first {
+            publish(ordinal, json, budget)
+        } else {
+            Ok(None)
+        }
+    })?;
+    if first && fitted.is_none() {
+        return Err(HostError::new(
+            "LIMIT_EXCEEDED",
+            "Replay reference exceeds requested batch budget",
+        ));
     }
-    if !first {
+    Ok(fitted)
+}
+
+/// 先尝试内联。回放仅首条允许引用，末段查询则允许任意位置使用引用。
+pub(super) fn fit_record(
+    record: CaptureRecord,
+    device_id: Option<Id>,
+    remaining: usize,
+    reference: impl FnOnce(U64, RecordBudget) -> RecordFit,
+) -> RecordFit {
+    if remaining == 0 {
         return Ok(None);
     }
-    if remaining > 0 {
-        let reference = publish(ordinal, json)?.with_device_id(device_id);
-        let size = serde_json::to_vec(&reference).map_err(|_| corrupt())?.len();
-        if size <= remaining {
-            return Ok(Some((reference, size)));
-        }
+    let budget = RecordBudget {
+        remaining,
+        device_id,
+    };
+    let ordinal = record.record_ordinal;
+    if let Some(inline) = budget.fit(ReplayRecord::Inline {
+        record,
+        device_id: None,
+    }) {
+        return Ok(Some(inline));
     }
-    Err(HostError::new(
-        "LIMIT_EXCEEDED",
-        "Replay reference exceeds requested batch budget",
-    ))
+    reference(ordinal, budget)
 }
 
 impl ReplayArchive {
@@ -587,7 +609,7 @@ fn replay_clock_unavailable() -> HostError {
     )
 }
 
-fn file_reference_required(_: U64, _: &[u8]) -> HostResult<ReplayRecord> {
+fn file_reference_required(_: U64, _: &[u8], _: RecordBudget) -> RecordFit {
     Err(HostError::new(
         "LIMIT_EXCEEDED",
         "Replay record requires a file reference",
@@ -1250,8 +1272,11 @@ impl ReplayService {
             let single_step = params.single_step.unwrap_or_default();
             let inspect = params.inspect_playback.unwrap_or_default();
             let report_playback = params.report_playback.unwrap_or_default();
-            let publish =
-                |ordinal, json: &[u8]| service.files.publish_record(&source, &actor, ordinal, json);
+            let publish = |ordinal, json: &[u8], budget| {
+                service
+                    .files
+                    .publish_record(&source, &actor, ordinal, json, budget)
+            };
             if let Some(range) = params.archive {
                 if single_step || inspect || report_playback {
                     return Err(HostError::new(
@@ -1488,7 +1513,7 @@ pub(crate) fn transmit_preview(
     reader.archive.ensure_directory()?;
     source()?;
 
-    let bytes_base64 = Bytes::try_from(STANDARD.encode(plan.bytes).as_str())?;
+    let bytes_base64 = Bytes::try_from(STANDARD.encode(plan.bytes))?;
     let digest_input = serde_json::to_vec(&(
         actor.id(),
         actor.client_id(),

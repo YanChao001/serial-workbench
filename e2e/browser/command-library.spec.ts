@@ -615,6 +615,15 @@ test("command drafts undo and redo across fields without writing or sending", as
   await suffix.press("ControlOrMeta+Shift+z");
   await expect(encoding).toHaveText("UTF-16 LE");
 
+  if (process.platform !== "darwin") {
+    await suffix.press("Control+y");
+    await expect(suffix).toHaveValue("0");
+    await expect(save).toBeDisabled();
+    await suffix.press("Control+z");
+    await expect(suffix).toHaveValue("00 FF");
+    await expect(save).toBeEnabled();
+  }
+
   const history = dialog.getByRole("group", { name: "Edit history" });
   const wideHistory = await history.boundingBox();
   const wideSave = await save.boundingBox();
@@ -648,6 +657,9 @@ test("command drafts undo and redo across fields without writing or sending", as
   await expect(body).toHaveValue("41 42");
   await expect(encoding).toHaveText("UTF-8");
   await expect(note).toHaveValue("");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -1237,6 +1249,24 @@ test("predefined commands expand variables before send and preserve the selected
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual([expected.toString("base64"), custom.toString("base64")]);
+
+  await page.getByRole("button", { name: "New view", exact: true }).click();
+  await expect(draft).toHaveValue("");
+  await expect(endings).toHaveText("LF");
+  await page.getByRole("tab").first().click();
+  await expect(draft).toHaveValue("41 42");
+  await sender
+    .getByRole("button", {
+      name: "Restore send line ending (Custom line ending (HEX))",
+      exact: true,
+    })
+    .click();
+  await configureEnding.click();
+  await expect(suffix).toHaveValue("21");
+  await suffix.press("Escape");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.sentBytes),
+  ).toHaveLength(2);
 });
 
 test("command archive picker cancellation is inert and import refreshes only after the Host receipt", async ({

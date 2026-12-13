@@ -83,6 +83,11 @@ async fn run_fixture(arguments: Vec<OsString>) -> HostResult<ExitCode> {
 
 async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     let startup = startup_config::resolve(arguments.profile)?;
+    if matches!(arguments.command, Command::ConfigShow) {
+        return serde_json::to_value(startup.snapshot()).map_err(|_| {
+            HostError::new("OUTPUT_UNAVAILABLE", "Cannot encode startup configuration")
+        });
+    }
     startup_config::init_stderr_logging(startup.log_filter())?;
     startup_config::log_startup_configuration(&startup.snapshot());
     let profile = startup.profile();
@@ -375,7 +380,9 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
                 )))
                 .await?
         }
-        Command::HostStop { .. } => unreachable!("Host stop precedes client bootstrap"),
+        Command::ConfigShow | Command::HostStop { .. } => {
+            unreachable!("Handled before client bootstrap")
+        }
         Command::Batch(_) => unreachable!("Batch owns its invocation and output"),
         Command::OfflineFixture(_) => unreachable!("Fixture owns its invocation and output"),
     };
@@ -660,24 +667,33 @@ fn validate_context(client: &HostClient, saved: &AttachResult, historical: bool)
 }
 fn save_context(path: &Path, attachment: &AttachResult) -> HostResult<()> {
     use std::io::Write;
+    publish_context(path, |file| {
+        let bytes = serde_json::to_vec(attachment).map_err(std::io::Error::other)?;
+        file.write_all(&bytes)
+    })
+}
+
+fn publish_context(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> HostResult<()> {
     let unavailable = || {
         HostError::new(
             "STORAGE_UNAVAILABLE",
             "Cannot create context file; the destination must be a new file",
         )
     };
-    let bytes = serde_json::to_vec(attachment).map_err(|_| unavailable())?;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path).map_err(|_| unavailable())?;
-    file.write_all(&bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|_| unavailable())
+    // 写入和同步完成后再发布，失败可原名重试，期间出现的同名文件仍归原主。
+    let target = std::path::absolute(path).map_err(|_| unavailable())?;
+    let parent = target.parent().ok_or_else(unavailable)?;
+    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(|_| unavailable())?;
+    write(staged.as_file_mut())
+        .and_then(|()| staged.as_file().sync_all())
+        .map_err(|_| unavailable())?;
+    staged
+        .persist_noclobber(target)
+        .map_err(|_| unavailable())?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -686,6 +702,39 @@ mod tests {
     use serial_workbench_host::{Host, ipc::HostServer};
     use std::sync::Arc;
     use tokio::sync::oneshot;
+
+    #[test]
+    fn context_file_partial_write_leaves_destination_free_for_retry() {
+        use std::io::Write;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("context.json");
+        let error = publish_context(&path, |file| {
+            file.write_all(b"{")?;
+            assert!(!path.exists());
+            Err(std::io::Error::other("interrupted write"))
+        })
+        .unwrap_err();
+        assert_eq!(error.code, "STORAGE_UNAVAILABLE");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+
+        publish_context(&path, |file| file.write_all(b"{}")).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+    }
+
+    #[test]
+    fn context_file_keeps_a_concurrent_writers_result() {
+        use std::io::Write;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("context.json");
+        let error = publish_context(&path, |file| {
+            file.write_all(b"new context")?;
+            std::fs::write(&path, b"other context")
+        })
+        .unwrap_err();
+        assert_eq!(error.code, "STORAGE_UNAVAILABLE");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "other context");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
 
     #[tokio::test]
     async fn host_stop_authenticates_real_replacement_while_new_instance_lock_is_live() {

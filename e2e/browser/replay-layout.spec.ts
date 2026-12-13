@@ -1074,22 +1074,42 @@ for (const {
           ).length,
       );
     const readsBeforeRenewal = await archiveReadCount();
-    const waitForHiddenPage = async () => {
-      await page.evaluate(() => {
-        window.workbenchFixture.delayNextReplayReadCheckMs = 2000;
-      });
-      await expect(mountedRows).toHaveCount(0);
-      await expect(receive).toHaveAttribute("data-fixed-page", "true");
+    const withHiddenPage = async (whileHidden?: () => Promise<void>) => {
+      // 续检超时后可能并发重试，检查遮蔽和键盘操作期间要一起挂起。
+      await page.evaluate((sessionId) => {
+        let release!: () => void;
+        const waiting = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        window.workbenchFixture.replayReadCheckGate = {
+          sessionId,
+          entered: false,
+          waiting,
+          release,
+        };
+      }, replaySession.sessionId);
+      try {
+        await page.waitForFunction(
+          () => window.workbenchFixture.replayReadCheckGate?.entered,
+        );
+        await expect(mountedRows).toHaveCount(0);
+        await expect(receive).toHaveAttribute("data-fixed-page", "true");
+        await whileHidden?.();
+      } finally {
+        await page.evaluate(() => {
+          const fixture = window.workbenchFixture;
+          fixture.replayReadCheckGate?.release();
+          delete fixture.replayReadCheckGate;
+        });
+      }
+      await expect(mountedRows).toHaveCount(100);
     };
-    await waitForHiddenPage();
-    await expect(mountedRows).toHaveCount(100);
+    await withHiddenPage();
     expect(await archiveReadCount()).toBe(readsBeforeRenewal);
     await expect(lastRecord).toBeInViewport();
     expect(await receive.evaluate((log) => log.scrollTop)).toBe(scrollTop);
 
-    await waitForHiddenPage();
-    await receive.press("Home");
-    await expect(mountedRows).toHaveCount(100);
+    await withHiddenPage(() => receive.press("Home"));
     await expect(
       receive.getByText("ARCHIVE-0999901", { exact: true }),
     ).toBeInViewport();
@@ -1195,9 +1215,7 @@ for (const {
   });
 }
 
-test("attached read-only replay steps, changes speed and stops before its breakpoint", async ({
-  page,
-}) => {
+async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
   const hostId = "workbench-gui-host";
   const replaySession = {
     ...session("fixture-playback"),
@@ -1210,13 +1228,7 @@ test("attached read-only replay steps, changes speed and stops before its breakp
   };
   const target = { hostId, kind: "session", id: scope.sessionId, ...scope };
   let byteEnd = 0;
-  const records: ReplayRecord[] = [
-    "FIRST-STEP",
-    "BEFORE-BREAK",
-    "AT-BREAK",
-    "AFTER-BREAK",
-  ].map((text, index) => {
-    const body = Buffer.from(text + "\r\n");
+  const records: ReplayRecord[] = payloads.map((body, index) => {
     const ordinal = String(index + 1);
     const byteStart = byteEnd;
     byteEnd += body.length;
@@ -1262,7 +1274,7 @@ test("attached read-only replay steps, changes speed and stops before its breakp
       page: {
         records,
         readerGeneration: "1",
-        nextRecord: "5",
+        nextRecord: String(records.length + 1),
         atEnd: true,
         playback: {
           rate: { kind: "timed", speedPercent: 100 },
@@ -1285,6 +1297,86 @@ test("attached read-only replay steps, changes speed and stops before its breakp
     .click();
 
   const panel = page.getByRole("region", { name: "Replay", exact: true });
+  return { panel, scope, target };
+}
+
+test("replay decodes split UTF-8 within a page and clears pending bytes on seek", async ({
+  page,
+}) => {
+  const first = Buffer.from("A🚀B");
+  const second = Buffer.from("C🚀D");
+  const { panel } = await openSteppedReplay(page, [
+    first.subarray(0, 3),
+    first.subarray(3),
+    second.subarray(0, 3),
+    second.subarray(3),
+    Buffer.from("🚀"),
+  ]);
+  const receive = panel.getByRole("log", { name: "Receive", exact: true });
+  const payload = receive.locator(".workbench-payload");
+  const ordinal = panel.getByRole("textbox", { name: "Seek to record" });
+  const seekAndStep = async (record: string) => {
+    await ordinal.fill(record);
+    await ordinal.press("Enter");
+    await expect(payload).toHaveCount(0);
+    await panel.getByRole("button", { name: "Step one record" }).click();
+  };
+
+  await panel.getByRole("button", { name: "Read replay", exact: true }).click();
+  await expect(receive).toContainText("A🚀BC🚀D🚀");
+  await panel.getByRole("radio", { name: "HEX", exact: true }).click();
+  await expect(receive.locator("[data-hex-source]")).toHaveText([
+    "41 F0 9F",
+    "9A 80 42",
+    "43 F0 9F",
+    "9A 80 44",
+    "F0 9F 9A 80",
+  ]);
+
+  await panel
+    .getByRole("radio", { name: en["workbench.text"], exact: true })
+    .click();
+  await seekAndStep("1");
+  await expect(payload).toHaveText("A");
+  await seekAndStep("4");
+  await expect(payload).toHaveText("\uFFFD\uFFFDD");
+  await seekAndStep("5");
+  await expect(payload).toHaveText("🚀");
+  await panel.getByRole("radio", { name: "HEX", exact: true }).click();
+  await expect(receive.locator("[data-hex-source]")).toHaveText("F0 9F 9A 80");
+});
+
+test("consecutive replay steps complete a split UTF-8 character", async ({
+  page,
+}) => {
+  const bytes = Buffer.from("A🚀B");
+  const { panel } = await openSteppedReplay(page, [
+    bytes.subarray(0, 3),
+    bytes.subarray(3),
+  ]);
+  const receive = panel.getByRole("log", { name: "Receive", exact: true });
+  const step = panel.getByRole("button", { name: "Step one record" });
+  await step.click();
+  await expect(receive.locator(".workbench-payload")).toHaveText("A");
+  await step.click();
+  await expect(receive).toContainText("🚀B");
+  await expect(receive).not.toContainText("\uFFFD");
+  const metadata = receive.locator(".workbench-stream-meta");
+  await expect(metadata).toContainText(en["workbench.tools.replay"]);
+  await expect(receive.locator(".workbench-direction")).not.toContainText(
+    en["workbench.tools.replay"],
+  );
+});
+
+test("attached read-only replay steps, changes speed and stops before its breakpoint", async ({
+  page,
+}) => {
+  const { panel, scope, target } = await openSteppedReplay(
+    page,
+    ["FIRST-STEP", "BEFORE-BREAK", "AT-BREAK", "AFTER-BREAK"].map((text) =>
+      Buffer.from(text + "\r\n"),
+    ),
+  );
   const status = panel.getByRole("status");
   const receive = panel.getByRole("log", { name: "Receive", exact: true });
   const options = panel.getByRole("button", { name: "Playback options" });

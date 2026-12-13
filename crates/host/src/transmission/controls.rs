@@ -212,6 +212,14 @@ impl TransmissionService {
         runtime: &Arc<Runtime>,
     ) -> HostResult<Completion> {
         let params: PurgeParams = decode(&accepted.call.params)?;
+        // 只清驱动时，等待仲裁还没有副作用，和 drain 一样保持 queued。
+        let mut driver_turn = None;
+        if params.scope == PurgeScope::Driver {
+            driver_turn = Some(
+                self.acquire(accepted, token, session, runtime, 0, QueueWait::default())
+                    .await?,
+            );
+        }
         self.dispatch(accepted, token, session).await?;
         let mut receipt = PurgeReceipt {
             direction: params.direction,
@@ -235,79 +243,91 @@ impl TransmissionService {
                 }
             }
         }
-        let mut error = self
-            .wait_control_settlement(&receipt.affected_operation_ids)
-            .await
-            .err();
-        if error.is_some() {
+        if !receipt.affected_operation_ids.is_empty()
+            && let Err(error) = self
+                .wait_control_settlement(&receipt.affected_operation_ids)
+                .await
+        {
             receipt.outcome = PurgeOutcome::Unknown;
+            return self.finish_purge(session, receipt, OperationState::Unknown, Some(error));
         }
-        let mut _driver_turn = None;
-        if params.scope != PurgeScope::Application && error.is_none() {
-            let ready = async {
-                _driver_turn = Some(
+        if params.scope == PurgeScope::Application {
+            return self.finish_purge(session, receipt, OperationState::Succeeded, None);
+        }
+        let submission = async {
+            if driver_turn.is_none() {
+                driver_turn = Some(
                     self.acquire(accepted, token, session, runtime, 0, QueueWait::default())
                         .await?,
                 );
+                self.require_token(accepted, token).await?;
+                self.gate(session, accepted)?;
                 if token.cancelled.load(Ordering::SeqCst) {
                     return Err(cancelled());
                 }
-                self.require_token(accepted, token).await?;
-                self.gate(session, accepted)
             }
-            .await;
-            match ready {
-                Err(failure) => {
-                    // 应用队列的终结已经发生，即使驱动阶段未开始也保留这些事实。
-                    receipt.outcome = PurgeOutcome::Partial;
-                    error = Some(failure);
-                }
-                Ok(()) => {
-                    match session
-                        .control(
-                            ControlCommand::Purge {
-                                direction: params.direction,
-                            },
-                            Some(self.backend_admission(accepted, token, runtime)),
-                        )
-                        .await
-                    {
-                        Ok(ControlResult::Purged {
-                            ranges,
-                            unknown_extent,
-                        }) => {
-                            receipt.ranges = ranges;
-                            receipt.unknown_extent = unknown_extent;
-                        }
-                        Ok(_) => {
-                            receipt.unknown_extent = true;
-                            error = Some(invalid());
-                        }
-                        Err(backend) => {
-                            receipt.unknown_extent = true;
-                            error = Some(*backend.error);
-                        }
-                    }
-                    receipt.outcome = if receipt.unknown_extent {
-                        PurgeOutcome::Unknown
-                    } else {
-                        PurgeOutcome::Completed
-                    };
-                    self.purge_gaps(session, &receipt)?;
-                }
-            }
+            session.submit_control(
+                ControlCommand::Purge {
+                    direction: params.direction,
+                },
+                Some(self.backend_admission(accepted, token, runtime)),
+            )
         }
+        .await;
+        let reply = match submission {
+            Ok(reply) => reply,
+            Err(error) if params.scope == PurgeScope::Driver => return Err(error),
+            Err(error) => {
+                // 应用阶段已完成，驱动命令尚未投递，不产生驱动缺口。
+                receipt.outcome = PurgeOutcome::Partial;
+                let state = if error.code == "CANCELLED" {
+                    OperationState::Cancelled
+                } else {
+                    OperationState::Failed
+                };
+                return self.finish_purge(session, receipt, state, Some(error));
+            }
+        };
+        let error = match reply.await {
+            Ok(ControlResult::Purged {
+                ranges,
+                unknown_extent,
+            }) => {
+                receipt.ranges = ranges;
+                receipt.unknown_extent = unknown_extent;
+                None
+            }
+            Ok(_) => Some(invalid()),
+            Err(backend) => Some(*backend.error),
+        };
+        if error.is_some() {
+            receipt.unknown_extent = true;
+        }
+        if receipt.unknown_extent {
+            receipt.outcome = PurgeOutcome::Unknown;
+        }
+        self.purge_gaps(session, &receipt)?;
+        let state = if error.is_some() {
+            OperationState::Unknown
+        } else {
+            OperationState::Succeeded
+        };
+        self.finish_purge(session, receipt, state, error)
+    }
+    fn finish_purge(
+        &self,
+        session: &Session,
+        receipt: PurgeReceipt,
+        state: OperationState,
+        error: Option<HostError>,
+    ) -> HostResult<Completion> {
         // RX 没有独立的应用待处理队列；应用 purge 不删源历史，也不触发驱动。
         session.source.append_boundary(
             self.devices.meta(session)?,
             SourceBoundary::Control(object(&receipt)?),
         )?;
         Ok(Completion {
-            state: if error.is_some() {
-                OperationState::Unknown
-            } else {
-                OperationState::Succeeded
-            },
+            state,
             result: ActionResult::Purged(receipt),
             error,
         })
@@ -384,12 +404,19 @@ impl TransmissionService {
     ) -> HostResult<Completion> {
         let params: ConfigureParams = decode(&accepted.call.params)?;
         let requested = object(&params.requested)?;
-        {
+        let _change = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
+            if !state.capabilities.configuration {
+                return Err(HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "Transport does not support line configuration",
+                ));
+            }
             if state.tx_gate != TxGate::ControlUnknown {
                 state.tx_gate = TxGate::ConfigurationPending;
             }
-        }
+            session.begin_control_change()
+        };
         // 在可能部分修改硬件前保留未确认状态；错误不能被解释成未应用。
         self.devices.persist(session).await?;
         let change = configuration_change.insert(
@@ -419,23 +446,30 @@ impl TransmissionService {
                 });
             }
         }
-        let all = requested.iter().all(|(key, value)| {
-            application
+        // 已补齐缺失字段，剩余的重复项或矛盾证据都不能确认配置。
+        let unknown = application.fields.len() != requested.len()
+            || application.fields.iter().any(|field| {
+                let readback = application.readback.get(&field.field);
+                field.status == FieldStatus::Unknown
+                    || (field.status == FieldStatus::Applied
+                        && readback != requested.get(&field.field))
+                    || field
+                        .actual
+                        .as_ref()
+                        .zip(readback)
+                        .is_some_and(|(actual, value)| actual != value)
+            });
+        let confirmed = !unknown
+            && application
                 .fields
                 .iter()
-                .any(|field| &field.field == key && field.status == FieldStatus::Applied)
-                && application.readback.get(key) == Some(value)
-        });
-        let unknown = application
-            .fields
-            .iter()
-            .any(|field| field.status == FieldStatus::Unknown);
+                .all(|field| field.status == FieldStatus::Applied);
         let (revision, gate) = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             state.revision = state.revision.checked_next()?;
             state.configuration_revision = state.revision;
             if state.tx_gate != TxGate::ControlUnknown {
-                state.tx_gate = if all {
+                state.tx_gate = if confirmed {
                     TxGate::Ready
                 } else {
                     TxGate::ConfigurationPending
@@ -447,7 +481,7 @@ impl TransmissionService {
             self.devices.meta(session)?,
             SourceBoundary::Configuration(ConfigurationBoundary {
                 revision,
-                certainty: if all {
+                certainty: if confirmed {
                     Certainty::Confirmed
                 } else {
                     Certainty::Uncertain
@@ -468,7 +502,7 @@ impl TransmissionService {
                 return Err(error);
             }
         };
-        if all {
+        if confirmed {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             state.configuration = params.requested.clone();
         }
@@ -518,7 +552,7 @@ impl TransmissionService {
     ) -> HostResult<Completion> {
         let params: BreakParams = decode(&accepted.call.params)?;
         deadline(self.now(), params.duration_ms, 2147483647)?;
-        {
+        let _change = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             if !state.capabilities.finite_break {
                 return Err(HostError::new(
@@ -528,7 +562,8 @@ impl TransmissionService {
             }
             state.control_state = ControlState::Asserting;
             state.tx_gate = TxGate::ControlUnknown;
-        }
+            session.begin_control_change()
+        };
         // 清线责任先持久化。assert失败、撤权和取消同样必须尝试clear。
         self.devices.persist(session).await?;
         let assert = transition(

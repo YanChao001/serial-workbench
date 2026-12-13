@@ -108,6 +108,30 @@ it("immediately publishes cached rights to a new watcher and unknown after inval
   expect(retired).toHaveBeenCalledTimes(2);
 });
 
+it("refreshes only the affected session when read-only mode changes", async () => {
+  const check = vi.fn<HostContextValue["checkAction"]>(async (value) =>
+    result(value),
+  );
+  const observer = createHostActionObserver(check, lifetime.signal);
+  const other = input();
+  other.target.id = other.target.sessionId = "other";
+  const untouched = vi.fn();
+  const shared = vi.fn();
+  observer.watch([other], untouched);
+  observer.watch([input(), other], shared);
+  await vi.advanceTimersByTimeAsync(0);
+  untouched.mockClear();
+  check.mockClear();
+  observer.invalidate("session");
+  expect(shared.mock.lastCall?.[0]).toMatchObject([
+    { result: null },
+    { result: { allowed: true } },
+  ]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(untouched).not.toHaveBeenCalled();
+  expect(check).toHaveBeenCalledExactlyOnceWith(input(), lifetime.signal);
+});
+
 it("keeps late registrations unknown after retirement without reviving checks or cached grants", async () => {
   const check = vi.fn<HostContextValue["checkAction"]>(async (value) =>
     result(value),

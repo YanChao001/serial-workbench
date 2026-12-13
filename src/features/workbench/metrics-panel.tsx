@@ -48,6 +48,7 @@ export function MetricsPanel({
           </span>
         ) : null}
       </WorkbenchNotice>
+      {error && <p>{labels.metricUnavailable}</p>}
       {value && (
         <dl className="workbench-metrics-values">
           <div>

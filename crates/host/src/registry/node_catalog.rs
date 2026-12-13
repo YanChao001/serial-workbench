@@ -94,6 +94,7 @@ impl RuntimeCatalog {
     ) -> HostResult<()> {
         let publication = self.publication.lock().map_err(|_| failed())?;
         let mut next = self.state.lock().map_err(|_| failed())?.packages.clone();
+        let mut changed = false;
         for (key, package) in &mut next {
             if id.map_or_else(
                 || {
@@ -106,12 +107,23 @@ impl RuntimeCatalog {
                 },
                 |id| id.as_str() == key,
             ) {
+                if package.status.phase == phase
+                    && package.status.error == error
+                    && (phase == NodePackageRuntimePhase::Active || package.handlers.is_empty())
+                {
+                    continue;
+                }
+                changed = true;
                 package.status.phase = phase;
                 package.status.error = error.clone();
                 if phase != NodePackageRuntimePhase::Active {
                     package.handlers.clear();
                 }
             }
+        }
+        // 空目录和重复关停无需排队写库，避免占用 Host 的结算时间。
+        if !changed {
+            return Ok(());
         }
         self.commit(next)?;
         drop(publication);

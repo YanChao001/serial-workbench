@@ -6,7 +6,8 @@ const input = "A\u0001B\r\n".repeat(4000);
 
 function nativeTaskQueue() {
   let frame: FrameRequestCallback | undefined;
-  const tasks: { run: () => void; signal: AbortSignal }[] = [];
+  const tasks: { run: () => void; signal: AbortSignal; priority: string }[] =
+    [];
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     frame = callback;
     return 1;
@@ -15,8 +16,11 @@ function nativeTaskQueue() {
     frame = undefined;
   });
   vi.stubGlobal("scheduler", {
-    async postTask(run: () => void, { signal }: { signal: AbortSignal }) {
-      tasks.push({ run, signal });
+    async postTask(
+      run: () => void,
+      { signal, priority }: { signal: AbortSignal; priority: string },
+    ) {
+      tasks.push({ run, signal, priority });
     },
   });
   return {
@@ -32,6 +36,120 @@ function nativeTaskQueue() {
 
 describe("ReceiveText staged append", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  function renderGreeting() {
+    const followAfterAppend = vi.fn();
+    const view = (text: string) => (
+      <ReceiveText
+        text={text}
+        unwrapped={false}
+        stageEligible
+        followAfterAppend={followAfterAppend}
+      />
+    );
+    const { container, rerender } = render(view("Hello"));
+    return {
+      container,
+      payload: container.firstElementChild!,
+      update: (text: string) => rerender(view(text)),
+    };
+  }
+
+  it.each(["forward", "backward"])(
+    "keeps a %s selection of the payload from growing with incoming text",
+    (direction) => {
+      const { payload, update } = renderGreeting();
+      const selection = document.getSelection()!;
+      const range = document.createRange();
+      range.selectNodeContents(payload);
+      selection.removeAllRanges();
+      try {
+        if (direction === "forward") selection.addRange(range);
+        else selection.setBaseAndExtent(payload, range.endOffset, payload, 0);
+        expect(selection.toString()).toBe("Hello");
+
+        update("HelloWorld");
+        expect(payload.textContent).toBe("HelloWorld");
+        expect(selection.toString()).toBe("Hello");
+        expect(selection.anchorOffset).toBe(direction === "forward" ? 0 : 1);
+        expect(selection.focusOffset).toBe(direction === "forward" ? 1 : 0);
+
+        const tail = payload.lastChild;
+        update("HelloWorld!");
+        expect(payload.lastChild).toBe(tail);
+        expect(selection.toString()).toBe("Hello");
+      } finally {
+        selection.removeAllRanges();
+      }
+    },
+  );
+
+  it.each(["none", "caret", "outer"])(
+    "continues the same text node with selection state %s",
+    (state) => {
+      const { payload, container, update } = renderGreeting();
+      const first = payload.firstChild;
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      try {
+        if (state === "caret")
+          selection.setBaseAndExtent(payload, 1, payload, 1);
+        if (state === "outer")
+          selection.setBaseAndExtent(container, 0, container, 1);
+        update("HelloWorld");
+        expect(payload.lastChild).toBe(first);
+        expect(payload.textContent).toBe("HelloWorld");
+        if (state === "caret") {
+          expect(selection.isCollapsed).toBe(true);
+          expect(selection.anchorNode).toBe(payload);
+          expect(selection.anchorOffset).toBe(1);
+        }
+        if (state === "outer") expect(selection.toString()).toBe("HelloWorld");
+      } finally {
+        selection.removeAllRanges();
+      }
+    },
+  );
+
+  it("keeps a cross-node selection exact when CRLF and combining marks arrive in parts", () => {
+    const queue = nativeTaskQueue();
+    const props = {
+      unwrapped: false,
+      stageEligible: true,
+      followAfterAppend: vi.fn(),
+    };
+    const first = "[" + "x".repeat(1024) + "e";
+    const { container, rerender } = render(
+      <ReceiveText {...props} text={first} />,
+    );
+    rerender(<ReceiveText {...props} text={first + "\u0301\r"} />);
+    const text = first + "\u0301\r\n" + "🧪e\u0301\r\n".repeat(200) + "尾]";
+    rerender(<ReceiveText {...props} text={text} />);
+    const payload = container.firstElementChild!;
+    expect(payload.textContent).toBe(text);
+    const start = payload.firstChild;
+    const end = payload.lastChild;
+    if (!(start instanceof Text) || !(end instanceof Text) || start === end)
+      throw new Error("Expected a selection spanning multiple text nodes");
+    const selection = document.getSelection()!;
+    selection.setBaseAndExtent(start, 1, end, end.length - 1);
+    const selected = text.slice(1, -1);
+    try {
+      expect(selection.toString()).toBe(selected);
+      rerender(<ReceiveText {...props} text={text + input} />);
+      queue.paint();
+      expect(selection.toString()).toBe(selected);
+      rerender(
+        <ReceiveText {...props} text={text + input} stageEligible={false} />,
+      );
+      expect(payload.textContent).toBe(text + input);
+      expect(selection.anchorNode).toBe(start);
+      expect(selection.focusNode).toBe(end);
+      expect(selection.toString()).toBe(selected);
+    } finally {
+      selection.removeAllRanges();
+    }
+  });
 
   it("flushes the remaining data and cancels pending work when following stops", () => {
     const queue = nativeTaskQueue();
@@ -49,6 +167,7 @@ describe("ReceiveText staged append", () => {
     expect(first.length).toBeGreaterThan(0);
     expect(first.length).toBeLessThan(input.length);
     expect(first.endsWith("\r\n")).toBe(true);
+    expect(queue.tasks[0]?.priority).toBe("background");
     expect(input.startsWith(first)).toBe(true);
     expect(followAfterAppend).toHaveBeenCalledTimes(1);
     expect(queue.tasks).toHaveLength(1);
@@ -63,6 +182,33 @@ describe("ReceiveText staged append", () => {
     );
     expect(queue.tasks[0]?.signal.aborted).toBe(true);
     expect(container.textContent).toBe(input);
+  });
+
+  it("appends short user-visible chunks to an existing row at CRLF boundaries", () => {
+    const queue = nativeTaskQueue();
+    const props = {
+      unwrapped: false,
+      stageEligible: true,
+      followAfterAppend: vi.fn(),
+    };
+    const prefix = "hello\n";
+    const { container, rerender } = render(
+      <ReceiveText {...props} text={prefix} />,
+    );
+    rerender(<ReceiveText {...props} text={prefix + input} />);
+    queue.paint();
+    expect(container.textContent?.startsWith(prefix)).toBe(true);
+    expect(queue.tasks).toHaveLength(1);
+    while (queue.tasks.length) {
+      const task = queue.tasks.shift()!;
+      expect(task.priority).toBe("user-visible");
+      const before = container.textContent!.length;
+      act(task.run);
+      const added = container.textContent!.slice(before);
+      expect(added.length).toBeLessThanOrEqual(4100);
+      expect(added.endsWith("\r\n")).toBe(true);
+    }
+    expect(container.textContent).toBe(prefix + input);
   });
 
   it("cancels the old target when receive data is cleared", () => {

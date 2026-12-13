@@ -14,13 +14,16 @@ use tokio::{
     time::{Instant as TokioInstant, MissedTickBehavior, interval_at, sleep, timeout},
 };
 
-const WIDTH: usize = 8;
+#[path = "fixed_frame.rs"]
+mod fixed_frame;
+#[path = "rx_recording.rs"]
+mod rx_recording;
+use fixed_frame::{WIDTH, frame};
 const BYTES_PER_TICK: usize = 16 * 1024;
 const TICK: Duration = Duration::from_millis(16);
 const CAPACITY: usize = 1_000_000;
 const TAIL: usize = 32_768;
 const WAIT: Duration = Duration::from_secs(45);
-const SEED: &[u8; WIDTH] = b"SWBtrace";
 
 #[tokio::test]
 #[ignore = "Requires built web assets, Chromium and SWB_NODE_RUNTIME_TEST_ROOT"]
@@ -120,7 +123,8 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
             },
         )
         .unwrap();
-    let destination = host.register("live-chart.swbc").await;
+    let filename = "live-chart.swbc";
+    let destination = host.register(filename).await;
     let (recording, capture) = host.start(&host.user, &target, &destination).await;
     let mut browser = Browser::start(&repository, "paired-browser-live-chart.mjs", output);
     browser
@@ -131,7 +135,7 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         }))
         .await;
     browser.receive("live-ready", WAIT).await;
-    peer.write_all(SEED).await.unwrap();
+    peer.write_all(&frame(0)).await.unwrap();
     browser.receive("sampling", WAIT).await;
 
     let absolute_pacing =
@@ -184,7 +188,15 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
     let sealed = host.stop_capture(&recording, &capture).await;
     assert_eq!(sealed.summary.state, CaptureState::Complete);
     assert!(sealed.summary.source_continuous && sealed.summary.container_complete);
-    assert!(sealed.summary.watermarks.verified.get() >= events);
+    let (records, recorded_bytes, recorded_sha256) = rx_recording::verify(
+        host.dir.path().join(filename),
+        &target,
+        &sealed.summary.watermarks,
+    )
+    .await;
+    assert_eq!(records, events);
+    assert_eq!(recorded_bytes, ((frames + TAIL) * WIDTH) as u64);
+    assert_eq!(recorded_sha256, sha256);
     browser.send(json!({"kind":"finish"})).await;
     browser.receive("closed", WAIT).await;
     assert!(
@@ -205,6 +217,7 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         "producerBatches":{ "fill":initial_send.batches, "pausedTail":tail_send.batches },
         "rawEvents":events, "rawBytes":(frames + TAIL) * WIDTH, "rawSha256":sha256, "origins":origins,
         "rawTimeline":timeline,
+        "readBack":{"records":records,"rxBytes":recorded_bytes,"rawSha256":recorded_sha256},
         "recording":sealed, "metricsBefore":before, "metricsAfter":after,
         "metricsWhileFilling":filling, "metricsWhileRolling":rolling,
     });
@@ -213,18 +226,6 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         "live chart: {} real Host frames across four channels recorded and verified",
         frames + TAIL
     );
-}
-
-fn frame(ordinal: usize) -> [u8; WIDTH] {
-    if ordinal == 0 {
-        return *SEED;
-    }
-    let sample = ordinal as u16;
-    let [a, b] = sample.to_be_bytes();
-    let [c, d] = (u16::MAX - sample).to_be_bytes();
-    let [e, f] = sample.wrapping_mul(7).to_be_bytes();
-    let [g, h] = sample.wrapping_mul(31).to_be_bytes();
-    [a, b, c, d, e, f, g, h]
 }
 
 #[derive(serde::Serialize)]

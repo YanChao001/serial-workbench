@@ -12,8 +12,15 @@ case "$target:$(uname -m)" in
   *) echo "Wrong native runner for $target" >&2; exit 2 ;;
 esac
 
+readonly mode="${1:-host}"
+if (( $# > 1 )) || [[ $mode != host && $mode != --desktop ]]; then
+  echo 'Usage: bash scripts/ci-macos-esptool-extension.sh [--desktop]' >&2
+  exit 2
+fi
 readonly example=packages/plugin-sdk/examples/reference-esptool
-readonly report="$PWD/artifacts/runtime-preflight/macos-esptool-extension"
+report="$PWD/artifacts/runtime-preflight/macos-esptool-extension"
+if [[ $mode == --desktop ]]; then report="$PWD/artifacts/e2e/macos-esptool"; fi
+readonly report
 fixture=$(mktemp -d "${RUNNER_TEMP:?}/swb-esptool.XXXXXX")
 readonly fixture
 export DEVELOPER_DIR="/Applications/Xcode_16.4.app/Contents/Developer"
@@ -32,16 +39,22 @@ done
 export SWB_ESPTOOL_MACOS_BUILD="$fixture/build/esptool"
 export SWB_ESPTOOL_MACOS_LICENSE="$fixture/build/LICENSE.esptool"
 export SWB_SIGNED_ESPTOOL_ARCHIVE="$fixture/signed-esptool.zip"
+if [[ $mode == --desktop ]]; then SWB_SIGNED_ESPTOOL_ARCHIVE="$report/signed-esptool.zip"; fi
 export SWB_SIGNED_ESPTOOL_RECEIPT="$report/signing.json"
 pnpm exec esbuild "$example/main.ts" --bundle --platform=node --format=esm --target=node26 --outfile="$fixture/main.mjs"
 (
   umask 077
   trap 'rm -f -- "$fixture/test-seed"' EXIT
   head -c 32 /dev/urandom > "$fixture/test-seed"
-  cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
+  signer=(cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool --)
+  if [[ $mode == --desktop ]]; then
+    signer=("$PWD/src-tauri/target/e2e/$target/debug/examples/sign_reference_esptool")
+  fi
+  "${signer[@]}" \
     "$fixture/main.mjs" "$fixture/test-seed" "$SWB_SIGNED_ESPTOOL_ARCHIVE" \
     acceptance-esptool test-key > "$SWB_SIGNED_ESPTOOL_RECEIPT"
 )
+if [[ $mode == --desktop ]]; then exit 0; fi
 cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff \
   macos_serial_peer::macos_esptool_extension_ -- --ignored --test-threads=1 --nocapture \
   2>&1 | tee "$report/result.log"

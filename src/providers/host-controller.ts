@@ -202,6 +202,7 @@ export function createHostWorkspace(
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   let deferredStreamOnly = true;
   let lastRawUpdateAt = -Infinity;
+  let updatingSession = false;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
   const invalidateActions = actionObserver.invalidate;
@@ -222,6 +223,7 @@ export function createHostWorkspace(
     if (patch.catalog !== undefined || patch.status !== undefined)
       commandLibrary = commandLibraryForState();
     snapshot = undefined;
+    if (updatingSession) return;
     // 快照即时推进；连续的小读块和后台历史详情共用一次界面通知。
     if (notificationDelayMs !== undefined && notificationDelayMs > 0) {
       deferredStreamOnly &&= streamOnly;
@@ -240,11 +242,16 @@ export function createHostWorkspace(
         previous?.error === null &&
         view?.error === null &&
         view.sourceSubscriptionId === previous.sourceSubscriptionId;
-      const streams = new Map(state.streams);
-      if (view) streams.set(sessionId, view);
-      else streams.delete(sessionId);
+      // 连续批次只登记最新读取器，取快照时再统一复制会话表。
+      let streams = state.streams;
       if (readView) pendingStreamViews.set(sessionId, readView);
-      else pendingStreamViews.delete(sessionId);
+      else {
+        pendingStreamViews.delete(sessionId);
+        const next = new Map(streams);
+        if (view) next.set(sessionId, view);
+        else next.delete(sessionId);
+        streams = next;
+      }
       // 空闲后的首个小块立即发布，大块和密集输入仍按原间隔合并。
       const now = performance.now();
       const receivingContinuously =
@@ -301,10 +308,17 @@ export function createHostWorkspace(
     const previous = state.sessions.find(
       (value) => value.sessionId === session.sessionId,
     );
-    if (previous && BigInt(previous.revision) > BigInt(session.revision))
+    if (
+      previous &&
+      (BigInt(previous.sessionEpoch) > BigInt(session.sessionEpoch) ||
+        BigInt(previous.revision) > BigInt(session.revision))
+    )
       return;
     if (previous && previous.sessionEpoch !== session.sessionEpoch)
       invalidateActions();
+    else if (previous && previous.readOnly !== session.readOnly)
+      // 恢复可写时，快捷键必须等待本次权限检查，不能沿用切换前的缓存或在途结果。
+      invalidateActions(session.sessionId);
     let replaySessionEpochs = state.replaySessionEpochs;
     const replayEpoch = replaySessionEpochs?.get(session.sessionId);
     if (replay && session.state !== "closed") {
@@ -320,16 +334,24 @@ export function createHostWorkspace(
       sessions.delete(session.sessionId);
       replaySessionEpochs = sessions;
     }
-    change({
-      replaySessionEpochs,
-      sessions: [
-        ...state.sessions.filter(
-          (value) => value.sessionId !== session.sessionId,
-        ),
-        session,
-      ],
-    });
-    readers.update(session);
+    // 同步订阅者只应看到同代会话和数据流，先完成旧订阅退出及延迟快照更新。
+    const nested = updatingSession;
+    updatingSession = true;
+    try {
+      change({
+        replaySessionEpochs,
+        sessions: [
+          ...state.sessions.filter(
+            (value) => value.sessionId !== session.sessionId,
+          ),
+          session,
+        ],
+      });
+      readers.update(session, previous);
+    } finally {
+      updatingSession = nested;
+      if (!nested) notify();
+    }
   }
   function updateOperation(operation: Operation, deferNotification = false) {
     const previous = state.operations.find(
@@ -763,17 +785,22 @@ export function createHostWorkspace(
       }
     }
   }
+  async function queryCurrent(query: Query, signal?: AbortSignal) {
+    const waiting = signal
+      ? AbortSignal.any([signal, lifetime.signal])
+      : lifetime.signal;
+    waiting.throwIfAborted();
+    const result = await connection.client.query(query, waiting);
+    waiting.throwIfAborted();
+    return result;
+  }
   async function readWorkspace(
     workspaceId: string,
     signal?: AbortSignal,
   ): Promise<WorkspaceDocumentResult> {
-    const result = await connection.client.query(
-      connection.buildQuery("workspace.read", {
-        hostId: connection.attachment.hostId,
-        kind: "workspace",
-        id: workspaceId,
-      }),
-      signal ?? lifetime.signal,
+    const result = await queryCurrent(
+      connection.buildQuery("workspace.read", workspaceTarget(workspaceId)),
+      signal,
     );
     if (result.kind !== "workspace") throw new ContractValidationError();
     if (
@@ -819,6 +846,7 @@ export function createHostWorkspace(
     options?: { deferProjections?: boolean; select?: boolean },
   ): Promise<WorkspaceDocumentResult> {
     if (options?.select === false) return readWorkspace(workspaceId, signal);
+    signal?.throwIfAborted();
     const selection = ++workspaceSelection;
     const result = await readWorkspace(workspaceId, signal);
     const selected =
@@ -973,9 +1001,9 @@ export function createHostWorkspace(
     );
   }
   async function recentConnections(signal?: AbortSignal) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("recent.list", connection.hostTarget),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (result.kind !== "recent") throw new ContractValidationError();
     return result.value;
@@ -1180,9 +1208,9 @@ export function createHostWorkspace(
   }
 
   async function exportWorkspace(workspaceId: string, signal?: AbortSignal) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("workspace.export", workspaceTarget(workspaceId)),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (result.kind !== "document_json") throw new ContractValidationError();
     return result.value;
@@ -1192,13 +1220,13 @@ export function createHostWorkspace(
     json: string,
     signal?: AbortSignal,
   ) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery(
         "workspace.importPreview",
         workspaceTarget(workspaceId),
         { json },
       ),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (result.kind !== "workspace_import_preview")
       throw new ContractValidationError();
@@ -1496,11 +1524,16 @@ export function createHostWorkspace(
     return { hostId: reference.hostId, kind: reference.kind, id: reference.id };
   }
   async function metrics(signal?: AbortSignal) {
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("host.metrics", connection.hostTarget),
-      signal ?? lifetime.signal,
+      signal,
     );
-    if (result.kind !== "host_metrics") throw new ContractValidationError();
+    if (
+      result.kind !== "host_metrics" ||
+      result.value.hostId !== connection.attachment.hostId ||
+      result.value.instanceEpoch !== connection.attachment.instanceEpoch
+    )
+      throw new ContractValidationError();
     return result.value;
   }
   async function sessionMetrics(target: Target, signal?: AbortSignal) {
@@ -2088,11 +2121,11 @@ export function createHostWorkspace(
   async function captureStatus(reference: ObjectRef, signal?: AbortSignal) {
     if (reference.hostId !== connection.attachment.hostId)
       throw new ContractValidationError();
-    const result = await connection.client.query(
+    const result = await queryCurrent(
       connection.buildQuery("capture.status", referenceTarget(reference), {
         captureRef: reference,
       }),
-      signal ?? lifetime.signal,
+      signal,
     );
     if (
       result.kind !== "capture_status" ||
@@ -2691,7 +2724,9 @@ export function createHostWorkspace(
     dispose() {
       lifetime.abort();
       clearTimeout(deferredNotification);
-      refreshStreamViews();
+      pendingStreamViews.clear();
+      state = { ...state, streams: new Map() };
+      snapshot = undefined;
       for (const projection of projections.values()) projection.close();
       readers.dispose();
       projections.clear();

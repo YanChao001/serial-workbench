@@ -1,0 +1,105 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it } from "vitest";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
+import ProtocolFieldPreview from "./protocol-field-preview";
+
+afterEach(cleanup);
+
+const definition = JSON.stringify({
+  version: "1",
+  byteLength: 2,
+  fields: [
+    {
+      id: "reading",
+      kind: "integer",
+      byteOffset: 0,
+      width: 2,
+      order: "big",
+      signed: false,
+    },
+  ],
+});
+const frames = [
+  {
+    eventStart: "1",
+    eventEnd: "2",
+    byteStart: "100",
+    byteEnd: "102",
+    hex: "00 2A",
+  },
+  {
+    eventStart: "2",
+    eventEnd: "3",
+    byteStart: "102",
+    byteEnd: "104",
+    hex: "00 2B",
+  },
+];
+
+it.each([1, 2])(
+  "protects edited field values when switching source with %i captured frames",
+  async (count) => {
+    const user = userEvent.setup();
+    render(
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        <ProtocolFieldPreview frames={frames.slice(0, count)} />
+      </I18nContext.Provider>,
+    );
+    const source = screen.getByRole("combobox", {
+      name: en["workbench.fields.frame"],
+    });
+    expect(source).toHaveTextContent("Bytes [100, 102)");
+    fireEvent.change(screen.getByLabelText(en["workbench.fields.definition"]), {
+      target: { value: definition },
+    });
+    const edit = screen.getByRole("button", {
+      name: en["workbench.fields.edit"],
+    });
+    await user.click(edit);
+    const value = screen.getByLabelText("reading");
+    expect(value).toHaveValue("42");
+    fireEvent.change(value, { target: { value: "99" } });
+    await user.click(
+      screen.getByRole("button", { name: en["workbench.fields.generate"] }),
+    );
+    expect(source).toBeDisabled();
+    expect(source).toHaveAccessibleDescription(
+      en["workbench.fieldChart.selectionLocked"],
+    );
+    await user.click(source);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(value).toHaveValue("99");
+    expect(
+      screen.getByLabelText(en["workbench.fields.generated"]),
+    ).toHaveTextContent("00 63");
+
+    fireEvent.change(value, { target: { value: "42" } });
+    expect(source).toBeEnabled();
+    expect(source).not.toHaveAttribute("aria-describedby");
+    await user.click(source);
+    const name =
+      count === 1 ? en["workbench.fields.zeroBase"] : "Bytes [102, 104)";
+    await user.click(await screen.findByRole("option", { name }));
+    expect(source).toHaveTextContent(name);
+    if (count === 1) {
+      await user.click(edit);
+      expect(screen.getByLabelText("reading")).toHaveValue("0");
+    } else {
+      await user.click(
+        screen.getByRole("button", { name: en["workbench.fields.decode"] }),
+      );
+      const table = within(screen.getByRole("table"));
+      expect(table.getByText("43")).toBeInTheDocument();
+      expect(table.getByText("Bytes [102, 104)")).toBeInTheDocument();
+    }
+  },
+);

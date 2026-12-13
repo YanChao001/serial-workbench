@@ -19,6 +19,7 @@ use crate::{
     stream::{RawSubscription, StreamHub},
 };
 use serial_workbench_core::*;
+use serial_workbench_ipc::frame::encoded_length;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
@@ -467,21 +468,25 @@ impl CaptureService {
         tokio::task::spawn_blocking(move || {
             let outcome = {
                 let mut writer = writer;
-                writer.report_checkpoint_status(summary_tx.clone());
+                writer.track_checkpoints(summary_tx.clone(), clock.clone());
                 let mut failure = None;
                 let mut last_synced = U64::from(0);
-                let mut publish_summary = |summary: CaptureSummary| -> HostResult<()> {
-                    if summary.watermarks.synced > last_synced {
+                let mut save_progress = |synced: U64| -> HostResult<()> {
+                    if synced > last_synced {
                         progress_store.record_progress(
                             &progress_owner,
                             &Progress {
-                                completed: summary.watermarks.synced,
+                                completed: synced,
                                 unit: "records".into(),
                                 total: None,
                             },
                         )?;
-                        last_synced = summary.watermarks.synced;
+                        last_synced = synced;
                     }
+                    Ok(())
+                };
+                let mut publish_summary = |summary: CaptureSummary| -> HostResult<()> {
+                    save_progress(summary.watermarks.synced)?;
                     summary_tx.send_replace(summary);
                     Ok(())
                 };
@@ -513,7 +518,7 @@ impl CaptureService {
                             publish_summary(writer.summary())
                         };
                         let result = match &mut redactor {
-                            Some(redactor) => redactor.push(entry, persist),
+                            Some(redactor) => redactor.push(entry, batch.observed_ns, persist),
                             None => persist(entry),
                         };
                         if let Err(error) = result {
@@ -541,8 +546,8 @@ impl CaptureService {
                 if failure.is_none()
                     && let Some(redactor) = &mut redactor
                 {
-                    match redactor.finish(|output| {
-                        writer.push(output, clock.mono_ns())?;
+                    match redactor.finish(|output, observed_ns| {
+                        writer.push_observed(output, clock.mono_ns(), Some(observed_ns))?;
                         publish_summary(writer.summary())
                     }) {
                         Ok(positions) => redaction_resume = Some(positions),
@@ -556,15 +561,12 @@ impl CaptureService {
                         drop(batch);
                     }
                 }
-                if let Some(error) = failure {
-                    let summary = writer.fail();
-                    summary_tx.send_replace(summary);
-                    Err(error)
-                } else {
-                    let result = writer
+                let result = match failure {
+                    Some(error) => Err(error),
+                    None => writer
                         .finish_in_place(redaction_resume)
                         .and_then(|summary| {
-                            publish_summary(summary.clone())?;
+                            save_progress(summary.watermarks.synced)?;
                             let fingerprint = summary
                                 .source_fingerprint
                                 .as_ref()
@@ -576,14 +578,17 @@ impl CaptureService {
                                 &publication_actor,
                             )?;
                             Ok(summary)
-                        });
-                    if let Ok(summary) = &result {
-                        summary_tx.send_replace(summary.clone());
-                    } else {
-                        summary_tx.send_replace(writer.fail());
-                    }
-                    result
+                        }),
+                };
+                if let Ok(summary) = &result {
+                    summary_tx.send_replace(summary.clone());
+                } else {
+                    let failed = writer.fail();
+                    // 分卷或故障清理时仍可能提交完整前缀。更新任务进度，保留最初的错误。
+                    let _ = save_progress(failed.watermarks.synced);
+                    summary_tx.send_replace(failed);
                 }
+                result
             };
             drop(reader_local);
             drop(reader_global);
@@ -783,48 +788,40 @@ impl CaptureService {
                 first_record: prefix.checked_add(1).ok_or_else(tail_limit)?.into(),
                 records: vec![],
             };
-            let fits = |result: &CaptureTailResult| -> HostResult<bool> {
-                Ok(
-                    serde_json::to_vec(result).map_err(|_| invalid())?.len() as u64
-                        <= params.max_bytes.get(),
-                )
-            };
-            if !fits(&result)? {
-                return Err(tail_limit());
-            }
+            let max_bytes = params.max_bytes.get() as usize;
+            encoded_length(&result, max_bytes).map_err(|_| tail_limit())?;
             let start = prefix.saturating_sub(params.max_records.get());
+            let mut records = Vec::with_capacity((prefix - start) as usize);
+            let mut used = 0usize;
             for position in (start..prefix).rev() {
                 observe(TailPhase::ReadRecord);
                 let (record, json) = scan
                     .read_verified_record_bytes(position as usize)
                     .map_err(|_| format::changed())?;
-                let ordinal = record.record_ordinal;
                 let previous_first = result.first_record;
-                result.first_record = ordinal;
+                result.first_record = record.record_ordinal;
+                // 每次只量空数组外层和新增记录。首条序号的位数可能变化，已有每条记录各需一个逗号。
+                let overhead = encoded_length(&result, max_bytes).map_err(|_| tail_limit())?;
+                let remaining = max_bytes.saturating_sub(overhead + used + records.len());
                 let device_id = format::SourceIdentity::entry(&record.entry)
                     .device_id(&scan.manifest.streams)
                     .cloned();
-                result.records.insert(
-                    0,
-                    ReplayRecord::Inline {
-                        record,
-                        device_id: device_id.clone(),
-                    },
-                );
-                if !fits(&result)? {
-                    result.records[0] = files
-                        .publish_record(&reference, &actor, ordinal, &json)?
-                        .with_device_id(device_id);
-                    if !fits(&result)? {
-                        result.records.remove(0);
-                        result.first_record = previous_first;
-                        if result.records.is_empty() {
-                            return Err(tail_limit());
-                        }
-                        break;
+                let Some((record, size)) =
+                    replay::fit_record(record, device_id, remaining, |ordinal, budget| {
+                        files.publish_record(&reference, &actor, ordinal, &json, budget)
+                    })?
+                else {
+                    if records.is_empty() {
+                        return Err(tail_limit());
                     }
-                }
+                    result.first_record = previous_first;
+                    break;
+                };
+                used += size;
+                records.push(record);
             }
+            records.reverse();
+            result.records = records;
             // 重新解析原引用，核对路径身份、固定修订和本次完整指纹后才交付正文。
             observe(TailPhase::ReturnResult);
             let current = files.current_reference(&params.capture_ref, &actor)?;

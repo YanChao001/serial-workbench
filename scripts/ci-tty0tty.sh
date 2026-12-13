@@ -181,6 +181,10 @@ git -C "$driver_tree" checkout --quiet --detach FETCH_HEAD
 make -C "$headers" M="$driver_tree/module" modules
 sha256sum "$driver_tree/module/tty0tty.ko"
 if [[ $mode == host ]]; then
+  # 先以私有 PTY 验证内核流控和挂断换代，再装入驱动核对独立设备节点。
+  cargo test --locked -p serial-workbench-host --test pty_roundtrip -- --nocapture --test-threads=1
+  cargo test --locked -p serial-workbench-host --test device_runtime_host \
+    native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx -- --exact --nocapture --test-threads=1
   cargo test --locked -p serial-workbench-host --test tty0tty_native --no-run
   cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff --no-run
   cargo test --locked -p serial-workbench-host --features firmware-e2e --lib \
@@ -253,4 +257,34 @@ sudo rmmod tty0tty
 loaded=0
 udevadm settle --timeout=10
 [[ ! -d /sys/module/tty0tty && ! -e /sys/class/tty/tnt0 && ! -e /sys/class/tty/tnt1 ]]
-if [[ $mode == host ]]; then run_test tty0tty_absent_from_directory; fi
+if [[ $mode == host ]]; then
+  run_test tty0tty_absent_from_directory
+
+  # PTY 不经过 UART 接收水位控制。在无网络、无硬件直通的客体中运行同一个 Rust 测试程序。
+  prepare_linux_index
+  timeout 240s "${ci_apt_command[@]}" install -y --no-install-recommends qemu-system-x86 busybox-static cpio
+  uart=$(mktemp -d "$RUNNER_TEMP/uart.XXXXXX")
+  root=$uart/root
+  mkdir -p "$root"/{dev,proc,tmp,sys}
+  sudo cat "/boot/vmlinuz-$kernel" > "$uart/kernel"
+  install -m 755 "$(command -v busybox)" "$root/busybox"
+  test_bin=$(cargo test --locked -p serial-workbench-host --test pty_roundtrip --no-run --message-format=json |
+    jq -r 'select(.target.name == "pty_roundtrip" and .executable != null) | .executable')
+  strip -o "$root/probe" "$test_bin"
+  chmod 755 "$root/probe"
+  ldd "$test_bin" | awk '{for (i=1;i<=NF;i++) if ($i ~ /^\//) print $i}' |
+    xargs -r cp -L --parents -t "$root"
+  cat > "$root/init" <<'INIT'
+#!/busybox sh
+set -eu
+/busybox mount -t devtmpfs devtmpfs /dev
+exec </dev/ttyS0 >/dev/ttyS0 2>&1
+/busybox mount -t proc proc /proc
+/busybox mount -t sysfs sysfs /sys
+/probe --ignored --exact linux_qemu_uart_sends_xoff_and_xon --nocapture --test-threads=1
+/busybox reboot -f
+INIT
+  chmod 755 "$root/init"
+  (cd "$root" && find . -print0 | cpio --null -o -H newc) > "$uart/initramfs"
+  timeout 130s python3 scripts/fixtures/check-linux-uart.py "$uart"
+fi

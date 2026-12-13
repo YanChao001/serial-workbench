@@ -1,5 +1,5 @@
-import { zhRecovery } from "./zh-recovery";
-import { zhShell } from "./zh-shell";
+import { zhRecovery } from "./zh-recovery.ts";
+import { zhShell } from "./zh-shell.ts";
 
 /** 默认语言也是词条键的唯一来源。 */
 export const zhCN = {
@@ -510,6 +510,8 @@ export const zhCN = {
   "workbench.devices": "设备",
   "workbench.refresh": "刷新",
   "workbench.open": "打开",
+  "workbench.openResetHint":
+    "打开串口时，DTR 或 RTS 的变化可能使部分设备复位。",
   "workbench.opening": "正在打开",
   "workbench.noDevices": "未发现串口",
   "workbench.retryHost": "重试连接本机服务",
@@ -577,8 +579,6 @@ export const zhCN = {
   "workbench.clearDraft": "清空发送草稿",
   "workbench.search": "查找字节",
   "workbench.searchCase": "区分大小写",
-  "workbench.diagnostics.capacity":
-    "授权记录容量已满，无法确认连接权限。请保留诊断信息，避免反复重试。",
   "workbench.diagnostics.port": "串口",
   "workbench.diagnostics.driver": "驱动",
   "workbench.diagnostics.state": "连接状态",
@@ -629,6 +629,7 @@ export const zhCN = {
   "workbench.configurationApplied": "连接参数已应用",
   "workbench.configurationUncertain": "连接参数变更尚未确认，请查看配置回执",
   "workbench.controlEvent": "串口控制事件",
+  "workbench.emptyMessage": "空消息 · 0 B",
   "workbench.emptyStream": "等待接收字节",
   "workbench.send": "发送",
   "workbench.unconnectedDraft": "未连接草稿",
@@ -1130,7 +1131,7 @@ export const zhCN = {
   "workbench.connectionDuration": "本次连接时长",
   "workbench.rxBytes": "跨重连累计接收",
   "workbench.txAcceptedBytes": "跨重连累计接纳发送",
-  "workbench.txUnknownBytes": "结果未知的发送",
+  "workbench.txUnknownBytes": "跨重连累计发送（结果未知）",
   "workbench.rxReadErrors": "跨重连累计读取错误",
   "workbench.txWriteErrors": "跨重连累计写入错误",
   "workbench.rxBytesPerSecond": "接收速率",
@@ -1226,6 +1227,9 @@ export const zhCN = {
   "workbench.tools.writeWaitFixed": "固定时限（高级）",
   "workbench.tools.reconnectBackoffMs": "重连间隔（毫秒）",
   "workbench.tools.applyConfiguration": "应用参数",
+  "workbench.tools.cancelConfiguration": "请求取消配置",
+  "workbench.tools.pendingConfigurationHint":
+    "发送已暂停。请核对各项参数后重新应用完整配置。全部确认后才能发送。",
   "workbench.tools.resetConfiguration": "还原参数",
   "workbench.tools.invalidConfiguration": "请输入有效范围内的正整数",
   "workbench.tools.controlLines": "控制线",
@@ -1244,6 +1248,15 @@ export const zhCN = {
   "workbench.tools.throughOperation": "截止操作 ID",
   "workbench.tools.queueWaitMs": "队列等待（毫秒）",
   "workbench.tools.waitBoundary": "等待边界",
+  "workbench.tools.osQueue": "操作系统发送队列",
+  "workbench.tools.osQueueWait": "等待归零（最多 5 秒）",
+  "workbench.tools.osQueueStop": "停止等待",
+  "workbench.tools.osQueueWatching": "正在等待队列归零…",
+  "workbench.tools.osQueueEmpty": "最近一次采样的待发字节数为零",
+  "workbench.tools.osQueueTimeout": "等待超时",
+  "workbench.tools.osQueueStopped": "已停止等待",
+  "workbench.tools.osQueueHint":
+    "采样为零不代表驱动已排空、对端已收到或应答。停止等待不影响发送。",
   "workbench.tools.inputSignalsUnavailable":
     "暂不支持 CTS / DSR / RI / CD 采样",
   "workbench.tools.waitOutcome": "停止等待后请按回执确认输出结果。",
@@ -1432,6 +1445,7 @@ export const zhCN = {
   "workbench.startup.invalidParameters": "请输入有效的 JSON 对象。",
   "workbench.startup.run": "运行脚本",
   "workbench.configuration.scripts": "脚本依赖",
+  "workbench.configuration.archiveDigest": "包归档 SHA-256",
   "workbench.configuration.script.matched": "已安装且受信任",
   "workbench.configuration.script.missing": "请安装签名包",
   "workbench.configuration.script.changed": "请检查包版本或动作",
@@ -1527,11 +1541,11 @@ export const zhCN = {
   "workbench.tools.removeView": "移除视图",
   "workbench.tools.availableSerialPorts": "选择串口",
   "workbench.tools.readWaitHint":
-    "默认 20 毫秒，用于空闲读取及取消检查。有数据时立即交付；继续缩小会增加空闲唤醒次数。",
+    "每次后端读取最多等 20 毫秒（默认值）。驱动可合批返回。调小后会更频繁地检查取消和关闭请求。",
   "workbench.tools.writeWaitHint":
-    "这是写入超时上限，不是发送间隔。默认 1000 毫秒。自动发送会按字节数和波特率计算预算；20 毫秒对不少低速写入已经偏短。",
+    "从后端开始写入时计时，排队另计。默认 1000 毫秒。自动模式按字节数和线路参数估算。",
   "workbench.tools.reconnectHint":
-    "默认初始间隔 500 毫秒，失败后逐步退避；仅启用自动重连时生效。继续缩小会更频繁地打开设备。",
+    "自动重连在断开清理完成后等待，初始为 500 毫秒。每次打开失败后，等待时间翻倍至设定上限。",
   "workbench.tools.createWorkspace": "创建",
   "workbench.tools.saveWorkspaceAs": "保存副本",
   "workbench.tools.workspaceCopySuffix": "副本",
@@ -2130,6 +2144,11 @@ export const zhCN = {
   "loopback.ber": "误码率",
   "loopback.throughput": "回环吞吐",
   "loopback.latency": "平均往返延迟",
+  "loopback.review":
+    "已核对 {checked} / {total} 帧原始记录，CRC-32 一致 {matching} 帧，观察到重复回显 {repeated} 帧。",
+  "loopback.crc": "回显序号 {sequence} · CRC-32 发送 {tx} / 接收 {rx}",
+  "loopback.repeated": "与先前回显完全相同",
+  "loopback.unverified": "原始记录不足，无法核对整帧",
   "loopback.details": "查看每帧详情",
   "loopback.frame": "第 {number} 帧，接收 {bytes} B，{outcome}",
   "loopback.range": "RX 字节 [{start}, {end})",
@@ -2545,7 +2564,7 @@ export const zhCN = {
   "repeatSend.startTimeout": "启动条件超时（毫秒）",
   "repeatSend.stopHex": "接收到以下字节时停止（HEX）",
   "repeatSend.expectHex": "每轮期望应答（HEX）",
-  "repeatSend.replyTimeout": "应答超时（毫秒）",
+  "repeatSend.replyTimeout": "写入完成后等待应答（毫秒）",
   "repeatSend.preview": "每轮发送 {count} 字节",
   "repeatSend.invalidHex": "请输入完整的 HEX 字节。每个字段最多 256 字节。",
   "repeatSend.invalidTiming": "请检查轮数、延时与超时，抖动须小于半周期。",
@@ -2598,7 +2617,7 @@ export const zhCN = {
   "workbench.framing.header": "帧头（HEX）",
   "workbench.framing.footer": "帧尾（HEX）",
   "workbench.framing.escape": "转义字节（HEX）",
-  "workbench.framing.idle": "静默间隔（毫秒）",
+  "workbench.framing.idle": "相邻接收块的静默间隔（毫秒）",
   "workbench.framing.limit": "最大帧长度（字节）",
   "workbench.framing.scan": "扫描帧",
   "workbench.learning.title": "协议学习模式",
@@ -2753,7 +2772,7 @@ export const zhCN = {
   "workbench.timeline.unavailable": "请启用随包的 Modbus 主站。",
   "workbench.timeline.send": "发送请求",
   "workbench.timeline.pending": "等待 Host 结算本次事务",
-  "workbench.timeline.timeout": "响应时限（ms）",
+  "workbench.timeline.timeout": "写入完成后等待响应（ms）",
   "workbench.timeline.lateWindow": "迟到窗口（ms）",
   "workbench.timeline.retry": "读取重发次数",
   "workbench.timeline.invalidRequest":
@@ -3288,6 +3307,14 @@ export const zhCN = {
   "workbench.tools.customLineEnding": "自定义行尾",
   "workbench.tools.customLineEndingHex": "自定义行尾（HEX）",
   "workbench.tools.timeMode": "时间显示",
+  "workbench.tools.timeFormat": "时间格式",
+  "workbench.tools.localDateTime": "本地日期和时间",
+  "workbench.tools.localTimeOnly": "仅本地时间",
+  "workbench.tools.utcDateTime": "UTC 日期和时间",
+  "workbench.tools.timePrecision": "时间精度",
+  "workbench.tools.durationUnit": "时间单位",
+  "workbench.tools.timePrecisionHelp":
+    "仅在原始时间戳精度足够时显示微秒或纳秒。",
   "workbench.tools.absoluteTime": "绝对时间",
   "workbench.tools.relativeTime": "相对时间",
   "workbench.tools.intervalTime": "间隔时间",
@@ -3470,6 +3497,7 @@ export const zhCN = {
   "workbench.reconnect.stop": "停止重连",
   "workbench.reconnect.stopping": "正在停止重连",
   "workbench.reconnect.reviewDevice": "查看设备绑定",
+  "workbench.reconnect.history": "断线前的收发记录",
   "workbench.reconnect.settings": "自动重连",
   "workbench.reconnect.enable": "启用重连",
   "workbench.reconnect.initialDelay": "首次间隔（ms）",
@@ -3520,7 +3548,7 @@ export const zhCN = {
   "workbench.operation.finishedAt": "结束时间",
   "workbench.operation.queued": "等待执行",
   "workbench.operation.running": "执行中",
-  "workbench.operation.cancelRequested": "正在请求停止",
+  "workbench.operation.cancelRequested": "已请求停止",
   "workbench.operation.succeeded": "已完成",
   "workbench.operation.failed": "失败",
   "workbench.operation.cancelled": "已停止",

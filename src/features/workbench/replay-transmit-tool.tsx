@@ -7,6 +7,7 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { base64ToBytes } from "@/lib/base64";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ import { formatSerialLine } from "./serial-configuration";
 import { operationText } from "./operation-text";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { useToolAction } from "./transfer-capture-actions";
+import { canWriteSession } from "./session-write";
 
 const sourceFields = [
   "hostId",
@@ -96,9 +98,7 @@ export default function ReplayTransmitTool({
   const selected = sessions.find((item) => item.sessionId === selectedId);
   const candidates = sessions.filter(
     (item) =>
-      item.state === "open" &&
-      item.txGate === "ready" &&
-      !item.readOnly &&
+      canWriteSession(item) &&
       item.capabilities.semantics === "stream" &&
       replaySessionEpochs?.get(item.sessionId) !== item.sessionEpoch,
   );
@@ -198,12 +198,7 @@ export default function ReplayTransmitTool({
   const visible =
     availability?.scope === plannedParams && availability?.canRead === true;
   const bytes = useMemo(
-    () =>
-      planned
-        ? Uint8Array.from(atob(planned.bytesBase64), (value) =>
-            value.charCodeAt(0),
-          )
-        : undefined,
+    () => (planned ? base64ToBytes(planned.bytesBase64) : undefined),
     [planned],
   );
   const body = useMemo(() => (bytes ? formatHex(bytes) : ""), [bytes]);

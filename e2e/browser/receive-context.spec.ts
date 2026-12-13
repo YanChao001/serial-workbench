@@ -272,16 +272,7 @@ test("a read-only record retains navigation without offering a write", async ({
   );
 });
 
-test("revoking access after selecting bytes disables confirmation", async ({
-  page,
-}) => {
-  const { hex, selectFirstTwo, menu } = await receive(page);
-  await selectFirstTwo();
-  await hex.click({ button: "right", position: { x: 4, y: 7 } });
-  await menu.getByRole("menuitem", { name: "Preview send selection" }).click();
-  const preview = page.getByRole("dialog", { name: "Preview send selection" });
-  const confirm = preview.getByRole("button", { name: "Confirm send" });
-  await expect(confirm).toBeEnabled();
+async function revokeRead(page: Page) {
   const ended = await page.evaluate(() => {
     const native = (
       window as typeof window & {
@@ -307,6 +298,22 @@ test("revoking access after selecting bytes disables confirmation", async ({
     return window.workbenchFixture.endRaw(error);
   });
   expect(ended).toBe(1);
+  await expect(page.locator('[role="log"] [data-hex-source]')).toHaveCount(0);
+}
+
+test("revoking access after selecting bytes disables confirmation", async ({
+  page,
+}) => {
+  const { terminal, hex, selectFirstTwo, menu } = await receive(page);
+  await terminal.getByRole("button", { name: "Freeze", exact: true }).click();
+  await selectFirstTwo();
+  await hex.click({ button: "right", position: { x: 4, y: 7 } });
+  await menu.getByRole("menuitem", { name: "Preview send selection" }).click();
+  const preview = page.getByRole("dialog", { name: "Preview send selection" });
+  const confirm = preview.getByRole("button", { name: "Confirm send" });
+  await expect(confirm).toBeEnabled();
+  await expect(preview.locator("pre")).toHaveText("4F 4B");
+  await revokeRead(page);
   await expect(preview.getByRole("alert")).toContainText("permissions changed");
   await expect(preview.locator("pre")).toHaveCount(0);
   await expect(confirm).toBeDisabled();
@@ -314,3 +321,28 @@ test("revoking access after selecting bytes disables confirmation", async ({
     [],
   );
 });
+
+for (const name of ["Byte selection", "Inspect number"]) {
+  test(`revoking access closes the ${name} popover`, async ({ page }) => {
+    const { terminal, selectFirstTwo } = await receive(page);
+    await selectFirstTwo();
+    await terminal.getByRole("button", { name, exact: true }).click();
+    const panel = page.getByRole("dialog", { name, exact: true });
+    if (name === "Byte selection") {
+      await panel.getByRole("combobox", { name: "Selection format" }).click();
+      await page.getByRole("option", { name: "HTML", exact: true }).click();
+      await expect(
+        panel.getByRole("button", { name: "Save selection" }),
+      ).toBeEnabled();
+    }
+    await expect(panel).toContainText("4F 4B");
+    await revokeRead(page);
+    await expect(panel).toHaveCount(0);
+    expect(
+      await page.evaluate(() => {
+        const { copiedLanInfo, savedTextExports } = window.workbenchFixture;
+        return [copiedLanInfo.length, savedTextExports.length];
+      }),
+    ).toEqual([0, 0]);
+  });
+}

@@ -5,28 +5,7 @@ pub const MAX_FRAME_BYTES: usize = 1_048_576;
 
 /// 只计数、不分配正文，用于在序列化或排队前取得字节预算。
 pub fn encoded_length(value: &impl serde::Serialize, max_bytes: usize) -> HostResult<usize> {
-    struct Counter {
-        length: usize,
-        limit: usize,
-    }
-    impl std::io::Write for Counter {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            if bytes.len() > self.limit.saturating_sub(self.length) {
-                return Err(std::io::Error::other("frame limit"));
-            }
-            self.length += bytes.len();
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut counter = Counter {
-        length: 0,
-        limit: max_bytes,
-    };
-    serde_json::to_writer(&mut counter, value).map_err(|_| too_large())?;
-    Ok(counter.length)
+    write_bounded_json(value, max_bytes, std::io::sink())
 }
 
 pub async fn read_frame<R: AsyncRead + Unpin>(
@@ -54,12 +33,7 @@ pub async fn read_json_frame<T: serde::de::DeserializeOwned>(
         .await
         .map_err(|_| disconnected())?;
     let length = u32::from_be_bytes(header) as usize;
-    if length > max_bytes {
-        return Err(too_large());
-    }
-    if length == 0 {
-        return Err(invalid());
-    }
+    validate_frame_length(length, max_bytes)?;
     // 长度校验先于分配与读取正文，半帧从不交给业务层。
     let mut body = vec![0_u8; length];
     reader
@@ -84,39 +58,73 @@ pub async fn write_json_frame(
     max_bytes: usize,
 ) -> HostResult<()> {
     let body = encode_frame(frame, max_bytes)?;
+    write_encoded_frame(writer, &body, max_bytes).await
+}
+
+/// 写出 encode_frame 已编码的正文，允许调用方复用同一份请求字节进行比对。
+pub async fn write_encoded_frame(
+    writer: &mut (impl AsyncWrite + Unpin),
+    body: &[u8],
+    max_bytes: usize,
+) -> HostResult<()> {
+    let length = validate_frame_length(body.len(), max_bytes)?;
     writer
-        .write_all(&(body.len() as u32).to_be_bytes())
+        .write_all(&length.to_be_bytes())
         .await
         .map_err(|_| disconnected())?;
-    writer.write_all(&body).await.map_err(|_| disconnected())?;
+    writer.write_all(body).await.map_err(|_| disconnected())?;
     writer.flush().await.map_err(|_| disconnected())
 }
 
+fn validate_frame_length(length: usize, max_bytes: usize) -> HostResult<u32> {
+    if length == 0 {
+        return Err(invalid());
+    }
+    if length > max_bytes {
+        return Err(too_large());
+    }
+    u32::try_from(length).map_err(|_| too_large())
+}
+
 pub fn encode_frame(frame: &impl serde::Serialize, max_bytes: usize) -> HostResult<Vec<u8>> {
-    // 限额写入器避免先把超大结果完整序列化进内存。
-    struct Bounded {
-        bytes: Vec<u8>,
+    let mut body = Vec::new();
+    write_bounded_json(frame, max_bytes, &mut body)?;
+    Ok(body)
+}
+
+// 预算估算与实际编码共用边界，超限即停止，避免完整分配超大正文。
+fn write_bounded_json(
+    value: &impl serde::Serialize,
+    max_bytes: usize,
+    output: impl std::io::Write,
+) -> HostResult<usize> {
+    struct Bounded<W> {
+        output: W,
+        length: usize,
         limit: usize,
     }
-    impl std::io::Write for Bounded {
+    impl<W: std::io::Write> std::io::Write for Bounded<W> {
         fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-            if data.len() > self.limit.saturating_sub(self.bytes.len()) {
+            if data.len() > self.limit - self.length {
                 return Err(std::io::Error::other("frame limit"));
             }
-            self.bytes.extend_from_slice(data);
-            Ok(data.len())
+            let written = self.output.write(data)?;
+            self.length += written;
+            Ok(written)
         }
         fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
+            self.output.flush()
         }
     }
-    let mut body = Bounded {
-        bytes: Vec::new(),
+    let mut writer = Bounded {
+        output,
+        length: 0,
         limit: max_bytes.min(u32::MAX as usize),
     };
-    serde_json::to_writer(&mut body, frame).map_err(|_| too_large())?;
-    Ok(body.bytes)
+    serde_json::to_writer(&mut writer, value).map_err(|_| too_large())?;
+    Ok(writer.length)
 }
+
 fn invalid() -> HostError {
     HostError::new("INVALID_ARGUMENT", "Invalid IPC frame")
 }
@@ -147,7 +155,14 @@ mod tests {
         let value = serde_json::json!({"text":"\"\\\n"});
         let bytes = serde_json::to_vec(&value).unwrap();
         assert_eq!(encoded_length(&value, bytes.len()).unwrap(), bytes.len());
-        assert!(encoded_length(&value, bytes.len() - 1).is_err());
+        assert_eq!(encode_frame(&value, bytes.len()).unwrap(), bytes);
+        let limit = bytes.len() - 1;
+        for error in [
+            encoded_length(&value, limit).unwrap_err(),
+            encode_frame(&value, limit).unwrap_err(),
+        ] {
+            assert_eq!(error.code, "LIMIT_EXCEEDED");
+        }
         struct Sequence(std::cell::Cell<usize>);
         impl serde::Serialize for Sequence {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -165,7 +180,42 @@ mod tests {
             encoded_length(&sequence, 32).unwrap_err().code,
             "LIMIT_EXCEEDED"
         );
-        assert!(sequence.0.get() < 10_000);
+        let stopped = sequence.0.replace(0);
+        assert!(stopped < 10_000);
+        assert_eq!(
+            encode_frame(&sequence, 32).unwrap_err().code,
+            "LIMIT_EXCEEDED"
+        );
+        assert_eq!(sequence.0.get(), stopped);
+    }
+    #[tokio::test]
+    async fn rejected_encoded_body_writes_no_prefix_before_next_frame() {
+        let (mut writer, mut reader) = duplex(2048);
+        let value = frame();
+        let body = encode_frame(&value, 1024).unwrap();
+        assert_eq!(
+            write_encoded_frame(&mut writer, &[], 1024)
+                .await
+                .unwrap_err()
+                .code,
+            "INVALID_ARGUMENT"
+        );
+        assert_eq!(
+            write_encoded_frame(&mut writer, &body, body.len() - 1)
+                .await
+                .unwrap_err()
+                .code,
+            "LIMIT_EXCEEDED"
+        );
+        write_encoded_frame(&mut writer, &body, body.len())
+            .await
+            .unwrap();
+        writer.shutdown().await.unwrap();
+        assert_eq!(
+            read_frame(&mut reader, body.len()).await.unwrap(),
+            Some(value)
+        );
+        assert_eq!(read_frame(&mut reader, body.len()).await.unwrap(), None);
     }
     #[tokio::test]
     async fn bounded_frame_roundtrip_and_clean_eof() {

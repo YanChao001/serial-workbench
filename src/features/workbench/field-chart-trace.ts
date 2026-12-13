@@ -7,6 +7,36 @@ import {
 
 type TracePoint = Readonly<{ index: number; value: number }>;
 
+/** 实时环形缓冲和回放列共用分段规则，横坐标保留绝对样本序号。 */
+export function collectColumnTrace(
+  values: Float64Array,
+  breaks: Uint8Array,
+  start: number,
+  end: number,
+) {
+  const segments: TracePoint[][] = [];
+  let segment: TracePoint[] | undefined;
+  let min = Infinity;
+  let max = -Infinity;
+  for (let index = start; index < end; index++) {
+    const slot = index % values.length;
+    const value = values[slot]!;
+    if (!Number.isFinite(value)) {
+      segment = undefined;
+      continue;
+    }
+    if (!segment || breaks[slot]) {
+      segment = [];
+      segments.push(segment);
+    }
+    segment.push({ index, value });
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  const scale = segments.length ? Math.max(Math.abs(min), Math.abs(max)) : 0;
+  return { segments, min, max, scale: scale || 1, end };
+}
+
 export function collectFieldTrace(
   entries: readonly FieldChartFrame[],
   start: number,

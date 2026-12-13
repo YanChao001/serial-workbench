@@ -16,7 +16,7 @@ fn resident_graph(contexts: usize, literal_bytes: usize) -> Value {
     })
 }
 
-async fn set_enabled(fixture: &Fixture, enabled: bool) -> Operation {
+async fn submit_enabled(fixture: &Fixture, enabled: bool) -> Id {
     let QueryResult::NodePackages(snapshot) = fixture
         .query(
             &fixture.client,
@@ -28,14 +28,19 @@ async fn set_enabled(fixture: &Fixture, enabled: bool) -> Operation {
     else {
         panic!("Expected installed package snapshot");
     };
-    fixture
-        .mutate(
-            &fixture.client,
-            "node.packages.setEnabled",
-            json!({"id":"example.terminal","archiveSha256":fixture.archive,"enabled":enabled}),
-            snapshot.revision.get(),
-        )
-        .await
+    let mut call = fixture.call(
+        &fixture.client,
+        &fixture.target,
+        "node.packages.setEnabled",
+        json!({"id":"example.terminal","archiveSha256":fixture.archive,"enabled":enabled}),
+    );
+    call.expected_revision = Some(snapshot.revision);
+    fixture.invoke(&fixture.client, call).await.operation_id
+}
+
+async fn set_enabled(fixture: &Fixture, enabled: bool) -> Operation {
+    let id = submit_enabled(fixture, enabled).await;
+    fixture.wait(&fixture.client, &id).await
 }
 
 #[tokio::test]
@@ -121,11 +126,27 @@ async fn verified_backend_host_initial_graph_capacity_is_held_until_owners_stop(
     );
     let held = owners.len();
     // 释放两份实际owner，为重新启用及随后请求的临时规范化各留出一份工作空间。
-    for owner in owners.iter().take(2) {
+    for (index, owner) in owners.iter().take(2).enumerate() {
+        let started = std::time::Instant::now();
         let stopped = set_enabled(owner, false).await;
         assert_eq!(stopped.state, OperationState::Succeeded, "{stopped:?}");
+        eprintln!(
+            "native_public_initial_graph_stop owner={index} elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
     }
-    let recovered = set_enabled(&blocked, true).await;
+    // 首次启用前夹具已验过运行时。容量拒绝后进程退出，恢复要在同一管理操作内重新校验。
+    // 仅按该操作的管理预算观察终态，不重发，也不改变普通动作的五秒等待。
+    let started = std::time::Instant::now();
+    let id = submit_enabled(&blocked, true).await;
+    let budget = NodePackageLimits::default().timeout;
+    eprintln!("native_public_initial_graph_reenable operation={id:?} budget={budget:?}");
+    let recovered = blocked.wait_with_budget(&blocked.client, &id, budget).await;
+    eprintln!(
+        "native_public_initial_graph_reenabled state={:?} elapsed_ms={}",
+        recovered.state,
+        started.elapsed().as_millis()
+    );
     assert_eq!(recovered.state, OperationState::Succeeded, "{recovered:?}");
     let accepted = blocked.invoke(&blocked.client, retry.clone()).await;
     let settled = blocked.wait(&blocked.client, &accepted.operation_id).await;

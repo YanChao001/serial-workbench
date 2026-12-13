@@ -552,6 +552,13 @@ impl BuiltinAction {
                 HostError::new("UNSUPPORTED_CAPABILITY", "Action handler is not registered")
             })
     }
+    pub fn is_session_observation(self) -> bool {
+        matches!(
+            self,
+            Self::SessionMetrics | Self::SessionInputs | Self::TxQueueStatus
+        )
+    }
+
     pub fn is_virtual_pair_api(self) -> bool {
         matches!(
             self,
@@ -945,10 +952,7 @@ impl BuiltinAction {
         if matches!(self, Self::TransferFile | Self::NodePackagesInstall) {
             meta.permissions.push("content.read".into());
         }
-        if matches!(
-            self,
-            Self::SessionMetrics | Self::SessionInputs | Self::NodeViewAssetRead
-        ) {
+        if self.is_session_observation() || self == Self::NodeViewAssetRead {
             meta.state_scopes.clear();
             meta.event_types.clear();
         }

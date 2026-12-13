@@ -525,6 +525,79 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   await expect(pageHighlights).toHaveText("ERR");
 });
 
+test("switches timestamp format and precision without obscuring byte counts in a narrow view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 760 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const fixture = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (fixture?.kind !== "source") throw new Error("Missing RX fixture");
+  const stamp = "2026-11-08T05:06:07.123456789Z";
+  await page.evaluate(
+    (events) => window.workbenchFixture.emitRaw(events),
+    ["1000", "200001001"].map((sourceMonoNs, index) => ({
+      kind: "source",
+      event: {
+        ...fixture.event,
+        eventSeq: String(index + 20),
+        time: { ...fixture.event.time, sourceMonoNs, sourceWallTime: stamp },
+        payload: {
+          bytesBase64: "QQ==",
+          byteStart: String(index),
+          byteEnd: String(index + 1),
+        },
+      },
+    })),
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const times = terminal.getByRole("log").locator('[data-direction="rx"] time');
+  await expect(times).toHaveCount(2);
+  await expect(times.first()).toHaveAttribute("datetime", stamp);
+  const options = terminal.getByRole("button", { name: "Display options" });
+  const radio = (name: string) =>
+    page.getByRole("radio", { name, exact: true });
+  await options.click();
+  await choose(page, "Time format", "UTC date and time");
+  await radio("ns").click();
+  await expect(times.first()).toHaveText("2026-11-08 05:06:07.123456Z");
+  await radio("ns").press("Escape");
+  await expect(options).toBeFocused();
+  const fit = await times.first().evaluate((time) => {
+    const count = time.nextElementSibling?.getBoundingClientRect();
+    return Boolean(
+      count &&
+      time.scrollWidth <= time.clientWidth + 1 &&
+      time.getBoundingClientRect().right <= count.left + 1 &&
+      count.right <= innerWidth,
+    );
+  });
+  expect(fit).toBe(true);
+  await options.click();
+  await radio("Interval").click();
+  await expect(page.getByRole("combobox", { name: "Time format" })).toHaveCount(
+    0,
+  );
+  await radio("ms").click();
+  await expect(times.last()).toHaveText("200.000001 ms");
+  await radio("Absolute").click();
+  await expect(radio("ns")).toBeChecked();
+  await choose(page, "Time format", "Local time only");
+  await expect(times.first()).toHaveText(/^\d{2}:\d{2}:\d{2}\.123456$/);
+  await expect(times.last()).toHaveAttribute("datetime", stamp);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+  ).toBe(1);
+});
+
 test("sets the live idle gap without reframing existing packets or restarting the reader", async ({
   page,
 }) => {
@@ -840,6 +913,192 @@ test("numbers display records and restores an exact copied event through filteri
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
     )
     .toBe(1);
+});
+
+function receiveMessageFixture() {
+  const rx = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (rx?.kind !== "source") throw new Error("Missing RX fixture");
+  return (seq: number, bytes = Buffer.alloc(0), offset = 0) => ({
+    kind: "source",
+    event: {
+      ...rx.event,
+      eventSeq: String(seq),
+      payload: {
+        byteStart: String(offset),
+        byteEnd: String(offset + bytes.length),
+        bytesBase64: bytes.toString("base64"),
+        message: {
+          messageId: `packet-${seq}`,
+          messageType: "binary",
+          messageLength: String(bytes.length),
+          fragmentOffset: "0",
+        },
+      },
+    },
+  });
+}
+
+test("empty messages survive freeze and clear at the same RX offset", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const message = receiveMessageFixture();
+  const deliver = (...items: ReturnType<typeof message>[]) =>
+    page.evaluate((batch) => window.workbenchFixture.emitRaw(batch), items);
+
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const log = terminal.getByRole("log");
+  const empty = log.getByText(en["workbench.emptyMessage"], { exact: true });
+  await deliver(message(11), message(12));
+  await expect(empty).toHaveCount(2);
+  await terminal
+    .getByRole("button", { name: en["workbench.freeze"], exact: true })
+    .click();
+  await deliver(message(13));
+  await expect(terminal.locator(".workbench-pending-count")).toBeVisible();
+  await expect(empty).toHaveCount(2);
+  await terminal
+    .getByRole("button", { name: en["workbench.resume"], exact: true })
+    .click();
+  await expect(empty).toHaveCount(3);
+  await terminal
+    .getByRole("button", { name: en["workbench.tools.clearView"], exact: true })
+    .click();
+  await expect(empty).toHaveCount(0);
+  await deliver(message(14), message(15, Buffer.from("next")));
+  await expect(empty).toHaveCount(1);
+  await expect(log.locator(".workbench-payload")).toHaveText("next");
+});
+
+test("copying adjacent messages keeps their HEX bytes but decodes each message separately", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const message = receiveMessageFixture();
+  await page.evaluate(
+    (batch) => window.workbenchFixture.emitRaw(batch),
+    [
+      message(11, Buffer.from("41e4", "hex")),
+      message(12, Buffer.from("b8ad42", "hex"), 2),
+    ],
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const fragments = ["A\uFFFD", "\uFFFD\uFFFDB"];
+  await expect(
+    terminal.getByRole("log").locator(".workbench-payload"),
+  ).toHaveText(fragments);
+  await terminal.getByRole("button", { name: "Display options" }).click();
+  await page.getByRole("button", { name: "ANSI terminal" }).click();
+  await page.keyboard.press("Escape");
+  const ansi = page.getByRole("region", { name: "ANSI terminal" });
+  await expect(ansi.locator(".xterm-rows > div").first()).toHaveText(
+    fragments.join(""),
+  );
+  await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
+  const hex = terminal.getByRole("log").locator("[data-hex-source]");
+  await expect(hex).toHaveCount(2);
+  await hex.evaluateAll(([first, last]) => {
+    const start = first?.firstChild;
+    const end = last?.firstChild;
+    if (!start || !end) throw new Error("Missing message selection endpoints");
+    document.getSelection()?.setBaseAndExtent(start, 0, end, 8);
+  });
+  await terminal.getByRole("button", { name: "Byte selection" }).click();
+  const panel = page.getByRole("dialog", { name: "Byte selection" });
+  await expect(panel).toContainText("RX · 5 B");
+  const copy = panel.getByRole("button", { name: "Copy", exact: true });
+  const clipboard = () =>
+    page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1));
+  await choose(page, "Decoding", "UTF-8");
+  await copy.click();
+  await expect.poll(clipboard).toBe(fragments.join(""));
+  await choose(page, "Selection format", "HEX");
+  await copy.click();
+  await expect.poll(clipboard).toBe("41 E4 B8 AD 42");
+});
+
+test("an incomplete RX character preserves records until a fresh search after resume", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const rx = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (rx?.kind !== "source") throw new Error("Missing RX fixture");
+  const packet = (index: number, offset: number, bytes: Buffer) => ({
+    kind: "source",
+    event: {
+      ...rx.event,
+      eventSeq: String(30 + index),
+      time: {
+        ...rx.event.time,
+        sourceMonoNs: String((index + 1) * 1_000_000_000),
+      },
+      payload: {
+        bytesBase64: bytes.toString("base64"),
+        byteStart: String(offset),
+        byteEnd: String(offset + bytes.length),
+      },
+    },
+  });
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    [
+      packet(0, 0, Buffer.from("quiet\n")),
+      packet(1, 6, Buffer.from([0x41, 0xe4, 0xb8])),
+    ],
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const log = terminal.getByRole("log");
+  await expect(log).toContainText("quiet");
+  await expect(log.locator('[data-offset="6"]')).toContainText("A");
+  await terminal.getByRole("button", { name: "Search bytes" }).click();
+  const query = terminal.getByRole("textbox", { name: "Search bytes" });
+  const result = terminal
+    .locator(".workbench-stream-search")
+    .getByRole("status");
+  await query.fill("中");
+  await expect(result).toHaveText(en["workbench.searchPartial"]);
+  await chooseFilter(page, "Match visibility", "Matching records only");
+  await expect(log).toContainText("quiet");
+  await expect(log.locator('[data-offset="6"]')).toContainText("A");
+
+  await page.evaluate(
+    (item) => window.workbenchFixture.emitRaw([item]),
+    packet(2, 9, Buffer.from([0xad])),
+  );
+  await terminal
+    .getByRole("button", { name: en["workbench.resume"], exact: true })
+    .click();
+  await expect(log).toContainText("中");
+  await query.press("Enter");
+  await expect(result).toContainText("1/1");
+  await chooseFilter(page, "Match visibility", "Matching records only");
+  await expect(log).not.toContainText("quiet");
+  await expect(log).toContainText("中");
 });
 
 test("filters regex matches across receive records and isolates transmit search and view", async ({
