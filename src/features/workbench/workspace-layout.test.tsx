@@ -2020,9 +2020,17 @@ it.each([
     expect(dialog).not.toHaveTextContent("Private native error");
 
     if (code === "BACKEND_DISCONNECTED") {
+      const retryButton = within(dialog).getByRole("button", retry);
+      retryButton.focus();
+      expect(retryButton).toHaveFocus();
       adapter.state.devices = [first];
       view.rerender(content());
+      await user.keyboard("{Enter}");
+      expect(connect).toHaveBeenCalledOnce();
       expect(within(dialog).queryByRole("button", retry)).toBeNull();
+      expect(
+        within(dialog).queryByRole("button", { name: diagnostics.open }),
+      ).toBeNull();
       expect(dialog).not.toHaveTextContent(diagnostics[cause]);
       await user.keyboard("{Escape}");
       await waitFor(() => expect(dialog).not.toBeInTheDocument());
