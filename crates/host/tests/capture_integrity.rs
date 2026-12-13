@@ -1407,7 +1407,7 @@ async fn sixteen_source_capture_preserves_large_tx_and_releases_reader_budgets()
     );
 
     // 16 路平分上游预算，每路 256 KiB。受控端只确认写入，不产生回显。
-    let bytes = STANDARD.encode(vec![0xa5; 48 * 1024]);
+    let bytes = STANDARD.encode(vec![0xa5; 54 * 1024]);
     let sent = h
         .action(
             &target,

@@ -84,7 +84,9 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 
 **发送预留与接收历史。** 以 Stop 和 DropWithGap 两种读者各保留一字节未读 RX。单源或全局预算无法容纳新发送时，若清空本源也无济于事，预留应返回 `LIMIT_EXCEEDED`，该字节仍可读。覆盖预留未提交、已提交、回执已结算但后端仍持有数据，以及另一会话占用全局预算。释放后重试应能按原策略回收历史。见[读者用例](../../crates/host/src/stream/reader.rs)。
 
-**录制与 IPC 预算。** 给 [Raw 和录制读者](../../crates/host/src/stream/reader.rs)各分配 256 KiB，投递一块 16 KiB RX。两者应读到相同内容，预算差额等于 Raw 投递预留。用 [16 路录制回归](../../crates/host/tests/capture_integrity.rs)在最后一路发送 48 KiB，独立读回发送意图与回执，核对代次、字节与操作号。停止后录制队列和全部读者占用回到基线，回放不触发再次发送。
+**录制与 IPC 预算。** 给 [Raw 和录制读者](../../crates/host/src/stream/reader.rs)各分配 256 KiB，投递一块 16 KiB RX。两者应读到相同内容，预算差额等于 Raw 投递预留。用 [16 路录制回归](../../crates/host/tests/capture_integrity.rs)在最后一路发送 54 KiB，独立读回发送意图与回执，核对代次、字节与操作号。停止后录制队列和全部读者占用回到基线，回放不触发再次发送。
+
+同一负载在按原始长度四倍预留时，54 KiB 发送已完成，录制却以 `LIMIT_EXCEEDED` 结束。改为按单份 Base64 长度预留后，两条记录均通过验证。另以 64 KiB 对照投递预算，内部录制能读到两条，普通 Raw 在同样大小的窗口中因额外的 IPC 预留超限。两者仍受逻辑队列约束。若 128 KiB 意图和回执同时积压，连同元数据会超过 256 KiB 窗口。
 
 **缺口计账。** 用 `cargo test --locked -p serial-workbench-host --lib stream::reader::tests -- --test-threads=1` 覆盖慢读者。仅合并同方向的连续区间，空读和已脱敏的 TX 不计入丢失字节。分段超过读者预留空间或批次上限时仍给出精确事件范围，省略字节范围。连事件缺口都放不下时按 `READER_OVERFLOW` 结束，检查预算归还。回放遇缺口一律丢弃半帧。字节损失已知为空时从下一个对齐位置继续，范围未知时停在边界。[回放用例](../../src/features/workbench/session-comparison-model.test.ts)
 

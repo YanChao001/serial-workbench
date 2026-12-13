@@ -348,36 +348,39 @@ impl RawSubscription {
             return Ok(None);
         }
         loop {
-            let Some(front_cost) = state.queue.front().map(|front| front.cost) else {
+            let Some(front) = state.queue.front() else {
                 return Ok(None);
             };
-            // 准备中的局部分配也必须保有全局配额，直到帧和临时预算真实释放。
-            let reservation = state.reservation.as_ref().ok_or_else(busy)?.clone();
-            let reserve = front_cost
-                .checked_mul(4)
-                .and_then(|v| v.checked_add(8192))
+            // 源字节由环持有。准备批次只分配一份 Base64，元数据与暂存仍按原上限预留。
+            let raw = match &front.item {
+                Item::Source(event) => event.payload_len(),
+                Item::Gap(_) => 0,
+            };
+            let payload_length = raw.div_ceil(3).checked_mul(4).ok_or_else(limit)?;
+            let reserve = front
+                .cost
+                .checked_sub(raw)
+                .and_then(|meta| meta.checked_mul(4))
+                .and_then(|bytes| bytes.checked_add(8192))
+                .and_then(|bytes| bytes.checked_add(payload_length))
                 .ok_or_else(limit)?;
+            let reservation = state.reservation.as_ref().ok_or_else(busy)?.clone();
             let lease = match self.0.reserve_preparation(&mut state, reserve)? {
                 PreparationLease::Ready(lease) => lease,
                 PreparationLease::AwaitAck => return Ok(None),
                 PreparationLease::Retry => continue,
             };
             let front = state.queue.front().ok_or_else(busy)?;
-            let (item, position, payload_length) = match &front.item {
-                Item::Source(event) => {
-                    let (wire, length) = event.wire_without_bytes(&self.0.source)?;
-                    (
-                        StreamItem::Source {
-                            event: Box::new(wire),
-                        },
-                        event.seq,
-                        length,
-                    )
-                }
+            let (item, position) = match &front.item {
+                Item::Source(event) => (
+                    StreamItem::Source {
+                        event: Box::new(event.wire_without_bytes(&self.0.source)?),
+                    },
+                    event.seq,
+                ),
                 Item::Gap(gap) => (
                     StreamItem::ReaderGap { gap: gap.clone() },
                     gap.missing_event_range.end.get() - 1,
-                    0,
                 ),
             };
             let mut batch = RawBatch {
@@ -1323,7 +1326,7 @@ mod tests {
     async fn capture_reader_keeps_tx_and_receipt_when_ipc_frame_would_exceed_window() {
         let h = Harness::new().await;
         let (source, raw, capture, meta) = raw_and_capture(&h).await;
-        let length = 48 * 1024;
+        let length = 64 * 1024;
         let intent = source
             .append_tx_intent(meta.clone(), id("tx"), vec![1; length].into())
             .unwrap();

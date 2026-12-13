@@ -688,15 +688,17 @@ impl SourceEvent {
     pub(crate) fn wire(&self, source: &SourceInner) -> HostResult<RawEvent> {
         self.wire_impl(source, true)
     }
-    pub(crate) fn wire_without_bytes(&self, source: &SourceInner) -> HostResult<(RawEvent, usize)> {
-        let bytes = match &self.payload {
+    pub(crate) fn wire_without_bytes(&self, source: &SourceInner) -> HostResult<RawEvent> {
+        self.wire_impl(source, false)
+    }
+    pub(crate) fn payload_len(&self) -> usize {
+        match &self.payload {
             SourcePayload::Rx { slice, .. } => slice.len(),
             SourcePayload::Intent { .. } | SourcePayload::Receipt { .. } => {
                 self.allocation.bytes.len()
             }
             _ => 0,
-        };
-        Ok((self.wire_impl(source, false)?, bytes.div_ceil(3) * 4))
+        }
     }
     fn wire_impl(&self, source: &SourceInner, encode: bool) -> HostResult<RawEvent> {
         let payload = match &self.payload {
