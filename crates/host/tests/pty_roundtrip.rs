@@ -57,6 +57,82 @@ fn assert_written(mut writing: Box<dyn PendingWrite>, length: usize) {
 
 #[cfg(target_os = "linux")]
 #[test]
+#[ignore = "Requires the disposable QEMU guest and its separate console and UART peers"]
+fn linux_qemu_uart_sends_xoff_and_xon() {
+    assert!(
+        std::fs::read_to_string("/proc/cmdline")
+            .unwrap()
+            .split_ascii_whitespace()
+            .any(|arg| arg == "swb.uart_test=1"),
+        "requires the isolated QEMU UART guest"
+    );
+    // 固定的第二个模拟 16550 端口。仅构造描述符，不扫描系统设备。
+    let device = DeviceDescriptor {
+        device_id: Id::try_from("qemu-uart").unwrap(),
+        host_id: Id::try_from("qemu-guest").unwrap(),
+        system_name: "/dev/ttyS1".into(),
+        description: None,
+        manufacturer: None,
+        driver: None,
+        fingerprint: DeviceFingerprint {
+            transport: DeviceTransportKind::Serial,
+            vid: None,
+            pid: None,
+            serial_number: None,
+            topology_path: None,
+            evidence: IdentityEvidence::Unreliable,
+        },
+        capabilities: TransportCapabilities {
+            semantics: TransportSemantics::Stream,
+            configuration: true,
+            dtr: true,
+            rts: true,
+            finite_break: true,
+            queue_status: true,
+            drain: true,
+            purge_rx: true,
+            purge_tx: true,
+        },
+    };
+    let configuration = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(115_200)).unwrap(),
+        flow_control: FlowControl::XonXoff,
+        ..Default::default()
+    };
+    let provider = SerialProvider::new(device.host_id.clone());
+    let mut port = provider.open(&device, &configuration).unwrap();
+    let ready = b"READY";
+    assert_written(begin_write(port.as_mut(), ready), ready.len());
+
+    // 对端在 ttyS1 看到内核发出的 XOFF 后，才经独立的 ttyS0 允许读取。
+    let mut command = String::new();
+    std::io::stdin().read_line(&mut command).unwrap();
+    assert_eq!(command.trim_end_matches(['\r', '\n']), "drain");
+
+    // 消费积压触发内核发送 XON。对端确认收到后才发送 OK。
+    let mut expected = vec![b'A'; 4000];
+    expected.extend_from_slice(b"OK");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut received = 0;
+    while received < expected.len() {
+        assert!(
+            Instant::now() < deadline,
+            "UART stalled after {received} bytes"
+        );
+        let block = port
+            .read(expected.len() - received, Duration::from_millis(100))
+            .unwrap();
+        for &byte in block.bytes.iter() {
+            assert_eq!(byte, expected[received], "UART byte {received}");
+            received += 1;
+        }
+    }
+    port.close().unwrap();
+    println!("swb_uart_rx_bytes=4000 tail=OK");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn linux_pty_reports_kernel_baud_and_rejected_framing_fields() {
     let (_master, slave, device) = pty_endpoint::open();
     // 从 openpty 保留的独立描述符核对内核参数，不使用后端的解码结果作预期值。
