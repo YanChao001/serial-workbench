@@ -1232,6 +1232,11 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   assert.ok(receive.includes('SWB_TEST_RECEIVE_TAIL_INPUT: "1"'));
   assert.ok(
     receive.includes(
+      "SWB_TEST_RECEIVE_TASKS: ${{ inputs.target != 'all' && '1' || '0' }}",
+    ),
+  );
+  assert.ok(
+    receive.includes(
       'node scripts/ci-receive.mjs "$output" > "$output/input-timing.json"',
     ),
   );

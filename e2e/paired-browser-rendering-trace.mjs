@@ -33,6 +33,91 @@ export async function startRenderingTrace(cdp, includedCategories) {
   };
 }
 
+// 输入为按起点排序的区间。裁到同一测量窗口，嵌套和重叠部分只计一次。
+export function overlapMs(spans, start, end) {
+  let cursor = start;
+  let elapsed = 0;
+  for (const { startMs, durationMs } of spans) {
+    if (startMs >= end) break;
+    const until = Math.min(end, startMs + durationMs);
+    elapsed += Math.max(0, until - Math.max(cursor, startMs));
+    cursor = Math.max(cursor, until);
+  }
+  return elapsed;
+}
+
+const receiveTasks = new Map([
+  ["ThreadControllerImpl::RunTask", "task"],
+  ["RunTask", "task"],
+  ["EventDispatch", "dispatch"],
+  ["FunctionCall", "callback"],
+  ["Blink.ForcedStyleAndLayout.UpdateTime", "forcedLayout"],
+  ["UpdateLayoutTree", "style"],
+  ["Layout", "layout"],
+  ["InlineNode::ShapeTextIncludingFirstLine", "shapeText"],
+  ["LayoutView::HitTest", "hitTest"],
+  ["PrePaint", "prePaint"],
+  ["Paint", "paint"],
+]);
+
+export async function startReceiveTrace(page, cdp) {
+  const finish = await startRenderingTrace(cdp, [
+    "blink.user_timing",
+    "toplevel",
+    "devtools.timeline",
+    "blink",
+  ]);
+  const markMs = await page.evaluate(
+    () => performance.mark("swb-receive-start").startTime,
+  );
+  return async (report) =>
+    summarizeReceiveTrace(await finish(), markMs, report);
+}
+
+export function summarizeReceiveTrace(compressedTrace, markMs, report) {
+  const { traceEvents } = JSON.parse(
+    gunzipSync(compressedTrace).toString("utf8"),
+  );
+  const mark = traceEvents.find((e) => e.name === "swb-receive-start");
+  assert.ok(mark, "Missing receive trace start");
+  // 跟踪时间戳为微秒。只取页面标记所在的进程和线程，不保存参数、网址或原始跟踪。
+  const origin = mark.ts + (report.pageStartMs - markMs) * 1000;
+  const groups = new Map();
+  for (const { pid, tid, ph, ts, dur, name } of traceEvents) {
+    if (pid !== mark.pid || tid !== mark.tid || ph !== "X" || !(dur > 0))
+      continue;
+    const key = receiveTasks.get(name);
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups
+      .get(key)
+      .push({ startMs: (ts - origin) / 1000, durationMs: dur / 1000 });
+  }
+  for (const spans of groups.values())
+    spans.sort((a, b) => a.startMs - b.startMs);
+  // 各类工作可以相互包含，不能将排版、整形、任务时长相加。
+  function windowMs(from, until) {
+    const result = {};
+    for (const [key, spans] of groups) {
+      const elapsed = overlapMs(spans, from, until);
+      if (elapsed > 0) result[key] = elapsed;
+    }
+    return result;
+  }
+  const samples = [...report.controls, ...report.tailControls];
+  for (const sample of samples) {
+    const { eventMs, deliveredMs, nextFrameMs } = sample;
+    sample.mainThreadMs = {
+      queue: windowMs(eventMs, deliveredMs),
+      afterDelivery: windowMs(deliveredMs, nextFrameMs),
+    };
+  }
+  assert.ok(
+    samples.some((s) => s.mainThreadMs.afterDelivery.task > 0),
+    "No main-thread tasks overlap input",
+  );
+}
+
 export function summarizeChartCompositorTrace(compressedTrace) {
   // Chrome 写入 64 位整数帧 ID。先保留原数字文本，再做严格的相等匹配。
   const source = gunzipSync(compressedTrace)

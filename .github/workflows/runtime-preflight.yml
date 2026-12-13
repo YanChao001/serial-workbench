@@ -288,6 +288,8 @@ jobs:
         env:
           SWB_TEST_RECEIVE_LONG_FRAMES: "1"
           SWB_TEST_RECEIVE_TAIL_INPUT: "1"
+          # 单目标诊断额外采样主线程，四目标对照沿用原始负载。
+          SWB_TEST_RECEIVE_TASKS: ${{ inputs.target != 'all' && '1' || '0' }}
         run: |
           set -euo pipefail
           output="$PWD/artifacts/runtime-preflight/slow-receive"
