@@ -275,6 +275,72 @@ it("compares USB locations and requires a fresh choice when the selected device 
   expect(onRebindDevice).not.toHaveBeenCalled();
 });
 
+it.each(["identity change", "removal"])(
+  "requires a fresh choice when the original device returns after %s",
+  async (event) => {
+    const { work, value } = registry();
+    const base = props();
+    const onRebindDevice = vi.fn().mockResolvedValue(deviceRebound());
+    const content = (devices: DeviceLibraryProps["devices"]) => (
+      <UnsavedWorkContext.Provider value={value}>
+        <DeviceLibrary
+          {...base}
+          devices={devices}
+          onRebindDevice={onRebindDevice}
+        />
+      </UnsavedWorkContext.Provider>
+    );
+    const view = renderFavorites(content(base.devices));
+    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+    choose();
+    expect(action).toBeEnabled();
+    const oldSave = [...work.values()][0]!.save!;
+    const changed = device();
+    changed.fingerprint.topologyPath = "usb/2/7";
+    const other = device("device-b");
+    view.rerender(content(event === "removal" ? [other] : [changed, other]));
+    expect(action).toBeDisabled();
+    expect(screen.getByText(deviceLabels.rebindTargetChanged)).toBeVisible();
+
+    view.rerender(content(base.devices));
+    expect(action).toBeDisabled();
+    expect(screen.getByText(deviceLabels.rebindTargetChanged)).toBeVisible();
+    expect([...work.values()][0]?.save).toBeUndefined();
+    await expect(oldSave()).rejects.toThrow(deviceLabels.chooseDevice);
+    expect(onRebindDevice).not.toHaveBeenCalled();
+
+    choose();
+    expect(action).toBeEnabled();
+    expect(screen.queryByText(deviceLabels.rebindTargetChanged)).toBeNull();
+    fireEvent.click(action);
+    await savedDevice().findByText("COM9");
+    expect(onRebindDevice).toHaveBeenCalledOnce();
+  },
+);
+
+it("keeps a rebind choice across unrelated directory and metadata updates", async () => {
+  const base = props();
+  const onRebindDevice = vi.fn().mockResolvedValue(deviceRebound());
+  const view = renderFavorites(
+    <DeviceLibrary {...base} onRebindDevice={onRebindDevice} />,
+  );
+  choose();
+  view.rerender(
+    <DeviceLibrary
+      {...base}
+      devices={[device("other"), { ...device(), driver: "driver-v2" }]}
+      onRebindDevice={onRebindDevice}
+    />,
+  );
+  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+  expect(action).toBeEnabled();
+  expect(screen.queryByText(deviceLabels.rebindTargetChanged)).toBeNull();
+  fireEvent.click(action);
+  await savedDevice().findByText("COM9");
+  expect(onRebindDevice).toHaveBeenCalledOnce();
+  expect(onRebindDevice.mock.calls[0]?.[1].deviceId).toBe("device-a");
+});
+
 it("keeps Host history separate and uses readable device and parameter summaries", () => {
   const onSaveFavorites = vi.fn();
   const onRebindDevice = vi.fn();

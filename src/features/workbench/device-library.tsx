@@ -143,7 +143,10 @@ function LibraryContent({
       (device) => `${device.hostId}:${device.deviceId}` === activeDevice,
     ) ?? devices[0];
   const [activeBinding, setActiveBinding] = useState(reviewBindingId);
-  const [selection, setSelection] = useState<RebindSelection>();
+  const [choice, setChoice] = useState<
+    RebindSelection | { bindingId: string }
+  >();
+  const selection = choice && "expectedDevice" in choice ? choice : undefined;
   const latestSelection = useRef(selection);
   latestSelection.current = selection;
   const [confirmed, setConfirmed] = useState(workspace);
@@ -200,10 +203,13 @@ function LibraryContent({
       device.hostId === confirmed?.scope.target.hostId &&
       device.fingerprint.transport !== "plugin",
   );
+  const matchingCandidate = selection && availableCandidate(selection);
+  // 设备消失或证据变化后仅保留提示归属。原信息再次出现也须手动重选。
+  if (selection && !matchingCandidate)
+    setChoice({ bindingId: selection.bindingId });
   const currentSelection =
-    selection?.bindingId === binding?.bindingId ? selection : undefined;
-  const confirmedCandidate =
-    currentSelection && availableCandidate(currentSelection);
+    choice?.bindingId === binding?.bindingId ? choice : undefined;
+  const confirmedCandidate = currentSelection && matchingCandidate;
   const favorite =
     binding && document?.favoriteBindingIds.includes(binding.bindingId);
   const blocked = disabled || !confirmed;
@@ -217,7 +223,7 @@ function LibraryContent({
   }
   function changeSelection(next: RebindSelection | undefined) {
     latestSelection.current = next;
-    setSelection(next);
+    setChoice(next);
   }
   async function act<T>(
     action: (signal: AbortSignal) => Promise<T>,
@@ -305,10 +311,11 @@ function LibraryContent({
     if (
       !onRebindDevice ||
       !selection ||
+      selection !== latestSelection.current ||
+      !matchingCandidate ||
       !document?.bindings.some(
         (binding) => binding.bindingId === selection.bindingId,
-      ) ||
-      !availableCandidate(selection)
+      )
     )
       throw new Error(labels.chooseDevice);
     const snapshot = selection;
@@ -343,8 +350,8 @@ function LibraryContent({
   useUnsavedWork({
     id: `device-library-rebind-${workspace?.scope.target.hostId}-${workspace?.scope.target.id}`,
     label: labels.rebind,
-    dirty: Boolean(selection),
-    save: rebind,
+    dirty: Boolean(choice),
+    save: selection ? rebind : undefined,
     discard: () => changeSelection(undefined),
   });
   return (

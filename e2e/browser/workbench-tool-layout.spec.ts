@@ -262,6 +262,7 @@ for (const { width, language, words } of [
       language,
       device: first,
       secondDevice: second,
+      watchDeviceDirectory: true,
       workspace: {
         ...defaults.workspace,
         bindings: [
@@ -324,6 +325,61 @@ for (const { width, language, words } of [
     await dialog.screenshot({
       path: info.outputPath("compare-device-binding.png"),
     });
+
+    const publish = async (devices: DeviceDescriptor[]) => {
+      expect(
+        await page.evaluate(
+          (entries) => window.workbenchFixture.publishDeviceDirectory(entries),
+          devices,
+        ),
+      ).toBe(1);
+    };
+    const changed = {
+      ...second,
+      fingerprint: { ...second.fingerprint, serialNumber: "replacement" },
+    };
+    await publish(width === 420 ? [first] : [first, changed]);
+    const warning = next.getByRole("status");
+    await expect(warning).toHaveText(
+      words["workbench.tools.rebindTargetChanged"],
+    );
+    await expect(confirm).toBeDisabled();
+    await publish([first, second]);
+
+    // 等待原选项确实回到目录，再检查旧的确认没有自动恢复。
+    const picker = next.getByRole("combobox");
+    await picker.press("ArrowDown");
+    const restored = page.getByRole("option", { name: "COM4", exact: true });
+    await expect(restored).toBeVisible();
+    await restored.press("Escape");
+    await expect(picker).toBeFocused();
+    await expect(warning).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+    await picker.press("ArrowDown");
+    await restored.press("Enter");
+    await expect(warning).toHaveCount(0);
+    await expect(confirm).toBeEnabled();
+    await confirm.press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.workspaceWrites.length),
+      )
+      .toBe(1);
+    expect(
+      await page.evaluate(
+        () => window.workbenchFixture.workspaceWrites[0]?.bindings[0],
+      ),
+    ).toMatchObject({
+      bindingId: saved.bindingId,
+      deviceId: second.deviceId,
+      fingerprint: second.fingerprint,
+    });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
   });
 }
 
