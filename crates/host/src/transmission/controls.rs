@@ -263,15 +263,26 @@ impl TransmissionService {
                     error = Some(failure);
                 }
                 Ok(()) => {
-                    match session
-                        .control(
-                            ControlCommand::Purge {
-                                direction: params.direction,
-                            },
-                            Some(self.backend_admission(accepted, token, runtime)),
-                        )
-                        .await
-                    {
+                    let reply = match session.submit_control(
+                        ControlCommand::Purge {
+                            direction: params.direction,
+                        },
+                        Some(self.backend_admission(accepted, token, runtime)),
+                    ) {
+                        Ok(reply) => reply,
+                        Err(failure) if params.scope == PurgeScope::Driver => return Err(failure),
+                        Err(failure) => {
+                            // 应用阶段已完成，驱动命令未投递，不产生丢失边界。
+                            receipt.outcome = PurgeOutcome::Partial;
+                            return self.finish_purge(
+                                session,
+                                receipt,
+                                OperationState::Failed,
+                                Some(failure),
+                            );
+                        }
+                    };
+                    match reply.await {
                         Ok(ControlResult::Purged {
                             ranges,
                             unknown_extent,
@@ -297,17 +308,27 @@ impl TransmissionService {
                 }
             }
         }
+        let state = if error.is_some() {
+            OperationState::Unknown
+        } else {
+            OperationState::Succeeded
+        };
+        self.finish_purge(session, receipt, state, error)
+    }
+    fn finish_purge(
+        &self,
+        session: &Session,
+        receipt: PurgeReceipt,
+        state: OperationState,
+        error: Option<HostError>,
+    ) -> HostResult<Completion> {
         // RX 没有独立的应用待处理队列；应用 purge 不删源历史，也不触发驱动。
         session.source.append_boundary(
             self.devices.meta(session)?,
             SourceBoundary::Control(object(&receipt)?),
         )?;
         Ok(Completion {
-            state: if error.is_some() {
-                OperationState::Unknown
-            } else {
-                OperationState::Succeeded
-            },
+            state,
             result: ActionResult::Purged(receipt),
             error,
         })

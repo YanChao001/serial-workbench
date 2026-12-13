@@ -11,7 +11,7 @@ use serial_workbench_core::*;
 use std::{
     collections::BTreeMap,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, Weak,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
@@ -96,12 +96,28 @@ type PluginCatalog = Arc<dyn Fn() -> HostResult<Vec<RegisteredTransport>> + Send
 
 struct DirectoryState {
     directory: DeviceDirectory,
+    // 仅跟踪接纳前的原生打开。调用取消或失败后，弱引用随下次打开或扫描回收。
+    opening: Vec<Weak<DeviceDescriptor>>,
     anchors: BTreeMap<Id, (DeviceDescriptor, usize)>,
     plugins: Vec<RegisteredTransport>,
     plugins_stale: bool,
     published: DeviceList,
 }
 impl DirectoryState {
+    fn invalidate_moved_devices(&mut self) {
+        let list = self.directory.snapshot();
+        self.opening.retain(|pending| {
+            let Some(selected) = pending.upgrade() else {
+                return false;
+            };
+            !list.stale
+                && list.devices.iter().any(|device| {
+                    device.device_id == selected.device_id
+                        && device.system_name == selected.system_name
+                        && device.fingerprint == selected.fingerprint
+                })
+        });
+    }
     fn snapshot(&self, host_id: &Id) -> DeviceList {
         let mut snapshot = self.directory.snapshot().clone();
         snapshot.stale |= self.plugins_stale;
@@ -118,6 +134,31 @@ impl DirectoryState {
         snapshot
     }
 }
+pub(super) struct OpeningLocation {
+    runtime: Arc<RuntimeState>,
+    selected: Arc<DeviceDescriptor>,
+}
+impl OpeningLocation {
+    pub(super) fn check(&self) -> HostResult<()> {
+        if self.runtime.stopping.load(Ordering::SeqCst) {
+            return Err(stopped());
+        }
+        let state = self.runtime.state.lock().map_err(|_| unavailable())?;
+        if state.directory.snapshot().stale {
+            return Err(stale());
+        }
+        // 同一个端口先被替换再恢复，也不能接受旧句柄。
+        let request = Arc::downgrade(&self.selected);
+        if !state.opening.iter().any(|item| item.ptr_eq(&request)) {
+            return Err(HostError::new(
+                "DEVICE_NOT_FOUND",
+                "Device location changed while opening",
+            ));
+        }
+        Ok(())
+    }
+}
+
 struct RuntimeState {
     identity: HostIdentity,
     provider: Arc<dyn DeviceProvider>,
@@ -178,6 +219,7 @@ impl DeviceRuntime {
             projections,
             state: Mutex::new(DirectoryState {
                 directory: DeviceDirectory::default(),
+                opening: Vec::new(),
                 anchors: BTreeMap::new(),
                 plugins: Vec::new(),
                 plugins_stale: false,
@@ -229,6 +271,7 @@ impl DeviceRuntime {
                             .map(|(device, _)| device.clone())
                             .collect();
                         let _ = state.directory.apply_with_anchors(result, &anchors);
+                        state.invalidate_moved_devices();
                         // 竞争中的目录不能证明新鲜度。已结束 owner 仍可随原子状态立即移除。
                         state.plugins_stale = plugins.is_err();
                         if let Ok(plugins) = plugins {
@@ -357,10 +400,7 @@ impl DeviceRuntime {
     pub(super) fn reserve_tool_handoff(&self, device: &Id) -> HostResult<SerialHandoff> {
         let directory = self.native_list()?;
         if directory.stale {
-            return Err(HostError::new(
-                "DISCOVERY_STALE",
-                "Fresh device discovery is required",
-            ));
+            return Err(stale());
         }
         let descriptor = directory
             .devices
@@ -373,6 +413,28 @@ impl DeviceRuntime {
         Ok(handoff)
     }
 
+    pub(super) fn watch_location(&self, device_id: &Id) -> HostResult<Option<OpeningLocation>> {
+        if device_id.as_str() == VIRTUAL_ECHO {
+            return Ok(None);
+        }
+        let mut state = self.inner.state.lock().map_err(|_| unavailable())?;
+        let list = state.directory.snapshot();
+        if list.stale {
+            return Err(stale());
+        }
+        let device = list
+            .devices
+            .iter()
+            .find(|item| &item.device_id == device_id)
+            .ok_or_else(missing)?;
+        let selected = Arc::new(device.clone());
+        state.opening.retain(|item| item.strong_count() != 0);
+        state.opening.push(Arc::downgrade(&selected));
+        Ok(Some(OpeningLocation {
+            runtime: self.inner.clone(),
+            selected,
+        }))
+    }
     pub fn opener(self: &Arc<Self>) -> TransportOpener {
         let runtime = self.clone();
         Arc::new(move |device_id, config| {
@@ -473,11 +535,12 @@ fn pty_unavailable() -> HostError {
     )
 }
 
+const VIRTUAL_ECHO: &str = "virtual:echo";
 fn virtual_device(host: &Id) -> DeviceDescriptor {
     DeviceDescriptor {
-        device_id: id("virtual:echo"),
+        device_id: id(VIRTUAL_ECHO),
         host_id: host.clone(),
-        system_name: "virtual:echo".into(),
+        system_name: VIRTUAL_ECHO.into(),
         description: Some("Virtual echo".into()),
         manufacturer: None,
         driver: None,
@@ -505,6 +568,9 @@ fn missing() -> HostError {
         "DEVICE_NOT_FOUND",
         "Device is absent from the Host directory",
     )
+}
+fn stale() -> HostError {
+    HostError::new("DISCOVERY_STALE", "Fresh device discovery is required")
 }
 fn unavailable() -> HostError {
     HostError::new("HOST_BUSY", "Device directory is unavailable")

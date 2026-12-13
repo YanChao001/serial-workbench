@@ -82,6 +82,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 断线后先扫描身份。让第一次扫描仍返回原设备，再在退避期间更换同名端口的插口。到期后阻塞新扫描，检查不会沿用旧身份打开，仍可处理停止和撤权。放行后应进入 `requires_rebind`，不消耗重试次数。 [内存目录回归](../../crates/host/tests/device_runtime.rs)
 
+**打开期间换口。** 在驱动打开或读取能力时阻塞第二次打开，让 A 换口、B 占用原端口，再分别保持换口和恢复原状。凡目录已观察到变更，迟到的句柄均须关闭，旧会话仍断开且代次不变。清理中不消耗尝试次数，清理失败时以 `CONTROL_UNKNOWN` 停止并在关停报告中保留原错。清理成功后才可重新扫描和打开。若接纳时出现重号，进入 `requires_rebind`。移除重号设备也不能自动恢复本次任务。[受控换口回归](../../crates/host/tests/device_runtime.rs)
+
 **在线控制与重连。** 用[内存对端](../../crates/host/tests/device_runtime.rs)延迟同参数配置的读回，或用手动时钟保持 100 毫秒 BREAK，等候多轮重连复核。控制期间继续限制发送，不能仅因等待确认而停止重连。读回一致或确认清线后，断线应能换代。配置只应用一部分或清线失败时停止重连，后者在关停时还应报告会话隔离。配置仍在等待时撤销 `device.modify`，重连应先以 `PERMISSION_DENIED` 停止。恢复权限再放行配置，即使配置成功，下一次断线也不得自动重开。关闭、身份和配置冲突仍按原规则处理。
 
 **真实 Host 与浏览器联测。** 在仓库根目录构建 `pnpm build:web`，准备项目要求的 Node 和无头 Chromium。将 `SWB_TEST_RECONNECT_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_reconnects_to_controlled_peer -- --ignored --exact --test-threads=1`。该用例默认跳过。[Host](../../crates/host/tests/support/paired_browser_reconnect.rs) 使用临时配置和内存对端，[浏览器](../../e2e/paired-browser-reconnect.mjs) 经本机配对访问同一实例。`COM42` 是测试提供的目录项，不访问系统串口。

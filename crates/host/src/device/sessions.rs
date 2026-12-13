@@ -91,6 +91,19 @@ struct OpeningOwner {
     join: OwnerJoin,
 }
 impl OpeningOwner {
+    // 先等实际清理，再确认线程退出。调用方结束等待不能释放设备。
+    fn released(&self) -> HostResult<bool> {
+        match &*self.completed.borrow() {
+            None => Ok(false),
+            Some(Err(error)) => Err(error.clone()),
+            Some(Ok(())) => Ok(self
+                .join
+                .lock()
+                .map_err(|_| unavailable())?
+                .as_ref()
+                .is_none_or(JoinHandle::is_finished)),
+        }
+    }
     async fn wait(&self) -> HostResult<()> {
         self.closing.store(true, Ordering::SeqCst);
         let mut completed = self.completed.clone();
@@ -677,8 +690,9 @@ impl DeviceService {
         if self.inner.closing.load(Ordering::SeqCst) {
             return Err(closing());
         }
-        let provider = self
-            .runtime_attachment()?
+        let attachment = self.runtime_attachment()?;
+        let provider = attachment
+            .as_ref()
             .map(|runtime| runtime.directory.plugin_transport(&target.id))
             .transpose()?
             .flatten();
@@ -958,6 +972,10 @@ impl DeviceService {
             self.check_open(target, &params.configuration, admission)
                 .await?;
         }
+        let location = match (&attachment, &plugin) {
+            (Some(runtime), None) => runtime.directory.watch_location(&target.id)?,
+            _ => None,
+        };
         let (start, started) = mpsc::sync_channel(1);
         let (sender, receiver) = mpsc::sync_channel(8);
         let closing_signal = Arc::new(AtomicBool::new(false));
@@ -983,18 +1001,7 @@ impl DeviceService {
                 return Err(closing());
             }
             if let Some(previous) = opening.get(&target.id) {
-                if !previous
-                    .completed
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(Result::is_ok)
-                    || !previous
-                        .join
-                        .lock()
-                        .map_err(|_| unavailable())?
-                        .as_ref()
-                        .is_none_or(JoinHandle::is_finished)
-                {
+                if !previous.released().unwrap_or(false) {
                     return Err(HostError::new(
                         "HOST_BUSY",
                         "Device opening or cleanup remains owned",
@@ -1004,16 +1011,7 @@ impl DeviceService {
                     let _ = join.join();
                 }
             }
-            opening.retain(|_, pending| {
-                !pending
-                    .completed
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(Result::is_ok)
-                    || pending.join.lock().map_or(true, |join| {
-                        !join.as_ref().is_none_or(JoinHandle::is_finished)
-                    })
-            });
+            opening.retain(|_, pending| !pending.released().unwrap_or(false));
             if opening.len() >= 16 {
                 return Err(HostError::new(
                     "LIMIT_EXCEEDED",
@@ -1119,9 +1117,14 @@ impl DeviceService {
             let expected = stored.map_or(U64::from(0), |v| v.revision);
             let value = object(&snapshot)?;
             let store = self.inner.store.clone();
-            let persisted =
-                blocking(move || store.compare_and_swap_document(&document_id, expected, value))
-                    .await?;
+            let persisted = blocking(move || {
+                // 打开、能力读取和验权都可能阻塞。接纳前复核定位，失败由原 owner 关闭句柄。
+                if let Some(location) = location {
+                    location.check()?;
+                }
+                store.compare_and_swap_document(&document_id, expected, value)
+            })
+            .await?;
             let target = Target {
                 host_id: self.inner.identity.host_id.clone(),
                 kind: ResourceKind::try_from("session")?,
@@ -1738,6 +1741,15 @@ impl Session {
         command: ControlCommand,
         admission: Option<BackendAdmission>,
     ) -> BackendResult<ControlResult> {
+        self.submit_control(command, admission)?.await
+    }
+
+    // 投递失败可确定 owner 没有收到命令；投递后丢失回执不能推断驱动未执行。
+    pub(crate) fn submit_control(
+        &self,
+        command: ControlCommand,
+        admission: Option<BackendAdmission>,
+    ) -> HostResult<impl Future<Output = BackendResult<ControlResult>>> {
         let (send, receive) = oneshot::channel();
         {
             // 和 close 的状态迁移共用锁，关闭后不能再由普通查询填充邮箱。
@@ -1745,15 +1757,18 @@ impl Session {
             if matches!(command, ControlCommand::QueueStatus)
                 && matches!(state.state, SessionState::Closing | SessionState::Closed)
             {
-                return Err(HostError::new("HOST_BUSY", "Session is closing").into());
+                return Err(HostError::new("HOST_BUSY", "Session is closing"));
             }
             self.sender
                 .try_send(BackendCommand::Control(command, admission, send))
-                .map_err(|_| BackendError::from(unavailable()))?;
+                .map_err(|error| match error {
+                    mpsc::TrySendError::Full(_) => {
+                        HostError::new("HOST_BUSY", "Device owner mailbox is full")
+                    }
+                    mpsc::TrySendError::Disconnected(_) => unavailable(),
+                })?;
         }
-        receive
-            .await
-            .map_err(|_| BackendError::from(unavailable()))?
+        Ok(async move { receive.await.unwrap_or_else(|_| Err(unavailable().into())) })
     }
     pub async fn drain(
         &self,
@@ -3361,6 +3376,80 @@ mod mailbox_tests {
     }
 
     #[tokio::test]
+    async fn full_mailbox_rejects_purge_without_driver_gap() {
+        let h = support::Harness::new().await;
+        let target = h.open("full-purge").await;
+        let service = TransmissionService::new(h.host.devices().clone());
+        let gate = hold_read(&h).await;
+        let mut queries = (0..8)
+            .map(|_| Box::pin(service.queue_status(&target)))
+            .collect::<Vec<_>>();
+        for query in &mut queries {
+            poll_pending(query.as_mut()).await;
+        }
+        let driver = h
+            .action(
+                &target,
+                "session.purge",
+                serde_json::json!({"direction":"rx","scope":"driver"}),
+            )
+            .await;
+        let both = h
+            .action(
+                &target,
+                "session.purge",
+                serde_json::json!({"direction":"tx","scope":"both"}),
+            )
+            .await;
+        gate.release();
+        for query in queries {
+            query.await.unwrap();
+        }
+        let prepared = h
+            .host
+            .streams()
+            .read_prepared(
+                &h.actor,
+                StreamReadParams {
+                    session_id: target.id.clone(),
+                    session_epoch: target.session_epoch.unwrap(),
+                    start_event_seq: 1.into(),
+                    max_events: 100.into(),
+                    max_bytes: (256 * 1024).into(),
+                },
+            )
+            .await
+            .unwrap();
+        let (page, lease) = prepared.into_parts();
+        drop(lease);
+        let sent = h.send(&target).await;
+        h.host.shutdown().await.unwrap();
+
+        for operation in [&driver, &both] {
+            assert_eq!(operation.state, OperationState::Failed);
+            assert_eq!(operation.error.as_ref().unwrap().code, "HOST_BUSY");
+        }
+        assert!(driver.result.is_none());
+        let Some(ActionResult::Purged(receipt)) = both.result else {
+            panic!("Missing application purge receipt");
+        };
+        assert_eq!(receipt.scope, PurgeScope::Both);
+        assert_eq!(receipt.outcome, PurgeOutcome::Partial);
+        assert!(!receipt.unknown_extent);
+        assert!(receipt.ranges.is_empty());
+        let mut controls = Vec::new();
+        for event in &page.events {
+            match &event.payload {
+                RawPayload::Gap(gap) => assert_ne!(gap.reason, SourceGapReason::Purge),
+                RawPayload::Control(value) => controls.push(value),
+                _ => {}
+            }
+        }
+        assert_eq!(controls, [&object(&receipt).unwrap()]);
+        assert_eq!(support::receipt(&sent).outcome, TxOutcome::Accepted);
+    }
+
+    #[tokio::test]
     async fn full_mailbox_tx_is_rejected_without_isolating_lease() {
         let h = support::Harness::new().await;
         let target = h.open("full-write").await;
@@ -3423,6 +3512,19 @@ impl DeviceService {
     pub fn recent(&self) -> HostResult<RecentList> {
         super::RecentConnections::new(self.inner.store.clone()).list()
     }
+    fn reconnect_cleanup_ready(&self, device: &Id, session: &Session) -> HostResult<bool> {
+        match &*session.completed.borrow() {
+            None => return Ok(false),
+            Some(Err(error)) => return Err(error.clone()),
+            Some(Ok(())) => {}
+        }
+        // 上次重试可能尚未发布就失效，旧会话的完成信号不代表这个句柄也已释放。
+        let opening = self.inner.opening.lock().map_err(|_| unavailable())?;
+        opening
+            .get(device)
+            .map_or(Ok(true), |owner| owner.released())
+    }
+
     async fn check_open(
         &self,
         target: &Target,
@@ -3749,8 +3851,8 @@ impl DeviceService {
                     break;
                 }
                 if snapshot.state == SessionState::Disconnected {
-                    let completed = session.completed.borrow().clone();
-                    if completed.as_ref().is_some_and(Result::is_err) {
+                    let cleanup = service.reconnect_cleanup_ready(&device.id, &session);
+                    if cleanup.is_err() {
                         let _ = service
                             .reconnect_status(
                                 &session,
@@ -3761,7 +3863,7 @@ impl DeviceService {
                             .await;
                         break;
                     }
-                    let settled = completed.as_ref().is_some_and(Result::is_ok)
+                    let settled = matches!(cleanup, Ok(true))
                         && !snapshot.lease.as_ref().is_some_and(|lease| {
                             matches!(lease.state, LeaseState::Active | LeaseState::Revoking)
                         });
@@ -3879,6 +3981,17 @@ impl DeviceService {
                                                     .await;
                                             }
                                             attempts = 0;
+                                        }
+                                        Err(error) if error.code == "REQUIRES_REBIND" => {
+                                            let _ = service
+                                                .reconnect_status(
+                                                    &session,
+                                                    ReconnectState::RequiresRebind,
+                                                    attempts,
+                                                    Some(error),
+                                                )
+                                                .await;
+                                            break;
                                         }
                                         Err(error) => {
                                             schedule.attempt_failed();
