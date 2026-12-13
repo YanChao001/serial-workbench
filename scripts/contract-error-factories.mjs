@@ -84,6 +84,12 @@ helpers.set(
   return { instancePath, parentData, parentDataProperty, rootData };
 }`,
 );
+helpers.set(
+  "__swbPresent",
+  `function __swbPresent(value, data, key) {
+  return value !== void 0 && func0.call(data, key);
+}`,
+);
 
 for (const keyword of parameters.keys()) {
   const name = factory(keyword);
@@ -336,7 +342,19 @@ function propertyTables(file) {
       edits.push({ target: initializer, call: JSON.stringify({ properties }) });
     }
   }
-  return { observe, project };
+  return { observe, project, hasOwn: () => Boolean(own) };
+}
+
+// 仅匹配完整的 if 条件。保留静态属性访问和每次 getter 求值，不合并前后两次检查。
+function presence(target, file) {
+  const match =
+    /^data\.([A-Za-z_$][\w$]*) (=== void 0 \|\| !|!== void 0 && )func0\.call\(data, "\1"\)$/.exec(
+      target.getText(file),
+    );
+  if (!match) return;
+  const [, key, check] = match;
+  const not = check.startsWith("===") ? "!" : "";
+  return { target, call: `${not}__swbPresent(data.${key}, data, "${key}")` };
 }
 
 /** 共享 Host 诊断和字段上下文，保留校验分支、调用次序和错误计数。 */
@@ -352,13 +370,33 @@ export function shareHostValidationErrors(source) {
   const used = new Set();
   const tables = propertyTables(file);
   const edits = [];
+  const checks = [];
+  let validatorBody;
   let end = 0;
   let collision = false;
 
   function visit(node) {
+    const outer = validatorBody;
+    if (ts.isFunctionLike(node)) {
+      const first = node.parameters[0];
+      validatorBody =
+        ts.isFunctionDeclaration(node) &&
+        /^validate\d+$/.test(node.name?.text) &&
+        first?.getText(file) === "data"
+          ? node.body
+          : undefined;
+    }
     tables.observe(node);
     if (ts.isIdentifier(node) && helpers.has(node.text)) collision = true;
     if (node.pos >= end) {
+      if (
+        validatorBody &&
+        node.pos >= validatorBody.pos &&
+        ts.isIfStatement(node)
+      ) {
+        const edit = presence(node.expression, file);
+        if (edit) checks.push(edit);
+      }
       const match = fragment(node, file);
       if (match) {
         edits.push(match);
@@ -368,10 +406,15 @@ export function shareHostValidationErrors(source) {
       }
     }
     ts.forEachChild(node, visit);
+    validatorBody = outer;
   }
   visit(file);
   if (collision) return source;
   tables.project(edits);
+  if (checks.length && tables.hasOwn()) {
+    used.add("__swbPresent");
+    for (const check of checks) edits.push(check);
+  }
   if (!edits.length) return source;
   const parts = [];
   end = 0;

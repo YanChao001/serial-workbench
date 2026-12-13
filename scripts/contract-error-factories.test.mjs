@@ -347,6 +347,79 @@ test("unknown diagnostics, literal data and conflicting helper names stay byte-i
     assert.equal(shareHostValidationErrors(source), source);
 });
 
+test("Host presence checks preserve getter order and short-circuit own lookups", async () => {
+  const source = `var func0 = Object.prototype.hasOwnProperty;
+    export function validate7(data, { rootData = data, first = data.id } = {}) {
+      const seen = [first, rootData === data];
+      if (data.id === void 0 || !func0.call(data, "id")) seen.push("missing");
+      if (data.id !== void 0 && func0.call(data, "id")) seen.push("present");
+      return seen;
+    }`;
+  const output = shareHostValidationErrors(source);
+  assert.match(output, /if \(!__swbPresent\(data\.id, data, "id"\)\)/);
+  assert.match(output, /if \(__swbPresent\(data\.id, data, "id"\)\)/);
+  const before = (await load(source)).validate7;
+  const after = (await load(output)).validate7;
+  function observe(validate, own, values) {
+    const log = [];
+    let index = 0;
+    const data = new Proxy(own ? { id: 0 } : Object.create({ id: 0 }), {
+      get(_, key) {
+        log.push("read " + key);
+        return values[index++];
+      },
+      getOwnPropertyDescriptor(target, key) {
+        log.push("own " + key);
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    return { result: validate(data), log };
+  }
+  for (const own of [true, false]) {
+    for (const values of [
+      [1, undefined, 0],
+      [2, false, undefined],
+      [3, null, ""],
+    ])
+      assert.deepEqual(
+        observe(after, own, values),
+        observe(before, own, values),
+      );
+  }
+  const failure = new Error("getter failed");
+  const throwing = {
+    get id() {
+      throw failure;
+    },
+  };
+  assert.throws(
+    () => after(throwing, { first: 1 }),
+    (error) => error === failure,
+  );
+});
+
+test("presence sharing leaves other bindings and conditions unchanged", () => {
+  const source = `var func0 = Object.prototype.hasOwnProperty;
+    function validate7(data) {
+      if (data.id !== void 0 && func0.call(data, "id")) return true;
+    }`;
+  for (const changed of [
+    source.replace("validate7(data)", "other(data)"),
+    source.replace("validate7(data)", "validate7(data = {})"),
+    source.replace("validate7(data)", "validate7(data, func0)"),
+    source.replace("hasOwnProperty", "propertyIsEnumerable"),
+    source.replace("data.id", "data[key]"),
+    source.replace("data.id", "data?.id"),
+    source.replace("call(data", "call(other"),
+    source.replace('"id"', '"other"'),
+    source.replace("&&", "||"),
+    source.replace("if (", "return () => { if (") + "}",
+    source + "func0 = other;",
+    source + "const __swbPresent = 0;",
+  ])
+    assert.equal(shareHostValidationErrors(changed), changed);
+});
+
 test("Host additionalProperties tables only need their own keys", async () => {
   const source = `var func0 = Object.prototype.hasOwnProperty;
     var schema7 = {
