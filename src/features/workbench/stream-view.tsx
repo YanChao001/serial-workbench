@@ -1590,14 +1590,20 @@ export function StreamView({
     }
     return { rx: rx.toString(), tx: tx.toString() };
   }, [projected, rows, visibleRows]);
-  function readContextSample(selection: StreamHexSelection) {
-    if (error) return;
-    return readStreamCopySample(
-      visibleLongRecordPages(visibleRows, viewport.current),
-      projected,
-      selection,
-      readLocationSources(),
-    );
+  function readCopySample(selection: StreamHexSelection, allowUntimed = false) {
+    if (error && !allowUntimed) return;
+    const pages = visibleLongRecordPages(visibleRows, viewport.current);
+    const sources = readLocationSources();
+    const sample = readStreamCopySample(pages, projected, selection, sources);
+    if (sample || !allowUntimed || !sources) return sample;
+    // 原始事件可能先于显示段淘汰。字节仍可复制，段尾时间不能代替原事件时间。
+    const retained = readStreamCopySample(pages, projected, selection);
+    if (retained)
+      return {
+        ...retained,
+        timeUnavailable:
+          presentationLabels?.missingTime ?? labels.captureProvenance.unknown,
+      };
   }
 
   function readContext(target: EventTarget | null): StreamContextPoint {
@@ -1617,7 +1623,7 @@ export function StreamView({
     const hex = selectionInView
       ? readStreamHexSelection(root, hexFormat)
       : undefined;
-    const sample = hex ? readContextSample(hex) : undefined;
+    const sample = hex ? readCopySample(hex) : undefined;
     if (hex && sample)
       return { anchor: sample.anchor, bytes: { range: hex, sample } };
     const rangeRow = selectionInView
@@ -2030,13 +2036,7 @@ export function StreamView({
         {showHexTools && (
           <StreamCopyPopover
             readSelection={readHexSelection}
-            readSample={(selection) =>
-              readStreamCopySample(
-                visibleLongRecordPages(visibleRows, viewport.current),
-                projected,
-                selection,
-              )
-            }
+            readSample={(selection) => readCopySample(selection, true)}
             receiveEncoding={receiveCodec}
             sendEncoding={sendCodec}
             labels={labels}
@@ -2661,7 +2661,7 @@ export function StreamView({
           sender={replay || error || showMapped ? undefined : contextSender}
           sourceAvailable={!error && !showMapped}
           read={readContext}
-          retained={readContextSample}
+          retained={readCopySample}
           onCopyFeedback={setContextCopyFeedback}
           onBookmark={bookmark}
           onSplit={splitAt}

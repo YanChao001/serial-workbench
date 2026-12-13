@@ -39,6 +39,7 @@ import {
 } from "./stream-selection-export";
 
 const selectionFormats = [...STREAM_COPY_FORMATS, "html", "svg"] as const;
+type SelectionSample = StreamCopySample & { timeUnavailable?: string };
 
 export function StreamCopyPopover({
   readSelection,
@@ -48,12 +49,12 @@ export function StreamCopyPopover({
   labels,
 }: {
   readSelection: () => StreamHexSelection | undefined;
-  readSample: (selection: StreamHexSelection) => StreamCopySample | undefined;
+  readSample: (selection: StreamHexSelection) => SelectionSample | undefined;
   receiveEncoding: TextEncoding;
   sendEncoding: TextEncoding;
   labels: WorkbenchLabels;
 }) {
-  const [sample, setSample] = useState<StreamCopySample>();
+  const [sample, setSample] = useState<SelectionSample>();
   const [format, setFormat] = useState<StreamCopyFormat | StreamExportFormat>(
     "text",
   );
@@ -68,6 +69,7 @@ export function StreamCopyPopover({
   const pendingWrite = useRef(false);
   const generation = useRef(0);
   const textFormat = format === "text" || format === "timed";
+  const missingTime = format === "timed" && sample?.timeUnavailable;
   const exporting = format === "html" || format === "svg";
   const pages = sample && exporting ? streamExportPageCount(sample) : 0;
   const preview =
@@ -92,7 +94,7 @@ export function StreamCopyPopover({
   };
 
   async function writeSelection() {
-    if (!sample || pendingWrite.current) return;
+    if (!sample || missingTime || pendingWrite.current) return;
     pendingWrite.current = true;
     const current = generation.current;
     setWriting(true);
@@ -285,17 +287,16 @@ export function StreamCopyPopover({
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
-                disabled={writing}
+                disabled={writing || !!missingTime}
                 onClick={() => void writeSelection()}
               >
                 {exporting ? labels.selectionSave : labels.copyButton}
               </Button>
               <span role="status" className="text-xs">
-                {writing
-                  ? outputStatus.working
-                  : result
-                    ? outputStatus[result]
-                    : ""}
+                {missingTime ||
+                  (writing
+                    ? outputStatus.working
+                    : result && outputStatus[result])}
               </span>
             </div>
           </>

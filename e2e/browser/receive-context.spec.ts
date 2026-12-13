@@ -31,6 +31,7 @@ async function receive(page: Page, readOnly = false, splitRecord = false) {
         kind: "source",
         event: {
           ...event,
+          time: { ...event.time, sourceWallTime: "2026-11-10T11:22:33.450Z" },
           payload: { ...event.payload, bytesBase64: "T0s=", byteEnd: "2" },
         },
       },
@@ -234,6 +235,42 @@ for (const outcome of ["unknown", "cancelled"] as const) {
     ).toEqual(["T0s="]);
   });
 }
+
+test("toolbar and context copies keep both timestamps of one compacted RX record", async ({
+  page,
+}) => {
+  const { terminal, log, hex, menu } = await receive(page, false, true);
+  const selectRecord = () =>
+    hex.evaluate((element) => {
+      const node = element.firstChild;
+      if (!node) throw new Error("Missing merged HEX row");
+      document.getSelection()?.setBaseAndExtent(node, 0, node, 11);
+    });
+  const copies = () =>
+    page.evaluate(() => window.workbenchFixture.copiedLanInfo);
+  const tail = '\tRX\t0\t"OK"\n2026-11-10T11:22:33.457Z\tRX\t2\t"\\r\\n"';
+  const source = "2026-11-10T11:22:33.450Z" + tail;
+  const received = "2026-11-10T11:22:33.456Z" + tail;
+  const timed = { name: "Text with timestamps", exact: true };
+  await selectRecord();
+  await log.press("Shift+F10");
+  await menu.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
+  await page.getByRole("menuitem", timed).click();
+  await expect.poll(copies).toEqual([source]);
+
+  await selectRecord();
+  await terminal.getByRole("button", { name: "Byte selection" }).click();
+  const panel = page.getByRole("dialog", { name: "Byte selection" });
+  const copy = panel.getByRole("button", { name: "Copy", exact: true });
+  await panel.getByRole("combobox", { name: "Selection format" }).click();
+  await page.getByRole("option", timed).click();
+  await copy.click();
+  await expect.poll(copies).toEqual([source, source]);
+  await panel.getByRole("combobox", { name: "Timestamp" }).click();
+  await page.getByRole("option", { name: "Received time" }).click();
+  await copy.click();
+  await expect.poll(copies).toEqual([source, source, received]);
+});
 
 test("one displayed RX record keeps the original event of a byte selection inside its second chunk", async ({
   page,
