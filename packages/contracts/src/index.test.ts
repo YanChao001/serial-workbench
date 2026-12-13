@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   ContractValidationError,
   parseReply,
+  parseHostToClientFrame,
   parseWireFrame,
   parseOperationsSnapshot,
   parseCaptureRecord,
@@ -20,6 +21,58 @@ import {
   validateCaptureStartParams,
   validateCaptureStorageLimits,
 } from "./generated/validators.mjs";
+
+it("accepts Host messages only on the client receive path", () => {
+  const wrap = (body: unknown) => ({
+    requestId: "12345678-1234-4abc-8000-0123456789ab",
+    channel: "control",
+    body,
+  });
+  for (const { name, value } of fixtures.valid.filter(
+    (item) => item.schema === "IpcMessage",
+  )) {
+    const frame = wrap(value);
+    const parsed = parseWireFrame(frame);
+    expect(parsed).toBe(frame);
+    if (
+      [
+        "clientHello",
+        "authenticate",
+        "authenticateUserControl",
+        "rawAttach",
+        "request",
+      ].includes(parsed.body.type)
+    ) {
+      expect(() => parseHostToClientFrame(frame), name).toThrow(
+        ContractValidationError,
+      );
+    } else {
+      expect(parseHostToClientFrame(frame), name).toBe(frame);
+    }
+  }
+  const request = {
+    hostId: "host",
+    instanceEpoch: "1",
+    clientTargetId: "client",
+    generation: "1",
+    deliveryId: "delivery",
+    requestId: wrap(null).requestId,
+    action: { actionId: "client.window.read", params: {} },
+  };
+  const reverse = wrap({ type: "clientEffect", request });
+  expect(parseHostToClientFrame(reverse)).toBe(reverse);
+  expect(() =>
+    parseHostToClientFrame(
+      wrap({ type: "clientEffect", request: { ...request, generation: 1 } }),
+    ),
+  ).toThrow(ContractValidationError);
+  expect(() =>
+    parseHostToClientFrame(wrap({ type: "reply", reply: { ok: true } })),
+  ).toThrow(ContractValidationError);
+  expect(() =>
+    parseHostToClientFrame({ ...reverse, unexpected: true }),
+  ).toThrow(ContractValidationError);
+});
 
 describe("parseReply", () => {
   it.each(

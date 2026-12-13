@@ -1,7 +1,7 @@
 import {
   ContractValidationError,
   HOST_PROTOCOL_VERSION,
-  parseWireFrame,
+  parseHostToClientFrame,
   type IpcMessage,
   type Query,
   type RpcRequest,
@@ -67,7 +67,10 @@ class BrowserSocket {
           event.data.length > MAX_FRAME_BYTES
         )
           throw new ContractValidationError("Invalid Host WebSocket message");
-        this.receive(parseWireFrame(JSON.parse(event.data)), event.data.length);
+        this.receive(
+          parseHostToClientFrame(JSON.parse(event.data)),
+          event.data.length,
+        );
       } catch (error) {
         this.close(error instanceof Error ? error : connectionClosed());
       }

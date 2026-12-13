@@ -393,7 +393,7 @@ Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)�
 | Host wire DTO、目录、共享默认值或样例                                          | `pnpm contracts:generate`、`pnpm contracts:check`                    | [Host 生成目录](../packages/contracts/src/generated/)中的类型、draft-07 schema、校验器、目录、默认值和正负样例 |
 | [Native 注册](../src-tauri/src/bindings.rs)、命令签名、关联 DTO 或客户端默认值 | 准备 `dist/`，再运行 `pnpm bindings:generate`、`pnpm bindings:check` | [Native 生成目录](../src/lib/generated/)中的 `bindings.ts` 和 `client-defaults.json`                           |
 
-Host 校验器按导出名编译，再逐条核对正负样本。只增删或重排样本时，`validators.mjs` 应逐字节不变。视图输入仍单独编译，签名包重建按[视图验收](./acceptance/lan.md)核对。
+调整 `IpcMessage` 时同步核对[消息方向](./architecture.md#客户端入口)和生成器中的 `hostMessages`，用同一批 Rust 样本验证双向入口及客户端收帧入口。Host 校验器按导出名编译，再逐条核对正负样本。只增删或重排样本时，`validators.mjs` 应逐字节不变。视图输入仍单独编译，签名包重建按[视图验收](./acceptance/lan.md)核对。
 
 两边都受影响时先更新 Host 契约。一般用 `pnpm build` 准备桌面前端。旧绑定导致类型检查无法先通过时，可沿用 [CI 的生成物检查流程](../.github/workflows/ci.yml)，先用 `pnpm exec vite build` 准备 `dist/`，生成后再跑 `pnpm typecheck` 和受影响的测试。客户端仍需校验未知输入。
 

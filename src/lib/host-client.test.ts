@@ -321,7 +321,7 @@ describe("native Host transport", () => {
         },
       },
     };
-    const validate = vi.spyOn(contracts, "parseWireFrame");
+    const validate = vi.spyOn(contracts, "parseHostToClientFrame");
     try {
       deliver(delta);
       expect(observed).toHaveBeenLastCalledWith(

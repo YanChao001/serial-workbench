@@ -1,7 +1,7 @@
 import {
   ContractValidationError,
   parseReply,
-  parseWireFrame,
+  parseHostToClientFrame,
 } from "@serial-workbench/contracts";
 import type {
   AttachResult,
@@ -225,7 +225,7 @@ export function createHostClient(transport: HostTransport): HostClient {
             return;
           }
           try {
-            const frame = parseWireFrame(value);
+            const frame = parseHostToClientFrame(value);
             if (
               frame.channel !== "state" ||
               frame.requestId !== subscriptionQuery.requestId

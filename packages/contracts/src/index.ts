@@ -22,6 +22,8 @@ import {
   validateSharedSettings,
   validateTerminalTypography,
   validateWireFrame,
+  validateHostToClientFrame,
+  type HostToClientFrame,
   validateWorkspaceDocument,
 } from "./generated/validators.mjs";
 import generatedDefaults from "./generated/defaults.json";
@@ -94,6 +96,12 @@ export function parseReply(value: unknown): RpcReply {
 
 export function parseWireFrame(value: unknown): WireFrame {
   if (!validateWireFrame(value))
+    throw new ContractValidationError("Invalid Host state frame");
+  return value;
+}
+
+export function parseHostToClientFrame(value: unknown): HostToClientFrame {
+  if (!validateHostToClientFrame(value))
     throw new ContractValidationError("Invalid Host state frame");
   return value;
 }

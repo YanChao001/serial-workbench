@@ -1,6 +1,6 @@
 import {
   ContractValidationError,
-  parseWireFrame,
+  parseHostToClientFrame,
 } from "@serial-workbench/contracts";
 import type {
   Query,
@@ -228,7 +228,7 @@ export function createNativeTransport(
         (value, id) => {
           if (value.subscriptionId !== id)
             throw new ContractValidationError("Raw subscription changed");
-          const { body } = parseWireFrame({
+          const { body } = parseHostToClientFrame({
             requestId: request.requestId,
             channel: "raw",
             body: { type: "rawBatch", batch: value },
@@ -237,7 +237,7 @@ export function createNativeTransport(
           onBatch(body.batch);
         },
         (value, id) => {
-          const frame = parseWireFrame(value);
+          const frame = parseHostToClientFrame(value);
           if (
             frame.body.type === "subscriptionEnded" &&
             frame.body.subscriptionId !== id

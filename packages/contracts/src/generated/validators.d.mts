@@ -416,6 +416,25 @@ import type {
   ZmodemReceiveParams,
   ZmodemSendParams,
 } from "./types.ts";
+export type HostToClientFrame = WireFrame & {
+  body: Extract<
+    WireFrame["body"],
+    {
+      type:
+        | "clientEffect"
+        | "hostHello"
+        | "authenticated"
+        | "lanRouted"
+        | "rawAttached"
+        | "reply"
+        | "error"
+        | "rawBatch"
+        | "delta"
+        | "subscriptionEnded"
+        | "catalogChanged";
+    }
+  >;
+};
 export declare function validateAccent(value: unknown): value is Accent;
 export declare function validateActionCheckParams(
   value: unknown,
@@ -789,6 +808,9 @@ export declare function validateHostMetrics(
 export declare function validateHostMetricsParams(
   value: unknown,
 ): value is HostMetricsParams;
+export declare function validateHostToClientFrame(
+  value: unknown,
+): value is HostToClientFrame;
 export declare function validateHttpControlEntry(
   value: unknown,
 ): value is HttpControlEntry;

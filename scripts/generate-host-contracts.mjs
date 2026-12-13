@@ -134,8 +134,64 @@ function validatorCompiler(schemas, { forHost = false } = {}) {
   return { ajv, names, entry: (name) => pooled?.entries[name] ?? name };
 }
 
+// 只投影消息方向。字段、嵌套约束和 clientEffect 均使用 Rust 导出的原定义。
+const hostMessages = new Set([
+  "clientEffect",
+  "hostHello",
+  "authenticated",
+  "lanRouted",
+  "rawAttached",
+  "reply",
+  "error",
+  "rawBatch",
+  "delta",
+  "subscriptionEnded",
+  "catalogChanged",
+]);
+
+function withHostToClientFrame(schemas) {
+  const frame = schemas.WireFrame;
+  if (!frame) return schemas;
+  const message = frame.definitions.IpcMessage;
+  const tags = new Set();
+  const oneOf = message.oneOf.filter(({ properties }) => {
+    const tag = properties.type.const;
+    if (!hostMessages.has(tag)) return false;
+    tags.add(tag);
+    return true;
+  });
+  if (
+    frame.properties.body.$ref !== "#/definitions/IpcMessage" ||
+    schemas.HostToClientFrame ||
+    frame.definitions.HostToClientMessage ||
+    tags.size !== hostMessages.size ||
+    oneOf.length !== tags.size
+  )
+    throw new Error(
+      "Review Host-to-client message types against Rust WireFrame",
+    );
+  return {
+    ...schemas,
+    HostToClientFrame: {
+      ...frame,
+      title: "HostToClientFrame",
+      properties: {
+        ...frame.properties,
+        body: { $ref: "#/definitions/HostToClientMessage" },
+      },
+      definitions: {
+        ...frame.definitions,
+        HostToClientMessage: { ...message, oneOf },
+      },
+    },
+  };
+}
+
 export function hostValidatorCompiler(schemas) {
-  return validatorCompiler(fullValidationSchemas(schemas), { forHost: true });
+  return validatorCompiler(
+    fullValidationSchemas(withHostToClientFrame(schemas)),
+    { forHost: true },
+  );
 }
 
 async function writeValidators(artifacts, basename, { ajv, names, entry }) {
@@ -174,9 +230,13 @@ async function writeValidators(artifacts, basename, { ajv, names, entry }) {
       parser: "babel",
     }),
   );
+  const imports = names.filter((name) => name !== "HostToClientFrame");
   const declarations =
     GENERATED_HEADER +
-    `import type { ${names.join(", ")} } from "./types.ts";\n` +
+    `import type { ${imports.join(", ")} } from "./types.ts";\n` +
+    (imports.length === names.length
+      ? ""
+      : `export type HostToClientFrame = WireFrame & { body: Extract<WireFrame["body"], { type: ${[...hostMessages].map((tag) => JSON.stringify(tag)).join(" | ")} }> };\n`) +
     names
       .map(
         (name) =>
