@@ -1752,18 +1752,20 @@ it("reviews the saved binding after an identity mismatch, then offers the newly 
   expect(adapter.open).toHaveBeenCalledOnce();
 });
 
-it("allows an explicit reopen on the same port only after its identity is confirmed and still matches", async () => {
-  const { adapter, document, first } = deviceSelectionFixture();
-  adapter.connectionSequenceIntent = vi.fn();
-  const { layout } = workbenchToolLabels(workbenchI18n.t);
-  const tools = vi.fn(
-    (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
-  );
-  async function expectToolOpen(canOpen: boolean) {
-    for (const [name, key] of [
-      [layout.sessionTemplates, "templateConnection"],
-      [layout.connectionSequence, "connectionSequence"],
-    ] as const) {
+it.each(["templateConnection", "connectionSequence"] as const)(
+  "allows an explicit reopen on the same port through %s only while its confirmed identity matches",
+  async (key) => {
+    const { adapter, document, first } = deviceSelectionFixture();
+    adapter.connectionSequenceIntent = vi.fn();
+    const { layout } = workbenchToolLabels(workbenchI18n.t);
+    const tools = vi.fn(
+      (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
+    );
+    async function expectToolOpen(canOpen: boolean) {
+      const name =
+        key === "templateConnection"
+          ? layout.sessionTemplates
+          : layout.connectionSequence;
       const menu = screen.getByRole("button", { name: "Workspace menu" });
       menu.focus();
       fireEvent.keyDown(menu, { key: "ArrowDown" });
@@ -1775,62 +1777,65 @@ it("allows an explicit reopen on the same port only after its identity is confir
       fireEvent.keyDown(dialog, { key: "Escape" });
       await waitFor(() => expect(dialog).not.toBeInTheDocument());
     }
-  }
-  const content = () => (
-    <WorkspaceLayout
-      host={adapter}
-      labels={labels}
-      initialWorkspace={document}
-      savedWorkspace={document}
-      workspaceId="default"
-      renderTool={tools}
-      toolLabels={layout}
-    />
-  );
-  const view = render(content());
-  const open = { name: "Open COM5" };
-  fireEvent.click(screen.getByRole("button", open));
-  await screen.findByRole("button", { name: "Close session" });
-  adapter.state.sessions = [
-    {
-      ...session(),
-      state: "disconnected",
-      txGate: "disconnected",
-      reconnect: { state: "requires_rebind", attempts: "0" },
-    },
-  ];
-  view.rerender(content());
-  const review = { name: "Review device binding" };
-  expect(screen.queryByRole("button", open)).toBeNull();
-  await expectToolOpen(false);
-  fireEvent.click(screen.getByRole("button", review));
-  const context = tools.mock.lastCall![1];
-  const dialog = screen.getByRole("dialog", { name: "Devices" });
-  act(() =>
-    context.onDeviceRebound!({
-      bindingId: context.reviewDeviceBindingId!,
-      deviceId: first.deviceId,
-      expectedDevice: {
-        systemName: first.systemName,
-        fingerprint: first.fingerprint,
+    const content = () => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={document}
+        savedWorkspace={document}
+        workspaceId="default"
+        renderTool={tools}
+        toolLabels={layout}
+      />
+    );
+    const view = render(content());
+    const open = { name: "Open COM5" };
+    fireEvent.click(screen.getByRole("button", open));
+    await screen.findByRole("button", { name: "Close session" });
+    adapter.state.sessions = [
+      {
+        ...session(),
+        state: "disconnected",
+        txGate: "disconnected",
+        reconnect: { state: "requires_rebind", attempts: "0" },
       },
-    }),
-  );
-  fireEvent.keyDown(dialog, { key: "Escape" });
-  await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  expect(screen.getByRole("button", open)).toBeEnabled();
-  await expectToolOpen(true);
-  adapter.state.devices = [
-    { ...first, fingerprint: { ...first.fingerprint, serialNumber: "OTHER" } },
-  ];
-  view.rerender(content());
-  expect(screen.queryByRole("button", open)).toBeNull();
-  expect(screen.getByRole("button", review)).toBeEnabled();
-  await expectToolOpen(false);
-  expect(adapter.open).toHaveBeenCalledOnce();
-  expect(adapter.connectionSequenceIntent).not.toHaveBeenCalled();
-  expect(adapter.send).not.toHaveBeenCalled();
-});
+    ];
+    view.rerender(content());
+    const review = { name: "Review device binding" };
+    expect(screen.queryByRole("button", open)).toBeNull();
+    await expectToolOpen(false);
+    fireEvent.click(screen.getByRole("button", review));
+    const context = tools.mock.lastCall![1];
+    const dialog = screen.getByRole("dialog", { name: "Devices" });
+    act(() =>
+      context.onDeviceRebound!({
+        bindingId: context.reviewDeviceBindingId!,
+        deviceId: first.deviceId,
+        expectedDevice: {
+          systemName: first.systemName,
+          fingerprint: first.fingerprint,
+        },
+      }),
+    );
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.getByRole("button", open)).toBeEnabled();
+    await expectToolOpen(true);
+    adapter.state.devices = [
+      {
+        ...first,
+        fingerprint: { ...first.fingerprint, serialNumber: "OTHER" },
+      },
+    ];
+    view.rerender(content());
+    expect(screen.queryByRole("button", open)).toBeNull();
+    expect(screen.getByRole("button", review)).toBeEnabled();
+    await expectToolOpen(false);
+    expect(adapter.open).toHaveBeenCalledOnce();
+    expect(adapter.connectionSequenceIntent).not.toHaveBeenCalled();
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
 
 function connectionDiagnostic(adapter: WorkbenchHost) {
   const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
@@ -2595,27 +2600,25 @@ it("applies same-workspace editor formats ahead of earlier runtime overrides whe
     />
   );
   const mounted = render(content(original));
+  const receive = within(screen.getByRole("region", { name: "Receive" }));
+  const send = within(screen.getByRole("region", { name: "Send" }));
+  const receiveEncoding = () =>
+    receive.getByRole("combobox", { name: "Receive encoding" });
+  const sendEncoding = () =>
+    send.getByRole("combobox", { name: "Send encoding" });
   const user = userEvent.setup();
-  await user.click(screen.getByRole("combobox", { name: "Receive encoding" }));
+  await user.click(receiveEncoding());
   await user.click(screen.getByRole("option", { name: "GBK" }));
-  await user.click(screen.getByRole("combobox", { name: "Send encoding" }));
+  await user.click(sendEncoding());
   await user.click(screen.getByRole("option", { name: "Latin-1" }));
-  await user.click(
-    within(screen.getByRole("region", { name: "Receive" })).getByRole("radio", {
-      name: "HEX",
-    }),
-  );
-  await user.click(
-    within(screen.getByRole("region", { name: "Send" })).getByRole("radio", {
-      name: "HEX",
-    }),
-  );
-  expect(
-    screen.getByRole("combobox", { name: "Receive encoding" }),
-  ).toHaveTextContent("GBK");
-  expect(
-    screen.getByRole("combobox", { name: "Send encoding" }),
-  ).toHaveTextContent("Latin-1");
+  await user.click(receive.getByRole("radio", { name: "HEX" }));
+  const sendHex = send.getByRole("radio", { name: "HEX" });
+  await waitFor(() => expect(sendHex).toBeEnabled());
+  await user.click(sendHex);
+  expect(receive.getByRole("radio", { name: "HEX" })).toBeChecked();
+  expect(sendHex).toBeChecked();
+  expect(receiveEncoding()).toHaveTextContent("GBK");
+  expect(sendEncoding()).toHaveTextContent("Latin-1");
   const materialized: WorkspaceDocument = {
     ...original,
     views: original.views.map((view) => ({
@@ -2648,22 +2651,10 @@ it("applies same-workspace editor formats ahead of earlier runtime overrides whe
     receiveEncoding: "ascii",
     sendEncoding: "utf-16le",
   });
-  expect(
-    within(screen.getByRole("region", { name: "Receive" })).getByRole("radio", {
-      name: "Text",
-    }),
-  ).toBeChecked();
-  expect(
-    within(screen.getByRole("region", { name: "Send" })).getByRole("radio", {
-      name: "Text",
-    }),
-  ).toBeChecked();
-  expect(
-    screen.getByRole("combobox", { name: "Receive encoding" }),
-  ).toHaveTextContent("ASCII");
-  expect(
-    screen.getByRole("combobox", { name: "Send encoding" }),
-  ).toHaveTextContent("UTF-16 LE");
+  expect(receive.getByRole("radio", { name: "Text" })).toBeChecked();
+  expect(send.getByRole("radio", { name: "Text" })).toBeChecked();
+  expect(receiveEncoding()).toHaveTextContent("ASCII");
+  expect(sendEncoding()).toHaveTextContent("UTF-16 LE");
   expect(adapter.open).not.toHaveBeenCalled();
   expect(adapter.send).not.toHaveBeenCalled();
 });
