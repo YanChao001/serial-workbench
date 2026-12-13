@@ -430,6 +430,7 @@ export type WorkbenchToolContext = {
   onReconnect?: () => void;
   startupConnections?: {
     busy: boolean;
+    blockedReason(deviceId: string, viewId: string): string | undefined;
     connect(
       viewId: string,
       deviceId: string,
@@ -1965,6 +1966,9 @@ export function WorkspaceLayout({
   function presetFor(id: string) {
     return deviceChoice === id ? scopedChoice?.preset : undefined;
   }
+  function savedViewBindingId(viewId: string) {
+    return savedWorkspace?.views.find((view) => view.id === viewId)?.bindingId;
+  }
   function reconnectBindingForOpen(
     id: string,
     configuration: SerialConfiguration,
@@ -1973,8 +1977,7 @@ export function WorkspaceLayout({
     if (!workspaceId || !savedWorkspace || lanConnection || state.devicesStale)
       return;
     const bindingId = startup
-      ? savedWorkspace.views.find((item) => item.id === startup.viewId)
-          ?.bindingId
+      ? savedViewBindingId(startup.viewId)
       : (presetFor(id)?.bindingId ?? bindingForDevice(id)?.bindingId);
     const binding = savedWorkspace.bindings.find(
       (entry) => entry.bindingId === bindingId,
@@ -2023,17 +2026,9 @@ export function WorkspaceLayout({
     transportConfiguration?: Rfc2217SerialConfiguration,
     startup?: StartupConnection,
   ) {
-    const identity = rebindForDevice(deviceId, startup);
     if (
       connectionDefaultsLoading ||
-      (identity && identity.reboundDevice?.deviceId !== deviceId) ||
-      (openBlockedByReconnect && reconnectSession?.deviceId === deviceId) ||
-      state.sessions.some(
-        (value) =>
-          value.deviceId === deviceId &&
-          value.state === "disconnected" &&
-          reconnectPending(value.reconnect),
-      ) ||
+      connectionBlockReason(deviceId, startup?.viewId) ||
       (startup &&
         (startup.signal.aborted ||
           startup.scope !== activeStartupScope.current))
@@ -2041,9 +2036,7 @@ export function WorkspaceLayout({
       return;
     focusRevision.current++;
     setFollowing(false);
-    const existing = state.sessions.find(
-      (value) => value.deviceId === deviceId && value.state === "open",
-    );
+    const existing = openSessionForDevice(deviceId);
     if (!draftsReady || opening !== null || state.status !== "ready") return;
     const device = state.devices.find((entry) => entry.deviceId === deviceId);
     if (
@@ -2216,7 +2209,10 @@ export function WorkspaceLayout({
   const disabled =
     !draftsReady || state.status !== "ready" || connectionDefaultsLoading;
   // 连接选择器可以指向另一个标签下的端口，重绑确认跟随目标及保存的绑定。
-  function rebindForDevice(id: string, startup?: StartupConnection) {
+  function rebindForDevice(
+    id: string,
+    startupBinding?: WorkspaceDocument["bindings"][number],
+  ) {
     if (!id || !savedWorkspace) return;
     const disconnected = state.sessions.find(
       (value) =>
@@ -2224,16 +2220,11 @@ export function WorkspaceLayout({
         value.state === "disconnected" &&
         value.reconnect?.state === "requires_rebind",
     );
-    if (
-      !disconnected ||
-      state.sessions.some(
-        (value) => value.deviceId === id && value.state === "open",
-      )
-    )
-      return;
+    if (!disconnected || openSessionForDevice(id)) return;
     const hostId =
       state.devices.find((item) => item.deviceId === id)?.hostId ??
       host.connection?.attachment.hostId ??
+      startupBinding?.hostId ??
       selectedTab?.source?.device.hostId;
     const viewBinding =
       session === disconnected
@@ -2241,17 +2232,16 @@ export function WorkspaceLayout({
         : tabs.find(
             (tab) => tab.sessionId === disconnected.sessionId && tab.view,
           )?.view?.bindingId;
-    const preferred = startup
-      ? savedWorkspace.views.find((item) => item.id === startup.viewId)
-          ?.bindingId
-      : (presetFor(id)?.bindingId ?? viewBinding);
+    const preferred =
+      startupBinding?.bindingId ?? presetFor(id)?.bindingId ?? viewBinding;
     const matches = savedWorkspace.bindings.filter(
       (entry) =>
         entry.hostId === hostId &&
         (entry.deviceId === id || entry.bindingId === viewBinding),
     );
     const binding =
-      matches.find((entry) => entry.bindingId === preferred) ?? matches[0];
+      matches.find((entry) => entry.bindingId === preferred) ??
+      (startupBinding ? undefined : matches[0]);
     if (!binding) return;
     const scope = JSON.stringify([
       captureOwnerScope,
@@ -2300,9 +2290,12 @@ export function WorkspaceLayout({
   const device = state.devices.find((value) => value.deviceId === deviceId);
   const selectedOpenFailure =
     openError && failure?.deviceId === deviceId ? failure : undefined;
-  const connectionSession = state.sessions.find(
-    (value) => value.deviceId === deviceId && value.state === "open",
-  );
+  function openSessionForDevice(id: string) {
+    return state.sessions.find(
+      (value) => value.deviceId === id && value.state === "open",
+    );
+  }
+  const connectionSession = openSessionForDevice(deviceId);
   const selectedRebind =
     !deviceId || requestedId === deviceId ? rebind : rebindForDevice(deviceId);
   function reconnectForSelection() {
@@ -2330,6 +2323,44 @@ export function WorkspaceLayout({
   const openBlockedByReconnect = reconnectBlocksOpen(
     reconnectSession?.reconnect,
   );
+  function connectionBlockReason(id: string, viewId?: string) {
+    if (
+      !viewId &&
+      openBlockedByReconnect &&
+      reconnectSession?.deviceId === id &&
+      reconnectSession.reconnect
+    )
+      return reconnectLabels[reconnectSession.reconnect.state];
+
+    // 恢复选择可能匹配到新 ID。按视图追溯原会话和保存绑定，不用端口名关联会话。
+    const bindingId = viewId && savedViewBindingId(viewId);
+    const binding = bindingId
+      ? savedWorkspace?.bindings.find((entry) => entry.bindingId === bindingId)
+      : undefined;
+    const previous = viewId && tabs.find((tab) => tab.id === viewId)?.sessionId;
+    for (const current of state.sessions) {
+      if (
+        current.state !== "disconnected" ||
+        !current.reconnect ||
+        (current.deviceId !== id &&
+          current.deviceId !== binding?.deviceId &&
+          current.sessionId !== previous)
+      )
+        continue;
+      if (reconnectPending(current.reconnect))
+        return reconnectLabels[current.reconnect.state];
+      if (current.reconnect.state === "requires_rebind") {
+        const identity = rebindForDevice(current.deviceId, binding);
+        // 启动视图只能使用本绑定的确认，不能借用同设备下另一绑定的结果。
+        if (
+          identity
+            ? identity.reboundDevice?.deviceId !== id
+            : viewId && !openSessionForDevice(current.deviceId)
+        )
+          return reconnectLabels.requires_rebind;
+      }
+    }
+  }
   const connectionSessionForFeedback =
     connectionSession ??
     state.sessions.find(
@@ -4399,11 +4430,8 @@ export function WorkspaceLayout({
                 startupConnections:
                   dialog === "workspace"
                     ? {
-                        busy:
-                          disabled ||
-                          opening !== null ||
-                          connectionDefaultsLoading ||
-                          !draftsReady,
+                        busy: disabled || opening !== null,
+                        blockedReason: connectionBlockReason,
                         connect: (viewId, id, configuration) => {
                           stopWorkspaceStartupConnection();
                           const controller = new AbortController();

@@ -34,8 +34,7 @@ afterEach(cleanup);
 
 const language = { language: "en", t: createTranslator(en) } as const;
 
-it("stops awaiting an old session when a script reply arrives after reconnect", async () => {
-  const user = userEvent.setup();
+function startupScriptFixture() {
   const action: WorkspaceScriptReference = {
     actionId: "example.startup.status",
     packageId: "example.startup",
@@ -75,7 +74,17 @@ it("stops awaiting an old session when a script reply arrives after reconnect", 
     .fn<(input: HostInvocation, signal?: AbortSignal) => Promise<Operation>>()
     .mockImplementationOnce(() => prior)
     .mockResolvedValueOnce(operation("new-session-accepted"));
-  const host: ComponentProps<typeof WorkspaceStartup>["host"] = {
+  type Host = ComponentProps<typeof WorkspaceStartup>["host"];
+  const readPlan = vi
+    .fn<NonNullable<Host["readWorkspaceStartupPlan"]>>()
+    .mockResolvedValue({
+      scope: base.scope,
+      workspaceRevision: "1",
+      scripts: [
+        { reference: action, status: "matched", targetKinds: ["session"] },
+      ],
+    });
+  const host: Host = {
     state: {
       status: "ready",
       devices: [],
@@ -83,13 +92,7 @@ it("stops awaiting an old session when a script reply arrives after reconnect", 
       operations: [],
     },
     connection: { hostTarget, attachment: { hostId: "host" } },
-    readWorkspaceStartupPlan: async () => ({
-      scope: base.scope,
-      workspaceRevision: "1",
-      scripts: [
-        { reference: action, status: "matched", targetKinds: ["session"] },
-      ],
-    }),
+    readWorkspaceStartupPlan: readPlan,
     checkAction: async ({ actionId, target }) => ({
       actionId,
       target,
@@ -104,6 +107,7 @@ it("stops awaiting an old session when a script reply arrives after reconnect", 
         host={host}
         connections={{
           busy: false,
+          blockedReason: () => undefined,
           connect: vi.fn(),
           sessions: new Map([
             ["console", { ...session("same-session"), sessionEpoch: epoch }],
@@ -112,6 +116,47 @@ it("stops awaiting an old session when a script reply arrives after reconnect", 
       />
     </I18nContext.Provider>
   );
+  return { renderForEpoch, invoke, resolvePrior, readPlan, base, action };
+}
+
+it("rechecks the script plan on reopen even when the workspace revision is unchanged", async () => {
+  const user = userEvent.setup();
+  const { renderForEpoch, invoke, readPlan, base, action } =
+    startupScriptFixture();
+  render(renderForEpoch("1"));
+  const trigger = await screen.findByRole("button", {
+    name: "Connections & scripts",
+  });
+  const select = { name: "Select script example.startup.status" };
+  await user.click(trigger);
+  expect(await screen.findByRole("button", select)).toBeEnabled();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  readPlan.mockImplementationOnce(async () => {
+    await pending;
+    return {
+      scope: base.scope,
+      workspaceRevision: "1",
+      scripts: [{ reference: action, status: "unavailable", targetKinds: [] }],
+    };
+  });
+  await user.click(trigger);
+  expect(screen.queryByRole("button", select)).toBeNull();
+  await act(async () => finish());
+  expect(
+    await screen.findByText("Check access and execution trust"),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", select)).toBeNull();
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("stops awaiting an old session when a script reply arrives after reconnect", async () => {
+  const user = userEvent.setup();
+  const { renderForEpoch, invoke, resolvePrior } = startupScriptFixture();
   const view = render(renderForEpoch("1"));
   await user.click(
     await screen.findByRole("button", { name: "Connections & scripts" }),

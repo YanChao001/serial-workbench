@@ -393,6 +393,29 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
       },
     },
   });
+  async function checkStartup(needsReview: boolean) {
+    await page.getByRole("button", { name: "Workspace", exact: true }).click();
+    const workspace = page.getByRole("dialog", {
+      name: "Workspace",
+      exact: true,
+    });
+    const name = "Connections & scripts";
+    await workspace.getByRole("button", { name }).click();
+    const panel = page.getByRole("dialog", { name });
+    const connect = panel.getByRole("button", { name: "Connect Controller" });
+    if (needsReview) await expect(connect).toBeDisabled();
+    else await expect(connect).toBeEnabled();
+    await expect(connect).toHaveAccessibleDescription(
+      needsReview ? "COM5 · Device identity needs confirmation" : "COM5",
+    );
+    expect(
+      await panel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(workspace).toBeHidden();
+  }
   const review = page.getByRole("button", { name: "Review device binding" });
   const open = page.getByRole("button", { name: "Open COM5" });
   const send = page.getByRole("button", { name: "Send", exact: true });
@@ -404,6 +427,7 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
     .getByRole("textbox", { name: "Send draft", exact: true })
     .fill("B");
   await expect(send).toBeDisabled();
+  await checkStartup(true);
   await review.click();
   const dialog = page.getByRole("dialog", { name: "Devices", exact: true });
   const save = dialog.getByRole("button", { name: /^Save binding/ });
@@ -432,6 +456,7 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(open).toBeEnabled();
+  await checkStartup(false);
   await expect(send).toBeDisabled();
   expect(await writes(page)).toEqual([]);
   expect(
