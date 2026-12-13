@@ -1408,6 +1408,43 @@ it("disables view duplication when a retained local tab has no ready session", a
     "CURRENT EDIT",
   );
 });
+it("warns of a possible reset only before opening a physical serial port", async () => {
+  const adapter = host();
+  const virtual = adapter.state.devices[0]!;
+  adapter.state.devices = [
+    {
+      ...virtual,
+      systemName: "COM5",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+    },
+    { ...virtual, deviceId: "virtual" },
+  ];
+  adapter.state.sessions = [];
+  const content = () => <WorkspaceLayout host={adapter} labels={labels} />;
+  const view = render(content());
+  const open = screen.getByRole("button", { name: "Open COM5" });
+  const hint = en["workbench.openResetHint"];
+  expect(open).toHaveAccessibleDescription(hint);
+  fireEvent.focus(open);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(hint);
+  fireEvent.blur(open);
+
+  // Another client opened COM5. Attaching this view will reuse that session.
+  adapter.state.sessions = [session()];
+  view.rerender(content());
+  expect(
+    screen.getByRole("button", { name: "Open COM5" }),
+  ).not.toHaveAccessibleDescription(hint);
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: labels.devices }));
+  await user.click(screen.getByRole("option", { name: "Virtual serial" }));
+  expect(
+    screen.getByRole("button", { name: "Open Virtual serial" }),
+  ).not.toHaveAccessibleDescription(hint);
+  expect(adapter.open).not.toHaveBeenCalled();
+});
+
 it("keeps the parameter action compact and exposes the current serial summary on focus", async () => {
   const adapter = host();
   adapter.state.sessions = [];

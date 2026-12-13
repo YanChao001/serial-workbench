@@ -184,6 +184,14 @@ export function WorkbenchConnection({
   const lan = useContext(LanWorkbenchContext);
   const { t } = useI18n();
   const reconnectText = reconnect && reconnectStatusLabels(t)[reconnect.state];
+  const resetHint =
+    !session && opening === null && device?.fingerprint.transport === "serial"
+      ? t("workbench.openResetHint")
+      : undefined;
+  const openDescription =
+    resetHint && reconnectText
+      ? `${reconnectText} · ${resetHint}`
+      : (resetHint ?? reconnectText);
   const stopLabel = t(
     stoppingReconnect
       ? "workbench.reconnect.stopping"
@@ -486,7 +494,7 @@ export function WorkbenchConnection({
               variant="outline"
               className="workbench-device-action"
               aria-busy={opening === deviceId || undefined}
-              aria-description={reconnectText}
+              aria-description={openDescription}
               disabled={opening !== null || disabled || !device || devicesStale}
               label={labels.open + " " + (deviceName(device) ?? "")}
               tooltip={
@@ -496,7 +504,7 @@ export function WorkbenchConnection({
                     ? unmatchedDeviceName
                       ? labels.bindingUnavailable
                       : (toolLabels?.chooseDevice ?? labels.devices)
-                    : (reconnectText ?? labels.open)
+                    : (openDescription ?? labels.open)
               }
               onClick={onOpen}
             >

@@ -557,6 +557,8 @@ export const en = {
   "workbench.devices": "Devices",
   "workbench.refresh": "Refresh",
   "workbench.open": "Open",
+  "workbench.openResetHint":
+    "Opening this port may change DTR or RTS and reset some devices.",
   "workbench.opening": "Opening",
   "workbench.noDevices": "No serial ports",
   "workbench.retryHost": "Retry local service connection",
