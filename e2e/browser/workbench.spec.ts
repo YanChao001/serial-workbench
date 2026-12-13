@@ -607,6 +607,117 @@ test("keyboard tool dialogs, display popover and palette preserve focus without 
   expect(scan.violations).toEqual([]);
 });
 
+test("saved send panel includes wrapped controls after resizing and reopening", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 610 });
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const panel = page.getByRole("region", { name: "Send", exact: true });
+  const frame = panel.locator(".workbench-draft-frame");
+  const resize = async (delta: number) => {
+    const initial = await frame.boundingBox();
+    if (!initial) throw new Error("Missing resizable draft");
+    const x = initial.x + initial.width - 3;
+    const y = initial.y + initial.height - 3;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + delta);
+    await page.mouse.up();
+    return initial.height + delta;
+  };
+  const height = (box: Locator) =>
+    box.evaluate((element) => element.getBoundingClientRect().height);
+  const resized = await resize(92);
+  expect(await height(frame)).toBeCloseTo(resized, 0);
+  const total = Math.round(await height(panel));
+  expect(total - resized).toBeGreaterThan(36);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  await page
+    .getByRole("button", { name: "Save current layout", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.workspaceWrites.map(
+          (value) => value.layout.panelHeight,
+        ),
+      ),
+    )
+    .toEqual([total]);
+  const checkLayout = async () => {
+    await expect
+      .poll(() => frame.evaluate((element) => element.style.height))
+      .toBe("");
+    await expect
+      .poll(async () => Math.abs((await height(frame)) - resized))
+      .toBeLessThanOrEqual(1);
+    expect(Math.abs((await height(panel)) - total)).toBeLessThanOrEqual(1);
+    await expect(frame).toBeInViewport({ ratio: 1 });
+    await expect(
+      panel.getByRole("button", { name: "Send", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  };
+  await checkLayout();
+  await page.reload();
+  await checkLayout();
+  await page.screenshot({ path: info.outputPath("restored-send.png") });
+  await page.setViewportSize({ width: 420, height: 360 });
+  await expect(page.locator(".workbench-receive-frame")).toBeVisible();
+  await expect(frame).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 420, height: 610 });
+  await checkLayout();
+  const reduced = await resize(-16);
+  expect(await height(frame)).toBeCloseTo(reduced, 0);
+  expect(await height(panel)).toBeCloseTo(total - 16, 0);
+});
+
+test("narrow send tools stay reachable before and after keyboard focus", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 760 });
+  await seedWorkbenchFixture(page, { language: "zh" });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "发送草稿", exact: true });
+  const clear = page.getByRole("button", {
+    name: "清空发送草稿",
+    exact: true,
+  });
+  const send = page.getByRole("button", { name: "发送", exact: true });
+  const toolbar = page.locator(".workbench-compose-toolbar");
+  const workbench = page.locator(".workbench");
+  const text = "保留草稿";
+  await draft.fill(text);
+  for (const height of [760, 360]) {
+    await page.setViewportSize({ width: 420, height });
+    await expect(clear).toBeInViewport({ ratio: 1 });
+    await expect(draft).toBeInViewport({ ratio: 1 });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".workbench-receive-frame")).toBeVisible();
+    expect(
+      await toolbar.evaluate((row) => row.scrollWidth - row.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await draft.press("Shift+Tab");
+    await expect(clear).toBeFocused();
+    await expect(clear).toBeInViewport({ ratio: 1 });
+    expect(await workbench.evaluate((root) => root.scrollLeft)).toBe(0);
+    await clear.press("Tab");
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue(text);
+    await page.screenshot({ path: info.outputPath(`send-${height}.png`) });
+  }
+  await page.setViewportSize({ width: 1050, height: 760 });
+  await expect(toolbar).toHaveCSS("height", "32px");
+  await expect(clear).toBeInViewport({ ratio: 1 });
+  await expect(draft).toHaveValue(text);
+});
+
 test("Chinese workbench exposes the approved device and sender labels", async ({
   page,
 }, testInfo) => {
