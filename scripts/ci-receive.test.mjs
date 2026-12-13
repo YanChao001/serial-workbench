@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { binaryBytes, chunkBytes } from "../e2e/browser/receive-view.ts";
+import { checkReceive, inputTiming } from "./ci-receive.mjs";
+
+const sample = {
+  action: "input",
+  chunks: 2,
+  eventMs: 10,
+  deliveredMs: 50,
+  nextFrameMs: 110,
+};
+const timing = {
+  pageStartMs: 150,
+  frameProbe: { pageStartMs: 100, longFrames: null },
+};
+
+test("receive timing aligns both clocks, reports overlap without adding whole script durations", () => {
+  const frames = [
+    { startMs: 0, durationMs: 60, scripts: [] },
+    {
+      startMs: 55,
+      durationMs: 130,
+      scripts: [
+        {
+          startMs: 59,
+          durationMs: 15,
+          invoker: "oninput",
+          forcedStyleAndLayoutMs: 4,
+        },
+        { startMs: 160, durationMs: 10, invoker: "after" },
+      ],
+    },
+    { startMs: 160, durationMs: 60, scripts: [] },
+  ];
+  const result = inputTiming(sample, {
+    ...timing,
+    frameProbe: { pageStartMs: 100, longFrames: frames },
+  });
+  assert.equal(result.queueMs, 40);
+  assert.equal(result.afterDeliveryMs, 60);
+  assert.equal(result.totalMs, 100);
+  assert.deepEqual(result.frames, [
+    {
+      startFromEventMs: -5,
+      durationMs: 130,
+      scripts: [
+        {
+          startFromEventMs: -1,
+          durationMs: 15,
+          invoker: "oninput",
+          forcedStyleAndLayoutMs: 4,
+        },
+      ],
+    },
+  ]);
+  assert.equal(inputTiming(sample, timing).frames, null);
+  assert.throws(() => inputTiming({ ...sample, nextFrameMs: 40 }, timing));
+});
+
+function fixture(stopping) {
+  const source = binaryBytes();
+  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const rawSha256 = hash(source);
+  const rxBytes = stopping ? source.length / 2 : source.length;
+  const n = String(rxBytes / chunkBytes);
+  const used = { usedBytes: "0" };
+  const host = {
+    opens: 1,
+    writes: 0,
+    chunkBytes,
+    rxBytes: source.length,
+    rawSha256,
+    recording: {
+      rxBytes,
+      rawSha256: hash(source.subarray(0, rxBytes)),
+      watermarks: { written: n, flushed: n, synced: n, verified: n },
+      before: { reader: used, captureQueue: used },
+      afterStop: { captureQueue: used },
+      afterBrowserExit: { reader: used },
+      bytesSentByStop: rxBytes,
+      chunksSentAfterStop: (source.length - rxBytes) / chunkBytes,
+      rxProgressAfterStop: { rxBytes: rxBytes + chunkBytes },
+    },
+  };
+  const browser = {
+    ...timing,
+    writeEpochs: [],
+    discontinuity: false,
+    cpuThrottle: 4,
+    rawSha256,
+    bytes: source.length,
+    referenceMs: 100,
+    controls: Array(6).fill(sample),
+    tailControls: ["keydown", "pointerdown"].map((action) => ({
+      ...sample,
+      action,
+    })),
+    inputAtOrAboveReference: 0,
+    inputFromEventAtOrAboveReference: 6,
+  };
+  return { host, browser };
+}
+test("complete and stopped capture validate distinct prefixes, progress and watermarks", () => {
+  for (const stopping of [false, true]) {
+    const { host, browser } = fixture(stopping);
+    assert.equal(checkReceive(host, browser, stopping).slow, 6);
+    assert.throws(() => checkReceive(host, browser, !stopping));
+    assert.throws(() =>
+      checkReceive(
+        host,
+        { ...browser, inputFromEventAtOrAboveReference: 0 },
+        stopping,
+      ),
+    );
+    assert.throws(() =>
+      checkReceive({ ...host, writes: 1 }, browser, stopping),
+    );
+    assert.throws(() =>
+      checkReceive(
+        { ...host, recording: { ...host.recording, rawSha256: "bad" } },
+        browser,
+        stopping,
+      ),
+    );
+    host.recording.watermarks.verified = "0";
+    assert.throws(() => checkReceive(host, browser, stopping), /verified/);
+  }
+});
+test("a stopped capture must continue receiving and release its reader", () => {
+  const { host, browser } = fixture(true);
+  host.recording.afterBrowserExit.reader = { usedBytes: "1" };
+  assert.throws(() => checkReceive(host, browser, true));
+  host.recording.afterBrowserExit.reader = { usedBytes: "0" };
+  host.recording.rxProgressAfterStop.rxBytes = host.recording.bytesSentByStop;
+  assert.throws(() => checkReceive(host, browser, true));
+});

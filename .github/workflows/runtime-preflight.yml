@@ -280,6 +280,9 @@ jobs:
       - name: 验证慢视图下的完整录制和中途停录
         if: inputs.suite == 'slow-receive'
         shell: bash
+        env:
+          SWB_TEST_RECEIVE_LONG_FRAMES: "1"
+          SWB_TEST_RECEIVE_TAIL_INPUT: "1"
         run: |
           set -euo pipefail
           output="$PWD/artifacts/runtime-preflight/slow-receive"
@@ -291,10 +294,7 @@ jobs:
               "paired_browser_reconnect::paired_browser_$scenario" \
               -- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$output/$scenario.log"
           done
-          for dir in "$output" "$output/stop-during-receive"; do
-            test -s "$dir/host-receipt.json"
-            test -s "$dir/browser-receipt.json"
-          done
+          node scripts/ci-receive.mjs "$output" > "$output/input-timing.json"
       - name: 验证百万条回放、搜索、滚动与并行录制
         if: inputs.suite == 'replay-million'
         shell: bash
