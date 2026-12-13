@@ -160,10 +160,20 @@ function runBuild(command, args, env) {
 export function e2eBuildArgs(
   target,
   packageName,
-  { withNodeRuntime = false, firmwareFixture = false } = {},
+  {
+    withNodeRuntime = false,
+    firmwareFixture = false,
+    virtualOnly = false,
+  } = {},
 ) {
+  if (
+    virtualOnly &&
+    (target !== "x86_64-pc-windows-msvc" || !withNodeRuntime || firmwareFixture)
+  )
+    throw new Error("Virtual-only E2E requires the Windows x64 Node runtime.");
   const features = ["e2e"];
   if (firmwareFixture) features.push("serial-workbench-host/firmware-e2e");
+  if (virtualOnly) features.push("serial-workbench-host/virtual-e2e");
   if (target.endsWith("-apple-darwin"))
     features.push("serial-workbench-host/marketplace-e2e");
   return [
@@ -221,6 +231,7 @@ export function e2eExecutable(projectRoot, target, pkg) {
 export async function buildE2E({
   withNodeRuntime = false,
   firmwareFixture = false,
+  virtualOnly = false,
 } = {}) {
   const env = { ...buildEnvironment(), CARGO_TARGET_DIR: targetDirectory };
   const source = e2eSourceIdentity();
@@ -264,6 +275,11 @@ export async function buildE2E({
       resolve(item.manifest_path) === join(root, "src-tauri", "Cargo.toml"),
   );
   if (!pkg) throw new Error("未找到应用 Cargo package");
+  const buildArgs = e2eBuildArgs(host, pkg.name, {
+    withNodeRuntime,
+    firmwareFixture,
+    virtualOnly,
+  });
   const executable = e2eExecutable(root, host, pkg);
   const output = dirname(executable);
   const runtimePlan = { root, target: host, env, metadata };
@@ -276,10 +292,7 @@ export async function buildE2E({
   // 桌面入口和签名场景共用一个 Cargo 特性图，避免重新编译 Host 依赖。
   await runBuild(
     process.execPath,
-    [
-      require.resolve("@tauri-apps/cli/tauri.js"),
-      ...e2eBuildArgs(host, pkg.name, { withNodeRuntime, firmwareFixture }),
-    ],
+    [require.resolve("@tauri-apps/cli/tauri.js"), ...buildArgs],
     env,
   );
   if (!existsSync(executable))
@@ -311,6 +324,7 @@ export async function buildE2E({
     nodeRuntime,
     referenceTools: toolReceipts,
     ...(firmwareFixture && { firmwareFixture }),
+    ...(virtualOnly && { virtualOnly }),
   };
   try {
     writeFileSync(temporaryReceipt, JSON.stringify(receipt, null, 2), {
@@ -325,7 +339,11 @@ export async function buildE2E({
 
 export function readE2EBuildReceipt(
   projectRoot = root,
-  { withNodeRuntime = false, firmwareFixture = false } = {},
+  {
+    withNodeRuntime = false,
+    firmwareFixture = false,
+    virtualOnly = false,
+  } = {},
 ) {
   const targetRoot = join(projectRoot, "src-tauri", "target", "e2e");
   const path = join(targetRoot, "build.json");
@@ -360,7 +378,13 @@ export function readE2EBuildReceipt(
     throw new Error(
       "The E2E build does not match the requested firmware fixture mode.",
     );
-  if (withNodeRuntime && !receipt.nodeRuntime)
+  if (
+    (receipt.virtualOnly ?? false) !== virtualOnly ||
+    (virtualOnly &&
+      (receipt.target !== "x86_64-pc-windows-msvc" || firmwareFixture))
+  )
+    throw new Error("The E2E build does not match the virtual-only mode.");
+  if ((withNodeRuntime || virtualOnly) && !receipt.nodeRuntime)
     throw new Error("请先运行 pnpm e2e:build --with-node-runtime。");
   if (receipt.nodeRuntime !== undefined) {
     if (
@@ -404,17 +428,23 @@ if (
     if (
       args.length > 1 ||
       args.some(
-        (arg) => !["--with-node-runtime", "--firmware-fixture"].includes(arg),
+        (arg) =>
+          ![
+            "--with-node-runtime",
+            "--firmware-fixture",
+            "--virtual-only",
+          ].includes(arg),
       )
     )
       throw new Error(
-        "Usage: pnpm e2e:build [--with-node-runtime | --firmware-fixture].",
+        "Usage: pnpm e2e:build [--with-node-runtime | --firmware-fixture | --virtual-only].",
       );
     console.log(
       "E2E executable: " +
         (await buildE2E({
           withNodeRuntime: args.length === 1,
           firmwareFixture: args.includes("--firmware-fixture"),
+          virtualOnly: args.includes("--virtual-only"),
         })),
     );
   } catch (error) {

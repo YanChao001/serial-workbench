@@ -64,6 +64,8 @@ pnpm test:ui
 
 ## 桌面边界
 
+Windows x64 在没有接线或不应访问现有端口时，可用 `pnpm e2e:build --virtual-only` 构建。安排好前台时段后运行 `pnpm test:e2e --interactive --skip-build --virtual-only`，核对初次启动、持久化和居中三组真实窗口场景。此模式使用随包 Node 和空系统端口目录，不与其他专项混用。常规验收重新构建相应的测试程序。
+
 真实应用窗口、测试 exe、原生截图和交互式安装器测试仅在独立 CI、虚拟机或用户安排的前台时段运行。隐藏子进程控制台不能阻止 GUI 抢占焦点。`pnpm e2e:build` 只构建测试程序。`pnpm test:installer` 默认跳过需启动原生安装器的用例。Windows 上备齐所需工具后，按同一前台边界运行 `pnpm test:installer --interactive`。[安装器测试](../scripts/installer-layout.test.mjs)
 
 实际窗口的构建、运行和证据保留见[原生桌面验收](./acceptance/clients.md#原生桌面)。

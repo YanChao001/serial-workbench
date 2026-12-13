@@ -23,6 +23,7 @@ test("desktop runs require an explicit foreground choice, including reused build
     [],
     ["--skip-build"],
     ["--with-node-runtime"],
+    ["--virtual-only"],
     ["--terminal-manual"],
     ["--terminal-automated"],
     ["--chart-automated"],
@@ -38,6 +39,14 @@ test("desktop runs require an explicit foreground choice, including reused build
   ])
     assert.throws(() => parseE2EOptions(args), /默认不启动/);
   const phases = ["fresh", "persisted", "centered"];
+  assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--virtual-only"]),
+    { skipBuild: true, withNodeRuntime: true, virtualOnly: true, phases },
+  );
+  assert.throws(
+    () => parseE2EOptions(["--interactive", "--virtual-only", "--firmware"]),
+    /Usage/,
+  );
   assert.deepEqual(parseE2EOptions(["--interactive"]), {
     skipBuild: false,
     withNodeRuntime: false,

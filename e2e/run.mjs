@@ -85,6 +85,7 @@ async function startSuiteHost(retiredPid) {
   suiteHost = spawnOwned(
     suiteHostBinary,
     [
+      ...(suiteEnv.STARTER_E2E_VIRTUAL_ONLY ? ["--e2e-virtual-only"] : []),
       "--profile",
       suiteEnv.SWB_PROFILE,
       ...(ownedMacosPty ? ["--owned-run-stdio"] : []),
@@ -117,9 +118,11 @@ async function stopSuiteHost(host = suiteHost, env = suiteEnv, name = "host") {
   await waitForSuiteHostExit(host);
 }
 try {
-  const { skipBuild, withNodeRuntime, phases } = parseE2EOptions(
+  const { skipBuild, withNodeRuntime, virtualOnly, phases } = parseE2EOptions(
     process.argv.slice(2),
   );
+  if (virtualOnly && process.platform !== "win32")
+    throw new Error("Virtual-only desktop preflight requires Windows.");
   const manual = phases.includes("terminal-manual");
   const automated = phases.includes("terminal-automated");
   const chart = phases.includes("chart-automated");
@@ -298,12 +301,13 @@ try {
     (!isAbsolute(chartRecording ?? "") || !existsSync(chartRecording))
   )
     throw new Error("Missing the sealed native chart recording.");
-  if (!skipBuild)
-    await buildE2E({ withNodeRuntime, firmwareFixture: firmware });
-  const receipt = readE2EBuildReceipt(root, {
+  const buildOptions = {
     withNodeRuntime,
     firmwareFixture: firmware,
-  });
+    virtualOnly,
+  };
+  if (!skipBuild) await buildE2E(buildOptions);
+  const receipt = readE2EBuildReceipt(root, buildOptions);
   const binary = receipt.executable;
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
@@ -316,6 +320,7 @@ try {
   suiteEnv = {
     ...process.env,
     SWB_PROFILE: profile,
+    STARTER_E2E_VIRTUAL_ONLY: virtualOnly ? "1" : undefined,
     STARTER_TEST_DATA_DIR: dataRoot,
     STARTER_E2E_BINARY: binary,
     STARTER_E2E_DATA_ROOT: dataRoot,
@@ -329,6 +334,7 @@ try {
       .asPng(),
   );
   mkdirSync(artifacts, { recursive: true });
+  if (virtualOnly) mkdirSync(profile);
   let terminal;
   if (terminalFixture) {
     artifacts = mkdtempSync(join(artifacts, "signed-terminal-"));
@@ -481,6 +487,7 @@ try {
     receipt.components.find((item) => item.name === name).path;
   suiteCli = component("serial-workbench-cli");
   suiteHostBinary = component("serial-workbench-host");
+  if (virtualOnly) suiteEnv.SWB_DEV_EXPECTED_HOST_EXECUTABLE = suiteHostBinary;
   let retiredCrashPid;
   if (sessionCrash) {
     const seed = spawnOwned(

@@ -50,8 +50,12 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
     let mut profile: Option<PathBuf> = None;
     let mut transfer = StartupTransfer::None;
     let mut owned_run = false;
+    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+    let mut virtual_only = false;
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+            Some("--e2e-virtual-only") if !virtual_only => virtual_only = true,
             Some("--profile") if profile.is_none() => {
                 profile = Some(args.next().ok_or_else(invalid_args)?.into())
             }
@@ -83,6 +87,23 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
         }
         serial_workbench_ipc::require_bootstrap_pipe()?;
     }
+    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+    if virtual_only || std::env::var_os("STARTER_E2E_VIRTUAL_ONLY").is_some() {
+        // 旧二进制拒绝新参数。桌面或 CLI 意外自启时缺少该参数，也不能切回原生发现。
+        if !virtual_only
+            || std::env::var("STARTER_E2E_VIRTUAL_ONLY").as_deref() != Ok("1")
+            || std::env::var_os("SWB_FIRMWARE_E2E").is_some()
+            || !matches!(transfer, StartupTransfer::None)
+            || owned_run
+        {
+            return Err(invalid_args());
+        }
+        let workspace = std::env::var_os("STARTER_TEST_DATA_DIR").ok_or_else(invalid_args)?;
+        check_virtual_profile(
+            std::path::Path::new(&workspace),
+            profile.as_deref().ok_or_else(invalid_args)?,
+        )?;
+    }
     let stopped = if owned_run {
         Some(watch_owned_run()?)
     } else {
@@ -107,7 +128,14 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
         return serial_workbench_ipc::write_bootstrap_capability(token.as_str().as_bytes());
     }
     let mut host = HostServer::prepare(profile).await?;
-    let handler = host_handler(&host, startup.snapshot(), owned_run).await?;
+    let handler = host_handler(
+        &host,
+        startup.snapshot(),
+        owned_run,
+        #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+        virtual_only,
+    )
+    .await?;
     #[cfg(all(debug_assertions, feature = "marketplace-e2e"))]
     initialize_marketplace_e2e_ca(&handler)?;
     let entry = match &transfer {
@@ -138,11 +166,47 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
     })
     .await
 }
+#[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+fn check_virtual_profile(workspace: &std::path::Path, profile: &std::path::Path) -> HostResult<()> {
+    let root = workspace.canonicalize().map_err(|_| invalid_args())?;
+    let temp = std::env::temp_dir()
+        .canonicalize()
+        .map_err(|_| invalid_args())?;
+    if root.parent() != Some(temp.as_path())
+        || !root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("starter-e2e-"))
+        || profile.canonicalize().map_err(|_| invalid_args())? != root.join("host-profile")
+    {
+        return Err(invalid_args());
+    }
+    Ok(())
+}
+
 async fn host_handler(
     host: &HostServer,
     snapshot: serial_workbench_core::StartupConfigSnapshot,
     _owned_run: bool,
+    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))] virtual_only: bool,
 ) -> HostResult<Host> {
+    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+    if virtual_only {
+        use serial_workbench_host::node_runtime::{
+            NodeRuntimeLimits, installed_node_resource_root, verify_node_runtime,
+        };
+        let runtime = tokio::task::spawn_blocking(|| {
+            verify_node_runtime(
+                &installed_node_resource_root()?,
+                &NodeRuntimeLimits::default(),
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+        })
+        .await
+        .map_err(|_| HostError::new("HOST_START_FAILED", "Cannot verify virtual E2E runtime"))??;
+        return Host::with_bundled_virtual_devices(host.store(), host.auth(), snapshot, runtime)
+            .await;
+    }
     #[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
     if std::env::var_os("SWB_FIRMWARE_E2E").is_some() {
         let workspace = std::env::var_os("STARTER_TEST_DATA_DIR").ok_or_else(invalid_args)?;
