@@ -1390,6 +1390,43 @@ for (const tool of ["avrdude", "bossac"]) {
   });
 }
 
+test("Linux capture storage pressure stays isolated and requires a real write failure", () => {
+  assert.match(ci, /^ {10}- linux-capture-enospc$/m);
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const steps = runtime.split("\n  runtime:\n")[1].split(/^ {6}- /m);
+  const test = steps.find((step) =>
+    step.includes("if: inputs.suite == 'linux-capture-enospc'"),
+  );
+  assert.ok(test);
+  assert.match(
+    test,
+    /CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: bash .*ci-capture-enospc\.sh/,
+  );
+  assert.match(test, /--ignored --exact --nocapture --test-threads=1/);
+  assert.match(test, /1 passed; 0 failed/);
+  assert.match(test, /os_error=ENOSPC host_error=CAPTURE_IO_FAILED/);
+  assert.match(test, /unmounted=true/);
+  const runner = read("scripts/ci-capture-enospc.sh");
+  assert.match(runner, /workflow_dispatch/);
+  assert.match(runner, /github-hosted/);
+  assert.match(runner, /unshare --mount --propagation private/);
+  assert.match(
+    runner,
+    /mount -t tmpfs .*size=4M,.*mode=0700,nodev,nosuid,noexec/,
+  );
+  assert.match(
+    runner,
+    /trap cleanup EXIT[\s\S]*setpriv --reuid=.*--clear-groups --no-new-privs/,
+  );
+  assert.ok(
+    steps.some(
+      (step) =>
+        step.includes("if: always()") &&
+        step.includes("artifacts/runtime-preflight/capture-enospc/**"),
+    ),
+  );
+});
+
 test("SQLite startup preflight runs only the required Rust setup and retains both recovery logs", () => {
   const suiteInput = ci
     .split("      runtime_preflight_suite:\n")[1]
@@ -1636,6 +1673,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ...["slow-receive", "sqlite-startup", "host-signed-t06"].flatMap((suite) =>
       matrix.include.map(({ target, platform }) => [target, suite, platform]),
     ),
+    ["x86_64-unknown-linux-gnu", "linux-capture-enospc", "ubuntu-22.04"],
     ["x86_64-unknown-linux-gnu", "linux-tty0tty", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "windows-com0com", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-usb-serial", "windows-2022"],
@@ -1678,6 +1716,19 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["unknown", "false", "all", /Unsupported runtime preflight target/],
     ["all", "false", "unknown", /Unsupported runtime preflight suite/],
     ["all", "false", "host-ipc", /needs one target/],
+    ["all", "false", "linux-capture-enospc", /needs one target/],
+    [
+      "aarch64-apple-darwin",
+      "false",
+      "linux-capture-enospc",
+      /requires Linux x64/,
+    ],
+    [
+      "x86_64-pc-windows-msvc",
+      "false",
+      "linux-capture-enospc",
+      /requires Linux x64/,
+    ],
     ["all", "false", "linux-tty0tty", /needs one target/],
     ["x86_64-pc-windows-msvc", "false", "linux-tty0tty", /requires Linux x64/],
     ["all", "false", "windows-com0com", /needs one target/],
