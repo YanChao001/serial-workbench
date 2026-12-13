@@ -45,6 +45,8 @@ HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、�
 
 本机证据位于 `.cache/conn-06-configuration-20261209-0455/`。`host-baseline.log` 的 SHA-256 为 `71a0225af5b16a227d47adbb01987adba60361d819f4f680d64ee5d4bb8d6443`，`browser-baseline.log` 为 `750153c0035c6a7edf6d6ee11f4d010403ded62b3a3d69f9e05e26c3f8422334`。
 
+`e93fe1f6` 的 Windows 受控 Host 与 CLI 跨进程往返收据 `.cache/conn-06-native-export-name/real-host-roundtrip-verified.json` 已复核。进程重启后 Host 身份保持，代次从 1 增至 2。目标工作区修订从 1 增至 2，保留 57600、接收 HEX、发送 GB18030 和一条不透明凭据引用。[Linux Host 回归](https://github.com/YanChao001/serial-workbench/actions/runs/49072974269/job/150955667488)另核对双修订、重名命令、未来版本和预览不写入或授权。原生文件选择与系统凭据交互单独验收。
+
 ## 工作区打开与恢复（SESS-02）
 
 目录恢复用 `cargo test --locked -p serial-workbench-host --lib documents:: -- --test-threads=1` 复验。截断的 JSON 不应挡住其他工作区，未来格式中非文本名称可按未命名展示。核对重启和拒绝保存、导入后原件与修订不变。用含转义字符的长名称和无读取权限的工作区检查按实际响应字节分页，游标要前进，可见条目不得漏列或重复。单条超过响应预算时明确报告 `LIMIT_EXCEEDED`。

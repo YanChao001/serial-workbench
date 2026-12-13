@@ -8,6 +8,10 @@
 
 [状态栏与运行状态](#状态栏与运行状态ux-06) · [时间格式与精度](#时间格式与精度disp-04perf-11) · [终端字体与 HEX 对齐](#终端字体与-hex-对齐disp-16term-14)
 
+## 多字符编码（TERM-05）
+
+[已知字节与切分位置](../../src/lib/text-encoding.test.ts)覆盖 UTF-8、GBK、GB18030、Big5、Shift-JIS、Latin-1、UTF-16 小端和大端。核对发送预览、编码结果、各拆分位置的解码、无效序列和当前编码无法表示的字符。[浏览器用例](../../e2e/browser/text-encoding.spec.ts)核对手动切换、对已接收内容重新解释、保存和 UTF-16 行尾。与[连续单步](./replay.md#只读回放控制)共用原始字节，切换解释方式不改写数据。
+
 ## HEX 格式与数值解释（DISP-02、DISP-03）
 
 Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核对跨行正选与反选仍指向原始字节。按不同端序解释整数与浮点，保留真实地址。2026-12-13 两项[工作台回归](../../e2e/browser/receive-history.spec.ts)通过。[格式模型](../../src/features/workbench/stream-hex.test.ts)覆盖 1、2、4、8 字节分组、尾部不足一组和长偏移。[数值模型](../../src/features/workbench/stream-number.test.ts)覆盖有符号与无符号、四种进制、跨块缺口、负零、无穷大与 NaN。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
