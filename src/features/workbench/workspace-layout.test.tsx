@@ -1747,6 +1747,128 @@ it("allows an explicit reopen on the same port only after its identity is confir
   expect(adapter.send).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["DEVICE_BUSY", "portBusy", ["windowsFindOwner"]],
+  ["ACCESS_DENIED", "accessDenied", ["windowsRelease", "windowsDeviceManager"]],
+  [
+    "SERIAL_DRIVER_BLOCKED",
+    "driverBlocked",
+    ["windowsDeviceManager", "windowsDriver"],
+  ],
+  [
+    "BACKEND_DISCONNECTED",
+    "missingDevice",
+    ["windowsDeviceManager", "windowsDriver"],
+  ],
+  [
+    "DEVICE_NOT_FOUND",
+    "missingDevice",
+    ["windowsDeviceManager", "windowsDriver"],
+  ],
+] as const)(
+  "explains %s and restores only the requested port on manual retry",
+  async (code, cause, steps) => {
+    const { adapter, first, second, secondSession } = deviceSelectionFixture();
+    const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+    const user = userEvent.setup();
+    const port = {
+      ...second,
+      fingerprint: { transport: "serial", evidence: "unreliable" } as const,
+    };
+    adapter.state.devices = [first, port];
+    adapter.state.sessions = [];
+    const connect = vi
+      .fn<WorkbenchHost["open"]>()
+      .mockRejectedValueOnce(
+        new HostRequestError({
+          code,
+          message: "Private native error",
+          retryable: false,
+        }),
+      )
+      .mockResolvedValueOnce(secondSession);
+    adapter.trustedConnect = connect;
+    const content = () => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        toolLabels={layout}
+        renderTool={(tool, context) =>
+          tool === "diagnostics" ? (
+            <DiagnosticPanel
+              {...context.diagnostic}
+              labels={diagnostics}
+              items={context.items}
+              openError={context.openError}
+            />
+          ) : null
+        }
+      />
+    );
+    const view = render(content());
+    const inspect = { name: en["workbench.diagnostics.openFailure"] };
+    const retry = { name: diagnostics.retryOpen };
+    async function selectPort() {
+      await user.click(
+        screen.getByRole("combobox", { name: layout.chooseDevice }),
+      );
+      await user.click(screen.getByRole("option", { name: port.systemName }));
+    }
+    async function inspectFailure() {
+      await user.click(await screen.findByRole("button", inspect));
+      return screen.findByRole("dialog", { name: diagnostics.diagnostics });
+    }
+    await selectPort();
+    await user.click(screen.getByRole("button", { name: "Open COM14" }));
+    let dialog = await inspectFailure();
+    expect(within(dialog).getByText(port.systemName)).toBeVisible();
+    expect(within(dialog).getByText(diagnostics[cause])).toBeVisible();
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(steps.map((step) => diagnostics[step]));
+    expect(dialog).not.toHaveTextContent("Private native error");
+
+    if (code === "BACKEND_DISCONNECTED") {
+      adapter.state.devices = [first];
+      view.rerender(content());
+      expect(within(dialog).queryByRole("button", retry)).toBeNull();
+      expect(dialog).not.toHaveTextContent(diagnostics[cause]);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      adapter.state.devices = [first, port];
+      view.rerender(content());
+      await selectPort();
+      dialog = await inspectFailure();
+    }
+    expect(connect).toHaveBeenCalledOnce();
+    expect(connect.mock.calls[0]![0]).toBe(port.deviceId);
+    await user.click(within(dialog).getByRole("button", retry));
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(connect).toHaveBeenLastCalledWith(
+      port.deviceId,
+      expect.any(AbortSignal),
+      connect.mock.calls[0]![2],
+    );
+
+    adapter.state.sessions = [secondSession];
+    view.rerender(content());
+    expect(
+      within(dialog).getByText(en["workbench.diagnostics.connected"]),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("button", retry)).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", inspect)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: labels.closeSession }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(adapter.open).not.toHaveBeenCalled();
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
+
 it.each(["COM5", "COM14"])(
   "blocks the unconfirmed port in diagnostics, then opens the selected %s",
   async (port) => {
