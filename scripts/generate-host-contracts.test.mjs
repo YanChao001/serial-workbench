@@ -157,6 +157,22 @@ test("standalone validators run as browser ESM without Ajv runtime imports", asy
   }
 });
 
+test("Host validator bytes do not depend on fixture coverage or order", async () => {
+  const files = exportedFiles();
+  const fixtures = JSON.parse(files.get("fixtures.json"));
+  const original = await buildArtifacts(files);
+  const raw = { name: "raw", schema: "RawBatch", value: "ok" };
+  for (const valid of [
+    [raw, ...fixtures.valid],
+    [...fixtures.valid, raw],
+    [],
+  ]) {
+    files.set("fixtures.json", JSON.stringify({ ...fixtures, valid }));
+    const actual = await buildArtifacts(files);
+    assert.equal(actual.get("validators.mjs"), original.get("validators.mjs"));
+  }
+});
+
 test("view validation output changes only for schemas the view accepts", async () => {
   const files = exportedFiles();
   const before = await buildArtifacts(files);

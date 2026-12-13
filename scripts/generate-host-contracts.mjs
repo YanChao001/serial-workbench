@@ -206,6 +206,8 @@ export async function buildArtifacts(files) {
   const full = hostValidatorCompiler(schemas.schemas);
   const { ajv, names, entry } = full;
   if (!names.includes("RpcReply")) throw new Error("Missing RpcReply schema");
+  // Ajv 按首次编译顺序分配引用和函数编号。先按导出名编译，增删或重排样本不改变绑定。
+  for (const name of names) ajv.getSchema(entry(name));
   for (const [group, expected] of [
     ["valid", true],
     ["invalid", false],
