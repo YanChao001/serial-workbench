@@ -18,6 +18,64 @@ const device = {
   capabilities: session().capabilities,
 } satisfies DeviceDescriptor;
 
+for (const dismiss of [true, false]) {
+  test(`a late transport form respects ${dismiss ? "Escape" : "keyboard focus"} while loading`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, { device });
+    let release!: () => void;
+    const allowed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "**/assets/plugin-transport-parameters-*.js",
+      async (route) => {
+        await allowed;
+        await route.continue();
+      },
+    );
+    const open = page.getByRole("button", {
+      name: `${en["workbench.open"]} ${device.systemName}`,
+      exact: true,
+    });
+    const dialog = page.getByRole("dialog", {
+      name: en["workbench.pluginTransportParameters"],
+    });
+    const field = dialog.getByRole("textbox", { name: device.systemName });
+    const close = dialog.getByRole("button", {
+      name: en["workbench.closeView"],
+    });
+    try {
+      await page.goto("./#/");
+      await open.click();
+      await expect(dialog.getByRole("status")).toHaveText(en["common.loading"]);
+      if (dismiss) {
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(open).toBeFocused();
+      } else {
+        await page.keyboard.press("Tab");
+        await expect(close).toBeFocused();
+      }
+    } finally {
+      release();
+    }
+    if (dismiss) {
+      await open.click();
+      await expect(field).toBeFocused();
+    } else {
+      await expect(field).toBeVisible();
+      await expect(close).toBeFocused();
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+  });
+}
+
 test("plugin connection sends only valid JSON objects and retains the draft on a Host error", async ({
   page,
 }) => {

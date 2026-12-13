@@ -67,6 +67,11 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     "workbench-tools-",
     "metrics-panel-",
     "send-history-tool-",
+    "tcp-connection-parameters-",
+    "udp-connection-parameters-",
+    "websocket-connection-parameters-",
+    "rfc2217-connection-parameters-",
+    "plugin-transport-parameters-",
   ]) {
     expect(
       scripts.some((file) => file?.startsWith(tool)),
