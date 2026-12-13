@@ -439,6 +439,105 @@ async fn session_close_does_not_wait_for_another_sessions_admission() {
 }
 
 #[tokio::test]
+async fn cancelling_purge_during_arbitration_preserves_only_application_effects() {
+    let h = support::Harness::new().await;
+    let target = h.open("purge-arbitration").await;
+    let service = TransmissionService::new(h.host.devices().clone());
+    let start = |call| {
+        let (accepted, preparation) = tracked(&h, &service, call);
+        let id = accepted.operation.operation_id.clone();
+        let worker = service.clone();
+        let job = tokio::spawn(async move { worker.execute(accepted, preparation).await });
+        (id, job)
+    };
+    let queued = |id: &Id| service.is_queued(&target, id);
+    let send = || {
+        start(h.call(
+            &target,
+            "session.tx",
+            serde_json::json!({"bytesBase64":"AQIDBAU=","writeWaitMs":"100"}),
+        ))
+    };
+    let purge = |scope: &str| {
+        start(h.call(
+            &target,
+            "session.purge",
+            serde_json::json!({"direction":"tx","scope":scope}),
+        ))
+    };
+    let gate = Arc::new(support::Gate::default());
+    h.probe.steps.lock().unwrap().push_back(support::WriteStep {
+        accepted: 5,
+        unknown: false,
+        gate: Some(gate.clone()),
+        advance_ms: 0,
+    });
+    let (active, first) = send();
+    gate.entered().await;
+    let (pending, second) = send();
+    support::until(|| queued(&pending)).await;
+
+    let (driver, job) = purge("driver");
+    support::until(|| queued(&driver)).await;
+    service.cancel(&h.actor, &driver).await.unwrap();
+    job.await.unwrap().unwrap();
+    assert!(queued(&pending));
+
+    let (both, job) = purge("both");
+    support::until(|| queued(&both)).await;
+    service.cancel(&h.actor, &both).await.unwrap();
+    job.await.unwrap().unwrap();
+    second.await.unwrap().unwrap();
+
+    // 同一等待点也可能先被另一个控制动作切到只读。
+    let mut change = h.call(
+        &target,
+        "session.setReadOnly",
+        serde_json::json!({"readOnly":true}),
+    );
+    change.expected_revision = Some(1.into());
+    let (read_only, change) = start(change);
+    support::until(|| queued(&read_only)).await;
+    let (denied, job) = purge("both");
+    support::until(|| queued(&denied)).await;
+    gate.release();
+    first.await.unwrap().unwrap();
+    change.await.unwrap().unwrap();
+    job.await.unwrap().unwrap();
+
+    let driver = h.wait(&driver).await;
+    let both = h.wait(&both).await;
+    let denied = h.wait(&denied).await;
+    let active = h.wait(&active).await;
+    let pending = h.wait(&pending).await;
+    h.host.shutdown().await.unwrap();
+    assert_eq!(driver.state, OperationState::Cancelled);
+    assert!(driver.result.is_none());
+    assert_eq!(both.state, OperationState::Cancelled);
+    let Some(ActionResult::Purged(receipt)) = both.result else {
+        panic!("Missing application purge receipt");
+    };
+    assert_eq!(receipt.scope, PurgeScope::Both);
+    assert_eq!(receipt.outcome, PurgeOutcome::Partial);
+    assert_eq!(
+        receipt.affected_operation_ids,
+        std::slice::from_ref(&pending.operation_id)
+    );
+    assert!(receipt.ranges.is_empty());
+    assert!(!receipt.unknown_extent);
+    assert_eq!(denied.state, OperationState::Failed);
+    assert_eq!(denied.error.unwrap().code, "READ_ONLY");
+    assert!(matches!(
+        denied.result,
+        Some(ActionResult::Purged(receipt))
+            if receipt.outcome == PurgeOutcome::Partial && !receipt.unknown_extent
+    ));
+    assert_eq!(support::receipt(&active).outcome, TxOutcome::Accepted);
+    assert_eq!(support::receipt(&pending).outcome, TxOutcome::Rejected);
+    assert_eq!(h.write_count(), 1);
+}
+
+#[tokio::test]
 async fn queued_acquire_ttl_is_not_restarted_after_previous_write() {
     let h = support::Harness::new().await;
     let target = h.open("queued-acquire-ttl").await;

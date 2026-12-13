@@ -212,6 +212,14 @@ impl TransmissionService {
         runtime: &Arc<Runtime>,
     ) -> HostResult<Completion> {
         let params: PurgeParams = decode(&accepted.call.params)?;
+        // 只清驱动时，等待仲裁还没有副作用，和 drain 一样保持 queued。
+        let mut driver_turn = None;
+        if params.scope == PurgeScope::Driver {
+            driver_turn = Some(
+                self.acquire(accepted, token, session, runtime, 0, QueueWait::default())
+                    .await?,
+            );
+        }
         self.dispatch(accepted, token, session).await?;
         let mut receipt = PurgeReceipt {
             direction: params.direction,
@@ -235,79 +243,70 @@ impl TransmissionService {
                 }
             }
         }
-        let mut error = self
-            .wait_control_settlement(&receipt.affected_operation_ids)
-            .await
-            .err();
-        if error.is_some() {
+        if !receipt.affected_operation_ids.is_empty()
+            && let Err(error) = self
+                .wait_control_settlement(&receipt.affected_operation_ids)
+                .await
+        {
             receipt.outcome = PurgeOutcome::Unknown;
+            return self.finish_purge(session, receipt, OperationState::Unknown, Some(error));
         }
-        let mut _driver_turn = None;
-        if params.scope != PurgeScope::Application && error.is_none() {
-            let ready = async {
-                _driver_turn = Some(
+        if params.scope == PurgeScope::Application {
+            return self.finish_purge(session, receipt, OperationState::Succeeded, None);
+        }
+        let submission = async {
+            if driver_turn.is_none() {
+                driver_turn = Some(
                     self.acquire(accepted, token, session, runtime, 0, QueueWait::default())
                         .await?,
                 );
+                self.require_token(accepted, token).await?;
+                self.gate(session, accepted)?;
                 if token.cancelled.load(Ordering::SeqCst) {
                     return Err(cancelled());
                 }
-                self.require_token(accepted, token).await?;
-                self.gate(session, accepted)
             }
-            .await;
-            match ready {
-                Err(failure) => {
-                    // 应用队列的终结已经发生，即使驱动阶段未开始也保留这些事实。
-                    receipt.outcome = PurgeOutcome::Partial;
-                    error = Some(failure);
-                }
-                Ok(()) => {
-                    let reply = match session.submit_control(
-                        ControlCommand::Purge {
-                            direction: params.direction,
-                        },
-                        Some(self.backend_admission(accepted, token, runtime)),
-                    ) {
-                        Ok(reply) => reply,
-                        Err(failure) if params.scope == PurgeScope::Driver => return Err(failure),
-                        Err(failure) => {
-                            // 应用阶段已完成，驱动命令未投递，不产生丢失边界。
-                            receipt.outcome = PurgeOutcome::Partial;
-                            return self.finish_purge(
-                                session,
-                                receipt,
-                                OperationState::Failed,
-                                Some(failure),
-                            );
-                        }
-                    };
-                    match reply.await {
-                        Ok(ControlResult::Purged {
-                            ranges,
-                            unknown_extent,
-                        }) => {
-                            receipt.ranges = ranges;
-                            receipt.unknown_extent = unknown_extent;
-                        }
-                        Ok(_) => {
-                            receipt.unknown_extent = true;
-                            error = Some(invalid());
-                        }
-                        Err(backend) => {
-                            receipt.unknown_extent = true;
-                            error = Some(*backend.error);
-                        }
-                    }
-                    receipt.outcome = if receipt.unknown_extent {
-                        PurgeOutcome::Unknown
-                    } else {
-                        PurgeOutcome::Completed
-                    };
-                    self.purge_gaps(session, &receipt)?;
-                }
-            }
+            session.submit_control(
+                ControlCommand::Purge {
+                    direction: params.direction,
+                },
+                Some(self.backend_admission(accepted, token, runtime)),
+            )
         }
+        .await;
+        let reply = match submission {
+            Ok(reply) => reply,
+            Err(error) if params.scope == PurgeScope::Driver => return Err(error),
+            Err(error) => {
+                // 应用阶段已完成，驱动命令尚未投递，不产生驱动缺口。
+                receipt.outcome = PurgeOutcome::Partial;
+                let state = if error.code == "CANCELLED" {
+                    OperationState::Cancelled
+                } else {
+                    OperationState::Failed
+                };
+                return self.finish_purge(session, receipt, state, Some(error));
+            }
+        };
+        let error = match reply.await {
+            Ok(ControlResult::Purged {
+                ranges,
+                unknown_extent,
+            }) => {
+                receipt.ranges = ranges;
+                receipt.unknown_extent = unknown_extent;
+                None
+            }
+            Ok(_) => Some(invalid()),
+            Err(backend) => Some(*backend.error),
+        };
+        if error.is_some() {
+            receipt.unknown_extent = true;
+        }
+        if receipt.unknown_extent {
+            receipt.outcome = PurgeOutcome::Unknown;
+        }
+        self.purge_gaps(session, &receipt)?;
         let state = if error.is_some() {
             OperationState::Unknown
         } else {

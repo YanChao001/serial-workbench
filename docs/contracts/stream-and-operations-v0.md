@@ -141,7 +141,7 @@ TX 结果为 `TxReceipt={operationId,sessionId,sessionEpoch,outcome,bytesBase64,
 | `tx.drain`                | `writeWaitMs`                                              | 驱动 drain 的确定结果/超时/未知；不确认对端已接收                                                                     |
 | `session.purge`           | `direction: rx\|tx\|both,scope: application\|driver\|both` | `direction,scope,outcome: completed\|partial\|unknown,affectedOperationIds,ranges,unknownExtent`；按 backend 能力执行 |
 
-purge 中 ranges 是带 direction 的字节区间，unknownExtent 为 boolean。application purge 终结指定方向应用未处理队列，不影响已进入驱动的发送；driver purge 只报告驱动提供的范围，未知时如实标记。设备命令队列已满时，未投递的驱动清空以 `failed` 和 `HOST_BUSY` 结束，不报告驱动缺口。若 `scope=both` 的应用阶段已执行，保留 `partial` 回执和对应的控制记录。已投递而结果未知时保留未知范围。停止等待、清空和超时均保留既有历史与回执。不能把 TX 队列空、drain、清空和收到对端响应视为同一状态。
+purge 中 ranges 是带 direction 的字节区间，unknownExtent 为 boolean。application purge 终结指定方向应用未处理队列，不影响已进入驱动的发送；driver purge 只报告驱动提供的范围，未知时如实标记。仅清空驱动时先等发送仲裁，等待中取消则为 `cancelled`，不产生清空回执。若应用阶段已完成，等待驱动期间取消同样为 `cancelled`，保留应用阶段的 `partial` 回执和受影响的操作号。设备命令队列已满时，未投递的驱动清空以 `failed` 和 `HOST_BUSY` 结束，不报告驱动缺口。已执行的应用清空仍有对应的控制记录。已投递而结果未知时保留未知范围。停止等待、清空和超时均保留既有历史与回执。不能把 TX 队列空、drain、清空和收到对端响应视为同一状态。
 
 领域 code：`CONFIGURATION_CONFLICT`、`CONFIGURATION_PENDING`、`CONTROL_CONFLICT`、`CONTROL_UNKNOWN`、`LEASE_CONFLICT`、`LEASE_EXPIRED`、`QUEUE_TIMEOUT`、`WRITE_TIMEOUT`、`BACKEND_DISCONNECTED`、`READER_OVERFLOW`、`CAPTURE_IO_FAILED`、`SOURCE_CHANGED`、`TARGET_EXISTS`、`CAPTURE_INCOMPLETE`、`CAPTURE_CORRUPT`。这些 code 采用 Host Error 结构；可重试也必须遵守原 requestId 的去重与结果查询。
 
