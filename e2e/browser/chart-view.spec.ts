@@ -142,6 +142,99 @@ async function switchToChinese(page: Page) {
   });
 }
 
+test("derived pages advance while only the latest plot waits for a frame", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  const plot = view.locator("#plot");
+  await expect(plot).toBeVisible();
+  // 先让初始尺寸稳定，再仅控制隔离图表的绘制时机。仍由真实壳逐页等待确认。
+  const probe = await plot.evaluateHandle(async (canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing plot context");
+    await document.fonts.ready;
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
+    const frames = new Map<number, FrameRequestCallback>();
+    let next = 0;
+    window.requestAnimationFrame = (callback) => {
+      frames.set(++next, callback);
+      return next;
+    };
+    window.cancelAnimationFrame = (id) => {
+      frames.delete(id);
+    };
+    let points = 0;
+    const arc = context.arc.bind(context);
+    context.arc = (...args) => {
+      points++;
+      arc(...args);
+    };
+    let resets = 0;
+    const observer = new MutationObserver((entries) => {
+      resets += entries.length;
+    });
+    observer.observe(canvas, { attributeFilter: ["width", "height"] });
+    return {
+      read: () => ({ pending: frames.size, points, resets }),
+      flush() {
+        // 在不会有折线的左上角标记旧帧，检查复用时完整清屏。
+        context.fillRect(0, 0, 4, 4);
+        const callbacks = [...frames.values()];
+        frames.clear();
+        for (const callback of callbacks) callback(performance.now());
+        return context.getImageData(0, 0, 1, 1).data[3];
+      },
+      close() {
+        window.dispatchEvent(new Event("pagehide"));
+        observer.disconnect();
+      },
+    };
+  });
+  const readPlot = () => probe.evaluate((p) => p.read());
+  payloads.push(
+    read("0", "0", [sample("1", 0.5)]),
+    read("1", "1", [sample("2", 1.25)]),
+    read("2", "3", [sample("4", -2)]),
+  );
+  await expect(view.getByRole("status")).toContainText("3 samples");
+  await expect(view.locator("#values tr")).toHaveText(["10.5", "21.25", "4-2"]);
+  await expect(view.locator("#statistics dd").first()).toHaveText("-2 V");
+  expect(await readPlot()).toEqual({ pending: 1, points: 0, resets: 0 });
+  expect(await probe.evaluate((p) => p.flush())).toBe(0);
+  expect(await readPlot()).toEqual({ pending: 0, points: 3, resets: 0 });
+  payloads.push(read("4", "4", [sample("5", 3)]));
+  await expect(view.getByRole("status")).toContainText("4 samples");
+  expect(await readPlot()).toEqual({ pending: 1, points: 3, resets: 0 });
+  expect(await probe.evaluate((p) => p.flush())).toBe(0);
+  expect(await readPlot()).toEqual({ pending: 0, points: 7, resets: 0 });
+  payloads.push(read("5", "5", [sample("6", 2)]));
+  await expect(view.getByRole("status")).toContainText("5 samples");
+  expect(await readPlot()).toEqual({ pending: 1, points: 7, resets: 0 });
+  await probe.evaluate((p) => p.close());
+  expect(await readPlot()).toEqual({ pending: 0, points: 7, resets: 0 });
+  await probe.dispose();
+});
+
+test("a failed deferred draw stops the chart reader", async ({ page }) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  await view.locator("#plot").evaluate((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing plot context");
+    context.arc = () => {
+      throw new Error("Plot failed");
+    };
+  });
+  payloads.push(read("0", "0", [sample("1", 2)]));
+  await expect(view.getByRole("status")).toHaveText("Chart reading stopped");
+  await expect(view.locator("#values tr")).toHaveText(["12"]);
+});
+
 test("chart renders only retained samples and marks expired positions in the isolated view", async ({
   page,
 }, info) => {
@@ -271,10 +364,14 @@ test("expired positions leave the ramp and sine visible without drawing across a
   await expect(view.locator("#statistics dd").last()).toContainText(
     "1,000,001 / 1,000,129",
   );
+  await expect
+    .poll(() =>
+      path.evaluate((commands) =>
+        commands.slice(-128).flatMap((point, i) => (point.start ? [i] : [])),
+      ),
+    )
+    .toEqual([0, 64]);
   const points = await path.evaluate((commands) => commands.slice(-128));
-  expect(points.flatMap((point, i) => (point.start ? [i] : []))).toEqual([
-    0, 64,
-  ]);
   const width = await plot.evaluate(
     (canvas) => canvas.getBoundingClientRect().width,
   );

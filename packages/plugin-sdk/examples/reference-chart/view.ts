@@ -78,9 +78,14 @@ function pointFor(sample: (typeof samples)[number]) {
 function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   const { width, height } = canvas.getBoundingClientRect();
   const scale = devicePixelRatio || 1;
-  canvas.width = Math.ceil(width * scale);
-  canvas.height = Math.ceil(height * scale);
+  const pixelsX = Math.ceil(width * scale);
+  const pixelsY = Math.ceil(height * scale);
+  if (canvas.width !== pixelsX) canvas.width = pixelsX;
+  if (canvas.height !== pixelsY) canvas.height = pixelsY;
+  context.resetTransform();
+  context.clearRect(0, 0, pixelsX, pixelsY);
   context.scale(scale, scale);
+  context.lineWidth = 1;
   const metrics = summary.metrics;
   if (!metrics || width < 120 || height < 100) return;
   const style = getComputedStyle(canvas);
@@ -146,7 +151,25 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   }
 }
 
-const render = () => draw(plot, paint);
+// 每页同步推进样本、统计和确认。画布只在下一帧读取最新窗口，不缓存派生页。
+let pendingFrame: number | undefined;
+const render = () => {
+  pendingFrame ??= requestAnimationFrame(() => {
+    pendingFrame = undefined;
+    try {
+      draw(plot, paint);
+    } catch {
+      // 绘制已移出 SDK 的逐页回调，失败时仍需结束读取并告知用户。
+      observer.disconnect();
+      view.close();
+      stopReading();
+    }
+  });
+};
+function stopReading() {
+  state = "stopped";
+  renderStatus();
+}
 function renderStatus() {
   if (!status) return;
   const zh = current.locale === "zh-CN";
@@ -223,9 +246,14 @@ function renderLocale(locale: ViewLocale) {
 
 const observer = new ResizeObserver(render);
 observer.observe(plot);
-window.addEventListener("pagehide", () => observer.disconnect(), {
-  once: true,
-});
+window.addEventListener(
+  "pagehide",
+  () => {
+    observer.disconnect();
+    if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
+  },
+  { once: true },
+);
 const view = connectDerivedView({
   onSession() {},
   onLocale: renderLocale,
@@ -241,10 +269,7 @@ const view = connectDerivedView({
     renderStatistics();
     render();
   },
-  onError() {
-    state = "stopped";
-    renderStatus();
-  },
+  onError: stopReading,
 });
 document.documentElement.dataset.theme = view.dark ? "dark" : "light";
 renderLocale(view.locale);
