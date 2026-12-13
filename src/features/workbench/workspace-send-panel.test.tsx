@@ -5,14 +5,21 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { useSyncExternalStore } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { defaults } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import { createDraftStore } from "./draft-store";
-import { WorkspaceSendPanel } from "./workspace-send-panel";
+import {
+  WorkspaceDraftRegistration,
+  WorkspaceSendPanel,
+} from "./workspace-send-panel";
+import {
+  UnsavedWorkProvider,
+  UnsavedWorkScope,
+  useRequestLeave,
+} from "@/providers/unsaved-work";
 import { labels, operation, session } from "./test-fixtures";
 
 afterEach(() => {
@@ -202,31 +209,107 @@ it("encodes ASCII permission previews after the quiet interval and sends current
   );
 });
 
-it("updates current draft text while the workspace only observes dirty state transitions", () => {
+it("keeps workspace save controls in sync without rendering the workspace on the first edit", () => {
   const drafts = createDraftStore({ first: "", second: "keep" });
   let parentRenders = 0;
   function Workspace() {
-    useSyncExternalStore(drafts.subscribe, drafts.isDirty, drafts.isDirty);
     parentRenders++;
     return (
-      <WorkspaceSendPanel
-        drafts={drafts}
-        draftKey="first"
-        labels={labels}
-        onSend={vi.fn()}
-      />
+      <>
+        <WorkspaceDraftRegistration
+          drafts={drafts}
+          label={labels.draft}
+          save={vi.fn()}
+        />
+        <WorkspaceSendPanel
+          onSaveDrafts={vi.fn()}
+          drafts={drafts}
+          draftKey="first"
+          labels={labels}
+          onSend={vi.fn()}
+        />
+      </>
     );
   }
   render(<Workspace />);
+  const before = parentRenders;
+  const save = screen.getByRole("button", { name: labels.saveDrafts });
+  expect(save).toBeDisabled();
   const input = screen.getByRole("textbox", { name: labels.draft });
+  const scrollTop = vi.spyOn(input, "scrollTop", "get");
   fireEvent.change(input, { target: { value: "0" } });
-  const afterFirstEdit = parentRenders;
+  expect(save).toBeEnabled();
   for (let count = 2; count <= 20; count++)
     fireEvent.change(input, { target: { value: "0".repeat(count) } });
   expect(input).toHaveValue("0".repeat(20));
+  expect(scrollTop).not.toHaveBeenCalled();
+  fireEvent.scroll(input);
+  expect(scrollTop).toHaveBeenCalled();
   expect(drafts.get("first")).toBe("0".repeat(20));
   expect(drafts.get("second")).toBe("keep");
-  expect(parentRenders).toBe(afterFirstEdit);
+  act(() => drafts.discard());
+  expect(save).toBeDisabled();
+  act(() => drafts.change("second", "other"));
+  expect(save).toBeEnabled();
+  expect(input).toHaveValue("");
+  expect(parentRenders).toBe(before);
+});
+
+it("keeps a newer edit registered when the previous draft finishes saving during leave", async () => {
+  const drafts = createDraftStore({ first: "" });
+  const saved: string[] = [];
+  const done = vi.fn();
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  async function save() {
+    const snapshot = drafts.snapshot();
+    saved.push(snapshot.first!);
+    await pending;
+    drafts.setSaved(snapshot);
+  }
+  function Leave() {
+    const leave = useRequestLeave();
+    return (
+      <button onClick={() => void leave("workbench").then(done)}>Leave</button>
+    );
+  }
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <UnsavedWorkProvider>
+        <Leave />
+        <UnsavedWorkScope scope="workbench">
+          <WorkspaceDraftRegistration
+            drafts={drafts}
+            label={labels.draft}
+            save={save}
+          />
+        </UnsavedWorkScope>
+      </UnsavedWorkProvider>
+    </I18nContext.Provider>,
+  );
+  act(() => drafts.change("first", "original"));
+  fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+  const confirm = await screen.findByRole("button", {
+    name: "Save and continue",
+  });
+  fireEvent.click(confirm);
+  expect(saved).toEqual(["original"]);
+  act(() => drafts.change("first", "newer"));
+  await act(async () => {
+    release();
+    await pending;
+  });
+  expect(drafts.isDirty()).toBe(true);
+  expect(done).not.toHaveBeenCalled();
+  expect(confirm).toBeEnabled();
+  await act(async () => {
+    fireEvent.click(confirm);
+  });
+  expect(saved).toEqual(["original", "newer"]);
+  expect(drafts.isDirty()).toBe(false);
+  expect(done).toHaveBeenCalledWith(true);
 });
 
 it("preserves native selection and composition while syncing external draft resets and view changes", () => {

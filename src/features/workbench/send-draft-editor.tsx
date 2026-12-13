@@ -97,17 +97,19 @@ export function SendDraftEditor({
   }
 
   const syncScroll = useCallback((target: HTMLTextAreaElement) => {
-    if (gutter.current)
-      gutter.current.style.transform =
-        "translateY(" + -target.scrollTop + "px)";
+    const top = -target.scrollTop;
+    const left = backdrop.current ? -target.scrollLeft : 0;
+    if (gutter.current) gutter.current.style.transform = `translateY(${top}px)`;
     if (backdrop.current)
-      backdrop.current.style.transform =
-        "translate(" + -target.scrollLeft + "px, " + -target.scrollTop + "px)";
+      backdrop.current.style.transform = `translate(${left}px, ${top}px)`;
   }, []);
 
   useLayoutEffect(() => {
     const target = input.current;
     if (!target) return;
+    // 普通输入由滚动事件对齐行号，避免在接收正文更新时强制同步排版。
+    // 外部替换和新出现的高亮层仍需立即对齐。
+    if (displayed.current === value && grammar === "text") return;
     if (displayed.current !== value) {
       if (target.value !== value) target.value = value;
       displayed.current = value;
@@ -241,7 +243,6 @@ export function SendDraftEditor({
           onChange={(event) => {
             history.current = { undo: [], redo: [] };
             publish(event.currentTarget.value);
-            syncScroll(event.currentTarget);
           }}
           onScroll={(event) => {
             syncScroll(event.currentTarget);

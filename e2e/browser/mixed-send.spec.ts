@@ -121,22 +121,23 @@ test("multiline sending keeps keyboard selection and undo while mixed comments s
     (_, index) => "line " + (index + 1),
   ).join("\n");
   await draft.fill(manyLines);
-  await draft.evaluate((entry: HTMLTextAreaElement) => {
+  const alignedOffset = () =>
+    draft.evaluate((entry: HTMLTextAreaElement) => {
+      const gutter = entry
+        .closest(".workbench-source-editor")
+        ?.querySelector(".workbench-source-lines");
+      if (!gutter) throw new Error("Missing line numbers");
+      const transform = new DOMMatrix(getComputedStyle(gutter).transform);
+      return transform.m42 === -entry.scrollTop ? entry.scrollTop : null;
+    });
+  const bottom = await draft.evaluate((entry: HTMLTextAreaElement) => {
     entry.scrollTop = entry.scrollHeight;
+    return entry.scrollTop;
   });
-  await expect
-    .poll(() =>
-      draft.evaluate((entry: HTMLTextAreaElement) => {
-        const gutter = entry
-          .closest(".workbench-source-editor")
-          ?.querySelector(".workbench-source-lines");
-        if (!gutter || !entry.scrollTop) return false;
-        const transform = new DOMMatrix(getComputedStyle(gutter).transform);
-        return transform.m42 === -entry.scrollTop;
-      }),
-    )
-    .toBe(true);
+  expect(bottom).toBeGreaterThan(0);
+  await expect.poll(alignedOffset).toBe(bottom);
   await draft.fill("x\ny\nz");
+  await expect.poll(alignedOffset).toBeLessThan(bottom);
 
   await sender.getByRole("button", { name: "Mixed input" }).click();
   const dialog = page.getByRole("dialog", { name: "Mixed input" });
