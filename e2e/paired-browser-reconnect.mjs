@@ -69,6 +69,7 @@ const {
   epoch,
   configurationCheck,
   receiveCheck,
+  selectionCheck,
   accessClient,
 } = JSON.parse(line.value);
 if (!receiveCheck) input.close();
@@ -109,7 +110,7 @@ try {
         });
     });
   });
-  if (receiveCheck) {
+  if (receiveCheck || selectionCheck) {
     await page.setViewportSize({ width: 1240, height: 760 });
     await page.addInitScript(watchReceive, { sessionId, epoch });
   }
@@ -144,6 +145,77 @@ try {
     await expect(receipt).toBeHidden();
   };
   const log = page.getByRole("log");
+  async function sendSelection() {
+    const { expectRawBytes } = await import("./browser/receive-view.ts");
+    await page.waitForFunction(() => !!window.receiveSubscription);
+    const original = "KEEP THIS DRAFT";
+    await draft.fill(original);
+    await expect(button).toBeEnabled();
+    process.stdout.write("selection-ready\n");
+    await expect(log).toContainText("AB");
+    process.stdout.write("selection-first\n");
+    await expectRawBytes(page, Buffer.from("ABCD\r\n"));
+
+    const menu = page.getByRole("menu", { name: "Receive actions" });
+    async function selectBC() {
+      // 两次接收可能合并显示，也可能跨过静默间隔。按原始偏移定位 B 和 C。
+      await log
+        .locator('[data-direction="rx"] [data-hex-source]')
+        .evaluateAll((rows) => {
+          function at(offset) {
+            for (const row of rows) {
+              const index = offset - Number(row.dataset.hexByteStart);
+              if (index >= 0 && index < Number(row.dataset.hexByteCount))
+                return [row.firstChild, index * 3];
+            }
+            throw new Error("Missing selected RX byte");
+          }
+          const [head, from] = at(1);
+          const [tail, to] = at(2);
+          document.getSelection().setBaseAndExtent(head, from, tail, to + 2);
+        });
+      await log.press("Shift+F10");
+    }
+    const context = page.context();
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: new URL(url).origin,
+    });
+    await selectBC();
+    await menu.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
+    await page.getByRole("menuitem", { name: "HEX", exact: true }).click();
+    await expect(
+      page.getByText("Copied to clipboard", { exact: true }),
+    ).toBeVisible();
+    const hex = "42 43";
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(hex);
+    await context.clearPermissions();
+
+    await selectBC();
+    const title = "Preview send selection";
+    await menu.getByRole("menuitem", { name: title }).click();
+    const preview = page.getByRole("dialog", { name: title });
+    await expect(preview.locator("pre")).toHaveText(hex);
+    const description = await preview
+      .locator('[data-slot="dialog-description"]')
+      .innerText();
+    const event = /^COM42 · 2 B · Event (\d+)$/.exec(description)?.[1];
+    assert.ok(event, description);
+    const unconfirmedTx = writes.length;
+    assert.equal(unconfirmedTx, 0);
+    const confirm = preview.getByRole("button", { name: "Confirm send" });
+    await confirm.click();
+    await expect(preview).toContainText("Bytes accepted by backend: [0, 2)");
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+    await expect(log).toBeFocused();
+    await expect(draft).toHaveValue(original);
+    assert.deepEqual(writes, [[sessionId, epoch]]);
+    assert.deepEqual(subscriptions, [epoch]);
+    return { selection: { event, hex, unconfirmedTx } };
+  }
   async function confirmConfiguration(configuration) {
     await draft.fill("CHECK");
     await expect(button).toBeEnabled();
@@ -362,7 +434,9 @@ try {
       ? await receive()
       : configurationCheck
         ? await confirmConfiguration(configurationCheck)
-        : await reconnect();
+        : selectionCheck
+          ? await sendSelection()
+          : await reconnect();
   await writeFile(
     join(output, "browser-receipt.json"),
     JSON.stringify(

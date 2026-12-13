@@ -64,7 +64,13 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 - **撤销读取权限。** 冻结后分别打开选区发送、复制导出和数值解析，再撤权。正文和预览字节应隐藏，查找、导出和解析面板关闭。发送预览保留原因并禁用确认，恢复权限后旧预览仍不可发送。核对没有写入、复制或导出，恢复后的正文继续跟随。
 - **书签与分屏。** 预览、书签和分屏都用选区首字节对应的源事件和原时间，覆盖多事件合并的 RX 行。书签按留存记录定位，清屏后不可用。分屏展开同一记录的文本和 HEX。只读回放保留复制、书签和分屏，拒绝写入。
 
-运行 `pnpm test:ui e2e/browser/receive-context.spec.ts e2e/browser/command-sequence.spec.ts e2e/browser/replay-layout.spec.ts --workers=1` 核对合并行内的精确事件、预览、书签和分屏。真实配对沿用 `e2e/paired-browser.mjs` 和带固定 Node 的隔离产品布局，核对跨事件选区的剪贴板、预览事件号、未确认零 TX 和确认后独立 Raw 字节读回。 [配对验收入口](./lan.md#真实配对工作台专项) · [运行时布局](../contracts/runtime-distribution.md#安装布局与启动)
+运行 `pnpm test:ui e2e/browser/receive-context.spec.ts e2e/browser/command-sequence.spec.ts e2e/browser/replay-layout.spec.ts --workers=1` 核对合并行内的精确事件、预览、书签和分屏。共用回放夹具时，原始会话与回放会话使用不同标识。选中 `BCDE` 里的 `CD`，复制从偏移 2 开始，书签和分屏定位到原事件 42 的起点 1，不打开设备或写入。
+
+**真实 Host 与内存对端。** 在根目录运行 `pnpm build:web`，将 `SWB_TEST_SELECTION_BROWSER_OUTPUT` 设为新的收据目录绝对路径。执行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_confirms_cross_event_selection -- --ignored --exact --test-threads=1`。此项只用[测试目录与内存对端](../../crates/host/tests/support/paired_browser_reconnect.rs)，不枚举系统串口。
+
+对端分两次送入 `AB` 和 `CD\r\n`。[无头浏览器](../../e2e/paired-browser-reconnect.mjs)跨事件选中 `BC`，复制与预览均为 `42 43`，预览指向第一条 RX，确认前零发送。确认后核对原草稿、焦点和接纳范围 `[0, 2)`。独立 Raw 连接核对两条连续 RX 和唯一的 TX 回执，对端只收到一次 `BC`。对照 `browser-receipt.json` 与 `host-receipt.json`。
+
+[隔离产品布局](../contracts/runtime-distribution.md#安装布局与启动)可另跑完整的 `e2e/paired-browser.mjs`。仅运行[四目标配对专项](./lan.md#四目标浏览器工作台验收fut-08)时使用 `--fut-08`，不含选区复制与确认发送。
 
 ## 协议字节分色（DISP-08）
 
