@@ -68,6 +68,7 @@ import { WorkbenchConnection } from "./workbench-connection";
 import { connectionPresets, type ConnectionPreset } from "./connection-presets";
 import { useRecentConnections } from "./use-recent-connections";
 import {
+  reconnectBlocksOpen,
   reconnectPending,
   reconnectStatusLabels,
   supportsAutomaticReconnect,
@@ -2015,6 +2016,7 @@ export function WorkspaceLayout({
   ) {
     if (
       connectionDefaultsLoading ||
+      (openBlockedByReconnect && reconnectSession?.deviceId === deviceId) ||
       state.sessions.some(
         (value) =>
           value.deviceId === deviceId &&
@@ -2278,6 +2280,9 @@ export function WorkspaceLayout({
               value.state === "disconnected" &&
               reconnectPending(value.reconnect),
           );
+  const openBlockedByReconnect = reconnectBlocksOpen(
+    reconnectSession?.reconnect,
+  );
   const connectionSessionForFeedback =
     connectionSession ??
     state.sessions.find(
@@ -4187,6 +4192,7 @@ export function WorkspaceLayout({
                         device,
                         canOpen:
                           canConnectionSequence &&
+                          !openBlockedByReconnect &&
                           opening === null &&
                           !connectionSession,
                         inspectSession: (target, snapshot) => {
@@ -4220,6 +4226,7 @@ export function WorkspaceLayout({
                         canOpen:
                           !disabled &&
                           !state.devicesStale &&
+                          !openBlockedByReconnect &&
                           opening === null &&
                           !connectionSession &&
                           supportsSessionTemplates(
@@ -4291,6 +4298,7 @@ export function WorkspaceLayout({
                             !isCapture &&
                             !disabled &&
                             !state.devicesStale &&
+                            !openBlockedByReconnect &&
                             opening === null &&
                             device
                               ? () => void open(deviceId)
@@ -4356,8 +4364,7 @@ export function WorkspaceLayout({
                   !state.devicesStale &&
                   opening === null &&
                   session &&
-                  !reconnectPending(session.reconnect) &&
-                  session.reconnect?.state !== "requires_rebind" &&
+                  !reconnectBlocksOpen(session.reconnect) &&
                   state.devices.some(
                     (entry) => entry.deviceId === session.deviceId,
                   )

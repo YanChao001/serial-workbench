@@ -8,6 +8,12 @@ export function reconnectPending(status: ReconnectStatus | undefined): boolean {
   return status?.state === "waiting" || status?.state === "attempting";
 }
 
+export function reconnectBlocksOpen(
+  status: ReconnectStatus | undefined,
+): boolean {
+  return reconnectPending(status) || status?.state === "requires_rebind";
+}
+
 export function reconnectStatusLabels(
   t: Translate,
 ): Record<ReconnectStatus["state"], string> {

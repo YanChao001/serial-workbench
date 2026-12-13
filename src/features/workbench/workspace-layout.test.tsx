@@ -22,6 +22,7 @@ import {
   type WorkbenchToolContext,
 } from "./workspace-layout";
 import { addSessionView } from "./workspace-model";
+import { DiagnosticPanel } from "./diagnostic-panel";
 import {
   labels,
   operation,
@@ -1684,6 +1685,106 @@ it("allows an explicit reopen on the same port only after its identity is confir
   expect(adapter.open).toHaveBeenCalledOnce();
   expect(adapter.send).not.toHaveBeenCalled();
 });
+
+it.each(["COM5", "COM14"])(
+  "blocks the unconfirmed port in diagnostics, then opens the selected %s",
+  async (port) => {
+    const { adapter, document, first, second } = deviceSelectionFixture();
+    const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+    const user = userEvent.setup();
+    const tools = vi.fn((tool: WorkbenchTool, context: WorkbenchToolContext) =>
+      tool === "diagnostics" ? (
+        <DiagnosticPanel
+          {...context.diagnostic}
+          labels={diagnostics}
+          session={context.session}
+          items={context.items}
+          onReconnect={context.onReconnect}
+        />
+      ) : null,
+    );
+    const content = () => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={document}
+        savedWorkspace={document}
+        workspaceId="default"
+        renderTool={tools}
+        toolLabels={layout}
+      />
+    );
+    async function checkOpen() {
+      const menu = screen.getByRole("button", { name: "Workspace menu" });
+      menu.focus();
+      await user.keyboard("{ArrowDown}");
+      const item = await screen.findByRole("menuitem", {
+        name: diagnostics.diagnostics,
+      });
+      item.focus();
+      await user.keyboard("{Enter}");
+      await user.click(
+        await screen.findByRole("combobox", { name: diagnostics.check }),
+      );
+      await user.click(
+        screen.getByRole("option", { name: diagnostics.connectionProblem }),
+      );
+      return screen.getByRole("dialog", { name: diagnostics.diagnostics });
+    }
+    const view = render(content());
+    await user.click(screen.getByRole("button", { name: "Open COM5" }));
+    await screen.findByRole("button", { name: "Close session" });
+    adapter.state.sessions = [
+      {
+        ...session(),
+        state: "disconnected",
+        txGate: "disconnected",
+        reconnect: { state: "requires_rebind", attempts: "0" },
+      },
+    ];
+    view.rerender(content());
+    const blocked = await checkOpen();
+    const open = { name: diagnostics.open };
+    expect(within(blocked).getByText(diagnostics.noOpenFailure)).toBeVisible();
+    expect(within(blocked).queryByRole("button", open)).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(blocked).not.toBeInTheDocument());
+
+    if (port === first.systemName) {
+      await user.click(
+        screen.getByRole("button", { name: "Review device binding" }),
+      );
+      const context = tools.mock.lastCall![1];
+      act(() =>
+        context.onDeviceRebound!({
+          bindingId: context.reviewDeviceBindingId!,
+          deviceId: first.deviceId,
+          expectedDevice: {
+            systemName: first.systemName,
+            fingerprint: first.fingerprint,
+          },
+        }),
+      );
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } else {
+      await user.click(
+        screen.getByRole("combobox", { name: layout.chooseDevice }),
+      );
+      await user.click(screen.getByRole("option", { name: port }));
+    }
+    const allowed = await checkOpen();
+    expect(adapter.open).toHaveBeenCalledOnce();
+    await user.click(within(allowed).getByRole("button", open));
+    expect(adapter.open).toHaveBeenCalledTimes(2);
+    expect(adapter.open).toHaveBeenLastCalledWith(
+      port === first.systemName ? first.deviceId : second.deviceId,
+      expect.any(AbortSignal),
+      expect.any(Object),
+    );
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
 
 it("targets the chosen serial device for controls while another session view stays selected", async () => {
   const adapter = host();
