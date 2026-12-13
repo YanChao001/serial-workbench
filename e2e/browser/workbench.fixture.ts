@@ -175,7 +175,7 @@ export type WorkbenchFixture = {
   manualSendRevision: string;
   manualSendAcceptedBytes?: number;
   manualSendUnknownBytes?: number;
-  manualSendState?: "queued" | "running";
+  manualSendState?: "queued" | "running" | "cancelled";
   invocations: Call[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
   credentialSaves: { name: string; hostId: string; bytes: number }[];
@@ -919,6 +919,7 @@ export async function seedWorkbenchFixture(
     let deferredManualSend: Operation | undefined;
     function manualSendSnapshot(operation: Operation): Operation {
       const state = fixture.manualSendState;
+      if (state === "cancelled") return { ...operation, state };
       return state
         ? {
             ...operation,
