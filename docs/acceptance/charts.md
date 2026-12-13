@@ -94,6 +94,10 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 ## 连续接收正文布局（VIZ-02、DISP-15）
 
+**先独立运行，再测并发。** 2026-12-13，Windows 真实 Host 与降速四倍的配对 Chromium 每轮接收 192 批，共 49,152 字节。与全套浏览器回归并发时，两例收满后才恢复或读取冻结计数，未通过交互时序。保留失败收据，不能用独立轮覆盖并发结果。
+
+手动冻结复用只读快照。[组件回归](../../src/features/workbench/stream-view.test.tsx)验证同一快照冻结和恢复的额外解码从两次降为零。单独运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_ -- --ignored --test-threads=1` 前先构建 `pnpm build:web`。前后两版各通过五例，字节摘要一致。末批到完整正文的延迟在仅接收时为 718、620 毫秒，并行录制时为 1,560、976 毫秒。后一版录制时仍有两次输入到下一帧达到 100 毫秒。每版各一轮，继续观察负载下的响应。
+
 **慢视图与控制响应。** 构建 `pnpm build:web` 后运行 `pnpm test:browser e2e/browser/receive-layout-cost.spec.ts --grep "slow receive view" --workers=1 --repeat-each=2`。无头 Chromium 在四倍 CPU 降速下独立投递 192 批 × 256 B。检查冻结时显示不变、接收继续、恢复前后可编辑，最后以 HEX 摘要核对 49,152 B。用 `receive-slow-view.json` 分别查看实际到达、事件排队、下一帧与末批呈现，不能把定时器间隔当作实际吞吐。
 
 2026-12-13 在 Windows 上复测两轮，字节摘要一致。投递耗时 9.56 和 9.45 秒，最后一批到正文出现为 181 和 382 毫秒。两轮最长帧间隔均在最后 16 KiB。此项仅覆盖软件夹具。

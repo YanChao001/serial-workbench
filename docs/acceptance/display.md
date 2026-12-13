@@ -2,11 +2,15 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [协议字节分色](#协议字节分色disp-08) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [协议字节分色](#协议字节分色disp-08) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
 
 [长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
 
 [状态栏与运行状态](#状态栏与运行状态ux-06) · [时间格式与精度](#时间格式与精度disp-04perf-11) · [终端字体与 HEX 对齐](#终端字体与-hex-对齐disp-16term-14)
+
+## HEX 格式与数值解释（DISP-02、DISP-03）
+
+Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核对跨行正选与反选仍指向原始字节。按不同端序解释整数与浮点，保留真实地址。2026-12-13 两项[工作台回归](../../e2e/browser/receive-history.spec.ts)通过。[格式模型](../../src/features/workbench/stream-hex.test.ts)覆盖 1、2、4、8 字节分组、尾部不足一组和长偏移。[数值模型](../../src/features/workbench/stream-number.test.ts)覆盖有符号与无符号、四种进制、跨块缺口、负零、无穷大与 NaN。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
 
 ## 不可信终端序列（SEC-08）
 

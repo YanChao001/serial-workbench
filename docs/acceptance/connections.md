@@ -4,7 +4,15 @@
 
 [端口枚举与友好名](#端口枚举与友好名conn-01) · [串口热插拔](#串口热插拔conn-02) · [设备身份与重绑定](#设备身份与重绑定conn-03conn-18) · [收藏与最近连接](#收藏与最近连接conn-04) · [多端口并行](#多端口并行conn-05)
 
-[自动重连](#自动重连conn-07) · [在线配置恢复](#在线配置恢复conn-16) · [连接故障与系统引导](#连接故障与系统引导conn-08conn-09) · [连接时序编排](#连接时序编排conn-10) · [虚拟串口对](#虚拟串口对conn-11)
+[自动重连](#自动重连conn-07) · [在线配置恢复](#在线配置恢复conn-16) · [连接故障与系统引导](#连接故障与系统引导conn-08conn-09) · [连接时序编排](#连接时序编排conn-10) · [虚拟串口对](#虚拟串口对conn-11) · [无硬件配置与设备回归](#无硬件配置与设备回归)
+
+## 无硬件配置与设备回归
+
+2026-12-13，[PR #379](https://github.com/YanChao001/serial-workbench/pull/379) 在 Windows x64 使用注入设备目录、受控 Host 和无头 Chromium 验证下列软件行为。最终配置测试提交为 `3072ffbd`。
+
+- **CONN-02/03/18。** [身份与目录](../../crates/host/tests/device_identity.rs)和[运行时](../../crates/host/tests/device_runtime.rs)分别通过 23、29 项。检查拔出、重插、缺失和重复序列号、换口、跨 Host 同名。重绑在接纳后、提交前交换端口再换回，旧请求均被拒。420 和 1,240 px 下确认所选目标、比较依据和保存条件。
+- **CONN-05。** [Host IPC](../../crates/host/tests/device_runtime_host.rs)默认 12 项通过，另有 6 项单独运行。核对两个客户端竞争同一修订、另一端口独立发送与读回、关闭一路后另一路可用。工作台切换标签后分别核对发送目标。
+- **LINE-02/03/04。** [控件用例](../../src/features/workbench/session-controls.test.tsx)覆盖 5-Mark-1.5、6-Space-2、7-Even-1、8-Odd-2 和 8-None-1。每组核对三个控件、提交前零请求、唯一配置请求的目标与修订、最终读回一致才保存。[虚拟后端](../../crates/host/src/device/virtual_backend.rs)和 [Windows 参数映射](../../crates/host/src/device/serial/windows.rs)分别验证枚举与驱动调用参数。实际适配器支持的组合及线上波形留到 Windows 实测。
 
 ## 端口枚举与友好名（CONN-01）
 
@@ -20,7 +28,9 @@ Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过�
 
 ## 串口热插拔（CONN-02）
 
-Windows、Linux 与 macOS 分别在同一 Host 连续拔插适配器。打开设备库，选中仍在线的另一端口。观察拔插前后的目录与工具窗，核对列表原地更新、选择和窗口边界保持稳定。当前使用中的端口拔出时，核对原会话报告断开。再次插入后按重连策略验证身份确认及会话恢复。记录每次从系统发现变更到界面显示的时间、失败重试和是否存在任何额外的端口打开。发起枚举、启用重连和物理拔插分别记录。
+按[平台目标](../requirements.md#平台目标)分开验收。Windows 在同一 Host 连续拔插适配器。Linux 与 macOS 用受控设备目录验证拔出与重插，用独立 PTY 验证系统挂断与恢复。记录身份来自系统还是测试夹具。
+
+打开设备库，选中仍在线的另一端口。目录变化后，列表在原位更新，选择和窗口边界保持稳定。使用中的端口拔出时，原会话应报告断开。重新插入后按重连策略确认身份及会话恢复。记录从系统发现变更到界面显示的时间、失败重试和额外打开次数。分别列出主动枚举、自动重连和物理拔插。
 
 软件回归复用 `cargo test --locked -p serial-workbench-host --test device_runtime --test device_runtime_host --test device_identity` 验证自动枚举投影，覆盖目录失败保留上次状态及恢复。`pnpm exec vitest run src/providers/host-controller.test.ts src/providers/host.test.tsx` 固定首次列表与订阅之间、显式枚举与增量之间的竞态。`pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts` 在已打开的设备库模拟目录失效、拔出、恢复与重插，核对相同工具窗边界、所选在线端口及无额外显式枚举和打开端口请求。 [控制器回归](../../src/providers/host-controller.test.ts) · [浏览器用例](../../e2e/browser/workbench-tool-layout.spec.ts)
 
@@ -148,9 +158,16 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 虚拟串口对（CONN-11）
 
-**无硬件联测（2026-12-13）。** 候选 `72031106` 在 [Linux 隔离机](https://github.com/YanChao001/serial-workbench/actions/runs/49064883730/job/150924807936)通过 `/dev/tnt0`、`/dev/tnt1` 权限拒绝、双向字节、控制线映射、重开及卸载检查。[Windows 隔离机](https://github.com/YanChao001/serial-workbench/actions/runs/49064887976/job/150924825387)的 PnPUtil 超过 60 秒未返回，已卸载且未发现设备残留。尚无该次 Windows 驱动收发结果。
+**无硬件联测（2026-12-13）。** [PR #379](https://github.com/YanChao001/serial-workbench/pull/379) 按测试对象分别记录结果。
 
-Windows 本地 `f3191563` 使用[纯虚拟模式](../testing.md#桌面边界)通过 33 项原生窗口测试，含 10,000 字节发送、Host 重启后的订阅与窗口恢复。构建时工作树另含 [#378](https://github.com/YanChao001/serial-workbench/pull/378) 的 macOS 对端原稿。此模式不访问现有 COM 口，不覆盖 Windows 驱动或物理线路。
+| 测试对象         | 已核对的行为                                                                                                                                                                                                                                                                                                                  | 仍需实测                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Linux tty0tty    | [隔离 VM](https://github.com/YanChao001/serial-workbench/actions/runs/49068150755/job/150935309069) 使用 `/dev/tnt0` 和 `/dev/tnt1`，检查权限拒绝、不同提供者竞争打开、双向报文、DTR/DSR、载波、RTS/CTS、关口重开与卸载。                                                                                                     | 实体线路电平和设备时钟                             |
+| Windows com0com  | [首次暂存](https://github.com/YanChao001/serial-workbench/actions/runs/49064887976/job/150924825387) 60 秒无返回。[改用非交互 SetupAPI 后](https://github.com/YanChao001/serial-workbench/actions/runs/49068154342/job/150935318435)，系统返回 `0xE0000242`，驱动目录签名的发布者尚未受信任。卸载退出码为 0，未发现残留设备。 | 仅在现有信任策略允许该驱动的独立环境复验端口和收发 |
+| Windows 异步 I/O | [私有管道回归](../../crates/host/src/device/serial/windows.rs) 使用真实重叠 I/O，验证取消未完成读取后可双向传输，断开时保留前缀及后续错误。                                                                                                                                                                                   | COM 驱动枚举、DCB 生效、流控和拔插                 |
+| Windows 原生窗口 | `f3191563` 用[纯虚拟模式](../testing.md#桌面边界)通过 33 项，含万字节发送、Host 重启重新订阅和窗口恢复。构建时另含 [#378](https://github.com/YanChao001/serial-workbench/pull/378) 的 macOS 对端原稿。                                                                                                                        | 系统串口路径和硬件                                 |
+
+用 `cargo test --locked -p serial-workbench-host --lib private_pipe_reaps_cancel_and_keeps_prefix_on_disconnect` 复验 Windows 管道。Unix 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx` 验证两对私有 PTY。关闭第一主端后核对旧 Raw 订阅结束、新会话代次递增、拒绝旧代 TX 和新代收发。绑定身份由受控目录提供，不覆盖系统 USB 重识别。
 
 在独立 Linux 或 macOS Host 执行 `virtual-pair create`。核对两端真实系统路径、当前用户的 `0600` 模式和目录身份。用一端接工作台、另一端接独立程序双向发送含 `00`、`0A`、`FF` 的二进制帧。暂缓读取目标端触发背压后恢复，逐字节对照传输顺序。关闭工作台会话后重新打开同一端口。重新关闭后执行 `virtual-pair release <资源 ID>`，核对原路径被释放或已断开、目录去除原端点，随后创建的同名端口仍使用新资源身份。
 

@@ -116,6 +116,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 无头验证命令字段跨控件撤销、键盘和按钮、窄窗换行、无保存副作用、新编辑截断重做、无效输入复原、保存结算及不同编辑对象隔离。发送编辑器回归同时核对正文、缩进、注释、选区和发送的字节。
 
+2026-12-13，Windows Chromium 复验 [IO-01 与 UX-12 的离线草稿](../../e2e/browser/mixed-send.spec.ts)和[命令编辑、行尾覆盖](../../e2e/browser/command-library.spec.ts)。撤销与重做保留焦点，Ctrl+Y 可恢复缩进和未完成的 HEX，编辑期间不连接、不发送。IO-05 另用 [Host 录制回归](../../crates/host/tests/support/tx_capture.rs)核对 UTF-16LE 编码后追加 CRLF 再计算 Sum8，完整、部分和结果未知的写入按实际回执归档。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
+
 ## 命令库归档（IO-07）
 
 从桌面命令库导出 `.swb-commands.jsonl`，再导入另一个工作区，核对分组、顺序、正文、备注、编码和行尾。目标已有相同 ID 时，确认原命令仍能读取，导入副本位于自己的分组。取消文件选择后复查命令库 revision。用截断文件、已存在的导出路径和过期 revision 核对失败。用满盘夹具复查导入事务回滚，原有记录和 revision 仍可读取。
