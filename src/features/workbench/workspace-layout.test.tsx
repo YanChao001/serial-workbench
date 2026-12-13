@@ -3159,8 +3159,7 @@ function commandContext(
   };
 }
 
-it("waits for a fresh grant before rearming the global send shortcut and retires it on view change", async () => {
-  const adapter = host();
+function globalSendContext() {
   const shortcuts: (() => void)[] = [];
   const registerTarget = vi.fn((send: (signal: AbortSignal) => void) => {
     const lifetime = new AbortController();
@@ -3175,6 +3174,73 @@ it("waits for a fresh grant before rearming the global send shortcut and retires
     openSystemSettings: vi.fn(),
     registerTarget,
   };
+  return { commands, registerTarget, shortcuts };
+}
+
+it("keeps close subscribed during paused edits and waits for a new grant when the draft returns to A", async () => {
+  const adapter = host();
+  const { commands, registerTarget, shortcuts } = globalSendContext();
+  const publish: ((allowed: boolean) => void)[] = [];
+  const watch = adapter.watchActions;
+  const observe = vi.fn<WorkbenchHost["watchActions"]>((inputs, listener) => {
+    if (!inputs.some((input) => input.actionId === "session.tx"))
+      return watch(inputs, listener);
+    publish.push((allowed) =>
+      listener(
+        inputs.map((input) => ({
+          input,
+          result: { actionId: input.actionId, target: input.target, allowed },
+          error: null,
+        })),
+      ),
+    );
+    return () => {};
+  });
+  adapter.watchActions = observe;
+  const closeCount = () =>
+    observe.mock.calls.filter(([inputs]) =>
+      inputs.some((input) => input.actionId === "session.close"),
+    ).length;
+  render(
+    <CommandsContext.Provider value={commands}>
+      <WorkspaceLayout host={adapter} labels={labels} />
+    </CommandsContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  const baseline = closeCount();
+  expect(baseline).toBeGreaterThan(0);
+  const draft = screen.getByRole("textbox", { name: labels.draft });
+  const edit = (value: string) => {
+    fireEvent.change(draft, { target: { value } });
+    act(() => vi.advanceTimersByTime(400));
+  };
+  vi.useFakeTimers();
+  try {
+    edit("A");
+    act(() => publish[0]!(true));
+    expect(registerTarget).toHaveBeenCalledOnce();
+    edit("B");
+    edit("A");
+    expect(closeCount()).toBe(baseline);
+    expect(publish).toHaveLength(3);
+    act(() => publish[0]!(true));
+    act(() => publish[1]!(true));
+    expect(registerTarget).toHaveBeenCalledOnce();
+    act(() => publish[2]!(true));
+    expect(registerTarget).toHaveBeenCalledTimes(2);
+    act(() => publish[2]!(false));
+    expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+    await act(async () => shortcuts[1]!());
+    expect(adapter.send).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("waits for a fresh grant before rearming the global send shortcut and retires it on view change", async () => {
+  const adapter = host();
+  const { commands, registerTarget, shortcuts } = globalSendContext();
   const content = () => (
     <CommandsContext.Provider value={commands}>
       <WorkspaceLayout host={adapter} labels={labels} />
@@ -3483,8 +3549,11 @@ it.each([
     let lastAllowed: boolean | null = true;
     let publish: (allowed: boolean | null) => void = () => {};
     let publishForeign = () => {};
+    const watch = adapter.watchActions;
     adapter.watchActions = vi.fn<WorkbenchHost["watchActions"]>(
       (inputs, listener) => {
+        if (!inputs.some((input) => input.actionId === "session.close"))
+          return watch(inputs, listener);
         publish = (allowed) => {
           lastAllowed = allowed;
           listener(
@@ -3516,7 +3585,7 @@ it.each([
               };
             }),
           );
-        // 输入去抖会重新订阅；夹具保持已确认的权限，不能重新变成允许。
+        // 关闭目标变化后，夹具保留已确认的权限。
         publish(lastAllowed);
         return () => {};
       },

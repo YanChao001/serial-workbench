@@ -5,12 +5,14 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 
-/** 仅观察当前输入；提交时仍由 Host 重新授权。 */
-export function useToolActionObservation(
+/** 仅观察当前归属和输入。切换时先撤下旧结果，再等待新订阅。 */
+export function useObservedActions(
   inputs: readonly HostActionCheckInput[],
   watchActions: HostContextValue["watchActions"] | undefined,
+  owner?: string,
 ) {
   const [observation, setObservation] = useState<{
+    owner: string | undefined;
     inputs: readonly HostActionCheckInput[];
     watchActions: HostContextValue["watchActions"];
     values: readonly HostActionAvailability[];
@@ -19,21 +21,30 @@ export function useToolActionObservation(
     if (!inputs.length || !watchActions) return;
     let active = true;
     const stop = watchActions(inputs, (values) => {
-      if (active) setObservation({ inputs, watchActions, values });
+      if (active) setObservation({ owner, inputs, watchActions, values });
     });
     return () => {
       active = false;
       stop();
     };
-  }, [inputs, watchActions]);
+  }, [owner, inputs, watchActions]);
+  return observation?.inputs === inputs &&
+    observation.owner === owner &&
+    observation.watchActions === watchActions
+    ? observation.values
+    : [];
+}
+
+export function useToolActionObservation(
+  inputs: readonly HostActionCheckInput[],
+  watchActions: HostContextValue["watchActions"] | undefined,
+) {
+  const values = useObservedActions(inputs, watchActions);
   return (input: HostActionCheckInput | undefined) =>
     input &&
-    observation?.inputs === inputs &&
-    observation.watchActions === watchActions
-      ? observation.values.find(
-          (value) => JSON.stringify(value.input) === JSON.stringify(input),
-        )
-      : undefined;
+    values.find(
+      (value) => JSON.stringify(value.input) === JSON.stringify(input),
+    );
 }
 
 export function useToolActionAvailability(
