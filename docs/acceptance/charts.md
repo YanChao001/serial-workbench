@@ -102,7 +102,9 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 **真实 Host 持续接收（PERF-02）。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_RECEIVE_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_receives_while_control_stays_responsive -- --ignored --exact --test-threads=1`。内存对端按 20 ms 目标间隔送入同一份样本，独立 IPC 客户端查询 `session.metrics`。浏览器四倍降速，冻结显示期间继续输入，恢复后核对正文、末行和 HEX。读 `host-receipt.json` 中的控制响应与实际送入时刻，读 `browser-receipt.json` 中从最后一批消息到正文完整出现的时长。跨时钟估计见下表，单次查询的 2 秒超时只用于识别卡死。完整 T06 负载与长稳另验。
 
-**同负载并行录制。** 将 `SWB_TEST_CAPTURE_BROWSER_OUTPUT` 设为新的收据目录绝对路径，将上一条命令中的用例名换成 `paired_browser_reconnect::paired_browser_records_while_control_stays_responsive`。浏览器在首批到达后开始输入，通过空格键冻结和恢复，全部按键必须在投递期间发生。若操作断言失败，查看 `receive-timing.json` 中各次输入对应的批数和时点。
+**交叉复测。** 默认使用 `dist-web`。构建对照版本时可把 `SWB_TEST_PAIRED_ASSETS` 设为各自静态产物目录的绝对路径，保持 Host 二进制和输入相同。每轮单独留存两份收据，交替运行，不同时编译或压测。
+
+**同负载并行录制。** 将 `SWB_TEST_CAPTURE_BROWSER_OUTPUT` 设为新的收据目录绝对路径，将上一条命令中的用例名换成 `paired_browser_reconnect::paired_browser_records_while_control_stays_responsive`。浏览器在首批到达后开始输入，通过空格键冻结和恢复，全部按键必须在投递期间发生。若操作断言失败，查看 `receive-timing.json` 中各次输入对应的批数和时点。若 Host 已完成核对，但第二次校时未完成，`host-failure-receipt.json` 单独保留失败阶段、原因、首次校时样本和已核验的 Host 数据。不得据此计算跨时钟延迟或判定场景通过。
 
 对照 `host-receipt.json` 的 `recording` 与浏览器收据。检查停止请求接纳、停止操作终态和原录制终态的分别用时。独立验证并分页读回 192 条记录，四项水位均为 192，来源、字节区间及 SHA-256 与输入和浏览器一致。录制停止后释放队列，浏览器退出后读者预算回到基线。会话未关，源缓冲仍保留。
 
@@ -164,7 +166,15 @@ Windows 受控并行录制在编码调整前后各测三轮。控制查询和停
 
 检查[浏览器收据](../../e2e/browser/receive-view.ts)的 `deliverySpanMs`、`firstBatchToTextMs` 和 `lastBatchToTextMs`。结合 `textProgress` 首个样本与 `expectedCodeUnits` 判断末批后还剩多少正文。投递跨度变长，只看末批会高估改善。候选仍有长帧，另一次短测恢复按钮到动画回调用了 338 毫秒。实际呈现和屏幕帧率仍需在真实窗口核对。
 
+**编码菜单对照。** 2026-12-13 的无头预跑中，192 批数据到达期间，关闭的收发编码菜单合计重复渲染 93 次。稳定回调并缓存菜单后为零。去掉计数代码，按原版、候选、候选、原版、候选、原版、原版、候选交替运行真实 Host 和并行录制。原版通过 3/4，候选通过 2/4。原版一轮、候选两轮的末段按键都晚于正文完整，其中候选一轮的恢复操作也晚至第 192 批。失败轮没有完整的录制核对收据。五轮通过的场景均独立读回 192 条记录。未证实末段输入得到改善，保留原实现。
+
 **末段输入。** 另设 `SWB_TEST_RECEIVE_TAIL_INPUT=1` 运行上述并行录制。收满至少四分之三后，向草稿再输入一个字符并点击草稿框，不发送。核对 `tailControls` 的按键、指针按下、实际批数及下一次动画回调。若首次按键晚于全文，重测，不计入负载期响应。Windows 三轮按键和点击分别落在第 158、161、152 批。事件到下一次动画回调分别为按键 60、29、49 毫秒，指针 8、40、10 毫秒。三轮原始字节、录制和零发送检查通过。
+
+在投递前读取草稿框位置，将四分之三进度确认和开启采样合并为一次页面调用。仍按可信事件和实际目标检查。Windows 四轮中，按键和点击分别落在第 163、160、156、151 批，按键到下一次动画回调用时 32、23、236、222 毫秒。四轮均独立核对 192 条录制。另用隔离页面拦下字符 `x`，按预期触发草稿不符，Host 失败收据保留了四项水位 192，未生成成功收据。
+
+**定位长帧。** 设置 `SWB_TEST_RECEIVE_LONG_FRAMES=1` 后，配对接收场景复用[回放长帧观察器](../../e2e/paired-browser-frame-probe.mjs)。对齐页面事件时给每个 `startMs` 加上 `frameProbe.pageStartMs - pageStartMs`。对照按键的 `eventMs`、`deliveredMs`、`nextFrameMs` 和脚本的 `forcedStyleAndLayoutMs`，区分事件排队和回调前等待。无支持时 `longFrames` 为 `null`。观察器不额外读取布局或复制正文。
+
+两轮最长帧分别为 606、577 毫秒，脚本内样式与排版占 478、506 毫秒。另做三轮临时计时，布局累计 3.02–3.29 秒，正文追加后首次读取视口高度单次最多等待 724 毫秒。尺寸观察回调触发的跟随每轮累计约 2 毫秒。其中一轮已发布第 192 批，页面仍先显示第 172 批，用时 360 毫秒才追到下一次提交。该现象并非每轮都有，避免据此跳过正常的中间追加或跟随。
 
 **首次大块输入。** Windows x64 无头 Chromium 156.0.8078.4 在 1240 × 760 下交叉测量 48 KiB 连续固定帧。输入等待缩短，完整正文显示仍需优化。
 

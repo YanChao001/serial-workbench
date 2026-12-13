@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
+import { startFrameProbe } from "./paired-browser-frame-probe.mjs";
 
 // 只跟踪当前会话订阅的确认和接收区间。与输入、动画帧共用页面时钟，原消息仍由应用消费。
 function watchReceive({ sessionId, epoch }) {
@@ -240,6 +241,8 @@ try {
     await page.waitForFunction(() => !!window.receiveSubscription);
     await page.evaluate(() => document.fonts.ready);
     await sampleClock();
+    const traceFrames = process.env.SWB_TEST_RECEIVE_LONG_FRAMES === "1";
+    if (traceFrames) await startFrameProbe(page, { sampleCallbacks: false });
     let timing;
     try {
       const report = await checkSlowReceive(page, browser, {
@@ -247,6 +250,12 @@ try {
         tailInput: process.env.SWB_TEST_RECEIVE_TAIL_INPUT === "1",
         report: async (samples) => {
           timing = samples;
+          if (traceFrames) {
+            // 使用页面单调时钟对齐长帧，不额外轮询 DOM 或打印正文。
+            samples.frameProbe = await page.evaluate(() =>
+              window.finishWorkbenchFrameProbe(),
+            );
+          }
         },
       });
       assert.deepEqual(writes, []);

@@ -59,16 +59,35 @@ async fn paired_browser_records_while_control_stays_responsive() {
     run(Scenario::Recording).await;
 }
 
+struct PendingClock {
+    path: PathBuf,
+    before: Vec<serde_json::Value>,
+    report: serde_json::Value,
+}
+
 async fn run(scenario: Scenario) {
     // COM42 是 Provider 构造的目录项。测试只挂载内存对端，绝不走系统串口。
     let (fixture, peer, probe, gate) = reconnect_fixture().await;
+    let mut pending_clock = None;
     let result = std::panic::AssertUnwindSafe(timeout(
         Duration::from_secs(75),
-        exercise(&fixture, &peer, &probe, &gate, scenario),
+        exercise(&fixture, &peer, &probe, &gate, scenario, &mut pending_clock),
     ))
     .catch_unwind()
     .await;
     gate.release();
+    if let Some(pending) = pending_clock {
+        let receipt = json!({
+            "status": "failed", "stage": "post-receive-clock",
+            "cause": if result.is_err() { "panic" } else { "timeout" },
+            "beforeClockSamples": pending.before, "host": pending.report,
+        });
+        if let Err(error) = std::fs::File::create_new(&pending.path)
+            .and_then(|file| serde_json::to_writer(file, &receipt).map_err(std::io::Error::other))
+        {
+            eprintln!("Could not save {}: {error}", pending.path.display());
+        }
+    }
     fixture.finish().await;
     match result {
         Ok(value) => value.expect("Paired serial scenario timed out"),
@@ -81,7 +100,14 @@ async fn stage(output: &mut Lines<BufReader<ChildStdout>>, expected: &str) {
     assert_eq!(line.as_deref(), Some(expected), "Browser stage {expected}");
 }
 
-async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, scenario: Scenario) {
+async fn exercise(
+    f: &Fixture,
+    peer: &PeerInput,
+    probe: &Probe,
+    gate: &Gate,
+    scenario: Scenario,
+    pending_clock: &mut Option<PendingClock>,
+) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let key = match scenario {
         Scenario::Reconnect => "SWB_TEST_RECONNECT_BROWSER_OUTPUT",
@@ -92,10 +118,14 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
     };
     let output = PathBuf::from(std::env::var_os(key).expect(key));
     std::fs::create_dir_all(&output).unwrap();
-    let assets = root
-        .join("dist-web")
-        .canonicalize()
-        .expect("Build browser assets");
+    let assets = std::env::var_os("SWB_TEST_PAIRED_ASSETS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("dist-web"));
+    assert!(
+        assets.is_absolute(),
+        "Expected absolute paired browser assets path"
+    );
+    let assets = assets.canonicalize().expect("Build browser assets");
     let settings = SettingsService::new(f.store.clone());
     let current = settings.read().unwrap();
     settings
@@ -169,12 +199,21 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         let origin = Instant::now();
         let before = receive::sample_clock(origin, &mut input, &mut stages).await;
         stage(&mut stages, "receive-ready").await;
-        let mut report = if let Some(recording) = &recording {
+        let report = if let Some(recording) = &recording {
             recording.exercise(f, &old, peer, &control, origin).await
         } else {
             receive::exercise(f, &old, peer, origin).await
         };
+        // 浏览器可能在末段校验失败或超时。校时结束前让外层持有已核验的 Host 数据。
+        *pending_clock = Some(PendingClock {
+            path: output.join("host-failure-receipt.json"),
+            before,
+            report,
+        });
         let after = receive::sample_clock(origin, &mut input, &mut stages).await;
+        let PendingClock {
+            before, mut report, ..
+        } = pending_clock.take().unwrap();
         report["clockSamples"] = json!([before, after]);
         (vec![], report)
     } else if matches!(scenario, Scenario::Access) {

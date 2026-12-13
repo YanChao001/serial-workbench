@@ -113,6 +113,9 @@ export async function checkSlowReceive(
   const resume = page.getByRole("button", { name: "Resume", exact: true });
   const payload = page.locator(payloadSelector);
   await draft.focus();
+  // 投递期间避免额外读取布局。后续按实际事件目标确认点击仍落在草稿框。
+  const tailBox = options.tailInput ? await draft.boundingBox() : undefined;
+  if (tailBox === null) throw new Error("Missing receive test draft");
 
   const cpuThrottle = 4;
   const cdp = await page.context().newCDPSession(page);
@@ -227,9 +230,11 @@ export async function checkSlowReceive(
       return {
         count,
         beginTail() {
+          if (count() < totalChunks * 0.75) return false;
           measuringTail = true;
           document.addEventListener("keydown", record, true);
           document.addEventListener("pointerdown", record, true);
+          return true;
         },
         complete: () =>
           fullPayloadNextFrameMs !== undefined &&
@@ -297,17 +302,21 @@ export async function checkSlowReceive(
     await resume.press("Space");
     // 先连续操作，再验证按钮状态。等待布局和跨进程读数会把按键推迟到接收结束后。
     await draft.pressSequentially(suffix);
-    await expect(freeze).toHaveAttribute("aria-pressed", "false");
-    if (options.tailInput) {
-      const box = await draft.boundingBox();
-      if (!box) throw new Error("Missing receive test draft");
+    if (tailBox) {
+      // 核对投递进度和开启事件采样在同一轮完成，避免额外往返错过末段输入。
       await expect
-        .poll(count, { timeout: 15000, intervals: [50] })
-        .toBeGreaterThanOrEqual(totalChunks * 0.75);
-      await probe.evaluate((probe) => probe.beginTail());
+        .poll(() => probe.evaluate((probe) => probe.beginTail()), {
+          timeout: 15000,
+          intervals: [50],
+        })
+        .toBe(true);
       await page.keyboard.type("x");
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.click(
+        tailBox.x + tailBox.width / 2,
+        tailBox.y + tailBox.height / 2,
+      );
     }
+    await expect(freeze).toHaveAttribute("aria-pressed", "false");
     await expect
       .poll(() => probe.evaluate((probe) => probe.complete()), {
         timeout: 25000,
