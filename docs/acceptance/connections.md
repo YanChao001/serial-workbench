@@ -32,7 +32,7 @@ Windows、Linux 与 macOS 分别在同一 Host 连续拔插适配器。打开设
 
 在工作区保存两只同型号设备中的一只，打开「设备 → 已保存」。切换绑定只切换正在查看的原设备。选另一只后对照 USB 位置、序列号及实际可用的身份字段，核对窗口和保存按钮位置固定。候选暂时移除或身份信息变化后，即使原信息恢复，保存也应保持禁用，提示重新选择。仅驱动说明或其他设备变化时保留选择。[中英浏览器用例](../../e2e/browser/workbench-tool-layout.spec.ts)核对重新选择前零写入、键盘确认后只保存一次，全程不自动连接。保存前后检查工作区修订与串口打开请求，确认仅明确保存才更新绑定，并在下一次显式连接使用它。
 
-在[工作台回归](../../src/features/workbench/workspace-layout.test.tsx)中使当前端口进入 `requires_rebind`。工具栏提示复核身份，故障排查的「打不开连接」也不得直接重试。确认绑定或改选另一台设备后，须显式点击才打开选定设备，全程不发送。使用会话模板和连接序列时也核对同一限制。
+在[工作台回归](../../src/features/workbench/workspace-layout.test.tsx)中使当前端口进入 `requires_rebind`。工具栏提示复核身份，故障排查的「打不开连接」也不得直接重试。确认绑定或改选另一台设备后，须显式点击才打开选定设备，全程不发送。使用会话模板和连接序列时也核对同一限制。保留另一个端口的活动标签，在连接选择器中选回待重绑端口，仍须复核该端口的保存绑定。未绑定的其他端口可独立选择。确认后从任一标签都只能显式打开，不得自动打开或发送。
 
 用受控目录分别在接纳回执发出后、工作区提交前暂停重绑。交换两台设备的端口再恢复，核对旧请求被拒绝、绑定和修订不变。重新选择后只提交一次，全程不打开设备。复验用 `cargo test --locked -p serial-workbench-host --lib rebind_rejects_a_port_swap_and_return -- --test-threads=1`。若界面未看到中间目录，也须以 Host 返回的设备缺失、目录失效或目标变化为准；迟到的失败不得清除用户的新选择。
 
@@ -106,6 +106,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 在线配置恢复（CONN-16）
 
+[线路控制回归](../../src/features/workbench/session-controls.test.tsx)中分别模拟 DTR 请求开、实际关和 RTS 请求关、实际开。手动控制应提示一次「未应用」，回执保留请求值、实际值和 Host 的确认状态。值一致时不提示。再对照[无头批次](./automation.md#无头批次与退出契约auto-11auto-17)核对电平不符后零追加发送。
+
 沿用[配对浏览器联测](#自动重连conn-07)环境，将 `SWB_TEST_CONFIGURATION_BROWSER_OUTPUT` 设为另一个独立收据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_confirms_partial_configuration_from_ipc -- --ignored --exact --test-threads=1`。
 
 1. 浏览器输入草稿，另一 IPC 客户端请求偶校验。受控设备只拒绝校验位。即使操作终态为成功，也须检查字段状态、读回值和 `txGate`。参数待确认时禁止发送，草稿仍可编辑。
@@ -129,6 +131,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 本机证据位于 `.cache/conn-08-open-diagnostics-20261209-0505/`。`host.log` 的 SHA-256 为 `4c9b4f83e748de1e8eb43c8072d1ef80ad9f1968daf4925707427ae0d57f0961`，`unit-delivery.log` 为 `62489a57644c6b30b6754af2a6c588a8ddf53d4fcd1b0eb86ad5fbfcb65940e6`，`browser-delivery.log` 为 `bebe4de7c67732f8cc7f8a110426023e1e85edbe16515506fdff9d3a7dbf2802`，`browser-notice.log` 为 `6532dd0869ae2d3c4650fadb6baa47a055915bf2eef38ef23fcbfe12be408090`。两轮浏览器用的 `web-delivery/index.html` 为 `12908c71e3a2d51e7375d9c878106f29aff9bac69c9ee5536c1bfac206e5272b`。
 
 ## 连接时序编排（CONN-10）
+
+在[显示会话回归](../../src/features/workbench/connection-sequence-tool.test.tsx)中，等待确认或接管时切换序列、换代或关闭面板。迟到的结果不能跳走、关闭新面板或报旧错误。同一代次的普通状态更新应允许原跳转完成，序列本身仍由 Host 结算。
 
 在未连接串口的参数窗打开「连接时序」。核对设备与配置，编辑连接前等待和连接后的线路、延时、发送、就绪步骤。用错误的 HEX 和被硬件流控占用的线路检查确认不可用。添加步骤后焦点进入该步骤。展开类型下拉时检查窗口与「连接并运行」的位置，步骤增多时只滚动内容。重排步骤与改变时间后核对同一序列，再显式运行。观察底部状态、停止和实际结果。就绪步骤显示匹配字节数，原始区间按 Host 回执核对。关闭并重开查看原结果，通过「查看会话」定位同一代次。
 
