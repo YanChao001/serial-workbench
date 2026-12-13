@@ -79,6 +79,7 @@ on:
           - linux-usb-dfu
           - linux-openocd
           - windows-com0com
+          - windows-usb-serial
           - linux-ser2net
           - remote-serial
           - lan-write

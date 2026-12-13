@@ -1,4 +1,4 @@
-//! 独立 Windows 环境中的真实 com0com 配对验收。
+//! 独立 Windows 环境中指定的标准 COM 双端验收。
 #![cfg(windows)]
 
 use serial_workbench_core::*;
@@ -11,16 +11,17 @@ use std::{
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 const WAIT: Duration = Duration::from_secs(10);
+const COM0COM_PORTS: [&str; 2] = ["SWB_COM0COM_PORT", "SWB_COM0COM_PEER"];
 const REQUEST: [u8; 6] = [0x00, 0x0a, 0xff, 0x0d, 0x11, 0x13];
 const REPLY: [u8; 7] = [0xff, 0x00, 0x13, 0x0d, 0x0a, 0x11, 0xfe];
 const PEER: &str = r#"
 $ErrorActionPreference = 'Stop'
-$port = [System.IO.Ports.SerialPort]::new($env:SWB_COM0COM_PEER, 9600)
+$port = [System.IO.Ports.SerialPort]::new($env:SWB_COM_PAIR_PEER, 9600)
 $port.ReadTimeout = 5000
 $port.WriteTimeout = 5000
 try {
     $port.Open()
-    [Console]::WriteLine('com0com peer ready')
+    [Console]::WriteLine('COM peer ready')
     [Console]::Out.Flush()
     $bytes = [byte[]]::new(6)
     $received = 0
@@ -38,14 +39,14 @@ try {
 }
 "#;
 
-fn port_names() -> [String; 2] {
-    let ports = ["SWB_COM0COM_PORT", "SWB_COM0COM_PEER"].map(|key| {
+fn port_names(keys: [&str; 2]) -> [String; 2] {
+    let ports = keys.map(|key| {
         let value = std::env::var(key).unwrap_or_else(|_| panic!("Missing {key}"));
         let number = value
             .strip_prefix("COM")
             .and_then(|v| v.parse::<u16>().ok());
         assert!(
-            number.is_some_and(|value| value > 0),
+            number.is_some_and(|n| n > 0 && value == format!("COM{n}")),
             "Invalid COM fixture name"
         );
         value
@@ -55,13 +56,22 @@ fn port_names() -> [String; 2] {
 }
 
 fn provider() -> SerialProvider {
-    SerialProvider::new(Id::try_from("com0com-acceptance").unwrap())
+    SerialProvider::new(Id::try_from("windows-pair-acceptance").unwrap())
 }
 
 #[tokio::test]
 #[ignore = "Requires an isolated Windows VM with a provisioned com0com pair"]
 async fn com0com_transfers_and_releases_standard_ports() {
-    let ports = port_names();
+    verify_standard_pair(port_names(COM0COM_PORTS)).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires an isolated Windows VM with two explicitly paired USB serial ports"]
+async fn usb_serial_pair_transfers_and_releases_standard_ports() {
+    verify_standard_pair(port_names(["SWB_COM_PAIR_PORT", "SWB_COM_PAIR_PEER"])).await;
+}
+
+async fn verify_standard_pair(ports: [String; 2]) {
     let provider = provider();
     let listed = provider.enumerate().unwrap();
     let [left, right] = ports.each_ref().map(|name| {
@@ -74,7 +84,8 @@ async fn com0com_transfers_and_releases_standard_ports() {
     assert_ne!(left.device_id, right.device_id);
     let configuration = SerialConfiguration::default();
     let mut local = provider.open(left, &configuration).unwrap();
-    let interferer = SerialProvider::new(Id::try_from("com0com-second-owner").unwrap());
+    // 同一 Host 的独立提供者不共享占用表，第二次打开必须由 Windows 拒绝。
+    let interferer = SerialProvider::new(left.host_id.clone());
     let error = interferer
         .open(left, &configuration)
         .err()
@@ -90,6 +101,7 @@ async fn com0com_transfers_and_releases_standard_ports() {
 
     let mut peer = tokio::process::Command::new("powershell.exe")
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", PEER])
+        .env("SWB_COM_PAIR_PEER", &right.system_name)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .kill_on_drop(true)
@@ -100,7 +112,7 @@ async fn com0com_transfers_and_releases_standard_ports() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(event.as_deref(), Some("com0com peer ready"));
+    assert_eq!(event.as_deref(), Some("COM peer ready"));
     let mut write = local
         .begin_write(
             WritePayload::owned(Arc::from(REQUEST)),
@@ -159,7 +171,7 @@ async fn com0com_transfers_and_releases_standard_ports() {
 #[test]
 #[ignore = "Requires the verified com0com pair to have been removed in the isolated VM"]
 fn removed_com0com_pair_is_absent() {
-    let ports = port_names();
+    let ports = port_names(COM0COM_PORTS);
     let devices = provider().enumerate().unwrap();
     assert!(
         devices
