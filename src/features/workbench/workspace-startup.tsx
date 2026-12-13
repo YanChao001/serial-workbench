@@ -86,7 +86,7 @@ export function WorkspaceStartup({ base, host, connections }: StartupProps) {
     );
     return () => controller.abort();
   }, [base, readPlan, refresh, t, usable]);
-  const canConnect =
+  const hasCandidate =
     usable &&
     !host.state.devicesStale &&
     base.document.value.views.some((view) => {
@@ -100,9 +100,20 @@ export function WorkspaceStartup({ base, host, connections }: StartupProps) {
     });
   const hasScriptEntries =
     read && ("error" in read || read.plan.scripts.length > 0);
-  if (!open && !canConnect && !hasScriptEntries) return null;
+  function refreshPlan() {
+    setRead(undefined);
+    setRefresh((value) => value + 1);
+  }
+  if (!open && !hasCandidate && !hasScriptEntries) return null;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        // 工作区修订不变时，脚本的安装和授权状态仍可能变化。
+        if (next && hasScriptEntries) refreshPlan();
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           className="workbench-workspace-startup-trigger"
@@ -127,10 +138,7 @@ export function WorkspaceStartup({ base, host, connections }: StartupProps) {
             host={host}
             connections={connections}
             read={read}
-            retry={() => {
-              setRead(undefined);
-              setRefresh((value) => value + 1);
-            }}
+            retry={refreshPlan}
           />
         )}
       </PopoverContent>
@@ -145,10 +153,12 @@ function scriptKey(reference: WorkspaceScriptReference) {
 function StartupEntry({
   title,
   description,
+  descriptionId,
   action,
 }: {
   title: string;
   description?: string;
+  descriptionId?: string;
   action?: ReactNode;
 }) {
   return (
@@ -156,7 +166,10 @@ function StartupEntry({
       <div className="min-w-0 wrap-anywhere">
         <p className="leading-tight font-medium">{title}</p>
         {description && (
-          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+          <p
+            id={descriptionId}
+            className="mt-0.5 text-xs leading-snug text-muted-foreground"
+          >
             {description}
           </p>
         )}
@@ -207,7 +220,7 @@ function StartupContents({
         )}
         {base.document.value.views.length > 0 && (
           <ul className="divide-y divide-border rounded-md border border-border">
-            {base.document.value.views.map((view) => {
+            {base.document.value.views.map((view, index) => {
               const binding = bindings.get(view.bindingId);
               const device = resolveViewDevice(
                 binding,
@@ -217,17 +230,30 @@ function StartupContents({
               );
               const session = connections.sessions.get(view.id);
               const name = view.name || view.id;
+              const blocked =
+                !session && device && !host.state.devicesStale
+                  ? connections.blockedReason(device.deviceId, view.id)
+                  : undefined;
               let description: string | undefined;
               if (!session) {
                 if (!device || !binding || host.state.devicesStale) {
                   description = t("workbench.bindingUnmatched");
-                } else if (device.systemName !== name) {
-                  description = device.systemName;
+                } else {
+                  const port =
+                    device.systemName !== name ? device.systemName : undefined;
+                  description =
+                    port && blocked
+                      ? port + " · " + blocked
+                      : (blocked ?? port);
                 }
               }
+              const descriptionId = description
+                ? id + "-view-" + index
+                : undefined;
               return (
                 <StartupEntry
                   key={view.id}
+                  descriptionId={descriptionId}
                   title={name}
                   description={description}
                   action={
@@ -243,8 +269,10 @@ function StartupContents({
                         aria-label={t("workbench.startup.connectView", {
                           view: name,
                         })}
+                        aria-describedby={descriptionId}
                         disabled={
                           connections.busy ||
+                          !!blocked ||
                           !usable ||
                           host.state.devicesStale ||
                           !device ||

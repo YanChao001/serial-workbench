@@ -23,6 +23,7 @@ import {
   type WorkbenchToolContext,
 } from "./workspace-layout";
 import { addSessionView } from "./workspace-model";
+import { WorkspaceStartup } from "./workspace-startup";
 import { DiagnosticPanel } from "./diagnostic-panel";
 import {
   labels,
@@ -2152,6 +2153,38 @@ it.each(["same", "replacement"])(
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     const reopen = { name: "Open " + confirmed.systemName };
     expect(screen.getByRole("button", reopen)).toBeEnabled();
+
+    // 复制视图共享已确认绑定，同一端口的其他绑定仍独立复核。
+    const primary = document.views[0]!;
+    view.rerender(
+      content({
+        ...updated,
+        bindings: [
+          ...updated.bindings,
+          { ...document.bindings[0]!, bindingId: "other-binding" },
+        ],
+        views: [
+          ...document.views,
+          { ...primary, id: "shared-view", name: "Shared view" },
+          {
+            ...primary,
+            id: "other-view",
+            name: "Other binding",
+            bindingId: "other-binding",
+          },
+        ],
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Workspace" }));
+    const startup = tools.mock.lastCall![1].startupConnections!;
+    for (const id of [primary.id, "shared-view"])
+      expect(startup.blockedReason(confirmed.deviceId, id)).toBeUndefined();
+    expect(startup.blockedReason(first.deviceId, "other-view")).toBe(
+      "Device identity needs confirmation",
+    );
+    const panel = screen.getByRole("dialog", { name: "Workspace" });
+    fireEvent.keyDown(panel, { key: "Escape" });
+    await waitFor(() => expect(panel).not.toBeInTheDocument());
     await user.click(screen.getByRole("tab", { name: "COM5 primary" }));
     expect(adapter.open).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("button", reopen));
@@ -4925,6 +4958,110 @@ it("compacts only the disabled capture close control after a real connection and
   expect(close).toHaveBeenCalledOnce();
   expect(adapter.send).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["requires_rebind", "same", "Device identity needs confirmation"],
+  ["requires_rebind", "saved", "Device identity needs confirmation"],
+  ["requires_rebind", "candidate", "Device identity needs confirmation"],
+  ["waiting", "same", "Waiting to retry"],
+  ["attempting", "saved", "Reopening the port"],
+] as const)(
+  "blocks only the affected startup connection while reconnect is %s on the %s device",
+  async (state, owner, reason) => {
+    const { adapter, document, first, second } = deviceSelectionFixture();
+    const candidate =
+      owner === "same" ? first : { ...first, deviceId: "new-id" };
+    adapter.state.devices = [candidate, second];
+    adapter.state.sessions = [
+      {
+        ...session(),
+        deviceId: owner === "candidate" ? candidate.deviceId : first.deviceId,
+        state: "disconnected",
+        txGate: "disconnected",
+        reconnect: { state, attempts: "1" },
+      },
+    ];
+    const invoke = vi.fn();
+    const renderTool = vi.fn(
+      (_: WorkbenchTool, { startupConnections }: WorkbenchToolContext) =>
+        startupConnections && (
+          <WorkspaceStartup
+            host={{ ...adapter, invoke }}
+            base={{
+              scope: {
+                scopeId: "workspace.default",
+                target: {
+                  hostId: first.hostId,
+                  kind: "workspace",
+                  id: "default",
+                },
+              },
+              document: { revision: "1", value: document },
+            }}
+            connections={startupConnections}
+          />
+        ),
+    );
+    const content = () => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        toolLabels={workbenchToolLabels(workbenchI18n.t).layout}
+        initialWorkspace={document}
+        savedWorkspace={document}
+        workspaceId="default"
+        renderTool={renderTool}
+      />
+    );
+    const view = render(content());
+    // 当前选中正常设备，另一行仍需按它自己的重连状态判断。
+    fireEvent.click(screen.getByRole("tab", { name: "COM14 secondary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
+    const name = "Connections & scripts";
+    fireEvent.click(await screen.findByRole("button", { name }));
+    const startup = within(await screen.findByRole("dialog", { name }));
+    // 直接请求也要核对原绑定，不能通过同名端口的新 ID 重复打开。
+    await act(async () => {
+      renderTool.mock.lastCall![1].startupConnections!.connect(
+        "primary-view",
+        candidate.deviceId,
+        document.bindings[0]!.configuration,
+      );
+    });
+    expect(adapter.open).not.toHaveBeenCalled();
+    const blocked = startup.getByRole("button", {
+      name: "Connect COM5 primary",
+    });
+    expect(blocked).toBeDisabled();
+    expect(blocked).toHaveAccessibleDescription("COM5 · " + reason);
+    if (state !== "requires_rebind") {
+      adapter.state.sessions = [
+        {
+          ...adapter.state.sessions[0]!,
+          reconnect: { state: "stopped", attempts: "1" },
+        },
+      ];
+      view.rerender(content());
+      expect(blocked).toBeEnabled();
+      expect(blocked).toHaveAccessibleDescription("COM5");
+    }
+    const connect = startup.getByRole("button", {
+      name: "Connect COM14 secondary",
+    });
+    expect(connect).toBeEnabled();
+    expect(adapter.open).not.toHaveBeenCalled();
+    fireEvent.click(connect);
+    await waitFor(() =>
+      expect(adapter.open).toHaveBeenCalledExactlyOnceWith(
+        second.deviceId,
+        expect.any(AbortSignal),
+        document.bindings[1]!.configuration,
+      ),
+    );
+    expect(invoke).not.toHaveBeenCalled();
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
 
 it("releases the same-workspace connection control when an older startup wait is invalidated", async () => {
   const { adapter, document, first } = deviceSelectionFixture();
