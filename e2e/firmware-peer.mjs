@@ -50,7 +50,9 @@ function read(directory, name) {
   const path = join(directory, name + ".json");
   try {
     const metadata = lstatSync(path);
-    if (!metadata.isFile() || metadata.size > 8192)
+    // ESP32 的 4099 字节固件仅 HEX 正文就有 8198 字节，另留 JSON 字段空间。
+    const limit = name === "esptool-success-written" ? 9 * 1024 : 8192;
+    if (!metadata.isFile() || metadata.size > limit)
       throw new Error("Invalid firmware peer evidence: " + name);
     const value = JSON.parse(readFileSync(path, "utf8"));
     if (!value || typeof value !== "object" || Array.isArray(value))
@@ -100,7 +102,10 @@ export function readFirmwarePeerStopped(directory, expectedPid) {
 }
 
 function checkJob(job) {
-  if (!/^(avrdude|bossac)-(success|failure|cancel)$/.test(job))
+  if (
+    job !== "esptool-success" &&
+    !/^(avrdude|bossac)-(success|failure|cancel)$/.test(job)
+  )
     throw new Error("Unknown firmware peer case");
 }
 
@@ -125,6 +130,15 @@ export function requestFirmwarePeer(directory, job, phase, payload) {
   }
 }
 
+function validFlash(job, { hex, eraseStart, eraseEnd }) {
+  if (typeof hex !== "string" || !/^(?:[0-9a-f]{2})+$/.test(hex)) return false;
+  if (job === "esptool-success")
+    return (
+      hex.length === 4099 * 2 && eraseStart === 0x10000 && eraseEnd === 0x12000
+    );
+  return eraseEnd === (job.startsWith("bossac-") ? 524288 : 256);
+}
+
 export function readFirmwarePeerEvent(directory, job, event) {
   checkJob(job);
   if (!["ready", "written", "resumed", "returned"].includes(event))
@@ -135,10 +149,11 @@ export function readFirmwarePeerEvent(directory, job, event) {
   if (
     value.job !== job ||
     value.event !== event ||
-    (event === "written" &&
-      (!/^(?:[0-9a-f]{2})+$/.test(value.hex) ||
-        value.eraseEnd !== (job.startsWith("bossac-") ? 524288 : 256))) ||
-    (event === "returned" && value.payload !== `FW-HANDOFF-macos-${job}`)
+    (event === "written" && !validFlash(job, value)) ||
+    (event === "returned" &&
+      (value.payload !== `FW-HANDOFF-macos-${job}` ||
+        value.response !==
+          (job === "esptool-success" ? `FW-RETURN-macos-${job}` : undefined)))
   )
     throw new Error("The firmware evidence belongs to another case");
   return value;
