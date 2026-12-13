@@ -3804,17 +3804,28 @@ fn future_installation_format_is_preserved_before_any_staging_write() {
     let root = std::fs::canonicalize(profile.path()).unwrap();
     let store = serial_workbench_host::storage::Store::open(&root).unwrap();
     let document_id = "node-packages:installed".try_into().unwrap();
-    let future = store
+    let current = store
         .compare_and_swap_document(
             &document_id,
             0.into(),
+            serde_json::from_value(json!({"formatVersion":"4", "packages":{}})).unwrap(),
+        )
+        .unwrap();
+    let installer = NodePackageInstaller::new(store.clone(), &root).unwrap();
+    let snapshot = installer.snapshot().unwrap();
+    assert_eq!(snapshot.revision, current.revision);
+    assert!(snapshot.packages.is_empty());
+
+    let future = store
+        .compare_and_swap_document(
+            &document_id,
+            current.revision,
             serde_json::from_value(json!({
-                "formatVersion":"4", "futureField":{"preserve":"original"}
+                "formatVersion":"5", "futureField":{"preserve":"original"}
             }))
             .unwrap(),
         )
         .unwrap();
-    let installer = NodePackageInstaller::new(store.clone(), &root).unwrap();
     assert_eq!(installer.snapshot().unwrap_err().code, "FUTURE_FORMAT");
     assert_eq!(
         installer
