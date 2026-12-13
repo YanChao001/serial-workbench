@@ -3860,7 +3860,7 @@ it("opens the replay selected here when its real session arrives after admission
   const { adapter, finish } = await queueReplay();
   finish();
   expect(
-    screen.getByRole("button", { name: "Read replay" }),
+    await screen.findByRole("button", { name: "Read replay" }),
   ).toBeInTheDocument();
   expect(adapter.watchSession).not.toHaveBeenCalled();
 });
@@ -4561,7 +4561,7 @@ it("uses the replay reader for a real replay.open result without opening a seria
     <WorkspaceLayout host={refreshed} labels={labels} replay={replay} />,
   );
   expect(adapter.watchSession).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Read replay" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Read replay" }));
   await screen.findByText("End reached");
 });
 
