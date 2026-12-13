@@ -112,6 +112,8 @@ export async function checkSlowReceive(
   const freeze = page.getByRole("button", { name: "Freeze", exact: true });
   const resume = page.getByRole("button", { name: "Resume", exact: true });
   const payload = page.locator(payloadSelector);
+  // 冻结和恢复共用同一按钮。在降速前定位，避免供数期间反复遍历整页的可访问性树。
+  const toggle = await freeze.elementHandle();
   await draft.focus();
   // 投递期间避免额外读取布局。后续按实际事件目标确认点击仍落在草稿框。
   const tailBox = options.tailInput ? await draft.boundingBox() : undefined;
@@ -291,25 +293,37 @@ export async function checkSlowReceive(
     await expectMoreChunks(0);
     await Promise.all([
       page.keyboard.type(prefix),
-      expect(payload).toContainText("SWBtrace"),
+      page.waitForFunction(
+        (selector) =>
+          document.querySelector(selector)?.textContent?.includes("SWBtrace"),
+        payloadSelector,
+        { timeout: 5000 },
+      ),
     ]);
-    await freeze.press("Space");
-    await Promise.all([
+    await toggle.press("Space");
+    // 在页面同一时点取冻结正文和已送达批数，避免跨进程读取期间收到下一批。
+    const [snapshot] = await Promise.all([
+      probe.evaluate(
+        (probe, selector) => ({
+          text: document.querySelector(selector)?.textContent,
+          chunks: probe.count(),
+        }),
+        payloadSelector,
+      ),
       expect(resume).toHaveAttribute("aria-pressed", "true"),
       expect(draft).toHaveValue(prefix),
     ]);
-    const frozen = await payload.textContent();
-    const frozenAt = await probe.evaluate((probe) => probe.count());
+    expect(snapshot.text).toContain("SWBtrace");
     if (during) {
       await draft.pressSequentially(during);
       await expect(draft).toHaveValue(prefix + during);
     }
     await Promise.all([
-      expectMoreChunks(frozenAt),
+      expectMoreChunks(snapshot.chunks),
       expect(page.locator(".workbench-pending-count")).toBeVisible(),
     ]);
-    expect(await payload.textContent()).toBe(frozen);
-    await resume.press("Space");
+    expect(await payload.textContent()).toBe(snapshot.text);
+    await toggle.press("Space");
     // 先连续操作，再验证按钮状态。等待布局和跨进程读数会把按键推迟到接收结束后。
     await draft.pressSequentially(suffix);
     if (tailBox) {
@@ -342,6 +356,7 @@ export async function checkSlowReceive(
   } finally {
     samples = await stop();
     await probe.dispose();
+    await toggle.dispose();
     await cdp.detach();
     // 与长草稿诊断同口径。100 ms 仅作参考，性能验收另跑 T06。
     const referenceMs = 100;
