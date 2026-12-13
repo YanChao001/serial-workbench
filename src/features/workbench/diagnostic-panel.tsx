@@ -6,7 +6,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { useId, useMemo, useState } from "react";
 import { OptionsSelect } from "@/components/options-select";
-import { detectTextEncoding } from "@/lib/encoding-detection";
+import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { sameJsonValue } from "./workspace-model";
 import { receiveEncodingSample } from "./encoding-sample";
@@ -72,6 +72,8 @@ export type DiagnosticLabels = Record<
   | "detectedEncoding"
   | "sampleBytes"
   | "insufficient"
+  | "encodingLoading"
+  | "encodingLoadFailed"
   | "automatic"
   | "bom"
   | "utf8"
@@ -248,7 +250,7 @@ export function DiagnosticPanel({
     (item) => item.kind === "reader_gap" || item.event.kind === "gap",
   );
   const readerGaps = gaps.filter((item) => item.kind === "reader_gap").length;
-  const detection = useMemo(() => {
+  const sample = useMemo(() => {
     if (mode !== "encoding") return;
     const current = scopedItems.filter(
       (item) =>
@@ -256,8 +258,9 @@ export function DiagnosticPanel({
         item.event.kind !== "rx" ||
         item.event.configurationRevision === configurationRevision,
     );
-    return detectTextEncoding(receiveEncodingSample(current));
+    return receiveEncodingSample(current);
   }, [mode, scopedItems, configurationRevision]);
+  const { detection, loading, failed } = useEncodingDetection(sample);
   const reconnect = session?.reconnect;
   const overview = mode === "overview";
   const retryingOpen = mode === "open" || (overview && !!openError);
@@ -379,6 +382,8 @@ export function DiagnosticPanel({
         </div>
       )}
       {mode === "open" && !openError && <p>{labels.noOpenFailure}</p>}
+      {loading && <p role="status">{labels.encodingLoading}</p>}
+      {failed && <p role="alert">{labels.encodingLoadFailed}</p>}
       {detection && (
         <div className="grid gap-2">
           <h3>{labels.encodingProblem}</h3>

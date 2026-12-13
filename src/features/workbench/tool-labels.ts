@@ -404,6 +404,8 @@ export function workbenchToolLabels(t: Translate) {
     detectedEncoding: t("workbench.guide.detectedEncoding"),
     sampleBytes: t("workbench.encodingSampleBytes"),
     insufficient: t("workbench.encodingEvidencePending"),
+    encodingLoading: t("workbench.encodingLoading"),
+    encodingLoadFailed: t("workbench.encodingLoadFailed"),
     automatic: t("workbench.encodingAutoShort"),
     bom: t("workbench.encodingEvidenceBom"),
     utf8: t("workbench.encodingEvidenceUtf8"),

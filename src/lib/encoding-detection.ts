@@ -1,4 +1,5 @@
 import { analyse } from "chardet";
+import { encodingSignature, pendingEncoding } from "./encoding-signature";
 import type { TextEncoding } from "@serial-workbench/contracts";
 import { createTextDecoder } from "./text-encoding";
 export type EncodingCandidate = {
@@ -23,15 +24,9 @@ const DETECTED_ENCODINGS: Record<string, TextEncoding> = {
   ASCII: "ascii",
 };
 export function detectTextEncoding(sample: string): EncodingDetection {
+  const signature = encodingSignature(sample);
+  if (signature) return signature;
   const bytes = Uint8Array.from(sample, (value) => value.charCodeAt(0));
-  const bom: TextEncoding | undefined =
-    bytes[0] === 0xff && bytes[1] === 0xfe
-      ? "utf-16le"
-      : bytes[0] === 0xfe && bytes[1] === 0xff
-        ? "utf-16be"
-        : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
-          ? "utf-8"
-          : undefined;
   const result = (
     preferred: EncodingCandidate,
     guesses: readonly EncodingCandidate[] = [],
@@ -43,14 +38,7 @@ export function detectTextEncoding(sample: string): EncodingDetection {
       ...guesses.filter((guess) => guess.encoding !== preferred.encoding),
     ].slice(0, 4),
   });
-  const pending: EncodingDetection = {
-    encoding: "utf-8",
-    reason: "pending",
-    confidence: 0,
-    sampleBytes: bytes.length,
-    candidates: [],
-  };
-  if (bom) return result({ encoding: bom, reason: "bom", confidence: 100 });
+  const pending = pendingEncoding(bytes.length);
   const matches = analyse(bytes);
   const utf16 = matches.find(
     (candidate) =>

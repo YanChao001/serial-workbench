@@ -51,7 +51,7 @@ import { NotificationDetails } from "@/components/notification-content";
 import { TextEncodingSelect } from "./text-encoding-select";
 import type { AnsiKeyboardTarget } from "./ansi-keyboard";
 import { ENCODING_NAMES, receiveEncodingFor } from "@/lib/text-encoding";
-import { detectTextEncoding } from "@/lib/encoding-detection";
+import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { receiveEncodingSample } from "./encoding-sample";
 import type { CharacterRemapRules } from "./character-remap";
 import {
@@ -749,9 +749,8 @@ export function StreamView({
           : receiveEncodingSample(displayed),
     [detectEncoding, displayed, mappedSource, showMapped],
   );
-  const detection = useMemo(
-    () => (detectEncoding ? detectTextEncoding(encodingSample) : undefined),
-    [detectEncoding, encodingSample],
+  const { detection, failed: detectionFailed } = useEncodingDetection(
+    detectEncoding ? encodingSample : undefined,
   );
   const receiveCodec = encoding ?? detection?.encoding ?? "utf-8";
   const mappedProjection = useMemo(() => {
@@ -1948,7 +1947,7 @@ export function StreamView({
           label={labels.receiveEncoding}
           automatic={labels.encodingAuto}
           automaticValue={
-            detection?.reason === "pending"
+            !detection || detection.reason === "pending"
               ? labels.encodingPending
               : `${labels.encodingAutoShort} · ${ENCODING_NAMES[receiveCodec]}`
           }
@@ -2454,6 +2453,11 @@ export function StreamView({
           </WorkbenchIconButton>
         )}
       </div>
+      {detectionFailed && (
+        <WorkbenchNotice noticeKey="receive-encoding-detection" level="error">
+          <span role="alert">{labels.encodingLoadFailed}</span>
+        </WorkbenchNotice>
+      )}
       {visibleChartSelection ? (
         <output
           aria-label={labels.chartReceiveBytes}
