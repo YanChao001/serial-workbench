@@ -162,6 +162,61 @@ function selectReceivePayload(page: Page) {
   });
 }
 
+test("freezing at the first displayed slice keeps a complete snapshot until resume", async ({
+  page,
+}) => {
+  await openReceiveFixture(page);
+  const bytes = Buffer.from("A\x01B0123456789ab\n".repeat(1024));
+  const freeze = page.getByRole("button", { name: "Freeze", exact: true });
+  const log = page.getByRole("log");
+  const payload = page.locator(payloadSelector);
+  // 在首段写入后、下一次追加任务前冻结，避免测试进程往返错过这一帧。
+  const prefix = await freeze.evaluate(
+    (button, { item, payloadSelector }) =>
+      new Promise<string>((resolve) => {
+        if (!(button instanceof HTMLButtonElement))
+          throw new Error("Expected the freeze button");
+        const observer = new MutationObserver(() => {
+          const text = document.querySelector(payloadSelector)?.textContent;
+          if (!text) return;
+          observer.disconnect();
+          button.click();
+          resolve(text);
+        });
+        observer.observe(document.body, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+        window.workbenchFixture.emitRaw([item]);
+      }),
+    { item: receiveBurstItem(bytes, 0), payloadSelector },
+  );
+  expect(prefix.length).toBeLessThan(bytes.length);
+  expect(bytes.toString().startsWith(prefix)).toBe(true);
+  await expect(log).toHaveAttribute("data-following", "false");
+  expect(await payload.textContent()).toBe(bytes.toString());
+
+  const top = await log.evaluate((element) => {
+    element.scrollTop = element.clientHeight;
+    return element.scrollTop;
+  });
+  expect(top).toBeGreaterThan(0);
+  const next = Buffer.alloc(bytes.length, 66);
+  await page.evaluate(
+    (item) => window.workbenchFixture.emitRaw([item]),
+    receiveBurstItem(next, bytes.length),
+  );
+  await expect(page.locator(".workbench-pending-count")).toBeVisible();
+  expect(await log.evaluate((element) => element.scrollTop)).toBe(top);
+  expect(await payload.textContent()).toBe(bytes.toString());
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  const all = Buffer.concat([bytes, next]);
+  await expect.poll(() => payload.textContent()).toBe(all.toString());
+  await expectReceiveFollowing(page);
+  await expectRawBytes(page, all);
+});
+
 test("selecting the entire receive payload excludes future batches", async ({
   page,
 }) => {

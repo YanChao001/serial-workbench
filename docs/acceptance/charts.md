@@ -222,6 +222,8 @@ Windows 另跑九次本地诊断。对同一构建加读数计时，用源码映
 
 **长正文跟随。** 仅在实时文本末行符合[分段条件](../../src/features/workbench/receive-text.tsx)时，提交与分段追加共用[排版后的跟随回调](../../src/features/workbench/stream-view.tsx)。每次追加重新观察正文，等高替换也能校正位置。拖动上滚优先，冻结或退出跟随后丢弃旧回调。短文本仍同步跟随。
 
+[分段回归](../../src/features/workbench/receive-text.test.tsx)在首段后切换折行，核对保留前缀、冻结补齐和换视图取消旧任务。[浏览器回归](../../e2e/browser/receive-layout-cost.spec.ts)在首段出现时冻结，确认首批 16 KiB 全文可读。再到达 16 KiB，待更新提示出现后，正文和阅读位置保持不变。恢复后跟随末行，核对全文和 HEX 字节摘要。
+
 [几何回归](../../e2e/browser/receive-follow-geometry.spec.ts)在 1、1.25、1.5、2 倍缩放下分别检查数字流与带控制字符的长正文。数字流逐帧读数，长正文在尺寸通知时读数并确认见到分段中间值。Windows 无头 Chromium 八组分隔线和时间戳漂移均为 0，距底部误差不超过 1 CSS 像素。
 
 Windows x64 用 `faa928db` 与候选各跑六轮，连续三组 ABBA。复用上述四倍降速、并行录制、末段输入与长帧观察。每轮收齐 49,152 字节，录制四项水位均为 192，零发送。下表为各六轮的中位数，单位为毫秒。
