@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   BreakParams,
   ConfigureParams,
@@ -169,6 +176,10 @@ function ControlsForm({
   writeWaitLabels,
 }: SessionControlsProps & { session: SessionSnapshot }) {
   const id = useId();
+  const configurationRevision = useRef(session.configurationRevision);
+  useLayoutEffect(() => {
+    configurationRevision.current = session.configurationRevision;
+  }, [session.configurationRevision]);
   const [draft, setDraft] = useState(session.configuration);
   const [submitted, setSubmitted] = useState(session.configuration);
   const [lastConfiguration, setLastConfiguration] = useState(
@@ -468,6 +479,9 @@ function ControlsForm({
             code: "INVALID_OPERATION_RESULT",
           };
         const receipt = terminal.result.value;
+        // 其他控制操作也会推进会话修订号，只按配置修订号判断回执是否过期。
+        if (BigInt(receipt.revision) < BigInt(configurationRevision.current))
+          return terminal;
         const applied = CONFIG_FIELDS.filter((field) => {
           const matches = receipt.fields.filter(
             (value) => value.field === field,

@@ -262,7 +262,7 @@ it("keeps local parameters discard-only and confirms only matching applied field
   expect(onConfigurationApplied).not.toHaveBeenCalled();
 });
 
-it("remembers parameters only after every requested field has a matching applied terminal receipt", async () => {
+async function pendingConfigurationApply() {
   const requested = { ...session().configuration, baudRate: "57600" };
   const admitted: Operation = {
     ...operation(),
@@ -297,27 +297,87 @@ it("remembers parameters only after every requested field has a matching applied
       }),
   );
   const onConfigurationApplied = vi.fn();
-  render(
-    <SessionControls
-      session={session()}
-      target={target}
-      operations={[]}
-      labels={controlLabels}
-      invoke={vi.fn().mockResolvedValue(admitted)}
-      watchActions={allowControlActions}
-      waitForOperation={waitForOperation}
-      onConfigurationApplied={onConfigurationApplied}
-    />,
-  );
+  const props = {
+    session: session(),
+    target,
+    operations: [],
+    labels: controlLabels,
+    invoke: vi.fn().mockResolvedValue(admitted),
+    watchActions: allowControlActions,
+    waitForOperation,
+    onConfigurationApplied,
+  };
+  const view = render(<SessionControls {...props} />);
   fireEvent.change(screen.getByLabelText("Baud rate"), {
     target: { value: "57600" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Apply configuration" }));
   await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
   expect(onConfigurationApplied).not.toHaveBeenCalled();
-  await act(async () => finish(terminal));
+  function publish(
+    configurationRevision: string,
+    baudRate: string,
+    revision = configurationRevision,
+  ) {
+    const updated = {
+      ...props.session,
+      revision,
+      configurationRevision,
+      configuration: { ...props.session.configuration, baudRate },
+    };
+    view.rerender(<SessionControls {...props} session={updated} />);
+  }
+  return {
+    requested,
+    onConfigurationApplied,
+    publish,
+    settle: () => act(async () => finish(terminal)),
+  };
+}
+
+it("remembers parameters only after every requested field has a matching applied terminal receipt", async () => {
+  const { requested, onConfigurationApplied, settle } =
+    await pendingConfigurationApply();
+  await settle();
   expect(onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(requested);
 });
+
+it("accepts the current configuration receipt after an unrelated session revision", async () => {
+  const { requested, onConfigurationApplied, publish, settle } =
+    await pendingConfigurationApply();
+  publish("2", "57600", "3");
+  await settle();
+  expect(onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(requested);
+});
+
+it.each(["clean", "edited"])(
+  "keeps the newer configuration as the baseline for a %s draft after a late receipt",
+  async (draft) => {
+    const { onConfigurationApplied, publish, settle } =
+      await pendingConfigurationApply();
+    const baud = screen.getByLabelText("Baud rate");
+    const reset = screen.getByRole("button", { name: "Reset configuration" });
+    publish("2", "57600");
+    publish("3", "38400");
+    expect(baud).toHaveValue("38400");
+    if (draft === "edited") {
+      fireEvent.change(baud, { target: { value: "19200" } });
+    }
+    await settle();
+    if (draft === "edited") {
+      expect(baud).toHaveValue("19200");
+      expect(reset).toBeEnabled();
+      fireEvent.click(reset);
+    }
+    expect(baud).toHaveValue("38400");
+    expect(reset).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Apply configuration" }),
+    ).toBeDisabled();
+    expect(onConfigurationApplied).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  },
+);
 
 it.each([
   "failed",
