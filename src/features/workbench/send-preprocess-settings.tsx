@@ -53,7 +53,7 @@ export function useSendPreprocess(
   owner: string,
   target: string,
   revision: string | undefined,
-  input: Input | undefined,
+  draftInput: Input | undefined,
   query?: SendPreprocessQuery,
   draftOwners?: readonly string[],
 ) {
@@ -61,6 +61,7 @@ export function useSendPreprocess(
   const [calculation, setCalculation] = useState<Calculation>();
   const active = useRef<AbortController | undefined>(undefined);
   const { definition, enabled } = settings.get(owner) ?? defaultSettings;
+  const input = enabled ? draftInput : undefined;
   const snapshot = useMemo(
     () => ({ owner, target, revision, definition, enabled, input, query }),
     [owner, target, revision, definition, enabled, input, query],
