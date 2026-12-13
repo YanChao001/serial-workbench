@@ -12,6 +12,23 @@ static SOURCE: LazyLock<Vec<u8>> = LazyLock::new(|| {
         .collect()
 });
 
+// 首次晚醒仍按实测时间计入供数统计。只有满槽后的重试受下一批时点限制。
+fn input_attempt_allowed(deadline: Instant, attempt: Instant, retry: bool) -> bool {
+    !retry || attempt < deadline + PERIOD
+}
+
+#[test]
+fn input_retry_excludes_next_deadline_but_preserves_late_first_attempt() {
+    let deadline = Instant::now();
+    let next = deadline + PERIOD;
+    let tick = Duration::from_nanos(1);
+    assert!(input_attempt_allowed(deadline, next - tick, true));
+    for attempt in [next, next + tick] {
+        assert!(!input_attempt_allowed(deadline, attempt, true));
+        assert!(input_attempt_allowed(deadline, attempt, false));
+    }
+}
+
 #[derive(Debug)]
 struct Sent {
     deadline: Instant,
@@ -251,22 +268,25 @@ async fn measure(
             let mut waited = false;
             let attempt = loop {
                 let attempt = Instant::now();
+                assert!(
+                    input_attempt_allowed(deadline, attempt, waited),
+                    "Input retry window expired after a full slot: batch {index} (zero-based), {size} bytes per batch, {} bytes sent, woke {} us late, {} us from previous enqueue to wake, retry check {} us past scheduled send, reads={}, previous={:?}",
+                    index * size,
+                    wake_late.as_micros(),
+                    wake.duration_since(previous).as_micros(),
+                    attempt.saturating_duration_since(deadline).as_micros(),
+                    producer_trace.count.load(Ordering::Relaxed),
+                    producer_trace.previous(index)
+                );
                 match peer.try_send(Some(bytes)) {
                     Ok(()) => break attempt,
                     Err(TrySendError::Full(_)) => {
-                        // 不在阻塞线程无限等待。超过下个供数时点仍满，立即报告未交付批次。
-                        assert!(
-                            deadline.elapsed() < PERIOD,
-                            "Input still full at next deadline: batch {index} (zero-based), {size} bytes per batch, {} bytes sent, woke {} us late, {} us from previous enqueue to wake, now {} us late, reads={}, previous={:?}",
-                            index * size,
-                            wake_late.as_micros(),
-                            wake.duration_since(previous).as_micros(),
-                            deadline.elapsed().as_micros(),
-                            producer_trace.count.load(Ordering::Relaxed),
-                            producer_trace.previous(index)
-                        );
                         waited = true;
-                        std::thread::sleep(Duration::from_millis(1));
+                        let remaining =
+                            (deadline + PERIOD).saturating_duration_since(Instant::now());
+                        if !remaining.is_zero() {
+                            std::thread::sleep(remaining.min(Duration::from_millis(1)));
+                        }
                     }
                     Err(TrySendError::Disconnected(_)) => panic!("Peer disconnected"),
                 }
