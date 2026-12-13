@@ -983,6 +983,11 @@ export function SendPanel({
             <PopoverContent
               aria-label={labels.receipt}
               className="workbench-detail-popover workbench-send-receipt"
+              onCloseAutoFocus={(event) => {
+                // 退场期间用户已回到草稿或发送按钮，避免抢走焦点并打断按住发送。
+                if (composer.current?.contains(document.activeElement))
+                  event.preventDefault();
+              }}
               side="top"
               align="end"
             >
@@ -1062,6 +1067,7 @@ export function SendPanel({
       draftActions,
       onSaveDrafts,
       draftsDirty,
+      composer,
       receiptOpen,
       receipt,
       receiptId,

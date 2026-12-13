@@ -164,6 +164,7 @@ export type WorkbenchFixture = {
   sendHistoryReadable: boolean;
   manualSendRevision: string;
   manualSendAcceptedBytes?: number;
+  manualSendUnknownBytes?: number;
   manualSendState?: "queued" | "running";
   invocations: Call[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
@@ -3906,9 +3907,19 @@ export async function seedWorkbenchFixture(
                   const start = String(manualTxEnd);
                   manualTxEnd += length;
                   const limit = String(manualTxEnd);
-                  const accepted = fixture.manualSendAcceptedBytes ?? length;
+                  const unknown = fixture.manualSendUnknownBytes ?? 0;
+                  const accepted =
+                    fixture.manualSendAcceptedBytes ?? length - unknown;
+                  const outcome = unknown
+                    ? "unknown"
+                    : accepted === length
+                      ? "accepted"
+                      : accepted === 0
+                        ? "rejected"
+                        : "partial";
                   const operation: Operation = {
                     ...sentOperation,
+                    state: unknown ? "unknown" : sentOperation.state,
                     target,
                     requestId,
                     executionMode: executionMode ?? sentOperation.executionMode,
@@ -3926,15 +3937,17 @@ export async function seedWorkbenchFixture(
                         acceptedRanges: accepted
                           ? [{ start: "0", end: String(accepted) }]
                           : [],
-                        unknownRanges: [],
-                        outcome:
-                          accepted === length
-                            ? "accepted"
-                            : accepted === 0
-                              ? "rejected"
-                              : "partial",
+                        unknownRanges: unknown
+                          ? [
+                              {
+                                start: String(accepted),
+                                end: String(accepted + unknown),
+                              },
+                            ]
+                          : [],
+                        outcome,
                         peerAcknowledged: false,
-                        ...(accepted < length && {
+                        ...(outcome === "partial" && {
                           backendError: {
                             code: "PARTIAL_WRITE",
                             message: "The fixture backend accepted a prefix",

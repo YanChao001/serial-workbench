@@ -388,6 +388,10 @@ body:has(
 .toaster .cn-toast:is([data-type="warning"], .cn-toast-warning) {
   --toast-tone: var(--toast-warning-tone);
 }
+/* 已撤销的通知在退场时仍有大于卡片的命中区域，不能挡住下方的回执操作。 */
+.toaster .cn-toast[data-removed="true"] {
+  pointer-events: none;
+}
 .toaster .cn-toast[data-expanded="false"][data-front="false"] > * {
   visibility: hidden;
 }
