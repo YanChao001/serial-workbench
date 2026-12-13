@@ -183,6 +183,9 @@ impl ReplayArchive {
         let mut hits = Vec::new();
         let mut disk_bytes = 0;
         let mut volumes = SearchVolumeReader::new(&self.path, self.format);
+        // 仅在本页复用，不让游标保留帧或解码后的原始字节。
+        let mut json = Vec::new();
+        let mut decoded = Vec::new();
         // Return the first progress update sooner, then reduce round trips over sparse matches.
         let record_limit = if pending.record == 0 {
             MAX_FIRST_PAGE_RECORDS
@@ -197,14 +200,21 @@ impl ReplayArchive {
                 break;
             }
             check()?;
-            let frame = volumes.read(location)?;
+            let frame = volumes.read(location, json)?;
             self.ensure_record_digest(pending.record, &frame.digest)?;
             let direction = *self
                 .search_directions
                 .get(pending.record)
                 .ok_or_else(corrupt)?;
             disk_bytes += location.length.get();
-            pending.scan_record(&frame.json, location.record_ordinal, direction, &mut hits)?;
+            json = frame.json;
+            pending.scan_record(
+                &json,
+                location.record_ordinal,
+                direction,
+                &mut decoded,
+                &mut hits,
+            )?;
             if hits.len() == MAX_PAGE_HITS {
                 break;
             }
@@ -244,6 +254,7 @@ impl ReplaySearch {
         json: &[u8],
         ordinal: U64,
         direction: Option<Direction>,
+        bytes: &mut Vec<u8>,
         hits: &mut Vec<ReplaySearchHit>,
     ) -> HostResult<()> {
         let Some(direction) = direction else {
@@ -264,8 +275,9 @@ impl ReplaySearch {
             byte_end: end,
             message,
         } = event.payload;
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(bytes_base64.as_bytes())
+        bytes.clear();
+        base64::engine::general_purpose::STANDARD
+            .decode_vec(bytes_base64.as_bytes(), bytes)
             .map_err(|_| corrupt())?;
         if end.get().checked_sub(start.get()) != Some(bytes.len() as u64) {
             return Err(corrupt());
@@ -408,6 +420,30 @@ mod tests {
                 message: None,
             }),
         )
+    }
+
+    fn fragment(
+        seq: u64,
+        start: u64,
+        bytes: &[u8],
+        packet: &str,
+        offset: u64,
+        length: u64,
+    ) -> CaptureEntry {
+        let mut entry = rx("primary", seq, 1, start, bytes);
+        let CaptureEntry::Event(event) = &mut entry else {
+            unreachable!()
+        };
+        let RawPayload::Rx(payload) = &mut event.payload else {
+            unreachable!()
+        };
+        payload.message = Some(MessageFragment {
+            message_id: id(packet),
+            fragment_offset: offset.into(),
+            message_length: length.into(),
+            message_type: "test".into(),
+        });
+        entry
     }
 
     fn write_recording(
@@ -585,6 +621,40 @@ mod tests {
             ]
         );
         assert_eq!(reader.step(0).unwrap().next_record, U64::from(43));
+    }
+
+    #[test]
+    fn reused_search_buffers_match_only_the_current_frame_and_decoded_length() {
+        let (_directory, reader) = recording([
+            rx("primary", 1, 1, 0, &[b'X'; 4096]),
+            fragment(2, 4096, b"", "empty", 0, 0),
+            rx("primary", 3, 1, 4096, b"A"),
+            rx("primary", 4, 1, 4097, b"BC"),
+            rx("primary", 5, 1, 4099, b"ABC"),
+        ]);
+        let mut search = reader.archive.start_search(b"ABC".to_vec(), None).unwrap();
+        let page = reader.archive.search_page(&mut search, || Ok(())).unwrap();
+        assert!(page.complete);
+        assert_eq!(page.scanned_records, U64::from(5));
+        assert_eq!(
+            page.hits,
+            [
+                ReplaySearchHit {
+                    direction: Direction::Rx,
+                    first_record: 3.into(),
+                    last_record: 4.into(),
+                    byte_start: 4096.into(),
+                    byte_end: 4099.into(),
+                },
+                ReplaySearchHit {
+                    direction: Direction::Rx,
+                    first_record: 5.into(),
+                    last_record: 5.into(),
+                    byte_start: 4099.into(),
+                    byte_end: 4102.into(),
+                },
+            ]
+        );
     }
 
     #[test]
@@ -769,29 +839,6 @@ mod tests {
 
     #[test]
     fn replay_search_joins_only_contiguous_fragments_of_the_same_message() {
-        fn fragment(
-            seq: u64,
-            start: u64,
-            bytes: &[u8],
-            packet: &str,
-            offset: u64,
-            length: u64,
-        ) -> CaptureEntry {
-            let mut entry = rx("primary", seq, 1, start, bytes);
-            let CaptureEntry::Event(event) = &mut entry else {
-                unreachable!()
-            };
-            let RawPayload::Rx(payload) = &mut event.payload else {
-                unreachable!()
-            };
-            payload.message = Some(MessageFragment {
-                message_id: id(packet),
-                fragment_offset: offset.into(),
-                message_length: length.into(),
-                message_type: "test".into(),
-            });
-            entry
-        }
         let mut changed_type = fragment(6, 8, b"A", "fourth", 2, 3);
         let CaptureEntry::Event(event) = &mut changed_type else {
             unreachable!()
