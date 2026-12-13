@@ -73,7 +73,7 @@ pub(super) async fn start(f: &Fixture, target: &Target, control: &HostClient) ->
     let owner = admission.operation.operation_id;
     let live = timeout(Duration::from_secs(5), async {
         loop {
-            let current = f.store.get(&f.operator, &owner).unwrap();
+            let current = read_operation(f, &owner).await;
             assert!(
                 !current.state.is_terminal(),
                 "Recording stopped before input: {:?}",
@@ -100,19 +100,24 @@ pub(super) async fn start(f: &Fixture, target: &Target, control: &HostClient) ->
     }
 }
 
+async fn read_operation(f: &Fixture, id: &Id) -> Operation {
+    // 存储查询同步等待数据库线程，不能阻塞同一任务中的供数、控制采样和停录计时。
+    let (store, actor, id) = (f.store.clone(), f.operator.clone(), id.clone());
+    tokio::task::spawn_blocking(move || store.get(&actor, &id))
+        .await
+        .unwrap()
+        .unwrap()
+}
+
 async fn wait_terminal(f: &Fixture, id: &Id) -> Operation {
     // IPC 查询录制操作详情还需文件内容授权。沿用 Fixture 的测试观察者核对两笔真实终态。
-    timeout(Duration::from_secs(8), async {
-        loop {
-            let current = f.store.get(&f.operator, id).unwrap();
-            if current.state.is_terminal() {
-                break current;
-            }
-            sleep(Duration::from_millis(2)).await;
+    loop {
+        let current = read_operation(f, id).await;
+        if current.state.is_terminal() {
+            return current;
         }
-    })
-    .await
-    .expect("Capture operation did not settle")
+        sleep(Duration::from_millis(2)).await;
+    }
 }
 
 async fn settled(f: &Fixture, id: &Id, issued: Instant) -> (CaptureStatusResult, u128) {
@@ -168,19 +173,56 @@ impl Recording {
         target: &Target,
         peer: &PeerInput,
         control: &HostClient,
-        origin: Instant,
+        start: Instant,
+        stop_during_receive: bool,
     ) -> serde_json::Value {
-        let (mut report, (midpoint, paired)) =
-            tokio::join!(receive::exercise(f, target, peer, origin), async {
+        let (mut report, (midpoint, paired, stopped)) =
+            tokio::join!(receive::exercise(f, target, peer, start), async {
                 let written = self.written(f, control, CHUNKS / 2).await;
                 assert!(written < CHUNKS as u64);
-                (written, metrics(f, control).await)
+                let paired = metrics(f, control).await;
+                let stopped = if stop_during_receive {
+                    Some(self.seal(f, target, control).await)
+                } else {
+                    None
+                };
+                (written, paired, stopped)
             });
         assert!(paired.reader.used_bytes > self.active.reader.used_bytes);
-        let (mut sealed, after) = self.stop_and_verify(f, target, control, CHUNKS).await;
+        let (mut sealed, after) = if let Some((mut sealed, after, count, finished)) = stopped {
+            // 请求在途仍允许接纳 RX。按实际封存数核对连续前缀，不要求刚好一半。
+            assert!((midpoint..CHUNKS as u64).contains(&count));
+            let (bytes, digest) = receive::prefix_digest(count as usize);
+            assert_eq!(sealed["rxBytes"], bytes);
+            assert_eq!(sealed["rawSha256"], digest);
+            // 两笔终态均已观察到之后，仍须实际送入新批次，并看到同一代次继续接收。
+            let at = finished.duration_since(start).as_micros() as u64;
+            let sent = report["sourceSentUs"].as_array().unwrap();
+            let before = sent.partition_point(|time| time.as_u64().unwrap() <= at);
+            assert!((count as usize..CHUNKS).contains(&before));
+            let sent_bytes = before as u64 * report["chunkBytes"].as_u64().unwrap();
+            let sample = report["control"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|sample| {
+                    sample["issuedUs"].as_u64().unwrap() > at
+                        && sample["rxBytes"].as_u64().unwrap() > sent_bytes
+                })
+                .expect("No further RX after recording stopped");
+            assert!(sample["rxBytes"].as_u64().unwrap() < report["rxBytes"].as_u64().unwrap());
+            sealed["bothTerminalUsFromStart"] = json!(at);
+            sealed["bytesSentByStop"] = json!(sent_bytes);
+            sealed["chunksSentAfterStop"] = json!(CHUNKS - before);
+            sealed["rxProgressAfterStop"] = sample.clone();
+            (sealed, after)
+        } else {
+            let (sealed, after) = self.stop_and_verify(f, target, control, CHUNKS).await;
+            assert_eq!(report["rawSha256"], sealed["rawSha256"]);
+            assert_eq!(report["rxBytes"], sealed["rxBytes"]);
+            (sealed, after)
+        };
         assert!(after.reader.used_bytes < paired.reader.used_bytes);
-        assert_eq!(report["rawSha256"], sealed["rawSha256"]);
-        assert_eq!(report["rxBytes"], sealed["rxBytes"]);
         sealed["writtenDuringReceive"] = json!(midpoint);
         sealed["withBrowser"] = budgets(&paired);
         report["recording"] = sealed;
@@ -198,6 +240,18 @@ impl Recording {
         let wait = Instant::now();
         self.written(f, control, chunks).await;
         let wait_us = wait.elapsed().as_micros();
+        let (mut sealed, after, count, _) = self.seal(f, target, control).await;
+        assert_eq!(count, chunks as u64);
+        sealed["lastWriteWaitUs"] = json!(wait_us);
+        (sealed, after)
+    }
+
+    async fn seal(
+        &self,
+        f: &Fixture,
+        target: &Target,
+        control: &HostClient,
+    ) -> (serde_json::Value, HostMetrics, u64, Instant) {
         let request = ipc::invoke_request(
             &f.client,
             "capture.stop",
@@ -205,17 +259,27 @@ impl Recording {
             json!({"captureRef":self.live}),
         );
         let issued = Instant::now();
-        let RpcResult::Operation(admission) =
-            ipc::success(f.client.request(request).await.unwrap())
-        else {
-            panic!("Expected capture stop admission")
-        };
-        let admission_us = issued.elapsed().as_micros();
-        let ((stop, stop_us), (owner, owner_us)) = tokio::join!(
-            settled(f, &admission.operation.operation_id, issued),
-            settled(f, &self.owner, issued)
-        );
+        let (admission_us, (stop, stop_us), (owner, owner_us)) =
+            timeout(Duration::from_secs(8), async {
+                let reply = f.client.request(request).await.unwrap();
+                let RpcResult::Operation(admission) = ipc::success(reply) else {
+                    panic!("Expected capture stop admission")
+                };
+                let admission_us = issued.elapsed().as_micros();
+                assert_ne!(admission.operation.operation_id, self.owner);
+                let (stop, owner) = tokio::join!(
+                    settled(f, &admission.operation.operation_id, issued),
+                    settled(f, &self.owner, issued)
+                );
+                (admission_us, stop, owner)
+            })
+            .await
+            .expect("Capture stop and owner did not both settle in time");
+        let finished = Instant::now();
         assert_eq!(stop.summary, owner.summary);
+        assert_eq!(stop.capture_ref, owner.capture_ref);
+        assert_eq!(stop.owner_operation_id.as_ref(), Some(&self.owner));
+        assert_eq!(owner.owner_operation_id.as_ref(), Some(&self.owner));
         assert!(owner.capture_ref.revision.is_some());
         assert_eq!(owner.capture_ref.id, self.live.id);
         let after = metrics(f, control).await;
@@ -225,16 +289,17 @@ impl Recording {
         );
         let (count, bytes, digest) =
             rx_recording::verify(self.path.clone(), target, &owner.summary.watermarks).await;
-        assert_eq!(count, chunks as u64);
         (
             json!({
                 "watermarks":owner.summary.watermarks,
-                "rxBytes":bytes, "rawSha256":digest, "lastWriteWaitUs":wait_us,
+                "rxBytes":bytes, "rawSha256":digest,
                 "stopAdmissionUs":admission_us, "stopTerminalUs":stop_us,"ownerTerminalUs":owner_us,
                 "before":budgets(&self.baseline),"captureOnly":budgets(&self.active),
                 "afterStop":budgets(&after)
             }),
             after,
+            count,
+            finished,
         )
     }
 

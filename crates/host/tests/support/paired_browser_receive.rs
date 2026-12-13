@@ -186,14 +186,17 @@ pub(super) async fn exercise(
     f: &Fixture,
     target: &Target,
     peer: &PeerInput,
-    origin: Instant,
+    start: Instant,
 ) -> serde_json::Value {
-    let start = Instant::now();
     let (sent, mut report) = tokio::join!(produce(peer, start), observe(f, target, start, TOTAL));
-    report["sourceStartMs"] = json!(start.duration_since(origin).as_secs_f64() * 1000.0);
     report["sourceSentUs"] = json!(sent);
     report["chunkBytes"] = json!(CHUNK_BYTES);
     report["intervalMs"] = json!(PERIOD.as_millis());
-    report["rawSha256"] = json!(format!("{:x}", Sha256::digest(SOURCE.as_slice())));
+    report["rawSha256"] = json!(prefix_digest(CHUNKS).1);
     report
+}
+
+pub(super) fn prefix_digest(chunks: usize) -> (usize, String) {
+    let bytes = &SOURCE[..chunks * CHUNK_BYTES];
+    (bytes.len(), format!("{:x}", Sha256::digest(bytes)))
 }

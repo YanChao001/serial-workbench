@@ -26,6 +26,7 @@ enum Scenario {
     Configuration,
     Receive,
     Recording,
+    StopRecording,
     Access,
 }
 
@@ -57,6 +58,12 @@ async fn paired_browser_observes_read_only_takeover_and_revocation() {
 #[ignore = "Requires dist-web and local headless Chromium"]
 async fn paired_browser_records_while_control_stays_responsive() {
     run(Scenario::Recording).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires dist-web and local headless Chromium"]
+async fn paired_browser_stops_recording_during_receive() {
+    run(Scenario::StopRecording).await;
 }
 
 struct PendingClock {
@@ -113,10 +120,15 @@ async fn exercise(
         Scenario::Reconnect => "SWB_TEST_RECONNECT_BROWSER_OUTPUT",
         Scenario::Configuration => "SWB_TEST_CONFIGURATION_BROWSER_OUTPUT",
         Scenario::Receive => "SWB_TEST_RECEIVE_BROWSER_OUTPUT",
-        Scenario::Recording => "SWB_TEST_CAPTURE_BROWSER_OUTPUT",
+        Scenario::Recording | Scenario::StopRecording => "SWB_TEST_CAPTURE_BROWSER_OUTPUT",
         Scenario::Access => "SWB_TEST_ACCESS_BROWSER_OUTPUT",
     };
-    let output = PathBuf::from(std::env::var_os(key).expect(key));
+    let stop_during_receive = matches!(scenario, Scenario::StopRecording);
+    let with_recording = matches!(scenario, Scenario::Recording | Scenario::StopRecording);
+    let mut output = PathBuf::from(std::env::var_os(key).expect(key));
+    if stop_during_receive {
+        output.push("stop-during-receive");
+    }
     std::fs::create_dir_all(&output).unwrap();
     let assets = std::env::var_os("SWB_TEST_PAIRED_ASSETS")
         .map(PathBuf::from)
@@ -140,12 +152,16 @@ async fn exercise(
         .unwrap();
     let old = open_bound_serial(f).await;
     let initial = match scenario {
-        Scenario::Reconnect | Scenario::Receive | Scenario::Recording | Scenario::Access => None,
+        Scenario::Reconnect
+        | Scenario::Receive
+        | Scenario::Recording
+        | Scenario::StopRecording
+        | Scenario::Access => None,
         Scenario::Configuration => Some(snapshot(f, &old).await),
     };
     let profile = f._dir.path();
     // 写入登记文件的普通连接必须与本机选择该目录的控制连接同名。二者仍是不同身份。
-    let control_id = if matches!(scenario, Scenario::Recording) {
+    let control_id = if with_recording {
         f.client.attachment().client_id.clone()
     } else {
         id("pairing-control")
@@ -168,12 +184,12 @@ async fn exercise(
         panic!("Expected local browser pairing");
     };
 
-    let recording = if matches!(scenario, Scenario::Recording) {
+    let recording = if with_recording {
         Some(recording::start(f, &old, &control).await)
     } else {
         None
     };
-    let receive_check = matches!(scenario, Scenario::Receive | Scenario::Recording);
+    let receive_check = with_recording || matches!(scenario, Scenario::Receive);
     let mut browser = tokio::process::Command::new("node")
         .arg(root.join("e2e/paired-browser-reconnect.mjs"))
         .arg(&output)
@@ -199,11 +215,15 @@ async fn exercise(
         let origin = Instant::now();
         let before = receive::sample_clock(origin, &mut input, &mut stages).await;
         stage(&mut stages, "receive-ready").await;
-        let report = if let Some(recording) = &recording {
-            recording.exercise(f, &old, peer, &control, origin).await
+        let start = Instant::now();
+        let mut report = if let Some(recording) = &recording {
+            recording
+                .exercise(f, &old, peer, &control, start, stop_during_receive)
+                .await
         } else {
-            receive::exercise(f, &old, peer, origin).await
+            receive::exercise(f, &old, peer, start).await
         };
+        report["sourceStartMs"] = json!(start.duration_since(origin).as_secs_f64() * 1000.0);
         // 浏览器可能在末段校验失败或超时。校时结束前让外层持有已核验的 Host 数据。
         *pending_clock = Some(PendingClock {
             path: output.join("host-failure-receipt.json"),
@@ -252,6 +272,7 @@ async fn exercise(
             Scenario::Configuration
             | Scenario::Receive
             | Scenario::Recording
+            | Scenario::StopRecording
             | Scenario::Access => 1,
         }
     );
