@@ -1240,13 +1240,15 @@ async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
           kind: "event",
           value: {
             hostId,
-            ...scope,
+            sessionId: "recorded-port",
+            sessionEpoch: "2",
             instanceEpoch: "1",
-            eventSeq: ordinal,
+            eventSeq: String(41 + index),
             configurationRevision: "1",
             time: {
               clockId: "fixture-playback-clock",
               sourceMonoNs: String(index * 1000),
+              sourceWallTime: `2026-11-10T09:59:59.${String(index).padStart(6, "0")}Z`,
               receivedWallTime: "2026-11-10T10:00:00Z",
               precision: {
                 source: "host_read",
@@ -1299,6 +1301,80 @@ async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
   const panel = page.getByRole("region", { name: "Replay", exact: true });
   return { panel, scope, target };
 }
+
+test("read-only replay copies selected bytes and locates the recorded event without sending", async ({
+  page,
+}) => {
+  const { panel } = await openSteppedReplay(page, [
+    Buffer.from("A"),
+    Buffer.from("BCDE"),
+    Buffer.from("F"),
+  ]);
+  await panel.getByRole("button", { name: "Read replay", exact: true }).click();
+  await panel.getByRole("radio", { name: "HEX", exact: true }).click();
+  const log = panel.getByRole("log", { name: "Receive", exact: true });
+  const row = log.locator('[data-offset="1"] [data-hex-source]');
+  await expect(row).toHaveText("42 43 44 45");
+  const menu = page.getByRole("menu", { name: "Receive actions" });
+  async function selectMiddleBytes() {
+    await expect(menu).toBeHidden();
+    await row.evaluate((element) => {
+      const node = element.firstChild;
+      if (!node) throw new Error("Missing replay HEX bytes");
+      document.getSelection()?.setBaseAndExtent(node, 3, node, 8);
+    });
+    await log.press("Shift+F10");
+    await expect(menu).toBeVisible();
+  }
+
+  await selectMiddleBytes();
+  const send = menu.getByRole("menuitem", { name: "Preview send selection" });
+  await expect(send).toBeDisabled();
+  await expect(send).toHaveAccessibleDescription(
+    en["workbench.replayTransmit.unwritable"],
+  );
+  await menu.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
+  await page.getByRole("menuitem", { name: "Text with timestamps" }).click();
+  const copied = () =>
+    page.evaluate(() => window.workbenchFixture.copiedLanInfo);
+  const stamp = "2026-11-10T09:59:59.000001Z";
+  // 复制从选中字节 2 开始，书签定位到原事件 42 的起点 1。
+  const selected = stamp + '\tRX\t2\t"CD"';
+  await expect.poll(copied).toEqual([selected]);
+
+  await selectMiddleBytes();
+  await menu.getByRole("menuitem", { name: "Add time bookmark" }).click();
+  await selectMiddleBytes();
+  await menu.getByRole("menuitem", { name: "Split at this record" }).click();
+  const target = log.locator('[data-location-target="true"]');
+  await expect(target).toHaveAttribute("data-offset", "1");
+  await expect(target.locator(".workbench-payload")).toHaveText([
+    "BCDE",
+    "42 43 44 45",
+  ]);
+  await panel.getByRole("button", { name: "Record location" }).click();
+  const location = page.getByRole("dialog", { name: "Record location" });
+  const bookmark = location.getByRole("button", { name: /Event 42/ });
+  await expect(bookmark).toContainText(stamp);
+  await bookmark.click();
+  await expect(location.getByRole("status")).toContainText("Event 42");
+  await location.getByRole("button", { name: "Copy event location" }).click();
+  await expect
+    .poll(copied)
+    .toEqual([
+      selected,
+      'SWB1 ["workbench-gui-host","1","recorded-port","2","42","1"]',
+    ]);
+  const fixture = await page.evaluate(() => {
+    const { sentBytes, invocations, connectCalls } = window.workbenchFixture;
+    return {
+      sentBytes,
+      connectCalls,
+      writes: invocations.filter((call) => call.actionId === "session.tx"),
+    };
+  });
+  expect(fixture).toEqual({ sentBytes: [], connectCalls: [], writes: [] });
+});
 
 test("replay decodes split UTF-8 within a page and clears pending bytes on seek", async ({
   page,

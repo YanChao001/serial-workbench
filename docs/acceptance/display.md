@@ -46,7 +46,7 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 接收区右键操作（UX-08）
 
-在接收记录或准确的 HEX 字节选区打开上下文菜单。右键从指针打开，键盘从当前选区或聚焦的记录打开。菜单依次提供复制格式、发送选区预览、时间书签、在此分屏。失去选区或写入权限时，就近显示可用条件。
+在接收记录或准确的 HEX 字节选区打开上下文菜单。右键从指针打开，键盘从当前选区或聚焦的记录打开。菜单依次提供复制格式、发送选区预览、时间书签、在此分屏。发送不可用时，菜单和预览项通过同一条说明提示缺少 HEX 选区、当前无可写会话或目标已变化。用右键和 Shift+F10 分别核对，切回原目标仍须重选。
 
 ```text
 宽窗                             窄窗
@@ -64,7 +64,7 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 - **撤销读取权限。** 冻结后分别打开选区发送、复制导出和数值解析，再撤权。正文和预览字节应隐藏，查找、导出和解析面板关闭。发送预览保留原因并禁用确认，恢复权限后旧预览仍不可发送。核对没有写入、复制或导出，恢复后的正文继续跟随。
 - **书签与分屏。** 预览、书签和分屏都用选区首字节对应的源事件和原时间，覆盖多事件合并的 RX 行。书签按留存记录定位，清屏后不可用。分屏展开同一记录的文本和 HEX。只读回放保留复制、书签和分屏，拒绝写入。
 
-运行 `pnpm test:ui e2e/browser/receive-context.spec.ts e2e/browser/command-sequence.spec.ts --workers=1` 核对合并行内的精确事件、预览、书签和分屏。真实配对沿用 `e2e/paired-browser.mjs` 和带固定 Node 的隔离产品布局，核对跨事件选区的剪贴板、预览事件号、未确认零 TX 和确认后独立 Raw 字节读回。 [配对验收入口](./lan.md#真实配对工作台专项) · [运行时布局](../contracts/runtime-distribution.md#安装布局与启动)
+运行 `pnpm test:ui e2e/browser/receive-context.spec.ts e2e/browser/command-sequence.spec.ts e2e/browser/replay-layout.spec.ts --workers=1` 核对合并行内的精确事件、预览、书签和分屏。真实配对沿用 `e2e/paired-browser.mjs` 和带固定 Node 的隔离产品布局，核对跨事件选区的剪贴板、预览事件号、未确认零 TX 和确认后独立 Raw 字节读回。 [配对验收入口](./lan.md#真实配对工作台专项) · [运行时布局](../contracts/runtime-distribution.md#安装布局与启动)
 
 ## 协议字节分色（DISP-08）
 

@@ -705,6 +705,7 @@ export default function Overview({
       receiveContext: t("workbench.receiveContext"),
       contextCopyAs: t("workbench.contextCopyAs"),
       contextHexHint: t("workbench.contextHexHint"),
+      contextWritableHint: t("workbench.replayTransmit.unwritable"),
       contextSend: t("workbench.contextSend"),
       contextSendConfirm: t("workbench.contextSendConfirm"),
       contextSending: t("workbench.contextSending"),

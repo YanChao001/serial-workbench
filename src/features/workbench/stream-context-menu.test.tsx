@@ -16,7 +16,7 @@ import { labels } from "./test-fixtures";
 
 afterEach(cleanup);
 
-it("requires a fresh selection after the same send target and source return", async () => {
+function renderMenu() {
   const viewport = createRef<HTMLDivElement>();
   const sender = {
     scope: "session:1",
@@ -38,14 +38,14 @@ it("requires a fresh selection after the same send target and source return", as
       anchor: { reference: "rx:1", event: "1", time: "2026-11-24T01:00:01Z" },
     },
   } satisfies NonNullable<StreamContextPoint["bytes"]>;
-  const read = vi.fn(() => ({ bytes: selection }));
-  const menu = (available: boolean) => (
+  const read = vi.fn((): StreamContextPoint => ({ bytes: selection }));
+  const menu = (available: boolean, destination = sender) => (
     <StreamContextMenu
       viewport={viewport}
       labels={labels}
       receiveEncoding="utf-8"
       sendEncoding="utf-8"
-      sender={available ? sender : undefined}
+      sender={available ? destination : undefined}
       sourceAvailable={available}
       read={read}
       retained={() => (available ? selection.sample : undefined)}
@@ -57,6 +57,38 @@ it("requires a fresh selection after the same send target and source return", as
     </StreamContextMenu>
   );
   const view = render(menu(true));
+  return { view, menu, read, sender, viewport };
+}
+
+it("explains the missing HEX selection on the keyboard menu and send item", async () => {
+  const { viewport, read } = renderMenu();
+  read.mockReturnValueOnce({});
+  fireEvent.keyDown(viewport.current!, { key: "F10", shiftKey: true });
+  const menu = await screen.findByRole("menu", { name: labels.receiveContext });
+  const send = within(menu).getByRole("menuitem", { name: labels.contextSend });
+  expect(menu).toHaveAccessibleDescription(labels.contextHexHint);
+  expect(send).toHaveAccessibleDescription(labels.contextHexHint);
+  expect(send).toHaveAttribute("aria-disabled", "true");
+});
+
+it("keeps the target change hint after the original destination returns", async () => {
+  const { view, menu, sender, viewport } = renderMenu();
+  fireEvent.contextMenu(viewport.current!);
+  const send = await screen.findByRole("menuitem", {
+    name: labels.contextSend,
+  });
+  expect(send).not.toHaveAttribute("aria-describedby");
+  view.rerender(menu(true, { ...sender, scope: "session:2" }));
+  expect(send).toHaveAccessibleDescription(labels.contextSendUnavailable);
+  view.rerender(menu(true));
+  expect(send).toHaveAccessibleDescription(labels.contextSendUnavailable);
+  expect(send).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(send);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("requires a fresh selection after the same send target and source return", async () => {
+  const { view, menu, read, sender, viewport } = renderMenu();
   const confirm = () =>
     screen.getByRole("button", { name: labels.contextSendConfirm });
   async function previewSelection() {
