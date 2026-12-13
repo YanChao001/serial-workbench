@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { HostContextValue } from "@/providers/host-context";
 import { SessionMetricsView } from "./session-metrics";
 import type { HostMetrics, Target } from "@serial-workbench/contracts";
@@ -10,12 +11,14 @@ export function MetricsPanel({
   read,
   readSession,
   target,
+  frameInspector,
   contextKey,
   labels,
 }: {
   read: MetricsReader;
   readSession?: HostContextValue["sessionMetrics"];
   target?: Target;
+  frameInspector?: ReactNode;
   contextKey?: string;
   labels: WorkbenchLabels;
 }) {
@@ -116,6 +119,7 @@ export function MetricsPanel({
             ])}
             read={readSession}
             target={target}
+            frameInspector={frameInspector}
             labels={labels}
           />
         )}

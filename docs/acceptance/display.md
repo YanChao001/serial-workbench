@@ -38,6 +38,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 **独立恢复。** 在上述窄窗中让 `session.metrics` 返回 `PERMISSION_DENIED`，旧累计量和 222 B/s 应消失，Host 内存仍显示 104.86 MB。恢复会话采样，同时让 `host.metrics` 返回其他实例的结果。会话显示新累计量和 444 B/s，Host 内存应清空并提示不可用。恢复正确实例后核对精确值 110,000,000 B，关闭弹窗后焦点回到底栏。此处使用受控响应。真实 Host 的[撤权与退出](./lan.md#多客户端写入仲裁net-11)另验累计字节。
 
+**按协议查看帧数。** 在已登记分帧动作、可读取当前会话的运行状态中，从「帧数」打开「协议分帧」。进入时不执行扫描。核对 RX 范围和规则后手动扫描，结果只显示本页帧数和未成帧字节。重复扫描、翻页和换规则不累加到设备计数。未登记分帧动作时该项显示不可用，撤销接收权限后不再提供入口。用 [420 px 窄窗和长帧用例](../../e2e/browser/framing-tool.spec.ts)核对键盘进入、两次扫描均为两帧和两字节未成帧、零发送及关闭后的焦点。签名解析器的会话授权与原始来源另由 [Host 分帧测试](../../crates/host/tests/client_parity/reference_framing.rs)覆盖。
+
 **写入错误计数。** 受控时钟推进到写入期限后，检查运行状态中的 `txWriteErrors`。后端及时返回取消并归为 `WRITE_TIMEOUT`，或 150 ms 清理期结束后由 Host 结算超时，两种情况都只计一次。用户主动取消不算写入错误。未确认范围仍按未知字节统计，迟到结果不再追加计数。见[设备线程测试](../../crates/host/src/device/sessions.rs)与[会话指标测试](../../crates/host/tests/session_observability.rs)。
 
 ## 接收区右键操作（UX-08）

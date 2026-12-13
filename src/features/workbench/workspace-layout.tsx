@@ -108,6 +108,8 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-websocket/endpoint";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { Button } from "@/components/ui/button";
+import { supportsFraming } from "./framing-action";
 import type { CommandLibrarySource } from "./command-library";
 import { WorkbenchCommands } from "./workbench-commands";
 import type { CaptureTailReader } from "./capture-tail-panel";
@@ -4065,6 +4067,38 @@ export function WorkspaceLayout({
               readMetrics={readMetrics}
               readSessionMetrics={readSessionMetrics}
               metricsTarget={target}
+              frameInspector={
+                dialog === "metrics" &&
+                renderTool &&
+                toolLabels?.framing &&
+                !disabled &&
+                !isReplay &&
+                !isCapture &&
+                receiveScope &&
+                session?.state === "open" &&
+                !isClosing(session) &&
+                supportsFraming(catalog) ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="link"
+                    className="h-auto max-w-full px-0 text-left whitespace-normal"
+                    onClick={() =>
+                      void beforeReplace().then((allowed) => {
+                        if (
+                          !allowed ||
+                          activeReceiveScope.current !== receiveScope
+                        )
+                          return;
+                        setChartLink(undefined);
+                        showDialog("framing");
+                      })
+                    }
+                  >
+                    {toolLabels.framing}
+                  </Button>
+                ) : undefined
+              }
               observationKey={JSON.stringify([
                 host.connection?.attachment.hostId,
                 host.connection?.attachment.instanceEpoch,

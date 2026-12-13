@@ -2928,7 +2928,8 @@ export const en = {
   "workbench.framing.invalid":
     "Check the event range, numeric limits, and complete HEX bytes.",
   "workbench.framing.results": "Frame results",
-  "workbench.framing.summary": "Frames {frames} · Unframed bytes {bytes}",
+  "workbench.framing.summary":
+    "Frames {frames} · Unframed bytes {bytes} · This page",
   "workbench.framing.range":
     "Bytes {byteStart} to {byteEnd} (exclusive), events {eventStart} to {eventEnd} (exclusive)",
   "workbench.framing.next": "Next frames",

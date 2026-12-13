@@ -9,7 +9,7 @@ import {
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { xyCaptureFixture } from "./xy-capture.fixture";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { observations, seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 test("structured field table follows verified frames, reports quality and drops the source after a gap", async ({
@@ -319,6 +319,7 @@ test("long framing results keep a summary and render only the requested preview 
   await page.setViewportSize({ width: 420, height: 460 });
   await seedWorkbenchFixture(page, {
     language: "en",
+    observations,
     framing: {
       action,
       page: {
@@ -357,20 +358,43 @@ test("long framing results keep a summary and render only the requested preview 
     (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
     received,
   );
-  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
-  await page
-    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
-    .click();
+  const status = page
+    .locator(".workbench-stream-totals")
+    .getByRole("button", { name: en["workbench.metrics"], exact: true });
+  await status.press("Enter");
+  const metrics = page.getByRole("dialog", {
+    name: en["workbench.metrics"],
+    exact: true,
+  });
+  const frames = metrics.getByRole("button", {
+    name: en["workbench.tools.framing"],
+  });
+  await expect(frames).toBeVisible();
+  await frames.press("Enter");
   const dialog = page.getByRole("dialog", {
     name: en["workbench.tools.framing"],
   });
+  await expect(dialog).toBeVisible();
+  const scans = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      action.actionId,
+    );
+  expect(await scans()).toBe(0);
   await dialog
     .getByRole("button", { name: en["workbench.framing.scan"] })
     .click();
   const results = dialog.getByRole("region", {
     name: en["workbench.framing.results"],
   });
-  await expect(results.getByText("Frames 2 · Unframed bytes 2")).toBeVisible();
+  const counts = results.getByText("Frames 2 · Unframed bytes 2 · This page", {
+    exact: true,
+  });
+  await expect(counts).toBeVisible();
+  expect(await scans()).toBe(1);
   await expect(results.getByText("DE AD", { exact: true })).toBeVisible();
   await expect(results).not.toContainText("A1 A1");
   const summary = results.getByText("Long record · 600 B", { exact: true });
@@ -404,14 +428,22 @@ test("long framing results keep a summary and render only the requested preview 
   await expect(summary).toBeFocused();
   await summary.press("Enter");
   await expect(preview).toHaveText("B2 ".repeat(255) + "B2");
-  const scans = await page.evaluate(
-    (id) =>
-      window.workbenchFixture.invocations.filter(
-        (entry) => entry.actionId === id,
-      ).length,
-    action.actionId,
+  expect(await scans()).toBe(1);
+  await dialog
+    .getByRole("button", { name: en["workbench.framing.scan"] })
+    .click();
+  await expect.poll(scans).toBe(2);
+  await expect(
+    dialog.getByRole("button", { name: en["workbench.framing.scan"] }),
+  ).toBeEnabled();
+  await expect(counts).toBeVisible();
+  await expect(results.getByRole("listitem")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(status).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
   );
-  expect(scans).toBe(1);
 });
 
 test("Modbus registers watch confirmed values and write the selected register words", async ({

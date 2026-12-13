@@ -101,7 +101,7 @@ import { calendarActionIds } from "./calendar-tool-model";
 import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
-import { framingAction } from "./framing-model";
+import { supportsFraming } from "./framing-action";
 import { protocolLearningActionFor } from "./protocol-learning-model";
 import {
   modbusStartEventSeq,
@@ -1475,13 +1475,7 @@ export function WorkbenchTools({
             waitForOperation: host.waitForOperation,
           }
         : undefined;
-    if (
-      !catalog.some(
-        (spec) =>
-          spec.actionId === framingAction &&
-          spec.targetKinds.includes("session"),
-      )
-    )
+    if (!supportsFraming(catalog))
       return (
         <div className="space-y-2">
           <p>{t("workbench.framing.unavailable")}</p>
