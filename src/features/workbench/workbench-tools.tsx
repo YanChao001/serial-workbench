@@ -101,8 +101,7 @@ import { calendarActionIds } from "./calendar-tool-model";
 import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
-import { supportsFraming } from "./framing-action";
-import { protocolLearningActionFor } from "./protocol-learning-model";
+import { protocolLearningActionFor, supportsFraming } from "./framing-action";
 import {
   modbusStartEventSeq,
   modbusTimelineAction,

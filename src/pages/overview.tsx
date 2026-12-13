@@ -40,10 +40,8 @@ import { createWorkbenchFileActions } from "@/features/workbench/file-actions";
 import { connectionKey } from "@/lib/client-connection-defaults";
 import { HostConnectionNotice } from "@/features/workbench/host-connection-notice";
 import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
-import {
-  protocolLearningActionFor,
-  type ReplayProtocolLearningAccess,
-} from "@/features/workbench/protocol-learning-model";
+import { protocolLearningActionFor } from "@/features/workbench/framing-action";
+import type { ReplayProtocolLearningAccess } from "@/features/workbench/protocol-learning-model";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { useFirmwareTask } from "@/features/workbench/use-firmware-task";
 
