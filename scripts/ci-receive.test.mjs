@@ -151,6 +151,31 @@ function fixture(stopping) {
   };
   return { host, browser };
 }
+test("receive timing keeps later controls before the frame without adjusting latency", () => {
+  const { host, browser } = fixture(false);
+  const atFrame = { ...sample, deliveredMs: 110 };
+  browser.controls = [
+    sample,
+    { ...sample, action: "Resume", deliveredMs: 60 },
+    ...Array(5).fill(atFrame),
+  ];
+  browser.tailControls = [
+    { ...atFrame, action: "keydown", nextFrameMs: 111 },
+    { ...atFrame, action: "pointerdown", nextFrameMs: 111 },
+  ];
+  const { inputs, tail, slow } = checkReceive(host, browser, false);
+  assert.deepEqual(inputs[0].laterControls, [
+    { action: "Resume", deliveredFromEventMs: 50 },
+  ]);
+  assert.deepEqual(inputs[1].laterControls, []);
+  assert.deepEqual(tail[0].laterControls, [
+    { action: "pointerdown", deliveredFromEventMs: 100 },
+  ]);
+  assert.deepEqual(tail[1].laterControls, []);
+  assert.equal(inputs[0].totalMs, 100);
+  assert.equal(slow, 6);
+});
+
 test("complete and stopped capture validate distinct prefixes, progress and watermarks", () => {
   for (const stopping of [false, true]) {
     const { host, browser } = fixture(stopping);

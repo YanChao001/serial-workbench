@@ -112,11 +112,28 @@ export function checkReceive(host, browser, stopping) {
     recording.before.reader.usedBytes,
   );
 
-  const inputs = browser.controls
-    .filter(({ action }) => action === "input")
-    .map((s) => inputTiming(s, browser));
+  // 采样顺序保留同一时刻送达的不同操作。只标注重叠，不从输入耗时中扣除。
+  const controls = [...browser.controls, ...browser.tailControls];
+  function measure(sample, index) {
+    const laterControls = controls
+      .slice(index + 1)
+      .filter(
+        ({ deliveredMs }) =>
+          deliveredMs >= sample.deliveredMs && deliveredMs < sample.nextFrameMs,
+      )
+      .map(({ action, deliveredMs }) => ({
+        action,
+        deliveredFromEventMs: deliveredMs - sample.eventMs,
+      }));
+    return { ...inputTiming(sample, browser), laterControls };
+  }
+  const inputs = browser.controls.flatMap((s, i) =>
+    s.action === "input" ? [measure(s, i)] : [],
+  );
   assert.equal(inputs.length, 6);
-  const tail = browser.tailControls.map((s) => inputTiming(s, browser));
+  const tail = browser.tailControls.map((s, i) =>
+    measure(s, browser.controls.length + i),
+  );
   assert.deepEqual(
     tail.map((s) => s.action),
     ["keydown", "pointerdown"],
