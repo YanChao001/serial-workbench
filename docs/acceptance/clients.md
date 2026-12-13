@@ -51,7 +51,9 @@ HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、�
 
 目录恢复用 `cargo test --locked -p serial-workbench-host --lib documents:: -- --test-threads=1` 复验。截断的 JSON 不应挡住其他工作区，未来格式中非文本名称可按未命名展示。核对重启和拒绝保存、导入后原件与修订不变。用含转义字符的长名称和无读取权限的工作区检查按实际响应字节分页，游标要前进，可见条目不得漏列或重复。单条超过响应预算时明确报告 `LIMIT_EXCEEDED`。
 
-准备一个含两个不同会话视图、非默认布局及签名动作引用的工作区。保留一份未发送草稿。重开时核对视图、布局和草稿归属，连接及脚本保持等待。在工作区打开「连接与脚本」，逐项检查已保存线路参数、同一设备的共享会话、无法唯一匹配的端口，以及签名依赖的缺失、变化或不可用状态。
+[工作区重开](../../e2e/browser/workspace-workflow.spec.ts)使用两个不同设备的视图、各自的未发送草稿、非默认布局和脚本引用。重开时连接与脚本保持等待。在「连接与脚本」核对线路参数、共享会话、无法唯一匹配的端口，以及签名依赖缺失、变化或不可用的原因。
+
+重开、只运行 Host 脚本、只连接所选设备后各切换两份草稿，核对归属与累计零发送。420 × 650 的窗口展开侧栏时工具栏会换行，草稿框保留最小高度。放宽到 1,060 px 后，发送区总高应恢复到保存的 220 px，允许 1 px 取整误差。
 
 [重连后保存布局](../../e2e/browser/session-reconnect.spec.ts)时，先让同一设备断线并恢复，再将新代会话改为 57,600 波特。确认工具栏与「保存当前布局」写入的完整配置一致，期间没有额外打开或发送。用[快照测试](../../src/features/workbench/window-layout-template.test.ts)核对旧代、其他 Host、设备或会话均不能覆盖标签保留的参数。
 
@@ -64,6 +66,8 @@ HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、�
 两个客户端共用一个工作区。甲保存布局，乙在此后新增一份录制引用。让乙的修订在甲收到保存回执前后分别到达。甲应显示新录制，再次保存时保留它。等待回执期间产生的编辑仍按原修订检查冲突。明确放弃修改时，恢复同一工作区最新的已确认版本。用编辑器的放弃按钮和离开页面两种方式复验，不能自动连接或发送。若手动改回原名，输入期间仍显示当前内容，关闭后应保留另一端新增的录制。回放打开操作还在排队时另开工作区并输入，旧操作结束不能关闭编辑器或切走焦点。[回放与焦点](../../src/features/workbench/workspace-layout.test.tsx) · [布局保存](../../src/pages/overview.test.tsx) · [冲突后放弃](../../src/features/workbench/workspace-editor.test.tsx)
 
 先只运行独立的 Host 脚本，核对目标、入参、实际包摘要和原操作回执，同时核对连接数与 Raw 无变化。再选择一个会话连接，确认只有所选端口及其线路参数进入接纳，另一个视图仍待连接，草稿无发送。对仅支持会话目标的脚本，重连后重新选择当前会话代次。脚本提交等待期间改动工作区修订、撤销包来源或切换 Host，同一请求不得跨修订或使用替代包运行。
+
+固定 Node 的启动测试在[四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632)均有执行通过记录，覆盖真实测试包与回执。工作台的无头场景用受控响应复验选择与展示。
 
 用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
 
