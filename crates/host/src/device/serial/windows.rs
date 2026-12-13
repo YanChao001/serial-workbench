@@ -1141,18 +1141,16 @@ mod tests {
         assert!(error.is_none());
     }
 
-    #[tokio::test]
-    async fn private_pipe_reaps_cancel_and_keeps_prefix_on_disconnect() {
+    async fn private_pipe() -> (
+        tokio::net::windows::named_pipe::NamedPipeServer,
+        OwnedHandle,
+    ) {
         use std::os::windows::fs::OpenOptionsExt;
-        use tokio::{
-            io::{AsyncReadExt, AsyncWriteExt},
-            net::windows::named_pipe::ServerOptions,
-            time::timeout,
-        };
+        use tokio::{net::windows::named_pipe::ServerOptions, time::timeout};
 
         // 仅对端交给 Tokio。被测句柄使用串口的 OVERLAPPED 事件和取消路径。
         let name = format!(r"\\.\pipe\swb-serial-io-{}", uuid::Uuid::new_v4());
-        let mut peer = ServerOptions::new()
+        let peer = ServerOptions::new()
             .first_pipe_instance(true)
             .max_instances(1)
             .reject_remote_clients(true)
@@ -1167,6 +1165,18 @@ mod tests {
             .unwrap();
         let wait = Duration::from_secs(5);
         timeout(wait, peer.connect()).await.unwrap().unwrap();
+        (peer, client.into())
+    }
+
+    #[tokio::test]
+    async fn private_pipe_reaps_cancel_and_keeps_prefix_on_disconnect() {
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            time::timeout,
+        };
+
+        let (mut peer, client) = private_pipe().await;
+        let wait = Duration::from_secs(5);
         let mut api = Win32Api(client.as_raw_handle());
 
         // 对端尚未发送，零预算会在真实 ReadFile 提交后取消并回收请求。
@@ -1222,6 +1232,73 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn private_pipe_cancel_after_peer_reads_prefix_keeps_pending_write_unknown() {
+        use super::super::NativePort;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio::{io::AsyncReadExt, time::timeout};
+
+        let (mut peer, client) = private_pipe().await;
+        let (mut port, claims) = test_port(client, false);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let bytes = Arc::<[u8]>::from(vec![0x5a; TX_MAX_BYTES]);
+        let payload = Arc::downgrade(&bytes);
+        let mut write = port
+            .begin_write(
+                WritePayload::owned(bytes),
+                Duration::from_secs(30),
+                cancelled.clone(),
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap();
+        assert!(write.poll().is_none());
+
+        // 对端只消费前缀，单次 WriteFile 仍在等待管道腾出空间。
+        let wait = Duration::from_secs(5);
+        let mut prefix = [0; 4];
+        timeout(wait, peer.read_exact(&mut prefix))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(prefix, [0x5a; 4]);
+        assert!(write.poll().is_none(), "expected a blocked WriteFile");
+        assert!(payload.strong_count() > 0);
+        cancelled.store(true, Ordering::SeqCst);
+
+        // 等原生线程回收请求并释放载荷，避免把 owner 超时返回的未知结果当成原生取消成功。
+        let receipt = timeout(wait, async {
+            loop {
+                if payload.strong_count() == 0
+                    && let Some(result) = write.poll()
+                {
+                    break result.unwrap();
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("pending WriteFile was not reaped on cancellation");
+        assert!(receipt.accepted_ranges.is_empty());
+        assert_eq!(
+            receipt.unknown_ranges,
+            [super::super::range(0, TX_MAX_BYTES)]
+        );
+        let error = receipt.error.unwrap();
+        assert_eq!(error.code, "CANCELLED");
+        let details = serde_json::to_value(&error.details).unwrap();
+        assert_eq!(details["osCode"], ERROR_OPERATION_ABORTED.to_string());
+        assert!(
+            port.resource()
+                .unwrap()
+                .claim
+                .isolated
+                .load(Ordering::SeqCst)
+        );
+        assert_eq!(claims.lock().unwrap().len(), 1);
+        port.close().unwrap();
+        assert!(claims.lock().unwrap().is_empty());
+    }
+
     #[test]
     fn continuous_reads_have_a_short_finite_first_byte_wait() {
         for (requested, actual) in [(0, 1), (1, 1), (5, 2), (20, 2), (500, 2)] {
@@ -1234,21 +1311,25 @@ mod tests {
     type TestClaims = super::super::SerialClaims;
 
     fn isolated_event_port() -> (WindowsPort, TestClaims) {
-        let id = Id::try_from("isolated-event-port").unwrap();
+        let handle = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
+        assert!(!handle.is_null());
+        test_port(unsafe { OwnedHandle::from_raw_handle(handle) }, true)
+    }
+
+    fn test_port(handle: OwnedHandle, isolated: bool) -> (WindowsPort, TestClaims) {
+        let id = Id::try_from("test-native-port").unwrap();
         let claims = Arc::new(std::sync::Mutex::new(std::collections::HashMap::from([(
             super::super::SerialOwner::Native(id.clone()),
             vec![super::super::SerialAddress::locator(
-                "test-event".to_owned(),
+                "test-handle".to_owned(),
             )],
         )])));
-        let handle = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
-        assert!(!handle.is_null());
         let resource = Arc::new(PortResource::new(
-            unsafe { OwnedHandle::from_raw_handle(handle) },
+            handle,
             super::super::SerialClaim {
                 id,
                 claims: claims.clone(),
-                isolated: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                isolated: Arc::new(std::sync::atomic::AtomicBool::new(isolated)),
                 released: false,
             },
         ));
