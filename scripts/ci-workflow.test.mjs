@@ -1636,6 +1636,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ),
     ["x86_64-unknown-linux-gnu", "linux-tty0tty", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "windows-com0com", "windows-2022"],
+    ["x86_64-pc-windows-msvc", "windows-usb-serial", "windows-2022"],
     ["x86_64-unknown-linux-gnu", "linux-ser2net", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "remote-serial", "windows-2022"],
     ["x86_64-pc-windows-msvc", "lan-write", "windows-2022"],
@@ -1678,6 +1679,13 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["all", "false", "linux-tty0tty", /needs one target/],
     ["x86_64-pc-windows-msvc", "false", "linux-tty0tty", /requires Linux x64/],
     ["all", "false", "windows-com0com", /needs one target/],
+    ["all", "false", "windows-usb-serial", /needs one target/],
+    [
+      "x86_64-unknown-linux-gnu",
+      "false",
+      "windows-usb-serial",
+      /requires Windows x64/,
+    ],
     ["all", "false", "linux-ser2net", /needs one target/],
     ["aarch64-apple-darwin", "false", "linux-ser2net", /requires Linux x64/],
     [
