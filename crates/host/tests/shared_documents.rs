@@ -134,12 +134,17 @@ fn workspace_json_round_trip_preserves_template() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
     let workspace = WorkspaceService::new(store, Id::try_from("lab").unwrap());
-    let initial = workspace.read().unwrap();
-    let saved = workspace.save(initial.revision, initial.value).unwrap();
-    let json = workspace.export_json().unwrap();
-    let imported = workspace.import_json(saved.revision, &json).unwrap();
-    assert_eq!(workspace.export_json().unwrap(), json);
-    assert_eq!(workspace.read().unwrap(), imported);
+    for custom in [false, true, false] {
+        let mut current = workspace.read().unwrap();
+        current.value.layout.panel_height_custom = custom;
+        let saved = workspace.save(current.revision, current.value).unwrap();
+        let json = workspace.export_json().unwrap();
+        assert_eq!(json.contains("\"panelHeightCustom\""), custom);
+        let imported = workspace.import_json(saved.revision, &json).unwrap();
+        assert_eq!(imported.value.layout.panel_height_custom, custom);
+        assert_eq!(workspace.export_json().unwrap(), json);
+        assert_eq!(workspace.read().unwrap(), imported);
+    }
 }
 
 fn binding() -> serial_workbench_core::DeviceBinding {

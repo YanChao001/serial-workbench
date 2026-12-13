@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { WorkspaceDocument } from "@serial-workbench/contracts";
 import { diffWorkspaceImport } from "./workspace-import";
+import { restorePanelHeight, withPanelHeight } from "./workspace-model";
 
 function document(): WorkspaceDocument {
   return {
@@ -12,6 +13,35 @@ function document(): WorkspaceDocument {
     captures: [{ hostId: "host", kind: "capture", id: "capture-a" }],
   };
 }
+it("distinguishes a compact workspace from an explicit height of 240 pixels", () => {
+  const compact = document();
+  compact.layout = {
+    sidebarWidth: 224,
+    sidebarWidthCustom: true,
+    panelHeight: 240,
+  };
+  const explicit = {
+    ...compact,
+    layout: withPanelHeight(compact.layout, 239.75),
+  };
+  expect(restorePanelHeight(compact.layout)).toBeUndefined();
+  expect(restorePanelHeight(explicit.layout)).toBe(240);
+  expect(diffWorkspaceImport(compact, explicit)).toEqual([
+    {
+      section: "layout",
+      key: "panelHeight",
+      kind: "changed",
+      before: undefined,
+      after: 240,
+    },
+  ]);
+  expect(withPanelHeight(explicit.layout, 244)).toEqual({
+    sidebarWidth: 224,
+    sidebarWidthCustom: true,
+    panelHeight: 244,
+  });
+});
+
 it("compares imported fields against the current draft with values and stable identities", () => {
   const draft = document();
   const candidate = {
