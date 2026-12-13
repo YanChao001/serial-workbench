@@ -184,6 +184,57 @@ test("receive context copies, previews exact selected bytes, and locates the ori
   await expect(bookmark).toHaveCount(0);
 });
 
+for (const outcome of ["unknown", "cancelled"] as const) {
+  test(`selection send retains the ${outcome} receipt after admission`, async ({
+    page,
+  }) => {
+    const { hex, selectFirstTwo, menu } = await receive(page);
+    await page.evaluate((unknown) => {
+      const fixture = window.workbenchFixture;
+      fixture.manualSendState = "queued";
+      fixture.manualSendAcceptedBytes = 1;
+      fixture.manualSendUnknownBytes = unknown ? 1 : 0;
+    }, outcome === "unknown");
+    await selectFirstTwo();
+    await hex.click({ button: "right" });
+    await menu
+      .getByRole("menuitem", { name: "Preview send selection" })
+      .click();
+    const preview = page.getByRole("dialog", {
+      name: "Preview send selection",
+    });
+    const confirm = preview.getByRole("button", { name: "Confirm send" });
+    await confirm.click();
+    await expect(preview).toContainText("Queued");
+    await expect(confirm).toBeDisabled();
+    await page.evaluate((state) => {
+      if (state === "cancelled")
+        window.workbenchFixture.manualSendState = state;
+      else delete window.workbenchFixture.manualSendState;
+    }, outcome);
+    await expect(preview).toContainText("Bytes accepted by backend: [0, 1)");
+    if (outcome === "unknown") {
+      await expect(preview).toContainText("Outcome unknown");
+      await expect(preview).toContainText("Bytes with unknown outcome: [1, 2)");
+      await expect(preview).not.toContainText("Bytes not accepted by backend");
+    } else {
+      await expect(preview).toContainText("Cancelled");
+      await expect(preview).toContainText("Partially accepted");
+      await expect(preview).toContainText(
+        "Bytes not accepted by backend: [1, 2)",
+      );
+    }
+    await expect(preview).toContainText("manual-tx-1");
+    await expect(preview).toContainText("No device acknowledgement provided");
+    await expect(preview).not.toContainText(/Queued|Completed/);
+    await expect(preview.getByRole("alert")).toHaveCount(0);
+    await expect(confirm).toBeDisabled();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual(["T0s="]);
+  });
+}
+
 test("one displayed RX record keeps the original event of a byte selection inside its second chunk", async ({
   page,
 }) => {

@@ -329,7 +329,11 @@ function SelectionSendDialog({
       const accepted = await sender.send(selected.bytes, controller.signal);
       if (controller.signal.aborted) return;
       setResult(accepted);
-      const settled = await sender.wait(accepted, controller.signal);
+      const settled = await sender.wait(
+        accepted,
+        controller.signal,
+        "terminal",
+      );
       if (!controller.signal.aborted) setResult(settled);
     } catch {
       if (!controller.signal.aborted) setError("write");
@@ -375,7 +379,12 @@ function SelectionSendDialog({
         {busy && <p role="status">{labels.contextSending}</p>}
         {result && (
           <div role="status" className="grid min-w-0 gap-1 wrap-anywhere">
-            <p>{workbenchStatus(receipt?.outcome ?? result.state, labels)}</p>
+            {!error && (!receipt || result.state !== "succeeded") && (
+              <p>{workbenchStatus(result.state, labels)}</p>
+            )}
+            {receipt && receipt.outcome !== result.state && (
+              <p>{workbenchStatus(receipt.outcome, labels)}</p>
+            )}
             <code className="text-xs">{result.operationId}</code>
             {receipt && <TxReceiptFacts receipt={receipt} labels={labels} />}
           </div>
