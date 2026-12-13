@@ -111,6 +111,28 @@ describe("ReceiveText staged append", () => {
     },
   );
 
+  it.each(["forward", "backward"])(
+    "keeps a %s selection inside the unfinished line when it closes",
+    (direction) => {
+      const { payload, update } = renderGreeting();
+      const tail = payload.firstChild!;
+      const selection = document.getSelection()!;
+      const [start, end] = direction === "forward" ? [1, 4] : [4, 1];
+      selection.setBaseAndExtent(tail, start, tail, end);
+      try {
+        update("Hello!\r\nnext");
+        expect(payload.textContent).toBe("Hello!\r\nnext");
+        expect(selection.toString()).toBe("ell");
+        expect(selection.anchorNode).toBe(tail);
+        expect(selection.anchorOffset).toBe(start);
+        expect(selection.focusNode).toBe(tail);
+        expect(selection.focusOffset).toBe(end);
+      } finally {
+        selection.removeAllRanges();
+      }
+    },
+  );
+
   it("keeps completed lines together and extends only the unfinished tail", () => {
     const closed = "温度 e\u0301 🧪\r\n".repeat(512);
     const view = (text: string) => (

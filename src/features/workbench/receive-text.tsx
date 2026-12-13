@@ -2,39 +2,35 @@ import { memo, useLayoutEffect, useRef } from "react";
 
 const RECEIVE_TEXT_NODE_MIN = 256;
 
-function selectionEndsAfterLastChild(element: HTMLSpanElement) {
+function canExtendTail(element: HTMLSpanElement, last: Text) {
+  if (last.length >= RECEIVE_TEXT_NODE_MIN && last.data.endsWith("\n"))
+    return false;
   const selection = element.ownerDocument.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed) return false;
-  // A range ending after the node would also select any text appended inside it.
+  if (!selection?.rangeCount) return true;
+  // 改写节点会重置其中的选区端点，在选区边界另起节点。
   const range = selection.getRangeAt(0);
   return (
-    range.endContainer === element &&
-    range.endOffset === element.childNodes.length
+    range.startContainer !== last &&
+    range.endContainer !== last &&
+    (range.collapsed ||
+      range.endContainer !== element ||
+      range.endOffset !== element.childNodes.length)
   );
 }
 
 function appendReceiveText(element: HTMLSpanElement, suffix: string) {
   const last = element.lastChild;
-  let start = 0;
-  if (
-    last instanceof Text &&
-    (last.length < RECEIVE_TEXT_NODE_MIN || !last.data.endsWith("\n")) &&
-    !selectionEndsAfterLastChild(element)
-  ) {
-    const lineEnd = suffix.indexOf(
-      "\n",
-      Math.max(0, RECEIVE_TEXT_NODE_MIN - last.length - 1),
-    );
-    start = lineEnd < 0 ? suffix.length : lineEnd + 1;
-    last.appendData(suffix.slice(0, start));
-  }
-  if (start === suffix.length) return;
-
-  // 同一批里的完整行共用一个文本节点，续写时只扩展末尾未完成的部分。
   const end = suffix.lastIndexOf("\n") + 1;
-  if (end - start >= RECEIVE_TEXT_NODE_MIN && end < suffix.length)
-    element.append(suffix.slice(start, end), suffix.slice(end));
-  else element.append(suffix.slice(start));
+  if (last instanceof Text && canExtendTail(element, last)) {
+    if (!end) return last.appendData(suffix);
+    // 跨批的行结束时重排尾节点，避免沿用未完行的旧折行位置。
+    last.data += suffix.slice(0, end);
+    if (end < suffix.length) element.append(suffix.slice(end));
+  } else if (end >= RECEIVE_TEXT_NODE_MIN && end < suffix.length) {
+    element.append(suffix.slice(0, end), suffix.slice(end));
+  } else {
+    element.append(suffix);
+  }
 }
 
 const RECEIVE_TEXT_FIRST_SLICE = 2048;

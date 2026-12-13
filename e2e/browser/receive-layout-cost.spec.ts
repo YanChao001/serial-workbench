@@ -326,6 +326,35 @@ for (const [name, bytes] of [
   });
 }
 
+test("incremental receive wraps like the same text opened in one piece", async ({
+  page,
+}) => {
+  await openReceiveFixture(page);
+  const bytes = binaryBytes();
+  const decoder = new TextDecoder();
+  const step = 4096;
+  let text = "";
+  for (let offset = 0; offset < bytes.length; offset += step) {
+    const part = bytes.subarray(offset, offset + step);
+    text += decoder.decode(part, { stream: true });
+    await displayBurst(page, part, offset, text);
+  }
+  await expectReceiveFollowing(page);
+  const heights = await page.locator(payloadSelector).evaluate((payload) => {
+    const cell = payload.parentElement!;
+    const live = cell.offsetHeight;
+    const copy = cell.cloneNode(true) as HTMLElement;
+    copy.style.visibility = "hidden";
+    copy.querySelector(".workbench-payload")!.textContent = payload.textContent;
+    cell.after(copy);
+    const fresh = copy.offsetHeight;
+    copy.remove();
+    return { live, fresh };
+  });
+  expect(heights.live).toBe(heights.fresh);
+  expect(await selectReceivePayload(page)).toBe(text);
+});
+
 test("copying a cross-node RX selection after append preserves CRLF and combining marks", async ({
   page,
 }) => {
