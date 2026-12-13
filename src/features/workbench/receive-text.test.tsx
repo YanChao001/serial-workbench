@@ -175,38 +175,51 @@ describe("ReceiveText staged append", () => {
     }
   });
 
-  it("flushes the remaining data and cancels pending work when following stops", () => {
-    const queue = nativeTaskQueue();
-    const followAfterAppend = vi.fn();
-    const { container, rerender } = render(
-      <ReceiveText
-        text={input}
-        unwrapped={false}
-        stageEligible
-        followAfterAppend={followAfterAppend}
-      />,
-    );
-    queue.paint();
-    const first = container.textContent!;
-    expect(first.length).toBeGreaterThan(0);
-    expect(first.length).toBeLessThan(input.length);
-    expect(first.endsWith("\r\n")).toBe(true);
-    expect(queue.tasks[0]?.priority).toBe("background");
-    expect(input.startsWith(first)).toBe(true);
-    expect(followAfterAppend).toHaveBeenCalledTimes(1);
-    expect(queue.tasks).toHaveLength(1);
+  it.each(["freeze", "switch"])(
+    "keeps a staged prefix through a wrap change and cancels pending work on %s",
+    (action) => {
+      const queue = nativeTaskQueue();
+      const props = {
+        text: input,
+        stageEligible: true,
+        followAfterAppend: vi.fn(),
+      };
+      const { container, rerender } = render(
+        <ReceiveText {...props} key="old" unwrapped={false} />,
+      );
+      queue.paint();
+      const first = container.textContent!;
+      expect(first.length).toBeGreaterThan(0);
+      expect(first.length).toBeLessThan(input.length);
+      expect(first.endsWith("\r\n")).toBe(true);
+      expect(input.startsWith(first)).toBe(true);
+      const pending = queue.tasks[0]!;
+      expect(pending.priority).toBe("background");
 
-    rerender(
-      <ReceiveText
-        text={input}
-        unwrapped={false}
-        stageEligible={false}
-        followAfterAppend={followAfterAppend}
-      />,
-    );
-    expect(queue.tasks[0]?.signal.aborted).toBe(true);
-    expect(container.textContent).toBe(input);
-  });
+      rerender(<ReceiveText {...props} key="old" unwrapped />);
+      expect(container.textContent).toBe(first);
+      expect(container.firstElementChild).toHaveAttribute(
+        "data-unwrapped",
+        "true",
+      );
+      expect(pending.signal.aborted).toBe(false);
+      expect(queue.tasks).toHaveLength(1);
+
+      if (action === "freeze") {
+        rerender(
+          <ReceiveText {...props} key="old" unwrapped stageEligible={false} />,
+        );
+        expect(container.textContent).toBe(input);
+      } else {
+        rerender(
+          <ReceiveText {...props} key="new" unwrapped text="new view" />,
+        );
+        expect(container.textContent).toBe("new view");
+      }
+      expect(pending.signal.aborted).toBe(true);
+      expect(props.followAfterAppend).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("appends short user-visible chunks to an existing row at CRLF boundaries", () => {
     const queue = nativeTaskQueue();
