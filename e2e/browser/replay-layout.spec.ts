@@ -1074,22 +1074,42 @@ for (const {
           ).length,
       );
     const readsBeforeRenewal = await archiveReadCount();
-    const waitForHiddenPage = async () => {
-      await page.evaluate(() => {
-        window.workbenchFixture.delayNextReplayReadCheckMs = 2000;
-      });
-      await expect(mountedRows).toHaveCount(0);
-      await expect(receive).toHaveAttribute("data-fixed-page", "true");
+    const withHiddenPage = async (whileHidden?: () => Promise<void>) => {
+      // 续检超时后可能并发重试，检查遮蔽和键盘操作期间要一起挂起。
+      await page.evaluate((sessionId) => {
+        let release!: () => void;
+        const waiting = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        window.workbenchFixture.replayReadCheckGate = {
+          sessionId,
+          entered: false,
+          waiting,
+          release,
+        };
+      }, replaySession.sessionId);
+      try {
+        await page.waitForFunction(
+          () => window.workbenchFixture.replayReadCheckGate?.entered,
+        );
+        await expect(mountedRows).toHaveCount(0);
+        await expect(receive).toHaveAttribute("data-fixed-page", "true");
+        await whileHidden?.();
+      } finally {
+        await page.evaluate(() => {
+          const fixture = window.workbenchFixture;
+          fixture.replayReadCheckGate?.release();
+          delete fixture.replayReadCheckGate;
+        });
+      }
+      await expect(mountedRows).toHaveCount(100);
     };
-    await waitForHiddenPage();
-    await expect(mountedRows).toHaveCount(100);
+    await withHiddenPage();
     expect(await archiveReadCount()).toBe(readsBeforeRenewal);
     await expect(lastRecord).toBeInViewport();
     expect(await receive.evaluate((log) => log.scrollTop)).toBe(scrollTop);
 
-    await waitForHiddenPage();
-    await receive.press("Home");
-    await expect(mountedRows).toHaveCount(100);
+    await withHiddenPage(() => receive.press("Home"));
     await expect(
       receive.getByText("ARCHIVE-0999901", { exact: true }),
     ).toBeInViewport();

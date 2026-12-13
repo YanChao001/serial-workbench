@@ -157,7 +157,12 @@ export type WorkbenchFixture = {
   configureCheckDelayMs: number;
   configureAllowed: boolean;
   deniedReplayReads: string[];
-  delayNextReplayReadCheckMs: number;
+  replayReadCheckGate?: {
+    sessionId: string;
+    entered: boolean;
+    waiting: Promise<void>;
+    release: () => void;
+  };
   deniedRawSessions: string[];
   rawCursorGate?: Promise<void>;
   releaseRawCursor?: () => void;
@@ -1627,7 +1632,6 @@ export async function seedWorkbenchFixture(
       configureCheckDelayMs: 0,
       configureAllowed: true,
       deniedReplayReads: [],
-      delayNextReplayReadCheckMs: 0,
       deniedRawSessions: [],
       sendHistoryReadable: true,
       manualSendRevision: openedSession.revision,
@@ -4930,15 +4934,14 @@ export async function seedWorkbenchFixture(
                     },
                   };
                 }
+                const gate = fixture.replayReadCheckGate;
                 if (
                   query.params.actionId === "replay.read" &&
-                  fixture.delayNextReplayReadCheckMs > 0
+                  gate &&
+                  gate.sessionId === query.target.id
                 ) {
-                  const delay = fixture.delayNextReplayReadCheckMs;
-                  fixture.delayNextReplayReadCheckMs = 0;
-                  await new Promise<void>((resolve) =>
-                    setTimeout(resolve, delay),
-                  );
+                  gate.entered = true;
+                  await gate.waiting;
                 }
                 if (
                   query.params.actionId === "replay.read" &&
