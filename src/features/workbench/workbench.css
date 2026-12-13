@@ -751,7 +751,7 @@
 }
 .workbench-send {
   display: grid;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
   box-shadow: inset 0 1px var(--border);
   padding: 0 var(--workbench-inset) var(--workbench-block-inset);
   flex-shrink: 0;
@@ -772,9 +772,11 @@
   /* 长草稿重排保持在编辑框内，外层仍按可见尺寸布局。 */
   contain: layout;
   grid-template-rows: minmax(0, 1fr) var(--workbench-stat-height);
-  height: var(--workbench-draft-height, 5.5rem);
+  height: calc(
+    var(--workbench-panel-height, 0px) - var(--workbench-panel-overhead, 0px)
+  );
   min-height: 5.5rem;
-  max-height: 12rem;
+  max-height: clamp(5.5rem, 35dvh, 12rem);
   resize: vertical;
   overflow: hidden;
   flex: 1;
@@ -2027,6 +2029,11 @@
   }
 }
 @container serial-workbench (max-width:590px) {
+  .workbench-compose-toolbar {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: var(--workbench-block-inset);
+  }
   .workbench-receive-toolbar {
     column-gap: calc(var(--workbench-gap) / 2);
   }

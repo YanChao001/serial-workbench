@@ -41,7 +41,7 @@ import {
   parseHex,
 } from "@serial-workbench/host-client";
 import { WorkbenchIconButton } from "./workbench-icon-button";
-import { useComposerToastOffset } from "./use-composer-toast-offset";
+import { useComposerLayout } from "./use-composer-layout";
 import {
   operationFailureEventKey,
   operationFailureKey,
@@ -301,7 +301,7 @@ export function SendPanel({
   terminalSettings,
   presentationLabels,
 }: SendPanelProps) {
-  const composer = useComposerToastOffset();
+  const composer = useComposerLayout();
   const draftInput = useRef<HTMLTextAreaElement>(null);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
