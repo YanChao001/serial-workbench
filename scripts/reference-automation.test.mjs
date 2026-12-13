@@ -2,8 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { register } from "../packages/plugin-sdk/examples/reference-automation/main.ts";
 
-for (const late of [false, true]) {
-  test(`automation reads a retained ${late ? "late" : "on-time"} reply at the polling deadline`, async (t) => {
+// The TX receipt is stamped at 1 ms. Keep the source clock independent of SDK polling.
+for (const [scenario, rxNs, lateResponseWaitMs, evidence] of [
+  ["early echo before the TX receipt", 0, 0, "source"],
+  ["same TX and RX time", 1_000_000, 0, "source"],
+  ["on-time reply", 50_000_000, 0, "source"],
+  ["reply at the deadline", 51_000_000, 0, "source"],
+  ["reply 1 ns late", 51_000_001, 50, "lateResponse"],
+  ["late reply", 100_000_000, 50, "lateResponse"],
+  ["reply at the late limit", 101_000_000, 50, "lateResponse"],
+  ["reply outside the late window", 101_000_001, 50, undefined],
+]) {
+  test(`automation at the polling deadline: ${scenario}`, async (t) => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, "performance");
     let now = 0;
     Object.defineProperty(globalThis, "performance", {
@@ -21,20 +31,36 @@ for (const late of [false, true]) {
     };
     const bytesBase64 = "QQ==";
     const operationId = "write";
-    const tx = {
+    const time = (ns) => ({ clockId: "source", sourceMonoNs: String(ns) });
+    const intent = {
       ...session,
-      kind: "tx",
-      eventSeq: "2",
-      time: { clockId: "source", sourceMonoNs: "1000000" },
+      kind: "tx_intent",
+      eventSeq: "1",
+      time: time(0),
       payload: { operationId },
+    };
+    // Virtual Echo may publish RX while the Host is settling the write.
+    const early = rxNs < 1_000_000;
+    const tx = {
+      ...intent,
+      kind: "tx",
+      eventSeq: early ? "3" : "2",
+      time: time(1_000_000),
+    };
+    const rx = {
+      ...session,
+      kind: "rx",
+      eventSeq: early ? "2" : "3",
+      time: time(rxNs),
+      payload: { bytesBase64, byteStart: "0", byteEnd: "1" },
     };
     const source = {
       hostId: session.hostId,
       sessionId: session.sessionId,
       sessionEpoch: session.sessionEpoch,
       direction: "rx",
-      eventStart: "3",
-      eventEnd: "4",
+      eventStart: early ? "2" : "3",
+      eventEnd: early ? "3" : "4",
       byteStart: "0",
       byteEnd: "1",
     };
@@ -48,12 +74,13 @@ for (const late of [false, true]) {
     });
     assert.ok(handler);
     let reads = 0;
+    const calls = [];
     const result = await handler(
       {
         target: session,
         params: {
           responseTimeoutMs: 50,
-          lateResponseWaitMs: late ? 50 : 0,
+          lateResponseWaitMs,
           steps: [{ sendBase64: bytesBase64, expectBase64: bytesBase64 }],
         },
       },
@@ -61,6 +88,7 @@ for (const late of [false, true]) {
         signal: new AbortController().signal,
         actions: {
           async invokeChild({ actionId }) {
+            calls.push(actionId);
             if (actionId === "lease.acquire")
               return {
                 state: "running",
@@ -100,29 +128,17 @@ for (const late of [false, true]) {
             if (reads === 1)
               return { events: [], nextEventSeq: "1", hasMore: false };
             if (reads === 2) {
-              // The Host took a snapshot before the reply was retained. On return
-              // to the SDK, its local polling deadline has already elapsed.
-              now = late ? 101 : 51;
+              // The SDK deadline elapses during the read, before the last event is visible.
+              now = 51 + lateResponseWaitMs;
               return {
-                events: [{ ...tx, kind: "tx_intent", eventSeq: "1" }, tx],
+                events: [intent, early ? rx : tx],
                 nextEventSeq: "3",
                 hasMore: false,
               };
             }
             assert.equal(startEventSeq, "3");
             return {
-              events: [
-                {
-                  ...session,
-                  kind: "rx",
-                  eventSeq: "3",
-                  time: {
-                    clockId: "source",
-                    sourceMonoNs: late ? "100000000" : "50000000",
-                  },
-                  payload: { bytesBase64, byteStart: "0", byteEnd: "1" },
-                },
-              ],
+              events: [early ? tx : rx],
               nextEventSeq: "4",
               hasMore: false,
             };
@@ -131,14 +147,15 @@ for (const late of [false, true]) {
         progress: { report() {} },
       },
     );
-    const outcome = late ? "response_timeout" : "matched";
+    const outcome = evidence === "source" ? "matched" : "response_timeout";
     assert.deepEqual(result, {
       outcome,
-      completedSteps: late ? 0 : 1,
+      completedSteps: outcome === "matched" ? 1 : 0,
       attempted: [
-        { operationId, outcome, [late ? "lateResponse" : "source"]: source },
+        { operationId, outcome, ...(evidence && { [evidence]: source }) },
       ],
     });
+    assert.deepEqual(calls, ["lease.acquire", "session.tx", "lease.release"]);
     assert.equal(reads, 3);
   });
 }
