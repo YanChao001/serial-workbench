@@ -700,6 +700,92 @@ async fn sdk_stdio_read_only_blocks_writes_and_controls_until_explicit_release()
 }
 
 #[tokio::test]
+async fn sdk_stdio_queue_timeout_does_not_write_after_exclusive_lease_release() {
+    use serde_json::json;
+
+    let (opener, effects) = observed_echo(None);
+    with_virtual_session(
+        opener,
+        vec!["device.modify".into(), "content.read".into()],
+        move |tools, session, _| async move {
+            // acquire 在持租期间保持运行，以会话读回作为取得租约的依据。
+            let owner = tools
+                .submit(
+                    &session,
+                    "lease.acquire",
+                    json!({"kind":"exclusive","ttlMs":"30000"}),
+                    None,
+                )
+                .await;
+            let lease = tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if let Some(lease) = tools.snapshot(&session).await.lease {
+                        break lease;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("exclusive lease was not published");
+            assert_eq!(lease.kind, LeaseKind::Exclusive);
+            assert_eq!(lease.state, LeaseState::Active);
+            assert_eq!(lease.execution_mode, ExecutionMode::Interactive);
+            assert_eq!(lease.owner_operation_id, owner.operation_id);
+            assert_eq!(lease.actor_id, owner.actor_id);
+            assert_eq!(lease.session_id, session.id);
+            assert_eq!(Some(lease.session_epoch), session.session_epoch);
+
+            // 同一操作者不附带 leaseId，仍须按普通发送排队。
+            let expired = tools
+                .invoke(
+                    &session,
+                    "session.tx",
+                    json!({"bytesBase64":"QQ==","queueWaitMs":"100","writeWaitMs":"1000"}),
+                    None,
+                )
+                .await;
+            assert_eq!(expired.actor_id, lease.actor_id);
+            assert_eq!(expired.state, OperationState::Interrupted, "{expired:?}");
+            let Some(ActionResult::Tx(receipt)) = expired.result else {
+                panic!("Expected a rejected TX receipt");
+            };
+            assert_eq!(receipt.outcome, TxOutcome::Rejected);
+            assert_eq!(receipt.backend_error.unwrap().code, "QUEUE_TIMEOUT");
+            assert!(receipt.accepted_ranges.is_empty() && receipt.unknown_ranges.is_empty());
+            assert_eq!(tools.snapshot(&session).await.lease.as_ref(), Some(&lease));
+            assert!(effects.lock().unwrap().is_empty());
+
+            let release = tools
+                .invoke(&session, "lease.release", json!({"leaseId":lease.lease_id}), None)
+                .await;
+            let settled_owner = tools.wait(&owner).await;
+            assert_eq!(release.state, OperationState::Succeeded, "{release:?}");
+            assert_eq!(settled_owner.state, OperationState::Succeeded, "{settled_owner:?}");
+            assert_eq!(release.result, settled_owner.result);
+            assert_eq!(release.result, Some(ActionResult::Lease(Lease {
+                state: LeaseState::Released,
+                ..lease
+            })));
+            assert!(effects.lock().unwrap().is_empty());
+
+            // 改用不同字节，明确区分新请求与过期项迟到执行。
+            let sent = tools
+                .invoke(
+                    &session,
+                    "session.tx",
+                    json!({"bytesBase64":"T0s=","writeWaitMs":"1000"}),
+                    None,
+                )
+                .await;
+            assert_ne!(sent.operation_id, expired.operation_id);
+            assert_eq!(sent.state, OperationState::Succeeded, "{sent:?}");
+            assert!(matches!(sent.result, Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Accepted));
+            assert_eq!(effects.lock().unwrap().as_slice(), &[EchoEffect::Write(b"OK".to_vec())]);
+        },
+    ).await;
+}
+
+#[tokio::test]
 async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
     let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let mut server = HostServer::bind(directory.path()).await.unwrap();
