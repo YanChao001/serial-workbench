@@ -70,6 +70,31 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    // TypeScript 规则集关闭了 no-undef，纯 JS 脚本仍需检查平台分支中的未声明引用。
+    files: [
+      "*.config.js",
+      "scripts/**/*.mjs",
+      "e2e/**/*.mjs",
+      "wdio*.mjs",
+      "crates/host/src/node_backend/**/*.mjs",
+    ],
+    rules: { "no-undef": "error" },
+  },
+  {
+    // 驱动脚本还会把回调交给浏览器执行。
+    files: ["e2e/**/*.mjs", "scripts/ci-windows-desktop-update.mjs"],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ["e2e/specs/**/*.mjs"],
+    languageOptions: { globals: { describe: "readonly", it: "readonly" } },
+  },
+  {
+    // owner.rs 将 transport.mjs 与引导脚本合并后执行。
+    files: ["crates/host/src/node_backend/bootstrap.mjs"],
+    languageOptions: { globals: { createPluginTransportLane: "readonly" } },
+  },
+  {
     files: ["src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}"],
     ignores: ["src/components/ui/**", "src/lib/generated/**"],
     rules: {

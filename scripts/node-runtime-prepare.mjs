@@ -293,7 +293,7 @@ export function prepareNodeRuntime({
             materials,
             executable,
             spec,
-            run: tool,
+            run: runBuildTool,
           })
         : null;
     const observed = runSelfTest
