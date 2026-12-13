@@ -9,7 +9,12 @@ import { formatHex } from "@serial-workbench/host-client";
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import { continuesMessage } from "@/lib/stream-source";
 import { createTextDecoder } from "@/lib/text-encoding";
-import { decodeBytes, sliceRawBytes, streamSourceKey } from "./stream-model";
+import {
+  decodeBytes,
+  partialCodeUnit,
+  sliceRawBytes,
+  streamSourceKey,
+} from "./stream-model";
 
 export const LONG_RECORD_PAGE_BYTES = 65_536;
 export type LongRecordMode = TerminalMode | "split";
@@ -23,10 +28,15 @@ const PAGE_LOOKBEHIND: Partial<Record<TextEncoding, bigint>> = {
   latin1: 0n,
 };
 
-function partialCodeUnit(encoding: TextEncoding, fragmentOffset: bigint) {
-  return encoding === "utf-16le" || encoding === "utf-16be"
-    ? fragmentOffset % 2n
-    : 0n;
+function reachesMessageEnd(
+  message: MessageFragment,
+  start: string | bigint,
+  end: string | bigint,
+) {
+  return (
+    BigInt(message.fragmentOffset) + BigInt(end) - BigInt(start) ===
+    BigInt(message.messageLength)
+  );
 }
 
 /** 折叠正文按页读取，只有后续短记录才需要延续前文的解码状态。 */
@@ -37,14 +47,14 @@ export function createStreamRowTextDecoder(encoding: TextEncoding) {
   let previous: DataEvent | undefined;
   let previousSource: string;
   let fragmentOffset = 0n;
-  function decode(bytes: Uint8Array) {
+  function decode(bytes: Uint8Array, stream = true) {
     if (!decoder) {
       decoder = createTextDecoder(encoding, {
         ignoreBOM: fragmentOffset !== 0n,
       });
       if (partialCodeUnit(encoding, fragmentOffset)) bytes = bytes.subarray(1);
     }
-    return decoder.decode(bytes, { stream: true });
+    return decoder.decode(bytes, { stream });
   }
   function reset() {
     previous = undefined;
@@ -66,14 +76,12 @@ export function createStreamRowTextDecoder(encoding: TextEncoding) {
             !continuesMessage(previous, event)))
       )
         reset();
+      const message = event.kind === "rx" ? event.payload.message : undefined;
       if (!previous)
-        fragmentOffset =
-          event.kind === "rx" && event.payload.message
-            ? BigInt(event.payload.message.fragmentOffset)
-            : 0n;
+        fragmentOffset = message ? BigInt(message.fragmentOffset) : 0n;
       previous = event;
       previousSource = source;
-      const { bytesBase64 } = event.payload;
+      const { bytesBase64, byteStart, byteEnd } = event.payload;
       if (folded) {
         deferred.push(bytesBase64);
         return { source, text: "", bytes: undefined };
@@ -81,7 +89,10 @@ export function createStreamRowTextDecoder(encoding: TextEncoding) {
       for (const encoded of deferred) decode(decodeBytes(encoded));
       deferred.length = 0;
       const bytes = decodeBytes(bytesBase64);
-      return { source, text: decode(bytes), bytes };
+      // 已到报文末尾的残缺字符不能继续等待下一条消息。
+      const stream =
+        !message || !reachesMessageEnd(message, byteStart, byteEnd);
+      return { source, text: decode(bytes, stream), bytes };
     },
   };
 }
@@ -209,8 +220,7 @@ export function presentLongRecordPage(
   const texts: string[] = [];
   const incompleteMessage =
     record.message !== undefined &&
-    fragmentOffset + record.end - record.offset <
-      BigInt(record.message.messageLength);
+    !reachesMessageEnd(record.message, record.offset, record.end);
   for (const part of record.parts) {
     if (part.offset >= end) break;
     if (part.end <= decodeFrom) continue;

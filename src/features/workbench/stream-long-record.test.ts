@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import * as base64 from "@/lib/base64";
+import { ansiReceiveTail, createAnsiBatchDecoder } from "./ansi-receive";
 import {
   collectLongStreamRecords,
   createStreamRowTextDecoder,
@@ -40,6 +41,51 @@ function packet(
     },
   } satisfies HistoryStreamItem;
 }
+
+function adjacentMessages() {
+  const first = packet(Uint8Array.of(65, 0xe4), 0, 2n, "1");
+  const next = packet(Uint8Array.of(0xb8, 0xad, 66), 2, 3n, "2");
+  next.event.payload.message.messageId = "next";
+  next.event.payload.message.fragmentOffset = "0";
+  return [first, next] as const;
+}
+
+it("finishes each complete message without combining bytes from adjacent messages", () => {
+  const [first, next] = adjacentMessages();
+  const decoder = createStreamRowTextDecoder("utf-8");
+  expect(decoder.present(first.event, false).text).toBe("A\uFFFD");
+  expect(decoder.present(next.event, false).text).toBe("\uFFFD\uFFFDB");
+});
+
+it("preserves both ANSI messages but never joins their incomplete characters", () => {
+  const packets = ansiReceiveTail(adjacentMessages());
+  expect(createAnsiBatchDecoder("utf-8")(packets, 0)).toEqual({
+    text: "A\uFFFD\uFFFD\uFFFDB",
+    offset: 2,
+  });
+});
+
+it("keeps an unfinished serial character across successive ANSI writes", () => {
+  const packets = ansiReceiveTail(adjacentMessages()).map((event) => ({
+    ...event,
+    payload: { ...event.payload, message: undefined },
+  }));
+  const decode = createAnsiBatchDecoder("utf-8");
+  const first = decode(packets.slice(0, 1), 0);
+  expect(first).toEqual({ text: "A", offset: 1 });
+  expect(decode(packets, first.offset)).toEqual({ text: "中B", offset: 2 });
+});
+
+it("holds an incomplete character until the last fragment at a full-width offset", () => {
+  const length = 9_007_199_254_740_993n;
+  const first = packet(Uint8Array.of(0xe4, 0xb8), 0, length, "1").event;
+  const last = packet(Uint8Array.of(0xad), 2, length, "2").event;
+  first.payload.message.fragmentOffset = String(length - 3n);
+  last.payload.message.fragmentOffset = String(length - 1n);
+  const decoder = createStreamRowTextDecoder("utf-8");
+  expect(decoder.present(first, false).text).toBe("");
+  expect(decoder.present(last, false).text).toBe("中");
+});
 
 it.each([false, true])(
   "decodes split UTF-8 only within one message (folded=%s)",
@@ -82,6 +128,10 @@ it("pages a long retained message and decodes UTF-8 across the page boundary", (
     text: "中Z",
     hex: "B8 AD 5A",
   });
+  const packets = ansiReceiveTail(items);
+  const decode = createAnsiBatchDecoder("utf-8");
+  expect(decode(packets, 0)).toEqual({ text: first.text, offset: 1 });
+  expect(decode(packets, 1)).toEqual({ text: last.text, offset: 2 });
 });
 
 it("does not flush an unfinished message as a broken character when displaying its current last page", () => {
@@ -97,6 +147,20 @@ it("does not flush an unfinished message as a broken character when displaying i
   expect(page()).toMatchObject({ text: "A", hex: "41 F0 9F" });
   items.push(packet(Uint8Array.of(0x98, 0x80), 3, declared, "2"));
   expect(page()).toMatchObject({ text: "A😀", hex: "41 F0 9F 98 80" });
+});
+
+it("flushes a truncated character at the declared end of a retained long message", () => {
+  const length = BigInt(LONG_RECORD_PAGE_BYTES + 1);
+  const items = [
+    packet(Uint8Array.of(65, 0xe4), LONG_RECORD_PAGE_BYTES - 1, length, "1"),
+  ];
+  const record = collectLongStreamRecords(projectStreamItems(items), items).get(
+    0,
+  )!;
+  expect(presentLongRecordPage(record, 0, "split", "utf-8")).toMatchObject({
+    text: "A\uFFFD",
+    hex: "41 E4",
+  });
 });
 
 it("summarizes a declared full-width length without joining or allocating missing data", () => {

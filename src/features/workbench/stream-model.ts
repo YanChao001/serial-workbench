@@ -1,4 +1,8 @@
-import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
+import type {
+  RawEvent,
+  StreamItem,
+  TextEncoding,
+} from "@serial-workbench/contracts";
 import { encodeSend } from "@serial-workbench/host-client";
 import { base64ToBytes as decodeBytes } from "@/lib/base64";
 import { continuesMessage, streamSourceKey } from "@/lib/stream-source";
@@ -78,6 +82,16 @@ export function findNextStreamMatch(
   return first;
 }
 
+/** 裁剪后的报文可能从 UTF-16 码元的第二个字节开始。 */
+export function partialCodeUnit(
+  encoding: TextEncoding,
+  fragmentOffset: bigint,
+) {
+  return encoding === "utf-16le" || encoding === "utf-16be"
+    ? fragmentOffset % 2n
+    : 0n;
+}
+
 /** 统一接收连续性边界，文本、HEX 与正则搜索共用。 */
 export function* streamSearchChunks(
   items: readonly StreamItem[],
@@ -113,6 +127,8 @@ export function* streamSearchChunks(
     yield {
       itemIndex,
       start,
+      fragmentOffset:
+        event.kind === "rx" ? event.payload.message?.fragmentOffset : undefined,
       continuous:
         start === previousEnd &&
         source === previousSource &&

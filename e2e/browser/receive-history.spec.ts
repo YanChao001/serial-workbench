@@ -999,6 +999,17 @@ test("copying adjacent messages keeps their HEX bytes but decodes each message s
     ],
   );
   const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const fragments = ["A\uFFFD", "\uFFFD\uFFFDB"];
+  await expect(
+    terminal.getByRole("log").locator(".workbench-payload"),
+  ).toHaveText(fragments);
+  await terminal.getByRole("button", { name: "Display options" }).click();
+  await page.getByRole("button", { name: "ANSI terminal" }).click();
+  await page.keyboard.press("Escape");
+  const ansi = page.getByRole("region", { name: "ANSI terminal" });
+  await expect(ansi.locator(".xterm-rows > div").first()).toHaveText(
+    fragments.join(""),
+  );
   await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
   const hex = terminal.getByRole("log").locator("[data-hex-source]");
   await expect(hex).toHaveCount(2);
@@ -1016,7 +1027,7 @@ test("copying adjacent messages keeps their HEX bytes but decodes each message s
     page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1));
   await choose(page, "Decoding", "UTF-8");
   await copy.click();
-  await expect.poll(clipboard).toBe("A\uFFFD\uFFFD\uFFFDB");
+  await expect.poll(clipboard).toBe(fragments.join(""));
   await choose(page, "Selection format", "HEX");
   await copy.click();
   await expect.poll(clipboard).toBe("41 E4 B8 AD 42");
