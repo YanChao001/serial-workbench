@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { overlapMs } from "../e2e/paired-browser-rendering-trace.mjs";
+import {
+  overlapMs,
+  preRenderWindow,
+} from "../e2e/paired-browser-rendering-trace.mjs";
 import { binaryBytes, chunkBytes } from "../e2e/browser/receive-view.ts";
 
 const source = binaryBytes();
@@ -51,12 +54,20 @@ export function inputTiming(sample, browser) {
     .sort((a, b) => a.startMs - b.startMs);
   const queueMs = deliveredMs - eventMs;
   const totalMs = nextFrameMs - eventMs;
+  const gap = preRenderWindow(sample, browser);
   return {
     action,
     chunks: sample.chunks,
     ...(sample.mainThreadMs && { mainThreadMs: sample.mainThreadMs }),
     queueMs,
     afterDeliveryMs: nextFrameMs - deliveredMs,
+    deliveryPhasesMs: gap
+      ? {
+          throughLastScript: gap.last - deliveredMs,
+          beforeRender: gap.render - gap.last,
+          fromRenderStart: nextFrameMs - gap.render,
+        }
+      : null,
     totalMs,
     longFrameScriptOverlapMs: scripts
       ? {

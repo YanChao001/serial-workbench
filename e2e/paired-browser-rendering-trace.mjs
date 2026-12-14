@@ -46,6 +46,34 @@ export function overlapMs(spans, start, end) {
   return elapsed;
 }
 
+// 只在同一长帧内定位送达后的最后一段已记录脚本，不能把未记录区间归为浏览器空闲。
+export function preRenderWindow(sample, { frameProbe, pageStartMs }) {
+  if (!frameProbe?.longFrames) return;
+  const { deliveredMs, nextFrameMs } = sample;
+  const offset = frameProbe.pageStartMs - pageStartMs;
+  for (const frame of frameProbe.longFrames) {
+    if (frame.renderStartMs === undefined) continue;
+    const start = frame.startMs + offset;
+    const render = frame.renderStartMs + offset;
+    if (
+      start > deliveredMs ||
+      start + frame.durationMs < nextFrameMs ||
+      render < deliveredMs ||
+      render > nextFrameMs
+    )
+      continue;
+    let last;
+    for (const script of frame.scripts) {
+      const from = script.startMs + offset;
+      const end = from + script.durationMs;
+      if (from >= render || end <= deliveredMs || script.durationMs <= 0)
+        continue;
+      last = Math.max(last ?? deliveredMs, Math.min(end, render));
+    }
+    if (last !== undefined) return { last, render };
+  }
+}
+
 const receiveTasks = new Map([
   ["ThreadControllerImpl::RunTask", "task"],
   ["RunTask", "task"],
@@ -107,9 +135,11 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   const samples = [...report.controls, ...report.tailControls];
   for (const sample of samples) {
     const { eventMs, deliveredMs, nextFrameMs } = sample;
+    const gap = preRenderWindow(sample, report);
     sample.mainThreadMs = {
       queue: windowMs(eventMs, deliveredMs),
       afterDelivery: windowMs(deliveredMs, nextFrameMs),
+      ...(gap && { beforeRender: windowMs(gap.last, gap.render) }),
     };
   }
   assert.ok(
