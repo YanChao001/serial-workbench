@@ -289,6 +289,10 @@ impl ConfigurationChange {
         self.resume.take();
     }
 }
+enum ConfigurationReply {
+    NotStarted(HostError),
+    Outcome(BackendResult<ConfigApplication>),
+}
 enum BackendCommand {
     SampleInputs(InputSample),
     Drain(
@@ -305,7 +309,7 @@ enum BackendCommand {
     Configure(
         SerialConfiguration,
         BackendAdmission,
-        oneshot::Sender<BackendResult<ConfigApplication>>,
+        oneshot::Sender<ConfigurationReply>,
         mpsc::Receiver<()>,
     ),
     Control(
@@ -1722,12 +1726,17 @@ impl Session {
     ) -> HostResult<ConfigurationChange> {
         let (send, receive) = oneshot::channel();
         let (resume, resumed) = mpsc::sync_channel(1);
-        // 仅投递失败能确定驱动没有收到请求。投递后丢失回执仍交由配置边界处理。
         self.sender
             .try_send(BackendCommand::Configure(config, admission, send, resumed))
             .map_err(mailbox_error)?;
+        // 设备线程明确确认未开始时才可撤销暂停。丢失回执仍须记录不确定边界。
+        let result = match receive.await {
+            Ok(ConfigurationReply::NotStarted(error)) => return Err(error),
+            Ok(ConfigurationReply::Outcome(result)) => result,
+            Err(_) => Err(unavailable().into()),
+        };
         Ok(ConfigurationChange {
-            result: Some(receive.await.unwrap_or_else(|_| Err(unavailable().into()))),
+            result: Some(result),
             resume: Some(resume),
         })
     }
@@ -2170,7 +2179,7 @@ fn owner_loop(
                         }));
                     }
                     BackendCommand::Configure(_, _, reply, _) => {
-                        let _ = reply.send(Err(closing_error().into()));
+                        let _ = reply.send(ConfigurationReply::NotStarted(closing_error()));
                     }
                     BackendCommand::Control(_, _, reply) | BackendCommand::Drain(_, _, reply) => {
                         let _ = reply.send(Err(closing_error().into()));
@@ -2330,30 +2339,34 @@ fn owner_loop(
                 }
             }
             Ok(BackendCommand::Configure(config, admission, send, resumed)) => {
-                let result = if pending.is_some()
+                let admitted = if closing.load(Ordering::SeqCst) {
+                    Err(closing_error())
+                } else if pending.is_some()
                     || writing.is_some()
                     || line_control.is_some()
                     || checking_replay.is_some()
                 {
-                    Err(
-                        HostError::new("HOST_BUSY", "Pending I/O owns the configuration boundary")
-                            .into(),
-                    )
+                    Err(HostError::new(
+                        "HOST_BUSY",
+                        "Pending I/O owns the configuration boundary",
+                    ))
                 } else {
-                    admission
-                        .begin(&snapshot, clock.as_ref(), false)
-                        .map_err(BackendError::from)
-                        .and_then(|()| backend.configure(&config))
+                    admission.begin(&snapshot, clock.as_ref(), false)
                 };
-                let _ = send.send(result);
-                loop {
-                    match resumed.recv_timeout(Duration::from_millis(20)) {
-                        Ok(()) => break,
-                        Err(mpsc::RecvTimeoutError::Timeout) if !closing.load(Ordering::SeqCst) => {
-                        }
-                        _ => {
-                            closing.store(true, Ordering::SeqCst);
-                            break;
+                if let Err(error) = admitted {
+                    let _ = send.send(ConfigurationReply::NotStarted(error));
+                } else {
+                    // 驱动一旦开始改参，即使报错也须等待配置边界结算。
+                    let _ = send.send(ConfigurationReply::Outcome(backend.configure(&config)));
+                    loop {
+                        match resumed.recv_timeout(Duration::from_millis(20)) {
+                            Ok(()) => break,
+                            Err(mpsc::RecvTimeoutError::Timeout)
+                                if !closing.load(Ordering::SeqCst) => {}
+                            _ => {
+                                closing.store(true, Ordering::SeqCst);
+                                break;
+                            }
                         }
                     }
                 }
@@ -3518,7 +3531,11 @@ mod mailbox_tests {
         assert_eq!(support::receipt(&sent).outcome, TxOutcome::Accepted);
     }
 
-    async fn configure_even(h: &support::Harness, target: &Target, revision: U64) -> Operation {
+    async fn start_configure_even(
+        h: &support::Harness,
+        target: &Target,
+        revision: U64,
+    ) -> Operation {
         let mut call = h.call(
             target,
             "session.configure",
@@ -3528,8 +3545,48 @@ mod mailbox_tests {
             }}),
         );
         call.expected_revision = Some(revision);
-        let op = h.invoke(call).await;
-        h.wait(&op.operation_id).await
+        h.invoke(call).await
+    }
+
+    #[tokio::test]
+    async fn cancelled_mailbox_configure_keeps_the_original_session_writable() {
+        let configured = Arc::new(AtomicBool::new(false));
+        let observed = configured.clone();
+        let h = support::Harness::with_probe(support::Probe {
+            on_configured: Some(Box::new(move |_| observed.store(true, Ordering::SeqCst))),
+            ..Default::default()
+        })
+        .await;
+        let target = h.open("cancel-configure").await;
+        let session = h.host.devices().session(&target).unwrap();
+        let before = session.snapshot().unwrap();
+        let cursor = h.host.streams().current_cursor(&target).unwrap();
+        // 临时暂停已生效，但设备线程仍在读取，无法开始本次改参。
+        let gate = hold_read(&h).await;
+        let op = start_configure_even(&h, &target, before.revision).await;
+        support::until(|| session.snapshot().unwrap().tx_gate == TxGate::ConfigurationPending)
+            .await;
+        h.cancel(&op).await;
+        let pending = h.store.get(&h.actor, &op.operation_id).unwrap().state;
+        gate.release();
+        let done = h.wait(&op.operation_id).await;
+        assert_eq!(pending, OperationState::CancelRequested);
+        assert!(!configured.load(Ordering::SeqCst));
+        assert_eq!(done.state, OperationState::Cancelled, "{done:?}");
+        assert_eq!(done.error.unwrap().code, "CANCELLED");
+        assert!(done.result.is_none());
+        assert_eq!(session.snapshot().unwrap(), before);
+        let saved = h
+            .store
+            .read_document(&document_id(&before.device_id).unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(decode::<SessionSnapshot>(&saved.value).unwrap(), before);
+        assert_eq!(h.host.streams().current_cursor(&target).unwrap(), cursor);
+        let sent = h.send(&target).await;
+        h.host.shutdown().await.unwrap();
+        assert_eq!(support::receipt(&sent).outcome, TxOutcome::Accepted);
+        assert_eq!(h.write_count(), 1);
     }
 
     #[tokio::test]
@@ -3555,7 +3612,8 @@ mod mailbox_tests {
             for query in &mut queries {
                 poll_pending(query.as_mut()).await;
             }
-            let done = configure_even(&h, &target, before.revision).await;
+            let op = start_configure_even(&h, &target, before.revision).await;
+            let done = h.wait(&op.operation_id).await;
             gate.release();
             for query in queries {
                 query.await.unwrap();
@@ -3593,11 +3651,48 @@ mod mailbox_tests {
         receive.await.unwrap().unwrap();
         session.wait_terminated().await;
         let before = session.snapshot().unwrap();
-        let done = configure_even(&h, &target, before.revision).await;
+        let op = start_configure_even(&h, &target, before.revision).await;
+        let done = h.wait(&op.operation_id).await;
         assert_eq!(done.state, OperationState::Failed, "{done:?}");
         assert_eq!(done.error.unwrap().code, "BACKEND_DISCONNECTED");
         assert!(done.result.is_none());
         assert_eq!(session.snapshot().unwrap(), before);
+        h.host.shutdown().await.unwrap();
+    }
+
+    fn configuration_admission(h: &support::Harness, target: &Target) -> BackendAdmission {
+        BackendAdmission {
+            dispatch_fence: None,
+            tx_grants: None,
+            replay_source: None,
+            serial_bridge: None,
+            session_epoch: target.session_epoch.unwrap(),
+            actor_id: h.actor.id().clone(),
+            lease_id: None,
+            lease: Arc::new(Mutex::new(None)),
+            cancelled: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    #[tokio::test]
+    async fn closing_mailbox_configure_is_rejected_before_the_driver_starts() {
+        let h = support::Harness::new().await;
+        let target = h.open("closing-configure").await;
+        let session = h.host.devices().session(&target).unwrap();
+        let gate = hold_read(&h).await;
+        let mut request = Box::pin(session.configure(
+            SerialConfiguration::default(),
+            configuration_admission(&h, &target),
+        ));
+        poll_pending(request.as_mut()).await;
+        session.request_close().unwrap();
+        gate.release();
+        let Err(error) = request.await else {
+            panic!("a closing owner must reject the queued configuration")
+        };
+        assert_eq!(error.code, "HOST_BUSY");
+        session.finish_close().await.unwrap();
+        assert_eq!(session.snapshot().unwrap().state, SessionState::Closed);
         h.host.shutdown().await.unwrap();
     }
 
@@ -3609,17 +3704,7 @@ mod mailbox_tests {
         let gate = hold_read(&h).await;
         let mut request = Box::pin(session.configure(
             SerialConfiguration::default(),
-            BackendAdmission {
-                dispatch_fence: None,
-                tx_grants: None,
-                replay_source: None,
-                serial_bridge: None,
-                session_epoch: target.session_epoch.unwrap(),
-                actor_id: h.actor.id().clone(),
-                lease_id: None,
-                lease: Arc::new(Mutex::new(None)),
-                cancelled: Arc::new(AtomicBool::new(false)),
-            },
+            configuration_admission(&h, &target),
         ));
         // 已投递但 owner 在读取时退出，回执通道随邮箱一起断开。
         poll_pending(request.as_mut()).await;

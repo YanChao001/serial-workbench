@@ -429,7 +429,7 @@ impl TransmissionService {
         {
             Ok(change) => configuration_change.insert(change),
             Err(error) => {
-                // 未投递时只撤销本次临时暂停。断线、关闭和原有隔离仍生效。
+                // 驱动尚未开始改参时只撤销本次临时暂停。断线、关闭和原有隔离仍生效。
                 if paused {
                     {
                         let mut state = session.snapshot.lock().map_err(|_| invalid())?;
