@@ -84,12 +84,11 @@ struct PumpBudget {
     capture: Arc<Semaphore>,
     host: Arc<Semaphore>,
     peak: Arc<AtomicUsize>,
-    reader_credit: u64,
     #[cfg(test)]
     before_queue: crate::node_test_gates::GateSlot,
 }
 struct CapturedBatch {
-    entries: Vec<CaptureEntry>,
+    items: Vec<StreamItem>,
     source_index: usize,
     source_position: U64,
     observed_ns: u64,
@@ -220,7 +219,6 @@ impl CaptureService {
             capture: Arc::new(Semaphore::new(CAPTURE_QUEUE_BYTES)),
             host: self.queue_budget.clone(),
             peak: self.queue_peak.clone(),
-            reader_credit: reader_bytes as u64,
             #[cfg(test)]
             before_queue: self.before_queue.clone(),
         };
@@ -508,7 +506,11 @@ impl CaptureService {
                             continue;
                         }
                     };
-                    for entry in batch.entries {
+                    for item in batch.items {
+                        let entry = match item {
+                            StreamItem::Source { event } => CaptureEntry::Event(event),
+                            StreamItem::ReaderGap { gap } => CaptureEntry::ReaderGap(Box::new(gap)),
+                        };
                         let mut persist = |output| {
                             writer.push_observed(
                                 output,
@@ -1044,7 +1046,6 @@ async fn pump(
     budget: PumpBudget,
 ) -> HostResult<()> {
     let (source_index, reader) = source;
-    let mut granted = budget.reader_credit;
     loop {
         if *stopped.borrow() {
             return Ok(());
@@ -1071,26 +1072,12 @@ async fn pump(
             HOST_CAPTURE_QUEUE_BYTES - budget.host.available_permits(),
             Ordering::Relaxed,
         );
-        let items = batch
-            .batch()
-            .items
-            .iter()
-            .map(|item| match item {
-                StreamItem::Source { event } => CaptureEntry::Event(event.clone()),
-                StreamItem::ReaderGap { gap } => CaptureEntry::ReaderGap(Box::new(gap.clone())),
-            })
-            .collect();
         let files = runtime.files.clone();
-        let auth = runtime.auth.clone();
+        let subscription = reader.clone();
         let r = reference.clone();
         let a = actor.clone();
         let sender = sender.clone();
-        let stamp = batch.stamp.clone().ok_or_else(|| {
-            HostError::new(
-                "PERMISSION_DENIED",
-                "Capture requires bound recording grants",
-            )
-        })?;
+
         let source_position = batch.batch().cursor.position;
         #[cfg(test)]
         let before_queue = batch
@@ -1108,12 +1095,10 @@ async fn pump(
             if let Some(before_queue) = before_queue {
                 before_queue.arrive();
             }
-            // Admission is the authorization boundary. The writer drains admitted batches
-            // without holding the auth lock during file I/O.
-            auth.commit_grant_stamp(&stamp, || {
+            subscription.admit_capture(batch, |items| {
                 sender
                     .try_send(CapturedBatch {
-                        entries: items,
+                        items,
                         source_index,
                         source_position,
                         observed_ns: clock.mono_ns(),
@@ -1124,19 +1109,6 @@ async fn pump(
             })
         })
         .await?;
-        reader.mark_sent(&batch)?;
-        granted = granted.checked_add(encoded as u64).ok_or_else(invalid)?;
-        runtime
-            .streams
-            .credit(
-                &actor,
-                StreamCreditParams {
-                    subscription_id: reader.id().clone(),
-                    ack_cursor: batch.batch().cursor.clone(),
-                    granted_bytes_total: granted.into(),
-                },
-            )
-            .await?;
     }
 }
 fn inactive_state(state: CaptureState) -> CaptureState {

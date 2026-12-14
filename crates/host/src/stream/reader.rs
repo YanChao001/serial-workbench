@@ -116,6 +116,12 @@ impl PreparedRawBatch {
     }
 }
 impl ReaderState {
+    fn check_open(&self) -> HostResult<bool> {
+        if let Some(error) = &self.error {
+            return Err(error.clone());
+        }
+        Ok(!self.closed)
+    }
     fn discard_front(&mut self, source: &SourceInner, missing: &mut Option<ReaderGap>) -> bool {
         let Some(old) = self.queue.pop_front() else {
             return false;
@@ -335,10 +341,7 @@ impl RawSubscription {
     pub async fn try_next(&self) -> HostResult<Option<Arc<PreparedRawBatch>>> {
         self.0.authorize().await?;
         let mut state = self.0.state.lock().map_err(|_| busy())?;
-        if let Some(error) = &state.error {
-            return Err(error.clone());
-        }
-        if state.closed {
+        if !state.check_open()? {
             return Ok(None);
         }
         if let Some(batch) = &state.pending {
@@ -468,11 +471,53 @@ impl RawSubscription {
             if let Some(batch) = self.try_next().await? {
                 return Ok(Some(batch));
             }
-            if self.0.state.lock().map_err(|_| busy())?.closed {
+            // 空读后、等待通知前也可能发生撤权或溢出，不能当作正常关闭。
+            if !self.0.state.lock().map_err(|_| busy())?.check_open()? {
                 return Ok(None);
             }
             notified.await;
         }
+    }
+    /// 内部录制没有 IPC 重放。最终验权后只允许同步、非阻塞地转交当前批次。
+    pub(crate) fn admit_capture(
+        &self,
+        prepared: Arc<PreparedRawBatch>,
+        enqueue: impl FnOnce(Vec<StreamItem>) -> HostResult<()>,
+    ) -> HostResult<()> {
+        if self.0.ipc_delivery {
+            return Err(invalid());
+        }
+        let stamp = self.0.stamp.as_ref().ok_or_else(|| {
+            HostError::new(
+                "PERMISSION_DENIED",
+                "Capture requires bound recording grants",
+            )
+        })?;
+        self.0
+            .auth
+            .commit_grant_stamp(stamp, || {
+                let mut state = self.0.state.lock().map_err(|_| busy())?;
+                if !state.check_open()? {
+                    return Err(invalid());
+                }
+                if !state
+                    .pending
+                    .as_ref()
+                    .is_some_and(|batch| Arc::ptr_eq(batch, &prepared))
+                {
+                    return Err(invalid());
+                }
+                state.pending = None;
+                let prepared = Arc::try_unwrap(prepared).map_err(|_| invalid())?;
+                let IpcMessage::RawBatch { batch } = prepared.frame.body else {
+                    unreachable!();
+                };
+                // 写队列已预留独立预算。提交失败时不能推进游标或归还额度。
+                enqueue(batch.items)?;
+                state.credit.consume(batch.cursor, prepared.bytes as u64)
+            })
+            // 录制交接出错即终止该读者，释放授权锁后再清理积压和唤醒等待者。
+            .inspect_err(|error| self.0.end(Some(error.clone())))
     }
     pub fn mark_sent(&self, batch: &Arc<PreparedRawBatch>) -> HostResult<()> {
         let mut state = self.0.state.lock().map_err(|_| busy())?;
@@ -1323,6 +1368,73 @@ mod tests {
             capture.0.budget.used() + sent.delivery.as_ref().unwrap().bytes
         );
         assert!(recorded.delivery_lease().is_err());
+    }
+
+    #[tokio::test]
+    async fn empty_reader_keeps_the_failure_when_closed_before_waiting() {
+        let h = Harness::new().await;
+        let (_, raw, capture, _) = raw_and_capture(&h).await;
+        assert!(capture.try_next().await.unwrap().is_none());
+        capture.0.end(Some(overflow()));
+        let state = capture.0.state.lock().unwrap();
+        assert_eq!(state.check_open().unwrap_err().code, "READER_OVERFLOW");
+        drop(state);
+        raw.close();
+        assert!(!raw.0.state.lock().unwrap().check_open().unwrap());
+    }
+
+    #[tokio::test]
+    async fn capture_admission_moves_the_payload_and_returns_credit_only_on_success() {
+        let h = Harness::new().await;
+        let (source, raw, capture, meta) = raw_and_capture(&h).await;
+        source
+            .append_rx(meta.clone(), vec![0xff; 16_384].into(), None)
+            .unwrap();
+        let external = raw.try_next().await.unwrap().unwrap();
+        assert!(
+            raw.admit_capture(external, |_| panic!("IPC readers cannot bypass delivery"))
+                .is_err()
+        );
+        assert!(raw.try_next().await.unwrap().is_some());
+        let payload_ptr = |items: &[StreamItem]| {
+            let [StreamItem::Source { event }] = items else {
+                panic!("expected one event")
+            };
+            let RawPayload::Rx(rx) = &event.payload else {
+                panic!("expected RX")
+            };
+            rx.bytes_base64.as_str().as_ptr() as usize
+        };
+        let prepared = capture.try_next().await.unwrap().unwrap();
+        let original = payload_ptr(&prepared.batch().items);
+        let cursor = prepared.batch().cursor.clone();
+        let mut queued = None;
+        capture
+            .admit_capture(prepared, |items| {
+                queued = Some(items);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(payload_ptr(&queued.unwrap()), original);
+        {
+            let state = capture.0.state.lock().unwrap();
+            assert_eq!(state.credit.previous(), cursor);
+            assert_eq!(state.credit.available(), CAPTURE_WINDOW);
+            assert!(state.pending.is_none() && state.replay.is_empty());
+        }
+        source
+            .append_rx(meta, Arc::from(&b"tail"[..]), None)
+            .unwrap();
+        let tail = capture.try_next().await.unwrap().unwrap();
+        let error = capture
+            .admit_capture(tail, |_| {
+                Err(HostError::new("CAPTURE_IO_FAILED", "queue full"))
+            })
+            .unwrap_err();
+        assert_eq!(error.code, "CAPTURE_IO_FAILED");
+        let state = capture.0.state.lock().unwrap();
+        assert!(state.closed);
+        assert_eq!(state.credit.previous(), cursor);
     }
 
     #[tokio::test]
