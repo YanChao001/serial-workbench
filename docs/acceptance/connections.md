@@ -148,7 +148,7 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 断线后先扫描身份。让第一次扫描仍返回原设备，再在退避期间更换同名端口的插口。到期后阻塞新扫描，检查不会沿用旧身份打开，仍可处理停止和撤权。放行后应进入 `requires_rebind`，不消耗重试次数。 [内存目录回归](../../crates/host/tests/device_runtime.rs)
 
-**重号与清理失败同时发生。** 重开读取设备能力时加入同序列号的第二台设备，暂停未发布句柄的关闭。复核期间保持 `attempting`，即使退避已到期也不再尝试。关闭失败后必须以 `CONTROL_UNKNOWN` 停止，保留旧代次、一次尝试、零写入。关停报告仍包含原始关闭错误。修复前会提前报告重绑。四目标 `connection-presets` 的 `reconnect.log` 现要求 9 项通过，包含重号后的清理成功与失败两条路径。
+**重号与清理失败同时发生。** 重开读取设备能力时加入同序列号的第二台设备，暂停未发布句柄的关闭。复核期间保持 `attempting`，即使退避已到期也不再尝试。关闭失败后必须以 `CONTROL_UNKNOWN` 停止，保留旧代次、一次尝试、零写入。关停报告仍包含原始关闭错误。修复前会提前报告重绑。四目标 `connection-presets` 的 `reconnect.log` 现要求 9 项通过，包含重号后的清理成功与失败两条路径。[四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49293788686)已逐项核对候选 `fabe2691` 的来源、平台与用例。
 
 **打开期间换口。** 在驱动打开或读取能力时阻塞第二次打开，让 A 换口、B 占用原端口，再分别保持换口和恢复原状。凡目录已观察到变更，迟到的句柄均须关闭，旧会话仍断开且代次不变。清理中不消耗尝试次数，清理失败时以 `CONTROL_UNKNOWN` 停止并在关停报告中保留原错。清理成功后才可重新扫描和打开。若接纳时出现重号，清理成功后才进入 `requires_rebind`。移除重号设备也不能自动恢复本次任务。[受控换口回归](../../crates/host/tests/device_runtime.rs)
 
@@ -217,6 +217,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 本机证据位于 `.cache/conn-08-open-diagnostics-20261209-0505/`。`host.log` 的 SHA-256 为 `4c9b4f83e748de1e8eb43c8072d1ef80ad9f1968daf4925707427ae0d57f0961`，`unit-delivery.log` 为 `62489a57644c6b30b6754af2a6c588a8ddf53d4fcd1b0eb86ad5fbfcb65940e6`，`browser-delivery.log` 为 `bebe4de7c67732f8cc7f8a110426023e1e85edbe16515506fdff9d3a7dbf2802`，`browser-notice.log` 为 `6532dd0869ae2d3c4650fadb6baa47a055915bf2eef38ef23fcbfe12be408090`。两轮浏览器用的 `web-delivery/index.html` 为 `12908c71e3a2d51e7375d9c878106f29aff9bac69c9ee5536c1bfac206e5272b`。
 
 ## 连接时序编排（CONN-10）
+
+Windows 在 `fabe2691` 复跑下述独立 Host 用例。Virtual Echo 收到 `01 02 03`，成功后执行 `04`。超时与唤醒后取消均无尾步，打开前取消无子操作，端口已占用时无新增写入。另通过 16 项脚本、6 项组件和 1 项无头浏览器测试。
 
 在[显示会话回归](../../src/features/workbench/connection-sequence-tool.test.tsx)中，等待确认或接管时切换序列、换代或关闭面板。迟到的结果不能跳走、关闭新面板或报旧错误。同一代次的普通状态更新应允许原跳转完成，序列本身仍由 Host 结算。
 
