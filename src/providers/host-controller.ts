@@ -99,6 +99,37 @@ function asQueryResult(value: unknown) {
   return reply.result;
 }
 const rawNotificationDelayMs = 32;
+const operationNotificationDelayMs = 16;
+
+function summaryChange(
+  previous: readonly OperationSummary[],
+  next: readonly OperationSummary[],
+) {
+  if (previous.length !== next.length) return "immediate";
+  let progress = false;
+  for (const [index, item] of next.entries()) {
+    const old = previous[index]!;
+    if (old.operationId !== item.operationId) return "immediate";
+    if (old.revision === item.revision) {
+      if (JSON.stringify(old) !== JSON.stringify(item)) return "immediate";
+      continue;
+    }
+    // 只合并同一运行中操作的进度。顺序、归属、状态和错误变化立即发布。
+    if (
+      item.state !== "running" ||
+      BigInt(item.revision) < BigInt(old.revision) ||
+      JSON.stringify({
+        ...old,
+        revision: item.revision,
+        progress: item.progress,
+      }) !== JSON.stringify(item)
+    )
+      return "immediate";
+    progress = true;
+  }
+  return progress ? "progress" : "unchanged";
+}
+
 type HostUserActions = {
   connectDevice: typeof hostConnectDevice;
   connectionSequenceIntent?: typeof hostConnectionSequenceIntent;
@@ -395,7 +426,7 @@ export function createHostWorkspace(
             operation,
           ].slice(-128),
         },
-        deferNotification ? 16 : undefined,
+        deferNotification ? operationNotificationDelayMs : undefined,
       );
     }
     if (
@@ -491,7 +522,17 @@ export function createHostWorkspace(
     // Host orders active operations first, newest first within each group.
     const summaries = parseOperationsSnapshot(value).items.slice(0, 128);
     // 设备先就绪；首份有效操作投影到达后，通知才能建立历史基线。
-    change({ operationSummaries: summaries, operationSummariesReady: true });
+    const update = state.operationSummariesReady
+      ? summaryChange(state.operationSummaries, summaries)
+      : "immediate";
+    if (update !== "unchanged")
+      change(
+        { operationSummaries: summaries, operationSummariesReady: true },
+        !freshSnapshot && update === "progress"
+          ? operationNotificationDelayMs
+          : undefined,
+      );
+    // 即使摘要完全相同，新快照仍须按当前权限读取详情。
     operationRefresh = {
       summaries,
       all: freshSnapshot || operationRefresh?.all === true,
