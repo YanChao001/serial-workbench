@@ -25,7 +25,7 @@
 
 前两窗分别覆盖 `[5, 7)`、`[6, 8)`，两窗的缺值率均为 1/2。最后一窗裁剪为 `[7, 8)`，缺值率为 0。时间窗使用 `kind: "time"`，并声明 `clockId`、`originMonoNs` 和 `periodNs`，窗口长度和步长用纳秒。单次上限为 8192 个计划槽、512 个样本及 128 个窗口。
 
-运行 `node --test scripts/reference-statistics.test.mjs`，验证输入和报告 schema、半开边界、高位整数、尾窗、全缺样、无计划采样点及取消。准备验收包时，使用 `pnpm exec esbuild packages/plugin-sdk/examples/reference-statistics/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/reference-statistics/main.js`，再调用 `sign_reference_statistics` 示例签名。安装后按来源信任流程登记，并通过 Host 动作读回报告文件。
+运行 `node --test scripts/reference-statistics.test.mjs`，验证输入和报告 schema、半开边界、高位整数、尾窗、全缺样、无计划采样点及取消。对照[图表样本](./charts.md#有效样本横轴viz-01)检查相邻读数的总体标准差和正负抵消后的均值。缺样计入缺点率，不参与均值或方差的分母。准备验收包时，使用 `pnpm exec esbuild packages/plugin-sdk/examples/reference-statistics/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/reference-statistics/main.js`，再调用 `sign_reference_statistics` 示例签名。安装后按来源信任流程登记，并通过 Host 动作读回报告文件。
 
 四目标原生检查复用实际 Host 的 `native_node_dynamic_statistics_reads_windows_from_signed_package`。用 `pnpm plugin-sdk:fixture` 编译时纳入同源窗口扩展，测试按真实包清单和临时密钥签名。核对来源验证、显式执行信任、启用、Host 调用和有界结果读取，同时检查高位时间边界及两类空窗。
 

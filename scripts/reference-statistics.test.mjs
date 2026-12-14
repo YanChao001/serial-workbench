@@ -78,6 +78,28 @@ test("an overlapping count window gives precise positions and clips the last den
   assert.equal(report.windows[0].metrics.p50, 5);
 });
 
+test("window reports preserve small changes and signed offsets in the chart's sample range", () => {
+  const summarize = (values) =>
+    handler()({
+      firstPosition: "1",
+      expectedSlots: values.length + 1,
+      unit: "V",
+      samples: values.map((value, index) => ({
+        position: String(index + 1),
+        value: String(value),
+      })),
+      window: { kind: "count", length: "4", step: "4" },
+    }).windows[0];
+  const low = 1 - Number.EPSILON / 2;
+  const adjacent = summarize([low, 1]);
+  assert.equal(adjacent.metrics.deviation, (1 - low) / 2);
+  assert.equal(adjacent.missingCount, 1);
+  assert.equal(
+    summarize([-1_000_000, 1e-12, 1_000_000]).metrics.average,
+    1e-12 / 3,
+  );
+});
+
 test("time windows use a half-open grid and distinguish lost samples from unscheduled positions", () => {
   const params = {
     firstPosition: "10",

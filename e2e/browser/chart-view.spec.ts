@@ -388,6 +388,22 @@ test("expired positions leave the ramp and sine visible without drawing across a
   await path.dispose();
 });
 
+test("isolated chart shows the population deviation of adjacent samples across pages", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  await view.getByText("Statistics", { exact: true }).click();
+  const deviation = view.locator("#statistics dd").nth(3);
+  payloads.push(read("0", "0", [sample("1", 1 - Number.EPSILON / 2)]));
+  await expect(deviation).toHaveText("0 V");
+  payloads.push(read("1", "1", [sample("2", 1)]));
+  await expect(deviation).toHaveText("5.5511151E-17 V");
+  await switchToChinese(page);
+  await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(deviation).toHaveText("5.5511151E-17 V");
+});
+
 test("isolated chart keeps a small mean when opposite voltages cancel across pages", async ({
   page,
 }) => {
