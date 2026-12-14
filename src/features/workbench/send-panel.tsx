@@ -1231,7 +1231,8 @@ export function SendPanel({
           {escapeMessage}
         </p>
       )}
-      <span id={`${id}-send-reason`} className="sr-only">
+      {/* 按钮通过 aria-describedby 读取说明，编辑时无需排版这段不可见文字。 */}
+      <span id={`${id}-send-reason`} hidden>
         {sendButtonHint}
       </span>
       <WorkbenchNotice
