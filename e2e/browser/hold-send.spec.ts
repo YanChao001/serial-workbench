@@ -1,6 +1,42 @@
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
+test("send descriptions follow the draft without laying out hidden text or taking focus", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const send = page.getByRole("region", { name: "Send", exact: true });
+  const draft = send.getByRole("textbox", { name: "Send draft" });
+  const button = send.getByRole("button", { name: "Send", exact: true });
+  const empty = "Enter text or HEX bytes to send";
+  await expect(button).toHaveAccessibleDescription(empty);
+  await draft.fill("s");
+  await expect(button).toHaveAccessibleDescription(/Hold to repeat/);
+  await expect(draft).toBeFocused();
+  expect(
+    await button.evaluate((node) => {
+      const id = node.getAttribute("aria-describedby");
+      return id && document.getElementById(id)?.getClientRects().length;
+    }),
+  ).toBe(0);
+
+  await draft.fill("");
+  await expect(button).toHaveAccessibleDescription(empty);
+  await expect(draft).toBeFocused();
+  await draft.fill("at");
+  await expect(button).toBeEnabled();
+  await button.hover();
+  const tooltip = page.locator(".workbench-icon-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("Hold to repeat");
+  await expect(draft).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.sentBytes.length),
+  ).toBe(0);
+});
+
 test("one send button handles short presses and repeating in the active workbench", async ({
   page,
 }, info) => {
