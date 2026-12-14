@@ -4,6 +4,12 @@ import type {
   ObjectRef,
   Operation,
 } from "@serial-workbench/contracts";
+import { ContractValidationError } from "@serial-workbench/contracts";
+import {
+  recordingKey,
+  recordingReference,
+  matchesRecording,
+} from "./capture-receipt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { isOperationActive } from "@/lib/operation-state";
@@ -243,28 +249,10 @@ export function CaptureStorageAlerts({
       !isOperationActive(operation.state)
     )
       return null;
-    const result = operation.result;
-    if (result?.kind === "capture_status")
-      return (
-        <CaptureStatus
-          key={operation.operationId}
-          value={result.value}
-          read={read}
-          watchActions={watchActions}
-          labels={labels}
-          disabled={false}
-          noticeOnly
-        />
-      );
-    if (
-      result?.kind !== "reference" ||
-      result.value.resultRef.kind !== "capture"
-    )
-      return null;
     return (
-      <LiveCaptureStatus
-        key={operation.operationId}
-        reference={result.value.resultRef}
+      <RecordingStatus
+        key={recordingKey(operation)}
+        operation={operation}
         read={read}
         watchActions={watchActions}
         labels={labels}
@@ -289,6 +277,31 @@ type CaptureStatusProps = {
     replay?: { label: string; run: (reference: ObjectRef) => void };
   };
 };
+export function RecordingStatus({
+  operation,
+  read,
+  ...props
+}: Omit<CaptureStatusProps, "value"> & { operation: Operation }) {
+  const { operationId, result } = operation;
+  const checkedRead = useMemo<CaptureStatusReader | undefined>(
+    () =>
+      read &&
+      (async (reference, signal) => {
+        const status = await read(reference, signal);
+        if (!matchesRecording(status, operationId))
+          throw new ContractValidationError();
+        return status;
+      }),
+    [read, operationId],
+  );
+  const reference = recordingReference(operation);
+  if (!reference) return null;
+  if (result?.kind === "capture_status")
+    return <CaptureStatus {...props} value={result.value} read={checkedRead} />;
+  return checkedRead ? (
+    <LiveCaptureStatus {...props} reference={reference} read={checkedRead} />
+  ) : null;
+}
 export function CaptureStatus(props: CaptureStatusProps) {
   return (
     <CaptureStatusView key={captureKey(props.value.captureRef)} {...props} />
@@ -307,6 +320,7 @@ function CaptureStatusView({
 }: CaptureStatusProps & { fresh?: boolean }) {
   const [snapshot, setSnapshot] = useState({ value, status: value });
   const status = snapshot.value === value ? snapshot.status : value;
+  const [conflict, setConflict] = useState(false);
   const [readFailure, setReadFailure] = useState<Failure>();
   const [stopFailure, setStopFailure] = useState<Failure>();
   const [attempt, setAttempt] = useState(0);
@@ -368,6 +382,7 @@ function CaptureStatusView({
       try {
         const next = await read!(reference, controller.signal);
         if (!controller.signal.aborted) {
+          setConflict(false);
           observed.current = true;
           finished =
             next.summary.state !== "recording" &&
@@ -377,6 +392,7 @@ function CaptureStatusView({
       } catch (reason: unknown) {
         if (!controller.signal.aborted) {
           failed = true;
+          if (reason instanceof ContractValidationError) setConflict(true);
           setReadFailure(captureFailure(reason));
         }
       } finally {
@@ -411,6 +427,7 @@ function CaptureStatusView({
   );
   async function stop() {
     if (
+      conflict ||
       pending.current ||
       disabled ||
       !onStop ||
@@ -501,6 +518,7 @@ function CaptureStatusView({
             aria-busy={busy}
             disabled={
               disabled ||
+              conflict ||
               busy ||
               stopRequested ||
               !onStop ||
