@@ -84,12 +84,25 @@ function scheduleReceiveAppend(
   priority: AppendPriority,
 ) {
   const controller = new AbortController();
+  // 繁忙页面仍在出帧时，低优先级任务可能长期得不到调度。计时器只接手本段。
+  const timer = window.setTimeout(() => {
+    if (controller.signal.aborted) return;
+    controller.abort();
+    append();
+  }, 1000);
+  const run = () => {
+    window.clearTimeout(timer);
+    if (!controller.signal.aborted) append();
+  };
   void scheduler
-    .postTask(append, { priority, signal: controller.signal })
+    .postTask(run, { priority, signal: controller.signal })
     .catch((error: unknown) => {
       if (!controller.signal.aborted) throw error;
     });
-  return () => controller.abort();
+  return () => {
+    window.clearTimeout(timer);
+    controller.abort();
+  };
 }
 
 type ReceiveTextProgress = {
@@ -130,13 +143,8 @@ export const ReceiveText = memo(function ReceiveText({
     const element = container.current;
     if (!element) return;
     const state = progress.current;
-    // 追加沿用已排队的任务。替换待显示内容时重新判断分段，短消息不等待旧任务。
-    const extendsPending =
-      state.cancelAppend !== undefined && text.startsWith(state.target);
-    if (
-      !extendsPending &&
-      !text.startsWith(state.target.slice(0, state.offset))
-    ) {
+    const previous = state.target;
+    if (!text.startsWith(previous.slice(0, state.offset))) {
       state.cancelAppend?.();
       state.cancelAppend = undefined;
       state.offset = 0;
@@ -161,11 +169,15 @@ export const ReceiveText = memo(function ReceiveText({
       )
         performance.mark("swb-rx-done");
     };
-    if (
-      !stageEligible ||
-      typeof scheduler?.postTask !== "function" ||
-      (!extendsPending && !shouldStageReceiveText(text, state.offset))
-    ) {
+    // 仍需分段时沿用排队任务。否则只让原目标的延伸继续等待，替换内容立即显示。
+    const stage =
+      stageEligible &&
+      typeof scheduler?.postTask === "function" &&
+      (shouldStageReceiveText(text, state.offset) ||
+        (state.cancelAppend !== undefined &&
+          text.length >= previous.length &&
+          text.startsWith(previous.slice(state.offset), state.offset)));
+    if (!stage) {
       state.cancelAppend?.();
       state.cancelAppend = undefined;
       if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")

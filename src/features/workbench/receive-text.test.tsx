@@ -199,6 +199,54 @@ describe("ReceiveText staged append", () => {
     }
   });
 
+  it.each(["", "Ready"])(
+    "keeps making progress when a continuation stalls after %j",
+    (prefix) => {
+      vi.useFakeTimers();
+      try {
+        const queue = nativeTaskQueue();
+        const { container, update, followAfterAppend } = renderPayload(prefix);
+        update(prefix + input);
+        queue.paint();
+        const first = container.textContent!;
+        const stalled = queue.tasks.shift()!;
+        act(() => vi.advanceTimersByTime(999));
+        expect(container.textContent).toBe(first);
+        act(() => vi.advanceTimersByTime(1));
+        expect(stalled.signal.aborted).toBe(true);
+        const second = container.textContent!;
+        expect(second.length).toBeGreaterThan(first.length);
+        expect(second.length).toBeLessThan(prefix.length + input.length);
+        act(stalled.run);
+        expect(container.textContent).toBe(second);
+        expect(followAfterAppend).toHaveBeenCalledTimes(2);
+        while (queue.tasks.length) act(queue.tasks.shift()!.run);
+        expect(container.textContent).toBe(prefix + input);
+        const calls = followAfterAppend.mock.calls.length;
+        act(() => vi.advanceTimersByTime(2000));
+        expect(followAfterAppend).toHaveBeenCalledTimes(calls);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("retires both continuation paths on replacement", () => {
+    vi.useFakeTimers();
+    try {
+      const queue = nativeTaskQueue();
+      const { container, update, followAfterAppend } = renderPayload(input);
+      queue.paint();
+      update("OK");
+      act(() => vi.advanceTimersByTime(2000));
+      act(queue.tasks.shift()!.run);
+      expect(container.textContent).toBe("OK");
+      expect(followAfterAppend).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["freeze", "switch"])(
     "keeps a staged prefix through a wrap change and cancels pending work on %s",
     (action) => {
@@ -373,6 +421,30 @@ describe("ReceiveText staged append", () => {
     expect(queue.hasFrame()).toBe(false);
     expect(followAfterAppend).not.toHaveBeenCalled();
   });
+
+  it.each(["extend", "replace"])(
+    "handles a short pending tail on %s",
+    (change) => {
+      const queue = nativeTaskQueue();
+      const initial = input.slice(0, 9000);
+      const { container, update } = renderPayload(initial);
+      queue.paint();
+      const shown = container.textContent!;
+      const pending = queue.tasks.shift()!;
+      const next =
+        change === "extend"
+          ? initial + "OK"
+          : shown.padEnd(initial.length + 2, "X");
+      update(next);
+      expect(pending.signal.aborted).toBe(change === "replace");
+      if (change === "extend") {
+        expect(container.textContent).toBe(shown);
+        act(pending.run);
+      }
+      expect(container.textContent).toBe(next);
+      expect(queue.tasks).toHaveLength(0);
+    },
+  );
 
   it("keeps the scheduled continuation when the replacement still needs staging", () => {
     const queue = nativeTaskQueue();
