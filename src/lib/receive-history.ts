@@ -2,6 +2,7 @@ import type {
   ByteRange,
   EventTime,
   RawEvent,
+  ReaderGap,
   StreamItem,
 } from "@serial-workbench/contracts";
 import type { ReceiveHistory } from "./generated/bindings";
@@ -322,6 +323,8 @@ export class ReceiveHistoryBuffer {
   private receiveIdleMs = DEFAULT_RECEIVE_IDLE_MS;
   private activeReceive?: Extract<Entry, { kind: "rx" }>;
   readonly removed = initialPosition();
+  // 仅当前读者保留最近一次缺口，不占用正文条数，也不参与检索或导出。
+  latestReaderGap?: ReaderGap;
   trimmed = false;
   constructor(
     private limits: Readonly<ReceiveHistory> = receiveHistoryLimits(),
@@ -342,6 +345,7 @@ export class ReceiveHistoryBuffer {
           continue;
       }
       if (this.options.preserveSource) {
+        if (item.kind === "reader_gap") this.latestReaderGap = item.gap;
         this.sources.push(item);
         this.sourceBytes += dataSize(item);
       }

@@ -1,4 +1,5 @@
 import type {
+  ReaderGap,
   SessionSnapshot,
   StreamItem,
   DeviceDescriptor,
@@ -80,6 +81,9 @@ export type DiagnosticLabels = Record<
   | "utf8"
   | "distribution"
   | "applyEncoding"
+  | "latestReaderGap"
+  | "nextEvent"
+  | "readerGapDetected"
   | "readerGapRecords"
   | "sourceGapRecords"
   | "noGap"
@@ -121,6 +125,8 @@ export type DiagnosticPanelProps = {
   };
   receiveEncoding?: TextEncoding | null;
   sourceHostId?: string;
+  sourceInstanceEpoch?: string;
+  latestReaderGap?: ReaderGap;
   onApplyEncoding?: (value: TextEncoding) => void;
   onInspectBytes?: () => void;
   onInspectMetrics?: () => void;
@@ -222,6 +228,8 @@ export function DiagnosticPanel({
   openTarget,
   receiveEncoding,
   sourceHostId,
+  sourceInstanceEpoch,
+  latestReaderGap,
   onApplyEncoding,
   onInspectBytes,
   onInspectMetrics,
@@ -236,21 +244,42 @@ export function DiagnosticPanel({
   const sessionId = session?.sessionId;
   const sessionEpoch = session?.sessionEpoch;
   const configurationRevision = session?.configurationRevision;
+  const streamCode = nativeErrorCode(streamError);
+  const streamPermissionDenied = streamCode === "PERMISSION_DENIED";
+  const latest =
+    !streamPermissionDenied &&
+    latestReaderGap &&
+    latestReaderGap.hostId === sourceHostId &&
+    latestReaderGap.instanceEpoch === sourceInstanceEpoch &&
+    latestReaderGap.sessionId === sessionId &&
+    latestReaderGap.sessionEpoch === sessionEpoch
+      ? latestReaderGap
+      : undefined;
   const scopedItems = useMemo(() => {
-    if (!sessionId || !sessionEpoch) return [];
+    if (streamPermissionDenied || !sessionId || !sessionEpoch) return [];
     return items.filter((item) => {
       const identity = item.kind === "reader_gap" ? item.gap : item.event;
       return (
         identity.sessionId === sessionId &&
         identity.sessionEpoch === sessionEpoch &&
-        (sourceHostId === undefined || identity.hostId === sourceHostId)
+        (sourceHostId === undefined || identity.hostId === sourceHostId) &&
+        (sourceInstanceEpoch === undefined ||
+          identity.instanceEpoch === sourceInstanceEpoch)
       );
     });
-  }, [items, sessionId, sessionEpoch, sourceHostId]);
+  }, [
+    items,
+    sessionId,
+    sessionEpoch,
+    sourceHostId,
+    sourceInstanceEpoch,
+    streamPermissionDenied,
+  ]);
   const gaps = scopedItems.filter(
     (item) => item.kind === "reader_gap" || item.event.kind === "gap",
   );
   const readerGaps = gaps.filter((item) => item.kind === "reader_gap").length;
+  const hasGap = gaps.length > 0 || !!latest;
   const sample = useMemo(() => {
     if (mode !== "encoding") return;
     const current = scopedItems.filter(
@@ -278,8 +307,6 @@ export function DiagnosticPanel({
       }[focusedSession.state]
     : labels.disconnected;
   const disconnected = session?.state === "disconnected";
-  const streamCode = nativeErrorCode(streamError);
-  const streamPermissionDenied = streamCode === "PERMISSION_DENIED";
   const canRestoreStreamAccess =
     streamPermissionDenied && session?.state === "open" && !session.readOnly;
   const cause = connectionCause(openError?.code);
@@ -367,7 +394,7 @@ export function DiagnosticPanel({
       {overview &&
         !openError &&
         !streamError &&
-        !gaps.length &&
+        !hasGap &&
         !onlineReconnectError &&
         !disconnected && <p>{labels.noIssues}</p>}
       {(overview || mode === "open") && openError && (
@@ -453,7 +480,7 @@ export function DiagnosticPanel({
           </div>
         </div>
       )}
-      {(mode === "loss" || (overview && (streamError || gaps.length > 0))) && (
+      {(mode === "loss" || (overview && (streamError || hasGap))) && (
         <div>
           <h3>{labels.inspectGaps}</h3>
           <p>
@@ -461,13 +488,15 @@ export function DiagnosticPanel({
               ? labels.permissionDenied
               : streamError
                 ? labels.streamFailed
-                : gaps.length > 0
-                  ? labels.gapDetected
+                : hasGap
+                  ? readerGaps === gaps.length
+                    ? labels.readerGapDetected
+                    : labels.gapDetected
                   : session
                     ? labels.noGap
                     : labels.noSession}
           </p>
-          {mode === "loss" && session && (
+          {mode === "loss" && session && !streamPermissionDenied && (
             <>
               <dl className="workbench-diagnostic-facts">
                 <div>
@@ -478,8 +507,20 @@ export function DiagnosticPanel({
                   <dt>{labels.sourceGapRecords}</dt>
                   <dd>{gaps.length - readerGaps}</dd>
                 </div>
+                {latest && (
+                  <>
+                    <div>
+                      <dt>{labels.latestReaderGap}</dt>
+                      <dd>{`${latest.reason} [${latest.missingEventRange.start}, ${latest.missingEventRange.end})`}</dd>
+                    </div>
+                    <div>
+                      <dt>{labels.nextEvent}</dt>
+                      <dd>{latest.missingEventRange.end}</dd>
+                    </div>
+                  </>
+                )}
               </dl>
-              {gaps.length > 0 && <p>{labels.gapHelp}</p>}
+              {hasGap && <p>{labels.gapHelp}</p>}
             </>
           )}
           <div className="workbench-toolbar">

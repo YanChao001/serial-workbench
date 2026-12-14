@@ -232,6 +232,7 @@ export function createSessionReaders(
           ...view,
           items: history.items(),
           sourceItems: history.sourceItems(),
+          latestReaderGap: history.latestReaderGap,
           trimmed: history.trimmed,
           removed: { ...history.removed },
         };

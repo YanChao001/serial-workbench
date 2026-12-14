@@ -449,6 +449,67 @@ describe("Raw cursor expiry at subscription admission", () => {
     }
   });
 
+  it("retains only the reader gap summary when early delivery trims it and hides it after revocation", async () => {
+    const h = await setupReader();
+    const read = () =>
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId);
+    const subscribe = vi.mocked(h.native.rawSubscribe).getMockImplementation()!;
+    vi.mocked(h.native.rawSubscribe)
+      .mockRejectedValueOnce(expired())
+      .mockImplementationOnce(async (...args) => {
+        const id = await subscribe(...args);
+        h.batch(0, "4", "5");
+        return id;
+      });
+    vi.mocked(h.native.rawRequest)
+      .mockResolvedValueOnce(currentCursor(h, "0"))
+      .mockResolvedValueOnce(currentCursor(h, "5"));
+    setReceiveHistoryLimits({ ...DEFAULT_RECEIVE_HISTORY, maxRecords: 1 });
+    const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+    try {
+      const expected = [{ kind: "source", event: { eventSeq: "5" } }];
+      await waitFor(() =>
+        expect(read()).toMatchObject({
+          sourceSubscriptionId: "raw-0",
+          items: expected,
+          sourceItems: expected,
+          trimmed: true,
+          latestReaderGap: {
+            reason: "reader_overflow",
+            missingEventRange: { start: "1", end: "5" },
+          },
+        }),
+      );
+      const denied = {
+        code: "PERMISSION_DENIED",
+        message: "Revoked",
+        retryable: false,
+      };
+      vi.mocked(h.native.rawRequest).mockResolvedValue(
+        parseReply({ ok: false, error: denied }),
+      );
+      const live = h.deliveries[0]!;
+      live.lifecycle({
+        requestId: live.query.requestId,
+        channel: "raw",
+        body: {
+          type: "subscriptionEnded",
+          subscriptionId: live.id,
+          error: denied,
+        },
+      });
+      await waitFor(() =>
+        expect(read()?.error).toMatchObject({ code: "PERMISSION_DENIED" }),
+      );
+      expect(read()?.latestReaderGap).toBeUndefined();
+      expect(read()?.items).toEqual([]);
+    } finally {
+      stop();
+      h.workspace.dispose();
+      setReceiveHistoryLimits(DEFAULT_RECEIVE_HISTORY);
+    }
+  });
+
   it("rejects an oldest cursor beyond the refreshed stream head", async () => {
     const h = await setupReader();
     vi.mocked(h.native.rawSubscribe).mockRejectedValueOnce(expired());

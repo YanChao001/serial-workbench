@@ -101,6 +101,31 @@ test("shows one gap and continues when retention advances during subscription", 
   );
   await expect(log).toContainText("packet-0001");
   await expect(gap).toHaveCount(1);
+  const options = page.getByRole("button", {
+    name: en["workbench.tools.displayOptions"],
+    exact: true,
+  });
+  await options.click();
+  await choose(page, en["workbench.historyRecords"], "1");
+  await options.click();
+  await expect(gap).toHaveCount(0);
+  await expect(log).toContainText("packet-0001");
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Troubleshooting", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Troubleshooting",
+    exact: true,
+  });
+  await choose(page, "Problem to check", "Missing data");
+  await expect(
+    dialog.getByText("reader_overflow [1, 11)", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByText("11", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("0", { exact: true })).toHaveCount(2);
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
   ).toBe(1);
