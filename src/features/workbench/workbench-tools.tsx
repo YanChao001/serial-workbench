@@ -96,14 +96,18 @@ import { calendarActionIds } from "./calendar-tool-model";
 import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
-import { protocolLearningActionFor, supportsFraming } from "./framing-action";
+import {
+  protocolLearningActionFor,
+  supportsFraming,
+  supportsModbusSlave,
+} from "./framing-action";
 import {
   modbusStartEventSeq,
   modbusTimelineAction,
 } from "./modbus-timeline-model";
 import { workbenchToolLabels } from "./tool-labels";
 import { WorkbenchNotice } from "./workbench-notice";
-import { modbusSlaveAction } from "./modbus-slave-model";
+
 import { ruleActionIds } from "./rule-trigger-model";
 import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { CharacterRemapTool } from "./character-remap-tool";
@@ -354,11 +358,7 @@ export function WorkbenchTools({
       ),
     [watchHostActions, catalog],
   );
-  const hasModbusSlave = catalog.some(
-    (spec) =>
-      spec.actionId === modbusSlaveAction &&
-      spec.targetKinds.includes("session"),
-  );
+  const hasModbusSlave = supportsModbusSlave(catalog);
   function protocolSessionAccess() {
     const target = context.target;
     if (
@@ -457,6 +457,7 @@ export function WorkbenchTools({
             sessionAccess && {
               ...sessionAccess,
               available: hasModbusSlave,
+              onReport: context.slaveSummary?.publish,
               cancel: onCancelOperation,
             }
           }
@@ -1471,6 +1472,7 @@ export function WorkbenchTools({
     const modbusSlave = sessionAccess && {
       ...sessionAccess,
       available: hasModbusSlave,
+      onReport: context.slaveSummary?.publish,
       cancel: onCancelOperation,
     };
     const learningAction = protocolLearningActionFor(catalog);
@@ -1503,6 +1505,7 @@ export function WorkbenchTools({
     return (
       <FramingTool
         key={key}
+        onReport={context.framingSummary?.publish}
         target={target}
         sourceName={
           host.state.devices.find(
@@ -1594,6 +1597,8 @@ export function WorkbenchTools({
     <div className="space-y-3">
       <DiagnosticPanel
         {...context.diagnostic}
+        framing={context.framingSummary?.value}
+        slave={context.slaveSummary?.value}
         sourceHostId={context.target?.hostId}
         sourceInstanceEpoch={host.connection?.attachment.instanceEpoch}
         latestReaderGap={

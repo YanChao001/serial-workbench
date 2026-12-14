@@ -1,5 +1,7 @@
 import {
+  act,
   cleanup,
+  renderHook,
   fireEvent,
   render,
   screen,
@@ -10,6 +12,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { zhCN } from "@/i18n/zh-CN";
 import { createTranslator } from "@/i18n/translate";
+import { useParserSummary } from "./parser-summary";
 import { DiagnosticPanel } from "./diagnostic-panel";
 import { session, txItem } from "./test-fixtures";
 import type { StreamItem } from "@serial-workbench/contracts";
@@ -425,6 +428,80 @@ it("shows stream recovery tools and reconnect only for actual failures or a disc
   );
   fireEvent.click(screen.getByRole("button", { name: labels.open }));
   expect(reconnect).toHaveBeenCalledOnce();
+});
+
+it("replaces a verified page and ignores late reports after a source switch or reauthorization", () => {
+  const { result, rerender } = renderHook(
+    ({ owner }: { owner?: string }) => useParserSummary<number>(owner),
+    { initialProps: { owner: "A" } as { owner?: string } },
+  );
+  const first = result.current!.publish;
+  act(() => first(3));
+  act(() => first(1));
+  expect(result.current?.value).toBe(1);
+  rerender({ owner: "B" });
+  expect(result.current?.value).toBeUndefined();
+  const second = result.current!.publish;
+  act(() => second(8));
+  act(() => first(7));
+  expect(result.current?.value).toBe(8);
+  rerender({});
+  expect(result.current).toBeUndefined();
+  rerender({ owner: "B" });
+  act(() => second(9));
+  expect(result.current?.value).toBeUndefined();
+  act(() => result.current!.publish(0));
+  expect(result.current?.value).toBe(0);
+});
+
+it("separates verified parser results from raw gaps and clears them on access failure", async () => {
+  const framing = {
+    start: "7",
+    end: "11",
+    byte: "9007199254740993",
+    frames: 3,
+    bytes: 5,
+  };
+  const slave = { discarded: 2, checksumFailures: 1, pendingFrame: true };
+  const props = { labels, session: session(), items: [], framing, slave };
+  const { rerender } = render(<DiagnosticPanel {...props} />);
+  expect(screen.queryByText(labels.noIssues)).toBeNull();
+  expect(
+    screen.getByText("Frames 3 · Unframed bytes 5 · This page"),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Requested events [7, 11) · From byte 9007199254740993"),
+  ).toBeVisible();
+  await chooseProblem("Missing data");
+  expect(
+    screen.getByText(labels.readerGapRecords).nextElementSibling,
+  ).toHaveTextContent("0");
+  expect(
+    screen.getByText(labels.sourceGapRecords).nextElementSibling,
+  ).toHaveTextContent("0");
+  expect(
+    screen.getByText(
+      "Discarded frames 2 · Checksum errors 1 · Incomplete frame at stop",
+    ),
+  ).toBeVisible();
+  rerender(
+    <DiagnosticPanel
+      {...props}
+      streamError={Object.assign(new Error(), { code: "PERMISSION_DENIED" })}
+    />,
+  );
+  expect(screen.queryByText(labels.parser.framingPage)).toBeNull();
+  expect(screen.queryByText(labels.parser.slaveTask)).toBeNull();
+  rerender(
+    <DiagnosticPanel
+      {...props}
+      labels={workbenchToolLabels(createTranslator(zhCN)).diagnostics}
+    />,
+  );
+  expect(screen.getByText("帧数 3 · 未成帧字节 5 · 本页")).toBeVisible();
+  expect(
+    screen.getByText("丢弃 2 帧 · 其中校验失败 1 帧 · 停止时有未完成帧"),
+  ).toBeVisible();
 });
 
 async function chooseProblem(subject: string) {

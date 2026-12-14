@@ -6,6 +6,7 @@ import type { TransferOptionsLabels } from "./transfer-options";
 import type { CaptureToolsLabels } from "./capture-tools";
 import { operationText } from "./operation-text";
 import { nativeErrorText } from "@/lib/native-error";
+import { framingRequestText, slaveDiscardText } from "./parser-summary";
 import type { DiagnosticLabels } from "./diagnostic-panel";
 import { reconnectStatusLabels } from "./reconnect-status";
 import type { StreamPresentationLabels } from "./stream-presentation";
@@ -396,6 +397,14 @@ export function workbenchToolLabels(t: Translate) {
     saveUnavailable: t("workbench.tools.saveUnavailable"),
   };
   const diagnostics: DiagnosticLabels = {
+    parser: {
+      framingPage: t("workbench.guide.framingPage"),
+      slaveTask: t("workbench.guide.slaveTask"),
+      counts: ({ frames, bytes }) =>
+        t("workbench.framing.summary", { frames, bytes }),
+      range: (summary) => framingRequestText(t, summary),
+      discards: (summary) => slaveDiscardText(t, summary),
+    },
     check: t("workbench.guide.check"),
     overview: t("workbench.guide.overview"),
     connectionProblem: t("workbench.guide.connectionProblem"),

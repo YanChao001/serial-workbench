@@ -6,6 +6,7 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 import { useId, useMemo, useState } from "react";
+import type { FramingSummary, SlaveSummary } from "./parser-summary";
 import { OptionsSelect } from "@/components/options-select";
 import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
@@ -120,6 +121,13 @@ export type DiagnosticLabels = Record<
     >
   > & {
     reconnectStates: ReturnType<typeof reconnectStatusLabels>;
+    parser: {
+      framingPage: string;
+      slaveTask: string;
+      counts: (summary: FramingSummary) => string;
+      range: (summary: FramingSummary) => string;
+      discards: (summary: SlaveSummary) => string;
+    };
   };
 export type DiagnosticPanelProps = {
   labels: DiagnosticLabels;
@@ -138,6 +146,8 @@ export type DiagnosticPanelProps = {
   sourceHostId?: string;
   sourceInstanceEpoch?: string;
   latestReaderGap?: ReaderGap;
+  framing?: FramingSummary;
+  slave?: SlaveSummary;
   onApplyEncoding?: (value: TextEncoding) => void;
   onInspectBytes?: () => void;
   onInspectMetrics?: () => void;
@@ -146,7 +156,7 @@ export type DiagnosticPanelProps = {
 
 function connectionCause(
   code: string | undefined,
-): keyof Omit<DiagnosticLabels, "reconnectStates"> {
+): keyof Omit<DiagnosticLabels, "reconnectStates" | "parser"> {
   switch (code) {
     case "DEVICE_BUSY":
     case "PORT_BUSY":
@@ -241,6 +251,8 @@ export function DiagnosticPanel({
   sourceHostId,
   sourceInstanceEpoch,
   latestReaderGap,
+  framing,
+  slave,
   onApplyEncoding,
   onInspectBytes,
   onInspectMetrics,
@@ -306,6 +318,11 @@ export function DiagnosticPanel({
     [mode, gaps],
   );
   const hasGap = gaps.length > 0 || !!latest;
+  const showReports =
+    session?.state === "open" && !streamError && !!(framing || slave);
+  const parserIssue =
+    showReports &&
+    !!(framing?.bytes || slave?.discarded || slave?.pendingFrame);
   const sample = useMemo(() => {
     if (mode !== "encoding") return;
     const current = scopedItems.filter(
@@ -421,6 +438,7 @@ export function DiagnosticPanel({
         !openError &&
         !streamError &&
         !hasGap &&
+        !parserIssue &&
         !onlineReconnectError &&
         !disconnected && <p>{labels.noIssues}</p>}
       {(overview || mode === "open") && openError && (
@@ -506,7 +524,8 @@ export function DiagnosticPanel({
           </div>
         </div>
       )}
-      {(mode === "loss" || (overview && (streamError || hasGap))) && (
+      {(mode === "loss" ||
+        (overview && (streamError || hasGap || parserIssue))) && (
         <div>
           <h3>{labels.inspectGaps}</h3>
           <p>
@@ -560,6 +579,31 @@ export function DiagnosticPanel({
               </dl>
               {hasGap && <p>{labels.gapHelp}</p>}
             </>
+          )}
+          {showReports && (mode === "loss" || parserIssue) && (
+            <dl className="space-y-2 wrap-anywhere">
+              {framing && (
+                <div>
+                  <dt className="text-muted-foreground">
+                    {labels.parser.framingPage}
+                  </dt>
+                  <dd>
+                    {labels.parser.counts(framing)}
+                    <span className="block">
+                      {labels.parser.range(framing)}
+                    </span>
+                  </dd>
+                </div>
+              )}
+              {slave && (
+                <div>
+                  <dt className="text-muted-foreground">
+                    {labels.parser.slaveTask}
+                  </dt>
+                  <dd>{labels.parser.discards(slave)}</dd>
+                </div>
+              )}
+            </dl>
           )}
           <div className="workbench-toolbar">
             {onInspectBytes && (

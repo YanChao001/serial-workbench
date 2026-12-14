@@ -5,6 +5,12 @@ import {
   protocolLearningAction,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 
+export const modbusSlaveAction = "swb.reference.modbus.slave.serve";
+
+export function supportsModbusSlave(catalog: readonly ActionSpec[]) {
+  return supportsSessionAction(catalog, modbusSlaveAction);
+}
+
 export const framingAction = "swb.reference.framing.scan";
 
 function supportsSessionAction(catalog: readonly ActionSpec[], id: string) {

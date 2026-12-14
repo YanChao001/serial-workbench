@@ -116,6 +116,10 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 
 [读者测试](../../src/lib/host-reader.test.ts)把留存上限设为 1，订阅确认前收到第 5 条，显示和原始列表均仅保留该条。核对 `[1, 5)` 摘要与撤权清除。[浏览器测试](../../e2e/browser/receive-history.spec.ts)先收到第 11 条，再将上限改为 1，打开故障排查。当前留存的读者与来源缺口计数均为 0，最近读者缺口仍为 `[1, 11)`，下一事件序号为 11。此处不推断线路丢失。
 
+**解析任务摘要（PERF-10）。** 在「故障排查 → 丢数据」分别核对[最近一次分帧页](./protocols.md#通用分帧proto-01)的请求范围、帧数和未成帧字节，以及[最近一次在线 Modbus 从站任务](./protocols.md#modbus-从站模拟proto-17proto-20)的丢弃帧、其中校验失败数和停止时的残帧。未成帧或丢弃可与原始流零缺口同时出现。只替换对应工具最近已核验的摘要，失败、取消和离线模拟不覆盖；无结果时不填零。诊断不保留帧正文、模型或原始回执，不发起扫描或写入。
+
+摘要限当前工作区视图、Host 连接、会话代次、配置修订和接收订阅。切换来源、清屏、撤权或对应动作不可用后清除；重新授权不接纳旧回调。用[诊断组件测试](../../src/features/workbench/diagnostic-panel.test.tsx)核对晚结果和中英文，用[浏览器测试](../../e2e/browser/framing-tool.spec.ts)核对窄窗、重复扫描、从站取消及撤权。
+
 **留存缺口字节数（PERF-10）。** [故障排查](../../src/features/workbench/diagnostic-panel.tsx)按当前会话代次筛选，选择“丢数据”后分别统计读取和来源缺口。每类按 RX、TX 对已知半开区间[求并集](../../src/features/workbench/gap-bytes.ts)，不同类别不相加。读者缺口的空范围数组表示已知零字节，省略表示未知。部分未知时列出已知范围总量并提示有未计部分。历史裁剪后，最近缺口摘要不参与合计。事件序号、线路丢包与解析帧数不能互相换算。
 
 **双读者反复追赶。** 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host paused_reader_recovers_after_repeated_source_eviction -- --ignored --nocapture --test-threads=1` 运行[受控 Host IPC 场景](../../crates/host/tests/support/controlled_retention.rs)。每轮供入 1,500 批，每批 12,000 字节。快路连续拉取，慢路等供数结束后才拉取。原起点和返回边界之前的最后一条都须报告过期。用快路记录的 RX 事件号与字节末端确定恢复位置，从 `oldestCursor.position + 1` 读到当前末尾。配置事件占序号，不能直接用序号换算字节。

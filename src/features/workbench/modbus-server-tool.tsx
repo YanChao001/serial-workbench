@@ -28,10 +28,9 @@ import {
   parseModbusServerModel,
   simulateModbusServer,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-server";
-import {
-  modbusSlaveAction,
-  parseModbusSlaveReport,
-} from "./modbus-slave-model";
+import { parseModbusSlaveReport } from "./modbus-slave-model";
+import { modbusSlaveAction } from "./framing-action";
+import { slaveDiscardText, type SlaveSummary } from "./parser-summary";
 import { useToolAction } from "./transfer-capture-actions";
 
 type Draft = {
@@ -48,6 +47,7 @@ export type ModbusSlaveAccess = Pick<
 > & {
   target: Target;
   startEventSeq: string;
+  onReport?: (report: SlaveSummary) => void;
   available: boolean;
   cancel?: (operation: Operation, signal?: AbortSignal) => Promise<void>;
 };
@@ -231,6 +231,11 @@ export default function ModbusServerTool({
         signal.throwIfAborted();
         setModel(report.model);
         setLiveReport(report);
+        access.onReport?.({
+          discarded: report.discarded,
+          checksumFailures: report.checksumFailures,
+          pendingFrame: report.pendingFrame,
+        });
       } finally {
         if (!signal.aborted) setRunning(undefined);
       }
@@ -463,13 +468,7 @@ export default function ModbusServerTool({
                 {liveReport.processed.length}
               </p>
               <p className="text-xs tabular-nums">
-                {t("workbench.modbusServer.live.discards", {
-                  count: String(liveReport.discarded),
-                  errors: String(liveReport.checksumFailures),
-                })}
-                {liveReport.pendingFrame && (
-                  <> · {t("workbench.modbusServer.live.partial")}</>
-                )}
+                {slaveDiscardText(t, liveReport)}
               </p>
               <ol className="space-y-1 text-xs">
                 {liveReport.processed.map((frame) => (
