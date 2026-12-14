@@ -1234,6 +1234,8 @@ export function StreamView({
     const body = content.current;
     if (!observer || !body) return followToEnd();
     // 可读前缀之后也会分段追加。按实际追加等待排版，重新观察也覆盖等高替换。
+    // 同一次排版前的多次追加共用一次尺寸通知。
+    if (rxLayout.current === "pending") return;
     rxLayout.current = "pending";
     observer.unobserve(body);
     observer.observe(body);

@@ -1237,6 +1237,26 @@ it.each(["content", "viewport"])(
   },
 );
 
+it("shares one pending observation across RX commits before layout", () => {
+  const notifications = observeFollowSizes();
+  try {
+    const { view, log, size, append, readHeight } = followViewport([]);
+    const body = log.firstElementChild!;
+    const observe = vi.spyOn(notifications, "set");
+    view.rerender(<StreamView items={[first]} labels={labels} />);
+    append();
+    size.height = 1600;
+    act(notifications.get(body)!);
+    expect(log.scrollTop).toBe(1400);
+    expect(readHeight).toHaveBeenCalledTimes(1);
+    expect(
+      observe.mock.calls.filter(([target]) => target === body),
+    ).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("lets first RX layout supersede the empty view's queued frame", () => {
   const notifications = observeFollowSizes();
   try {

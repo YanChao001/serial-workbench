@@ -374,6 +374,30 @@ describe("ReceiveText staged append", () => {
     expect(followAfterAppend).not.toHaveBeenCalled();
   });
 
+  it.each(["extend", "replace"])(
+    "handles a short pending tail on %s",
+    (change) => {
+      const queue = nativeTaskQueue();
+      const initial = input.slice(0, 9000);
+      const { container, update } = renderPayload(initial);
+      queue.paint();
+      const shown = container.textContent!;
+      const pending = queue.tasks.shift()!;
+      const next =
+        change === "extend"
+          ? initial + "OK"
+          : shown.padEnd(initial.length + 2, "X");
+      update(next);
+      expect(pending.signal.aborted).toBe(change === "replace");
+      if (change === "extend") {
+        expect(container.textContent).toBe(shown);
+        act(pending.run);
+      }
+      expect(container.textContent).toBe(next);
+      expect(queue.tasks).toHaveLength(0);
+    },
+  );
+
   it("keeps the scheduled continuation when the replacement still needs staging", () => {
     const queue = nativeTaskQueue();
     const { container, update } = renderPayload(input);
