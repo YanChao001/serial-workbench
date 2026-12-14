@@ -136,14 +136,21 @@ try {
   const send = page.getByRole("region", { name: "Send", exact: true });
   const button = send.getByRole("button", { name: "Send", exact: true });
   const draft = send.getByRole("textbox", { name: "Send draft", exact: true });
-  const transmit = async (text) => {
-    if (text) await draft.fill(text);
-    await button.click();
+  const checkReceipt = async (acceptedRange) => {
     await send.getByRole("button", { name: "Receipt", exact: true }).click();
     const receipt = page.getByRole("status", { name: "Receipt", exact: true });
+    if (acceptedRange)
+      await expect(receipt).toContainText(
+        `Bytes accepted by backend: ${acceptedRange}`,
+      );
     await expect(receipt).toContainText("Completed");
     await page.keyboard.press("Escape");
     await expect(receipt).toBeHidden();
+  };
+  const transmit = async (text) => {
+    if (text) await draft.fill(text);
+    await button.click();
+    await checkReceipt();
   };
   const log = page.getByRole("log");
   async function sendSelection() {
@@ -250,8 +257,6 @@ try {
     process.stdout.write(`configuration-confirmed ${expectedRevision}\n`);
     await expect(log).toContainText("write-ready");
     const independentModes = await checkIndependentModes();
-    await transmit();
-    assert.deepEqual(writes, [[sessionId, epoch]]);
     return {
       configuration: configurations[0],
       pendingDisabledSend: true,
@@ -263,10 +268,10 @@ try {
     const { expectRawBytes } = await import("./browser/receive-view.ts");
     const received = Buffer.from("check-config\r\nwrite-ready\r\n");
     const rawSha256 = await expectRawBytes(page, received);
+    const sendText = send.getByRole("radio", { name: "Text", exact: true });
+    const preview = send.getByRole("note", { name: "Bytes to send" });
     await expect(draft).toHaveValue("CHECK");
-    await expect(
-      send.getByRole("radio", { name: "Text", exact: true }),
-    ).toBeChecked();
+    await expect(sendText).toBeChecked();
     const hex = send.getByRole("radio", { name: "HEX", exact: true });
     await hex.click();
     const valid = "43 48 45 43 4B";
@@ -275,9 +280,8 @@ try {
     await draft.fill(invalid);
     await expect(button).toBeDisabled();
     const receive = page.getByRole("region", { name: "Receive", exact: true });
-    await expect(
-      receive.getByRole("radio", { name: "HEX", exact: true }),
-    ).toBeChecked();
+    const receiveHex = receive.getByRole("radio", { name: "HEX", exact: true });
+    await expect(receiveHex).toBeChecked();
     const options = receive.getByRole("button", { name: "Display options" });
     await options.click();
     const width = page.getByRole("combobox", { name: "HEX bytes per line" });
@@ -285,9 +289,8 @@ try {
     await page.getByRole("option", { name: "8", exact: true }).click();
     await width.press("Escape");
     await expect(options).toBeFocused();
-    const hexRows = (
-      await log.locator("[data-hex-source]").allTextContents()
-    ).flatMap((block) => block.split("\n"));
+    const blocks = await log.locator("[data-hex-source]").allTextContents();
+    const hexRows = blocks.flatMap((block) => block.split("\n"));
     const rowBytes = hexRows.map((row) => row.split(" ").length);
     assert.deepEqual(rowBytes, [8, 6, 8, 5]);
     assert.equal(
@@ -312,12 +315,52 @@ try {
     await expect(button).toBeDisabled();
     await page.keyboard.type("5");
     await expect(draft).toHaveValue(valid);
-    await expect(send.getByRole("note", { name: "Bytes to send" })).toHaveText(
-      "5 B",
-    );
+    await expect(preview).toHaveText("5 B");
     await expect(button).toBeEnabled();
     assert.deepEqual(writes, []);
-    return { rawSha256, rowBytes, draftHex: valid };
+    await transmit();
+    assert.deepEqual(writes, [[sessionId, epoch]]);
+
+    // 普通回车只编辑草稿。CRLF 追加在整份正文之后，接收区仍按原行宽显示 RX。
+    const rx = log.locator('[data-direction="rx"] [data-hex-source]');
+    await receiveHex.click();
+    await sendText.click();
+    await draft.fill("A");
+    await draft.press("Enter");
+    await page.keyboard.type("B");
+    const lineDraft = "A\nB";
+    await expect(draft).toHaveValue(lineDraft);
+    await expect(preview).toHaveText("3 B");
+    const ending = send.getByRole("combobox", { name: "Line ending" });
+    await ending.click();
+    await page.getByRole("option", { name: "CRLF", exact: true }).click();
+    await expect(ending).toHaveText("CRLF");
+    await expect(draft).toHaveValue(lineDraft);
+    await expect(preview).toHaveText("5 B");
+    await expect(sendText).toBeChecked();
+    await expect(receiveHex).toBeChecked();
+    await expect.poll(() => rx.allTextContents()).toEqual(blocks);
+    await expect(button).toBeEnabled();
+    assert.deepEqual(writes, [[sessionId, epoch]]);
+
+    await draft.press("ControlOrMeta+Enter");
+    // 两次发送都是 5 B，第二次必须等到新的接纳区间。
+    await checkReceipt("[5, 10)");
+    const lineHex = "41 0A 42 0D 0A";
+    await expect(
+      log.locator('[data-direction="tx"] [data-hex-source]'),
+    ).toHaveText([valid, lineHex]);
+    await expect.poll(() => rx.allTextContents()).toEqual(blocks);
+    assert.deepEqual(writes, [
+      [sessionId, epoch],
+      [sessionId, epoch],
+    ]);
+    return {
+      rawSha256,
+      rowBytes,
+      draftHex: valid,
+      lineInput: { draft: lineDraft, ending: "CRLF", txHex: lineHex },
+    };
   }
   async function reconnect() {
     const nextEpoch = String(BigInt(epoch) + 1n);
