@@ -685,7 +685,7 @@ impl StreamHub {
         if state.closed {
             return Err(HostError::new("EPOCH_MISMATCH", "Raw source is closed"));
         }
-        let oldest = state.ring.front().map_or(state.next, |event| event.seq);
+        let oldest = state.oldest();
         let start = params
             .after
             .position
@@ -698,8 +698,11 @@ impl StreamHub {
         if start > state.next {
             return Err(invalid());
         }
-        for event in state.ring.iter().filter(|event| event.seq >= start) {
-            reader.offer(event.clone());
+        // 跟到最新位置的订阅无需扫描历史。回填按顺序逐条入队，不复制整段。
+        if start < state.next {
+            for event in state.ring.iter().skip((start - oldest) as usize) {
+                reader.offer(event.clone());
+            }
         }
         state
             .readers

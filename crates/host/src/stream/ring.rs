@@ -159,6 +159,42 @@ impl SourceState {
             readers: vec![],
         }
     }
+    pub(super) fn oldest(&self) -> u64 {
+        self.ring.front().map_or(self.next, |event| event.seq)
+    }
+    // 留存序号连续，只从头部淘汰。调用方已核对 [start, end) 的边界。
+    pub(super) fn collect_window<'a, T>(
+        &'a self,
+        start: u64,
+        end: u64,
+        project: impl Fn(&'a Arc<SourceEvent>) -> T,
+    ) -> Vec<T> {
+        let count = (end - start) as usize;
+        if count == 0 {
+            return Vec::new();
+        }
+        let back = (self.next - end) as usize;
+        let front = (start - self.oldest()) as usize;
+        if front <= back {
+            self.ring
+                .iter()
+                .skip(front)
+                .take(count)
+                .map(project)
+                .collect()
+        } else {
+            let mut page: Vec<_> = self
+                .ring
+                .iter()
+                .rev()
+                .skip(back)
+                .take(count)
+                .map(project)
+                .collect();
+            page.reverse();
+            page
+        }
+    }
     pub(crate) fn retry_cursor(&self, final_ack: &Id) -> Option<U64> {
         if self.closed || self.pending_tx != 0 || self.tx_evidence_gap {
             return None;
