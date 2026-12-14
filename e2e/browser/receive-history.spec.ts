@@ -873,6 +873,16 @@ test("sets the live idle gap without reframing existing packets or restarting th
     "title",
     "Receive idle gap 10 ms · Host read · 1000 ns",
   );
+
+  // Intel Mac 单行接收基准曾在连续两批间隔 133.757 ms。
+  await terminal.getByRole("button", { name: "Display options" }).click();
+  await choose(page, "Receive idle gap", "1000 ms");
+  await expect(threshold).toHaveText("1000 ms");
+  await threshold.press("Escape");
+  await emit(6, ["100000000", "233757000", "1233757000"]);
+  await expect(flows).toHaveCount(6);
+  await expect(flows.nth(4).locator(".workbench-payload")).toHaveText("GH");
+  await expect(flows.nth(5).locator(".workbench-payload")).toHaveText("I");
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),

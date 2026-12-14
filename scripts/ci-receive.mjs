@@ -87,6 +87,8 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
   assert.deepEqual(browser.writeEpochs, []);
   assert.equal(browser.discontinuity, false);
   assert.equal(browser.cpuThrottle, 4);
+  if (browser.receiveIdleMs !== undefined)
+    assert.equal(browser.receiveIdleMs, 1000);
   assert.equal(host.chunkBytes, chunkBytes);
   assert.equal(host.rxBytes, source.length);
   assert.equal(browser.bytes, source.length);

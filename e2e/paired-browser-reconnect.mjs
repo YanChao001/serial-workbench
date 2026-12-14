@@ -440,6 +440,15 @@ try {
   async function receive() {
     const { checkSlowReceive } = await import("./browser/receive-view.ts");
     await page.waitForFunction(() => !!window.receiveSubscription);
+    // 单行基准逐帧核对末行全文。CI 调度抖动可能超过默认的 100 ms 分行间隔。
+    const terminal = page.getByRole("region", { name: "Receive", exact: true });
+    await terminal.getByRole("button", { name: "Display options" }).click();
+    const gap = page.getByRole("combobox", { name: "Receive idle gap" });
+    await gap.click();
+    await page.getByRole("option", { name: "1000 ms", exact: true }).click();
+    await expect(gap).toHaveText("1000 ms");
+    await gap.press("Escape");
+    await expect(gap).toBeHidden();
     await page.evaluate(() => document.fonts.ready);
     await sampleClock();
     const diagnostics =
@@ -459,6 +468,7 @@ try {
         traceTextChanges: Boolean(diagnostics),
         printable: process.env.SWB_TEST_RECEIVE_PRINTABLE === "1",
         report: async (samples) => {
+          samples.receiveIdleMs = 1000;
           timing = samples;
           if (traceFrames) {
             // 使用页面单调时钟对齐长帧，不额外轮询 DOM 或打印正文。
