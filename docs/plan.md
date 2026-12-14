@@ -33,7 +33,7 @@
 
 **多端配置与发送。** [在线配置](./acceptance/connections.md#在线配置恢复conn-16)按配置修订核对晚回执。确认[广播](./acceptance/io.md#多端口广播io-17)前若有目标暂停写入，须等待恢复或明确移除。确认后各端口独立结算，取消或结果未知时保留原回执，手动复查不会重发。定时发送读不到进度时，在原窗口和会话代次下保留任务 ID，确认终态前禁止重复启动。DTR 或 RTS 的已确认电平与请求相反时，[批次](./acceptance/automation.md#无头批次与退出契约auto-11auto-17)保留原回执并停止后续写入。手动控制提示实际电平，仍保留 Host 原始终态。连接序列切换结果或会话换代后，旧的「显示会话」不再跳转。
 
-**接着做。** [持续接收与输入响应](./acceptance/charts.md#持续接收时编辑发送草稿)已修正跨批折行，空视图首批普通文本在排版后跟随。[四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49197193406)八组录制均通过，48 次普通输入仍有 5 次达到 100 毫秒，均在两种 Mac 上。[Intel Mac 分段复验](https://github.com/YanChao001/serial-workbench/actions/runs/49205300045)定位到输入脚本结束后的同步排版，主要耗时在文字整形。Windows 首批延迟写入未改善响应，已撤回。[Intel Mac 交换顺序复验](https://github.com/YanChao001/serial-workbench/actions/runs/49214420542)八组首键均超过 100 毫秒，六组在第 1 批、两组在第 2 批。下一步按首键时已收批数分组，对齐首批正文排版、首键、冻结和末段输入，检查普通文本也出现的整形等待。Windows 末段分别核对排队与送达后的等待，保留选区、草稿、录制和零误发检查。
+**接着做。** [持续接收与输入响应](./acceptance/charts.md#持续接收时编辑发送草稿)已修正跨批折行，移除了[不可见发送说明的布局框](https://github.com/YanChao001/serial-workbench/pull/477)。[Intel Mac 复验](https://github.com/YanChao001/serial-workbench/actions/runs/49232027419)中，首键在第 1 批的五组均低于 100 毫秒，但第 2 批仍有一次达到 181 毫秒。下一步先检查 Windows 和 Intel Mac 二进制末段输入排队与正文强制排版的重叠，再复测首批完整显示和冻结。保留折行、选区、跟随、草稿、录制和零误发检查。
 
 [原始数据留存](./acceptance/host.md#有界原始数据留存perf-03)已核对强制淘汰后的拉取、订阅续读和近尾分页。分页已按预算延后编码，录制入队不再复制正文。受控 Node 回收期间已观察到独立读者拿到完整新批次。录制可一次交接两条已到的接收事件。继续检查长时间积压、多读者争用、常驻内存和签名插件长稳。真实窗口、设备换口和持续拔插留待现场。
 
