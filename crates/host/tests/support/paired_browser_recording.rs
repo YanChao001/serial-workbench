@@ -132,8 +132,19 @@ async fn settled(f: &Fixture, id: &Id, issued: Instant) -> (CaptureStatusResult,
     (status, elapsed)
 }
 
+// 只计现有轮询，区分第一笔状态查询耗时和随后追赶水位的时间。
+#[derive(Debug, Default)]
+struct WriteWait {
+    first: Option<CaptureWatermarks>,
+    first_us: u128,
+    max_us: u128,
+    polls: u32,
+    written: u64,
+}
+
 impl Recording {
-    async fn written(&self, f: &Fixture, control: &HostClient, minimum: usize) -> u64 {
+    async fn written(&self, f: &Fixture, control: &HostClient, minimum: usize) -> WriteWait {
+        let mut wait = WriteWait::default();
         timeout(Duration::from_secs(8), async {
             loop {
                 let request = f.query(
@@ -141,30 +152,39 @@ impl Recording {
                     "capture.status",
                     json!({"captureRef":self.live}),
                 );
+                let issued = Instant::now();
                 let RpcResult::Query(QueryResult::CaptureStatus(status)) =
                     ipc::success(f.client.request(RpcRequest::Query(request)).await.unwrap())
                 else {
                     panic!("Expected recording status")
                 };
+                let elapsed = issued.elapsed().as_micros();
+                if wait.first.is_none() {
+                    wait.first = Some(status.summary.watermarks.clone());
+                    wait.first_us = elapsed;
+                }
+                wait.max_us = wait.max_us.max(elapsed);
+                wait.polls += 1;
+                wait.written = status.summary.watermarks.written.get();
                 if status.summary.state != CaptureState::Recording {
                     let op = wait_terminal(f, &self.owner).await;
                     let peak = metrics(f, control).await.capture_queue.peak_bytes.get();
                     panic!(
-                        "Capture ended before {minimum}: {:?}, watermarks={:?}, stop={:?}, queue peak={peak} B, owner={:?}, error={:?}",
+                        "Capture ended before {minimum}, {wait:?}: {:?}, watermarks={:?}, stop={:?}, queue peak={peak} B, owner={:?}, error={:?}",
                         status.summary.state, status.summary.watermarks,
                         status.summary.storage.and_then(|storage| storage.stop_reason),
                         op.state, op.error.map(|error| (error.code, error.message))
                     );
                 }
-                let written = status.summary.watermarks.written.get();
-                if written >= minimum as u64 {
-                    break written;
+                if wait.written >= minimum as u64 {
+                    break;
                 }
                 sleep(Duration::from_millis(30)).await;
             }
         })
         .await
-        .expect("Capture did not reach the expected RX watermark")
+        .unwrap_or_else(|_| panic!("Capture did not reach {minimum}: {wait:?}"));
+        wait
     }
 
     pub(super) async fn exercise(
@@ -178,7 +198,7 @@ impl Recording {
     ) -> serde_json::Value {
         let (mut report, (midpoint, paired, stopped)) =
             tokio::join!(receive::exercise(f, target, peer, start), async {
-                let written = self.written(f, control, CHUNKS / 2).await;
+                let written = self.written(f, control, CHUNKS / 2).await.written;
                 assert!(written < CHUNKS as u64);
                 let paired = metrics(f, control).await;
                 let stopped = if stop_during_receive {
@@ -238,11 +258,15 @@ impl Recording {
     ) -> (serde_json::Value, HostMetrics) {
         // 每次内存对端读取对应一条 RX，最后一次 session.metrics 可能早于录制队列写完。
         let wait = Instant::now();
-        self.written(f, control, chunks).await;
+        let progress = self.written(f, control, chunks).await;
         let wait_us = wait.elapsed().as_micros();
         let (mut sealed, after, count, _) = self.seal(f, target, control).await;
         assert_eq!(count, chunks as u64);
         sealed["lastWriteWaitUs"] = json!(wait_us);
+        sealed["writeWait"] = json!({
+            "firstWatermarks": progress.first, "firstStatusUs": progress.first_us,
+            "maxStatusUs": progress.max_us, "polls": progress.polls
+        });
         (sealed, after)
     }
 
