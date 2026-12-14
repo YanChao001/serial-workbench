@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
 import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
 import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
-import { sampleStatistics } from "./sample-statistics";
 import { VoltageWindow } from "./sample-window";
 import { voltageFormats, voltageScale } from "./voltage-scale";
 
@@ -17,7 +16,7 @@ const trace = new VoltageWindow();
 const { samples } = trace;
 let lost = false;
 let state: "waiting" | "reading" | "stopped" = "waiting";
-let summary = sampleStatistics([], trace.expectedCount);
+let summary = trace.statistics();
 
 function createFormats(locale: ViewLocale) {
   return {
@@ -260,10 +259,7 @@ const view = connectDerivedView({
   onPage(page, gap) {
     lost ||= gap !== undefined;
     trace.append(page, values, current.reading);
-    summary = sampleStatistics(
-      samples.map(({ voltage }) => voltage),
-      trace.expectedCount,
-    );
+    summary = trace.statistics();
     state = "reading";
     renderStatus();
     renderStatistics();
