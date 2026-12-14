@@ -819,9 +819,8 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
     assert!(
         error.code == "READER_OVERFLOW"
             || (error.code == "CAPTURE_IO_FAILED"
-                && error
-                    .message
-                    .contains("writer byte budget or queue exhausted")),
+                && serde_json::to_value(&error.details).unwrap()["queueReason"]
+                    == "capture_budget"),
         "{error:?}"
     );
     assert!(closed.load(Ordering::SeqCst));

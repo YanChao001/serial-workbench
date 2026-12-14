@@ -143,22 +143,26 @@ struct WriteWait {
 }
 
 impl Recording {
+    pub(super) async fn status(&self, f: &Fixture) -> (CaptureStatusResult, u128) {
+        let request = f.query(
+            &f.target("capture", self.live.id.as_str()),
+            "capture.status",
+            json!({"captureRef":self.live}),
+        );
+        let issued = Instant::now();
+        let RpcResult::Query(QueryResult::CaptureStatus(status)) =
+            ipc::success(f.client.request(RpcRequest::Query(request)).await.unwrap())
+        else {
+            panic!("Expected recording status")
+        };
+        (status, issued.elapsed().as_micros())
+    }
+
     async fn written(&self, f: &Fixture, control: &HostClient, minimum: usize) -> WriteWait {
         let mut wait = WriteWait::default();
         timeout(Duration::from_secs(8), async {
             loop {
-                let request = f.query(
-                    &f.target("capture", self.live.id.as_str()),
-                    "capture.status",
-                    json!({"captureRef":self.live}),
-                );
-                let issued = Instant::now();
-                let RpcResult::Query(QueryResult::CaptureStatus(status)) =
-                    ipc::success(f.client.request(RpcRequest::Query(request)).await.unwrap())
-                else {
-                    panic!("Expected recording status")
-                };
-                let elapsed = issued.elapsed().as_micros();
+                let (status, elapsed) = self.status(f).await;
                 if wait.first.is_none() {
                     wait.first = Some(status.summary.watermarks.clone());
                     wait.first_us = elapsed;
@@ -173,7 +177,7 @@ impl Recording {
                         "Capture ended before {minimum}, {wait:?}: {:?}, watermarks={:?}, stop={:?}, queue peak={peak} B, owner={:?}, error={:?}",
                         status.summary.state, status.summary.watermarks,
                         status.summary.storage.and_then(|storage| storage.stop_reason),
-                        op.state, op.error.map(|error| (error.code, error.message))
+                        op.state, op.error.map(|error| (error.code, error.message, error.details))
                     );
                 }
                 if wait.written >= minimum as u64 {

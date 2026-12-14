@@ -226,20 +226,7 @@ impl CaptureService {
             reader_bytes * params.session_refs.len() + CAPTURE_QUEUE_METADATA + redaction_bytes,
         )
         .map_err(|_| invalid())?;
-        let reader_local = budget
-            .capture
-            .clone()
-            .try_acquire_many_owned(reserved)
-            .map_err(|_| queue_overflow())?;
-        let reader_global = budget
-            .host
-            .clone()
-            .try_acquire_many_owned(reserved)
-            .map_err(|_| queue_overflow())?;
-        budget.peak.fetch_max(
-            HOST_CAPTURE_QUEUE_BYTES - budget.host.available_permits(),
-            Ordering::Relaxed,
-        );
+        let (reader_local, reader_global) = budget.reserve(reserved)?;
         let (mut redactor, redaction_digest) = match redaction_rules {
             Some(rules) => {
                 let (redactor, digest) =
@@ -1058,20 +1045,7 @@ async fn pump(
             .and_then(|v| v.checked_add(8192))
             .ok_or_else(invalid)?;
         let permits = u32::try_from(cost).map_err(|_| invalid())?;
-        let local = budget
-            .capture
-            .clone()
-            .try_acquire_many_owned(permits)
-            .map_err(|_| queue_overflow())?;
-        let global = budget
-            .host
-            .clone()
-            .try_acquire_many_owned(permits)
-            .map_err(|_| queue_overflow())?;
-        budget.peak.fetch_max(
-            HOST_CAPTURE_QUEUE_BYTES - budget.host.available_permits(),
-            Ordering::Relaxed,
-        );
+        let (local, global) = budget.reserve(permits)?;
         let files = runtime.files.clone();
         let subscription = reader.clone();
         let r = reference.clone();
@@ -1105,7 +1079,14 @@ async fn pump(
                         _capture: local,
                         _host: global,
                     })
-                    .map_err(|_| queue_overflow())
+                    .map_err(|error| match error {
+                        mpsc::TrySendError::Full(_) => {
+                            queue_error("channel_full", "Capture writer queue is full", None)
+                        }
+                        mpsc::TrySendError::Disconnected(_) => {
+                            queue_error("channel_closed", "Capture writer queue closed", None)
+                        }
+                    })
             })
         })
         .await?;
@@ -1123,11 +1104,43 @@ fn close_readers(readers: &[RawSubscription]) {
         reader.close();
     }
 }
-fn queue_overflow() -> HostError {
-    HostError::new(
-        "CAPTURE_IO_FAILED",
-        "Capture writer byte budget or queue exhausted",
-    )
+impl PumpBudget {
+    fn reserve(&self, bytes: u32) -> HostResult<(OwnedSemaphorePermit, OwnedSemaphorePermit)> {
+        let acquire = |budget: &Arc<Semaphore>, reason| {
+            budget.clone().try_acquire_many_owned(bytes).map_err(|_| {
+                // 拒绝后采样，写线程可能已归还额度。
+                queue_error(
+                    reason,
+                    "Capture writer byte budget exhausted",
+                    Some((bytes, budget.available_permits())),
+                )
+            })
+        };
+        let local = acquire(&self.capture, "capture_budget")?;
+        let global = acquire(&self.host, "host_budget")?;
+        self.peak.fetch_max(
+            HOST_CAPTURE_QUEUE_BYTES - self.host.available_permits(),
+            Ordering::Relaxed,
+        );
+        Ok((local, global))
+    }
+}
+
+fn queue_error(reason: &str, message: &str, bytes: Option<(u32, usize)>) -> HostError {
+    let mut error = HostError::new("CAPTURE_IO_FAILED", message);
+    let mut details = JsonObject::from([("queueReason".into(), JsonValue::String(reason.into()))]);
+    if let Some((requested, available)) = bytes {
+        details.insert(
+            "requestedBytes".into(),
+            JsonValue::String(requested.to_string()),
+        );
+        details.insert(
+            "availableBytes".into(),
+            JsonValue::String(available.to_string()),
+        );
+    }
+    error.details = Some(Box::new(details));
+    error
 }
 async fn wait_done(
     done: &mut watch::Receiver<Option<HostResult<CaptureSummary>>>,
@@ -1158,6 +1171,29 @@ fn tail_limit() -> HostError {
         "LIMIT_EXCEEDED",
         "Capture tail does not fit the encoded response budget",
     )
+}
+
+#[test]
+fn capture_queue_identifies_the_exhausted_budget_and_releases_local_permits() {
+    let budget = PumpBudget {
+        capture: Arc::new(Semaphore::new(8)),
+        host: Arc::new(Semaphore::new(4)),
+        peak: Arc::default(),
+        before_queue: Default::default(),
+    };
+    for (request, reason, available) in [(9, "capture_budget", "8"), (6, "host_budget", "4")] {
+        let error = budget.reserve(request).unwrap_err();
+        assert_eq!(error.code, "CAPTURE_IO_FAILED");
+        assert_eq!(
+            serde_json::to_value(error.details).unwrap(),
+            serde_json::json!({
+                "queueReason":reason,"requestedBytes":request.to_string(),"availableBytes":available
+            })
+        );
+        assert_eq!(budget.capture.available_permits(), 8);
+        assert_eq!(budget.host.available_permits(), 4);
+        assert_eq!(budget.peak.load(Ordering::Relaxed), 0);
+    }
 }
 
 #[cfg(test)]
