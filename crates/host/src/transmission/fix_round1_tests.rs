@@ -644,6 +644,94 @@ async fn delayed_renew_cannot_extend_from_execution_time() {
 }
 
 #[tokio::test]
+async fn revoked_tx_is_rejected_at_owner_before_the_cancellation_watcher_runs() {
+    rejected_after_dispatch(false).await;
+}
+
+#[tokio::test]
+async fn regrant_does_not_revive_tx_waiting_for_the_owner() {
+    rejected_after_dispatch(true).await;
+}
+
+async fn rejected_after_dispatch(regrant: bool) {
+    let h = support::Harness::new().await;
+    let target = h.open("revoked-before-write").await;
+    let service = TransmissionService::new(h.host.devices().clone());
+    let operator = h
+        .auth
+        .authenticate_user_control(
+            &support::id("operator"),
+            &ContextToken::try_from("test-user-control").unwrap(),
+        )
+        .unwrap();
+    let (accepted, mut preparation) = tracked(
+        &h,
+        &service,
+        h.call(
+            &target,
+            "session.tx",
+            serde_json::json!({"bytesBase64":"AQID","writeWaitMs":"100"}),
+        ),
+    );
+    let id = &accepted.operation.operation_id;
+    let token = service.tokens.lock().unwrap().get(id).unwrap().clone();
+    let gate = Arc::new(support::Gate::default());
+    *h.probe.read_gate.lock().unwrap() = Some(gate.clone());
+    gate.entered().await;
+    // 直接运行发送流程，模拟撤权通知尚未被异步监视器处理。预记回执已在调度验权之后。
+    let (result, ()) = tokio::join!(service.run(&accepted, &token, &mut preparation), async {
+        support::until(|| h.store.get(&h.actor, id).unwrap().result.is_some()).await;
+        let revoked = h.auth.revoke(
+            &operator,
+            RevokeParams {
+                actor_id: h.actor.id().clone(),
+                permissions: vec!["device.modify".into()],
+                targets: vec![target.clone()],
+            },
+        );
+        let outcome = revoked.and_then(|revision| {
+            if !regrant {
+                return Ok(revision);
+            }
+            h.auth.authorize(
+                &operator,
+                AuthorizeParams {
+                    client_id: support::id("client"),
+                    permissions: vec!["device.modify".into()],
+                    targets: vec![target.clone()],
+                    expires_at: None,
+                },
+            )
+        });
+        gate.release();
+        outcome.unwrap();
+    });
+    let done = result.unwrap();
+    let settled = h
+        .store
+        .settle(
+            id,
+            Settlement {
+                state: done.state,
+                result: Some(done.result),
+                error: done.error,
+            },
+        )
+        .unwrap();
+    service.tokens.lock().unwrap().remove(id);
+    h.host.shutdown().await.unwrap();
+    assert!(!token.cancelled.load(Ordering::SeqCst));
+    assert_eq!(h.write_count(), 0);
+    let receipt = support::receipt(&settled);
+    assert_eq!(receipt.outcome, TxOutcome::Rejected);
+    assert!(receipt.accepted_ranges.is_empty() && receipt.unknown_ranges.is_empty());
+    assert_eq!(
+        receipt.backend_error.as_ref().unwrap().code,
+        "PERMISSION_DENIED"
+    );
+}
+
+#[tokio::test]
 async fn expired_lease_is_rechecked_after_arbitration_without_expiry_watcher() {
     let h = support::Harness::new().await;
     let target = h.open("late-backend-lease").await;

@@ -185,7 +185,6 @@ impl TxDispatchFence {
 }
 
 pub(crate) struct BackendReplaySource {
-    pub grants: Option<(AuthService, GrantStamp)>,
     pub proof: crate::capture::format::ReplaySourceProof,
     #[cfg(test)]
     pub check_gate: Option<Arc<crate::test_support::Gate>>,
@@ -193,6 +192,7 @@ pub(crate) struct BackendReplaySource {
 
 pub(crate) struct BackendAdmission {
     pub dispatch_fence: Option<TxDispatchFence>,
+    pub tx_grants: Option<(AuthService, GrantStamp)>,
     pub replay_source: Option<BackendReplaySource>,
     pub serial_bridge: Option<Arc<crate::auth::SerialBridgePeer>>,
     pub session_epoch: U64,
@@ -216,11 +216,8 @@ impl BackendAdmission {
                 begin()
             }
         };
-        if let Some((auth, stamp)) = self
-            .replay_source
-            .as_ref()
-            .and_then(|source| source.grants.as_ref())
-        {
+        // 与撤权共用提交锁，授权、租约和代次检查后立即释放，不跨后端写入。
+        if let Some((auth, stamp)) = &self.tx_grants {
             return auth.commit_grant_stamp(stamp, admit);
         }
         admit()
@@ -2723,6 +2720,7 @@ mod mailbox_tests {
                 Duration::from_secs(1),
                 BackendAdmission {
                     dispatch_fence: None,
+                    tx_grants: None,
                     replay_source: None,
                     serial_bridge: None,
                     session_epoch: target.session_epoch.unwrap(),
@@ -3011,8 +3009,8 @@ mod mailbox_tests {
             BackendAdmission {
                 dispatch_fence: None,
                 serial_bridge: None,
+                tx_grants: None,
                 replay_source: Some(BackendReplaySource {
-                    grants: None,
                     proof,
                     check_gate: Some(check_gate.clone()),
                 }),
@@ -3101,6 +3099,7 @@ mod mailbox_tests {
         let cancelled = Arc::new(AtomicBool::new(false));
         let admission = BackendAdmission {
             dispatch_fence: None,
+            tx_grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
@@ -3170,6 +3169,7 @@ mod mailbox_tests {
         let cancelled = Arc::new(AtomicBool::new(false));
         let admission = BackendAdmission {
             dispatch_fence: None,
+            tx_grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
@@ -3232,6 +3232,7 @@ mod mailbox_tests {
         };
         let admission = BackendAdmission {
             dispatch_fence: None,
+            tx_grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
@@ -3610,6 +3611,7 @@ mod mailbox_tests {
             SerialConfiguration::default(),
             BackendAdmission {
                 dispatch_fence: None,
+                tx_grants: None,
                 replay_source: None,
                 serial_bridge: None,
                 session_epoch: target.session_epoch.unwrap(),
