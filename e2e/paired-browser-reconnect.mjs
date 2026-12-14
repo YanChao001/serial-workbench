@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
+import { verifyHistory } from "./paired-browser-history.mjs";
 import { startReceiveTrace } from "./paired-browser-rendering-trace.mjs";
 import { startFrameProbe } from "./paired-browser-frame-probe.mjs";
 
@@ -71,9 +72,10 @@ const {
   configurationCheck,
   receiveCheck,
   selectionCheck,
+  historyCheck,
   accessClient,
 } = JSON.parse(line.value);
-if (!receiveCheck) input.close();
+if (!receiveCheck && !historyCheck) input.close();
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ headless: true });
 try {
@@ -120,19 +122,22 @@ try {
   await pairing.fill(pairingCode);
   await page.getByRole("button", { name: /^(Connect|连接)$/ }).click();
   await expect(pairing).toHaveCount(0);
-  await page
-    .getByRole("combobox", { name: "Choose device", exact: true })
-    .click();
-  await page.getByRole("option", { name: "COM42", exact: true }).click();
-  const open = page.getByRole("button", { name: "Open COM42", exact: true });
   const connected = page.getByRole("button", {
     name: "Close session",
     exact: true,
   });
-  await expect(open.or(connected)).toBeVisible();
-  if (await open.isVisible()) await open.click();
-  await expect(connected).toBeVisible();
-  await expect.poll(() => subscriptions).toContain(epoch);
+  async function attachSession(previous = 0) {
+    await page
+      .getByRole("combobox", { name: "Choose device", exact: true })
+      .click();
+    await page.getByRole("option", { name: "COM42", exact: true }).click();
+    const open = page.getByRole("button", { name: "Open COM42", exact: true });
+    await expect(open.or(connected)).toBeVisible();
+    if (await open.isVisible()) await open.click();
+    await expect(connected).toBeVisible();
+    await expect.poll(() => subscriptions.slice(previous)).toContain(epoch);
+  }
+  await attachSession();
   const send = page.getByRole("region", { name: "Send", exact: true });
   const button = send.getByRole("button", { name: "Send", exact: true });
   const draft = send.getByRole("textbox", { name: "Send draft", exact: true });
@@ -544,7 +549,21 @@ try {
         ? await confirmConfiguration(configurationCheck)
         : selectionCheck
           ? await sendSelection()
-          : await reconnect();
+          : historyCheck
+            ? await verifyHistory({
+                page,
+                transmit,
+                reloadSession: async () => {
+                  const previous = subscriptions.length;
+                  await page.reload();
+                  await attachSession(previous);
+                },
+                writes,
+                sessionId,
+                epoch,
+                lines,
+              })
+            : await reconnect();
   await writeFile(
     join(output, "browser-receipt.json"),
     JSON.stringify(
@@ -558,6 +577,6 @@ try {
     ) + "\n",
   );
 } finally {
-  if (receiveCheck) input.close();
+  if (receiveCheck || historyCheck) input.close();
   await browser.close();
 }

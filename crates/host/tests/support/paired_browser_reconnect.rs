@@ -25,6 +25,7 @@ enum Scenario {
     Reconnect,
     Configuration,
     Selection,
+    History,
     Receive,
     Recording,
     StopRecording,
@@ -41,6 +42,12 @@ async fn paired_browser_reconnects_to_controlled_peer() {
 #[ignore = "Requires dist-web and local headless Chromium"]
 async fn paired_browser_confirms_partial_configuration_from_ipc() {
     run(Scenario::Configuration).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires dist-web and local headless Chromium"]
+async fn paired_browser_resends_history_in_preview_order() {
+    run(Scenario::History).await;
 }
 
 #[tokio::test]
@@ -127,6 +134,7 @@ async fn exercise(
         Scenario::Reconnect => "SWB_TEST_RECONNECT_BROWSER_OUTPUT",
         Scenario::Configuration => "SWB_TEST_CONFIGURATION_BROWSER_OUTPUT",
         Scenario::Selection => "SWB_TEST_SELECTION_BROWSER_OUTPUT",
+        Scenario::History => "SWB_TEST_HISTORY_BROWSER_OUTPUT",
         Scenario::Receive => "SWB_TEST_RECEIVE_BROWSER_OUTPUT",
         Scenario::Recording | Scenario::StopRecording => "SWB_TEST_CAPTURE_BROWSER_OUTPUT",
         Scenario::Access => "SWB_TEST_ACCESS_BROWSER_OUTPUT",
@@ -162,6 +170,7 @@ async fn exercise(
     let initial = match scenario {
         Scenario::Reconnect
         | Scenario::Selection
+        | Scenario::History
         | Scenario::Receive
         | Scenario::Recording
         | Scenario::StopRecording
@@ -212,6 +221,7 @@ async fn exercise(
         "sessionId":old.id, "epoch":old.session_epoch,
         "receiveCheck":receive_check,
         "selectionCheck":matches!(scenario, Scenario::Selection),
+        "historyCheck":matches!(scenario, Scenario::History),
         "accessClient":matches!(scenario, Scenario::Access).then_some(access::CLIENT),
         "configurationCheck":initial.as_ref().map(|session| &session.configuration)
     });
@@ -246,6 +256,18 @@ async fn exercise(
         } = pending_clock.take().unwrap();
         report["clockSamples"] = json!([before, after]);
         (vec![], report)
+    } else if matches!(scenario, Scenario::History) {
+        stage(&mut stages, "history-preview").await;
+        let first = b"FIRST".as_slice();
+        let second = b"SECOND".as_slice();
+        {
+            let writes = probe.writes.lock().unwrap();
+            assert_eq!(writes.len(), 2, "Preview must not resend");
+            assert_eq!(writes[0].1, first);
+            assert_eq!(writes[1].1, second);
+        }
+        input.write_all(b"continue\n").await.unwrap();
+        (vec![first, second, second, first], json!({}))
     } else if matches!(scenario, Scenario::Selection) {
         stage(&mut stages, "selection-ready").await;
         peer.try_send(Some(b"AB")).unwrap();
@@ -277,8 +299,8 @@ async fn exercise(
         browser.wait().await.unwrap().success(),
         "Paired browser failed"
     );
-    if matches!(scenario, Scenario::Selection) {
-        evidence = verify_selection(f, &old, &output).await;
+    if matches!(scenario, Scenario::Selection | Scenario::History) {
+        evidence = verify_writes(f, &old, &output, scenario, &expected).await;
     }
     if matches!(scenario, Scenario::Access) {
         evidence["afterBrowserExit"] = access::counters(f, &old, 9).await; // WEB + MCP + CLI
@@ -300,6 +322,7 @@ async fn exercise(
             Scenario::Reconnect => 2,
             Scenario::Configuration
             | Scenario::Selection
+            | Scenario::History
             | Scenario::Receive
             | Scenario::Recording
             | Scenario::StopRecording
@@ -317,10 +340,12 @@ async fn exercise(
     std::fs::write(output.join("host-receipt.json"), evidence.to_string()).unwrap();
 }
 
-async fn verify_selection(
+async fn verify_writes(
     f: &Fixture,
     target: &Target,
     output: &std::path::Path,
+    scenario: Scenario,
+    expected: &[&[u8]],
 ) -> serde_json::Value {
     let browser: serde_json::Value =
         serde_json::from_slice(&std::fs::read(output.join("browser-receipt.json")).unwrap())
@@ -344,6 +369,7 @@ async fn verify_selection(
     let mut received = Vec::new();
     let mut receipts = Vec::new();
     for event in page.events {
+        assert_eq!(event.host_id, target.host_id);
         assert_eq!(event.session_id, target.id);
         assert_eq!(Some(event.session_epoch), target.session_epoch);
         match event.payload {
@@ -352,6 +378,33 @@ async fn verify_selection(
             RawPayload::Gap(_) => panic!("Unexpected gap in selected range"),
             _ => {}
         }
+    }
+    assert_eq!(receipts.len(), expected.len());
+    let mut offset = 0;
+    let mut ids = Vec::new();
+    for (tx, bytes) in receipts.iter().zip(expected) {
+        assert_eq!(tx.session_id, target.id);
+        assert_eq!(Some(tx.session_epoch), target.session_epoch);
+        assert_eq!(tx.outcome, TxOutcome::Accepted);
+        assert_eq!(STANDARD.decode(tx.bytes_base64.as_str()).unwrap(), *bytes);
+        assert_eq!(tx.byte_start.get(), offset);
+        let size = bytes.len() as u64;
+        offset += size;
+        assert_eq!(tx.byte_end.get(), offset);
+        assert!(tx.unknown_ranges.is_empty());
+        let [range] = tx.accepted_ranges.as_slice() else {
+            panic!("Expected a single complete acceptance range");
+        };
+        assert_eq!((range.start.get(), range.end.get()), (0, size));
+        assert!(!ids.contains(&tx.operation_id));
+        ids.push(tx.operation_id.clone());
+    }
+    if matches!(scenario, Scenario::History) {
+        let history = &browser["history"];
+        assert_eq!(history["previewWrites"], 2);
+        assert_eq!(history["sourceIds"], json!(&ids[..2]));
+        assert_eq!(history["lastAccepted"], json!(ids[3]));
+        return json!({"sessionId":target.id, "epoch":target.session_epoch, "previewWrites":2, "acceptedBytes":offset, "receipts":receipts});
     }
     let [(first, left), (second, right)] = received.as_slice() else {
         panic!("Expected two source events");
@@ -362,16 +415,10 @@ async fn verify_selection(
         b"CD\r\n"
     );
     assert_eq!(left.byte_end, right.byte_start);
-    let [tx] = receipts.as_slice() else {
-        panic!("Expected one selection write");
-    };
-    assert_eq!(tx.outcome, TxOutcome::Accepted);
-    assert_eq!(STANDARD.decode(tx.bytes_base64.as_str()).unwrap(), b"BC");
-    assert_eq!((tx.byte_start.get(), tx.byte_end.get()), (0, 2));
     assert_eq!(browser["selection"]["event"], json!(first));
     assert_eq!(browser["selection"]["hex"], "42 43");
     assert_eq!(browser["selection"]["unconfirmedTx"], 0);
-    json!({"sourceEvents":[first, second], "acceptedBytes":2})
+    json!({"sourceEvents":[first, second], "acceptedBytes":offset})
 }
 
 async fn reconnect(
