@@ -630,8 +630,8 @@ impl TransmissionService {
         let store = self.devices.inner.store.clone();
         let id = accepted.operation.operation_id.clone();
         let actor = accepted.actor.clone();
-        // 已 dispatch 只说明开始执行。配置尚未送达 owner 时，断连仍是明确失败。
-        let configuration_not_submitted = accepted.call.action_id.as_str() == "session.configure"
+        // 操作已调度时，驱动仍可能尚未开始改参。
+        let configuration_not_started = accepted.call.action_id.as_str() == "session.configure"
             && preparation.configuration_change.is_none();
         let mut settled = blocking(move || {
             let current = store.get(&actor, &id)?;
@@ -639,18 +639,11 @@ impl TransmissionService {
                 return Ok(current);
             }
             let settlement = match result {
-                Ok(done) => {
-                    if done.state == OperationState::Cancelled
-                        && current.state == OperationState::Running
-                    {
-                        store.request_cancel(&actor, &id)?;
-                    }
-                    Settlement {
-                        state: done.state,
-                        result: Some(done.result),
-                        error: done.error,
-                    }
-                }
+                Ok(done) => Settlement {
+                    state: done.state,
+                    result: Some(done.result),
+                    error: done.error,
+                },
                 Err(error) => Settlement {
                     state: if current.state == OperationState::Queued {
                         if token.cancelled.load(Ordering::SeqCst) {
@@ -658,8 +651,10 @@ impl TransmissionService {
                         } else {
                             OperationState::Interrupted
                         }
+                    } else if configuration_not_started && error.code == "CANCELLED" {
+                        OperationState::Cancelled
                     } else if error.code == "STORAGE_UNAVAILABLE"
-                        || (error.code == "BACKEND_DISCONNECTED" && !configuration_not_submitted)
+                        || (error.code == "BACKEND_DISCONNECTED" && !configuration_not_started)
                     {
                         OperationState::Unknown
                     } else {
@@ -669,6 +664,11 @@ impl TransmissionService {
                     error: Some(error),
                 },
             };
+            if settlement.state == OperationState::Cancelled
+                && current.state == OperationState::Running
+            {
+                store.request_cancel(&actor, &id)?;
+            }
             store.settle(&id, settlement)
         })
         .await;
