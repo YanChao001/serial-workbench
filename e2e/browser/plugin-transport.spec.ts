@@ -1,3 +1,4 @@
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test } from "@playwright/test";
 import { once } from "node:events";
 import { createServer as createHttpServer } from "node:http";
@@ -23,16 +24,9 @@ for (const dismiss of [true, false]) {
     page,
   }) => {
     await seedWorkbenchFixture(page, { device });
-    let release!: () => void;
-    const allowed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(
-      "**/assets/plugin-transport-parameters-*.js",
-      async (route) => {
-        await allowed;
-        await route.continue();
-      },
+    const { release } = await holdWorkbenchChunk(
+      page,
+      "plugin-transport-parameters",
     );
     const open = page.getByRole("button", {
       name: `${en["workbench.open"]} ${device.systemName}`,

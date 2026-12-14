@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { createHash } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
@@ -499,27 +500,21 @@ async function letSaveFinish(page: Page, operations: number) {
 test("closing while the command panel loads keeps the draft and opens a fresh session", async ({
   page,
 }) => {
-  const chunk = "**/assets/command-library-panel-*.js";
-  let requests = 0;
-  let release!: () => void;
-  const allowed = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(chunk, async (route) => {
-    requests++;
-    await allowed;
-    await route.continue();
-  });
+  const {
+    release,
+    pattern: chunk,
+    requests,
+  } = await holdWorkbenchChunk(page, "command-library-panel");
   const { entry, dialog } = await mockLibrary(page);
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   const opens = () => page.evaluate(() => window.commandLibraryFixture.opens);
   try {
     await draft.fill("KEEP");
-    expect(requests).toBe(0);
+    expect(requests()).toBe(0);
     expect(await opens()).toBe(0);
     await entry.click();
     await expect(dialog.getByRole("status")).toHaveText("Loading…");
-    await expect.poll(() => requests).toBe(1);
+    await expect.poll(requests).toBe(1);
     await expect.poll(opens).toBe(1);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -539,7 +534,7 @@ test("closing while the command panel loads keeps the draft and opens a fresh se
     dialog.getByRole("button", { name: "Modem", exact: true }),
   ).toBeVisible();
   expect(await opens()).toBe(2);
-  expect(requests).toBe(1);
+  expect(requests()).toBe(1);
   await page.keyboard.press("Escape");
   await expect(entry).toBeFocused();
   await expect(draft).toHaveValue("KEEP EDITING");

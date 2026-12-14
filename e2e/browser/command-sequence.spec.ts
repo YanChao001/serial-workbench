@@ -1,3 +1,4 @@
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -30,6 +31,40 @@ async function openSequence(page: Page) {
     .click();
   return page.getByRole("dialog", { name: "Command sequence", exact: true });
 }
+
+test("closing the sequence editor during loading keeps the draft and session", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await selectSerial(page);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("retain me");
+  const { release, requests } = await holdWorkbenchChunk(
+    page,
+    "command-sequence-tool",
+  );
+  try {
+    const dialog = await openSequence(page);
+    await expect.poll(requests).toBe(1);
+    await expect(dialog.getByRole("status")).toHaveText("Loading…");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Workspace menu", exact: true }),
+    ).toBeFocused();
+  } finally {
+    release();
+  }
+  const dialog = await openSequence(page);
+  await expect(
+    dialog.getByRole("button", { name: "Load example" }),
+  ).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(draft).toHaveValue("retain me");
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+});
 
 test("command sequence previews configured branches and submits the current cursor only when run", async ({
   page,
