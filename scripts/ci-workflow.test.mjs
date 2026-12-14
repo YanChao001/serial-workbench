@@ -1275,6 +1275,11 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
   assert.ok(receive.includes('SWB_TEST_RECEIVE_LONG_FRAMES: "1"'));
   assert.ok(receive.includes('SWB_TEST_RECEIVE_TAIL_INPUT: "1"'));
+  const longLines = receive.indexOf(
+    'pnpm test:browser e2e/browser/receive-layout-cost.spec.ts -g "binary tail with" --workers=1 --retries=0 2>&1 | tee "$output/long-lines.log"',
+  );
+  assert.ok(longLines > receive.lastIndexOf("node scripts/ci-receive.mjs"));
+  assert.ok(receive.includes(`grep -F '2 passed' "$output/long-lines.log"`));
   assert.ok(
     receive.includes(
       "SWB_TEST_RECEIVE_TASKS: ${{ inputs.target != 'all' && '1' || '0' }}",

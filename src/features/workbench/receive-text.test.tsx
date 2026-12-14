@@ -316,6 +316,53 @@ describe("ReceiveText staged append", () => {
     },
   );
 
+  it.each([true, false])(
+    "bounds sparse continuations with initial=%s",
+    (initial) => {
+      const queue = nativeTaskQueue();
+      const prefix = initial ? "" : "Ready\n";
+      const { container, update } = renderPayload(prefix);
+      const first = "a\u0001".repeat(1023) + "\r\n";
+      const slice = initial ? 12288 : 4096;
+      const text =
+        prefix +
+        first +
+        "x".repeat(slice - 1) +
+        "🧪" +
+        "b".repeat(26000) +
+        "\r\nfinish";
+      update(text);
+      queue.paint();
+      expect(container.textContent).toBe(prefix + first);
+      let count = 0;
+      while (queue.tasks.length) {
+        const before = container.textContent!.length;
+        act(queue.tasks.shift()!.run);
+        const added = container.textContent!.slice(before);
+        expect(added.length).toBeGreaterThan(0);
+        expect(added.length).toBeLessThanOrEqual(slice + 2048 + 256);
+        expect(added).not.toMatch(/[\uD800-\uDFFF]/u);
+        expect(added.endsWith("\r")).toBe(false);
+        expect(++count).toBeLessThan(12);
+      }
+      expect(container.textContent).toBe(text);
+    },
+  );
+
+  it("yields on a costly line without LF but shows plain text immediately", () => {
+    const queue = nativeTaskQueue();
+    const plain = "x".repeat(32000);
+    const { container, update } = renderPayload(plain);
+    expect(container.textContent).toBe(plain);
+    const text = "\u0001a".repeat(16000);
+    update(text);
+    expect(queue.hasFrame()).toBe(true);
+    queue.paint();
+    expect(container.textContent).toBe(text.slice(0, 2048));
+    while (queue.tasks.length) act(queue.tasks.shift()!.run);
+    expect(container.textContent).toBe(text);
+  });
+
   it("shows a replacement short message before the old first frame", () => {
     const queue = nativeTaskQueue();
     const { container, update, followAfterAppend } = renderPayload(input);
