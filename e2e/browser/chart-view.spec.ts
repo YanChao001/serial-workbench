@@ -1,40 +1,21 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
-import { shippedChart } from "../../scripts/test-fixtures/shipped-chart.mjs";
+import {
+  shippedChart,
+  unsignedChart,
+} from "../../scripts/test-fixtures/chart-assets.mjs";
 import type {
   DerivedReadResult,
   SessionSnapshot,
 } from "@serial-workbench/contracts";
 
-const example = "packages/plugin-sdk/examples/reference-chart";
 const shellOrigin = "https://chart-shell.example";
 const assetOrigin = "https://chart-assets.example";
 const identity = "b".repeat(43);
 
-async function currentChart() {
-  const [html, css, bundle] = await Promise.all([
-    readFile(`${example}/index.html`, "utf8"),
-    readFile(`${example}/view.css`, "utf8"),
-    build({
-      entryPoints: [`${example}/view.ts`],
-      bundle: true,
-      write: false,
-      format: "iife",
-    }),
-  ]);
-  return {
-    html,
-    css,
-    script: bundle.outputFiles[0]?.text,
-    parserId: "swb.reference.chart.sample",
-    parserVersion: "0.1.0",
-  };
-}
-
 async function chartFixture(
   page: Page,
-  load: typeof currentChart | typeof shippedChart = currentChart,
+  load: typeof shippedChart = unsignedChart,
 ) {
   const [shell, fixturesText, assets] = await Promise.all([
     readFile("src-tauri/src/node_view/shell.js", "utf8"),
@@ -159,15 +140,9 @@ async function switchToChinese(page: Page) {
   });
 }
 
-test("derived pages advance while only the latest plot waits for a frame", async ({
-  page,
-}) => {
-  const { sample, read, payloads, open } = await chartFixture(page);
-  const view = await open();
-  const plot = view.locator("#plot");
-  await expect(plot).toBeVisible();
+async function holdPlot(plot: Locator) {
   // 先让初始尺寸稳定，再仅控制隔离图表的绘制时机。仍由真实壳逐页等待确认。
-  const probe = await plot.evaluateHandle(async (canvas) => {
+  return plot.evaluateHandle(async (canvas) => {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Missing plot context");
@@ -211,6 +186,16 @@ test("derived pages advance while only the latest plot waits for a frame", async
       },
     };
   });
+}
+
+test("derived pages advance while only the latest plot waits for a frame", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  const plot = view.locator("#plot");
+  await expect(plot).toBeVisible();
+  const probe = await holdPlot(plot);
   const readPlot = () => probe.evaluate((p) => p.read());
   payloads.push(
     read("0", "0", [sample("1", 0.5)]),
@@ -233,6 +218,49 @@ test("derived pages advance while only the latest plot waits for a frame", async
   expect(await readPlot()).toEqual({ pending: 1, points: 7, resets: 0 });
   await probe.evaluate((p) => p.close());
   expect(await readPlot()).toEqual({ pending: 0, points: 7, resets: 0 });
+  await probe.dispose();
+});
+
+test("one deferred draw reflects eviction, gaps and locale across three acknowledged pages", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  const plot = view.locator("#plot");
+  await expect(plot).toBeVisible();
+  const probe = await holdPlot(plot);
+  const path = await recordPlot(plot);
+  const samples = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      sample(String(first + i), first + i),
+    );
+  payloads.push(
+    read("0", "0", samples(1, 64)),
+    read("64", "64", samples(65, 64)),
+    read("128", "129", samples(130, 2)),
+  );
+  const rows = view.locator("#values tr");
+  await expect(rows.last()).toHaveText("131131");
+  await switchToChinese(page);
+  await expect(view.getByRole("status")).toContainText("128 个样本");
+  await expect(rows).toHaveCount(128);
+  await expect(rows.first()).toHaveText("33");
+  await expect(view.locator("#statistics dd").first()).toHaveText("3 V");
+  await expect(view.locator("#statistics")).toContainText("1 / 129 (0.78%)");
+  expect(await probe.evaluate((p) => p.read())).toMatchObject({
+    pending: 1,
+    points: 0,
+  });
+  await probe.evaluate((p) => p.flush());
+  expect(await probe.evaluate((p) => p.read())).toMatchObject({
+    pending: 0,
+    points: 128,
+  });
+  const starts = await path.evaluate((commands) =>
+    commands.slice(-128).flatMap((point, i) => (point.start ? [i] : [])),
+  );
+  expect(starts).toEqual([0, 126]);
+  await path.dispose();
   await probe.dispose();
 });
 

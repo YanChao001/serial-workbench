@@ -5,6 +5,7 @@ import { validateDerivedPublishParams } from "../packages/contracts/src/generate
 import { parseViewDerivedPage } from "../packages/contracts/src/view.ts";
 import { voltageFormats } from "../packages/plugin-sdk/examples/reference-chart/voltage-scale.ts";
 import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
+import { unsignedChart } from "./test-fixtures/chart-assets.mjs";
 import { archiveReader } from "./bundled-archive.mjs";
 import { register } from "../packages/plugin-sdk/examples/reference-chart/builtin.ts";
 import { register as referenceRegister } from "../packages/plugin-sdk/examples/reference-chart/main.ts";
@@ -67,27 +68,37 @@ test("the bundled chart locks the shared implementation and a separate package i
 
 test("unsigned chart builds reproduce the documented output and include the current sample window", (t) => {
   const { descriptor, manifest } = readChart();
-  const compare = (entry, options, file) => {
-    // 复现升级说明中的输出路径，再与无路径的内存构建逐项对照。两次均不落盘。
-    const { bytes, inputs } = buildPackageEntry(source + entry, {
-      ...options,
-      outfile: ".cache/builtin-chart/" + file,
-    });
-    const digest = sha256(bytes);
-    assertEsbuildDigest(source + entry, options, digest);
+  // 对照升级说明的输出路径与无输出路径的内存构建，浏览器也运行同一候选。
+  const compare = (entry, options, file, output) => {
+    const digest = sha256(output);
+    const bytes = assertEsbuildDigest(source + entry, options, digest);
     t.diagnostic(
       `unsigned chart ${file} (${bytes.length} bytes) SHA-256 ${digest}`,
     );
-    return { digest, inputs };
+    return digest;
   };
-  const backend = compare("builtin.ts", backendOptions, "main.js");
-  const view = compare("view.ts", viewOptions, "view.js");
-  assert.equal(backend.digest, descriptor.compiledModuleSha256);
+  const backend = buildPackageEntry(source + "builtin.ts", {
+    ...backendOptions,
+    outfile: ".cache/builtin-chart/main.js",
+  });
+  const view = unsignedChart();
+  const backendDigest = compare(
+    "builtin.ts",
+    backendOptions,
+    "main.js",
+    backend.bytes,
+  );
+  const viewDigest = compare("view.ts", viewOptions, "view.js", view.script);
+  assert.equal(view.parserVersion, manifest.version);
+  assert.equal(view.parserId, manifest.contributes.parsers[0].actionId);
+  assert.equal(sha256(view.html), descriptor.viewHtmlSha256);
+  assert.equal(sha256(view.css), descriptor.viewCssSha256);
+  assert.equal(backendDigest, descriptor.compiledModuleSha256);
   for (const file of ["sample-window.ts", "voltage-scale.ts"])
     assert.ok(view.inputs[source + file]?.bytesInOutput > 0, file);
   assert.ok(!Object.hasOwn(view.inputs, source + frozenView));
   if (manifest.version === "0.1.3")
-    assert.notEqual(view.digest, descriptor.viewScriptSha256);
+    assert.notEqual(viewDigest, descriptor.viewScriptSha256);
 });
 
 const fileRead = (text, start, sequence) => ({

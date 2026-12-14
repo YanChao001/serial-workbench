@@ -5,3 +5,5 @@ export function shippedChart(): {
   parserId: string;
   parserVersion: string;
 };
+
+export function unsignedChart(): ReturnType<typeof shippedChart>;
