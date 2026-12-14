@@ -154,6 +154,7 @@ export function FramingTool({
   const action = useToolAction((reason) => nativeErrorText(reason, t));
   const params = framingParams(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
+  const pageStart = result?.inspection.frameStart;
   const liveFraming =
     !dirty && rawSourceKey !== undefined && result?.sourceKey === rawSourceKey
       ? fixedFramingRules(result.params)
@@ -420,12 +421,29 @@ export function FramingTool({
       ) : null}
       {result ? (
         <section aria-label={t("workbench.framing.results")}>
-          <p role="status" className="mb-2 text-sm">
-            {t("workbench.framing.summary", {
-              frames: result.page.frames.length,
-              bytes: result.page.incompleteBytes,
-            })}
-          </p>
+          <div role="status" className="mb-2 space-y-1 text-sm">
+            <p>
+              {t("workbench.framing.summary", {
+                frames: result.page.frames.length,
+                bytes: result.page.incompleteBytes,
+              })}
+            </p>
+            {pageStart && (
+              <p className="text-muted-foreground wrap-anywhere">
+                {pageStart.byteStart === undefined
+                  ? t("workbench.framing.request", {
+                      start: pageStart.eventSeq,
+                      end: applied.endEventSeq,
+                    })
+                  : t("workbench.framing.resume", {
+                      start: pageStart.eventSeq,
+                      end: applied.endEventSeq,
+                      byte: pageStart.byteStart,
+                    })}
+              </p>
+            )}
+            {dirty && <p>{t("workbench.framing.previous")}</p>}
+          </div>
           <ol className="workbench-framing-results" key={result.operationId}>
             {result.page.frames.map((frame) => {
               const length = Number(

@@ -126,7 +126,7 @@ export const labels: WorkbenchLabels = {
   txAcceptedBytesPerSecond: "Host accepted TX bytes/s (recent 1s)",
   metricUnavailable: "Unavailable",
   lineErrors: "Line framing / parity errors",
-  frameCounts: "Frame counts",
+  frameCounts: "Session frame count",
   metrics: "Host metrics",
   observedAt: "Observed at",
   rss: "Process memory (bytes)",

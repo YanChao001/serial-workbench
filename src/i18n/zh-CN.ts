@@ -1142,7 +1142,7 @@ export const zhCN = {
   "workbench.txAcceptedBytesPerSecond": "接纳发送速率",
   "workbench.metricUnavailable": "不可用",
   "workbench.lineErrors": "线路帧格式 / 校验错误",
-  "workbench.frameCounts": "帧数",
+  "workbench.frameCounts": "会话累计帧数",
   "workbench.tools.inputSignals": "实际输入采样",
   "workbench.tools.sampledAt": "采样时间",
   "workbench.tools.on": "已置位",
@@ -2682,6 +2682,11 @@ export const zhCN = {
   "workbench.framing.scanning": "正在扫描帧",
   "workbench.framing.invalid": "请核对事件区间、数值范围和完整的 HEX 字节。",
   "workbench.framing.results": "分帧结果",
+  "workbench.framing.previous":
+    "参数已修改，当前帧和分析结果仍来自上次扫描。请重新扫描。",
+  "workbench.framing.request": "请求事件范围 [{start}, {end})",
+  "workbench.framing.resume":
+    "请求事件范围 [{start}, {end}) · 从字节 {byte} 开始",
   "workbench.framing.summary": "帧数 {frames} · 未成帧字节 {bytes} · 本页",
   "workbench.framing.range":
     "字节 {byteStart} 至 {byteEnd}（不含），事件 {eventStart} 至 {eventEnd}（不含）",

@@ -252,6 +252,36 @@ it("clears stale session values on epoch mismatch and restores them on a valid s
   expect(screen.getByTitle(sessionMetrics.rxBytes)).toBeInTheDocument();
 });
 
+it("keeps the session frame count unavailable when a separate framing action is offered or revoked", async () => {
+  const target = {
+    hostId: "host",
+    kind: "session",
+    id: sessionMetrics.sessionId,
+    sessionId: sessionMetrics.sessionId,
+    sessionEpoch: sessionMetrics.sessionEpoch,
+  };
+  const read = vi.fn().mockResolvedValue(metrics);
+  const readSession = vi.fn().mockResolvedValue(sessionMetrics);
+  const panel = (canScan: boolean) => (
+    <MetricsPanel
+      read={read}
+      readSession={readSession}
+      target={target}
+      labels={labels}
+      frameInspector={canScan && <button type="button">Scan frames</button>}
+    />
+  );
+  const view = render(panel(true));
+  const scan = await screen.findByRole("button", { name: "Scan frames" });
+  expect(scan.closest("dl")).toBeNull();
+  const value = () => screen.getByText(labels.frameCounts).nextElementSibling;
+  expect(value()).toHaveTextContent(labels.metricUnavailable);
+  view.rerender(panel(false));
+  expect(scan).not.toBeInTheDocument();
+  expect(value()).toHaveTextContent(labels.metricUnavailable);
+  expect(readSession).toHaveBeenCalledTimes(1);
+});
+
 it("reads authoritative counters for the active session alongside Host memory", async () => {
   const target = {
     hostId: "host",
