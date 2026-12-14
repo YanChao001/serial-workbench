@@ -230,6 +230,10 @@ export async function checkSlowReceive(
       const log = document.querySelector('[role="log"][data-following]');
       if (!log) throw new Error("Missing receive log");
       let firstTextMs: number | undefined;
+      let notifyFirstText: () => void;
+      const firstTextReady = new Promise<void>((resolve) => {
+        notifyFirstText = resolve;
+      });
       let firstTextFrameMs: number | undefined;
       // 仅单目标诊断记录正文变动通知的时点，不在热路径读回全文或测量布局。
       const textChangesMs: number[] = [];
@@ -251,6 +255,7 @@ export async function checkSlowReceive(
         )
           return;
         firstTextMs = performance.now() - started;
+        notifyFirstText();
         if (!traceTextChanges) firstBatch.disconnect();
         else if (!textChangesMs.length) textChangesMs.push(firstTextMs);
       });
@@ -283,11 +288,13 @@ export async function checkSlowReceive(
       let frame = requestAnimationFrame(observe);
       return {
         count,
-        focusFreeze(
+        async focusFreeze(
           toggle: HTMLElement | SVGElement,
           editor: HTMLElement | SVGElement,
           prefix: string,
         ) {
+          // 首批 DOM 已到时直接检查，避免四倍降速下轮询任务被下一轮排版挡住。
+          if (firstTextMs === undefined) await firstTextReady;
           const checkMs = performance.now() - started;
           if (
             !(editor instanceof HTMLTextAreaElement) ||
@@ -297,7 +304,7 @@ export async function checkSlowReceive(
               ?.textContent?.includes("SWBtrace")
           )
             return false;
-          // 保持原来的聚焦时机，用同一时钟判断切焦是否落在首键与下一帧之间。
+          // 用同一时钟判断切焦是否落在首键与下一帧之间。
           const startMs = performance.now() - started;
           toggle.focus();
           const endMs = performance.now() - started;
@@ -526,12 +533,11 @@ export async function checkSlowReceive(
     "Resume",
     ...Array<string>(suffix.length).fill("input"),
   ]);
-  expect(
-    samples.controls.every(
-      ({ chunks, nextFrameMs }) =>
-        chunks > 0 && chunks < totalChunks && nextFrameMs !== undefined,
-    ),
-  ).toBe(true);
+  for (const { action, chunks, nextFrameMs } of samples.controls) {
+    expect(chunks, action).toBeGreaterThan(0);
+    expect(chunks, action).toBeLessThan(totalChunks);
+    expect(nextFrameMs, action).toBeDefined();
+  }
   if (options.tailInput) {
     expect(samples.tailControls.map(({ action }) => action)).toEqual([
       "keydown",
