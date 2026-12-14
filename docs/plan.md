@@ -31,7 +31,7 @@
 
 **多端配置与发送。** [在线配置](./acceptance/connections.md#在线配置恢复conn-16)按配置修订核对晚回执。确认[广播](./acceptance/io.md#多端口广播io-17)前若有目标暂停写入，须等待恢复或明确移除。确认后各端口独立结算，取消或结果未知时保留原回执，手动复查不会重发。定时发送读不到进度时，在原窗口和会话代次下保留任务 ID，确认终态前禁止重复启动。DTR 或 RTS 的已确认电平与请求相反时，[批次](./acceptance/automation.md#无头批次与退出契约auto-11auto-17)保留原回执并停止后续写入。手动控制提示实际电平，仍保留 Host 原始终态。连接序列切换结果或会话换代后，旧的「显示会话」不再跳转。
 
-**接着做。** [持续接收与输入响应](./acceptance/charts.md#持续接收时编辑发送草稿)已修正跨批折行。[四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49191358598)八组录制均通过，48 次普通输入中 5 次达到 100 毫秒，均在两种 Mac 上。试验版在首屏只随尺寸变化跟到末行，本地末段按键中位数升至 222.6 毫秒，已撤回。继续定位 Intel Mac 首键强制排版和 Windows 末段操作排队，保留选区、草稿、录制与零误发检查。
+**接着做。** [持续接收与输入响应](./acceptance/charts.md#持续接收时编辑发送草稿)已修正跨批折行，空视图首批普通文本在排版后跟随。[四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49197193406)八组录制均通过，48 次普通输入仍有 5 次达到 100 毫秒，均在两种 Mac 上。Intel Mac 首键未记录到输入脚本强制排版，继续分解送达后的脚本与绘制耗时。Windows 末段分别核对排队与送达后的等待，保留选区、草稿、录制和零误发检查。
 
 [原始数据留存](./acceptance/host.md#有界原始数据留存perf-03)已核对强制淘汰后的拉取、订阅续读和近尾分页。分页已按预算延后编码，录制入队不再复制正文。受控 Node 回收期间已观察到独立读者拿到完整新批次。录制可一次交接两条已到的接收事件。继续检查长时间积压、多读者争用、常驻内存和签名插件长稳。真实窗口、设备换口和持续拔插留待现场。
 
@@ -56,7 +56,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  118 |     96 |     30 |    0 |      0 |
+| 软件 |  119 |     95 |     30 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -65,6 +65,10 @@
 按需求 ID 查对应阶段的 `evidence`。标为 `passed` 时至少提供一条 HTTPS PR 或 Release 标签页链接。CI 作业、实测收据和复验步骤放在 PR 或[专项验收](./acceptance.md)。[账本检查](../scripts/check-feature-status.mjs)会核对编号、字段、链接格式、分级与三阶段统计。证据覆盖范围仍需对照实际记录。
 
 ### 软件验收进展
+
+[静默分帧](./acceptance/display.md#静默分帧disp-09)（DISP-09）通过软件验收。[#454](https://github.com/YanChao001/serial-workbench/pull/454) 统一时间边界，[#456](https://github.com/YanChao001/serial-workbench/pull/456) 核对包末时间、长度和跨页扫描。USB 合块内的线路间隔仍待实测。
+
+[高亮规则](https://github.com/YanChao001/serial-workbench/pull/455)已核对长记录翻页、旧结果晚到和无样式规则。Windows x64 在候选 `c6762350` 上通过 220 个文件共 3,427 项前端单测。
 
 [PR #426](https://github.com/YanChao001/serial-workbench/pull/426) 和 [#429](https://github.com/YanChao001/serial-workbench/pull/429) 补齐[接收区右键操作](./acceptance/display.md#接收区右键操作ux-08)的软件验收（UX-08）。只读回放允许复制、书签与分屏，写入禁用时说明原因。可写会话跨两条 RX 选中 `BC`，预览与首事件一致，确认后独立 Raw 读回和对端均核对到唯一一次 `42 43`。
 
