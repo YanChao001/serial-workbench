@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  editMultilineDraft,
   indentSendDraft,
   sendDraftTokens,
   toggleSendDraftComment,
@@ -14,6 +15,41 @@ const selection = (
 ): DraftSelection => ({ start, end, direction });
 const apply = (source: string, edit: DraftEdit) =>
   source.slice(0, edit.start) + edit.text + source.slice(edit.end);
+
+it.each([
+  ["A\r\n\nB", "A\nB", 1, 2, "A\nB"],
+  ["A\r\n\nB", "A\nB", 2, 3, "A\r\nB"],
+  ["A\n\r\nB", "A\n\n\nB", 2, 2, "A\n\n\r\nB"],
+  ["AA\r\nAA", "AA\nAA\nAA", 2, 2, "AA\nAA\r\nAA"],
+  ["A\rB\r\nC", "A\n中\n\nC", 2, 3, "A\r中\n\r\nC"],
+] as const)(
+  "edits %j to %j at [%i, %i) without rewriting adjacent line breaks",
+  (raw, next, start, end, expected) => {
+    const source = raw.replace(/\r\n?/g, "\n");
+    expect(
+      editMultilineDraft(raw, source, next, selection(start, end)).value,
+    ).toBe(expected);
+  },
+);
+
+it("preserves unchanged line breaks without a beforeinput event", () => {
+  const raw = "A\r\nB\rC";
+  expect(editMultilineDraft(raw, "A\nB\nC", "A\nB\nC!").value).toBe(raw + "!");
+  expect(editMultilineDraft(raw, "A\nB\nC", "").value).toBe("");
+});
+
+it("joins CR and LF when the intervening text or empty line is removed", () => {
+  for (const raw of ["A\rX\nB", "A\r\r\n\nB"]) {
+    const source = raw.replace(/\r\n?/g, "\n");
+    expect(
+      editMultilineDraft(raw, source, "A\n\nB", selection(2, 3), 2),
+    ).toMatchObject({
+      value: "A\r\nB",
+      mergedAt: 2,
+      needsUndo: true,
+    });
+  }
+});
 
 it("indents only the touched lines and preserves backward selection across a trailing line break", () => {
   const source = "41\n42\n43";

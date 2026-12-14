@@ -52,6 +52,60 @@ test("the checksum setup verifies the range and submits the displayed Modbus byt
     .toEqual([Buffer.from([0x02, 0x07, 0x41, 0x12]).toString("base64")]);
 });
 
+test("editing an offline draft distinguishes adjacent CRLF and LF breaks", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  const send = page.getByRole("region", { name: "Send", exact: true });
+  const draft = send.getByRole("textbox", { name: "Send draft", exact: true });
+  const hex = send.getByRole("radio", { name: "HEX", exact: true });
+  const text = send.getByRole("radio", { name: "Text", exact: true });
+  await hex.click();
+  for (const [key, retained] of [
+    ["Backspace", "0A"],
+    ["Delete", "0D 0A"],
+  ] as const) {
+    await draft.fill("41 0D 0A 0A 42");
+    await text.click();
+    await expect(draft).toHaveValue("A\n\nB");
+    await draft.focus();
+    await draft.evaluate((input: HTMLTextAreaElement) =>
+      input.setSelectionRange(2, 2),
+    );
+    await draft.press(key);
+    await expect(draft).toHaveValue("A\nB");
+    await draft.evaluate((input: HTMLTextAreaElement) =>
+      input.setSelectionRange(input.value.length, input.value.length),
+    );
+    await page.keyboard.type("C");
+    await hex.click();
+    await expect(draft).toHaveValue(`41 ${retained} 42 43`);
+  }
+  await draft.fill("41 0D 58 0A 42");
+  await text.click();
+  await expect(draft).toHaveValue("A\nX\nB");
+  await draft.focus();
+  await draft.evaluate((input: HTMLTextAreaElement) =>
+    input.setSelectionRange(2, 3, "backward"),
+  );
+  await draft.press("Delete");
+  await expect(draft).toHaveValue("A\nB");
+  await draft.press("ControlOrMeta+z");
+  await expect(draft).toHaveValue("A\nX\nB");
+  await expect(draft).toHaveJSProperty("selectionStart", 2);
+  await expect(draft).toHaveJSProperty("selectionEnd", 3);
+  await expect(draft).toBeFocused();
+  await draft.press("ControlOrMeta+Shift+z");
+  await expect(draft).toHaveValue("A\nB");
+  await expect(draft).toBeFocused();
+  await hex.click();
+  await expect(draft).toHaveValue("41 0D 0A 42");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 for (const language of ["en", "zh"] as const) {
   test(`send conversion preserves BOM, NUL, UTF-8 and one configured ending (${language})`, async ({
     page,
