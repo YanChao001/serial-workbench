@@ -888,6 +888,8 @@ export const en = {
   "workbench.highlightRules": "Text highlight rules",
   "workbench.highlightHelp":
     "Rules match displayed text with case sensitivity. Higher rules win where matches overlap.",
+  "workbench.highlightSample": "Sample text",
+  "workbench.highlightPreview": "Highlight preview",
   "workbench.highlightRule": "Rule",
   "workbench.highlightEnabled": "Enabled",
   "workbench.highlightUp": "Move rule up",

@@ -816,6 +816,8 @@ export const zhCN = {
   "workbench.highlightRules": "文本高亮规则",
   "workbench.highlightHelp":
     "规则区分大小写并匹配显示文本。重叠部分以上方规则为准。",
+  "workbench.highlightSample": "试样文本",
+  "workbench.highlightPreview": "高亮预览",
   "workbench.highlightRule": "规则",
   "workbench.highlightEnabled": "启用",
   "workbench.highlightUp": "上移规则",

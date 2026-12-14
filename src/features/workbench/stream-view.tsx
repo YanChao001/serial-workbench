@@ -1581,14 +1581,6 @@ export function StreamView({
       highlightTexts.some((text) => highlights.rows.get(text)?.limited),
     [highlightTexts, highlights],
   );
-  const highlightNotice =
-    highlights?.failed === "timeout"
-      ? labels.highlightTimeout
-      : highlights?.failed
-        ? labels.highlightFailed
-        : highlightLimited
-          ? labels.highlightLimit
-          : undefined;
 
   const totals = useMemo(() => {
     let rx = 0n,
@@ -2453,7 +2445,8 @@ export function StreamView({
           rules={highlightRules}
           onRulesChange={setHighlightRules}
           invalid={highlights?.invalid}
-          notice={highlightNotice}
+          failed={highlights?.failed}
+          limited={highlightLimited}
           labels={labels}
         />
         {onClearView && (

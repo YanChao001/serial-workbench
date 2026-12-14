@@ -296,6 +296,8 @@ export const labels: WorkbenchLabels = {
   highlightRules: "Text highlight rules",
   highlightHelp:
     "Rules match displayed text with case sensitivity. Higher rules win where matches overlap.",
+  highlightSample: "Sample text",
+  highlightPreview: "Highlight preview",
   highlightRule: "Rule",
   highlightEnabled: "Enabled",
   highlightUp: "Move rule up",

@@ -409,9 +409,7 @@ test("restores the selected page of a long record after returning to its row", a
   await expect(detail.getByRole("status")).toContainText("2/2");
 });
 
-test("applies ordered text highlights and keeps receiving when a rule is invalid", async ({
-  page,
-}) => {
+async function highlightWorkbench(page: Page) {
   await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
@@ -452,6 +450,123 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
     });
   };
 
+  return { terminal, log, display, editor, openEditor, rule, add, addText };
+}
+
+test("checks a Chinese highlight sample in a narrow dark window without live input", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 520, height: 680 });
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "zh",
+    theme: "dark",
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "打开 Virtual serial" }).click();
+  const display = page.getByRole("button", {
+    name: zhCN["workbench.tools.displayOptions"],
+    exact: true,
+  });
+  await display.click();
+  await page.getByRole("button", { name: "文本高亮规则" }).click();
+  const editor = page.getByRole("dialog", { name: "文本高亮规则" });
+  const sample = editor.getByRole("textbox", { name: "试样文本" });
+  await sample.fill("接收 超时 42 ms");
+  await editor.getByRole("button", { name: "添加规则" }).click();
+  await editor.getByRole("textbox", { name: "表达式" }).fill("超时");
+  const preview = editor.getByRole("status", { name: "高亮预览" });
+  await expect(preview.locator("[data-stream-highlight]")).toHaveText("超时");
+  await expect(preview.locator("[data-stream-highlight]")).toHaveCSS(
+    "font-weight",
+    "700",
+  );
+  expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("previews local text and resumes matching after a highlight timeout without losing RX", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 760 });
+  const { log, display, editor, openEditor, rule, add, addText } =
+    await highlightWorkbench(page);
+  await openEditor();
+  const sample = editor.getByRole("textbox", { name: "Sample text" });
+  const preview = editor.locator("output");
+  await expect(sample).toBeFocused();
+  await sample.fill("ERR42");
+  await add.click();
+  await rule(1).getByRole("combobox", { name: "Match type" }).click();
+  await page.getByRole("option", { name: "Regular expression" }).click();
+  const pattern = rule(1).getByRole("textbox", { name: "Pattern" });
+  await pattern.fill("ERR\\d+$");
+  await expect(preview.locator("[data-stream-highlight]")).toHaveText("ERR42");
+  await sample.fill("x".repeat(256));
+  await expect(preview).toHaveText("x".repeat(256));
+  expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await expect(log).not.toContainText("ERR42");
+  const marks = log.locator("[data-stream-highlight]");
+  await addText("ER", 0, "1");
+  await addText("R42", 2, "2");
+  await expect(marks).toHaveText("ERR42");
+  await addText("X", 5, "3");
+  await expect(log).toContainText("ERR42X");
+  await expect(marks).toHaveCount(0);
+
+  await openEditor();
+  await expect(sample).toHaveValue("RX ERROR code=42");
+  await expect(preview.locator("[data-stream-highlight]")).toHaveCount(0);
+  let stall = true;
+  let requested = false;
+  await page.route("**/assets/stream-search.worker-*.js", (route) => {
+    if (!stall) return route.continue();
+    requested = true;
+    return route.fulfill({
+      contentType: "text/javascript",
+      body: "self.onmessage = () => {};",
+    });
+  });
+  await pattern.fill("ERR\\d+");
+  await expect.poll(() => requested).toBe(true);
+  await addText(" ERR", 6, "4");
+  await expect(log).toContainText("ERR42X ERR");
+  await expect(
+    editor.getByText(en["workbench.highlightTimeout"]),
+  ).toBeVisible();
+  await addText("84", 10, "5");
+  await expect(log).toContainText("ERR42X ERR84");
+  stall = false;
+  await pattern.fill("ERR[0-9]+");
+  await expect(marks).toHaveText(["ERR42", "ERR84"]);
+  await expect(editor.getByText(en["workbench.highlightTimeout"])).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  expect(
+    await page.evaluate(() => ({
+      readers: window.workbenchFixture.rawSubscriptions.length,
+      sent: window.workbenchFixture.sentBytes,
+    })),
+  ).toEqual({ readers: 1, sent: [] });
+});
+
+test("applies ordered text highlights and keeps receiving when a rule is invalid", async ({
+  page,
+}) => {
+  const { terminal, log, display, editor, openEditor, rule, add, addText } =
+    await highlightWorkbench(page);
   await addText("ERROR code=42", 0, "1");
   await openEditor();
   await add.click();
@@ -468,6 +583,8 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   await rule(2).getByRole("textbox", { name: "Pattern" }).fill("ERR\\w+|\\d+");
   await rule(2).getByRole("switch", { name: "Background color" }).click();
   await rule(2).getByRole("switch", { name: "Bold" }).click();
+  const previewMarks = editor.locator("output [data-stream-highlight]");
+  await expect(previewMarks).toHaveText(["ERR", "OR", "42"]);
   await page.keyboard.press("Escape");
   await expect(display).toBeFocused();
 
@@ -482,6 +599,7 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
 
   await openEditor();
   await rule(2).getByRole("button", { name: "Move rule up" }).click();
+  await expect(previewMarks).toHaveText(["ERROR", "42"]);
   await page.keyboard.press("Escape");
   await expect(highlights).toHaveText(["ERROR", "42"]);
 
