@@ -141,16 +141,20 @@ export function WorkspaceSendPanel({
     [applyCommand, commandLibrary, draftActions, draftReadOnly],
   );
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const invalidated = useRef<typeof onPreviewChange>(undefined);
   const preview = useCallback(
     (prepared: TextSendPreview | null) => {
       clearTimeout(timer.current);
-      // 新正文立即使旧参数的可执行性过期，真实发送仍由 Host 按当前字节验权。
-      onPreviewChange?.(null);
+      // 首次编辑立即告知工作台旧预览失效。新预览发布前，连续输入只重排定时器。
+      if (invalidated.current !== onPreviewChange) {
+        invalidated.current = onPreviewChange;
+        onPreviewChange?.(null);
+      }
       if (onPreviewChange && prepared?.byteLength)
-        timer.current = setTimeout(
-          () => onPreviewChange({ prepared, bytes: prepared.readBytes() }),
-          150,
-        );
+        timer.current = setTimeout(() => {
+          invalidated.current = undefined;
+          onPreviewChange({ prepared, bytes: prepared.readBytes() });
+        }, 150);
     },
     [onPreviewChange],
   );

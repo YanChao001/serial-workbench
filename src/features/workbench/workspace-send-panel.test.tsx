@@ -358,14 +358,13 @@ it("coalesces permission previews and clears only the current local draft with f
   for (const value of ["AB", "ABC", "latest"])
     fireEvent.change(input, { target: { value } });
   act(() => vi.advanceTimersByTime(149));
-  expect(observed.mock.calls.filter(([bytes]) => bytes !== null)).toHaveLength(
-    0,
-  );
+  expect(observed.mock.calls).toEqual([[null]]);
   act(() => vi.advanceTimersByTime(1));
   expect(observed).toHaveBeenLastCalledWith(
     expect.objectContaining({ bytes: new TextEncoder().encode("latest") }),
   );
   fireEvent.change(input, { target: { value: "pending" } });
+  expect(observed).toHaveBeenLastCalledWith(null);
   fireEvent.click(screen.getByRole("button", { name: labels.clearDraft }));
   expect(input).toHaveValue("");
   expect(input).toHaveFocus();
@@ -378,6 +377,7 @@ it("coalesces permission previews and clears only the current local draft with f
   expect(observed.mock.calls.filter(([bytes]) => bytes !== null)).toHaveLength(
     1,
   );
+  expect(observed).toHaveBeenCalledTimes(3);
   expect(observed).toHaveBeenLastCalledWith(null);
 });
 
