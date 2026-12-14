@@ -171,6 +171,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 2. 记录配置边界与会话修订。自动重连停止也会推进会话修订。浏览器以最新会话修订重新提交完整读回值，允许直接确认未改动的字段。
 3. 核对会话代次与持口不变，恢复可写后只在用户再次提交时写入。另用组件测试检查选择文件时变为只读、切换代次、配置变为待确认以及 LAN 票据释放。
 
+**配置投递。** 运行 `cargo test --locked -p serial-workbench-host --lib mailbox_configure -- --test-threads=1`。[受控设备队列](../../crates/host/src/device/sessions.rs)已满时返回 `HOST_BUSY`，已关闭时返回 `BACKEND_DISCONNECTED`，两者均为明确失败。满队列分别核对原本可写、待确认和控制状态未知的会话，内存与持久化快照、Raw 游标保持不变，原本可写的会话可再次显式发送。已接纳后丢失回执时，仍按[配置与读回](../architecture.md#配置与读回)处理。
+
 用[配置面板用例](../../src/features/workbench/session-controls.test.tsx)先推送配置修订 2 的 57600，再推送修订 3 的 38400，最后返回修订 2 的成功回执。面板应保持 38400，已有新草稿时仍可重置到 38400，设备记忆不写旧值。仅普通会话修订前进时，仍应采纳当前配置回执。
 
 [MCP stdio 受控后端](../../crates/mcp/tests/stdio_roundtrip.rs)（`dadfb36e`）在波特率已改为 57600、偶校验被拒绝时申请取消。同一操作返回部分生效的逐字段结果。待确认期间写入为零，用最新修订确认读回值后，仅显式提交的 `OK` 写入一次。[参数面板](../../src/features/workbench/session-controls.test.tsx)（`3975661e`）另验已取消、部分生效、未知结果以及移除旧修订回执。其他客户端只展示当前回执，不能从本面板代为取消。[LAN 同步检查](./lan.md#lan-mcp-断线恢复与串口回环)另含在途取消与重连后幂等重提。

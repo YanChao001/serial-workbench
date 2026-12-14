@@ -23,7 +23,8 @@ async fn configuration_boundary_guard_pauses_rx_until_publication_finishes() {
                 cancelled: Arc::new(AtomicBool::new(false)),
             },
         )
-        .await;
+        .await
+        .unwrap();
     change.take_result().unwrap();
     tokio::time::sleep(Duration::from_millis(60)).await;
     let reads = h.probe.configured_reads.load(Ordering::SeqCst);
