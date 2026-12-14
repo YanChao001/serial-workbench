@@ -1285,6 +1285,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ["验证签名 UDP 的广播、组播和单播", "udp-interfaces"],
     ["验证百万条回放、搜索、滚动与并行录制", "replay-million"],
     ["验证慢视图下的完整录制和中途停录", "slow-receive"],
+    ["验证原始数据留存、过期恢复和独立录制", "raw-retention"],
     ["验证收藏与最近连接的恢复和重绑", "connection-presets"],
     ["定向验证 macOS 进程签名", "macos-signature"],
     ["验证 Debian 实际离线安装与参考包", "linux-offline-installer"],
@@ -1514,12 +1515,12 @@ test("Linux capture storage pressure stays isolated and requires a real write fa
   );
 });
 
-test("SQLite startup preflight runs only the required Rust setup and retains both recovery logs", () => {
+function rustOnlyPreflight(suite) {
   const suiteInput = ci
     .split("      runtime_preflight_suite:\n")[1]
     ?.split("\n      native_preflight_target:")[0];
   assert.ok(suiteInput);
-  assert.match(suiteInput, /^ {10}- sqlite-startup$/m);
+  assert.ok(suiteInput.split("\n").includes(`          - ${suite}`));
 
   const runtime = read(".github/workflows/runtime-preflight.yml");
   const steps = runtime.split("\n  runtime:\n")[1].split(/^ {6}- /m);
@@ -1532,7 +1533,10 @@ test("SQLite startup preflight runs only the required Rust setup and retains bot
   ]) {
     const step = steps.find((item) => item.includes(setup));
     assert.ok(step, setup);
-    assert.match(step, /if: [^\n]*inputs\.suite != 'sqlite-startup'/, setup);
+    assert.ok(
+      step.match(/if: [^\n]*/)?.[0].includes(`inputs.suite != '${suite}'`),
+      setup,
+    );
   }
   for (const setup of [
     "run: rustup toolchain install",
@@ -1540,8 +1544,41 @@ test("SQLite startup preflight runs only the required Rust setup and retains bot
   ]) {
     const step = steps.find((item) => item.includes(setup));
     assert.ok(step, setup);
-    assert.doesNotMatch(step, /if: [^\n]*sqlite-startup/, setup);
+    assert.ok(!step.match(/if: [^\n]*/)?.[0].includes(suite), setup);
   }
+  return steps;
+}
+
+test("raw retention preflight runs the budget suite and requires all rounds and a verified seal", () => {
+  const steps = rustOnlyPreflight("raw-retention");
+  const retention = steps.find((step) =>
+    step.includes("if: inputs.suite == 'raw-retention'"),
+  );
+  assert.ok(retention);
+  for (const expected of [
+    "set -euo pipefail",
+    "output=artifacts/runtime-preflight/raw-retention",
+    '"$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"',
+    "cargo test --locked -p serial-workbench-host --test stream_budget -- --test-threads=1",
+    '2>&1 | tee "$output/stream-budget.log"',
+    `grep -F 'test expired_raw_read_and_subscription_resume_at_the_same_retained_boundary ... ok' "$output/stream-budget.log"`,
+    "cargo test --locked -p serial-workbench-host --test device_runtime_host",
+    "paired_browser_reconnect::controlled_capture_rate::retention::paused_reader_recovers_after_repeated_source_eviction",
+    '-- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$output/retention.log"',
+    `grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$output/retention.log"`,
+    `test "$(grep -Fc 'raw_retention {' "$output/retention.log")" -eq 4`,
+    `test "$(grep -Fc 'raw_retention_sealed {' "$output/retention.log")" -eq 1`,
+  ])
+    assert.ok(retention.includes(expected), expected);
+  const upload = steps.find((step) =>
+    step.includes("artifacts/runtime-preflight/raw-retention/**"),
+  );
+  assert.ok(upload);
+  assert.match(upload, /if: always\(\)/);
+});
+
+test("SQLite startup preflight runs only the required Rust setup and retains both recovery logs", () => {
+  const steps = rustOnlyPreflight("sqlite-startup");
   const recovery = steps.find((step) =>
     step.includes("if: inputs.suite == 'sqlite-startup'"),
   );
@@ -1745,6 +1782,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "udp-interfaces",
     "replay-million",
     "slow-receive",
+    "raw-retention",
     "connection-presets",
     "sqlite-startup",
     "host-signed-t06",
@@ -1760,6 +1798,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
     ...[
       "slow-receive",
+      "raw-retention",
       "connection-presets",
       "sqlite-startup",
       "host-signed-t06",
