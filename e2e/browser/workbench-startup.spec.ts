@@ -73,6 +73,7 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   for (const tool of [
     "command-actions-",
     "shortcut-reference-",
+    "code-block-",
     "workbench-tools-",
     "workspace-editor-",
     "command-sequence-tool-",

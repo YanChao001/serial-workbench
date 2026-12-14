@@ -115,7 +115,10 @@ test("receive context copies, previews exact selected bytes, and locates the ori
   const preview = page.getByRole("dialog", { name: "Preview send selection" });
   const confirm = preview.getByRole("button", { name: "Confirm send" });
   await expect(preview).toContainText("Virtual serial · 2 B · Event 3");
-  await expect(preview.locator("pre")).toHaveText("4F 4B");
+  await expect(preview.locator("pre")).toHaveAttribute("tabindex", "0");
+  await expect(preview.locator('pre > code[data-language="text"]')).toHaveText(
+    "4F 4B",
+  );
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
