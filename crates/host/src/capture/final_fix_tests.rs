@@ -504,11 +504,15 @@ impl Drop for CaptureGateRelease {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum VolumeGate {
     SlowWrite,
+    PartialWrite,
     SlowSync,
     FailWrite,
     FailSync,
 }
+const PARTIAL_FRAME_BYTES: usize = 12;
+
 struct GatedVolume {
+    reject_tail: bool,
     file: Option<std::fs::File>,
     gate: Arc<crate::test_support::Gate>,
     armed: Arc<std::sync::atomic::AtomicBool>,
@@ -528,6 +532,15 @@ impl GatedVolume {
 }
 impl std::io::Write for GatedVolume {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.reject_tail {
+            return Err(std::io::Error::other("gated partial frame failure"));
+        }
+        if self.mode == VolumeGate::PartialWrite && self.pause() {
+            assert!(bytes.len() > PARTIAL_FRAME_BYTES);
+            std::io::Write::write_all(self.file.as_mut().unwrap(), &bytes[..PARTIAL_FRAME_BYTES])?;
+            self.reject_tail = true;
+            return Ok(PARTIAL_FRAME_BYTES);
+        }
         if matches!(self.mode, VolumeGate::SlowWrite | VolumeGate::FailWrite)
             && self.pause()
             && self.mode == VolumeGate::FailWrite
@@ -570,6 +583,7 @@ fn gated_volume_opener(
     Arc::new(move |file| {
         Ok(Box::new(GatedVolume {
             file: Some(file),
+            reject_tail: false,
             gate: gate.clone(),
             armed: armed.clone(),
             closed: closed.clone(),
@@ -745,6 +759,116 @@ async fn capture_checkpoint_preserves_synced_prefix_if_the_next_volume_fails_to_
         crate::capture::recovery::recover_directory(&f.path, &destination, &scan.report).unwrap();
     assert_eq!(recovered.state, CaptureState::Incomplete);
     assert_eq!(recovered.watermarks.verified.get(), 6);
+    assert_eq!(
+        crate::capture::format::fingerprint(&f.path).unwrap(),
+        scan.report.source_fingerprint
+    );
+    f.h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn capture_checkpoint_partial_write_keeps_the_failed_frame_out_of_the_synced_prefix() {
+    assert_failed_publication(VolumeGate::PartialWrite).await;
+}
+
+#[tokio::test]
+async fn capture_checkpoint_manifest_failure_preserves_the_previous_synced_prefix() {
+    assert_failed_publication(VolumeGate::SlowSync).await;
+}
+
+async fn assert_failed_publication(mode: VolumeGate) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let gate = Arc::new(crate::test_support::Gate::default());
+    let _release = CaptureGateRelease(gate.clone());
+    let armed = Arc::new(AtomicBool::new(false));
+    let closed = Arc::new(AtomicBool::new(false));
+    let opener = gated_volume_opener(gate.clone(), armed.clone(), closed.clone(), mode);
+    let f = Fixture::with_storage(CaptureLimits::default(), opener).await;
+    let (owner, live) = f.start(false).await;
+    f.tx("AQ==").await;
+    f.written(&live, 3).await;
+    f.h.clock.advance_ms(1_000);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while f.status(&live).await.watermarks.synced.get() != 3 {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .expect("first TX and echo checkpoint");
+    let volume = f.path.join(crate::capture::format::volume_name(1));
+    let committed = std::fs::read(&volume).unwrap();
+    let manifest = f.path.join("manifest.json");
+    let saved = f.path.with_file_name("previous-manifest.json");
+
+    armed.store(true, Ordering::SeqCst);
+    f.tx("Ag==").await;
+    let manifest_fault = mode == VolumeGate::SlowSync;
+    if manifest_fault {
+        f.written(&live, 6).await;
+        f.h.clock.advance_ms(1_000);
+    }
+    gate.entered().await;
+    let pending = f.status(&live).await;
+    assert_eq!(pending.state, CaptureState::Recording);
+    assert_eq!(pending.watermarks.synced.get(), 3);
+    if manifest_fault {
+        // 仅在隔离目录中阻止清单替换，保留最后一次成功发布的清单供独立扫描。
+        std::fs::rename(&manifest, &saved).unwrap();
+        std::fs::create_dir(&manifest).unwrap();
+    }
+    gate.release();
+    let failed = f.h.wait(&owner.operation_id).await;
+    if manifest_fault {
+        std::fs::remove_dir(&manifest).unwrap();
+        std::fs::rename(&saved, &manifest).unwrap();
+    }
+    assert_eq!(failed.state, OperationState::Failed);
+    assert_eq!(failed.error.as_ref().unwrap().code, "CAPTURE_IO_FAILED");
+    assert!(closed.load(Ordering::SeqCst));
+    assert_eq!(f.h.host.inner.capture_api.memory_usage().queued_bytes, 0);
+
+    let QueryResult::Operation(visible) = f.get(&f.h.actor, &owner).await.unwrap() else {
+        panic!("recording operation")
+    };
+    let operation = visible.operation;
+    assert_eq!(operation.operation_id, owner.operation_id);
+    assert_eq!(operation.state, OperationState::Failed);
+    assert_eq!(operation.error.unwrap().code, "CAPTURE_IO_FAILED");
+    let status = f.capture_status(&live).await;
+    assert_eq!(status.capture_ref.id, live.id);
+    assert_eq!(
+        status.owner_operation_id.as_ref(),
+        Some(&owner.operation_id)
+    );
+    assert_eq!(status.summary.state, CaptureState::Failed);
+    let marks = status.summary.watermarks;
+    let progress = operation.progress.unwrap();
+    assert_eq!(progress.unit, "records");
+    assert_eq!(progress.completed, marks.synced);
+    assert_eq!(marks.synced.get(), 3);
+    assert_eq!(marks.verified.get(), 0);
+    assert_eq!(marks.written.get(), if manifest_fault { 6 } else { 3 });
+    assert_eq!(marks.flushed, marks.written);
+    let after = std::fs::read(&volume).unwrap();
+    assert!(after.starts_with(&committed));
+    if manifest_fault {
+        assert!(after.len() > committed.len() + PARTIAL_FRAME_BYTES);
+    } else {
+        assert_eq!(after.len(), committed.len() + PARTIAL_FRAME_BYTES);
+    }
+
+    let scan = verify_directory(&f.path).unwrap();
+    assert_eq!(status.summary.capture_id, scan.summary.capture_id);
+    assert!(!scan.report.container_complete);
+    assert!(scan.report.recoverable);
+    assert_eq!(scan.report.verified_prefix, marks.synced);
+    let destination = f.path.with_file_name("recovered-prefix");
+    let recovered =
+        crate::capture::recovery::recover_directory(&f.path, &destination, &scan.report).unwrap();
+    assert_eq!(recovered.state, CaptureState::Incomplete);
+    assert_eq!(recovered.watermarks.verified, marks.synced);
+    assert_eq!(records(&destination).len(), 3);
     assert_eq!(
         crate::capture::format::fingerprint(&f.path).unwrap(),
         scan.report.source_fingerprint

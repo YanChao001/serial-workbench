@@ -52,6 +52,46 @@ function useClock() {
   vi.useFakeTimers();
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
 }
+
+it.each([
+  ["6", true],
+  ["3", false],
+] as const)(
+  "requires independent recovery verification after failure with %s records written and 3 synced",
+  (written, unsynced) => {
+    render(
+      <CaptureStatus
+        value={{
+          ...status,
+          summary: {
+            ...status.summary,
+            state: "failed",
+            watermarks: {
+              written,
+              flushed: written,
+              synced: "3",
+              verified: "0",
+            },
+          },
+        }}
+        labels={labels}
+        disabled={false}
+        watchActions={allowControlActions}
+      />,
+    );
+    const hint = screen.getByText(labels.captureVerifyRecovery, {
+      exact: false,
+    });
+    expect(hint).toBeVisible();
+    expect(hint.textContent?.includes(labels.captureUnsyncedTail)).toBe(
+      unsynced,
+    );
+    expect(screen.getByLabelText(labels.verified)).toHaveTextContent(
+      "0 records",
+    );
+  },
+);
+
 it("shows readable distinct watermarks and waits for the actual final recording state after a stop receipt", async () => {
   useClock();
   const read = vi.fn().mockResolvedValue({
@@ -81,6 +121,9 @@ it("shows readable distinct watermarks and waits for the actual final recording 
   );
   expect(screen.getByText("100 records")).toBeInTheDocument();
   expect(screen.getByText("90 records")).toBeInTheDocument();
+  expect(
+    screen.queryByText(labels.captureVerifyRecovery, { exact: false }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Refresh" }),
@@ -98,6 +141,9 @@ it("shows readable distinct watermarks and waits for the actual final recording 
   expect(screen.getByRole("button", { name: "Stop capture" })).toBeDisabled();
   await tick(1000);
   expect(screen.getByText("170 records")).toBeInTheDocument();
+  expect(
+    screen.queryByText(labels.captureVerifyRecovery, { exact: false }),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent(
     labels.captureStates.complete,
   );

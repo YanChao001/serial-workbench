@@ -225,6 +225,7 @@ it.each([en, zhCN])(
         }}
       />,
     );
+    expect(screen.getByText(`${synced} 82 ${text.records}`)).toBeVisible();
     expect(await screen.findByLabelText(synced)).toHaveTextContent(
       `82 ${text.records}`,
     );

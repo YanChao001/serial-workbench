@@ -167,7 +167,7 @@ export type WorkbenchFixture = {
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
   lanCommands: LanAccessParams[];
   setLanRecordingAllowed: (allowed: boolean) => void;
-  failLanRecording: () => void;
+  failLanRecording: (reason?: "queue" | "manifest") => void;
   finishLanRecording: () => void;
   setLanCaptureStorage: (
     storage: CaptureStatusResult["summary"]["storage"],
@@ -1107,6 +1107,8 @@ export async function seedWorkbenchFixture(
     let lanCaptureStorage: CaptureStatusResult["summary"]["storage"];
     function lanRecordingStatus(complete: boolean): CaptureStatusResult {
       const failed = lanRecordingOperation?.state === "failed";
+      const written =
+        failed && !lanRecordingOperation?.error?.details ? "6" : "3";
       return {
         captureRef: {
           hostId: sharedDevice.hostId,
@@ -1124,8 +1126,8 @@ export async function seedWorkbenchFixture(
             ? { storage: lanCaptureStorage }
             : {}),
           watermarks: {
-            written: "3",
-            flushed: "3",
+            written,
+            flushed: written,
             synced: "3",
             verified: complete ? "3" : "0",
           },
@@ -1864,7 +1866,7 @@ export async function seedWorkbenchFixture(
       setLanCaptureStorage(storage) {
         lanCaptureStorage = storage;
       },
-      failLanRecording() {
+      failLanRecording(reason = "queue") {
         if (
           lanRecordingOperation?.state !== "running" ||
           lanRecordingOperation.target.sessionId !== sharedSession.sessionId ||
@@ -1882,11 +1884,14 @@ export async function seedWorkbenchFixture(
           error: {
             code: "CAPTURE_IO_FAILED",
             message: "Private recording writer failure",
-            details: {
-              queueReason: "capture_budget",
-              requestedBytes: "75720",
-              availableBytes: "34328",
-            },
+            details:
+              reason === "manifest"
+                ? undefined
+                : {
+                    queueReason: "capture_budget",
+                    requestedBytes: "75720",
+                    availableBytes: "34328",
+                  },
             retryable: false,
           },
         };

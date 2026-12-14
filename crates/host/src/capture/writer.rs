@@ -498,13 +498,8 @@ impl CaptureWriter {
         now: u64,
         observed: Option<u64>,
     ) -> HostResult<()> {
-        let result = self.push_inner(entry, now, observed);
-        if let Err(error) = &result {
-            self.manifest.state = CaptureState::Failed;
-            let _ = self.checkpoint();
-            return Err(error.clone());
-        }
-        result
+        self.push_inner(entry, now, observed)
+            .inspect_err(|_| self.mark_failed())
     }
     fn record_size(&self, json_len: usize) -> HostResult<u64> {
         if json_len > MAX_RECORD {
@@ -803,11 +798,19 @@ impl CaptureWriter {
             .as_ref()
             .map_or(self.path.as_path(), |(path, _)| path.checked_path())
     }
-    pub(crate) fn fail(mut self) -> CaptureSummary {
+    // push、封存和 Host 退出可沿同一错误路径收尾。只尝试一次失败检查点，
+    // 避免重复同步、重写清单或在磁盘故障时反复生成同一失败候选。
+    fn mark_failed(&mut self) {
+        if self.manifest.state == CaptureState::Failed {
+            return;
+        }
         self.manifest.state = CaptureState::Failed;
         self.manifest.redaction_resume = None;
         self.last_verified = None;
         let _ = self.checkpoint();
+    }
+    pub(crate) fn fail(mut self) -> CaptureSummary {
+        self.mark_failed();
         self.summary()
     }
     pub fn finish(mut self) -> HostResult<CaptureSummary> {
@@ -817,14 +820,8 @@ impl CaptureWriter {
         &mut self,
         redaction_resume: Option<Vec<RedactionSourcePosition>>,
     ) -> HostResult<CaptureSummary> {
-        let result = self.finish_inner(redaction_resume);
-        if result.is_err() {
-            self.manifest.state = CaptureState::Failed;
-            self.manifest.redaction_resume = None;
-            self.last_verified = None;
-            let _ = self.checkpoint();
-        }
-        result
+        self.finish_inner(redaction_resume)
+            .inspect_err(|_| self.mark_failed())
     }
     fn finish_inner(
         &mut self,
@@ -837,32 +834,20 @@ impl CaptureWriter {
         self.checkpoint()?;
         self.file.take();
         self.volume_index.take();
-        let scan = super::verify::verify_directory(&self.path)?;
-        if !scan.report.container_complete
-            || scan.report.verified_prefix != self.manifest.watermarks.written
+        // 首次扫描只保留报告，避免最终回读时同时持有两套逐条索引和摘要。
+        let report = super::verify::verify_directory(&self.path)?.report;
+        if !report.container_complete || report.verified_prefix != self.manifest.watermarks.written
         {
             return Err(HostError::new(
                 "CAPTURE_INCOMPLETE",
                 "Independent readback did not verify the full capture",
             ));
         }
-        self.manifest.watermarks.verified = scan.report.verified_prefix;
-        self.manifest.verified_prefix = scan.report.verified_prefix;
-        self.manifest.state = CaptureState::Complete;
-        self.manifest.redaction_resume = redaction_resume;
-        write_json_at(
-            &self
-                ._guard
-                .as_ref()
-                .ok_or_else(corrupt)?
-                .child("manifest.json")?,
-            &self.manifest,
+        self.publish_verified(
+            CaptureState::Complete,
+            report.verified_prefix,
+            redaction_resume,
         )?;
-        let final_scan = super::verify::verify_directory(&self.path)?;
-        if !final_scan.report.container_complete {
-            return Err(corrupt());
-        }
-        self.last_verified = Some(final_scan.report.source_fingerprint);
         if let Some((target, expected)) = &mut self.replacement {
             if fingerprint(target.checked_path())? != *expected {
                 return Err(changed());
@@ -900,27 +885,48 @@ impl CaptureWriter {
         self.checkpoint()?;
         self.file.take();
         self.volume_index.take();
-        let scan = super::verify::verify_directory(&self.path)?;
-        if !scan.report.container_complete {
+        let report = super::verify::verify_directory(&self.path)?.report;
+        if !report.container_complete {
             return Err(corrupt());
         }
-        self.manifest.state = CaptureState::Incomplete;
-        self.manifest.watermarks.verified = scan.report.verified_prefix;
-        self.manifest.verified_prefix = scan.report.verified_prefix;
+        self.publish_verified(CaptureState::Incomplete, report.verified_prefix, None)?;
+        Ok(self.summary())
+    }
+
+    fn publish_verified(
+        &mut self,
+        state: CaptureState,
+        prefix: U64,
+        redaction_resume: Option<Vec<RedactionSourcePosition>>,
+    ) -> HostResult<()> {
+        // 首次扫描验证了数据卷。最终清单发布及回读成功后才更新对外水位，
+        // 否则失败收尾必须沿用追加前已确认的前缀。
+        let mut candidate = self.manifest.clone();
+        candidate.state = state;
+        candidate.watermarks.verified = prefix;
+        candidate.verified_prefix = prefix;
+        candidate.redaction_resume = redaction_resume;
         write_json_at(
             &self
                 ._guard
                 .as_ref()
                 .ok_or_else(corrupt)?
                 .child("manifest.json")?,
-            &self.manifest,
+            &candidate,
         )?;
         let final_scan = super::verify::verify_directory(&self.path)?;
-        if !final_scan.report.container_complete {
+        if !final_scan.report.container_complete
+            || final_scan.report.verified_prefix != prefix
+            || final_scan.manifest.capture_id != candidate.capture_id
+            || final_scan.manifest.state != candidate.state
+            || final_scan.manifest.watermarks != candidate.watermarks
+            || final_scan.manifest.verified_prefix != prefix
+        {
             return Err(corrupt());
         }
+        self.manifest = candidate;
         self.last_verified = Some(final_scan.report.source_fingerprint);
-        Ok(self.summary())
+        Ok(())
     }
 }
 
