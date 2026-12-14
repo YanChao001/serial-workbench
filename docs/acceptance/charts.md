@@ -230,11 +230,15 @@ Windows 另跑九次本地诊断。对同一构建加读数计时，用源码映
 
 [录制交接优化后的四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49191358598)（`8a83d0b6`）八组均收齐 49,152 字节，零发送、无缺口，报告逐项复算一致。完整录制均为 192 批，Windows、Linux、Apple Silicon 和 Intel Mac 中途停录分别保留 100、97、96、99 批，四项水位一致。48 次普通输入中有 5 次达到 100 ms，两种 Mac 各有两次首键，另一次为 Intel Mac 中途停录第 60 批的输入。最慢的首键在 Intel Mac 完整录制时耗时 523.4 ms，排队 0.4 ms，输入脚本报告强制排版 436.4 ms。另计的 Windows 完整录制末段按键耗时 169.2 ms。各平台每种场景一次。
 
+[空视图首次跟随](https://github.com/YanChao001/serial-workbench/pull/453)只将首批普通接收文本的视口测量移到排版后。Windows x64 两轮 BAAB 共 16 组均收齐 49,152 字节，无缺口、零发送。完整录制的首键中位数从 38.7 变为 38.4 ms，末段按键从 17.9 变为 63.9 ms，末批至全文显示从 730.0 变为 446.9 ms。候选一次末段按键耗时 712.5 ms，其中排队 656.4 ms。
+
+[四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49197193406)（`8bbfea29`）八组逐项复算一致，每组收齐 49,152 字节，无缺口、零发送。完整录制均为 192 批，Windows、Linux、Apple Silicon 和 Intel Mac 中途停录分别保留 99、98、97、98 批。48 次普通输入仍有 5 次达到 100 ms，均在两种 Mac 上。Intel Mac 完整录制首键 602.0 ms，排队 18.2 ms，送达后 583.8 ms，输入脚本记录的强制排版为 0 ms。Windows 完整录制末段按键 190.2 ms，排队 48.3 ms。单轮结果不足以证明整体输入变快。
+
 **首次溢出。** [组件回归](../../src/features/workbench/stream-view.test.tsx)分别让正文变高、视口缩小，确认无需再收一批就能跟到末行。
 
 Windows x64 曾试验在正文未满一屏时只随尺寸变化跟到末行。五次输入各追加 256 字节，省去了提交时同步读取高度。对照 `578cbe0d` 跑三组四倍降速、并行录制的 ABBA，12 轮各收齐 49,152 字节，四项水位均为 192，零发送、无缺口。两版各 36 次普通输入均低于 100 ms。首键中位数从 27.3 降至 24.4 ms，末段按键却从 57.2 增至 222.6 ms，累计排版从 3.20 增至 3.25 秒，未采用该方案。最慢的 514.8 ms 中仅 7.2 ms 在送达前排队。单独开启主线程跟踪的四轮未复现该尖峰，后续核对送达至下一帧间的事件处理和渲染。
 
-**长正文跟随。** 仅在实时文本末行符合[分段条件](../../src/features/workbench/receive-text.tsx)时，提交与分段追加共用[排版后的跟随回调](../../src/features/workbench/stream-view.tsx)。每次追加重新观察正文，等高替换也能校正位置。拖动上滚优先，冻结或退出跟随后丢弃旧回调。短文本仍同步跟随。
+**长正文跟随。** 仅在实时文本末行符合[分段条件](../../src/features/workbench/receive-text.tsx)时，提交与分段追加共用[排版后的跟随回调](../../src/features/workbench/stream-view.tsx)。每次追加重新观察正文，等高替换也能校正位置。拖动上滚优先，冻结或退出跟随后丢弃旧回调。首批之后的短文本仍同步跟随。
 
 [分段回归](../../src/features/workbench/receive-text.test.tsx)在首段后切换折行，核对保留前缀、冻结补齐和换视图取消旧任务。[浏览器回归](../../e2e/browser/receive-layout-cost.spec.ts)在首段出现时冻结，确认首批 16 KiB 全文可读。再到达 16 KiB，待更新提示出现后，正文和阅读位置保持不变。恢复后跟随末行，核对全文和 HEX 字节摘要。
 
