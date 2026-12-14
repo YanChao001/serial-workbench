@@ -1176,6 +1176,91 @@ async fn workspace_import_preview_validates_without_writing_or_granting() {
     f.finish().await;
 }
 
+// 旧版布局没有手动尺寸标记。相同数字也不能抹去另一客户端显式保存的标记。
+#[tokio::test]
+async fn legacy_workspace_preview_requires_a_fresh_revision_after_a_layout_edit() {
+    async fn save(
+        client: &HostClient,
+        target: &Target,
+        host: &Target,
+        rev: u64,
+        value: Value,
+    ) -> Operation {
+        let request = call(
+            client,
+            target,
+            "workspace.save",
+            Some(rev.into()),
+            json!({"value":value}),
+        );
+        settled(client, host, invoke(client, request).await).await
+    }
+
+    let f = Fixture::new(0).await;
+    let target = f.target("workspace", "legacy-layout");
+    let host = f.host_target();
+    for actor in ["document-a", "document-b"] {
+        f.grant(actor, "workspace.modify", &target);
+    }
+    let mut legacy = preview_document("Legacy layout");
+    legacy.layout.sidebar_width = 224;
+    legacy.layout.panel_height = 240;
+    let source = preview_json(&legacy);
+    let envelope: Value = serde_json::from_str(&source).unwrap();
+    let value = &envelope["value"];
+    assert!(value.get("archived").is_none());
+    assert_eq!(
+        value["layout"],
+        json!({"sidebarWidth":224,"panelHeight":240})
+    );
+
+    let preview = || {
+        read(
+            &f.first,
+            &target,
+            "workspace.importPreview",
+            json!({"json":source}),
+        )
+    };
+    let current = || read(&f.second, &target, "workspace.read", json!({}));
+    let export = || read(&f.second, &target, "workspace.export", json!({}));
+    let candidate = preview().await;
+    assert_eq!(&candidate, value);
+    assert_eq!(current().await["document"]["revision"], "0");
+
+    let mut custom = legacy.clone();
+    custom.layout.sidebar_width_custom = true;
+    custom.layout.panel_height_custom = true;
+    let winner = save(&f.second, &target, &host, 0, json!(custom)).await;
+    assert_eq!(winner.state, OperationState::Succeeded);
+    let stale = save(&f.first, &target, &host, 0, candidate).await;
+    assert_eq!(stale.state, OperationState::Failed);
+    assert_eq!(stale.error.unwrap().code, "REVISION_CONFLICT");
+    let saved = current().await;
+    assert_eq!(saved["document"]["revision"], "1");
+    assert_eq!(saved["document"]["value"], json!(custom));
+    let exported = export().await;
+    assert_eq!(
+        read(&f.first, &target, "workspace.importPreview", exported).await,
+        json!(custom)
+    );
+
+    let reviewed = preview().await;
+    assert_eq!(&reviewed, value);
+    assert_eq!(current().await, saved);
+    let applied = save(&f.first, &target, &host, 1, reviewed).await;
+    assert_eq!(applied.state, OperationState::Succeeded);
+    let result = current().await;
+    assert_eq!(result["document"]["revision"], "2");
+    assert_eq!(result["document"]["value"], *value);
+    let exported = export().await;
+    assert_eq!(
+        serde_json::from_str::<Value>(exported["json"].as_str().unwrap()).unwrap(),
+        envelope
+    );
+    f.finish().await;
+}
+
 // Catches bypassed version checks and references that deserialize but violate workspace invariants.
 #[tokio::test]
 async fn workspace_import_preview_rejects_future_or_invalid_references() {

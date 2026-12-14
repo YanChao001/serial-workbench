@@ -176,6 +176,23 @@ test("exports a selected command and previews a configuration package before app
                   ok: true,
                   result: { kind: "document_json", value: { json: packed } },
                 };
+              case "workspace.importPreview":
+                if (
+                  !object(query.params) ||
+                  query.params.json !==
+                    JSON.stringify({
+                      formatVersion: "0.1",
+                      value: configuration.workspace,
+                    })
+                )
+                  throw new Error("Unexpected document preview");
+                return {
+                  ok: true,
+                  result: {
+                    kind: "workspace_import_preview",
+                    value: configuration.workspace,
+                  },
+                };
               case "workspace.configuration.inspect":
                 if (
                   !object(query.params) ||
@@ -335,11 +352,24 @@ test("exports a selected command and previews a configuration package before app
     name: "Configuration JSON",
   });
   await expect(content).toBeVisible();
-  await content.fill('{"version": 1}');
+  await content.fill(
+    JSON.stringify({ formatVersion: "0.1", value: configuration.workspace }),
+  );
   expect(await readFrame()).toEqual(wide);
   await page.screenshot({
     path: info.outputPath("workspace-import-inline.png"),
   });
+  await workspace.getByRole("button", { name: "Preview changes" }).click();
+  const scope = workspace.getByText(/Workspace JSON 0\.1/);
+  await expect(scope).toContainText("SWB_PROFILE and SWB_LOG_LEVEL");
+  await page.setViewportSize({ width: 420, height: 720 });
+  await expect(scope).toBeVisible();
+  expect(
+    await scope.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await workspace.getByRole("button", { name: "Change input" }).click();
+  await expect(scope).toHaveCount(0);
+  await page.setViewportSize({ width: 1240, height: 800 });
   await workspace.getByRole("radio", { name: "File", exact: true }).click();
   await expect(
     workspace.getByRole("button", { name: "Preview changes" }),
@@ -362,6 +392,10 @@ test("exports a selected command and previews a configuration package before app
     workspace.getByText(/Workspace revision|Command library revision/),
   ).toHaveCount(0);
   expect(await readFrame()).toEqual(wide);
+  await expect(
+    workspace.getByText(/SWB_PROFILE and SWB_LOG_LEVEL/),
+  ).toBeVisible();
+  await expect(workspace.getByText(/Workspace JSON 0/)).toHaveCount(0);
   await expect(workspace.getByText("Install the signed package")).toBeVisible();
   await expect(
     workspace.getByText("Bind a credential on the current host"),

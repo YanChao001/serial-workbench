@@ -262,6 +262,8 @@ export function workbenchToolLabels(t: Translate) {
     changed: t("workbench.tools.changed"),
     before: t("workbench.tools.before"),
     after: t("workbench.tools.after"),
+    workspaceFormat: t("workbench.tools.workspaceFormat"),
+    importScope: t("workbench.tools.importScope"),
     noChanges: t("workbench.tools.noChanges"),
     views: t("workbench.tools.views"),
     bindings: t("workbench.tools.bindings"),
