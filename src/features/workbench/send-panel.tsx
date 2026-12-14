@@ -523,6 +523,8 @@ export function SendPanel({
   const finalPreprocessed =
     preprocess.enabled && !preview.invalid ? preview.prepared : undefined;
   const hexIssue = preview.hexIssue;
+  const endingStart = hexIssue?.field === "ending" ? hexIssue.start : undefined;
+  const endingEnd = hexIssue?.field === "ending" ? hexIssue.end : undefined;
   const hexPosition = hexIssue
     ? Array.from(
         (hexIssue.field === "draft" ? draft : suffixHex).slice(
@@ -752,6 +754,7 @@ export function SendPanel({
       ? `${sendHint} · ${labels.holdSendHint}`
       : sendHint;
 
+  const sessionOpen = session?.state === "open";
   const emptyDraft = draft.length === 0;
   const invalidChecksum = preview.reason === "checksum";
   const toolbar = useMemo(
@@ -909,19 +912,20 @@ export function SendPanel({
                   onChange={(event) =>
                     setEnding({ kind: "custom", customHex: event.target.value })
                   }
-                  aria-invalid={hexIssue?.field === "ending"}
+                  aria-invalid={endingStart !== undefined}
                   aria-describedby={
-                    hexIssue?.field === "ending" ? `${id}-invalid` : undefined
+                    endingStart !== undefined ? `${id}-invalid` : undefined
                   }
                   onKeyDown={(event) => {
                     if (
-                      hexIssue?.field === "ending" &&
+                      endingStart !== undefined &&
+                      endingEnd !== undefined &&
                       matchesShortcut(event.nativeEvent, SEND_EDITOR_SHORTCUT)
                     ) {
                       event.preventDefault();
                       event.currentTarget.setSelectionRange(
-                        hexIssue.start,
-                        hexIssue.end,
+                        endingStart,
+                        endingEnd,
                       );
                     }
                   }}
@@ -994,13 +998,7 @@ export function SendPanel({
           <WorkbenchIconButton
             label={transferLabel ?? labels.sendFile}
             onClick={onOpenTransfer}
-            disabled={
-              draftReadOnly ||
-              !session ||
-              session.state !== "open" ||
-              readOnly ||
-              fileBusy
-            }
+            disabled={draftReadOnly || !sessionOpen || readOnly || fileBusy}
           >
             <Settings2 aria-hidden="true" />
           </WorkbenchIconButton>
@@ -1049,7 +1047,8 @@ export function SendPanel({
       onClearDraft,
       suffixHex,
       presentationLabels,
-      hexIssue,
+      endingStart,
+      endingEnd,
       draftActions,
       onSaveDrafts,
       draftsDirty,
@@ -1062,7 +1061,7 @@ export function SendPanel({
       labels,
       onOpenTransfer,
       transferLabel,
-      session,
+      sessionOpen,
       readOnly,
       draftReadOnly,
       sessionBlocked,

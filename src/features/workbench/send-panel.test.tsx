@@ -432,6 +432,51 @@ it.each([
   },
 );
 
+it("keeps the toolbar stable while the invalid HEX selection moves", () => {
+  const readMode = vi.fn(() => labels.sendMode);
+  const props: SendPanelProps = {
+    session: session(),
+    labels: {
+      ...labels,
+      get sendMode() {
+        return readMode();
+      },
+    },
+    mode: "hex",
+    draft: "G",
+    onDraftChange: vi.fn(),
+    onSend: vi.fn(),
+  };
+  const view = render(<SendPanel {...props} />);
+  expect(readMode).toHaveBeenCalled();
+  readMode.mockClear();
+  for (const draft of ["G1", "G12", "AA 😃 80"])
+    view.rerender(<SendPanel {...props} draft={draft} />);
+  expect(readMode).not.toHaveBeenCalled();
+  const input = screen.getByRole("textbox", { name: labels.draft });
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  expect(input).toHaveProperty("selectionStart", 3);
+  expect(input).toHaveProperty("selectionEnd", 5);
+  expect(props.onSend).not.toHaveBeenCalled();
+});
+
+it("counts normalized draft lines across edits, including trailing blank lines", () => {
+  const props = {
+    session: session(),
+    labels,
+    onDraftChange: vi.fn(),
+    onSend: vi.fn(),
+  };
+  const view = render(<SendPanel {...props} draft={"A\r\nB\r"} />);
+  const lines = () =>
+    view.container.querySelector(".workbench-source-lines")?.textContent;
+  expect(lines()).toBe("1\n2\n3");
+  view.rerender(<SendPanel {...props} draft={"changed\n\n"} />);
+  expect(lines()).toBe("1\n2\n3");
+  view.rerender(<SendPanel {...props} draft="" />);
+  expect(lines()).toBe("1");
+});
+
 it("shows the exact invalid HEX position and selects it without queuing a send", () => {
   const send = vi.fn();
   const draft = "AA 😃 80";
