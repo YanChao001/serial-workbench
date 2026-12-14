@@ -231,10 +231,7 @@ export async function checkSlowReceive(
       const log = document.querySelector('[role="log"][data-following]');
       if (!log) throw new Error("Missing receive log");
       let firstTextMs: number | undefined;
-      let notifyFirstText: () => void;
-      const firstTextReady = new Promise<void>((resolve) => {
-        notifyFirstText = resolve;
-      });
+      let onFirstText: (() => void) | undefined;
       let firstTextFrameMs: number | undefined;
       // 仅单目标诊断记录正文变动通知的时点，不在热路径读回全文或测量布局。
       const textChangesMs: number[] = [];
@@ -256,7 +253,8 @@ export async function checkSlowReceive(
         )
           return;
         firstTextMs = performance.now() - started;
-        notifyFirstText();
+        onFirstText?.();
+        onFirstText = undefined;
         if (!traceTextChanges) firstBatch.disconnect();
         else if (!textChangesMs.length) textChangesMs.push(firstTextMs);
       });
@@ -289,29 +287,38 @@ export async function checkSlowReceive(
       let frame = requestAnimationFrame(observe);
       return {
         count,
-        async focusFreeze(
+        focusFreeze(
           toggle: HTMLElement | SVGElement,
           editor: HTMLElement | SVGElement,
           prefix: string,
-        ) {
-          // 首批 DOM 已到时直接检查，避免四倍降速下轮询任务被下一轮排版挡住。
-          if (firstTextMs === undefined) await firstTextReady;
-          const checkMs = performance.now() - started;
-          if (
-            !(editor instanceof HTMLTextAreaElement) ||
-            editor.value !== prefix ||
-            !document
-              .querySelector(payloadSelector)
-              ?.textContent?.includes("SWBtrace")
-          )
-            return false;
-          // 用同一时钟判断切焦是否落在首键与下一帧之间。
-          const startMs = performance.now() - started;
-          toggle.focus();
-          const endMs = performance.now() - started;
-          const focused = document.activeElement === toggle;
-          freezeFocus.push({ checkMs, startMs, endMs, focused });
-          return focused;
+        ): boolean {
+          // waitForFunction 必须同步返回布尔值。首批正文先到时，继续等草稿前缀。
+          const focus = () => {
+            const checkMs = performance.now() - started;
+            if (
+              !(editor instanceof HTMLTextAreaElement) ||
+              editor.value !== prefix ||
+              !document
+                .querySelector(payloadSelector)
+                ?.textContent?.includes("SWBtrace")
+            )
+              return false;
+            if (
+              document.activeElement === toggle &&
+              freezeFocus.at(-1)?.focused
+            )
+              return true;
+            const startMs = performance.now() - started;
+            toggle.focus();
+            const endMs = performance.now() - started;
+            const focused = document.activeElement === toggle;
+            freezeFocus.push({ checkMs, startMs, endMs, focused });
+            return focused;
+          };
+          if (firstTextMs !== undefined) return focus();
+          // 正文后到时直接在首次变动通知里切焦，避免下一轮排版阻塞。
+          onFirstText = focus;
+          return false;
         },
         focusResume(
           button: HTMLElement | SVGElement,
@@ -342,6 +349,7 @@ export async function checkSlowReceive(
         stop() {
           clearInterval(timer);
           firstBatch.disconnect();
+          onFirstText = undefined;
           window.removeEventListener("swb-test-receive", receive);
           cancelAnimationFrame(frame);
           document.removeEventListener("input", record, true);

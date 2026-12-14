@@ -333,6 +333,8 @@ Windows 无头页面先输入 `a`，停 400 ms，输入 `b` 和连续九个字�
 
 **按输入事件对齐渲染。** `input-timing.json` 为相交的长帧列出 `renderStartFromEventMs` 和 `styleAndLayoutStartFromEventMs`。负值表示阶段在事件前开始，缺少时间戳时为 `null`。这两个起点不表示绘制完成。复算三轮四目标和两组本地对照共 48 份收据、384 个事件，原有指标一致。[四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49157041784)中，Intel Mac 完整录制的末段按键排队 515 ms，相交长帧在事件后 530.9 ms 开始渲染。优先检查这之前的主线程任务和事件调度。
 
+**正文先于输入。** [Linux 中途停录](https://github.com/YanChao001/serial-workbench/actions/runs/49362279427/job/151912542162)在首批正文出现后才收到首键，记录了两次草稿输入，未记录冻结切焦。等待条件改为同步返回布尔值。正文先到时等输入前缀完整，输入先到时仍在首批正文通知中尝试切焦。两种顺序均须确认焦点在冻结按钮后才按空格，保留原有五秒超时和接收期间完成操作的要求。
+
 **首批正文与聚焦。** [Intel Mac 首次复验](https://github.com/YanChao001/serial-workbench/actions/runs/49288086146)在首批正文出现后约 954 毫秒才检查冻结焦点，恢复时已收齐 192 批，未覆盖接收期间恢复。改为收到首批正文变动通知后检查输入前缀和正文标记，再聚焦冻结按钮。保留原超时、投递节奏和每次常规操作都要在接收期间送达的要求。跨版本比较时同时检查聚焦与首键的时间关系。
 
 [Intel Mac 复验](https://github.com/YanChao001/serial-workbench/actions/runs/49290200650)与 Windows 本地在 `f7c7def2` 各跑八组，二进制与可打印数据各覆盖完整录制、中途停录两轮。每组收齐 49,152 字节，零写入。以事件到下一帧回调达到 100 毫秒为观察线。
