@@ -94,7 +94,11 @@ test("unsigned chart builds reproduce the documented output and include the curr
   assert.equal(sha256(view.html), descriptor.viewHtmlSha256);
   assert.equal(sha256(view.css), descriptor.viewCssSha256);
   assert.equal(backendDigest, descriptor.compiledModuleSha256);
-  for (const file of ["sample-window.ts", "voltage-scale.ts"])
+  for (const file of [
+    "sample-window.ts",
+    "voltage-scale.ts",
+    "window-statistics.ts",
+  ])
     assert.ok(view.inputs[source + file]?.bytesInOutput > 0, file);
   assert.ok(!Object.hasOwn(view.inputs, source + frozenView));
   if (manifest.version === "0.1.3")
