@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -53,6 +54,7 @@ function texts(language: "en" | "zh") {
     details: messages["workbench.diagnostics.errorCode"],
     failureAction: messages["workbench.diagnostics.openFailure"],
     retryOpen: messages["workbench.diagnostics.retryOpen"],
+    connected: messages["workbench.diagnostics.connected"],
     noIssues: messages["workbench.diagnostics.noIssues"],
     cause: messages["workbench.diagnostics.accessDenied"],
     busy: messages["workbench.diagnostics.portBusy"],
@@ -225,13 +227,15 @@ for (const [language, port, system] of [
   ["zh", "COM14", "windows"],
   ["en", "/dev/ttyUSB0", "linux"],
   ["zh", "/dev/ttyACM0", "linux"],
+  ["en", "/dev/cu.usbserial-TEST", "macos"],
+  ["zh", "/dev/cu.usbserial-TEST", "macos"],
 ] as const) {
   test(`access-denied diagnostics select ${system} guidance without inferring a cause in ${language}`, async ({
     page,
   }, info) => {
     const text = texts(language);
     const privateMessage = "EXPLICIT_FIXTURE_PRIVATE_CONNECTION_DETAIL";
-    if (system === "linux")
+    if (system !== "windows")
       await page.addInitScript(() => {
         Object.defineProperty(navigator, "userAgent", {
           value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
@@ -303,6 +307,9 @@ for (const [language, port, system] of [
       for (const step of steps)
         if (candidate === system) await expect(dialog).toContainText(step);
         else await expect(dialog).not.toContainText(step);
+    // Simulate restoring access on the device host while the dialog is open.
+    if (system === "macos")
+      await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
     const details = dialog.getByRole("button", {
       name: text.details,
       exact: true,
@@ -320,9 +327,59 @@ for (const [language, port, system] of [
     await expect(dialog).toBeVisible();
     expect(await deviceQueries(page)).toEqual(baseline);
     await recordLayoutAndAccessibility(page, dialog, info);
-    await dialog
-      .getByRole("button", { name: text.retryOpen, exact: true })
-      .click();
+    const retry = dialog.getByRole("button", {
+      name: text.retryOpen,
+      exact: true,
+    });
+    if (system === "macos") {
+      await retry.focus();
+      await expect(retry).toBeFocused();
+      expect(
+        await page.evaluate(() => ({
+          calls: window.workbenchFixture.connectCalls,
+          readers: window.workbenchFixture.rawSubscriptions,
+        })),
+      ).toEqual({ calls: ["device"], readers: [] });
+      await page.keyboard.press("Enter");
+      await expect(
+        dialog.getByText(text.connected, { exact: true }),
+      ).toBeVisible();
+      await expect(dialog).not.toContainText(text.cause);
+      await expect(retry).toHaveCount(0);
+      await expect(details).toHaveCount(0);
+      await dialog.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(failureAction).toHaveCount(0);
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+        )
+        .toBe(1);
+      const rx = workbenchStreamItems().find(
+        (item) => item.kind === "source" && item.event.kind === "rx",
+      );
+      if (rx?.kind !== "source") throw new Error("Missing RX sample");
+      rx.event.eventSeq = "1";
+      expect(
+        await page.evaluate<number, unknown>(
+          (item) => window.workbenchFixture.emitRaw([item]),
+          rx,
+        ),
+      ).toBe(1);
+      await expect(
+        page
+          .getByRole("log")
+          .locator('[data-direction="rx"] .workbench-payload'),
+      ).toContainText("OK");
+      expect(
+        await page.evaluate(() => ({
+          calls: window.workbenchFixture.connectCalls,
+          sent: window.workbenchFixture.sentBytes,
+        })),
+      ).toEqual({ calls: ["device", "device"], sent: [] });
+      return;
+    }
+    await retry.click();
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
       .toEqual(["device", "device"]);
