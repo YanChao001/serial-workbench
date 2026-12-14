@@ -21,19 +21,28 @@ fn partial_overlap_or_clock_uncertainty_is_not_progress() {
 #[tokio::test]
 #[ignore = "Requires Node with --expose-gc and independent Host IPC readers"]
 async fn raw_progress_during_node_gc() {
+    check_node(exercise_gc).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires Node and independent Host IPC readers"]
+async fn raw_progress_during_node_pipe_backpressure() {
+    check_node(exercise_pipe).await;
+}
+
+async fn check_node(run: impl AsyncFnOnce(&Fixture, &PeerInput)) {
     let (f, peer, probe, gate) = reconnect_fixture().await;
-    let result =
-        std::panic::AssertUnwindSafe(timeout(Duration::from_secs(60), exercise_gc(&f, &peer)))
-            .catch_unwind()
-            .await;
+    let result = std::panic::AssertUnwindSafe(timeout(Duration::from_secs(60), run(&f, &peer)))
+        .catch_unwind()
+        .await;
     gate.release();
     timeout(Duration::from_secs(15), f.finish())
         .await
-        .expect("Host shutdown timed out after GC exercise");
+        .expect("Host shutdown timed out after Node exercise");
     assert!(probe.writes.lock().unwrap().is_empty());
     result
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        .expect("GC exercise timed out");
+        .expect("Node exercise timed out");
 }
 
 async fn produce(peer: &PeerInput, origin: Instant) -> Vec<f64> {
@@ -57,10 +66,7 @@ async fn produce(peer: &PeerInput, origin: Instant) -> Vec<f64> {
     attempts
 }
 
-async fn exercise_gc(f: &Fixture, peer: &PeerInput) {
-    let target = open_bound_serial(f).await;
-    let control = capture_control(f).await;
-    let capture = recording::start(f, &target, &control).await;
+async fn readers(f: &Fixture) -> (RawConnection, HostClient, RawConnection) {
     // 每条 Control 只有一条 Raw。第二个连接沿用当前会话的读权限，子进程只收到正文。
     let relay = HostClient::connect(ConnectOptions::new(
         f._dir.path().to_path_buf(),
@@ -71,14 +77,44 @@ async fn exercise_gc(f: &Fixture, peer: &PeerInput) {
     .unwrap();
     let fast = f.client.connect_raw().await.unwrap();
     let slow = relay.connect_raw().await.unwrap();
-    let mut child = tokio::process::Command::new("node")
+    (fast, relay, slow)
+}
+
+fn consumer() -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("node");
+    command
         .arg("--expose-gc")
         .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../e2e/controlled-node-gc.mjs"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+        .kill_on_drop(true);
+    command
+}
+
+async fn verify_consumer(
+    mut child: tokio::process::Child,
+    mut output: Lines<BufReader<ChildStdout>>,
+    digest: &str,
+    forwarded: &str,
+) -> serde_json::Value {
+    let source = &SOURCE[..COUNT * BLOCK];
+    assert_eq!(digest, forwarded);
+    assert_eq!(digest, format!("{:x}", Sha256::digest(source)));
+    let report: serde_json::Value =
+        serde_json::from_str(&output.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(child.wait().await.unwrap().success());
+    assert_eq!(report["chunks"], COUNT);
+    assert_eq!(report["bytes"], source.len());
+    assert_eq!(report["sha256"], digest);
+    report
+}
+
+async fn exercise_gc(f: &Fixture, peer: &PeerInput) {
+    let target = open_bound_serial(f).await;
+    let control = capture_control(f).await;
+    let capture = recording::start(f, &target, &control).await;
+    let (fast, relay, slow) = readers(f).await;
+    let mut child = consumer().spawn().unwrap();
     let mut input = child.stdin.take().unwrap();
     let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
     let origin = Instant::now();
@@ -97,17 +133,10 @@ async fn exercise_gc(f: &Fixture, peer: &PeerInput) {
         receive::observe(f, &target, Instant::now(), source.len()),
     );
     assert_eq!(received.len(), COUNT);
-    assert_eq!(digest, forwarded);
-    assert_eq!(digest, format!("{:x}", Sha256::digest(source)));
     input.write_all(b"end\n").await.unwrap();
     let after = receive::sample_clock(origin, &mut input, &mut output).await;
     drop(input);
-    let report: serde_json::Value =
-        serde_json::from_str(&output.next_line().await.unwrap().unwrap()).unwrap();
-    assert!(child.wait().await.unwrap().success());
-    assert_eq!(report["chunks"], COUNT);
-    assert_eq!(report["bytes"], source.len());
-    assert_eq!(report["sha256"], digest);
+    let report = verify_consumer(child, output, &digest, &forwarded).await;
     let (sealed, _) = capture.stop_and_verify(f, &target, &control, COUNT).await;
     assert_eq!(sealed["rawSha256"], digest);
     assert_eq!(sealed["rxBytes"], source.len());
@@ -137,5 +166,87 @@ async fn exercise_gc(f: &Fixture, peer: &PeerInput) {
     assert!(
         !batches.is_empty(),
         "No whole batch within a measured GC window"
+    );
+}
+
+// 子进程在放行前不读 stdin。保持同一个写入 future，超时只用于观测，不取消或重发。
+async fn exercise_pipe(f: &Fixture, peer: &PeerInput) {
+    let target = open_bound_serial(f).await;
+    let control = capture_control(f).await;
+    let capture = recording::start(f, &target, &control).await;
+    let (fast, relay, slow) = readers(f).await;
+    let release_dir = tempfile::tempdir().unwrap();
+    let release = release_dir.path().join("resume");
+    let mut child = consumer().arg(&release).spawn().unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+    assert_eq!(output.next_line().await.unwrap().as_deref(), Some("held"));
+
+    let source = &SOURCE[..COUNT * BLOCK];
+    let origin = Instant::now();
+    let blocked = std::cell::Cell::new(None);
+    let progress = async {
+        let (attempts, digest, metrics) = tokio::join!(
+            produce(peer, origin),
+            read_raw(&f.client, &target, &fast, source, async |_, _| {}),
+            receive::observe(f, &target, origin, source.len()),
+        );
+        let (sealed, _) = capture.stop_and_verify(f, &target, &control, COUNT).await;
+        (attempts, digest, metrics, sealed)
+    };
+    let forward = read_raw(&relay, &target, &slow, source, async |end, encoded| {
+        let line = format!("{encoded}\n");
+        let write = input.write_all(line.as_bytes());
+        tokio::pin!(write);
+        match timeout(Duration::from_millis(100), &mut write).await {
+            Ok(result) => result.unwrap(),
+            Err(_) => {
+                blocked.set(Some((end, origin.elapsed().as_micros() as u64)));
+                write.await.unwrap();
+                blocked.set(None);
+            }
+        }
+    });
+    let (digest, forwarded, sealed, receipt) = {
+        tokio::pin!(forward);
+        let (attempts, digest, metrics, sealed) = tokio::select! {
+            biased;
+            _ = &mut forward => panic!("Node pipe accepted the entire input before release"),
+            result = progress => result,
+        };
+        // 封存时同一笔写入仍未完成。至少一整批在确认阻塞后才投入，快路已读完全部正文。
+        assert!(forward.as_mut().now_or_never().is_none());
+        let (end, at_us) = blocked.get().expect("No pending Node pipe write at seal");
+        let before = attempts.partition_point(|&ms| ms * 1000.0 <= at_us as f64 + 1.0);
+        assert!(before < COUNT && end < source.len());
+        let sample = metrics["control"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|sample| {
+                sample["issuedUs"].as_u64().unwrap() > at_us
+                    && sample["rxBytes"].as_u64().unwrap() > (before * BLOCK) as u64
+            })
+            .expect("No control response covering fresh RX while the pipe was blocked");
+        let receipt = json!({
+            "blockedChunkEnd":end, "blockedAtUs":at_us,
+            "newBatches":COUNT-before, "control":sample, "controlP95Us":metrics["controlP95Us"],
+            "sealedByUs":origin.elapsed().as_micros()
+        });
+        std::fs::write(&release, []).unwrap();
+        (digest, forward.await, sealed, receipt)
+    };
+    input.write_all(b"end\n").await.unwrap();
+    drop(input);
+    let report = verify_consumer(child, output, &digest, &forwarded).await;
+    assert_eq!(sealed["rawSha256"], digest);
+    assert_eq!(sealed["rxBytes"], source.len());
+    drop((fast, slow, relay));
+    let released = capture.after_exit(f, &control).await;
+    println!(
+        "controlled_node_pipe {}",
+        json!({
+            "progress":receipt,"node":report,"watermarks":sealed["watermarks"],"afterRelease":released
+        })
     );
 }
