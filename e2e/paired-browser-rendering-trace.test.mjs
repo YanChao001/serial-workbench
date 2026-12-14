@@ -148,6 +148,12 @@ test("receive input separates frame work from the task delivering the event", ()
   const traceEvents = [
     mark,
     span("RunTask", 11, 15),
+    {
+      ...span("EventDispatch", 10, 14),
+      args: { data: { type: "keydown", key: "private" } },
+    },
+    { ...span("EventDispatch", 13, 16), args: { data: { type: "input" } } },
+    { ...span("EventDispatch", 8, 11), args: { data: { type: "private" } } },
     span("ThreadControllerImpl::RunTask", 10, 20),
     {
       ...span("RunTask", 2, 9),
@@ -165,6 +171,7 @@ test("receive input separates frame work from the task delivering the event", ()
   ];
   const report = {
     pageStartMs: 0,
+    textChangesMs: [1, 2, 13, 14, 18, 19],
     controls: [{ eventMs: 1, deliveredMs: 9, nextFrameMs: 11 }],
     tailControls: [{ eventMs: 1, deliveredMs: 13, nextFrameMs: 18 }],
   };
@@ -172,6 +179,14 @@ test("receive input separates frame work from the task delivering the event", ()
   assert.equal(report.controls[0].mainThreadMs.queueInDeliveryTask, undefined);
   const { queue, queueInDeliveryTask, afterDelivery } =
     report.tailControls[0].mainThreadMs;
+  assert.deepEqual(report.tailControls[0].mainThreadMs.textChanges, {
+    lastBeforeEventMs: 0,
+    inQueue: 2,
+    afterDelivery: 2,
+  });
+  assert.equal(queue.keydownForcedShape, 2);
+  assert.equal(afterDelivery.inputForcedShape, undefined);
+  assert.ok(!JSON.stringify(report).includes("private"));
   assert.equal(queue.forcedShape, 8);
   assert.equal(queue.frameForcedShape, 5);
   assert.equal(queueInDeliveryTask.forcedShape, 2);
