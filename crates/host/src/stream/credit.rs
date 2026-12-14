@@ -87,6 +87,13 @@ impl CreditBook {
             acknowledged_bytes_total: self.acknowledged.into(),
         })
     }
+    // 内部录制在写队列接纳时即确认整批，没有待重放的窗口。
+    pub(super) fn consume(&mut self, cursor: Cursor, bytes: u64) -> HostResult<()> {
+        let total = self.grant.checked_add(bytes).ok_or_else(limit)?;
+        self.sent(cursor.clone(), bytes)?;
+        self.grant(&cursor, total)?;
+        Ok(())
+    }
     pub(crate) fn clear(&mut self) {
         self.boundaries.clear();
     }
