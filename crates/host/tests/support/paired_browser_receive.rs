@@ -121,10 +121,13 @@ fn offset(samples: &serde_json::Value) -> (f64, f64) {
     )
 }
 
+pub(super) fn clock_bounds(samples: &serde_json::Value) -> (f64, f64) {
+    let [before, after] = [0, 1].map(|i| offset(&samples[i]));
+    (before.0.min(after.0), before.1.max(after.1))
+}
+
 pub(super) fn latency(host: &serde_json::Value, browser: &serde_json::Value) -> serde_json::Value {
-    let [before, after] = [0, 1].map(|i| offset(&host["clockSamples"][i]));
-    let lo = before.0.min(after.0);
-    let hi = before.1.max(after.1);
+    let (lo, hi) = clock_bounds(&host["clockSamples"]);
     let range = |ms: f64| [ms + lo, ms + hi];
     let start = browser["pageStartMs"].as_f64().unwrap() - host["sourceStartMs"].as_f64().unwrap();
     let sent = host["sourceSentUs"].as_array().unwrap();
