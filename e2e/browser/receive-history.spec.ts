@@ -511,7 +511,11 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   );
 
   await terminal.getByRole("radio", { name: "Text", exact: true }).click();
-  await addText("A".repeat(65536) + "ERR tail", 23, "400000001");
+  await addText(
+    "ERR ".repeat(257).padEnd(65536, "A") + "ERR tail",
+    23,
+    "400000001",
+  );
   const detail = log.locator(".workbench-long-record");
   const pageHighlights = detail.locator("[data-stream-highlight]");
   await expect(
@@ -520,9 +524,20 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   await expect(pageHighlights).toHaveCount(0);
   await detail.getByRole("button", { name: /^Long record/i }).click();
   await expect(detail.getByRole("status")).toContainText("1/2");
-  await expect(pageHighlights).toHaveCount(0);
+  await expect(pageHighlights).toHaveCount(256);
+  const limit = editor.getByText(en["workbench.highlightLimit"], {
+    exact: true,
+  });
+  await openEditor();
+  await expect(limit).toBeVisible();
+  await page.keyboard.press("Escape");
   await detail.getByRole("button", { name: "Next record page" }).click();
   await expect(pageHighlights).toHaveText("ERR");
+  await openEditor();
+  await expect(limit).toHaveCount(0);
+  await expect(rule(3).getByRole("status")).toHaveText(
+    "Invalid regular expression",
+  );
 });
 
 test("switches timestamp format and precision without obscuring byte counts in a narrow view", async ({

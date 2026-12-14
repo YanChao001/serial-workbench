@@ -145,7 +145,10 @@ import { streamNumberSample, type StreamNumberSample } from "./stream-number";
 import { TxReceiptFacts } from "./tx-receipt-facts";
 import { formatByteSize } from "./metric-format";
 import { requestStreamSearch } from "./stream-search-client";
-import type { StreamHighlightRule } from "./stream-highlight";
+import {
+  hasVisibleHighlightStyle,
+  type StreamHighlightRule,
+} from "./stream-highlight";
 import { StreamHighlightEditor } from "./stream-highlight-editor";
 import { renderStreamHighlights } from "./stream-highlight-text";
 import { useStreamHighlights } from "./use-stream-highlights";
@@ -1173,7 +1176,7 @@ export function StreamView({
   const highlightEnabled =
     !showAnsi &&
     mode !== "hex" &&
-    highlightRules.some((rule) => rule.enabled && rule.pattern);
+    highlightRules.some(hasVisibleHighlightStyle);
   const stageTail =
     !replay &&
     !showAnsi &&
@@ -1567,17 +1570,23 @@ export function StreamView({
     (text: string) =>
       renderStreamHighlights(
         text,
-        highlights?.ranges.get(text),
+        highlights?.rows.get(text)?.ranges,
         highlightRules,
       ),
     [highlightRules, highlights],
+  );
+  const highlightLimited = useMemo(
+    () =>
+      highlights &&
+      highlightTexts.some((text) => highlights.rows.get(text)?.limited),
+    [highlightTexts, highlights],
   );
   const highlightNotice =
     highlights?.failed === "timeout"
       ? labels.highlightTimeout
       : highlights?.failed
         ? labels.highlightFailed
-        : highlights?.limited
+        : highlightLimited
           ? labels.highlightLimit
           : undefined;
 

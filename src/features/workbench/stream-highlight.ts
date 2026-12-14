@@ -16,6 +16,14 @@ export type StreamHighlightRule = {
   bold: boolean;
 };
 
+export function hasVisibleHighlightStyle(rule: StreamHighlightRule): boolean {
+  return Boolean(
+    rule.enabled &&
+    rule.pattern &&
+    (rule.foreground || rule.background || rule.bold),
+  );
+}
+
 export type StreamHighlightRequest = {
   mode: "highlight";
   texts: readonly string[];
@@ -23,10 +31,11 @@ export type StreamHighlightRequest = {
 };
 
 export type HighlightRange = { start: number; end: number; rule: number };
+export type HighlightRow = { ranges: HighlightRange[]; limited?: true };
 export type StreamHighlightResult = {
-  rows: HighlightRange[][];
+  rows: HighlightRow[];
   invalid: string[];
-  limited?: true;
+  rejected?: true;
 };
 
 export function findStreamHighlights({
@@ -39,16 +48,11 @@ export function findStreamHighlights({
     texts.reduce((total, text) => total + text.length, 0) >
       HIGHLIGHT_BATCH_UNITS
   )
-    return { rows: [], invalid: [], limited: true };
+    return { rows: [], invalid: [], rejected: true };
 
   const invalid: string[] = [];
   const patterns = rules.flatMap((rule, index) => {
-    if (
-      !rule.enabled ||
-      !rule.pattern ||
-      (!rule.foreground && !rule.background && !rule.bold)
-    )
-      return [];
+    if (!hasVisibleHighlightStyle(rule)) return [];
     try {
       return [
         {
@@ -68,10 +72,9 @@ export function findStreamHighlights({
 
   patterns.reverse();
 
-  let limited = false;
-  const rows = texts.map((text) => {
+  const rows = texts.map((text): HighlightRow => {
     const ranges: HighlightRange[] = [];
-    if (!patterns.length || !text.length) return ranges;
+    if (!patterns.length || !text.length) return { ranges };
     const coverage = new Uint8Array(text.length);
     // Paint lower-priority rules first, then replace each overlapping range.
     for (const { pattern, index } of patterns) {
@@ -85,15 +88,13 @@ export function findStreamHighlights({
       let end = start + 1;
       while (end < coverage.length && coverage[end] === rule) end++;
       if (rule) {
-        if (ranges.length === MAX_RANGES_PER_ROW) {
-          limited = true;
-          break;
-        }
+        if (ranges.length === MAX_RANGES_PER_ROW)
+          return { ranges, limited: true };
         ranges.push({ start, end, rule: rule - 1 });
       }
       start = end;
     }
-    return ranges;
+    return { ranges };
   });
-  return { rows, invalid, ...(limited ? { limited: true } : {}) };
+  return { rows, invalid };
 }
