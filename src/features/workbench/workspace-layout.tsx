@@ -120,6 +120,7 @@ import {
 } from "./use-capture-operations";
 import {
   SessionTabs,
+  visibleTabOrder,
   type SessionTab,
   type SessionTabStatus,
 } from "./session-tabs";
@@ -647,7 +648,7 @@ function initialViewState(
   }
   return {
     tabs: restored,
-    selected: restored[0]?.id,
+    selected: visibleTabOrder(restored)[0]?.id,
     localDraftId: undefined,
   };
 }
@@ -1179,7 +1180,7 @@ export function WorkspaceLayout({
             selected: localId,
           };
         }
-        return { tabs: restored, selected: restored[0]?.id };
+        return { tabs: restored, selected: visibleTabOrder(restored)[0]?.id };
       });
     } else if (initialWorkspace && before.document !== initialWorkspace) {
       const submitted = submittedLayout.current;
@@ -1309,7 +1310,7 @@ export function WorkspaceLayout({
           tabs: next,
           selected: next.some((tab) => tab.id === current.selected)
             ? current.selected
-            : next[0]?.id,
+            : visibleTabOrder(next)[0]?.id,
         };
       });
     }
@@ -1355,8 +1356,9 @@ export function WorkspaceLayout({
       }),
   );
   const sessionPanelId = useId();
-  const selectedTabIndex = tabs.findIndex((tab) => tab.id === selected);
-  const selectedTab = tabs[selectedTabIndex];
+  const orderedTabs = useMemo(() => visibleTabOrder(tabs), [tabs]);
+  const selectedTabIndex = orderedTabs.findIndex((tab) => tab.id === selected);
+  const selectedTab = orderedTabs[selectedTabIndex];
   const selectedBinding = initialWorkspace?.bindings.find(
     (binding) => binding.bindingId === selectedTab?.view?.bindingId,
   );
@@ -3082,17 +3084,18 @@ export function WorkspaceLayout({
       () => activeTakeoverScope.current === takeoverScope,
     );
   };
-  function closeView(id: string) {
+  function closeView(id: string, neighbor?: string) {
     focusRevision.current++;
     setFollowing(false);
     setViews((current) => {
-      const index = current.tabs.findIndex((tab) => tab.id === id);
       const next = current.tabs.filter((tab) => tab.id !== id);
       return {
         tabs: next,
         selected:
           current.selected === id
-            ? next[Math.min(index, next.length - 1)]?.id
+            ? next.some((tab) => tab.id === neighbor)
+              ? neighbor
+              : visibleTabOrder(next)[0]?.id
             : current.selected,
       };
     });
@@ -3268,7 +3271,7 @@ export function WorkspaceLayout({
         viewTabs={
           <SessionTabs
             onEmptyFocus={focusConnection}
-            tabs={tabs}
+            tabs={orderedTabs}
             selected={selected}
             panelId={sessionPanelId}
             canDuplicate={!disabled && !isCapture && !isReplayPeer && !!session}

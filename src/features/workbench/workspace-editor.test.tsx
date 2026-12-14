@@ -165,6 +165,7 @@ const labels: WorkspaceEditorLabels = {
   title: "Workspace configuration",
   workspaceName: "Workspace name",
   viewName: "View name",
+  pinTab: "Pin tab",
   color: "Color",
   icon: "Icon",
   receiveMode: "Receive mode",
@@ -797,6 +798,7 @@ it("saves edited view, connection and panel configuration with the original docu
   });
   fireEvent.click(screen.getByRole("button", { name: "Icon" }));
   fireEvent.click(screen.getByRole("button", { name: "cpu" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: labels.pinTab }));
   fireEvent.change(screen.getByRole("textbox", { name: "Color" }), {
     target: { value: "#3366AA" },
   });
@@ -816,6 +818,7 @@ it("saves edited view, connection and panel configuration with the original docu
       views: [
         expect.objectContaining({
           name: "Motor 2",
+          pinned: true,
           icon: "cpu",
           color: "#3366AA",
         }),

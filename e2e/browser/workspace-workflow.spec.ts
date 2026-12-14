@@ -676,6 +676,72 @@ async function saveWorkspace(page: Page) {
   await expect(save).toBeDisabled();
 }
 
+test("pinning a renamed view preserves its active panel and restores tab order when unpinned", async ({
+  page,
+}) => {
+  const workspace = preset("Tab bench");
+  const first = workspace.views[0]!;
+  workspace.views.push(
+    { ...first, id: "probe", name: "Probe" },
+    { ...first, id: "monitor", name: "Monitor" },
+  );
+  await seedWorkbenchFixture(page, { language: "en", workspace });
+  await page.goto("./#/");
+  const tabs = page.getByRole("tablist", { name: "Sessions" }).getByRole("tab");
+  const originalOrder = ["Controller", "Sensor", "Monitor"];
+  const pinnedOrder = ["Pinned Sensor", "Controller", "Monitor"];
+  async function expectActive(name: string) {
+    await expect(
+      page.getByRole("tab", { selected: true, name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("tabpanel", { name, exact: true }),
+    ).toBeVisible();
+  }
+
+  await expect(tabs).toHaveText(["Controller", "Probe", "Monitor"]);
+  await tabs.nth(1).click();
+  const editor = await openWorkspace(page);
+  const name = editor.getByRole("textbox", { name: "View name", exact: true });
+  const color = editor.getByRole("textbox", { name: "Color", exact: true });
+  const icon = editor.getByRole("button", { name: "Icon", exact: true });
+  const pin = editor.getByRole("checkbox", { name: "Pin tab", exact: true });
+  await expect(name).toHaveValue("Probe");
+  await name.fill("Sensor");
+  await color.fill("#C2410C");
+  await icon.click();
+  await page.getByRole("button", { name: "USB", exact: true }).click();
+  await pin.check();
+  await saveWorkspace(page);
+  await editor.press("Escape");
+  await expect(tabs).toHaveText(pinnedOrder);
+  await expectActive("Pinned Sensor");
+  await tabs.first().press("ArrowRight");
+  await expectActive("Controller");
+  await tabs.nth(1).press("ArrowLeft");
+  await expectActive("Pinned Sensor");
+
+  await page.reload();
+  await expect(tabs).toHaveText(pinnedOrder);
+  await expect(tabs.first().locator(".workbench-view-color")).toHaveCSS(
+    "background-color",
+    "rgb(194, 65, 12)",
+  );
+  await expectActive("Pinned Sensor");
+  await openWorkspace(page);
+  await expect(name).toHaveValue("Sensor");
+  await expect(icon).toHaveText("USB");
+  await expect(color).toHaveValue("#C2410C");
+  await expect(pin).toBeChecked();
+  await pin.uncheck();
+  await saveWorkspace(page);
+  await editor.press("Escape");
+  await expect(tabs).toHaveText(originalOrder);
+  await expectActive("Sensor");
+  await page.reload();
+  await expect(tabs).toHaveText(originalOrder);
+});
+
 test("switching imported workspaces with equal view ids keeps their saved send drafts independent", async ({
   page,
 }, info) => {

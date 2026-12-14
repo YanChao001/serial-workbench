@@ -4039,6 +4039,83 @@ it.each([
   },
 );
 
+it("keeps newer tab properties across stale workspace reads and projections", async () => {
+  const connection = await createHostConnection(port());
+  const base = workspaceFixture();
+  const { scope } = base;
+  const query = vi.spyOn(connection.client, "query").mockResolvedValue({
+    kind: "workspace",
+    value: base,
+  });
+  vi.spyOn(connection, "refreshScopes").mockResolvedValue([scope]);
+  let publish: Parameters<typeof connection.client.subscribe>[1] = () => {};
+  vi.spyOn(connection.client, "subscribe").mockImplementation(
+    async (_, listener) => {
+      publish = listener;
+      return () => {};
+    },
+  );
+  const workspace = createHostWorkspace(connection);
+  await workspace.loadWorkspace("chosen");
+  const updated = workspaceOperation(base).result.value;
+  updated.document.value = {
+    ...base.document.value,
+    views: [
+      {
+        id: "probe",
+        bindingId: "device",
+        name: "Bench A",
+        color: "#334455",
+        icon: "cpu",
+        pinned: true,
+        receiveMode: "text",
+        sendMode: "hex",
+      },
+    ],
+  };
+  let position = 0;
+  function project(document: WorkspaceDocumentResult) {
+    const cursor = {
+      hostId: connection.attachment.hostId,
+      instanceEpoch: connection.attachment.instanceEpoch,
+      scopeId: scope.scopeId,
+      position: String(++position),
+    };
+    publish({
+      type: "delta",
+      delta: {
+        cursor,
+        previousCursor: { ...cursor, position: String(position - 1) },
+        revision: String(position),
+        eventType: "workspace.changed",
+        payload: JSON.parse(JSON.stringify(document)),
+      },
+    });
+  }
+  const pending = workspace.loadWorkspace("chosen");
+  project(updated);
+  expect(workspace.getSnapshot().state.workspace).toEqual(updated);
+  await expect(pending).resolves.toEqual(updated);
+  project(base);
+  const foreign = workspaceOperation(updated).result.value;
+  project({ ...foreign, scope: { ...scope, scopeId: "other" } });
+  project({
+    ...foreign,
+    scope: { ...scope, target: { ...scope.target, id: "other" } },
+  });
+  expect(workspace.getSnapshot().state.workspace).toEqual(updated);
+
+  const other = {
+    ...base,
+    scope: { ...scope, target: { ...scope.target, id: "other" } },
+  };
+  query.mockResolvedValueOnce({ kind: "workspace", value: other });
+  await expect(workspace.loadWorkspace("other")).resolves.toEqual(other);
+  project(updated);
+  expect(workspace.getSnapshot().state.workspace).toEqual(other);
+  workspace.dispose();
+});
+
 it("keeps a newly selected workspace while returning the earlier save receipt", async () => {
   const connection = await createHostConnection(port());
   const base = workspaceFixture();

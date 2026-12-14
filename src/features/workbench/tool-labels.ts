@@ -206,6 +206,7 @@ export function workbenchToolLabels(t: Translate) {
     title: t("workbench.tools.title"),
     workspaceName: t("workbench.tools.workspaceName"),
     viewName: t("workbench.tools.viewName"),
+    pinTab: t("workbench.tools.pinTab"),
     color: t("workbench.tools.color"),
     icon: t("workbench.tools.icon"),
     receiveMode: t("workbench.tools.receiveMode"),
