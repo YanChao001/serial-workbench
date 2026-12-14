@@ -33,6 +33,90 @@ afterEach(() => {
 });
 
 it.each([en, zhCN])(
+  "shows only matching queue diagnostics for the failed recording",
+  (dictionary) => {
+    const t = createTranslator(dictionary);
+    const text = operationText(t, (code) => nativeErrorText({ code }, t));
+    const op: Operation = {
+      ...operation("recording"),
+      actionId: "capture.start",
+      state: "failed",
+      error: {
+        code: "CAPTURE_IO_FAILED",
+        retryable: false,
+        message: "private message",
+        details: {
+          queueReason: "capture_budget",
+          requestedBytes: "75720",
+          availableBytes: "34328",
+          path: "private path",
+        },
+      },
+    };
+    const summary = { ...op, errorCode: "CAPTURE_IO_FAILED" };
+    const panel = (operations: Operation[]) => (
+      <CapturePanel
+        watchActions={allowControlActions}
+        operations={operations}
+        summaries={[summary]}
+        labels={{ ...labels, operationText: text }}
+        disabled={false}
+      />
+    );
+    const { rerender } = render(panel([op]));
+    const budget = t("workbench.captureQueue.local");
+    expect(screen.getByText(budget)).toBeVisible();
+    expect(document.body).toHaveTextContent(
+      t("workbench.captureQueue.bytes", {
+        requested: "75720",
+        available: "34328",
+      }),
+    );
+    expect(document.body).not.toHaveTextContent(
+      /private|CAPTURE_IO_FAILED|capture_budget/,
+    );
+    for (const change of [
+      { revision: "2" },
+      { actionId: "capture.stop" },
+      { executionHostId: "other" },
+      { actorId: "other" },
+      { operationId: "other" },
+    ]) {
+      rerender(panel([{ ...op, ...change }]));
+      expect(screen.getByText(t("errors.IO"))).toBeVisible();
+      expect(document.body).not.toHaveTextContent(/75720|34328|private/);
+    }
+    for (const [queueReason, expected] of [
+      ["host_budget", t("workbench.captureQueue.host")],
+      ["channel_full", t("workbench.captureQueue.full")],
+      ["channel_closed", t("workbench.captureQueue.closed")],
+      ["private", t("errors.IO")],
+    ] as const) {
+      rerender(
+        panel([
+          {
+            ...op,
+            error: {
+              ...op.error!,
+              details: {
+                queueReason,
+                requestedBytes: "-1",
+                availableBytes: "private",
+              },
+            },
+          },
+        ]),
+      );
+      expect(screen.getByText(expected)).toBeVisible();
+      expect(document.body).not.toHaveTextContent(/private|-1/);
+    }
+    rerender(panel([]));
+    expect(screen.getByText(t("errors.IO"))).toBeVisible();
+    expect(getUserLog()).toEqual([]);
+  },
+);
+
+it.each([en, zhCN])(
   "shows localized recording summaries and readable operation details",
   (dictionary) => {
     const t = createTranslator(dictionary);

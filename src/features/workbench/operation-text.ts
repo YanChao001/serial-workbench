@@ -30,6 +30,13 @@ export type OperationText = {
   records: string;
   frames: string;
   transfer: TransferProgressLabels;
+  queue: {
+    local: string;
+    host: string;
+    full: string;
+    closed: string;
+    bytes: (requested: string, available: string) => string;
+  };
   failure: (code: string | undefined) => string;
 };
 export function operationStateText(t: Translate): OperationText["states"] {
@@ -149,6 +156,14 @@ export function operationText(
       unknownBytes: t("workbench.unknownBytes"),
       peerConfirmed: t("workbench.peerConfirmed"),
       peerUnconfirmed: t("workbench.peerUnconfirmed"),
+    },
+    queue: {
+      local: t("workbench.captureQueue.local"),
+      host: t("workbench.captureQueue.host"),
+      full: t("workbench.captureQueue.full"),
+      closed: t("workbench.captureQueue.closed"),
+      bytes: (requested, available) =>
+        t("workbench.captureQueue.bytes", { requested, available }),
     },
     failure,
   };

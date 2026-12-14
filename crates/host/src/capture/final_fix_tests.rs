@@ -823,6 +823,12 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
                     == "capture_budget"),
         "{error:?}"
     );
+    if error.code == "CAPTURE_IO_FAILED" {
+        let QueryResult::Operation(visible) = f.get(&f.h.actor, &owner).await.unwrap() else {
+            panic!("recording operation")
+        };
+        assert_eq!(visible.operation.error.unwrap().details, error.details);
+    }
     assert!(closed.load(Ordering::SeqCst));
     assert_eq!(capture.memory_usage().queued_bytes, 0);
 

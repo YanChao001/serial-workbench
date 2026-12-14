@@ -151,7 +151,7 @@ purge 中 ranges 是带 direction 的字节区间，unknownExtent 为 boolean。
 
 格式版本独立于协议版本。卷编码、验证水位和恢复副本见 [Capture 容器](./capture-container-v0.md)。录制视图按源字节范围合并 TX 意图与回执。B 的源录制保留权威序号，A 的副本须记录自身的网络缺口。
 
-录制状态为 `recording|finalizing|complete|incomplete|failed`。正常停止进入 finalizing，按[容器完成条件](./capture-container-v0.md#完成与恢复)结算。写盘失败或满盘只停止本次录制订阅，回报 `CAPTURE_IO_FAILED` 并保留已写部分。其他 reader 继续采集。录制队列拒绝也使用 `CAPTURE_IO_FAILED`，由 `details.queueReason` 区分单录制预算（`capture_budget`）、Host 总预算（`host_budget`）、通道满（`channel_full`）和通道关闭（`channel_closed`）。预算拒绝另附十进制字符串 `requestedBytes` 与 `availableBytes`。后者在拒绝后采样，可能已包含并发归还的额度。异常退出或缺尾的录制报告为 incomplete。
+录制状态为 `recording|finalizing|complete|incomplete|failed`。正常停止进入 finalizing，按[容器完成条件](./capture-container-v0.md#完成与恢复)结算。写盘失败或满盘只停止本次录制订阅，回报 `CAPTURE_IO_FAILED` 并保留已写部分。其他 reader 继续采集。录制队列拒绝也使用 `CAPTURE_IO_FAILED`，由 `details.queueReason` 区分单录制预算（`capture_budget`）、Host 总预算（`host_budget`）、通道满（`channel_full`）和通道关闭（`channel_closed`）。预算拒绝另附十进制字符串 `requestedBytes` 与 `availableBytes`。后者在拒绝后采样，可能已包含并发归还的额度。已授权的操作详情只为 Host 独立执行且失败的 `capture.start`（文件）或 `lan.recording.start`（会话）保留上述字段。通道错误只含原因，预算错误还须有非零请求量与可用量。字段异常或多余时隐藏详情。操作摘要仍只带错误码。异常退出或缺尾的录制报告为 incomplete。
 
 | 动作 ID           | params                                                                                                                   | 领域结果（非接纳回执）                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |

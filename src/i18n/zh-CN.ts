@@ -3562,6 +3562,12 @@ export const zhCN = {
   "workbench.operation.running": "执行中",
   "workbench.operation.cancelRequested": "已请求停止",
   "workbench.operation.succeeded": "已完成",
+  "workbench.captureQueue.local": "本次录制的写入队列已达到字节上限。",
+  "workbench.captureQueue.host": "Host 的录制写入队列已达到总字节上限。",
+  "workbench.captureQueue.full": "录制写入队列已满。",
+  "workbench.captureQueue.closed": "录制写入通道已关闭。",
+  "workbench.captureQueue.bytes":
+    "本批需 {requested} 字节，拒绝后采样可用 {available} 字节。",
   "workbench.operation.failed": "失败",
   "workbench.operation.cancelled": "已停止",
   "workbench.operation.interrupted": "已中断",

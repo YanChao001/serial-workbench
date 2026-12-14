@@ -3904,6 +3904,14 @@ export const en = {
   "workbench.operation.running": "Running",
   "workbench.operation.cancelRequested": "Stop requested",
   "workbench.operation.succeeded": "Completed",
+  "workbench.captureQueue.local":
+    "This recording reached its write queue byte limit.",
+  "workbench.captureQueue.host":
+    "The Host reached its total recording queue byte limit.",
+  "workbench.captureQueue.full": "The recording write queue is full.",
+  "workbench.captureQueue.closed": "The recording write channel closed.",
+  "workbench.captureQueue.bytes":
+    "The batch requested {requested} bytes. A check after rejection found {available} bytes available.",
   "workbench.operation.failed": "Failed",
   "workbench.operation.cancelled": "Stopped",
   "workbench.operation.interrupted": "Interrupted",
