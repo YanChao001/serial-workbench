@@ -462,10 +462,20 @@ export default function ModbusServerTool({
                 {t(`workbench.modbusServer.live.reason.${liveReport.reason}`)} ·{" "}
                 {liveReport.processed.length}
               </p>
+              <p className="text-xs tabular-nums">
+                {t("workbench.modbusServer.live.discards", {
+                  count: String(liveReport.discarded),
+                  errors: String(liveReport.checksumFailures),
+                })}
+                {liveReport.pendingFrame && (
+                  <> · {t("workbench.modbusServer.live.partial")}</>
+                )}
+              </p>
               <ol className="space-y-1 text-xs">
                 {liveReport.processed.map((frame) => (
                   <li key={String(frame.byteStart)}>
-                    {t(`workbench.modbusServer.live.frame.${frame.status}`)}{" "}
+                    {t(`workbench.modbusServer.live.frame.${frame.status}`)}
+                    {frame.checksum && ` (${frame.checksum})`}{" "}
                     <code>
                       #{String(frame.eventStart)}..{String(frame.eventEnd)} · [
                       {String(frame.byteStart)}, {String(frame.byteEnd)})

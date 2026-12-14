@@ -35,6 +35,12 @@ export function parseModbusSlaveReport(value: unknown, target: Target) {
   const reason = reasons.find((item) => item === value.reason);
   if (!reason || !Array.isArray(value.processed) || value.processed.length > 64)
     return invalid();
+  const { pendingFrame } = value;
+  if (typeof pendingFrame !== "boolean") return invalid();
+  let discarded = 0;
+  let checksumFailures = 0;
+  // 同一接收事件可包含多帧，按字节区间核对，允许帧间有噪声。
+  let previousEnd = 0n;
   const processed = value.processed.map((entry: unknown) => {
     if (!isRecord(entry) || !isRecord(entry.source)) return invalid();
     const { source, tx } = entry;
@@ -50,6 +56,7 @@ export function parseModbusSlaveReport(value: unknown, target: Target) {
       source.sessionEpoch !== target.sessionEpoch ||
       source.direction !== "rx" ||
       byteStart === undefined ||
+      byteStart < previousEnd ||
       byteEnd === undefined ||
       byteEnd <= byteStart ||
       eventStart === undefined ||
@@ -58,8 +65,17 @@ export function parseModbusSlaveReport(value: unknown, target: Target) {
       (tx !== undefined && (!isRecord(tx) || typeof tx.confirmed !== "boolean"))
     )
       return invalid();
+    previousEnd = byteEnd;
+    let checksum: "CRC" | "LRC" | undefined;
+    if (status === "discarded") {
+      discarded++;
+      if (entry.path === "frame.crc") checksum = "CRC";
+      else if (entry.path === "frame.lrc") checksum = "LRC";
+      if (checksum) checksumFailures++;
+    }
     return {
       status,
+      checksum,
       byteStart,
       byteEnd,
       eventStart,
@@ -67,5 +83,12 @@ export function parseModbusSlaveReport(value: unknown, target: Target) {
       confirmed: tx?.confirmed,
     };
   });
-  return { reason, model: parseModbusServerModel(value.model), processed };
+  return {
+    reason,
+    discarded,
+    checksumFailures,
+    pendingFrame,
+    model: parseModbusServerModel(value.model),
+    processed,
+  };
 }
