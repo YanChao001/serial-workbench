@@ -835,7 +835,7 @@ export const zhCN = {
   "workbench.highlightFailed": "高亮匹配已停止。编辑或停用规则后可重试。",
   "workbench.receiveIdleGap": "接收静默间隔",
   "workbench.receiveIdleHelp":
-    "适用于后续接收数据。分包依据收块的源时间戳，USB 合块可能掩盖线路上的间隔。",
+    "相邻收块的源时间间隔达到此值时另起一包。已有分组不变。USB 合块可能掩盖线路上的间隔。",
   "workbench.receiveTimeHostRead": "主机收块",
   "workbench.receiveTimeDevice": "设备时钟",
   "workbench.receiveTimeLineCapture": "线路采集",

@@ -7,6 +7,7 @@ import type {
 import type { ReceiveHistory } from "./generated/bindings";
 import generatedDefaults from "./generated/client-defaults.json";
 import {
+  breaksReceiveTiming,
   continuesMessage,
   isEmptyMessage,
   streamSourceKey,
@@ -493,24 +494,20 @@ export class ReceiveHistoryBuffer {
   ) {
     let entry = this.activeReceive;
     const last = entry?.segments.at(-1)?.event;
-    const elapsed = last
-      ? BigInt(receiveStart?.sourceMonoNs ?? event.time.sourceMonoNs) -
-        BigInt(last.time.sourceMonoNs)
-      : -1n;
     const message = event.payload.message;
     if (
       !last ||
       streamSourceKey(last) !== streamSourceKey(event) ||
       last.configurationRevision !== event.configurationRevision ||
-      last.time.clockId !== event.time.clockId ||
-      last.time.precision.source !== event.time.precision.source ||
-      last.time.precision.resolutionNs !== event.time.precision.resolutionNs ||
       last.payload.byteEnd !== event.payload.byteStart ||
       !continuesMessage(last, event) ||
-      elapsed < 0n ||
-      (recordId
-        ? recordId !== entry?.id
-        : elapsed > BigInt(this.receiveIdleMs) * 1_000_000n)
+      (recordId !== undefined && recordId !== entry?.id) ||
+      breaksReceiveTiming(
+        last.time,
+        event.time,
+        recordId || message ? undefined : this.receiveIdleMs,
+        receiveStart?.sourceMonoNs,
+      )
     ) {
       entry = {
         kind: "rx",

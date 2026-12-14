@@ -910,7 +910,7 @@ export const en = {
     "Highlight matching stopped. Edit or disable a rule to retry.",
   "workbench.receiveIdleGap": "Receive idle gap",
   "workbench.receiveIdleHelp":
-    "Applies to new receive data. Packets use source timestamps on receive chunks. USB buffering can hide gaps on the wire.",
+    "A new packet starts when the gap between received chunks reaches this interval. Existing packets stay grouped. USB buffering can hide gaps on the wire.",
   "workbench.receiveTimeHostRead": "Host read",
   "workbench.receiveTimeDevice": "Device",
   "workbench.receiveTimeLineCapture": "Line capture",
