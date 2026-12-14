@@ -4,6 +4,8 @@ use std::sync::{LazyLock, OnceLock, mpsc::TrySendError};
 
 #[path = "controlled_node_gc.rs"]
 mod node_gc;
+#[path = "controlled_retention.rs"]
+mod retention;
 
 // 8N1 每字节占 10 位。仅模拟 Host 收到的字节量，内存对端不设置物理波特率。
 const CHUNKS: usize = 1_000;
@@ -367,6 +369,33 @@ async fn measure(
     receipt
 }
 
+async fn readers(f: &Fixture) -> (RawConnection, HostClient, RawConnection) {
+    // 每条 Control 只有一条 Raw。第二个连接沿用当前会话的读权限。
+    let relay = HostClient::connect(ConnectOptions::new(
+        f._dir.path().to_path_buf(),
+        f.client.attachment().client_id.clone(),
+        ClientKind::Cli,
+    ))
+    .await
+    .unwrap();
+    let fast = f.client.connect_raw().await.unwrap();
+    let slow = relay.connect_raw().await.unwrap();
+    (fast, relay, slow)
+}
+
+fn raw_page(client: &HostClient, target: &Target, event_seq: u64) -> RpcRequest {
+    let query = Fixture::query_as(
+        client,
+        target,
+        "stream.read",
+        json!({
+            "sessionId": target.id, "sessionEpoch": target.session_epoch,
+            "startEventSeq": event_seq.to_string(), "maxEvents":"100", "maxBytes":"262144"
+        }),
+    );
+    RpcRequest::Query(query)
+}
+
 // 按流位置逐字节比对，既不依赖 Raw 分页大小，也不依赖每次读取的字节数。
 async fn read_raw(
     client: &HostClient,
@@ -375,50 +404,73 @@ async fn read_raw(
     expected: &[u8],
     mut observe: impl AsyncFnMut(usize, &str),
 ) -> String {
-    let mut event_seq = 1u64;
-    let mut offset = 0;
-    let mut digest = Sha256::new();
-    while offset < expected.len() {
-        let query = Fixture::query_as(
-            client,
-            target,
-            "stream.read",
-            json!({
-                "sessionId": target.id, "sessionEpoch": target.session_epoch,
-                "startEventSeq": event_seq.to_string(), "maxEvents":"100", "maxBytes":"262144"
-            }),
-        );
-        let RpcResult::Query(QueryResult::StreamRead(page)) =
-            success(raw.request(RpcRequest::Query(query)).await.unwrap())
-        else {
-            panic!("Expected controlled Raw page")
-        };
-        for event in &page.events {
-            assert_eq!(event.event_seq.get(), event_seq);
-            assert_eq!(event.session_id, target.id);
-            assert_eq!(Some(event.session_epoch), target.session_epoch);
-            event_seq += 1;
-            match &event.payload {
-                RawPayload::Rx(rx) => {
-                    let bytes = STANDARD.decode(rx.bytes_base64.as_str()).unwrap();
-                    assert_eq!(rx.byte_start.get(), offset as u64);
-                    let end = offset + bytes.len();
-                    assert_eq!(rx.byte_end.get(), end as u64);
-                    assert!(
-                        bytes == expected[offset..end],
-                        "Unexpected RX data at {offset}"
-                    );
-                    digest.update(bytes);
-                    offset = end;
-                    observe(end, rx.bytes_base64.as_str()).await;
+    RawPosition::default()
+        .read(client, target, raw, expected, async |_, end, encoded| {
+            observe(end, encoded).await
+        })
+        .await
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RawPosition {
+    seq: u64,
+    offset: usize,
+}
+impl Default for RawPosition {
+    fn default() -> Self {
+        Self { seq: 1, offset: 0 }
+    }
+}
+impl RawPosition {
+    async fn read(
+        &mut self,
+        client: &HostClient,
+        target: &Target,
+        raw: &RawConnection,
+        expected: &[u8],
+        mut observe: impl AsyncFnMut(u64, usize, &str),
+    ) -> String {
+        let base = self.offset;
+        let mut offset = 0;
+        let mut event_seq = self.seq;
+        let mut digest = Sha256::new();
+        while offset < expected.len() {
+            let RpcResult::Query(QueryResult::StreamRead(page)) = success(
+                raw.request(raw_page(client, target, event_seq))
+                    .await
+                    .unwrap(),
+            ) else {
+                panic!("Expected controlled Raw page")
+            };
+            for event in &page.events {
+                assert_eq!(event.event_seq.get(), event_seq);
+                assert_eq!(event.session_id, target.id);
+                assert_eq!(Some(event.session_epoch), target.session_epoch);
+                event_seq += 1;
+                match &event.payload {
+                    RawPayload::Rx(rx) => {
+                        let bytes = STANDARD.decode(rx.bytes_base64.as_str()).unwrap();
+                        assert_eq!(rx.byte_start.get(), (base + offset) as u64);
+                        let end = offset + bytes.len();
+                        assert_eq!(rx.byte_end.get(), (base + end) as u64);
+                        assert!(
+                            bytes == expected[offset..end],
+                            "Unexpected RX data at {offset}"
+                        );
+                        digest.update(bytes);
+                        offset = end;
+                        observe(event.event_seq.get(), base + end, rx.bytes_base64.as_str()).await;
+                    }
+                    RawPayload::Gap(gap) => panic!("Unexpected source gap: {gap:?}"),
+                    _ => {}
                 }
-                RawPayload::Gap(gap) => panic!("Unexpected source gap: {gap:?}"),
-                _ => {}
+            }
+            if !page.has_more && offset < expected.len() {
+                tokio::time::sleep(PERIOD).await;
             }
         }
-        if !page.has_more && offset < expected.len() {
-            tokio::time::sleep(PERIOD).await;
-        }
+        self.offset += offset;
+        self.seq = event_seq;
+        format!("{:x}", digest.finalize())
     }
-    format!("{:x}", digest.finalize())
 }

@@ -1416,6 +1416,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rx_window_and_both_queues_share_the_ingress_allocation() {
+        let h = Harness::new().await;
+        let (source, raw, capture, meta) = raw_and_capture(&h).await;
+        let bytes: Arc<[u8]> = vec![0xab; 12_000].into();
+        source.append_rx(meta, bytes.clone(), None).unwrap();
+        let page = {
+            let state = source.0.state.lock().unwrap();
+            let event = state.ring.back().unwrap();
+            assert!(Arc::ptr_eq(&event.allocation.bytes, &bytes));
+            state.collect_window(event.seq, event.seq + 1, Arc::clone)
+        };
+        // 编码前，分页、外部订阅和录制排队都只持有同一个源事件。
+        for reader in [&raw, &capture] {
+            let state = reader.0.state.lock().unwrap();
+            let Item::Source(queued) = &state.queue.front().unwrap().item else {
+                panic!("Expected queued RX");
+            };
+            assert!(Arc::ptr_eq(queued, &page[0]));
+            assert_eq!(queued.payload_bytes().as_ptr(), bytes.as_ptr());
+        }
+    }
+
+    #[tokio::test]
     async fn capture_reader_avoids_ipc_reservation_for_full_rx_chunks() {
         let h = Harness::new().await;
         let (source, raw, capture, meta) = raw_and_capture(&h).await;

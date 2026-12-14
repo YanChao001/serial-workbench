@@ -66,20 +66,6 @@ async fn produce(peer: &PeerInput, origin: Instant) -> Vec<f64> {
     attempts
 }
 
-async fn readers(f: &Fixture) -> (RawConnection, HostClient, RawConnection) {
-    // 每条 Control 只有一条 Raw。第二个连接沿用当前会话的读权限，子进程只收到正文。
-    let relay = HostClient::connect(ConnectOptions::new(
-        f._dir.path().to_path_buf(),
-        f.client.attachment().client_id.clone(),
-        ClientKind::Cli,
-    ))
-    .await
-    .unwrap();
-    let fast = f.client.connect_raw().await.unwrap();
-    let slow = relay.connect_raw().await.unwrap();
-    (fast, relay, slow)
-}
-
 fn consumer() -> tokio::process::Command {
     let mut command = tokio::process::Command::new("node");
     command
