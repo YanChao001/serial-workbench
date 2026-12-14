@@ -506,6 +506,103 @@ it.each([
   },
 );
 
+it("preserves converted CRLF when editing and submitting a multiline draft", async () => {
+  const user = userEvent.setup();
+  const send = vi.fn().mockResolvedValue(operation());
+  const current = session();
+  function Editor() {
+    const [draft, setDraft] = useState("41 0D 0A 42");
+    return (
+      <SendPanel
+        draft={draft}
+        onDraftChange={setDraft}
+        session={current}
+        labels={labels}
+        onSend={send}
+        terminalSettings={{
+          ...defaults.settings.terminal,
+          sendMode: "hex",
+          lineEnding: { kind: "crlf" },
+        }}
+      />
+    );
+  }
+  render(<Editor />);
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: labels.draft,
+  });
+  fireEvent.click(screen.getByRole("radio", { name: "Text" }));
+  expect(input).toHaveValue("A\nB");
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  await user.keyboard("C");
+  await user.paste("\n\nD");
+  expect(input).toHaveValue("A\nBC\n\nD");
+  expect(screen.getByLabelText(labels.draftByteCount)).toHaveTextContent(
+    "10 B",
+  );
+  for (const extra of [
+    { isComposing: true },
+    { keyCode: 229 },
+    { repeat: true },
+  ])
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true, ...extra });
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]![0]).toEqual(
+    new TextEncoder().encode("A\r\nBC\n\nD\r\n"),
+  );
+});
+
+it("undoes joining CR and LF without changing focus, selection or sending", async () => {
+  const user = userEvent.setup();
+  const send = vi.fn();
+  const observed = vi.fn();
+  const current = session();
+  const original = "A\rX\nB";
+  function Editor() {
+    const [draft, setDraft] = useState(original);
+    return (
+      <SendPanel
+        draft={draft}
+        onDraftChange={setDraft}
+        session={current}
+        labels={labels}
+        onSend={send}
+        onPreviewChange={readPreview(observed)}
+      />
+    );
+  }
+  render(<Editor />);
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: labels.draft,
+  });
+  input.focus();
+  input.setSelectionRange(2, 3, "backward");
+  await user.keyboard("{Delete}");
+  expect(input).toHaveValue("A\nB");
+  const joined = new TextEncoder().encode("A\r\nB");
+  expect(observed).toHaveBeenLastCalledWith(joined);
+  await user.keyboard("{Control>}z{/Control}");
+  expect(input).toHaveValue("A\nX\nB");
+  expect(input).toHaveFocus();
+  expect(input.selectionStart).toBe(2);
+  expect(input.selectionEnd).toBe(3);
+  expect(input.selectionDirection).toBe("backward");
+  expect(observed).toHaveBeenLastCalledWith(new TextEncoder().encode(original));
+  await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+  expect(input).toHaveValue("A\nB");
+  expect(input).toHaveFocus();
+  expect(observed).toHaveBeenLastCalledWith(joined);
+  await user.keyboard("{Enter}");
+  expect(input).toHaveValue("A\n\nB");
+  expect(observed).toHaveBeenLastCalledWith(
+    new TextEncoder().encode("A\r\n\nB"),
+  );
+  expect(send).not.toHaveBeenCalled();
+});
+
 it.each(["0Z", "A", "FF", "C3 28", "E2 82"])(
   "retains invalid or non-UTF-8 HEX %s and its mode when text conversion fails",
   async (draft) => {

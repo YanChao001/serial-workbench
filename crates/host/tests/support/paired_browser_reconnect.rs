@@ -261,7 +261,11 @@ async fn exercise(
     } else if let Some(initial) = initial {
         let confirmation = confirm_configuration(f, &old, initial, peer, probe, &mut stages).await;
         (
-            vec![b"CHECK".as_slice(), b"A\nB\r\n".as_slice()],
+            vec![
+                b"CHECK".as_slice(),
+                b"A\nB\r\n".as_slice(),
+                b"A\r\nBC\r\n".as_slice(),
+            ],
             confirmation,
         )
     } else {

@@ -355,10 +355,33 @@ try {
       [sessionId, epoch],
       [sessionId, epoch],
     ]);
+    // textarea 显示为 LF，编辑末尾不能把已有 CRLF 变成 LF。
+    await hex.click();
+    await draft.fill("41 0D 0A 42");
+    await sendText.click();
+    await expect(draft).toHaveValue(lineDraft);
+    await expect(preview).toHaveText("6 B");
+    await draft.focus();
+    await draft.evaluate((input) =>
+      input.setSelectionRange(input.value.length, input.value.length),
+    );
+    await page.keyboard.type("C");
+    await expect(draft).toHaveValue("A\nBC");
+    await expect(preview).toHaveText("7 B");
+    assert.equal(writes.length, 2);
+    await draft.press("ControlOrMeta+Enter");
+    await checkReceipt("[10, 17)");
+    const editedHex = "41 0D 0A 42 43 0D 0A";
+    await expect(
+      log.locator('[data-direction="tx"] [data-hex-source]'),
+    ).toHaveText([valid, lineHex, editedHex]);
+    assert.deepEqual(writes[2], [sessionId, epoch]);
+    await expect.poll(() => rx.allTextContents()).toEqual(blocks);
     return {
       rawSha256,
       rowBytes,
       draftHex: valid,
+      editedHex,
       lineInput: { draft: lineDraft, ending: "CRLF", txHex: lineHex },
     };
   }

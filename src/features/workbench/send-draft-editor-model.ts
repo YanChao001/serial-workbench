@@ -42,6 +42,46 @@ export type DraftEdit = {
   selection: DraftSelection;
 };
 
+// textarea 把 CR 和 CRLF 都显示为一个 LF。只有 CRLF 会让后续偏移多一个码元。
+function rawOffset(raw: string, position: number) {
+  let index = raw.indexOf("\r\n");
+  while (index !== -1 && index < position) {
+    position++;
+    index = raw.indexOf("\r\n", index + 2);
+  }
+  return position;
+}
+
+/** 只用新输入覆盖本次编辑范围，选区两侧仍采用原始换行。 */
+export function editMultilineDraft(
+  raw: string,
+  source: string,
+  next: string,
+  selection?: Pick<DraftSelection, "start" | "end">,
+  caret = next.length,
+) {
+  if (source === next) return { value: raw };
+  const common = Math.min(source.length, next.length);
+  // Backspace 后光标回到被删范围的左边，Delete 则保留原位。
+  const left = Math.min(common, selection?.start ?? common, caret);
+  let start = 0;
+  while (start < left && source[start] === next[start]) start++;
+  const right = Math.min(common - start, source.length - (selection?.end ?? 0));
+  let suffix = 0;
+  while (suffix < right && source.at(-1 - suffix) === next.at(-1 - suffix))
+    suffix++;
+  const from = rawOffset(raw, start);
+  const to = rawOffset(raw, source.length - suffix);
+  const tail = next.slice(start, next.length - suffix) + raw.slice(to);
+  // 原来分开的 CR 和 LF 相邻后，屏幕上只应有一个换行。
+  const joined = raw[from - 1] === "\r" && tail.startsWith("\n");
+  return {
+    value: raw.slice(0, from) + tail,
+    mergedAt: joined ? start : undefined,
+    needsUndo: joined || raw.slice(from, to).includes("\r"),
+  };
+}
+
 function draftLines(source: string, { start, end }: DraftSelection) {
   const from = start === 0 ? 0 : source.lastIndexOf("\n", start - 1) + 1;
   const last = end > start && source[end - 1] === "\n" ? end - 1 : end;

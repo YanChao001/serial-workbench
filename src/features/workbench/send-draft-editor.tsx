@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import { isMacOS } from "@/lib/platform";
 import {
+  editMultilineDraft,
   indentSendDraft,
   sendDraftTokens,
   toggleSendDraftComment,
@@ -51,6 +52,14 @@ type DraftEditorProps = Omit<
   };
 };
 
+function readSelection(target: HTMLTextAreaElement): DraftSelection {
+  return {
+    start: target.selectionStart,
+    end: target.selectionEnd,
+    direction: target.selectionDirection,
+  };
+}
+
 function restoreSelection(
   input: HTMLTextAreaElement,
   selection: DraftSelection,
@@ -75,6 +84,9 @@ export function SendDraftEditor({
   const gutter = useRef<HTMLPreElement>(null);
   const backdrop = useRef<HTMLPreElement>(null);
   const displayed = useRef<string | undefined>(undefined);
+  const source = useMemo(() => value.replace(/\r\n?/g, "\n"), [value]);
+  const preserveBreaks = grammar === "text" && source !== value;
+  const beforeInput = useRef<DraftSelection | undefined>(undefined);
   const history = useRef<{ undo: NativeFallback[]; redo: NativeFallback[] }>({
     undo: [],
     redo: [],
@@ -89,11 +101,67 @@ export function SendDraftEditor({
     [providedRef],
   );
 
+  // 相邻的 CRLF 和 LF 在屏幕上都是空行，单靠前后缀无法确定删掉的是哪一行。
+  useLayoutEffect(() => {
+    const target = input.current;
+    if (!preserveBreaks || !target) return;
+    const remember = () => {
+      beforeInput.current = readSelection(target);
+    };
+    target.addEventListener("beforeinput", remember);
+    return () => {
+      target.removeEventListener("beforeinput", remember);
+      beforeInput.current = undefined;
+    };
+  }, [preserveBreaks]);
+
   function publish(next: string) {
     if (displayed.current === next) return;
     displayed.current = next;
     setInvalidComment(false);
     onValueChange(next);
+  }
+
+  function rememberEdit(before: Snapshot, after: Snapshot) {
+    const { undo } = history.current;
+    undo.push({ before, after });
+    if (undo.length > FALLBACK_HISTORY) undo.shift();
+    history.current.redo = [];
+  }
+
+  function change(target: HTMLTextAreaElement) {
+    let next = target.value;
+    if (preserveBreaks) {
+      const selection = beforeInput.current;
+      beforeInput.current = undefined;
+      const edit = editMultilineDraft(
+        value,
+        source,
+        next,
+        selection,
+        target.selectionStart,
+      );
+      next = edit.value;
+      const merged = edit.mergedAt;
+      if (merged !== undefined) {
+        const after = readSelection(target);
+        target.value = next;
+        if (after.start > merged) after.start--;
+        if (after.end > merged) after.end--;
+        restoreSelection(target, after);
+      }
+      // 原生撤销只能还原 LF。需要恢复原始 CR 时复用编辑器的有界历史。
+      if (edit.needsUndo && selection) {
+        rememberEdit(
+          { value, selection },
+          { value: next, selection: readSelection(target) },
+        );
+        publish(next);
+        return;
+      }
+    }
+    history.current = { undo: [], redo: [] };
+    publish(next);
   }
 
   const syncScroll = useCallback((target: HTMLTextAreaElement) => {
@@ -113,6 +181,7 @@ export function SendDraftEditor({
     if (displayed.current !== value) {
       if (target.value !== value) target.value = value;
       displayed.current = value;
+      beforeInput.current = undefined;
       history.current = { undo: [], redo: [] };
     }
     syncScroll(target);
@@ -121,11 +190,7 @@ export function SendDraftEditor({
   function perform(command: Command) {
     const target = input.current;
     if (!target || target.readOnly || target.disabled) return;
-    const selection = {
-      start: target.selectionStart,
-      end: target.selectionEnd,
-      direction: target.selectionDirection,
-    };
+    const selection = readSelection(target);
     const before = target.value;
     const edit: DraftEdit | undefined =
       command === "comment"
@@ -146,23 +211,29 @@ export function SendDraftEditor({
     target.focus();
     target.setSelectionRange(edit.start, edit.end, selection.direction);
     // insertText/delete keep the browser's undo buffer for the native textarea.
-    target.ownerDocument.execCommand?.(
-      edit.text ? "insertText" : "delete",
-      false,
-      edit.text,
-    );
-    if (target.value === before) {
+    if (!preserveBreaks)
+      target.ownerDocument.execCommand?.(
+        edit.text ? "insertText" : "delete",
+        false,
+        edit.text,
+      );
+    let next = target.value;
+    if (next === before) {
       target.setRangeText(edit.text, edit.start, edit.end);
-      const { undo } = history.current;
-      undo.push({
-        before: { value: before, selection },
-        after: { value: target.value, selection: edit.selection },
-      });
-      if (undo.length > FALLBACK_HISTORY) undo.shift();
-      history.current.redo = [];
+      next = target.value;
+      if (preserveBreaks) {
+        // 文本缩进不增减行数，按原顺序保留每个换行。
+        const breaks = value.match(/\r\n?|\n/g)!;
+        let index = 0;
+        next = next.replace(/\n/g, () => breaks[index++]!);
+      }
+      rememberEdit(
+        { value, selection },
+        { value: next, selection: edit.selection },
+      );
     }
     restoreSelection(target, edit.selection);
-    publish(target.value);
+    publish(next);
     syncScroll(target);
   }
 
@@ -172,7 +243,8 @@ export function SendDraftEditor({
     const entry = historyEntries.at(-1);
     if (!target || !entry) return false;
     const prior = direction === "undo" ? entry.after : entry.before;
-    if (prior.value !== target.value) return false;
+    if (prior.value !== displayed.current || target.value !== source)
+      return false;
     const next = direction === "undo" ? entry.before : entry.after;
     historyEntries.pop();
     history.current[direction === "undo" ? "redo" : "undo"].push(entry);
@@ -183,7 +255,6 @@ export function SendDraftEditor({
     return true;
   }
 
-  const source = useMemo(() => value.replace(/\r\n?/g, "\n"), [value]);
   const numbers = useMemo(
     () =>
       source
@@ -240,10 +311,7 @@ export function SendDraftEditor({
           aria-keyshortcuts={["]", "[", ...(grammar === "mixed" ? ["/"] : [])]
             .map((key) => (isMacOS() ? "Meta+" : "Control+") + key)
             .join(" ")}
-          onChange={(event) => {
-            history.current = { undo: [], redo: [] };
-            publish(event.currentTarget.value);
-          }}
+          onChange={(event) => change(event.currentTarget)}
           onScroll={(event) => {
             syncScroll(event.currentTarget);
             onScroll?.(event);
