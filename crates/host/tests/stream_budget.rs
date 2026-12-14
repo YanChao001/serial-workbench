@@ -838,6 +838,104 @@ async fn credit_uses_exact_json_and_initial_cursor_without_ack_inflation() {
 }
 
 #[tokio::test]
+async fn raw_pages_fit_exact_json_bytes_across_padding_and_tx_receipts() {
+    let f = Fixture::new(StreamLimits::default());
+    let sub = f.subscribe(1 << 20, OverflowPolicy::DropWithGap).await;
+    for len in 0..=3 {
+        f.source
+            .append_rx(
+                meta(),
+                Arc::from(vec![0xfb; len]),
+                Some(MessageFragment {
+                    message_id: id("body"),
+                    fragment_offset: 0.into(),
+                    message_length: (len as u64).into(),
+                    message_type: "串\"口\\\n".into(),
+                }),
+            )
+            .unwrap();
+    }
+    let intent = f
+        .source
+        .append_tx_intent(meta(), id("tx"), Arc::from(&b"ABCD"[..]))
+        .unwrap();
+    let settlement = TxSettlement {
+        outcome: TxOutcome::Accepted,
+        accepted_ranges: vec![ByteRange {
+            start: 0.into(),
+            end: 4.into(),
+        }],
+        unknown_ranges: vec![],
+        backend_error: None,
+    };
+    f.source
+        .complete_tx(&intent, meta(), settlement.clone())
+        .unwrap();
+
+    let control = serde_json::from_value(serde_json::json!({"state": "ready"})).unwrap();
+    f.source
+        .append_boundary(meta(), SourceBoundary::Control(control))
+        .unwrap();
+
+    let events = f.read().await;
+    assert_eq!(events.len(), 7);
+    let mut sent = 0;
+    for (i, event) in events.iter().enumerate() {
+        match &event.payload {
+            RawPayload::Rx(rx) => {
+                assert_eq!(rx.bytes_base64.as_str(), STANDARD.encode(vec![0xfb; i]))
+            }
+            RawPayload::TxIntent(tx) => assert_eq!(tx.bytes_base64.as_str(), "QUJDRA=="),
+            RawPayload::Tx(tx) => assert_eq!(**tx, intent.receipt(&settlement).unwrap()),
+            RawPayload::Control(_) => assert_eq!(i, 6),
+            _ => panic!("Unexpected event"),
+        }
+        let prepared = sub.try_next().await.unwrap().unwrap();
+        assert_eq!(
+            prepared.batch().items,
+            [StreamItem::Source {
+                event: Box::new(event.clone())
+            }]
+        );
+        sent += serde_json::to_vec(prepared.batch()).unwrap().len() as u64;
+        sub.mark_sent(&prepared).unwrap();
+        let credit = f
+            .grant(&sub, prepared.batch().cursor.clone(), 1 << 20)
+            .await
+            .unwrap();
+        assert_eq!(credit.acknowledged_bytes_total.get(), sent);
+    }
+    for count in 1..=events.len() {
+        let expected = StreamReadResult {
+            events: events[..count].to_vec(),
+            next_event_seq: (count as u64 + 1).into(),
+            has_more: count < events.len(),
+        };
+        let exact = serde_json::to_vec(&expected).unwrap().len() as u64;
+        let mut params = ordered_event_params(1);
+        params.max_events = 100.into();
+        params.max_bytes = exact.into();
+        let (page, _lease) = f
+            .hub
+            .read_prepared(&f.actor, params.clone())
+            .await
+            .unwrap()
+            .into_parts();
+        assert_eq!(page, expected);
+        params.max_bytes = (exact - 1).into();
+        let short = f.hub.read_prepared(&f.actor, params).await;
+        if count == 1 {
+            assert_eq!(short.err().unwrap().code, "LIMIT_EXCEEDED");
+        } else {
+            let (page, _lease) = short.unwrap().into_parts();
+            assert_eq!(page.events, events[..count - 1]);
+            assert_eq!(page.next_event_seq.get(), count as u64);
+            assert!(page.has_more);
+        }
+    }
+}
+
+#[tokio::test]
 async fn raw_pages_keep_source_order_when_reading_near_either_end() {
     let f = Fixture::new(StreamLimits::default());
     for marker in 1..=8u8 {

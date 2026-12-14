@@ -686,15 +686,14 @@ impl TxIntentRef {
         else {
             return Err(invalid());
         };
-        receipt(
+        Ok(receipt(
             &self.source,
             operation,
             *start,
             *end,
-            &self.event.allocation.bytes,
+            Bytes::try_from(STANDARD.encode(&self.event.allocation.bytes))?,
             settlement,
-            true,
-        )
+        ))
     }
 }
 fn receipt(
@@ -702,49 +701,54 @@ fn receipt(
     operation: &Id,
     start: u64,
     end: u64,
-    bytes: &[u8],
+    bytes_base64: Bytes,
     settlement: &TxSettlement,
-    encode: bool,
-) -> HostResult<TxReceipt> {
-    Ok(TxReceipt {
+) -> TxReceipt {
+    TxReceipt {
         operation_id: operation.clone(),
         session_id: source.key.session_id.clone(),
         session_epoch: source.key.session_epoch,
         outcome: settlement.outcome,
-        bytes_base64: encoded(bytes, encode)?,
+        bytes_base64,
         byte_start: start.into(),
         byte_end: end.into(),
         accepted_ranges: settlement.accepted_ranges.clone(),
         unknown_ranges: settlement.unknown_ranges.clone(),
         peer_acknowledged: False,
         backend_error: settlement.backend_error.clone(),
-    })
+    }
 }
 impl SourceEvent {
-    pub(crate) fn wire(&self, source: &SourceInner) -> HostResult<RawEvent> {
-        self.wire_impl(source, true)
-    }
-    pub(crate) fn wire_without_bytes(&self, source: &SourceInner) -> HostResult<RawEvent> {
-        self.wire_impl(source, false)
-    }
-    pub(crate) fn payload_len(&self) -> usize {
+    pub(super) fn payload_bytes(&self) -> &[u8] {
         match &self.payload {
-            SourcePayload::Rx { slice, .. } => slice.len(),
-            SourcePayload::Intent { .. } | SourcePayload::Receipt { .. } => {
-                self.allocation.bytes.len()
-            }
-            _ => 0,
+            SourcePayload::Rx { slice, .. } => &self.allocation.bytes[slice.clone()],
+            SourcePayload::Intent { .. } | SourcePayload::Receipt { .. } => &self.allocation.bytes,
+            SourcePayload::Boundary(_) => &[],
         }
     }
-    fn wire_impl(&self, source: &SourceInner, encode: bool) -> HostResult<RawEvent> {
+    pub(super) fn fill_payload(&self, wire: &mut RawEvent) -> HostResult<()> {
+        let bytes = self.payload_bytes();
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let field = match &mut wire.payload {
+            RawPayload::Rx(rx) => &mut rx.bytes_base64,
+            RawPayload::TxIntent(intent) => &mut intent.bytes_base64,
+            RawPayload::Tx(receipt) => &mut receipt.bytes_base64,
+            _ => return Err(invalid()),
+        };
+        *field = Bytes::try_from(STANDARD.encode(bytes))?;
+        Ok(())
+    }
+    pub(super) fn wire_without_bytes(&self, source: &SourceInner) -> HostResult<RawEvent> {
         let payload = match &self.payload {
             SourcePayload::Rx {
-                slice,
                 start,
                 end,
                 message,
+                ..
             } => RawPayload::Rx(RxPayload {
-                bytes_base64: encoded(&self.allocation.bytes[slice.clone()], encode)?,
+                bytes_base64: Bytes::try_from("")?,
                 byte_start: (*start).into(),
                 byte_end: (*end).into(),
                 message: message.clone(),
@@ -755,7 +759,7 @@ impl SourceEvent {
                 end,
             } => RawPayload::TxIntent(TxIntent {
                 operation_id: operation.clone(),
-                bytes_base64: encoded(&self.allocation.bytes, encode)?,
+                bytes_base64: Bytes::try_from("")?,
                 byte_start: (*start).into(),
                 byte_end: (*end).into(),
             }),
@@ -769,10 +773,9 @@ impl SourceEvent {
                 operation,
                 *start,
                 *end,
-                &self.allocation.bytes,
+                Bytes::try_from("")?,
                 settlement,
-                encode,
-            )?)),
+            ))),
             SourcePayload::Boundary(boundary) => match boundary {
                 SourceBoundary::Gap(v) => RawPayload::Gap(v.clone()),
                 SourceBoundary::Configuration(v) => RawPayload::ConfigurationBoundary(v.clone()),
@@ -792,12 +795,18 @@ impl SourceEvent {
         })
     }
 }
-fn encoded(bytes: &[u8], encode: bool) -> HostResult<Bytes> {
-    if encode {
-        Bytes::try_from(STANDARD.encode(bytes))
-    } else {
-        Bytes::try_from("")
-    }
+pub(super) fn base64_len(raw: usize) -> HostResult<usize> {
+    raw.div_ceil(3).checked_mul(4).ok_or_else(limit)
+}
+
+// Base64 不含 JSON 需转义的字符，计量空正文后可直接加上编码长度。
+pub(super) fn json_len_with_payload(
+    value: &impl Serialize,
+    payload: usize,
+    max: usize,
+) -> HostResult<usize> {
+    let available = max.checked_sub(payload).ok_or_else(limit)?;
+    Ok(json_len(value, available)? + payload)
 }
 pub(crate) fn validate_settlement(value: &TxSettlement, length: usize) -> HostResult<()> {
     validate_tx_ranges(
