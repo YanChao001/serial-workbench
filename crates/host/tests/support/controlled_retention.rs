@@ -171,8 +171,15 @@ async fn exercise(f: &Fixture, peer: &PeerInput) {
             })
         );
     }
+    // 72 MB 归档的完整校验随数据量增长。停止接纳仍限 8 秒，终态与独立回放分别核对。
     let (sealed, _) = capture
-        .stop_and_verify(f, &target, &control, ROUNDS * BATCHES)
+        .stop_and_verify_with_limit(
+            f,
+            &target,
+            &control,
+            ROUNDS * BATCHES,
+            Duration::from_secs(60),
+        )
         .await;
     assert_eq!(sealed["rxBytes"], ROUNDS * BYTES);
     assert_eq!(sealed["rawSha256"], format!("{:x}", hash.finalize()));
@@ -180,6 +187,6 @@ async fn exercise(f: &Fixture, peer: &PeerInput) {
     let released = capture.after_exit(f, &control).await;
     println!(
         "raw_retention_sealed {}",
-        json!({"watermarks":sealed["watermarks"],"sha256":sealed["rawSha256"],"afterRelease":released})
+        json!({"stopAdmissionUs":sealed["stopAdmissionUs"],"stopTerminalUs":sealed["stopTerminalUs"],"ownerTerminalUs":sealed["ownerTerminalUs"],"watermarks":sealed["watermarks"],"sha256":sealed["rawSha256"],"afterRelease":released})
     );
 }

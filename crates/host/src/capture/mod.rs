@@ -63,6 +63,8 @@ const CAPTURE_QUEUE_BYTES: usize = 16 * 1024 * 1024;
 const HOST_CAPTURE_QUEUE_BYTES: usize = 64 * 1024 * 1024;
 const CAPTURE_READERS_BYTES: usize = 4 * 1024 * 1024;
 const CAPTURE_QUEUE_METADATA: usize = 128 * 1024;
+// 每次原始录制只有一个写线程，逐条编码。活动帧的临时空间只预留一次。
+const RAW_WRITER_SCRATCH: usize = 64 * 1024;
 pub struct CaptureMemory {
     pub queued_bytes: usize,
     pub queue_limit: usize,
@@ -81,6 +83,7 @@ impl Drop for StartReservation {
 }
 #[derive(Clone)]
 struct PumpBudget {
+    writer_scratch: usize,
     capture: Arc<Semaphore>,
     host: Arc<Semaphore>,
     peak: Arc<AtomicUsize>,
@@ -216,6 +219,11 @@ impl CaptureService {
         .await?;
         let reader_bytes = CAPTURE_READERS_BYTES / params.session_refs.len();
         let budget = PumpBudget {
+            writer_scratch: if redaction_rules.is_none() {
+                RAW_WRITER_SCRATCH
+            } else {
+                0
+            },
             capture: Arc::new(Semaphore::new(CAPTURE_QUEUE_BYTES)),
             host: self.queue_budget.clone(),
             peak: self.queue_peak.clone(),
@@ -223,7 +231,10 @@ impl CaptureService {
             before_queue: self.before_queue.clone(),
         };
         let reserved = u32::try_from(
-            reader_bytes * params.session_refs.len() + CAPTURE_QUEUE_METADATA + redaction_bytes,
+            reader_bytes * params.session_refs.len()
+                + CAPTURE_QUEUE_METADATA
+                + redaction_bytes
+                + budget.writer_scratch,
         )
         .map_err(|_| invalid())?;
         let (reader_local, reader_global) = budget.reserve(reserved)?;
@@ -1039,12 +1050,20 @@ async fn pump(
         }
         let batch = tokio::select! {biased;_ = stopped.changed()=>return Ok(()),batch=reader.next()=>batch?};
         let Some(batch) = batch else { return Ok(()) };
-        let encoded = batch.encoded_batch_len();
-        let cost = encoded
-            .checked_mul(4)
-            .and_then(|v| v.checked_add(8192))
-            .ok_or_else(invalid)?;
-        let permits = u32::try_from(cost).map_err(|_| invalid())?;
+        let rx_bytes = batch
+            .batch()
+            .items
+            .iter()
+            .map(|item| {
+                if let StreamItem::Source { event } = item
+                    && let RawPayload::Rx(rx) = &event.payload
+                {
+                    return rx.bytes_base64.as_str().len();
+                }
+                0
+            })
+            .sum();
+        let permits = queue_charge(batch.encoded_batch_len(), rx_bytes, budget.writer_scratch)?;
         let (local, global) = budget.reserve(permits)?;
         let files = runtime.files.clone();
         let subscription = reader.clone();
@@ -1104,6 +1123,19 @@ fn close_readers(readers: &[RawSubscription]) {
         reader.close();
     }
 }
+// RX 的 Base64 缓冲区直接移交，排队期间仍按两倍正文计费。
+// 写入中的一批加回共用预留后至少覆盖原四倍预算。其余字段和脱敏录制沿用原计费。
+fn queue_charge(encoded: usize, rx_bytes: usize, scratch: usize) -> HostResult<u32> {
+    if rx_bytes > encoded {
+        return Err(invalid());
+    }
+    let total = encoded
+        .checked_mul(4)
+        .and_then(|n| n.checked_add(8192))
+        .ok_or_else(invalid)?;
+    u32::try_from(total - (rx_bytes * 2).min(scratch)).map_err(|_| invalid())
+}
+
 impl PumpBudget {
     fn reserve(&self, bytes: u32) -> HostResult<(OwnedSemaphorePermit, OwnedSemaphorePermit)> {
         let acquire = |budget: &Arc<Semaphore>, reason| {
@@ -1174,8 +1206,32 @@ fn tail_limit() -> HostError {
 }
 
 #[test]
+fn raw_writer_scratch_covers_one_active_batch_without_charging_every_queued_body() {
+    for bytes in [0, 16000, 32000, 43696, 262144] {
+        let encoded = bytes + 800;
+        let full = 4 * encoded + 8192;
+        let queued = queue_charge(encoded, bytes, RAW_WRITER_SCRATCH).unwrap() as usize;
+        assert_eq!(queue_charge(encoded, bytes, 0).unwrap() as usize, full);
+        assert_eq!(
+            queue_charge(encoded, 0, RAW_WRITER_SCRATCH).unwrap() as usize,
+            full
+        );
+        assert!(queued + RAW_WRITER_SCRATCH >= full);
+        assert!(queued >= full - 2 * bytes);
+    }
+    // 复验首个同步检查点阻塞时的积压规模。持续堵塞仍必须触发原上限。
+    let base = CAPTURE_READERS_BYTES + CAPTURE_QUEUE_METADATA + RAW_WRITER_SCRATCH;
+    let charge = queue_charge(16800, 16000, RAW_WRITER_SCRATCH).unwrap() as usize;
+    assert!(base + 228 * charge <= CAPTURE_QUEUE_BYTES);
+    assert!(base + 400 * charge > CAPTURE_QUEUE_BYTES);
+    assert!(queue_charge(1, 2, RAW_WRITER_SCRATCH).is_err());
+    assert!(queue_charge(usize::MAX, 0, RAW_WRITER_SCRATCH).is_err());
+}
+
+#[test]
 fn capture_queue_identifies_the_exhausted_budget_and_releases_local_permits() {
     let budget = PumpBudget {
+        writer_scratch: 0,
         capture: Arc::new(Semaphore::new(8)),
         host: Arc::new(Semaphore::new(4)),
         peak: Arc::default(),

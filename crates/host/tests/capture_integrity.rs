@@ -1836,14 +1836,13 @@ impl FaultCapture {
             .unwrap();
     }
 }
-#[tokio::test]
-async fn slow_capture_overflow_does_not_block_rx_or_the_fast_reader() {
+async fn blocked_writer() -> (FaultCapture, ReleaseCaptureGate) {
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     };
     let gate = Arc::new(CaptureGate::default());
-    let _release = ReleaseCaptureGate(gate.clone());
+    let release = ReleaseCaptureGate(gate.clone());
     let armed = Arc::new(AtomicBool::new(false));
     let mut f = FaultCapture::new(fault_opener(None, Some(gate.clone()), armed.clone())).await;
     armed.store(true, Ordering::SeqCst);
@@ -1871,11 +1870,54 @@ async fn slow_capture_overflow_does_not_block_rx_or_the_fast_reader() {
         f.service.stop(&f.reference, &f.h.actor).await.unwrap();
         panic!("capture must use the injected real-file writer");
     }
+    (f, release)
+}
+
+#[tokio::test]
+async fn temporary_writer_stall_keeps_the_entire_admitted_rx_prefix() {
+    use std::time::Duration;
+    let (mut f, release) = blocked_writer().await;
+    // 180 × 16 KiB，超过旧逐批预留可容纳的正文。快读者逐条确认，写线程仍阻塞。
+    for ordinal in 2..=180 {
+        f.emit(ordinal).await;
+    }
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while f.service.memory_usage().queued_bytes < 13 * 1024 * 1024 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("Expected a real writer backlog");
+    drop(release);
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            let summary = f.service.status(&f.reference, &f.h.actor).await.unwrap();
+            assert_eq!(summary.state, CaptureState::Recording);
+            if summary.watermarks.written.get() == 180 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Writer did not catch up");
+    f.service.stop(&f.reference, &f.h.actor).await.unwrap();
+    let report = f.service.verify(&f.reference, &f.h.actor).await.unwrap();
+    assert!(report.container_complete);
+    assert_eq!(report.verified_prefix.get(), 180);
+    assert!(f.service.memory_usage().peak_queued_bytes <= 16 * 1024 * 1024);
+    assert_eq!(f.service.memory_usage().queued_bytes, 0);
+    f.fast.close();
+}
+
+#[tokio::test]
+async fn slow_capture_overflow_does_not_block_rx_or_the_fast_reader() {
+    let (mut f, release) = blocked_writer().await;
     for ordinal in 2..=400 {
         f.emit(ordinal).await;
     }
     assert!(f.service.memory_usage().peak_queued_bytes <= 16 * 1024 * 1024);
-    gate.release();
+    drop(release);
     let outcome = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         f.service.wait(&f.reference),
