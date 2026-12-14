@@ -17,6 +17,7 @@ it("keeps absolute indices and gaps across a circular column wrap", () => {
     max: 6,
     scale: 8,
     end: 8,
+    validCount: 4,
   });
 });
 

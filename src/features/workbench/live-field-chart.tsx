@@ -333,6 +333,13 @@ export function LiveFieldChart({
                 }}
               />
             </label>
+            {preview.missingFrameSlots > 0n && (
+              <span className="tabular-nums">
+                {t("workbench.fieldChart.liveMissingSlots", {
+                  count: preview.missingFrameSlots.toLocaleString(language),
+                })}
+              </span>
+            )}
             <span className="ml-auto tabular-nums">
               {number.format(preview.start + 1)}–{number.format(preview.end)}
             </span>
@@ -344,6 +351,7 @@ export function LiveFieldChart({
                 ((frame.index - preview.start) * 608) /
                   Math.max(preview.end - preview.start - 1, 1);
               const value = frame.values[index]!;
+              const invalid = preview.end - preview.start - trace.validCount;
               const unit = channels.find(
                 (channel) => channel.id === trace.id,
               )?.unit;
@@ -386,13 +394,30 @@ export function LiveFieldChart({
                       vectorEffect="non-scaling-stroke"
                     />
                   </svg>
-                  {trace.minimum !== undefined &&
-                    trace.maximum !== undefined && (
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {number.format(trace.minimum)}–
-                        {number.format(trace.maximum)}
+                  <div className="flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground tabular-nums">
+                    {trace.minimum !== undefined &&
+                      trace.maximum !== undefined && (
+                        <span>
+                          {number.format(trace.minimum)}–
+                          {number.format(trace.maximum)}
+                        </span>
+                      )}
+                    {invalid > 0 && (
+                      <span>
+                        {t("workbench.fieldChart.liveInvalid", {
+                          count: number.format(invalid),
+                        })}
                       </span>
                     )}
+                    {trace.selectedCount < trace.validCount && (
+                      <span>
+                        {t("workbench.fieldChart.liveSelected", {
+                          selected: number.format(trace.selectedCount),
+                          valid: number.format(trace.validCount),
+                        })}
+                      </span>
+                    )}
+                  </div>
                 </figure>
               );
             })}

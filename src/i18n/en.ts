@@ -3384,6 +3384,11 @@ export const en = {
   "workbench.fieldChart.liveResume": "Resume chart follow",
   "workbench.fieldChart.liveWaiting": "Waiting for field samples…",
   "workbench.fieldChart.liveCount": "{retained} retained / {total} sampled",
+  "workbench.fieldChart.liveMissingSlots":
+    "Missing frame slots in window {count}",
+  "workbench.fieldChart.liveInvalid": "Invalid readings {count}",
+  "workbench.fieldChart.liveSelected":
+    "LTTB selected {selected} / {valid} valid points",
   "workbench.fieldChart.liveNotice.boundary":
     "Sampling stopped at a source boundary.",
   "workbench.fieldChart.liveNotice.source":

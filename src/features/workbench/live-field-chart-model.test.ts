@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import type { RawEvent } from "@serial-workbench/contracts";
 import { streamSourceKey } from "@/lib/stream-source";
-import { createLiveChart, type LiveChartInput } from "./live-field-chart-model";
+import {
+  createLiveChart,
+  liveChartWindow,
+  type LiveChartInput,
+} from "./live-field-chart-model";
 
 const identity = {
   hostId: "host",
@@ -137,9 +141,10 @@ it("retains calibration and suppresses readings for invalid checksums", () => {
   });
   chart.push([rx("7", 0, [6, 6, 8, 7])]);
   expect(chart.preview({ version: 0, cursor: 0 }).sample?.values).toEqual([3]);
-  expect(chart.preview({ version: 1, cursor: 1 }).sample?.values).toEqual([
-    NaN,
-  ]);
+  const invalid = chart.preview({ version: 1, cursor: 1 });
+  expect(invalid.sample?.values).toEqual([NaN]);
+  expect(invalid.missingFrameSlots).toBe(0n);
+  expect(invalid.traces[0]).toMatchObject({ validCount: 1, selectedCount: 1 });
 });
 
 it("keeps trace corners and exact cursor values when a segment has collinear points", () => {
@@ -151,6 +156,68 @@ it("keeps trace corners and exact cursor values when a segment has collinear poi
   ]);
   expect(snapshot.sample?.values).toEqual([2, 2]);
   expect(snapshot.sample?.byteStart).toBe(String(origin + 4n));
+});
+
+it("separates LTTB thinning from a missing frame and counts only slots inside the visible window", () => {
+  const chart = createLiveChart(input);
+  const block = (frames: number) => Array<number>(frames * input.width).fill(0);
+  const before = 320 * input.width;
+  const after = before + input.width;
+  const gap: RawEvent = {
+    ...event("8"),
+    kind: "gap",
+    payload: {
+      reason: "purge",
+      knownExtent: true,
+      direction: "rx",
+      missingByteRange: {
+        direction: "rx",
+        start: String(origin + BigInt(before)),
+        end: String(origin + BigInt(after)),
+      },
+    },
+  };
+  chart.push([rx("7", 0, block(320)), gap, rx("9", after, block(321))]);
+  const first = chart.preview({ version: 0, cursor: 320 });
+  expect(first.missingFrameSlots).toBe(1n);
+  expect(first.sample?.byteStart).toBe(String(origin + BigInt(after)));
+  for (const trace of first.traces) {
+    expect(trace).toMatchObject({ validCount: 641, selectedCount: 640 });
+    expect(trace.path.match(/M/g)).toHaveLength(2);
+  }
+  chart.push([
+    rx("10", after + 321 * input.width, block(liveChartWindow - 321)),
+  ]);
+  const tail = chart.preview({ version: 1 });
+  expect(tail.start).toBe(320);
+  expect(tail.missingFrameSlots).toBe(0n);
+  expect(chart.preview({ version: 2, start: 0 }).missingFrameSlots).toBe(1n);
+});
+
+it("counts an interrupted frame and an unaligned restart by fixed frame position", () => {
+  const chart = createLiveChart(input);
+  chart.push([
+    rx("7", 0, [0, 1, 0, 2, 9, 9]),
+    rx("8", 9, [9, 9, 9, 0, 3, 0, 4]),
+  ]);
+  const view = chart.preview({ version: 0 });
+  expect(view.sample?.byteStart).toBe(String(origin + 12n));
+  expect(view.missingFrameSlots).toBe(2n);
+  expect(view.traces[0]).toMatchObject({ validCount: 2, selectedCount: 2 });
+});
+
+it("keeps singleton segments above the LTTB target without claiming frame loss", () => {
+  const chart = createLiveChart(input);
+  // 序号跳变切断线段，字节仍连续，不能据此推断丢失了固定帧位。
+  chart.push(
+    Array.from({ length: 641 }, (_, index) =>
+      rx(String(7 + index * 2), index * input.width, [0, 1, 0, 2]),
+    ),
+  );
+  const view = chart.preview({ version: 0 });
+  expect(view.missingFrameSlots).toBe(0n);
+  expect(view.traces[0]).toMatchObject({ validCount: 641, selectedCount: 641 });
+  expect(view.traces[0]?.path.match(/M/g)).toHaveLength(641);
 });
 
 it("breaks the trace across known lost bytes and retires upon configuration change", () => {
