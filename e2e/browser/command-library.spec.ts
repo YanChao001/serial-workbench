@@ -17,7 +17,11 @@ const smallBodyBytes = Buffer.from([0, 255, 36, 123]);
 
 declare global {
   interface Window {
-    commandLibraryFixture: { acceptedWrites: number; bodyReads: number };
+    commandLibraryFixture: {
+      opens: number;
+      acceptedWrites: number;
+      bodyReads: number;
+    };
   }
 }
 
@@ -127,7 +131,11 @@ async function mockLibrary(
       let revision = 0;
       let allowedToSettle = false;
       let failNextSave = false;
-      window.commandLibraryFixture = { acceptedWrites: 0, bodyReads: 0 };
+      window.commandLibraryFixture = {
+        opens: 0,
+        acceptedWrites: 0,
+        bodyReads: 0,
+      };
       let pending:
         | { id: string; change?: CommandLibraryChange; workspace: string }
         | undefined;
@@ -320,6 +328,7 @@ async function mockLibrary(
           }
         }
         if (command === "host_open_command_library") {
+          window.commandLibraryFixture.opens++;
           const workspace = String(args.workspaceId);
           if (hold) {
             hold = false;
@@ -486,6 +495,58 @@ async function letSaveFinish(page: Page, operations: number) {
     window.dispatchEvent(new Event("allow-library-save")),
   );
 }
+
+test("closing while the command panel loads keeps the draft and opens a fresh session", async ({
+  page,
+}) => {
+  const chunk = "**/assets/command-library-panel-*.js";
+  let requests = 0;
+  let release!: () => void;
+  const allowed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(chunk, async (route) => {
+    requests++;
+    await allowed;
+    await route.continue();
+  });
+  const { entry, dialog } = await mockLibrary(page);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const opens = () => page.evaluate(() => window.commandLibraryFixture.opens);
+  try {
+    await draft.fill("KEEP");
+    expect(requests).toBe(0);
+    expect(await opens()).toBe(0);
+    await entry.click();
+    await expect(dialog.getByRole("status")).toHaveText("Loading…");
+    await expect.poll(() => requests).toBe(1);
+    await expect.poll(opens).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(entry).toBeFocused();
+    await draft.fill("KEEP EDITING");
+    const completed = page.waitForResponse(chunk);
+    release();
+    await completed;
+  } finally {
+    release();
+  }
+  await expect(dialog).toBeHidden();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("KEEP EDITING");
+  await entry.click();
+  await expect(
+    dialog.getByRole("button", { name: "Modem", exact: true }),
+  ).toBeVisible();
+  expect(await opens()).toBe(2);
+  expect(requests).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(entry).toBeFocused();
+  await expect(draft).toHaveValue("KEEP EDITING");
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+});
 
 test("command library reads one page at a time, moves across pages and waits for the save receipt", async ({
   page,

@@ -74,6 +74,7 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     "replay-panel-",
     "replay-peer-panel-",
     "send-history-tool-",
+    "command-library-panel-",
     "tcp-connection-parameters-",
     "udp-connection-parameters-",
     "websocket-connection-parameters-",
