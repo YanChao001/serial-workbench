@@ -318,6 +318,12 @@ enum BackendCommand {
     ),
     Close(oneshot::Sender<BackendResult<()>>),
 }
+fn mailbox_error(error: mpsc::TrySendError<BackendCommand>) -> HostError {
+    match error {
+        mpsc::TrySendError::Full(_) => HostError::new("HOST_BUSY", "Device owner mailbox is full"),
+        mpsc::TrySendError::Disconnected(_) => unavailable(),
+    }
+}
 pub type BindingResolver = Arc<
     dyn Fn(&AuthenticatedActor, &DeviceBindingReference) -> HostResult<DeviceBinding> + Send + Sync,
 >;
@@ -1699,12 +1705,7 @@ impl Session {
             return Ok(BackendWrite {
                 accepted_ranges: vec![],
                 unknown_ranges: vec![],
-                error: Some(match error {
-                    mpsc::TrySendError::Full(_) => {
-                        HostError::new("HOST_BUSY", "Device owner mailbox is full")
-                    }
-                    mpsc::TrySendError::Disconnected(_) => unavailable(),
-                }),
+                error: Some(mailbox_error(error)),
             });
         }
         match receive.await {
@@ -1721,20 +1722,17 @@ impl Session {
         &self,
         config: SerialConfiguration,
         admission: BackendAdmission,
-    ) -> ConfigurationChange {
+    ) -> HostResult<ConfigurationChange> {
         let (send, receive) = oneshot::channel();
         let (resume, resumed) = mpsc::sync_channel(1);
-        let result = match self
-            .sender
+        // 仅投递失败能确定驱动没有收到请求。投递后丢失回执仍交由配置边界处理。
+        self.sender
             .try_send(BackendCommand::Configure(config, admission, send, resumed))
-        {
-            Ok(()) => receive.await.unwrap_or_else(|_| Err(unavailable().into())),
-            Err(_) => Err(unavailable().into()),
-        };
-        ConfigurationChange {
-            result: Some(result),
+            .map_err(mailbox_error)?;
+        Ok(ConfigurationChange {
+            result: Some(receive.await.unwrap_or_else(|_| Err(unavailable().into()))),
             resume: Some(resume),
-        }
+        })
     }
     pub async fn control(
         &self,
@@ -1761,12 +1759,7 @@ impl Session {
             }
             self.sender
                 .try_send(BackendCommand::Control(command, admission, send))
-                .map_err(|error| match error {
-                    mpsc::TrySendError::Full(_) => {
-                        HostError::new("HOST_BUSY", "Device owner mailbox is full")
-                    }
-                    mpsc::TrySendError::Disconnected(_) => unavailable(),
-                })?;
+                .map_err(mailbox_error)?;
         }
         Ok(async move { receive.await.unwrap_or_else(|_| Err(unavailable().into())) })
     }
@@ -3522,6 +3515,120 @@ mod mailbox_tests {
         }
         assert_eq!(controls, [&object(&receipt).unwrap()]);
         assert_eq!(support::receipt(&sent).outcome, TxOutcome::Accepted);
+    }
+
+    async fn configure_even(h: &support::Harness, target: &Target, revision: U64) -> Operation {
+        let mut call = h.call(
+            target,
+            "session.configure",
+            serde_json::json!({"requested": SerialConfiguration {
+                parity: Parity::Even,
+                ..Default::default()
+            }}),
+        );
+        call.expected_revision = Some(revision);
+        let op = h.invoke(call).await;
+        h.wait(&op.operation_id).await
+    }
+
+    #[tokio::test]
+    async fn full_mailbox_configure_preserves_gate_revision_and_raw_cursor() {
+        for original in [
+            TxGate::Ready,
+            TxGate::ConfigurationPending,
+            TxGate::ControlUnknown,
+        ] {
+            let h = support::Harness::new().await;
+            let target = h.open("full-configure").await;
+            let devices = h.host.devices();
+            let session = devices.session(&target).unwrap();
+            session.snapshot.lock().unwrap().tx_gate = original;
+            devices.persist(&session).await.unwrap();
+            let before = session.snapshot().unwrap();
+            let cursor = h.host.streams().current_cursor(&target).unwrap();
+            let service = TransmissionService::new(devices.clone());
+            let gate = hold_read(&h).await;
+            let mut queries = (0..8)
+                .map(|_| Box::pin(service.queue_status(&target)))
+                .collect::<Vec<_>>();
+            for query in &mut queries {
+                poll_pending(query.as_mut()).await;
+            }
+            let done = configure_even(&h, &target, before.revision).await;
+            gate.release();
+            for query in queries {
+                query.await.unwrap();
+            }
+            assert_eq!(done.state, OperationState::Failed, "{done:?}");
+            assert_eq!(done.error.unwrap().code, "HOST_BUSY");
+            assert!(done.result.is_none());
+            assert_eq!(h.probe.configured_reads.load(Ordering::SeqCst), 0);
+            assert_eq!(session.snapshot().unwrap(), before);
+            let saved = h
+                .store
+                .read_document(&document_id(&before.device_id).unwrap())
+                .unwrap()
+                .unwrap();
+            assert_eq!(decode::<SessionSnapshot>(&saved.value).unwrap(), before);
+            assert_eq!(h.host.streams().current_cursor(&target).unwrap(), cursor);
+            if original == TxGate::Ready {
+                assert_eq!(
+                    support::receipt(&h.send(&target).await).outcome,
+                    TxOutcome::Accepted
+                );
+                assert_eq!(h.write_count(), 1);
+            }
+            h.host.shutdown().await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn disconnected_mailbox_configure_is_a_known_failure() {
+        let h = support::Harness::new().await;
+        let target = h.open("disconnected-configure").await;
+        let session = h.host.devices().session(&target).unwrap();
+        let (send, receive) = oneshot::channel();
+        assert!(session.sender.try_send(BackendCommand::Close(send)).is_ok());
+        receive.await.unwrap().unwrap();
+        session.wait_terminated().await;
+        let before = session.snapshot().unwrap();
+        let done = configure_even(&h, &target, before.revision).await;
+        assert_eq!(done.state, OperationState::Failed, "{done:?}");
+        assert_eq!(done.error.unwrap().code, "BACKEND_DISCONNECTED");
+        assert!(done.result.is_none());
+        assert_eq!(session.snapshot().unwrap(), before);
+        h.host.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn accepted_mailbox_configure_keeps_lost_reply_uncertain() {
+        let h = support::Harness::new().await;
+        let target = h.open("lost-configure-reply").await;
+        let session = h.host.devices().session(&target).unwrap();
+        let gate = hold_read(&h).await;
+        let mut request = Box::pin(session.configure(
+            SerialConfiguration::default(),
+            BackendAdmission {
+                dispatch_fence: None,
+                replay_source: None,
+                serial_bridge: None,
+                session_epoch: target.session_epoch.unwrap(),
+                actor_id: h.actor.id().clone(),
+                lease_id: None,
+                lease: Arc::new(Mutex::new(None)),
+                cancelled: Arc::new(AtomicBool::new(false)),
+            },
+        ));
+        // 已投递但 owner 在读取时退出，回执通道随邮箱一起断开。
+        poll_pending(request.as_mut()).await;
+        h.probe.read_fails.store(true, Ordering::SeqCst);
+        gate.release();
+        let mut change = request.await.unwrap();
+        let Err(error) = change.take_result() else {
+            panic!("missing owner reply must not confirm configuration")
+        };
+        assert_eq!(error.error.code, "BACKEND_DISCONNECTED");
+        h.host.shutdown().await.unwrap();
     }
 
     #[tokio::test]

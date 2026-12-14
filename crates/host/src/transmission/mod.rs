@@ -630,6 +630,9 @@ impl TransmissionService {
         let store = self.devices.inner.store.clone();
         let id = accepted.operation.operation_id.clone();
         let actor = accepted.actor.clone();
+        // 已 dispatch 只说明开始执行。配置尚未送达 owner 时，断连仍是明确失败。
+        let configuration_not_submitted = accepted.call.action_id.as_str() == "session.configure"
+            && preparation.configuration_change.is_none();
         let mut settled = blocking(move || {
             let current = store.get(&actor, &id)?;
             if current.state.is_terminal() {
@@ -656,7 +659,7 @@ impl TransmissionService {
                             OperationState::Interrupted
                         }
                     } else if error.code == "STORAGE_UNAVAILABLE"
-                        || error.code == "BACKEND_DISCONNECTED"
+                        || (error.code == "BACKEND_DISCONNECTED" && !configuration_not_submitted)
                     {
                         OperationState::Unknown
                     } else {

@@ -404,7 +404,7 @@ impl TransmissionService {
     ) -> HostResult<Completion> {
         let params: ConfigureParams = decode(&accepted.call.params)?;
         let requested = object(&params.requested)?;
-        let _change = {
+        let (_change, paused) = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             if !state.capabilities.configuration {
                 return Err(HostError::new(
@@ -412,21 +412,40 @@ impl TransmissionService {
                     "Transport does not support line configuration",
                 ));
             }
-            if state.tx_gate != TxGate::ControlUnknown {
+            let paused = state.tx_gate == TxGate::Ready;
+            if paused {
                 state.tx_gate = TxGate::ConfigurationPending;
             }
-            session.begin_control_change()
+            (session.begin_control_change(), paused)
         };
         // 在可能部分修改硬件前保留未确认状态；错误不能被解释成未应用。
         self.devices.persist(session).await?;
-        let change = configuration_change.insert(
-            session
-                .configure(
-                    params.requested.clone(),
-                    self.backend_admission(accepted, token, runtime),
-                )
-                .await,
-        );
+        let change = match session
+            .configure(
+                params.requested.clone(),
+                self.backend_admission(accepted, token, runtime),
+            )
+            .await
+        {
+            Ok(change) => configuration_change.insert(change),
+            Err(error) => {
+                // 未投递时只撤销本次临时暂停。断线、关闭和原有隔离仍生效。
+                if paused {
+                    {
+                        let mut state = session.snapshot.lock().map_err(|_| invalid())?;
+                        if state.tx_gate == TxGate::ConfigurationPending {
+                            state.tx_gate = if state.state == SessionState::Open {
+                                TxGate::Ready
+                            } else {
+                                TxGate::Disconnected
+                            };
+                        }
+                    }
+                    self.devices.persist(session).await?;
+                }
+                return Err(error);
+            }
+        };
         let (mut application, error) = match change.take_result() {
             Ok(application) => (application, None),
             Err(error) => (
