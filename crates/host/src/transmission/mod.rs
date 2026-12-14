@@ -843,7 +843,11 @@ impl TransmissionService {
     ) -> BackendAdmission {
         BackendAdmission {
             dispatch_fence: None,
-            tx_grants: None,
+            // 各类设备副作用都要在实际调用前复核接纳时的授权。回放另带录制读取范围。
+            grants: token
+                .grant_stamp
+                .clone()
+                .map(|stamp| (self.devices.inner.auth.clone(), stamp)),
             replay_source: None,
             serial_bridge: accepted.actor.serial_bridge().cloned(),
             session_epoch: accepted.call.target.session_epoch.expect("session target"),
@@ -1043,10 +1047,6 @@ impl TransmissionService {
             .source
             .commit_tx_intent(prepared, accepted.operation.operation_id.clone())?;
         let mut admission = self.backend_admission(accepted, token, runtime);
-        admission.tx_grants = token
-            .grant_stamp
-            .clone()
-            .map(|stamp| (self.devices.inner.auth.clone(), stamp));
         let fence = params
             .dispatch_window
             .map(|window| TxDispatchFence::new(window, self.devices.inner.clock.as_ref()))

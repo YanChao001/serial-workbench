@@ -266,19 +266,21 @@ impl TransmissionService {
                     return Err(cancelled());
                 }
             }
-            session.submit_control(
-                ControlCommand::Purge {
-                    direction: params.direction,
-                },
-                Some(self.backend_admission(accepted, token, runtime)),
-            )
+            session
+                .control_outcome(
+                    ControlCommand::Purge {
+                        direction: params.direction,
+                    },
+                    Some(self.backend_admission(accepted, token, runtime)),
+                )
+                .await
         }
         .await;
         let reply = match submission {
             Ok(reply) => reply,
             Err(error) if params.scope == PurgeScope::Driver => return Err(error),
             Err(error) => {
-                // 应用阶段已完成，驱动命令尚未投递，不产生驱动缺口。
+                // 应用阶段已完成，驱动未开始清空，不产生驱动缺口。
                 receipt.outcome = PurgeOutcome::Partial;
                 let state = if error.code == "CANCELLED" {
                     OperationState::Cancelled
@@ -288,7 +290,7 @@ impl TransmissionService {
                 return self.finish_purge(session, receipt, state, Some(error));
             }
         };
-        let error = match reply.await {
+        let error = match reply {
             Ok(ControlResult::Purged {
                 ranges,
                 unknown_extent,

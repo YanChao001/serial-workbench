@@ -14,7 +14,7 @@ async fn configuration_boundary_guard_pauses_rx_until_publication_finishes() {
             SerialConfiguration::default(),
             BackendAdmission {
                 dispatch_fence: None,
-                tx_grants: None,
+                grants: None,
                 replay_source: None,
                 serial_bridge: None,
                 session_epoch: target.session_epoch.unwrap(),

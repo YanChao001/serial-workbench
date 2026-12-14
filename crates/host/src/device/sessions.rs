@@ -192,7 +192,7 @@ pub(crate) struct BackendReplaySource {
 
 pub(crate) struct BackendAdmission {
     pub dispatch_fence: Option<TxDispatchFence>,
-    pub tx_grants: Option<(AuthService, GrantStamp)>,
+    pub grants: Option<(AuthService, GrantStamp)>,
     pub replay_source: Option<BackendReplaySource>,
     pub serial_bridge: Option<Arc<crate::auth::SerialBridgePeer>>,
     pub session_epoch: U64,
@@ -217,7 +217,7 @@ impl BackendAdmission {
             }
         };
         // 与撤权共用提交锁，授权、租约和代次检查后立即释放，不跨后端写入。
-        if let Some((auth, stamp)) = &self.tx_grants {
+        if let Some((auth, stamp)) = &self.grants {
             return auth.commit_grant_stamp(stamp, admit);
         }
         admit()
@@ -289,9 +289,19 @@ impl ConfigurationChange {
         self.resume.take();
     }
 }
-enum ConfigurationReply {
+enum OwnerReply<T> {
     NotStarted(HostError),
-    Outcome(BackendResult<ConfigApplication>),
+    Outcome(BackendResult<T>),
+}
+impl<T> OwnerReply<T> {
+    // 仅明确未开始时允许撤销临时状态。回执丢失仍按驱动可能已执行处理。
+    async fn resolve(reply: oneshot::Receiver<Self>) -> HostResult<BackendResult<T>> {
+        match reply.await {
+            Ok(Self::NotStarted(error)) => Err(error),
+            Ok(Self::Outcome(result)) => Ok(result),
+            Err(_) => Ok(Err(unavailable().into())),
+        }
+    }
 }
 enum BackendCommand {
     SampleInputs(InputSample),
@@ -309,13 +319,13 @@ enum BackendCommand {
     Configure(
         SerialConfiguration,
         BackendAdmission,
-        oneshot::Sender<ConfigurationReply>,
+        oneshot::Sender<OwnerReply<ConfigApplication>>,
         mpsc::Receiver<()>,
     ),
     Control(
         ControlCommand,
         Option<BackendAdmission>,
-        oneshot::Sender<BackendResult<ControlResult>>,
+        oneshot::Sender<OwnerReply<ControlResult>>,
     ),
     Close(oneshot::Sender<BackendResult<()>>),
 }
@@ -1729,12 +1739,7 @@ impl Session {
         self.sender
             .try_send(BackendCommand::Configure(config, admission, send, resumed))
             .map_err(mailbox_error)?;
-        // 设备线程明确确认未开始时才可撤销暂停。丢失回执仍须记录不确定边界。
-        let result = match receive.await {
-            Ok(ConfigurationReply::NotStarted(error)) => return Err(error),
-            Ok(ConfigurationReply::Outcome(result)) => result,
-            Err(_) => Err(unavailable().into()),
-        };
+        let result = OwnerReply::resolve(receive).await?;
         Ok(ConfigurationChange {
             result: Some(result),
             resume: Some(resume),
@@ -1745,15 +1750,15 @@ impl Session {
         command: ControlCommand,
         admission: Option<BackendAdmission>,
     ) -> BackendResult<ControlResult> {
-        self.submit_control(command, admission)?.await
+        self.control_outcome(command, admission).await?
     }
 
-    // 投递失败可确定 owner 没有收到命令；投递后丢失回执不能推断驱动未执行。
-    pub(crate) fn submit_control(
+    // 清空驱动缓冲区时，明确未执行的拒绝不能在 Raw 流中产生缺口。
+    pub(crate) async fn control_outcome(
         &self,
         command: ControlCommand,
         admission: Option<BackendAdmission>,
-    ) -> HostResult<impl Future<Output = BackendResult<ControlResult>>> {
+    ) -> HostResult<BackendResult<ControlResult>> {
         let (send, receive) = oneshot::channel();
         {
             // 和 close 的状态迁移共用锁，关闭后不能再由普通查询填充邮箱。
@@ -1767,7 +1772,7 @@ impl Session {
                 .try_send(BackendCommand::Control(command, admission, send))
                 .map_err(mailbox_error)?;
         }
-        Ok(async move { receive.await.unwrap_or_else(|_| Err(unavailable().into())) })
+        OwnerReply::resolve(receive).await
     }
     pub async fn drain(
         &self,
@@ -1949,7 +1954,7 @@ struct PendingWriteReply {
 struct PendingLineControlReply {
     job: Box<dyn PendingLineControl>,
     line: ControlLine,
-    reply: oneshot::Sender<BackendResult<ControlResult>>,
+    reply: oneshot::Sender<OwnerReply<ControlResult>>,
 }
 
 struct PendingDrainReply {
@@ -2144,7 +2149,7 @@ fn owner_loop(
                 .take()
                 .expect("pending line control")
                 .reply
-                .send(result);
+                .send(OwnerReply::Outcome(result));
         }
         if closing.load(Ordering::SeqCst)
             && pending.is_none()
@@ -2166,7 +2171,7 @@ fn owner_loop(
                         _,
                         reply,
                     ) => {
-                        let _ = reply.send(backend.control(command));
+                        let _ = reply.send(OwnerReply::Outcome(backend.control(command)));
                     }
                     BackendCommand::Close(reply) => {
                         close_reply = Some(reply);
@@ -2179,9 +2184,12 @@ fn owner_loop(
                         }));
                     }
                     BackendCommand::Configure(_, _, reply, _) => {
-                        let _ = reply.send(ConfigurationReply::NotStarted(closing_error()));
+                        let _ = reply.send(OwnerReply::NotStarted(closing_error()));
                     }
-                    BackendCommand::Control(_, _, reply) | BackendCommand::Drain(_, _, reply) => {
+                    BackendCommand::Control(_, _, reply) => {
+                        let _ = reply.send(OwnerReply::NotStarted(closing_error()));
+                    }
+                    BackendCommand::Drain(_, _, reply) => {
                         let _ = reply.send(Err(closing_error().into()));
                     }
                 }
@@ -2354,10 +2362,10 @@ fn owner_loop(
                     admission.begin(&snapshot, clock.as_ref(), false)
                 };
                 if let Err(error) = admitted {
-                    let _ = send.send(ConfigurationReply::NotStarted(error));
+                    let _ = send.send(OwnerReply::NotStarted(error));
                 } else {
                     // 驱动一旦开始改参，即使报错也须等待配置边界结算。
-                    let _ = send.send(ConfigurationReply::Outcome(backend.configure(&config)));
+                    let _ = send.send(OwnerReply::Outcome(backend.configure(&config)));
                     loop {
                         match resumed.recv_timeout(Duration::from_millis(20)) {
                             Ok(()) => break,
@@ -2398,7 +2406,7 @@ fn owner_loop(
                     })
                 };
                 if let Err(error) = check {
-                    let _ = send.send(Err(error.into()));
+                    let _ = send.send(OwnerReply::NotStarted(error));
                 } else if let ControlCommand::SetLine { line, value } = command
                     && let Some(started) =
                         backend.begin_line_control(line, value, cancelled, closing.clone())
@@ -2412,11 +2420,11 @@ fn owner_loop(
                             })
                         }
                         Err(error) => {
-                            let _ = send.send(Err(error));
+                            let _ = send.send(OwnerReply::Outcome(Err(error)));
                         }
                     }
                 } else {
-                    let _ = send.send(backend.control(command));
+                    let _ = send.send(OwnerReply::Outcome(backend.control(command)));
                 }
             }
             Ok(BackendCommand::Close(send)) => {
@@ -2499,13 +2507,15 @@ fn owner_loop(
     }
     let result = backend.close();
     if let Some(control) = line_control.take() {
-        let _ = control.reply.send(Ok(ControlResult::LineUnknown {
-            line: control.line,
-            error: HostError::new(
-                "CONTROL_UNKNOWN",
-                "Session owner ended before line acknowledgement",
-            ),
-        }));
+        let _ = control
+            .reply
+            .send(OwnerReply::Outcome(Ok(ControlResult::LineUnknown {
+                line: control.line,
+                error: HostError::new(
+                    "CONTROL_UNKNOWN",
+                    "Session owner ended before line acknowledgement",
+                ),
+            })));
     }
     observability
         .lock()
@@ -2733,7 +2743,7 @@ mod mailbox_tests {
                 Duration::from_secs(1),
                 BackendAdmission {
                     dispatch_fence: None,
-                    tx_grants: None,
+                    grants: None,
                     replay_source: None,
                     serial_bridge: None,
                     session_epoch: target.session_epoch.unwrap(),
@@ -3022,7 +3032,7 @@ mod mailbox_tests {
             BackendAdmission {
                 dispatch_fence: None,
                 serial_bridge: None,
-                tx_grants: None,
+                grants: None,
                 replay_source: Some(BackendReplaySource {
                     proof,
                     check_gate: Some(check_gate.clone()),
@@ -3112,7 +3122,7 @@ mod mailbox_tests {
         let cancelled = Arc::new(AtomicBool::new(false));
         let admission = BackendAdmission {
             dispatch_fence: None,
-            tx_grants: None,
+            grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
@@ -3182,7 +3192,7 @@ mod mailbox_tests {
         let cancelled = Arc::new(AtomicBool::new(false));
         let admission = BackendAdmission {
             dispatch_fence: None,
-            tx_grants: None,
+            grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
@@ -3245,7 +3255,7 @@ mod mailbox_tests {
         };
         let admission = BackendAdmission {
             dispatch_fence: None,
-            tx_grants: None,
+            grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
@@ -3660,10 +3670,10 @@ mod mailbox_tests {
         h.host.shutdown().await.unwrap();
     }
 
-    fn configuration_admission(h: &support::Harness, target: &Target) -> BackendAdmission {
+    fn device_admission(h: &support::Harness, target: &Target) -> BackendAdmission {
         BackendAdmission {
             dispatch_fence: None,
-            tx_grants: None,
+            grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
@@ -3675,6 +3685,39 @@ mod mailbox_tests {
     }
 
     #[tokio::test]
+    async fn queued_purge_distinguishes_refusal_from_lost_driver_reply() {
+        for lose_reply in [false, true] {
+            let h = support::Harness::new().await;
+            let target = h.open("queued-purge").await;
+            let session = h.host.devices().session(&target).unwrap();
+            let gate = hold_read(&h).await;
+            let admission = device_admission(&h, &target);
+            let cancelled = admission.cancelled.clone();
+            let mut request = Box::pin(session.control_outcome(
+                ControlCommand::Purge {
+                    direction: PurgeDirection::Rx,
+                },
+                Some(admission),
+            ));
+            poll_pending(request.as_mut()).await;
+            if lose_reply {
+                h.probe.read_fails.store(true, Ordering::SeqCst);
+            } else {
+                cancelled.store(true, Ordering::SeqCst);
+            }
+            gate.release();
+            match request.await {
+                Err(error) if !lose_reply => assert_eq!(error.code, "CANCELLED"),
+                Ok(Err(error)) if lose_reply => {
+                    assert_eq!(error.error.code, "BACKEND_DISCONNECTED")
+                }
+                _ => panic!("unexpected purge outcome"),
+            }
+            h.host.shutdown().await.unwrap();
+        }
+    }
+
+    #[tokio::test]
     async fn closing_mailbox_configure_is_rejected_before_the_driver_starts() {
         let h = support::Harness::new().await;
         let target = h.open("closing-configure").await;
@@ -3682,7 +3725,7 @@ mod mailbox_tests {
         let gate = hold_read(&h).await;
         let mut request = Box::pin(session.configure(
             SerialConfiguration::default(),
-            configuration_admission(&h, &target),
+            device_admission(&h, &target),
         ));
         poll_pending(request.as_mut()).await;
         session.request_close().unwrap();
@@ -3704,7 +3747,7 @@ mod mailbox_tests {
         let gate = hold_read(&h).await;
         let mut request = Box::pin(session.configure(
             SerialConfiguration::default(),
-            configuration_admission(&h, &target),
+            device_admission(&h, &target),
         ));
         // 已投递但 owner 在读取时退出，回执通道随邮箱一起断开。
         poll_pending(request.as_mut()).await;

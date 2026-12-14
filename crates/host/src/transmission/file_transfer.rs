@@ -746,7 +746,7 @@ impl FileRun<'_> {
                         .backend_admission(&self.accepted, self.token, &self.runtime);
                 if let TransferSource::Replay(replay) = &source {
                     // 回放的授权同时绑定录制读取和目标写入，校验来源前后都要复核。
-                    admission.tx_grants = replay.grants.clone();
+                    admission.grants = replay.grants.clone();
                 }
                 admission.replay_source = replay_source;
                 drop(dispatch);
