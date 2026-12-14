@@ -150,6 +150,12 @@ export function inputTiming(sample, browser) {
   };
 }
 
+function checkIntersection(elapsed, left, right, overlap) {
+  assert(Number.isFinite(overlap) && overlap >= 0);
+  assert(overlap <= Math.min(left, right) + 1e-6);
+  assert(left + right - overlap <= elapsed + 1e-6);
+}
+
 function checkReceiveShape(timing, elapsed) {
   const {
     forcedShape,
@@ -164,20 +170,62 @@ function checkReceiveShape(timing, elapsed) {
   for (const ms of [
     frameForcedShape,
     callbackForcedShape,
-    frameCallbackForcedShape,
     editorForcedShape,
     syncForcedShape,
   ])
     assert(Number.isFinite(ms) && ms >= 0 && ms <= forcedShape + 1e-6);
   // 帧任务和回调可能重叠，编辑与同步追加也可能落在任一窗口内。
-  assert(
-    frameCallbackForcedShape <=
-      Math.min(frameForcedShape, callbackForcedShape) + 1e-6,
+  checkIntersection(
+    forcedShape,
+    frameForcedShape,
+    callbackForcedShape,
+    frameCallbackForcedShape,
   );
-  assert(
-    frameForcedShape + callbackForcedShape - frameCallbackForcedShape <=
-      forcedShape + 1e-6,
-  );
+}
+
+function checkPhase({ elapsed, task, layout, shapeText }) {
+  assert(Number.isFinite(elapsed) && elapsed >= 0);
+  for (const ms of [task, layout, shapeText])
+    assert(Number.isFinite(ms) && ms >= 0 && ms <= elapsed + 1e-6);
+}
+
+function checkFollow({
+  elapsed,
+  layout,
+  shapeText,
+  followRead,
+  followLayout,
+  followShape,
+}) {
+  assert(Number.isFinite(followRead) && followRead >= 0);
+  checkIntersection(elapsed, followRead, layout, followLayout);
+  checkIntersection(elapsed, followRead, shapeText, followShape);
+}
+
+function checkAppendWaits({ waits, queued, elapsed, ...work }) {
+  checkFollow({ elapsed, ...work });
+  assert(Number.isFinite(queued) && queued >= 0 && queued <= elapsed + 1e-6);
+  assert(Array.isArray(waits));
+  const totals = {
+    task: 0,
+    layout: 0,
+    shapeText: 0,
+    followRead: 0,
+    followLayout: 0,
+    followShape: 0,
+  };
+  let sum = 0;
+  for (const wait of waits) {
+    assert(["frame", "background", "user-visible"].includes(wait.path));
+    checkPhase(wait);
+    assert(wait.elapsed > 0);
+    sum += wait.elapsed;
+    for (const key of Object.keys(totals)) totals[key] += wait[key];
+    checkFollow(wait);
+  }
+  assert(Math.abs(sum - queued) < 1e-6);
+  for (const [key, total] of Object.entries(totals))
+    checkIntersection(elapsed, queued, work[key], total);
 }
 
 export function checkReceive(host, browser, stopping, kind = "binary") {
@@ -282,16 +330,21 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
   if (browser.receiveLagMs !== undefined) {
     const { commit, append, observation } = browser.receiveLagMs;
     const phases = [commit, append, observation];
-    for (const { elapsed, task, layout, shapeText } of phases) {
-      assert(Number.isFinite(elapsed) && elapsed >= 0);
-      for (const ms of [task, layout, shapeText])
-        assert(Number.isFinite(ms) && ms >= 0 && ms <= elapsed + 1e-6);
+    for (const phase of phases) checkPhase(phase);
+    if (
+      phases.some(
+        (phase) => phase.waits !== undefined || phase.followRead !== undefined,
+      )
+    ) {
+      for (const phase of phases) checkAppendWaits(phase);
+    } else {
+      // 旧收据只有正文追加阶段的等待总量。
+      assert(
+        Number.isFinite(append.queued) &&
+          append.queued >= 0 &&
+          append.queued <= append.elapsed + 1e-6,
+      );
     }
-    assert(
-      Number.isFinite(append.queued) &&
-        append.queued >= 0 &&
-        append.queued <= append.elapsed + 1e-6,
-    );
     assert(
       Math.abs(
         commit.elapsed +

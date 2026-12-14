@@ -134,14 +134,18 @@ function appendWaits(markers) {
         name,
       )
     )
-      waits.push({ startMs: scheduled, durationMs: atMs - scheduled });
+      waits.push({
+        path: appendMarks.get(name),
+        startMs: scheduled,
+        durationMs: atMs - scheduled,
+      });
     scheduled = undefined;
   }
   return waits;
 }
 
 // 单行接收基准中，页面送达、React 收到目标、正文写完和帧回调读回是四个不同的时刻。
-function receiveLag(report, events, groups) {
+function receiveLag(report, events, groups, reads) {
   const last = report.deliveries.at(-1).elapsedMs;
   const full = report.fullPayloadMs;
   // 页面计时有精度舍入，CDP 标记用微秒。只允许边界的亚毫秒偏差。
@@ -161,16 +165,35 @@ function receiveLag(report, events, groups) {
   assert.ok(done, "Missing final receive completion");
   const end = Math.min(full, Math.max(last, done.atMs));
   const start = Math.min(end, Math.max(last, commit.atMs));
-  const queued = overlapMs(groups.get("appendWait") ?? [], start, end);
-  const phase = (from, until) => ({
+  const pending = groups.get("appendWait") ?? [];
+  const followLayout = intersectSpans(reads, groups.get("layout"));
+  const followShape = intersectSpans(reads, groups.get("shapeText"));
+  const work = (from, until) => ({
     elapsed: until - from,
     task: overlapMs(groups.get("task") ?? [], from, until),
     layout: overlapMs(groups.get("layout") ?? [], from, until),
     shapeText: overlapMs(groups.get("shapeText") ?? [], from, until),
+    followRead: overlapMs(reads, from, until),
+    followLayout: overlapMs(followLayout, from, until),
+    followShape: overlapMs(followShape, from, until),
   });
+  // 旧续段可能跨过最终提交。按相邻阶段裁切，交界处不重复计时。
+  function phase(begin, finish) {
+    const waits = [];
+    for (const { path, startMs, durationMs } of pending) {
+      const from = Math.max(begin, startMs);
+      const until = Math.min(finish, startMs + durationMs);
+      if (from < until) waits.push({ path, ...work(from, until) });
+    }
+    return {
+      ...work(begin, finish),
+      queued: overlapMs(pending, begin, finish),
+      waits,
+    };
+  }
   return {
     commit: phase(last, start),
-    append: { ...phase(start, end), queued },
+    append: phase(start, end),
     observation: phase(end, full),
   };
 }
@@ -220,10 +243,10 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   const origin = mark.ts + (report.pageStartMs - markMs) * 1000;
   const groups = new Map();
   const markers = [];
+  const followMarks = [];
   for (const { pid, tid, ph, ts, dur, name, args } of traceEvents) {
+    if (pid !== mark.pid || tid !== mark.tid) continue;
     if (
-      pid === mark.pid &&
-      tid === mark.tid &&
       ts >= origin &&
       ph === "I" &&
       (appendMarks.has(name) ||
@@ -232,8 +255,12 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
         name === "swb-rx-done")
     )
       markers.push({ name, atMs: (ts - origin) / 1000 });
-    if (pid !== mark.pid || tid !== mark.tid || ph !== "X" || !(dur > 0))
-      continue;
+    if (
+      ph === "I" &&
+      (name === "swb-follow-read" || name === "swb-follow-read-end")
+    )
+      followMarks.push({ name, atMs: (ts - origin) / 1000 });
+    if (ph !== "X" || !(dur > 0)) continue;
     const key = receiveTasks.get(name);
     if (!key) continue;
     if (!groups.has(key)) groups.set(key, []);
@@ -305,7 +332,18 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   const waits = appendWaits(markers);
   if (waits.length) groups.set("appendWait", waits);
   if (markers.some((e) => !appendMarks.has(e.name))) {
-    report.receiveLagMs = receiveLag(report, markers, groups);
+    // 跟随标记独立配对，不打断同步追加与完成标记的相邻关系。
+    followMarks.sort((a, b) => a.atMs - b.atMs);
+    const reads = [];
+    for (const [i, mark] of followMarks.entries()) {
+      const next = followMarks[i + 1];
+      if (
+        mark.name === "swb-follow-read" &&
+        next?.name === "swb-follow-read-end"
+      )
+        reads.push({ startMs: mark.atMs, durationMs: next.atMs - mark.atMs });
+    }
+    report.receiveLagMs = receiveLag(report, markers, groups, reads);
     const start = report.deliveries[0].elapsedMs;
     report.receiveShapeMs = Object.fromEntries(
       [
