@@ -1,7 +1,14 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { Operation } from "@serial-workbench/contracts";
 
+import type { HostContextValue } from "@/providers/host-context";
+import { matchesOperationUpdate } from "@/lib/host-target";
+import { isOperationTerminal } from "@/lib/operation-state";
+
+type WatchOperation = HostContextValue["watchOperation"];
+
 type SendSnapshot = {
+  waitFailed?: boolean;
   pending?: AbortController;
   receipt?: Operation;
   error?: string;
@@ -9,11 +16,42 @@ type SendSnapshot = {
   errorEventKey?: string;
 };
 
-export function createViewSend(scope: string | null) {
+export function createViewSend(scope: string | null, watch?: WatchOperation) {
   let snapshot: SendSnapshot = {};
   const listeners = new Set<() => void>();
+  let stop: (() => void) | undefined;
+  function observe(value: Operation) {
+    const current = snapshot.receipt;
+    if (
+      !current ||
+      current === value ||
+      !matchesOperationUpdate(value, current)
+    )
+      return;
+    if (isOperationTerminal(current.state) && !isOperationTerminal(value.state))
+      return;
+    // 只有这一笔的等待失败能被迟到终态取代，保留下一笔的接纳错误。
+    update(
+      snapshot.waitFailed && isOperationTerminal(value.state)
+        ? { receipt: value }
+        : { ...snapshot, receipt: value },
+    );
+  }
   function update(next: SendSnapshot) {
+    const id = next.receipt?.operationId;
+    const changed = id !== snapshot.receipt?.operationId;
     snapshot = next;
+    if (changed) {
+      stop?.();
+      stop =
+        id && watch
+          ? watch(id, (value) => {
+              if (snapshot.receipt?.operationId !== id) return;
+              if (value) observe(value);
+              else update({ ...snapshot, receipt: undefined });
+            })
+          : undefined;
+    }
     for (const listener of listeners) listener();
   }
   return {
@@ -24,6 +62,13 @@ export function createViewSend(scope: string | null) {
       return () => listeners.delete(listener);
     },
     update,
+    observe,
+    dispose() {
+      snapshot.pending?.abort();
+      stop?.();
+      stop = undefined;
+      snapshot = {};
+    },
     stopWaiting() {
       const { pending, receipt } = snapshot;
       if (!pending) return;
@@ -40,6 +85,7 @@ export function useViewSend(
   owner: string,
   selected: string | undefined,
   tabs: ReadonlyMap<{ id: string }, { sessionKey?: string }>,
+  watch?: WatchOperation,
 ) {
   const [sends] = useState(() => new Map<string, ViewSend>());
   const scopes = useMemo(() => {
@@ -51,8 +97,9 @@ export function useViewSend(
   }, [owner, tabs]);
   const scope = selected && scopes.get(selected);
   const current = useMemo(
-    () => (scope ? (sends.get(scope) ?? createViewSend(scope)) : undefined),
-    [scope, sends],
+    () =>
+      scope ? (sends.get(scope) ?? createViewSend(scope, watch)) : undefined,
+    [scope, sends, watch],
   );
   useLayoutEffect(() => {
     if (current?.scope) sends.set(current.scope, current);
@@ -60,12 +107,12 @@ export function useViewSend(
     for (const [key, send] of sends) {
       if (retained.has(key)) continue;
       sends.delete(key);
-      send.stopWaiting();
+      send.dispose();
     }
   }, [scopes, sends, current]);
   useLayoutEffect(
     () => () => {
-      for (const send of sends.values()) send.stopWaiting();
+      for (const send of sends.values()) send.dispose();
       sends.clear();
     },
     [sends],

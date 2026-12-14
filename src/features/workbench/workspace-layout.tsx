@@ -277,6 +277,7 @@ export type WorkbenchHost = Pick<
   | "send"
   | "credential"
   | "waitForOperation"
+  | "watchOperation"
   | "readOperationSummary"
   | "connectionSequenceIntent"
   | "manageSerialBridge"
@@ -1523,6 +1524,7 @@ export function WorkspaceLayout({
     JSON.stringify([nativeOwnershipKey, workspaceKey, workspaceSelection]),
     selected,
     tabNameSources,
+    host.watchOperation,
   );
   const isReplay = !!sessionId && replayIds.has(sessionId);
   const isReplayPeer = isReplay && sessionId?.startsWith("replay-peer-");
