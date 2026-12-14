@@ -566,6 +566,70 @@ it("separates reader gaps from source gaps and excludes stale sessions", async (
   expect(screen.getAllByText("1", { exact: true })).toHaveLength(2);
 });
 
+it("counts distinct retained bytes by origin and direction without treating unknown loss as zero", async () => {
+  const sample = txItem("tx");
+  if (sample.kind !== "source") throw Error("Missing fixture event");
+  const reader: StreamItem = {
+    kind: "reader_gap",
+    gap: {
+      hostId: "host",
+      instanceEpoch: "1",
+      sessionId: "session",
+      sessionEpoch: "1",
+      reason: "reader_overflow",
+      missingEventRange: { start: "3", end: "5" },
+      missingByteRanges: [
+        { direction: "rx", start: "9007199254740995", end: "9007199254741000" },
+        { direction: "rx", start: "9007199254740993", end: "9007199254740998" },
+        { direction: "tx", start: "9007199254740993", end: "9007199254740997" },
+      ],
+    },
+  };
+  const source: StreamItem = {
+    kind: "source",
+    event: {
+      ...sample.event,
+      kind: "gap",
+      payload: {
+        reason: "backend_loss",
+        knownExtent: true,
+        missingByteRange: {
+          direction: "rx",
+          start: "9007199254740993",
+          end: "9007199254740999",
+        },
+      },
+    },
+  };
+  const panel = (items: StreamItem[]) => (
+    <DiagnosticPanel labels={labels} session={session()} items={items} />
+  );
+  const { rerender } = render(panel([reader, source]));
+  await chooseProblem("Missing data");
+  expect(screen.getByText("RX 7 B · TX 4 B")).toBeVisible();
+  expect(screen.getByText("RX 6 B · TX 0 B")).toBeVisible();
+  const unknown: StreamItem = {
+    ...reader,
+    gap: {
+      ...reader.gap,
+      missingEventRange: { start: "8", end: "9" },
+      missingByteRanges: undefined,
+    },
+  };
+  rerender(panel([reader, unknown]));
+  expect(
+    screen.getByText("RX 7 B · TX 4 B · Other ranges unknown"),
+  ).toBeVisible();
+  rerender(panel([unknown]));
+  expect(screen.getByText("Byte count unknown")).toBeVisible();
+  expect(screen.queryByText(/RX 0 B/)).toBeNull();
+  rerender(
+    panel([{ ...unknown, gap: { ...unknown.gap, missingByteRanges: [] } }]),
+  );
+  expect(screen.getByText("RX 0 B · TX 0 B")).toBeVisible();
+  expect(screen.queryByText("Byte count unknown")).toBeNull();
+});
+
 it("shows the exact reconnect state and waits for an explicit retry", async () => {
   const retry = vi.fn();
   render(

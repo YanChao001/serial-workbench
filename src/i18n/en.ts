@@ -3834,6 +3834,10 @@ export const en = {
   "workbench.guide.nextEvent": "Next event",
   "workbench.guide.readerGapDetected":
     "This reader missed events. Counts cover only retained records.",
+  "workbench.guide.readerGapBytes": "Retained reader gaps (bytes)",
+  "workbench.guide.sourceGapBytes": "Retained source gaps (bytes)",
+  "workbench.guide.unknownGapBytes": "Byte count unknown",
+  "workbench.guide.partialGapBytes": "Other ranges unknown",
   "workbench.guide.readerGapRecords": "Reader gap records",
   "workbench.guide.sourceGapRecords": "Source gap records",
   "workbench.guide.noGap":
