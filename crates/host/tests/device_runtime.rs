@@ -1261,21 +1261,61 @@ async fn assert_rebind_after_scan(
     assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
 }
 
+fn add_duplicate_serial(p: &Provider, original_port: &str) {
+    let mut devices = p.devices.lock().unwrap();
+    let devices = devices.as_mut().unwrap();
+    devices[0].system_name = original_port.into();
+    let mut duplicate = devices[0].clone();
+    duplicate.device_id = id("duplicate");
+    duplicate.system_name = "COM43".into();
+    duplicate.fingerprint.topology_path = Some("socket-b".into());
+    devices.push(duplicate);
+}
+
+#[tokio::test]
+async fn reassigned_device_id_requires_rebind_even_after_the_duplicate_disappears() {
+    let h = support::Harness::new().await;
+    let (runtime, p, device, binding) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    add_duplicate_serial(&p, "COM44");
+    let ambiguous = runtime.refresh().await.unwrap();
+    let moved = ambiguous
+        .devices
+        .iter()
+        .find(|d| d.system_name == "COM44")
+        .unwrap();
+    assert_ne!(moved.device_id, device.id);
+    p.devices.lock().unwrap().as_mut().unwrap().truncate(1);
+    let current = runtime.refresh().await.unwrap();
+    let remaining = current
+        .devices
+        .iter()
+        .find(|d| d.system_name == "COM44")
+        .unwrap();
+    assert_eq!(remaining.device_id, moved.device_id);
+    assert_eq!(remaining.fingerprint, binding.lock().unwrap().fingerprint);
+
+    // 指纹已恢复唯一，目录中的设备 ID 仍与原会话不同。
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(&h, &device, &target, "requires_rebind").await;
+    let snapshot = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(snapshot.state, SessionState::Disconnected);
+    assert_eq!(snapshot.session_epoch, opened.session_epoch);
+    let status = snapshot.reconnect.unwrap();
+    assert_eq!(status.attempts, U64::from(0));
+    assert_eq!(status.last_error.unwrap().code, "REQUIRES_REBIND");
+    assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
+    h.host.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn duplicate_serial_requires_review_but_explicit_open_can_keep_the_original_device_id() {
     let h = support::Harness::new().await;
     let (runtime, p, device, binding) = attach(&h, true).await;
     let opened = open_bound(&h, &device).await.unwrap();
     let target = session_target(&h, &opened);
-    {
-        let mut devices = p.devices.lock().unwrap();
-        let devices = devices.as_mut().unwrap();
-        let mut duplicate = devices[0].clone();
-        duplicate.device_id = id("duplicate");
-        duplicate.system_name = "COM43".into();
-        duplicate.fingerprint.topology_path = Some("socket-b".into());
-        devices.push(duplicate);
-    }
+    add_duplicate_serial(&p, "COM42");
     h.probe.read_fails.store(true, Ordering::SeqCst);
     await_reconnect_state(&h, &device, &target, "requires_rebind").await;
     h.probe.read_fails.store(false, Ordering::SeqCst);

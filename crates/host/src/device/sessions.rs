@@ -3991,23 +3991,27 @@ impl DeviceService {
                                     &list.devices,
                                 )
                             });
-                        let exact = matches!(&identity, Some(super::MatchResult::Exact(id)) if id == &device.id);
-                        if matches!(identity, Some(super::MatchResult::RequiresRebind(_))) {
-                            let _ = service
-                                .reconnect_status(
-                                    &session,
-                                    ReconnectState::RequiresRebind,
-                                    attempts,
-                                    Some(HostError::new(
-                                        "REQUIRES_REBIND",
-                                        "Device identity requires explicit rebinding",
-                                    )),
-                                )
-                                .await;
-                            // 重绑须由用户确认后显式打开。结束旧责任并释放身份保留，
-                            // 以免目录再次变化时沿用旧绑定自动打开。
-                            break;
-                        }
+                        let exact = match identity {
+                            None | Some(super::MatchResult::Missing) => false,
+                            Some(super::MatchResult::Exact(id)) if id == device.id => true,
+                            // 指纹恢复唯一后，新的设备 ID 仍须重新确认。
+                            Some(_) => {
+                                let _ = service
+                                    .reconnect_status(
+                                        &session,
+                                        ReconnectState::RequiresRebind,
+                                        attempts,
+                                        Some(HostError::new(
+                                            "REQUIRES_REBIND",
+                                            "Device identity requires explicit rebinding",
+                                        )),
+                                    )
+                                    .await;
+                                // 重绑须由用户确认后显式打开。结束旧责任并释放身份保留，
+                                // 以免目录再次变化时沿用旧绑定自动打开。
+                                break;
+                            }
+                        };
                         if let Some(schedule) = schedule.as_mut() {
                             let decision = schedule.poll(super::ReconnectGate {
                                 authorized: true,
