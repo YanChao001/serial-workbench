@@ -82,32 +82,47 @@ function setup() {
       permissionObservers.delete(observe);
     };
   };
-  render(
+  const panel = (writable: boolean, retained = true) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <SendHistoryPanel
         rows={[
           { operation: tx("old-first"), port: "COM9" },
           { operation: tx("old-second"), port: "COM5" },
-        ]}
+        ].slice(0, retained ? 2 : 1)}
         pinned={new Set()}
         onPin={vi.fn()}
-        destination={{ target, port: "COM12", send, wait }}
+        destination={
+          writable ? { target, port: "COM12", send, wait } : undefined
+        }
         hostId="host"
         read={read}
         watchActions={watch}
         labels={labels}
       />
-    </I18nContext.Provider>,
+    </I18nContext.Provider>
   );
-  return { read, send, wait, permissionObservers, user: userEvent.setup() };
+  const { rerender } = render(panel(true));
+  const update = (writable: boolean, retained = true) =>
+    rerender(panel(writable, retained));
+  return {
+    update,
+    read,
+    send,
+    wait,
+    permissionObservers,
+    user: userEvent.setup(),
+  };
 }
 
-async function preview(user: ReturnType<typeof userEvent.setup>) {
+async function startPreview(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("checkbox", { name: /old-first/ }));
   await user.click(screen.getByRole("checkbox", { name: /old-second/ }));
   const button = screen.getByRole("button", { name: "Preview selected bytes" });
   await waitFor(() => expect(button).toBeEnabled());
   await user.click(button);
+}
+async function preview(user: ReturnType<typeof userEvent.setup>) {
+  await startPreview(user);
   return screen.findByRole("button", { name: "Resend in preview order" });
 }
 
@@ -173,6 +188,90 @@ it("hides preview on source permission revocation and never resends it", async (
     screen.queryByRole("button", { name: "Resend in preview order" }),
   ).not.toBeInTheDocument();
   expect(send).not.toHaveBeenCalled();
+});
+
+for (const loss of ["permission", "retention"]) {
+  it("discards a pending first preview after loss of " + loss, async () => {
+    const { user, read, send, permissionObservers, update } = setup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    read.mockImplementationOnce(async () => {
+      await gate;
+      return { kind: "tx", value: { bytesBase64: "AP8=", writeWaitMs: "100" } };
+    });
+    await startPreview(user);
+    expect(read).toHaveBeenCalledOnce();
+    const signal = read.mock.calls[0]![1];
+    if (loss === "permission") {
+      act(() => permissionObservers.forEach((notify) => notify(false)));
+      act(() => permissionObservers.forEach((notify) => notify(true)));
+    } else {
+      update(true, false);
+      update(true);
+    }
+    expect(signal?.aborted).toBe(true);
+    expect(read).toHaveBeenCalledOnce();
+    expect(screen.queryByText("00 FF")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Resend in preview order" }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Preview selected bytes" }),
+    );
+    expect(await screen.findByText("00 FF")).toBeVisible();
+    await act(async () => {
+      release();
+      await gate;
+    });
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("00 FF")).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+  });
+}
+
+it("allows a read-only preview and requires confirmation when a destination returns", async () => {
+  const { user, send, update } = setup();
+  update(false);
+  const submit = await preview(user);
+  expect(submit).toBeDisabled();
+  expect(screen.getByText("00 FF")).toBeVisible();
+  update(true);
+  expect(submit).toBeEnabled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("stops the batch when write access is lost even if it recovers before the receipt", async () => {
+  const { user, send, wait, update } = setup();
+  const submit = await preview(user);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  wait.mockImplementationOnce(async (op) => {
+    await gate;
+    return result(op.operationId, "AP8=", true);
+  });
+  await user.click(submit);
+  await waitFor(() => expect(wait).toHaveBeenCalledOnce());
+  const signal = wait.mock.calls[0]![1];
+  update(true);
+  expect(signal?.aborted).toBe(false);
+  update(false);
+  update(true);
+  await act(async () => {
+    release();
+    await gate;
+  });
+  expect(signal?.aborted).toBe(true);
+  expect(send).toHaveBeenCalledOnce();
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Batch stopped after 0 confirmed writes.",
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Last admitted operation new-1",
+  );
 });
 
 it("stops on a partial receipt and reports the admitted operation", async () => {
