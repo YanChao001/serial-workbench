@@ -256,11 +256,87 @@ export async function startReceiveTrace(page, cdp) {
   const markMs = await page.evaluate(
     () => performance.mark("swb-receive-start").startTime,
   );
-  return async (report) =>
-    summarizeReceiveTrace(await finish(), markMs, report);
+  return async (report, options) =>
+    summarizeReceiveTrace(await finish(), markMs, report, options);
 }
 
-export function summarizeReceiveTrace(compressedTrace, markMs, report) {
+function isAppendMarker(name) {
+  return (
+    appendMarks.has(name) ||
+    name === "swb-rx-commit" ||
+    name === "swb-rx-schedule" ||
+    name === "swb-rx-done"
+  );
+}
+
+// 以写完后的首次帧采样分组，下一帧区间只统计一次。交集不表示因果。
+function recordWriteFrames(report, events, groups, partial) {
+  const frames = report.framesMs;
+  const entries = [];
+  let frameIndex = 0;
+  let scheduledMs;
+  let timer = false;
+  let path;
+  let startMs;
+  for (const { name, atMs } of events) {
+    if (name === "swb-rx-schedule") scheduledMs = atMs;
+    else if (name === "swb-rx-cancel") scheduledMs = undefined;
+    else if (name === "swb-rx-timer") timer = true;
+    else if (appendMarks.has(name)) {
+      path = appendMarks.get(name);
+      startMs = atMs;
+    } else if (name.startsWith("swb-rx-write-")) {
+      const match = /^swb-rx-write-(\d+)-(\d+)-(\d+)$/.exec(name);
+      assert.ok(match && path, "Invalid receive write marker");
+      const [, offset, end, target] = match.map(Number);
+      const write = {
+        startMs,
+        atMs,
+        path,
+        offset,
+        end,
+        target,
+        timer,
+        scheduledMs,
+      };
+      timer = false;
+      scheduledMs = undefined;
+      path = undefined;
+      const sampleMs =
+        atMs <= report.fullPayloadMs + 0.25
+          ? Math.min(atMs, report.fullPayloadMs)
+          : atMs;
+      while (frameIndex < frames.length && frames[frameIndex] < sampleMs)
+        frameIndex++;
+      if (frameIndex + 1 >= frames.length) {
+        assert.ok(partial, "Missing frame after receive write");
+        (report.unobservedWrites ??= []).push(write);
+        continue;
+      }
+      if (entries.at(-1)?.frameIndex !== frameIndex) {
+        const start = frames[frameIndex];
+        const end = frames[frameIndex + 1];
+        entries.push({
+          frameIndex,
+          layoutMs: overlapMs(groups.get("layout") ?? [], start, end),
+          shapeMs: overlapMs(groups.get("shapeText") ?? [], start, end),
+          writes: [],
+        });
+      }
+      entries.at(-1).writes.push(write);
+    }
+  }
+  if (entries.length) report.receiveWriteFrames = entries;
+  if (partial && scheduledMs !== undefined)
+    report.pendingReceiveScheduleMs = scheduledMs;
+}
+
+export function summarizeReceiveTrace(
+  compressedTrace,
+  markMs,
+  report,
+  { partial = false } = {},
+) {
   const { traceEvents } = JSON.parse(
     gunzipSync(compressedTrace).toString("utf8"),
   );
@@ -269,19 +345,19 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   // 跟踪时间戳为微秒。只取页面标记所在的进程和线程，不保存参数、网址或原始跟踪。
   const origin = mark.ts + (report.pageStartMs - markMs) * 1000;
   const groups = new Map();
-  const markers = [];
+  const timeline = [];
   const followMarks = [];
   for (const { pid, tid, ph, ts, dur, name, args } of traceEvents) {
     if (pid !== mark.pid || tid !== mark.tid) continue;
     if (
       ts >= origin &&
       ph === "I" &&
-      (appendMarks.has(name) ||
-        name === "swb-rx-commit" ||
-        name === "swb-rx-schedule" ||
-        name === "swb-rx-done")
+      (isAppendMarker(name) ||
+        name === "swb-rx-timer" ||
+        name === "swb-rx-cancel" ||
+        name.startsWith("swb-rx-write-"))
     )
-      markers.push({ name, atMs: (ts - origin) / 1000 });
+      timeline.push({ name, atMs: (ts - origin) / 1000 });
     if (
       ph === "I" &&
       (name === "swb-follow-read" || name === "swb-follow-read-end")
@@ -325,7 +401,10 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     "frameForcedShape",
     intersectSpans(forcedShape, groups.get("frameTask")),
   );
-  markers.sort((a, b) => a.atMs - b.atMs);
+  timeline.sort((a, b) => a.atMs - b.atMs);
+  recordWriteFrames(report, timeline, groups, partial);
+  if (partial) return;
+  const markers = timeline.filter(({ name }) => isAppendMarker(name));
   // 单行基准中，只有紧邻完成标记的同步续写才能确定结束时间。
   const sync = [];
   for (const [index, mark] of markers.entries()) {

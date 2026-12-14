@@ -461,8 +461,9 @@ try {
         ? await page.context().newCDPSession(page)
         : undefined;
     let timing;
+    let finishTrace;
     try {
-      const finishTrace = diagnostics
+      finishTrace = diagnostics
         ? await startReceiveTrace(page, diagnostics)
         : undefined;
       const traceFrames = process.env.SWB_TEST_RECEIVE_LONG_FRAMES === "1";
@@ -486,10 +487,18 @@ try {
       assert.deepEqual(writes, []);
       assert.deepEqual(subscriptions, [epoch]);
       await sampleClock();
-      await finishTrace?.(report);
+      const complete = finishTrace;
+      finishTrace = undefined;
+      await complete?.(report);
       return report;
     } catch (error) {
       // 失败时保留输入与投递时点，避免生成看似完整的成功收据。
+      if (timing && finishTrace) {
+        // 超时也保留已完成的分段，跟踪失败不得覆盖原始测试错误。
+        await finishTrace(timing, { partial: true }).catch(() => {
+          timing.writeTraceUnavailable = true;
+        });
+      }
       if (timing)
         await writeFile(
           join(output, "receive-timing.json"),

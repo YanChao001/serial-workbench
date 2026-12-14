@@ -527,6 +527,180 @@ test("append waits partition queued time and bound follow read intersections", (
     );
 });
 
+function writeTiming(printable = false) {
+  const expectedCodeUnits = new TextDecoder().decode(receiveBytes(printable), {
+    stream: true,
+  }).length;
+  const initial = {
+    startMs: 5,
+    atMs: 5,
+    path: "initial",
+    offset: 0,
+    end: 5,
+    target: 5,
+    timer: false,
+  };
+  const frame = {
+    ...initial,
+    startMs: 19,
+    atMs: 20,
+    path: "frame",
+    scheduledMs: 12,
+    end: 7,
+    target: 12,
+  };
+  const last = {
+    ...frame,
+    startMs: 34,
+    atMs: 34.1,
+    path: "user-visible",
+    scheduledMs: 32,
+    timer: true,
+    offset: 11,
+    end: expectedCodeUnits,
+    target: expectedCodeUnits,
+  };
+  return {
+    expectedCodeUnits,
+    framesMs: [6, 10, 20, 34, 50],
+    receiveWriteFrames: [
+      {
+        frameIndex: 0,
+        layoutMs: 4,
+        shapeMs: 3,
+        writes: [
+          initial,
+          { ...initial, path: "sync", offset: 5, end: 8, target: 8 },
+        ],
+      },
+      // 中途替换目标，不能要求写入位置连续。
+      {
+        frameIndex: 2,
+        layoutMs: 0,
+        shapeMs: 0,
+        writes: [{ ...initial, path: "direct", startMs: 10, atMs: 11 }, frame],
+      },
+      {
+        frameIndex: 3,
+        layoutMs: 16,
+        shapeMs: 16,
+        writes: [
+          {
+            ...frame,
+            path: "background",
+            scheduledMs: 20,
+            startMs: 30,
+            atMs: 31,
+            offset: 7,
+            end: 11,
+          },
+          last,
+        ],
+      },
+    ],
+  };
+}
+
+test("write timing groups ordered writes at their first observed frame and bounds overlapping work", () => {
+  for (const printable of [false, true]) {
+    const { host, browser } = fixture(false, printable);
+    const timing = writeTiming(printable);
+    const kind = printable ? "printable" : "binary";
+    assert.deepEqual(
+      checkReceive(host, { ...browser, ...timing }, false, kind)
+        .receiveWriteFrames,
+      timing.receiveWriteFrames,
+    );
+    assert.equal(
+      checkReceive(host, browser, false, kind).receiveWriteFrames,
+      undefined,
+    );
+  }
+});
+
+test("write timing rejects missing observations, misplaced writes and impossible scheduling", () => {
+  const { host, browser } = fixture(false);
+  const timing = writeTiming();
+  const read = (change) =>
+    checkReceive(host, { ...browser, ...timing, ...change }, false);
+  const [first, middle, final] = timing.receiveWriteFrames;
+  const [direct, frame] = middle.writes;
+  const [background, last] = final.writes;
+  for (const change of [
+    { framesMs: undefined },
+    { framesMs: [6, 5, 20, 34, 50] },
+    { framesMs: [6, NaN, 20, 34, 50] },
+    { framesMs: [6, 10, 20, 34] },
+    { expectedCodeUnits: timing.expectedCodeUnits + 1 },
+    { receiveWriteFrames: [] },
+    { receiveWriteFrames: null },
+    { receiveWriteFrames: [first, first, final] },
+    { receiveWriteFrames: [middle, first, final] },
+  ])
+    assert.throws(() => read(change));
+  for (const change of [
+    { frameIndex: 1 },
+    { frameIndex: 2.5 },
+    { frameIndex: 4 },
+    { layoutMs: 14.1 },
+    { layoutMs: NaN },
+    { shapeMs: -1 },
+    { shapeMs: "1" },
+    { writes: [] },
+    { writes: [frame, direct] },
+    { writes: [{ ...direct, atMs: 10 }, frame] },
+    { writes: [{ ...direct, scheduledMs: 10 }, frame] },
+    { writes: [{ ...direct, timer: true }, frame] },
+  ])
+    assert.throws(() =>
+      read({ receiveWriteFrames: [first, { ...middle, ...change }, final] }),
+    );
+  for (const change of [
+    { path: "other" },
+    { timer: 1 },
+    { timer: undefined },
+    { scheduledMs: undefined },
+    { scheduledMs: 21 },
+    { startMs: 21 },
+    { startMs: 11 },
+    { startMs: NaN },
+    { scheduledMs: -1 },
+    { atMs: Infinity },
+    { atMs: 20.01 },
+    { timer: true },
+    { offset: -1 },
+    { offset: 7 },
+    { end: 7.5 },
+    { end: 13 },
+    { target: Number.MAX_SAFE_INTEGER + 1 },
+  ])
+    assert.throws(() =>
+      read({
+        receiveWriteFrames: [
+          first,
+          { ...middle, writes: [direct, { ...frame, ...change }] },
+          final,
+        ],
+      }),
+    );
+  for (const change of [
+    { atMs: 34.26 },
+    { target: last.target + 1 },
+    { end: last.end - 1 },
+    { scheduledMs: undefined },
+    { scheduledMs: NaN },
+  ])
+    assert.throws(() =>
+      read({
+        receiveWriteFrames: [
+          first,
+          middle,
+          { ...final, writes: [background, { ...last, ...change }] },
+        ],
+      }),
+    );
+});
+
 test("layout attribution partitions every phase, wait and nonwaiting remainder", () => {
   const { host, browser } = fixture(false);
   const work = (unit) => ({
@@ -573,8 +747,13 @@ test("layout attribution partitions every phase, wait and nonwaiting remainder",
     () => strict({ receiveLagMs: timing }),
     /Missing receive layout attribution/,
   );
+  assert.throws(
+    () => strict({ receiveLagMs: timing, receiveShapeMs }),
+    /Missing receive layout attribution/,
+  );
   assert.deepEqual(
-    strict({ receiveLagMs: timing, receiveShapeMs }).lastBatchMs.phases,
+    strict({ receiveLagMs: timing, receiveShapeMs, ...writeTiming() })
+      .lastBatchMs.phases,
     timing,
   );
   const append = (changes) =>
