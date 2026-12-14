@@ -90,6 +90,8 @@ async function chartFixture(
         contentType: "application/javascript",
         body: shell,
       });
+    if (path === "/stop.js")
+      return route.fulfill({ contentType: "application/javascript", body: "" });
     if (path === "/next.js") {
       const payload = payloads.shift() ?? null;
       pulled++;
@@ -267,8 +269,10 @@ test("one deferred draw reflects eviction, gaps and locale across three acknowle
 });
 
 test("a failed deferred draw stops the chart reader", async ({ page }) => {
-  const { sample, read, payloads, open } = await chartFixture(page);
+  const { sample, read, payloads, open, pulls } = await chartFixture(page);
+  await page.clock.install();
   const view = await open();
+  const stopped = page.waitForRequest("**/stop.js?VIEW_STOPPED");
   await view.locator("#plot").evaluate((canvas) => {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
     const context = canvas.getContext("2d");
@@ -279,6 +283,10 @@ test("a failed deferred draw stops the chart reader", async ({ page }) => {
   });
   payloads.push(read("0", "0", [sample("1", 2)]));
   await expect(view.getByRole("status")).toHaveText("Chart reading stopped");
+  await stopped;
+  const count = pulls();
+  await page.clock.runFor(500);
+  expect(pulls()).toBe(count);
   await expect(view.locator("#values tr")).toHaveText(["12"]);
 });
 

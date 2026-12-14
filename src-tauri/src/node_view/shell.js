@@ -41,10 +41,11 @@ function retire(code) {
   clearTimeout(watchdog);
   script?.remove();
   port?.close();
-  frame.remove();
+  if (code !== "VIEW_STOPPED") frame.remove();
   const stop = document.createElement("script");
   stop.src = `stop.js?${encodeURIComponent(code)}`;
   document.head.append(stop);
+  if (code === "VIEW_STOPPED") return;
   status.hidden = false;
   globalThis.swbViewSetLocale(locale);
 }
@@ -98,13 +99,24 @@ globalThis.swbViewReceive = (message) => {
   }
 };
 window.addEventListener("message", (event) => {
+  if (
+    retired ||
+    event.source !== frame.contentWindow ||
+    event.origin !== "null"
+  )
+    return;
+  if (
+    port &&
+    event.data?.frameId === frameId &&
+    event.data.kind === "viewStopped"
+  ) {
+    retire("VIEW_STOPPED");
+    return;
+  }
   const wantsLocale =
     event.data?.frameId === frameId && event.data.localeUpdates === true;
   if (
-    retired ||
     port ||
-    event.source !== frame.contentWindow ||
-    event.origin !== "null" ||
     (event.data !== frameId && !wantsLocale) ||
     event.ports.length !== 1
   )
@@ -123,7 +135,8 @@ window.addEventListener("message", (event) => {
   pull();
 });
 frame.addEventListener("load", () => {
-  if (!initialLoad) retire("FRAME_CHANGED");
+  if (!initialLoad && retired) frame.remove();
+  else if (!initialLoad) retire("FRAME_CHANGED");
   initialLoad = false;
 });
 document.addEventListener("visibilitychange", pull);
