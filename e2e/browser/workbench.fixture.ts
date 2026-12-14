@@ -249,6 +249,7 @@ export type WorkbenchFixture = {
   chartArtifactSaveResult: boolean;
   openedExternalLinks: string[];
   connectCalls: string[];
+  clearConnectFailure: () => void;
   connectRequests: { deviceId: string; params: unknown }[];
   windowWorkNames: string[];
   mediaQueue: FixtureMediaResource[];
@@ -1322,6 +1323,7 @@ export async function seedWorkbenchFixture(
     const dropListeners = new Set<number>();
     let experimentRecordingReadable = true;
     let devicePosition = 0;
+    let currentConnectFailure = connectFailure;
     let currentSession: SessionSnapshot = openedSession;
     const sessionScope = {
       scopeId: "session:" + openedSession.sessionId,
@@ -1716,6 +1718,9 @@ export async function seedWorkbenchFixture(
       chartArtifactSaveResult: true,
       openedExternalLinks: [],
       connectCalls: [],
+      clearConnectFailure() {
+        currentConnectFailure = null;
+      },
       connectRequests: [],
       windowWorkNames: [],
       mediaQueue: [],
@@ -2884,7 +2889,7 @@ export async function seedWorkbenchFixture(
                 deviceId: String(args.deviceId),
                 params: args.params,
               });
-              if (connectFailure) throw connectFailure;
+              if (currentConnectFailure) throw currentConnectFailure;
               if (
                 watchSessionChanges &&
                 args.deviceId === openedSession.deviceId

@@ -191,9 +191,13 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 在连接栏打开目标端口。制造一次明确的共享冲突、一次系统拒绝访问和一次端口不可用。Windows 驱动阻止加载单独核对系统报告。打开连接按钮旁的「查看连接故障」，核对当前端口、分类和可执行步骤。明确的共享冲突提供系统侧查询占用者的方法。验证过程中只有实际查询确认的进程才计为占用者。系统拒绝访问无法区分原因时显示待检查，应用授权拒绝仍提供明确授权入口。
 
-在窄窗展开「错误码」，确认弹层和窗口边界、连接栏尺寸及回焦。按「重试连接」时只提交一次原端口，换选端口后原错误不跟随。将焦点放在重试按钮，更新设备目录使原端口消失。即使连接栏选中了其他设备，诊断也不能把重试改为打开新目标。按 Enter 后仍只有原请求。即使设备 ID 相同，换 Host、端口名或指纹时也应撤下打开操作。关闭诊断、明确重选后再试。[浏览器回归](../../e2e/browser/troubleshooting.spec.ts) · [诊断面板](../../src/features/workbench/diagnostic-panel.test.tsx)配对浏览器和 LAN 连接按设备所在系统核对指引。Windows 查看设备管理器，macOS 查看系统信息及适用的扩展设置。Linux 在设备所在电脑核对串口读写权限、所属组和运行 Host 的账号。分别使用全新用户环境和实际硬件核对系统步骤，显式修复后从端口列表复查。诊断过程不执行系统变更。
+在窄窗展开「错误码」，确认弹层和窗口边界、连接栏尺寸及回焦。按「重试连接」时只提交一次原端口，换选端口后原错误不跟随。将焦点放在重试按钮，更新设备目录使原端口消失。即使连接栏选中了其他设备，诊断也不能把重试改为打开新目标。按 Enter 后仍只有原请求。即使设备 ID 相同，换 Host、端口名或指纹时也应撤下打开操作。关闭诊断、明确重选后再试。[浏览器回归](../../e2e/browser/troubleshooting.spec.ts) · [诊断面板](../../src/features/workbench/diagnostic-panel.test.tsx)
+
+配对浏览器和 LAN 连接按设备所在系统核对指引。Windows 查看设备管理器，macOS 查看系统信息及适用的扩展设置。Linux 在设备所在电脑核对串口读写权限、所属组和运行 Host 的账号。分别使用全新用户环境和实际硬件核对系统步骤，显式修复后从端口列表复查。诊断过程不执行系统变更。
 
 用 Windows 浏览器配对 Linux Host。打开 [`/dev/ttyUSB0`](https://docs.kernel.org/usb/usb-serial.html)、[`/dev/ttyACM0`](https://docs.kernel.org/usb/acm.html) 或驱动为 `tty0tty` 的 `/dev/tnt0`，系统拒绝访问时显示 Linux 步骤。远端平台未知且只有 `/dev/ttyS0` 或缺少驱动信息的 `/dev/tnt0` 时保留通用提示。应用拒绝授权时只引导恢复授权。打开诊断不应触发第二次连接或回退至本地串口。
+
+**设备权限恢复。** [中英文浏览器回归](../../e2e/browser/platform-guidance.spec.ts)用 Windows 浏览器标识访问模拟的 `/dev/cu.usbserial-TEST`，核对 macOS 指引。保持诊断打开，模拟恢复权限。此时只有首次打开请求，尚未订阅读取。按 Enter 重试后，只对原设备新增一次请求，错误提示消失，唯一的订阅收到 `OK`，全程零发送。此用例不涉及真实系统权限变更。
 
 软件验收运行 `cargo test --locked -p serial-workbench-host --lib device::serial::`、`pnpm exec vitest run src/features/workbench/diagnostic-panel.test.tsx src/features/workbench/workspace-layout.test.tsx src/providers/host-controller.test.ts` 和 `pnpm test:ui e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1`。 [平台与尺寸回归](../../e2e/browser/platform-guidance.spec.ts) · [显式复查](../../e2e/browser/troubleshooting.spec.ts) · [Windows 系统错误](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1000-1299-)
 
