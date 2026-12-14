@@ -76,6 +76,9 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     "workbench-tools-",
     "workspace-editor-",
     "command-sequence-tool-",
+    "test-suite-tool-",
+    "rule-trigger-tool-",
+    "rule-trigger-model-",
     "metrics-panel-",
     "encoding-detection-",
     "protocol-fields-",
@@ -105,7 +108,7 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   ).toBeEnabled();
 });
 
-test("connection parameters load without workspace and command editors", async ({
+test("connection parameters load without unrelated editors and automation panels", async ({
   page,
 }, info) => {
   await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
@@ -134,15 +137,29 @@ test("connection parameters load without workspace and command editors", async (
     record.scripts.filter(
       ({ file }) =>
         file?.startsWith("workspace-editor-") ||
-        file?.startsWith("command-sequence-tool-"),
+        file?.startsWith("command-sequence-tool-") ||
+        file?.startsWith("test-suite-tool-") ||
+        file?.startsWith("rule-trigger-tool-"),
     ),
   ).toEqual([]);
 });
 
-for (const [name, chunk, trigger] of [
+for (const [name, chunk, trigger, editor] of [
   ["Workspace", "workspace-editor", "Workspace"],
   ["Activity", "activity-panel", "Activity"],
   ["Logs", "workbench-log-panel", "Workspace menu"],
+  [
+    "Test suites",
+    "test-suite-tool",
+    "Workspace menu",
+    "Test suite definition (JSON)",
+  ],
+  [
+    "Rule triggers",
+    "rule-trigger-tool",
+    "Workspace menu",
+    "Rule definition (JSON)",
+  ],
 ] as const) {
   test(`closing a loading ${name} dialog restores focus and allows reopening`, async ({
     page,
@@ -153,11 +170,15 @@ for (const [name, chunk, trigger] of [
     const dialog = page.getByRole("dialog", { name, exact: true });
     const open = async () => {
       await button.click();
-      if (name === "Logs")
+      if (trigger === "Workspace menu")
         await page.getByRole("menuitem", { name, exact: true }).click();
     };
     try {
       await page.goto("./#/");
+      if (editor)
+        await page
+          .getByRole("button", { name: "Open Virtual serial", exact: true })
+          .click();
       await open();
       await expect.poll(requests).toBe(1);
       await expect(dialog.getByRole("status")).toHaveText("Loading…");
@@ -168,6 +189,13 @@ for (const [name, chunk, trigger] of [
       release();
     }
     await open();
+    if (editor) {
+      await expect(
+        dialog.getByRole("textbox", { name: editor, exact: true }),
+      ).toBeVisible();
+      expect(requests()).toBe(1);
+      return;
+    }
     if (name === "Workspace") {
       await expect(
         dialog.getByRole("textbox", { name: "Workspace name", exact: true }),

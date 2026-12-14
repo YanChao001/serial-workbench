@@ -115,11 +115,11 @@ export default defineConfig(({ mode, command, isPreview }) => {
                 includeDependenciesRecursively: false,
                 test: /\/src\/features\/workbench\/(?:operation-text|metric-format)\.ts$/,
               },
-              // 两个按需编辑器和首屏共用的会话模型，不把编辑器组件带入首屏。
+              // 首屏与按需工具共用会话和规则结果模型，编辑器及规则定义校验按需加载。
               {
                 name: "workbench-models",
                 includeDependenciesRecursively: false,
-                test: /\/src\/features\/workbench\/(?:workspace-model|view-device|serial-configuration|reconnect-status|stream-model)\.ts$/,
+                test: /\/src\/features\/workbench\/(?:workspace-model|view-device|serial-configuration|reconnect-status|stream-model|rule-trigger-model)\.ts$/,
               },
               {
                 name: "workbench-actions",

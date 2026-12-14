@@ -27,12 +27,11 @@ import { useI18n } from "@/providers/i18n";
 import { useSettings } from "@/providers/settings";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
-  inspectRuleDefinition,
   ruleActionIds,
-  ruleDefinitionLimit,
   sameRule,
   type RuleActionId,
 } from "./rule-trigger-model";
+import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
 
 import {
   RuleTaskObservationsContext,
