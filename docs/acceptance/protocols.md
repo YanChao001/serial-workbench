@@ -303,6 +303,8 @@ Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fix
 
 在可写会话打开「协议分帧」中的「Modbus 寄存器与监视」。选择 RTU、ASCII 或 TCP，设置单元标识、地址基准、变量数和响应时限。保持寄存器读取使用 FC03，输入寄存器使用 FC04。核对零基地址 100 与一基地址 101 生成相同 PDU 地址。16 位格式每变量使用一字，32 位和浮点格式每变量使用两字。检查 AB、BA 及 ABCD、BADC、CDAB、DCBA 对照样本，核对表中原始寄存器字和变量值。 [Modbus 应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf)
 
+主站寄存器面板显示本次尝试的非零跳过帧数。先收到无关回复再匹配时，核对有效读数与跳过数同时出现。超时无响应时仍显示已跳过的帧数。下一次结果为零或切换配置后清除旧计数。无关事务、无效帧和部分残帧都可能被跳过，不计作会话缺口或校验失败总数。
+
 以 250 至 60000 ms 间隔启动监视，核对每次读取在前次结算之后安排。停止监视后等待在途读取结算，核对调用数停止增长。对保持寄存器选择一个对齐地址，核对 FC06 或 FC16 与预览的线缆字，确认写回执和随后重新读取的表值。输入寄存器只提供读取。返回异常 2 或让响应逾时，核对异常或迟到范围并确认监视停止。运行 `pnpm exec vitest run src/features/workbench/modbus-register-model.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "Modbus registers"`。实际设备按三种封装分别验证。
 
 ## NMEA 0183 报文模板（PROTO-04）
