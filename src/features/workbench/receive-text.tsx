@@ -39,11 +39,6 @@ const RECEIVE_TEXT_STREAM_SLICE = 4096;
 
 export function shouldStageReceiveText(text: string, offset: number) {
   if (text.length - offset < 8192) return false;
-  const breakWindow = text.slice(
-    offset + RECEIVE_TEXT_FIRST_SLICE - 1,
-    offset + 2 * RECEIVE_TEXT_FIRST_SLICE,
-  );
-  if (!breakWindow.includes("\n")) return false;
   let costly = 0;
   for (let i = offset; i < offset + 1024; i++) {
     const code = text.charCodeAt(i);
@@ -51,10 +46,27 @@ export function shouldStageReceiveText(text: string, offset: number) {
       (code < 32 && code !== 9 && code !== 10 && code !== 13) ||
       code === 127 ||
       code === 65533
-    )
+    ) {
       costly++;
+      if (costly >= 32) return true;
+    }
   }
-  return costly >= 32;
+  return false;
+}
+
+function receiveSliceEnd(text: string, offset: number, slice: number) {
+  const boundary = offset + slice;
+  if (boundary >= text.length) return text.length;
+  // 只在接下来的 2,048 个码元内找行尾，避免稀疏换行让单次追加吞下全部积压。
+  const newline = text
+    .slice(boundary - 1, boundary + RECEIVE_TEXT_FIRST_SLICE)
+    .indexOf("\n");
+  let end = newline < 0 ? boundary : boundary + newline;
+  // CRLF 已由上面的换行查找覆盖。行内切分不能拆开代理对。
+  if (text.codePointAt(end - 1)! > 0xffff) end++;
+  return slice !== RECEIVE_TEXT_FIRST_SLICE && text.length - end <= 256
+    ? text.length
+    : end;
 }
 
 type AppendPriority = "background" | "user-visible";
@@ -173,14 +185,7 @@ export const ReceiveText = memo(function ReceiveText({
     const priority = state.offset === 0 ? "background" : "user-visible";
 
     const appendTask = () => {
-      // 续段先延伸到行尾，再判断是否合并短尾。首帧仍停在原换行处。
-      const nextBreak = state.target.indexOf("\n", state.offset + slice - 1);
-      const end =
-        nextBreak < 0 ||
-        (slice !== RECEIVE_TEXT_FIRST_SLICE &&
-          state.target.length - (nextBreak + 1) <= 256)
-          ? state.target.length
-          : nextBreak + 1;
+      const end = receiveSliceEnd(state.target, state.offset, slice);
       if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
         performance.mark(
           slice === RECEIVE_TEXT_FIRST_SLICE

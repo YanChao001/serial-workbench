@@ -360,6 +360,56 @@ test("incremental receive wraps like the same text opened in one piece", async (
     text += decoder.decode(part, { stream: true });
     await displayBurst(page, part, offset, text);
   }
+  await expectCompleteLayout(page, text);
+});
+
+for (const lineEnd of ["\n", ""]) {
+  test(`binary tail with ${lineEnd ? "sparse line breaks" : "no line breaks"} yields between appends`, async ({
+    page,
+  }) => {
+    await openReceiveFixture(page);
+    const first = "A\x01B!".repeat(512) + lineEnd;
+    const text = first + "C\x02D!".repeat(8192);
+    const bytes = Buffer.from(text);
+    // 同一帧可能执行多个续段，按正文实际增长记录，排除其他 DOM 通知。
+    const lengths = await page.evaluate(
+      ({ item, payloadSelector, length }) =>
+        new Promise<number[]>((resolve) => {
+          const sizes: number[] = [];
+          const observer = new MutationObserver(() => {
+            const payload = document.querySelector(payloadSelector);
+            const size = payload?.textContent?.length;
+            if (!size || size <= (sizes.at(-1) ?? 0)) return;
+            sizes.push(size);
+            if (size >= length) {
+              observer.disconnect();
+              resolve(sizes);
+            }
+          });
+          observer.observe(document.body, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+          window.workbenchFixture.emitRaw([item]);
+        }),
+      {
+        item: receiveBurstItem(bytes, 0),
+        payloadSelector,
+        length: text.length,
+      },
+    );
+    expect(lengths[0]).toBe(first.length);
+    for (const [index, end] of lengths.entries()) {
+      if (index > 0)
+        expect(end - lengths[index - 1]!).toBeLessThanOrEqual(12288);
+    }
+    await expectCompleteLayout(page, text);
+    await expectRawBytes(page, bytes);
+  });
+}
+
+async function expectCompleteLayout(page: Page, text: string) {
   await expectReceiveFollowing(page);
   const heights = await page.locator(payloadSelector).evaluate((payload) => {
     const cell = payload.parentElement!;
@@ -374,7 +424,7 @@ test("incremental receive wraps like the same text opened in one piece", async (
   });
   expect(heights.live).toBe(heights.fresh);
   expect(await selectReceivePayload(page)).toBe(text);
-});
+}
 
 test("copying a cross-node RX selection after append preserves CRLF and combining marks", async ({
   page,

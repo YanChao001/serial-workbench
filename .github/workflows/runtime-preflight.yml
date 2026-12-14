@@ -356,6 +356,9 @@ jobs:
             node scripts/ci-receive.mjs "$output/reverse" > "$output/reverse/input-timing.json"
             node scripts/ci-receive.mjs "$output/reverse/printable" printable > "$output/reverse/printable/input-timing.json"
           fi
+          # 在计时采样结束后单独验证稀疏换行与无换行的分段上限。
+          pnpm test:browser e2e/browser/receive-layout-cost.spec.ts -g "binary tail with" --workers=1 --retries=0 2>&1 | tee "$output/long-lines.log"
+          grep -F '2 passed' "$output/long-lines.log"
       - name: 验证百万条回放、搜索、滚动与并行录制
         if: inputs.suite == 'replay-million'
         shell: bash
