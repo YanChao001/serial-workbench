@@ -93,6 +93,8 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 
 2026-12-13，[PR #383](https://github.com/YanChao001/serial-workbench/pull/383) 的 [Linux x64 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49108422235/job/151062418983)在 `1aeecd79` 上通过上述检查。Windows x64 用同一录制代码通过 5 个检查点与慢盘测试、38 个完整性测试和 5 个限额测试。[百万条合成 RX](./archive.md#先做定向检查)分为 8 卷，索引共 12,000,056 字节，写入 173.094 秒、封存 36.356 秒。打开后直读末条和反向 100 条分别用时 6.293 和 361.215 毫秒。以上为单次调试构建观测。结合[四目标持续负载](./host.md#四目标签名解析器组合负载)，当前沿用整帧写入、分卷索引及有界队列，压缩按需另验。
 
+2026-12-15 在 Windows 调试构建 [cad013e8](https://github.com/YanChao001/serial-workbench/pull/557) 复验。两次扫描之间释放首轮索引和逐条摘要。百万条合成 RX 分 8 卷，索引 12,000,056 字节。写入 157.689 秒，封存 32.955 秒，注册 384 毫秒，打开 16.684 秒。直读末条 2.121 毫秒，反向 100 条 90.571 毫秒，浏览后播放游标仍为 1。后段每 2 秒读取一次测试进程峰值工作集，28 次观测最高为 99,020,800 字节。以上是单次样本，未做同条件内存对照。
+
 ## 磁盘保护（LOG-11）
 
 用 `cargo test --locked -p serial-workbench-host --test capture_storage_limits` 核对录制的容量、预留、记录数及卷数。夹具读取目标盘的实际可用空间，并调整测试预警阈值验证空闲时先告警。分别触发三个硬限制，独立扫描已提交前缀并检查原件指纹，核对并行录制仍继续。跨卷用例比较保护前卷数与归档实际可读的记录数。 [Host 磁盘保护测试](../../crates/host/tests/capture_storage_limits.rs)
