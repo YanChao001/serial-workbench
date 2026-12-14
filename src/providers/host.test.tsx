@@ -779,7 +779,7 @@ describe("HostProvider lifecycle", () => {
     view.unmount();
     expect(disposeSecond).toHaveBeenCalledOnce();
   });
-  it("two opens for one device share the in-flight invocation and reuse its session", async () => {
+  async function openFixture() {
     const native = port();
     const connection = await createHostConnection(native);
     const parsedSession = parseReply({
@@ -815,13 +815,139 @@ describe("HostProvider lifecycle", () => {
     const invoke = vi
       .spyOn(connection.client, "invoke")
       .mockResolvedValue(operation);
-    vi.spyOn(connection.client, "query").mockImplementation(async (query) => {
-      if (query.actionId === "session.get")
-        return { kind: "session", value: session };
-      if (query.actionId === "state.scopes")
-        return { kind: "scopes", value: { scopes: [] } };
-      throw new Error(query.actionId);
+    const query = vi
+      .spyOn(connection.client, "query")
+      .mockImplementation(async (query) => {
+        if (query.actionId === "session.get")
+          return { kind: "session", value: session };
+        if (query.actionId === "state.scopes")
+          return { kind: "scopes", value: { scopes: [] } };
+        throw new Error(query.actionId);
+      });
+    return { connection, session, operation, invoke, query };
+  }
+
+  it.each(["sessionId", "sessionEpoch", "deviceId", "revision"] as const)(
+    "rejects an inconsistent %s on open and permits retry",
+    async (field) => {
+      const { connection, session, operation, invoke, query } =
+        await openFixture();
+      const workspace = createHostWorkspace(connection);
+      if (field === "revision") {
+        invoke.mockResolvedValueOnce({
+          ...operation,
+          result: {
+            kind: "opened",
+            value: {
+              ...operation.result.value,
+              revision: String(BigInt(session.revision) + 1n),
+            },
+          },
+        });
+      } else {
+        query.mockResolvedValueOnce({
+          kind: "session",
+          value: {
+            ...session,
+            [field]:
+              field === "sessionEpoch"
+                ? String(BigInt(session.sessionEpoch) + 1n)
+                : "other",
+          },
+        });
+      }
+      await expect(workspace.open(session.deviceId)).rejects.toBeInstanceOf(
+        ContractValidationError,
+      );
+      expect(workspace.getSnapshot().state.sessions).toEqual([]);
+      await expect(workspace.open(session.deviceId)).resolves.toEqual(session);
+      workspace.dispose();
+    },
+  );
+
+  it("rejects a delayed native open after the session changes epoch", async () => {
+    const { connection, session, operation, invoke, query } =
+      await openFixture();
+    const newer = {
+      ...session,
+      sessionEpoch: String(BigInt(session.sessionEpoch) + 1n),
+      revision: String(BigInt(session.revision) + 1n),
+    };
+    invoke.mockResolvedValueOnce({
+      ...operation,
+      result: {
+        kind: "opened",
+        value: {
+          ...operation.result.value,
+          sessionEpoch: newer.sessionEpoch,
+          revision: newer.revision,
+        },
+      },
     });
+    query.mockResolvedValueOnce({ kind: "session", value: newer });
+    let finish!: (value: SessionSnapshot) => void;
+    const delayed = new Promise<SessionSnapshot>((resolve) => {
+      finish = resolve;
+    });
+    const workspace = createHostWorkspace(connection, {
+      connectDevice: vi.fn().mockReturnValue(delayed),
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+    });
+    const pending = workspace.trustedConnect(session.deviceId);
+    await expect(workspace.open(session.deviceId)).resolves.toEqual(newer);
+    finish(session);
+    await expect(pending).rejects.toMatchObject({ code: "EPOCH_MISMATCH" });
+    expect(workspace.getSnapshot().state.sessions).toEqual([newer]);
+    workspace.dispose();
+  });
+
+  it("adopts the current read-only snapshot when a sequence returns an older revision", async () => {
+    const { connection, session, query } = await openFixture();
+    const current = {
+      ...session,
+      readOnly: true,
+      revision: String(BigInt(session.revision) + 1n),
+    };
+    query.mockResolvedValueOnce({ kind: "session", value: current });
+    const workspace = createHostWorkspace(connection, {
+      connectDevice: vi.fn(),
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+      connectionSequenceIntent: vi.fn().mockResolvedValue({
+        kind: "session",
+        value: { ...session, readOnly: false },
+      }),
+    });
+    await expect(workspace.open(session.deviceId)).resolves.toEqual(current);
+    await expect(
+      workspace.connectionSequenceIntent!(
+        { kind: "adopt", operationId: "sequence", openedOperationId: "open" },
+        new AbortController().signal,
+      ),
+    ).resolves.toEqual({ kind: "session", value: current });
+    expect(workspace.getSnapshot().state.sessions).toEqual([current]);
+    workspace.dispose();
+  });
+
+  it("keeps a closed readback visible without reporting an open session", async () => {
+    const { connection, session, query } = await openFixture();
+    const closed = {
+      ...session,
+      state: "closed" as const,
+      revision: String(BigInt(session.revision) + 1n),
+    };
+    query.mockResolvedValueOnce({ kind: "session", value: closed });
+    const workspace = createHostWorkspace(connection);
+    await expect(workspace.open(session.deviceId)).rejects.toMatchObject({
+      code: "SESSION_NOT_OPEN",
+    });
+    expect(workspace.getSnapshot().state.sessions).toEqual([closed]);
+    workspace.dispose();
+  });
+
+  it("two opens for one device share the in-flight invocation and reuse its session", async () => {
+    const { connection, session, invoke } = await openFixture();
     const workspace = createHostWorkspace(connection);
     const configuration = { ...session.configuration, baudRate: "115200" };
     const a = workspace.open(session.deviceId, undefined, configuration);

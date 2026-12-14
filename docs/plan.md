@@ -1,6 +1,6 @@
 # 路线与进度
 
-**项目开发中（2026-12-14）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
+**项目开发中（2026-12-15）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
 
 [接续开发](#接续开发) · [当前任务](#当前任务顺序) · [验收统计](#验收统计) · [首发范围](#首发范围与平台决策) · [合并与暂缓](#合并与暂缓) · [发行准备](#发行准备与验收顺序) · [后续功能依赖](#后续功能依赖) · [历史证据](#历史证据与阶段交付)
 
@@ -22,6 +22,7 @@
 
 **当前接续点。** 真实 Host、内存对端与无头浏览器已连通下列流程。
 
+- [打开回执](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)按设备、会话、代次和修订核对。晚到的结果不能恢复旧权限或重新接入已关闭的会话。
 - [重连](./acceptance/connections.md#自动重连conn-07)到期复核身份，打开期间换口又恢复也丢弃旧句柄。[四目标复验](./acceptance/connections.md#收藏与最近连接conn-04)确认，重号消失后即使指纹恢复唯一，设备 ID 改变仍须重绑。等待清理不计尝试次数，[打开期间撤权](https://github.com/YanChao001/serial-workbench/pull/506)后即使立即重授，首条通知也直接报告停止。重开时遇到重号，待句柄关闭成功才提示重绑，关闭失败则报告控制状态未知。重绑从接纳前监视到提交前，期间换口必须重选。诊断、模板、连接序列和[工作区启动](./acceptance/clients.md#工作区打开与恢复sess-02)也遵守重绑限制。启动时按视图核对原会话与候选设备，受限端口不影响另一端连接。确认模板时改变目标或关闭面板会撤销本次打开。
 - [双端口](./acceptance/connections.md#多端口并行conn-05)已核对配置冲突与另一路独立收发。[多端写入](./acceptance/lan.md#多客户端写入仲裁net-11)在配置和 BREAK 结算前保持限制。[普通发送](https://github.com/YanChao001/serial-workbench/pull/468)在驱动调用前复核授权。[改参取消](https://github.com/YanChao001/serial-workbench/pull/472)只有明确未执行时才恢复原发送状态。换绑或明确拒读时清除冻结快照。
 - [无头批次](./development.md#无头批次auto-11auto-17)执行前核对会话引用，区分设备忙、访问被拒、超时、部分写入和结果未知。输入错误保留可读原因，回执区分未知字节和明确拒收，超时按最终回执计一次错误。

@@ -36,6 +36,37 @@ fn query(
     })
 }
 
+fn opened_target(host_id: &Id, opened: &OpenResult) -> HostResult<Target> {
+    Ok(Target {
+        host_id: host_id.clone(),
+        kind: ResourceKind::try_from("session")?,
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id.clone()),
+        session_epoch: Some(opened.session_epoch),
+    })
+}
+
+fn checked_opened_session(
+    device_id: &Id,
+    opened: &OpenResult,
+    result: RpcResult,
+) -> HostResult<SessionSnapshot> {
+    let RpcResult::Query(QueryResult::Session(snapshot)) = result else {
+        return Err(HostError::new("INTERNAL", "Invalid session response"));
+    };
+    if snapshot.device_id != *device_id
+        || snapshot.session_id != opened.session_id
+        || snapshot.session_epoch != opened.session_epoch
+        || snapshot.revision < opened.revision
+    {
+        return Err(HostError::new(
+            "INTERNAL",
+            "Session does not match open receipt",
+        ));
+    }
+    Ok(snapshot)
+}
+
 fn checked_open_result(
     operation: &Operation,
     call: &Call,
@@ -274,13 +305,7 @@ impl DesktopHostBridge {
             operation = result.operation;
         };
         trace.done();
-        let session = Target {
-            host_id: business.host_id.clone(),
-            kind: ResourceKind::try_from("session")?,
-            id: opened.session_id.clone(),
-            session_id: Some(opened.session_id),
-            session_epoch: Some(opened.session_epoch),
-        };
+        let session = opened_target(&business.host_id, &opened)?;
         trace.begin("session-grant");
         self.grant_device_intent(
             window,
@@ -293,13 +318,11 @@ impl DesktopHostBridge {
         trace.done();
         let q = query(&business, "session.get", session, serde_json::json!({}))?;
         trace.begin("session-get");
-        let snapshot = match reply_result(
+        let result = reply_result(
             self.read_request_at_generation(window, generation, RpcRequest::Query(q))
                 .await?,
-        )? {
-            RpcResult::Query(QueryResult::Session(snapshot)) => Ok(snapshot),
-            _ => Err(HostError::new("INTERNAL", "Invalid session response")),
-        }?;
+        )?;
+        let snapshot = checked_opened_session(&device_id, &opened, result)?;
         trace.done();
         Ok(snapshot)
     }
@@ -357,6 +380,47 @@ mod tests {
                 "details":{"osCode":"5","phase":"open","nativeContext":"fixture-private"}}
         })).unwrap();
         (call, operation)
+    }
+
+    #[test]
+    fn opened_session_requires_matching_device_session_epoch_and_minimum_revision() {
+        let opened = OpenResult {
+            session_id: Id::try_from("session").unwrap(),
+            session_epoch: 4.into(),
+            revision: 2.into(),
+            reused: false,
+            recent_error: None,
+        };
+        let device_id = Id::try_from("virtual.echo").unwrap();
+        let snapshot: SessionSnapshot = serde_json::from_value(serde_json::json!({
+            "deviceId":device_id, "sessionId":opened.session_id, "sessionEpoch":opened.session_epoch,
+            "revision":opened.revision, "configurationRevision":"1", "state":"open",
+            "configuration":SerialConfiguration::default(), "readOnly":false,
+            "txGate":"ready", "controlState":"clear",
+            "capabilities":{"semantics":"stream", "configuration":true, "drain":true,
+                "dtr":true, "finiteBreak":true, "purgeRx":true, "purgeTx":true,
+                "queueStatus":true, "rts":true}
+        })).unwrap();
+        let check = |value| {
+            checked_opened_session(
+                &device_id,
+                &opened,
+                RpcResult::Query(QueryResult::Session(value)),
+            )
+        };
+        assert_eq!(check(snapshot.clone()).unwrap(), snapshot);
+        let mut advanced = snapshot.clone();
+        advanced.revision = 3.into();
+        assert_eq!(check(advanced.clone()).unwrap(), advanced);
+
+        let mut mismatches = vec![snapshot; 4];
+        mismatches[0].device_id = Id::try_from("other-device").unwrap();
+        mismatches[1].session_id = Id::try_from("other-session").unwrap();
+        mismatches[2].session_epoch = 5.into();
+        mismatches[3].revision = 1.into();
+        for mismatch in mismatches {
+            assert_eq!(check(mismatch).unwrap_err().code, "INTERNAL");
+        }
     }
 
     #[test]
