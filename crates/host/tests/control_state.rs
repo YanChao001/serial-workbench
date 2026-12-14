@@ -10,11 +10,23 @@ struct ControlProbe {
     configuration_unsupported: std::sync::atomic::AtomicBool,
     next_application: std::sync::Mutex<Option<ConfigApplication>>,
     write_gate: std::sync::Mutex<Option<std::sync::Arc<support::Gate>>>,
+    unknown_line_close: std::sync::Mutex<Option<std::sync::Arc<support::Gate>>>,
     assert_gate: std::sync::Mutex<Option<std::sync::Arc<support::Gate>>>,
     purge_ranges: std::sync::Mutex<Vec<DirectionalRange>>,
     next_rx: std::sync::Mutex<Option<std::sync::Arc<[u8]>>>,
     pending_bytes: std::sync::atomic::AtomicU64,
 }
+struct UnknownLine(ControlLine);
+
+impl PendingLineControl for UnknownLine {
+    fn poll(&mut self) -> Option<BackendResult<ControlResult>> {
+        Some(Ok(ControlResult::LineUnknown {
+            line: self.0,
+            error: HostError::new("CONTROL_UNKNOWN", "Line acknowledgement lost"),
+        }))
+    }
+}
+
 struct ControlTransport(std::sync::Arc<ControlProbe>);
 impl Transport for ControlTransport {
     fn capabilities(&self) -> TransportCapabilities {
@@ -112,6 +124,16 @@ impl Transport for ControlTransport {
             }
         })
     }
+    fn begin_line_control(
+        &mut self,
+        line: ControlLine,
+        _: bool,
+        _: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        _: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Option<BackendResult<Box<dyn PendingLineControl>>> {
+        self.0.unknown_line_close.lock().unwrap().as_ref()?;
+        Some(Ok(Box::new(UnknownLine(line))))
+    }
     fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
         self.0.pending_bytes.store(0, Ordering::SeqCst);
         serial_workbench_host::device::virtual_backend::VirtualTransport::new(
@@ -120,6 +142,9 @@ impl Transport for ControlTransport {
         .begin_drain(request)
     }
     fn close(&mut self) -> BackendResult<()> {
+        if let Some(gate) = self.0.unknown_line_close.lock().unwrap().take() {
+            gate.hold();
+        }
         Ok(())
     }
 }
@@ -137,6 +162,66 @@ async fn control_harness() -> (support::Harness, std::sync::Arc<ControlProbe>) {
     .await
     .unwrap();
     (h, probe)
+}
+
+#[tokio::test]
+async fn unknown_line_publishes_isolation_and_stops_duration_before_backend_close() {
+    let (h, probe) = control_harness().await;
+    let target = h.open("line-unknown").await;
+    let devices = h.host.devices();
+    let before = devices.snapshot(&target).await.unwrap();
+    let scope = support::id(&format!("session:{}", target.id));
+    let projections = h.host.projections();
+    let snapshot = projections.snapshot(&h.actor, &scope).await.unwrap();
+    let mut changes = projections
+        .subscribe(&h.actor, &scope, &snapshot.cursor)
+        .await
+        .unwrap();
+    let gate = std::sync::Arc::new(support::Gate::default());
+    *probe.unknown_line_close.lock().unwrap() = Some(gate.clone());
+    h.clock.advance_ms(137);
+    let op = h
+        .invoke(h.call(
+            &target,
+            "session.control",
+            serde_json::json!({"line": ControlLine::Dtr, "value": true}),
+        ))
+        .await;
+    gate.entered().await;
+    h.clock.advance_ms(800);
+    let during_close = devices.metrics(&target).unwrap();
+    gate.release();
+
+    let done = h.wait(&op.operation_id).await;
+    assert_eq!(done.state, OperationState::Unknown);
+    let delta = tokio::time::timeout(std::time::Duration::from_secs(2), changes.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(delta.event_type.as_str(), "session.changed");
+    let first: SessionSnapshot =
+        serde_json::from_value(serde_json::to_value(delta.payload).unwrap()).unwrap();
+    assert_eq!(first.state, SessionState::Disconnected);
+    assert_eq!(first.tx_gate, TxGate::ControlUnknown);
+    assert_eq!(first.revision, before.revision.checked_next().unwrap());
+    assert_eq!(first, devices.snapshot(&target).await.unwrap());
+    let latest = projections.snapshot(&h.actor, &scope).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(first).unwrap(),
+        serde_json::to_value(latest.state).unwrap()
+    );
+    assert_eq!(during_close.connection_duration_ms.get(), 137);
+    h.clock.advance_ms(500);
+    assert_eq!(
+        devices
+            .metrics(&target)
+            .unwrap()
+            .connection_duration_ms
+            .get(),
+        137
+    );
+    h.host.shutdown().await.unwrap();
 }
 
 async fn configure_even(h: &support::Harness, target: &Target, revision: U64) -> Operation {

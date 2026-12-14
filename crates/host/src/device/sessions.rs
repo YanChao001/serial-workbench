@@ -2138,10 +2138,12 @@ fn owner_loop(
             && let Some(result) = control.job.poll()
         {
             if let Ok(ControlResult::LineUnknown { error, .. }) = &result {
-                disconnected(&snapshot, &projections);
-                if let Ok(mut state) = snapshot.lock() {
-                    state.tx_gate = TxGate::ControlUnknown;
-                }
+                // 首条断连通知就要隔离未知置线结果，在线时长不含后端清理等待。
+                observability
+                    .lock()
+                    .map_err(|_| unavailable())?
+                    .disconnected(clock.mono_ns());
+                publish_disconnect(&snapshot, &projections, TxGate::ControlUnknown);
                 let _ = source.fail_backend(error.clone());
                 closing.store(true, Ordering::SeqCst);
             }
@@ -2561,13 +2563,23 @@ fn backend_deadline(clock: &dyn Clock, wait: Duration) -> u64 {
 }
 
 fn disconnected(snapshot: &Mutex<SessionSnapshot>, projections: &ProjectionStore) {
+    publish_disconnect(snapshot, projections, TxGate::Disconnected);
+}
+
+fn publish_disconnect(
+    snapshot: &Mutex<SessionSnapshot>,
+    projections: &ProjectionStore,
+    gate: TxGate,
+) {
     if let Ok(mut state) = snapshot.lock() {
         state.state = SessionState::Disconnected;
-        if !matches!(
-            state.tx_gate,
-            TxGate::ControlUnknown | TxGate::ConfigurationPending
-        ) {
-            state.tx_gate = TxGate::Disconnected;
+        if gate == TxGate::ControlUnknown
+            || !matches!(
+                state.tx_gate,
+                TxGate::ControlUnknown | TxGate::ConfigurationPending
+            )
+        {
+            state.tx_gate = gate;
         }
         if let Ok(revision) = state.revision.checked_next() {
             state.revision = revision;
