@@ -84,12 +84,25 @@ function scheduleReceiveAppend(
   priority: AppendPriority,
 ) {
   const controller = new AbortController();
+  // 繁忙页面仍在出帧时，低优先级任务可能长期得不到调度。计时器只接手本段。
+  const timer = window.setTimeout(() => {
+    if (controller.signal.aborted) return;
+    controller.abort();
+    append();
+  }, 1000);
+  const run = () => {
+    window.clearTimeout(timer);
+    if (!controller.signal.aborted) append();
+  };
   void scheduler
-    .postTask(append, { priority, signal: controller.signal })
+    .postTask(run, { priority, signal: controller.signal })
     .catch((error: unknown) => {
       if (!controller.signal.aborted) throw error;
     });
-  return () => controller.abort();
+  return () => {
+    window.clearTimeout(timer);
+    controller.abort();
+  };
 }
 
 type ReceiveTextProgress = {
