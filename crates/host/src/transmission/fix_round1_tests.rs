@@ -653,10 +653,7 @@ async fn regrant_does_not_revive_tx_waiting_for_the_owner() {
     rejected_after_dispatch(true).await;
 }
 
-async fn rejected_after_dispatch(regrant: bool) {
-    let h = support::Harness::new().await;
-    let target = h.open("revoked-before-write").await;
-    let service = TransmissionService::new(h.host.devices().clone());
+fn change_device_grant(h: &support::Harness, target: &Target, regrant: bool) -> HostResult<U64> {
     let operator = h
         .auth
         .authenticate_user_control(
@@ -664,6 +661,100 @@ async fn rejected_after_dispatch(regrant: bool) {
             &ContextToken::try_from("test-user-control").unwrap(),
         )
         .unwrap();
+    let revoked = h.auth.revoke(
+        &operator,
+        RevokeParams {
+            actor_id: h.actor.id().clone(),
+            permissions: vec!["device.modify".into()],
+            targets: vec![target.clone()],
+        },
+    );
+    revoked.and_then(|revision| {
+        if !regrant {
+            return Ok(revision);
+        }
+        h.auth.authorize(
+            &operator,
+            AuthorizeParams {
+                client_id: support::id("client"),
+                permissions: vec!["device.modify".into()],
+                targets: vec![target.clone()],
+                expires_at: None,
+            },
+        )
+    })
+}
+
+#[tokio::test]
+async fn regrant_does_not_revive_configuration_waiting_for_the_owner() {
+    let configured = Arc::new(AtomicBool::new(false));
+    let observed = configured.clone();
+    let h = support::Harness::with_probe(support::Probe {
+        on_configured: Some(Box::new(move |_| observed.store(true, Ordering::SeqCst))),
+        ..Default::default()
+    })
+    .await;
+    let target = h.open("regrant-before-configure").await;
+    let service = TransmissionService::new(h.host.devices().clone());
+    let session = h.host.devices().session(&target).unwrap();
+    let before = session.snapshot().unwrap();
+    let cursor = h.host.streams().current_cursor(&target).unwrap();
+    let mut call = h.call(
+        &target,
+        "session.configure",
+        serde_json::json!({"requested": SerialConfiguration {
+            parity: Parity::Even,
+            ..Default::default()
+        }}),
+    );
+    call.expected_revision = Some(before.revision);
+    let (accepted, mut preparation) = tracked(&h, &service, call);
+    let id = &accepted.operation.operation_id;
+    let token = service.tokens.lock().unwrap().get(id).unwrap().clone();
+    let gate = Arc::new(support::Gate::default());
+    *h.probe.read_gate.lock().unwrap() = Some(gate.clone());
+    gate.entered().await;
+    // 调度验权完成并暂停发送后撤权，故意不运行异步通知监视器。
+    let (result, ()) = tokio::join!(service.run(&accepted, &token, &mut preparation), async {
+        support::until(|| session.snapshot().unwrap().tx_gate == TxGate::ConfigurationPending)
+            .await;
+        let outcome = change_device_grant(&h, &target, true);
+        gate.release();
+        outcome.unwrap();
+    });
+    assert!(
+        !configured.load(Ordering::SeqCst),
+        "old request reached driver"
+    );
+    let Err(error) = result else {
+        panic!("old configuration reached the device");
+    };
+    assert_eq!(error.code, "PERMISSION_DENIED");
+    assert!(!token.cancelled.load(Ordering::SeqCst));
+    assert!(preparation.configuration_change.is_none());
+    h.store
+        .settle(
+            id,
+            Settlement {
+                state: OperationState::Failed,
+                result: None,
+                error: Some(error),
+            },
+        )
+        .unwrap();
+    service.tokens.lock().unwrap().remove(id);
+    assert_eq!(session.snapshot().unwrap(), before);
+    assert_eq!(h.host.streams().current_cursor(&target).unwrap(), cursor);
+    let sent = h.send(&target).await;
+    h.host.shutdown().await.unwrap();
+    assert_eq!(support::receipt(&sent).outcome, TxOutcome::Accepted);
+    assert_eq!(h.write_count(), 1);
+}
+
+async fn rejected_after_dispatch(regrant: bool) {
+    let h = support::Harness::new().await;
+    let target = h.open("revoked-before-write").await;
+    let service = TransmissionService::new(h.host.devices().clone());
     let (accepted, mut preparation) = tracked(
         &h,
         &service,
@@ -681,28 +772,7 @@ async fn rejected_after_dispatch(regrant: bool) {
     // 直接运行发送流程，模拟撤权通知尚未被异步监视器处理。预记回执已在调度验权之后。
     let (result, ()) = tokio::join!(service.run(&accepted, &token, &mut preparation), async {
         support::until(|| h.store.get(&h.actor, id).unwrap().result.is_some()).await;
-        let revoked = h.auth.revoke(
-            &operator,
-            RevokeParams {
-                actor_id: h.actor.id().clone(),
-                permissions: vec!["device.modify".into()],
-                targets: vec![target.clone()],
-            },
-        );
-        let outcome = revoked.and_then(|revision| {
-            if !regrant {
-                return Ok(revision);
-            }
-            h.auth.authorize(
-                &operator,
-                AuthorizeParams {
-                    client_id: support::id("client"),
-                    permissions: vec!["device.modify".into()],
-                    targets: vec![target.clone()],
-                    expires_at: None,
-                },
-            )
-        });
+        let outcome = change_device_grant(&h, &target, regrant);
         gate.release();
         outcome.unwrap();
     });

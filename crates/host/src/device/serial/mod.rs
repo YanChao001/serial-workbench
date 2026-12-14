@@ -1104,7 +1104,7 @@ mod tests {
         let writing_session = session.clone();
         let admission = crate::device::sessions::BackendAdmission {
             dispatch_fence: None,
-            tx_grants: None,
+            grants: None,
             replay_source: None,
             serial_bridge: None,
             session_epoch: session.snapshot().unwrap().session_epoch,
