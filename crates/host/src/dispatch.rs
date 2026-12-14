@@ -5065,25 +5065,30 @@ mod tests {
             .lock()
             .unwrap()
             .extend([write[..3].to_vec(), [&write[3..], &query].concat()]);
-        let ActionResult::Reference(output) = settled(started).await else {
-            panic!("Expected the live slave result file");
-        };
-        let result = host
-            .inner
-            .files
-            .read(
-                FileReadParams {
-                    file_ref: output.result_ref,
-                    offset: 0.into(),
-                    max_bytes: 4096.into(),
-                },
-                &actor,
-            )
-            .unwrap();
-        assert!(result.at_end);
-        let live: serde_json::Value =
-            serde_json::from_slice(&STANDARD.decode(result.bytes_base64.as_str()).unwrap())
+        let read_slave = |result: ActionResult| {
+            let ActionResult::Reference(output) = result else {
+                panic!("Expected the live slave result file");
+            };
+            let result = host
+                .inner
+                .files
+                .read(
+                    FileReadParams {
+                        file_ref: output.result_ref,
+                        offset: 0.into(),
+                        max_bytes: 4096.into(),
+                    },
+                    &actor,
+                )
                 .unwrap();
+            assert!(result.at_end);
+
+            serde_json::from_slice::<serde_json::Value>(
+                &STANDARD.decode(result.bytes_base64.as_str()).unwrap(),
+            )
+            .unwrap()
+        };
+        let live = read_slave(settled(started).await);
         assert_eq!(live["reason"], "request_limit");
         assert_eq!(live["receivedBytes"], 24);
         assert_eq!(
@@ -5140,6 +5145,42 @@ mod tests {
         })
         .await
         .expect("Slave cancellation reached its terminal state");
+        // RTU FC06: split the bad CRC across two reads, then append a valid write.
+        let mut rtu = slave_params.clone();
+        rtu["transport"] = serde_json::json!("rtu");
+        let started = host
+            .invoke(&actor, call(&session, slave, rtu))
+            .await
+            .unwrap();
+        wait_armed(started.operation_id.clone(), "frames").await;
+        let bad = [1, 6, 0, 0, 0, 99, 0xc9, 0xe2]; // correct CRC ends in e3
+        let good = [1, 6, 0, 1, 1, 2, 0x58, 0x5b];
+        peer.incoming
+            .lock()
+            .unwrap()
+            .extend([bad[..7].to_vec(), [&bad[7..], &good].concat()]);
+        let rtu = read_slave(settled(started).await);
+        assert_eq!(rtu["reason"], "request_limit");
+        assert_eq!(rtu["receivedBytes"], 16);
+        assert_eq!(rtu["pendingFrame"], false);
+        assert_eq!(
+            rtu["model"]["tables"]["holdingRegisters"][0]["values"],
+            serde_json::json!([12, 258])
+        );
+        let frames = rtu["processed"].as_array().unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0]["status"], "discarded");
+        assert_eq!(frames[0]["path"], "frame.crc");
+        assert!(frames[0].get("tx").is_none());
+        assert_eq!(frames[1]["status"], "replied");
+        assert_eq!(frames[1]["tx"]["confirmed"], true);
+        assert_eq!(
+            frames[0]["source"]["byteEnd"],
+            frames[1]["source"]["byteStart"]
+        );
+        assert_eq!(&peer.replies.lock().unwrap()[2..], &[good.to_vec()]);
+        eprintln!("bundled_modbus_rtu received_bytes=16 crc_discarded=1 confirmed=1");
+
         let mut brief = slave_params;
         brief["durationMs"] = serde_json::json!(100);
         let restarted = host
@@ -5150,7 +5191,7 @@ mod tests {
             settled(restarted).await,
             ActionResult::Reference(_)
         ));
-        assert_eq!(peer.replies.lock().unwrap().len(), 2);
+        assert_eq!(peer.replies.lock().unwrap().len(), 3);
         eprintln!(
             "bundled_modbus_slave authorized=true split_write_read=true accepted_replies=2 cancelled=true lease_reusable=true"
         );
