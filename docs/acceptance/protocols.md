@@ -24,7 +24,8 @@
 
 - 用 `fixedLength`、`delimiterBase64` 或 `lengthField` 选择主边界。长度字段按给出的偏移、位宽和端序读无符号整数，再加 `adjustment` 得到整帧原始字节数。
 - 可添加 `headerBase64` 和 `footerBase64` 核对帧头帧尾。仅用帧尾时，它也是结束标记。指定独立分隔符时，帧尾紧邻分隔符之前。`escapeByte` 保护紧随其后的一个字节，输出保留原始转义。
-- `idleTimeoutMs` 可独立分帧，也可结束其他模式的连续段。仅按静默分帧时，由同源接收时钟的下一次收块确认边界。换钟、来源精度变化、回退、缺口和未观测到后续收块的末段保留为未完成数据。
+- `idleTimeoutMs` 可独立分帧，也可结束其他模式的连续段。仅按静默分帧时，下一块与上一块的同源接收时间差达到阈值即确认边界。换钟、来源精度变化、回退、缺口和未观测到后续收块的末段保留为未完成数据。
+- [接收区](../../e2e/browser/receive-history.spec.ts)和[实时字段](../../src/features/workbench/live-field-source.ts)对字节流采用相同的时间边界。以 10 ms 为例，间隔少 1 ns 时合并，恰好达到和多 1 ns 时另起一组。接收区可直接展示末段，修改阈值保留历史分组，显式报文的连续片段不因静默拆开。
 
 先按[签名运行时与 SDK](./extensions.md#签名运行时与-sdk)准备固定 Node 和 `SWB_NODE_RUNTIME_TEST_ROOT`，然后运行分帧的软件与原生验收。
 

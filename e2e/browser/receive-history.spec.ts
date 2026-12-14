@@ -659,11 +659,17 @@ test("sets the live idle gap without reframing existing packets or restarting th
   await expect(threshold).toHaveText("10 ms");
   await threshold.press("Escape");
 
-  await emit(2, ["51000000", "61000000", "71000001"]);
-  await expect(flows).toHaveCount(3);
+  await emit(2, ["51000000", "60999999", "70999999", "81000000"]);
+  await expect(flows).toHaveCount(4);
   await expect(flows.nth(0).locator(".workbench-payload")).toHaveText("AB");
   await expect(flows.nth(1).locator(".workbench-payload")).toHaveText("CD");
   await expect(flows.nth(2).locator(".workbench-payload")).toHaveText("E");
+  await expect(flows.nth(3).locator(".workbench-payload")).toHaveText("F");
+  for (const [index, bytes] of [2, 2, 1, 1].entries()) {
+    await expect(
+      flows.nth(index).locator(`.workbench-stream-meta [title="${bytes} B"]`),
+    ).toBeVisible();
+  }
   await expect(flows.nth(1).locator("time")).toHaveAttribute(
     "title",
     "Receive idle gap 10 ms · Host read · 1000 ns",

@@ -1,7 +1,7 @@
 import type { RawEvent, StreamItem, Target } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { sameSessionIdentity } from "@/lib/host-target";
-import { streamSourceKey } from "@/lib/stream-source";
+import { breaksReceiveTiming, streamSourceKey } from "@/lib/stream-source";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { retainedSource } from "./field-chart-model";
 import type { FramingFrame } from "./framing-model";
@@ -194,15 +194,7 @@ export function beginLiveFieldSource(
     if (!Number.isSafeInteger(length) || sequence === U64_MAX) return false;
     if (framing?.idleMs !== undefined && !allowOverlappingPrefix) {
       const currentTime = event.time;
-      const elapsed =
-        BigInt(currentTime.sourceMonoNs) - BigInt(previousTime.sourceMonoNs);
-      if (
-        elapsed < 0n ||
-        elapsed >= BigInt(framing.idleMs) * 1_000_000n ||
-        currentTime.precision.source !== previousTime.precision.source ||
-        currentTime.precision.resolutionNs !==
-          previousTime.precision.resolutionNs
-      ) {
+      if (breaksReceiveTiming(previousTime, currentTime, framing.idleMs)) {
         tail = new Uint8Array();
         tailEvent = "";
         markedParts = [];

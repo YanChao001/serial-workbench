@@ -1,6 +1,26 @@
-import type { RawEvent } from "@serial-workbench/contracts";
+import type { EventTime, RawEvent } from "@serial-workbench/contracts";
 
 type Receive = Extract<RawEvent, { kind: "rx" }>;
+
+/** 已分组的历史或显式消息不重算静默间隔，但仍须验证时钟连续。 */
+export function breaksReceiveTiming(
+  previous: EventTime,
+  current: EventTime,
+  idleMs: number | undefined,
+  startNs = current.sourceMonoNs,
+): boolean {
+  if (
+    previous.clockId !== current.clockId ||
+    previous.precision.source !== current.precision.source ||
+    previous.precision.resolutionNs !== current.precision.resolutionNs
+  )
+    return true;
+  const elapsed = BigInt(startNs) - BigInt(previous.sourceMonoNs);
+  return (
+    elapsed < 0n ||
+    (idleMs !== undefined && elapsed >= BigInt(idleMs) * 1_000_000n)
+  );
+}
 
 // 空报文不推进 RX 偏移，同一位置的多条消息用事件序号区分。
 export function isEmptyMessage({ payload }: Receive): boolean {

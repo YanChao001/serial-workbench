@@ -317,12 +317,17 @@ it("applies idle threshold changes prospectively and retains the clock precision
   const history = new ReceiveHistoryBuffer();
   history.append([chunk(1, 0), chunk(2, 50)]);
   expect(history.setReceiveIdleMs(10)).toBe(true);
-  history.append([chunk(3, 51), chunk(4, 61)]);
+  // 相邻间隔依次比 10 ms 少 1 ns、等于 10 ms、多 1 ns，最后切换分辨率。
+  history.append([chunk(3, 51), chunk(4, 60, 999_999)]);
   expect(history.setReceiveIdleMs(10)).toBe(false);
-  history.append([chunk(5, 61, 1), chunk(6, 71, 2), chunk(7, 72, 0, "2000")]);
-  expect(sequences(history.items())).toEqual(["2", "5", "6", "7"]);
+  history.append([
+    chunk(5, 70, 999_999),
+    chunk(6, 81),
+    chunk(7, 82, 0, "2000"),
+  ]);
+  expect(sequences(history.items())).toEqual(["2", "4", "5", "6", "7"]);
   expect(history.items().map((item) => item.receiveIdleMs)).toEqual([
-    100, 10, 10, 10,
+    100, 10, 10, 10, 10,
   ]);
 
   const reconstructed = new ReceiveHistoryBuffer();
@@ -468,9 +473,10 @@ it("does not count the final TX receipt twice or restore cleared bytes after com
 it("preserves explicit message boundaries and the send intent timestamp in display projections", () => {
   const history = new ReceiveHistoryBuffer(DEFAULT_RECEIVE_HISTORY);
   const fragments = [
-    record(1, 16, true),
-    record(2, 16, true),
-    record(3, 16, true),
+    // 显式报文的连续分片跨过 100 ms，也不能按字节流静默间隔拆包。
+    record(1, 16),
+    record(2, 16),
+    record(3, 16),
   ].map((item, index): StreamItem => {
     if (item.kind !== "source" || item.event.kind !== "rx")
       throw new Error("Missing RX");
