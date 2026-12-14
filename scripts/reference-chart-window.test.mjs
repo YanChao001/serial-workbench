@@ -40,11 +40,7 @@ function fixture(t) {
     );
     return changes.flatMap((change) => [...change.addedNodes]);
   };
-  const summary = () =>
-    sampleStatistics(
-      trace.samples.map(({ voltage }) => voltage),
-      trace.expectedCount,
-    );
+  const summary = () => trace.statistics();
   return { table, trace, append, summary };
 }
 
@@ -88,6 +84,40 @@ for (const locale of ["en", "zh-CN"]) {
   });
 }
 
+test("a small DC offset survives cancellation across voltage pages and gaps", (t) => {
+  const batch = fixture(t);
+  const paged = fixture(t);
+  const samples = [
+    point(1, -1_000_000),
+    point(3, 1e-12),
+    point(4, "invalid"),
+    point(5, 1_000_000),
+  ];
+  batch.append(samples);
+  for (const sample of samples) paged.append([sample]);
+  const result = paged.summary();
+  assert.deepEqual(result, batch.summary());
+  assert.equal(result.metrics.average, 1e-12 / 3);
+  assert.equal(result.missingCount, 2n);
+  assert.equal(result.validCount, 3);
+});
+
+test("voltage means retain either sign even when intermediate sums would overflow", (t) => {
+  const max = Number.MAX_VALUE;
+  for (const [values, expected] of [
+    [[max, max, 1, -max, -max], 0.2],
+    [[-max, -max, -1, max, max], -0.2],
+    [[max, max, -max], max / 3],
+    [[max, max], max],
+    [[1e-200, -1e300, 1e300], 1e-200 / 3],
+    [[-max, max], 0],
+  ]) {
+    const { append, summary } = fixture(t);
+    append(values.map((value, i) => point(i + 1, value)));
+    assert.equal(summary().metrics.average, expected);
+  }
+});
+
 test("derived chart keeps expired and invalid positions in its statistics across pages", (t) => {
   const { table, trace, append, summary } = fixture(t);
   append([point(3, 1.25)]);
@@ -101,10 +131,9 @@ test("derived chart keeps expired and invalid positions in its statistics across
   assert.equal(append(page.slice(64)).length, 63);
   assert.equal(table.rows[0], retained);
   assert.equal(trace.firstPosition, 5n);
-  assert.deepEqual(
-    summary(),
-    sampleStatistics([-2, ...page.map((p) => p.value)], 129n),
-  );
+  const expected = sampleStatistics([-2, ...page.map((p) => p.value)], 129n);
+  expected.metrics.average = ((126 * 127) / 2 - 2) / 128;
+  assert.deepEqual(summary(), expected);
 });
 
 test("derived chart builds only the last 128 valid voltage rows of a large page", (t) => {

@@ -388,6 +388,23 @@ test("expired positions leave the ramp and sine visible without drawing across a
   await path.dispose();
 });
 
+test("isolated chart keeps a small mean when opposite voltages cancel across pages", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  await view.getByText("Statistics", { exact: true }).click();
+  payloads.push(
+    read("0", "0", [sample("1", -1_000_000), sample("2", 1e-12)]),
+    read("2", "2", [sample("3", 1_000_000)]),
+  );
+  const mean = view.locator("#statistics dd").nth(2);
+  await expect(mean).toHaveText("3.3333333E-13 V");
+  await switchToChinese(page);
+  await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(mean).toHaveText("3.3333333E-13 V");
+});
+
 test("isolated chart preserves microvolt samples, statistics and axis labels across locales", async ({
   page,
 }, info) => {
