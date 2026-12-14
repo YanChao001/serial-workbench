@@ -483,6 +483,50 @@ it("compares the receive encoding to matching RX evidence and applies only on re
   expect(onApplyEncoding).toHaveBeenCalledExactlyOnceWith("utf-16le");
 });
 
+it("keeps the latest reader gap distinct from retained counts and hides it outside the authorized session", async () => {
+  const latestReaderGap = {
+    hostId: "host",
+    instanceEpoch: "3",
+    sessionId: "session",
+    sessionEpoch: "1",
+    reason: "reader_overflow",
+    missingEventRange: { start: "2", end: "5" },
+  } as const;
+  const props = {
+    labels,
+    session: session(),
+    items: [],
+    sourceHostId: "host",
+    sourceInstanceEpoch: "3",
+    latestReaderGap,
+  };
+  const { rerender } = render(<DiagnosticPanel {...props} />);
+  expect(screen.queryByText(labels.noIssues)).not.toBeInTheDocument();
+  await chooseProblem("Missing data");
+  expect(screen.getAllByText("0", { exact: true })).toHaveLength(2);
+  expect(screen.getByText("reader_overflow [2, 5)")).toBeInTheDocument();
+  expect(screen.getByText("Next event")).toBeInTheDocument();
+  expect(screen.getByText("5")).toBeInTheDocument();
+  expect(screen.queryByText(labels.noGap)).not.toBeInTheDocument();
+  for (const mismatch of [
+    { sourceHostId: "other" },
+    { sourceInstanceEpoch: "4" },
+    { session: session("other") },
+    { session: { ...session(), sessionEpoch: "2" } },
+    {
+      streamError: new HostRequestError({
+        code: "PERMISSION_DENIED",
+        message: "Revoked",
+        retryable: false,
+      }),
+    },
+  ]) {
+    rerender(<DiagnosticPanel {...props} {...mismatch} />);
+    expect(screen.queryByText(/reader_overflow/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Next event")).not.toBeInTheDocument();
+  }
+});
+
 it("separates reader gaps from source gaps and excludes stale sessions", async () => {
   const sample = txItem("tx");
   if (sample.kind !== "source") throw new Error("Missing fixture event");

@@ -1577,11 +1577,21 @@ export function WorkbenchTools({
         }
       />
     );
+  const diagnosticStream = context.session
+    ? host.state.streams.get(context.session.sessionId)
+    : undefined;
   return (
     <div className="space-y-3">
       <DiagnosticPanel
         {...context.diagnostic}
         sourceHostId={context.target?.hostId}
+        sourceInstanceEpoch={host.connection?.attachment.instanceEpoch}
+        latestReaderGap={
+          host.connection?.attachment.hostId === context.target?.hostId &&
+          diagnosticStream?.sourceSubscriptionId
+            ? diagnosticStream.latestReaderGap
+            : undefined
+        }
         device={host.state.devices.find(
           (device) =>
             device.deviceId ===
@@ -1591,11 +1601,7 @@ export function WorkbenchTools({
         items={context.sourceItems ?? context.items}
         session={context.session}
         openError={context.openError}
-        streamError={
-          context.session
-            ? host.state.streams.get(context.session.sessionId)?.error
-            : undefined
-        }
+        streamError={diagnosticStream?.error}
         onInspectMetrics={context.onInspectMetrics}
         onReconnect={context.onReconnect}
         onInspectBytes={context.onInspectBytes}

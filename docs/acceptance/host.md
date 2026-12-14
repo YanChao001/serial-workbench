@@ -112,6 +112,10 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 
 [单测](../../src/lib/host-reader.test.ts)覆盖首批先到、撤权、过期信息异常及边界持续前移。[无头浏览器](../../e2e/browser/receive-history.spec.ts)在订阅前淘汰前十条，核对仅显示一个 `reader_overflow [1, 11)`、第 11 条正文可读且只有一个活动订阅。
 
+**短留存下的缺口诊断（PERF-10）。** 当前读者另外保留最近一次读者缺口的原因与事件范围，不计入正文条数。诊断面板只在当前订阅有效、Host 和会话代次相符时显示。缺口行被裁剪后，不回填历史、检索或导出。撤权后隐藏摘要。
+
+[读者测试](../../src/lib/host-reader.test.ts)把留存上限设为 1，订阅确认前收到第 5 条，显示和原始列表均仅保留该条。核对 `[1, 5)` 摘要与撤权清除。[浏览器测试](../../e2e/browser/receive-history.spec.ts)先收到第 11 条，再将上限改为 1，打开故障排查。当前留存的读者与来源缺口计数均为 0，最近读者缺口仍为 `[1, 11)`，下一事件序号为 11。此处不推断线路丢失。
+
 **双读者反复追赶。** 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host paused_reader_recovers_after_repeated_source_eviction -- --ignored --nocapture --test-threads=1` 运行[受控 Host IPC 场景](../../crates/host/tests/support/controlled_retention.rs)。每轮供入 1,500 批，每批 12,000 字节。快路连续拉取，慢路等供数结束后才拉取。原起点和返回边界之前的最后一条都须报告过期。用快路记录的 RX 事件号与字节末端确定恢复位置，从 `oldestCursor.position + 1` 读到当前末尾。配置事件占序号，不能直接用序号换算字节。
 
 Windows x64 调试构建，默认单源 16 MiB。下表 RSS 为每轮追平时 Host 与夹具所在测试进程的工作集，包含复用的 18,036,000 字节输入。控制查询 P95 按轮统计。
