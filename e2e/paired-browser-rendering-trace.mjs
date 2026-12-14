@@ -121,6 +121,56 @@ function appendWindow(appends, groups, eventMs, nextFrameMs) {
   return result;
 }
 
+// 单行接收基准中，页面送达、React 收到目标、正文写完和帧回调读回是四个不同的时刻。
+function receiveLag(report, events, groups) {
+  const last = report.deliveries.at(-1).elapsedMs;
+  const full = report.fullPayloadMs;
+  // 页面计时有精度舍入，CDP 标记用微秒。只允许边界的亚毫秒偏差。
+  const tolerance = 0.25;
+  const commitIndex = events.findLastIndex(
+    (e) => e.name === "swb-rx-commit" && e.atMs <= full + tolerance,
+  );
+  const commit = events[commitIndex];
+  assert.ok(
+    commit && commit.atMs >= last - tolerance,
+    "Missing final receive commit",
+  );
+  const done = events.findLast(
+    (e, i) =>
+      i > commitIndex && e.name === "swb-rx-done" && e.atMs <= full + tolerance,
+  );
+  assert.ok(done, "Missing final receive completion");
+  const end = Math.min(full, Math.max(last, done.atMs));
+  const start = Math.min(end, Math.max(last, commit.atMs));
+  let scheduled;
+  let queued = 0;
+  for (const { name, atMs } of events) {
+    if (atMs > end) break;
+    if (name === "swb-rx-schedule") scheduled = atMs;
+    if (!appendMarks.has(name)) continue;
+    // 最新目标可以复用旧任务，仅计算目标提交后的等待。同步接管会取消旧任务。
+    if (
+      scheduled !== undefined &&
+      ["swb-rx-frame", "swb-rx-background", "swb-rx-user-visible"].includes(
+        name,
+      )
+    )
+      queued += Math.max(0, atMs - Math.max(start, scheduled));
+    scheduled = undefined;
+  }
+  const phase = (from, until) => ({
+    elapsed: until - from,
+    task: overlapMs(groups.get("task") ?? [], from, until),
+    layout: overlapMs(groups.get("layout") ?? [], from, until),
+    shapeText: overlapMs(groups.get("shapeText") ?? [], from, until),
+  });
+  return {
+    commit: phase(last, start),
+    append: { ...phase(start, end), queued },
+    observation: phase(end, full),
+  };
+}
+
 const editEvents = ["keydown", "keypress", "beforeinput", "input", "keyup"];
 const receiveTasks = new Map([
   ["ThreadControllerImpl::RunTask", "task"],
@@ -159,16 +209,19 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   // 跟踪时间戳为微秒。只取页面标记所在的进程和线程，不保存参数、网址或原始跟踪。
   const origin = mark.ts + (report.pageStartMs - markMs) * 1000;
   const groups = new Map();
-  const appends = [];
+  const markers = [];
   for (const { pid, tid, ph, ts, dur, name, args } of traceEvents) {
     if (
       pid === mark.pid &&
       tid === mark.tid &&
       ts >= origin &&
       ph === "I" &&
-      appendMarks.has(name)
+      (appendMarks.has(name) ||
+        name === "swb-rx-commit" ||
+        name === "swb-rx-schedule" ||
+        name === "swb-rx-done")
     )
-      appends.push({ path: appendMarks.get(name), atMs: (ts - origin) / 1000 });
+      markers.push({ name, atMs: (ts - origin) / 1000 });
     if (pid !== mark.pid || tid !== mark.tid || ph !== "X" || !(dur > 0))
       continue;
     const key = receiveTasks.get(name);
@@ -216,7 +269,12 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     }
     return result;
   }
-  appends.sort((a, b) => a.atMs - b.atMs);
+  markers.sort((a, b) => a.atMs - b.atMs);
+  if (markers.some((e) => !appendMarks.has(e.name)))
+    report.receiveLagMs = receiveLag(report, markers, groups);
+  const appends = markers
+    .filter((e) => appendMarks.has(e.name))
+    .map(({ name, atMs }) => ({ path: appendMarks.get(name), atMs }));
   const samples = [...report.controls, ...report.tailControls];
   for (const sample of samples) {
     const { eventMs, deliveredMs, nextFrameMs } = sample;

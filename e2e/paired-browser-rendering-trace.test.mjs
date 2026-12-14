@@ -244,3 +244,82 @@ test("receive appends keep only the latest prior mark and stop at the next appen
   ]);
   assert.ok(!JSON.stringify(report).includes("private"));
 });
+
+test("receive lag separates the final text commit, queued slices and observation", () => {
+  const mark = { name: "swb-receive-start", ts: 9000, pid: 1, tid: 2, ph: "I" };
+  const stamp = (name, ms, duration) => ({
+    ...mark,
+    name,
+    ts: 10000 + ms * 1000,
+    args: { detail: "private" },
+    ...(duration && { ph: "X", dur: duration * 1000 }),
+  });
+  const read = (...events) => {
+    const report = {
+      pageStartMs: 1,
+      deliveries: [{ elapsedMs: 10 }],
+      fullPayloadMs: 50,
+      controls: [{ eventMs: 4, deliveredMs: 6, nextFrameMs: 8 }],
+      tailControls: [],
+    };
+    summarizeReceiveTrace(
+      gzipSync(
+        JSON.stringify({
+          traceEvents: [mark, stamp("RunTask", 0, 60), ...events],
+        }),
+      ),
+      0,
+      report,
+    );
+    return report.receiveLagMs;
+  };
+  assert.equal(read(stamp("swb-rx-sync", 23)), undefined);
+  const commit = stamp("swb-rx-commit", 15);
+  const done = stamp("swb-rx-done", 40);
+  assert.deepEqual(
+    read(
+      done,
+      commit,
+      stamp("swb-rx-commit", 5),
+      stamp("swb-rx-done", 6),
+      stamp("swb-rx-schedule", 12),
+      stamp("swb-rx-frame", 22),
+      stamp("swb-rx-schedule", 23),
+      stamp("swb-rx-user-visible", 38),
+      stamp("Layout", 12, 6),
+      stamp("Layout", 39, 20),
+      stamp("InlineNode::ShapeTextIncludingFirstLine", 41, 5),
+      { ...stamp("swb-rx-done", 48), tid: 3 },
+      stamp("swb-rx-private", 36),
+      stamp("swb-rx-done", 55),
+    ),
+    {
+      commit: { elapsed: 5, task: 5, layout: 3, shapeText: 0 },
+      append: { elapsed: 25, task: 25, layout: 4, shapeText: 0, queued: 22 },
+      observation: { elapsed: 10, task: 10, layout: 10, shapeText: 5 },
+    },
+  );
+  assert.deepEqual(
+    read(stamp("swb-rx-schedule", 12), commit, stamp("swb-rx-sync", 16), done)
+      .append,
+    {
+      elapsed: 25,
+      task: 25,
+      layout: 0,
+      shapeText: 0,
+      queued: 0,
+    },
+  );
+  assert.throws(() => read(commit), /completion/);
+  assert.throws(() => read(done), /commit/);
+  assert.throws(
+    () => read(commit, done, stamp("swb-rx-commit", 40)),
+    /completion/,
+  );
+  assert.equal(
+    read(stamp("swb-rx-commit", 9.95), stamp("swb-rx-done", 50.05)).append
+      .elapsed,
+    40,
+  );
+  assert.throws(() => read(stamp("swb-rx-commit", 7), done), /commit/);
+});
