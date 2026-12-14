@@ -627,6 +627,7 @@ test("sets the live idle gap without reframing existing packets or restarting th
   const terminal = page.getByRole("region", { name: "Receive", exact: true });
   const log = terminal.getByRole("log");
   const flows = log.locator('[data-direction="rx"]');
+  const wallTime = (offset: number) => `2026-11-10T11:22:33.45${offset}Z`;
   const emit = async (start: number, sourceNs: string[]) => {
     const fixture = workbenchStreamItems().find(
       (item) => item.kind === "source" && item.event.kind === "rx",
@@ -639,7 +640,11 @@ test("sets the live idle gap without reframing existing packets or restarting th
         event: {
           ...fixture.event,
           eventSeq: String(offset + 20),
-          time: { ...fixture.event.time, sourceMonoNs },
+          time: {
+            ...fixture.event.time,
+            sourceMonoNs,
+            receivedWallTime: wallTime(offset),
+          },
           payload: {
             bytesBase64: Buffer.from(String.fromCharCode(65 + offset)).toString(
               "base64",
@@ -680,7 +685,18 @@ test("sets the live idle gap without reframing existing packets or restarting th
   await expect(flows.nth(1).locator(".workbench-payload")).toHaveText("CD");
   await expect(flows.nth(2).locator(".workbench-payload")).toHaveText("E");
   await expect(flows.nth(3).locator(".workbench-payload")).toHaveText("F");
-  for (const [index, bytes] of [2, 2, 1, 1].entries()) {
+  for (const [index, [bytes, lastOffset]] of (
+    [
+      [2, 1],
+      [2, 3],
+      [1, 4],
+      [1, 5],
+    ] as const
+  ).entries()) {
+    await expect(flows.nth(index).locator("time")).toHaveAttribute(
+      "datetime",
+      wallTime(lastOffset),
+    );
     await expect(
       flows.nth(index).locator(`.workbench-stream-meta [title="${bytes} B"]`),
     ).toBeVisible();
