@@ -15,6 +15,7 @@ import {
   useRef,
   useMemo,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -38,7 +39,6 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 import { ActivityNavigationContext } from "@/providers/commands-context";
-import { bytesToBase64 } from "@/lib/base64";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { UserLogInput, UserLogModule } from "@/lib/user-log";
 import type { ConnectionConfigurations } from "@/lib/client-connection-defaults";
@@ -153,8 +153,8 @@ import {
 } from "@/lib/receive-history";
 import {
   WorkspaceDraftRegistration,
-  WorkspaceSendPanel,
-  type SendPermissionPreview,
+  CheckedSendPanel,
+  createSendAccess,
 } from "./workspace-send-panel";
 import {
   useManualSendRecording,
@@ -167,7 +167,10 @@ import {
 import { CredentialSendControl } from "./credential-send-control";
 import { createDraftStore } from "./draft-store";
 import { useViewSend } from "./view-send";
-import { useObservedActions } from "./use-tool-action-availability";
+import {
+  sameActionInput,
+  useObservedActions,
+} from "./use-tool-action-availability";
 import { restoreViewDraftIdentity, viewDraftKey } from "./draft-identity";
 import { resolveViewDevice } from "./view-device";
 import type { ReceiptReader } from "./transfer-receipts";
@@ -252,17 +255,6 @@ const transportForms = [
 ] as const;
 
 type TabNameSource = { sourceKey?: string; sessionKey?: string; name?: string };
-function sameActionInput(
-  left: HostActionCheckInput,
-  right: HostActionCheckInput,
-) {
-  return (
-    left === right ||
-    (left.actionId === right.actionId &&
-      JSON.stringify(left) === JSON.stringify(right))
-  );
-}
-
 type FriendlyTabName = { sourceKey: string; sessionKey: string; name: string };
 function retainedTabName(
   retained: FriendlyTabName | undefined,
@@ -1094,9 +1086,18 @@ export function WorkspaceLayout({
     mode: unboundSendMode,
     encoding: unboundSendEncoding,
   };
-  const [sendPermissionPreview, setSendPermissionPreview] =
-    useState<SendPermissionPreview | null>(null);
-  const checkBytes = sendPermissionPreview?.bytes;
+  const [sendAccess] = useState(createSendAccess);
+  const sendDenied = useSyncExternalStore(
+    sendAccess.subscribe,
+    sendAccess.denied,
+  );
+  const draftBytes = useSyncExternalStore(sendAccess.subscribe, () =>
+    dialog === "repeatSend" ||
+    dialog === "calendarSchedule" ||
+    dialog === "broadcastSend"
+      ? sendAccess.bytes()
+      : undefined,
+  );
   const focusRevision = useRef(0);
   const pending = useRef(new Set<AbortController>());
   const watched = useRef(new Map<string, () => void>());
@@ -2449,13 +2450,7 @@ export function WorkspaceLayout({
       ?.hostId ?? host.connection?.attachment.hostId;
   const targetSessionId = session?.sessionId;
   const targetSessionEpoch = session?.sessionEpoch;
-  const currentWriteWaitMs = session?.configuration.writeWaitMs;
-  const sendingConfiguration = session?.configuration;
   const writeWaitMode = session ? waitModeFor(session.deviceId) : "automatic";
-  const checkedWriteWaitMs =
-    sendingConfiguration && checkBytes?.length
-      ? sendWaitMs(sendingConfiguration, checkBytes.length, writeWaitMode)
-      : currentWriteWaitMs;
   const target = useMemo<Target | undefined>(() => {
     return targetSessionId && targetSessionEpoch && targetHostId
       ? {
@@ -2576,35 +2571,14 @@ export function WorkspaceLayout({
     }
     return values;
   }, [target, closeActionId, connectionCloseInput, reconnectCloseInput]);
-  const sendInputs = useMemo((): HostActionCheckInput[] => {
-    if (!target || checkedWriteWaitMs === undefined || !checkBytes?.length)
-      return [];
-    return [
-      {
-        actionId: "session.tx",
-        target,
-        params: {
-          bytesBase64: bytesToBase64(checkBytes),
-          writeWaitMs: checkedWriteWaitMs,
-        },
-      },
-    ];
-  }, [target, checkedWriteWaitMs, checkBytes]);
-  const closeChecks = useObservedActions(
+  const availability = useObservedActions(
     closeInputs,
     watchActions,
     nativeOwnershipKey,
   );
-  const sendChecks = useObservedActions(
-    sendInputs,
-    watchActions,
-    nativeOwnershipKey,
-  );
-  const inputs = [...sendInputs, ...closeInputs];
-  const availability = [...sendChecks, ...closeChecks];
   function allowed(actionId: string, checkedInput?: HostActionCheckInput) {
     const input =
-      checkedInput ?? inputs.find((value) => value.actionId === actionId);
+      checkedInput ?? closeInputs.find((value) => value.actionId === actionId);
     return (
       !disabled &&
       !!input &&
@@ -2623,7 +2597,7 @@ export function WorkspaceLayout({
   }
   function mayAttempt(actionId: string, checkedInput?: HostActionCheckInput) {
     const input =
-      checkedInput ?? inputs.find((value) => value.actionId === actionId);
+      checkedInput ?? closeInputs.find((value) => value.actionId === actionId);
     const actionTarget =
       input?.target ??
       (actionId === "session.tx" || actionId === "transfer.paste"
@@ -2680,13 +2654,18 @@ export function WorkspaceLayout({
       (value.state === "closing" || closingSessions.has(closingKey(value)))
     );
   }
-  const sendAllowed = !isReplay && !!target && mayAttempt("session.tx");
-  const draftSendMode =
-    draftStore.getCommand(draftKey)?.mode ??
-    controlledSendMode ??
-    terminalSettings?.sendMode ??
-    selectedTab?.view?.sendMode ??
-    "text";
+  const sendAllowed =
+    !isReplay && !!target && !sendDenied && mayAttempt("session.tx");
+  const remapText = useSyncExternalStore(draftStore.subscribe, () => {
+    if (dialog !== "characterRemap" || !draftsReady) return;
+    const mode =
+      draftStore.getCommand(draftKey)?.mode ??
+      controlledSendMode ??
+      terminalSettings?.sendMode ??
+      selectedTab?.view?.sendMode ??
+      "text";
+    return mode === "text" ? draftStore.get(draftKey) : undefined;
+  });
   const writableViewScope =
     state.status === "ready" &&
     draftsReady &&
@@ -3783,7 +3762,7 @@ export function WorkspaceLayout({
         save={saveDrafts}
       />
       {!isReplayPeer && (
-        <WorkspaceSendPanel
+        <CheckedSendPanel
           draftReadOnly={!draftsReady}
           formatError={formatError}
           deviceName={
@@ -3918,16 +3897,15 @@ export function WorkspaceLayout({
           session={session}
           closing={isClosing(session)}
           permissionAllowed={sendAllowed}
-          onPreviewChange={setSendPermissionPreview}
+          access={sendAccess}
+          target={target}
+          writeWaitMode={writeWaitMode}
+          watchActions={watchActions}
+          allowShortcut={!dialog && !promptDevice}
           drafts={draftStore}
           draftKey={draftKey}
           labels={labels}
           operations={state.operations}
-          globalSendPreview={
-            allowed("session.tx") && !dialog && !promptDevice
-              ? sendPermissionPreview?.prepared
-              : undefined
-          }
           preprocessDraftOwners={preprocessDraftOwners}
           preprocessScope={nativeOwnershipKey}
           preprocessQuery={preprocessQuery}
@@ -4441,12 +4419,7 @@ export function WorkspaceLayout({
                   : undefined,
                 broadcastMemory:
                   dialog === "broadcastSend" ? broadcastMemory : undefined,
-                draftBytes:
-                  dialog === "repeatSend" ||
-                  dialog === "calendarSchedule" ||
-                  dialog === "broadcastSend"
-                    ? checkBytes
-                    : undefined,
+                draftBytes,
                 characterRemap:
                   dialog === "characterRemap"
                     ? {
@@ -4465,17 +4438,14 @@ export function WorkspaceLayout({
                           : undefined,
                         appliedSend: sendRules,
                         onApplySend:
-                          writableViewScope && draftSendMode === "text"
+                          writableViewScope && remapText !== undefined
                             ? (rules) =>
                                 setAppliedSend({
                                   owner: writableViewScope,
                                   rules,
                                 })
                             : undefined,
-                        sendText:
-                          draftsReady && draftSendMode === "text"
-                            ? draftStore.get(draftKey)
-                            : undefined,
+                        sendText: remapText,
                       }
                     : undefined,
                 onWriteWaitModeChange: (mode) =>

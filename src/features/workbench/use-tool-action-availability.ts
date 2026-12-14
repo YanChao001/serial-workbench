@@ -5,6 +5,17 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 
+export function sameActionInput(
+  left: HostActionCheckInput,
+  right: HostActionCheckInput,
+) {
+  return (
+    left === right ||
+    (left.actionId === right.actionId &&
+      JSON.stringify(left) === JSON.stringify(right))
+  );
+}
+
 /** 仅观察当前归属和输入。切换时先撤下旧结果，再等待新订阅。 */
 export function useObservedActions(
   inputs: readonly HostActionCheckInput[],
