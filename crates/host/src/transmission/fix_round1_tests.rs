@@ -840,6 +840,40 @@ async fn expired_lease_is_rechecked_after_arbitration_without_expiry_watcher() {
 }
 
 #[tokio::test]
+async fn disconnected_owner_expires_transaction_without_waiting_for_ttl() {
+    let h = support::Harness::new().await;
+    let target = h.open("disconnect-transaction").await;
+    let owner = h
+        .invoke(h.call(
+            &target,
+            "lease.acquire",
+            serde_json::json!({"kind":"transaction","ttlMs":"30000"}),
+        ))
+        .await;
+    let active = h
+        .wait_for_operation(&h.actor, &owner.operation_id, |op| op.result.is_some())
+        .await;
+    let Some(ActionResult::Lease(lease)) = active.result else {
+        panic!("expected active transaction")
+    };
+    assert_eq!(lease.state, LeaseState::Active);
+
+    // 不推进手动时钟，也不主动释放或关闭会话，只有后端读失败能唤醒持有者。
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    let settled = h.wait(&owner.operation_id).await;
+    assert!(h.clock.mono_ns() < lease.expires_at_mono_ns.get());
+    assert_eq!(settled.state, OperationState::Succeeded);
+    let snapshot = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(snapshot.state, SessionState::Disconnected);
+    assert_eq!(snapshot.tx_gate, TxGate::Disconnected);
+    let expired = snapshot.lease.unwrap();
+    assert_eq!(expired.lease_id, lease.lease_id);
+    assert_eq!(expired.state, LeaseState::Expired);
+    assert_eq!(settled.result, Some(ActionResult::Lease(expired)));
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn release_after_unknown_write_keeps_persistent_isolation() {
     let h = support::Harness::new().await;
     let target = h.open("unknown-release").await;

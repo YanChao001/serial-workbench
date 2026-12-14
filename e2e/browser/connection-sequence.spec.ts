@@ -2,13 +2,107 @@ import { expect, test } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { builtinConnectionSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
 import { builtinAutomation } from "./json-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  waitForAutomationCancellation,
+} from "./workbench.fixture";
 
 const action = builtinAutomation.contributes.actions.find(
   (entry) => entry.actionId === builtinConnectionSequenceAction,
 );
 if (!validateActionSpec(action))
   throw new Error("Missing built-in connection sequence action");
+
+test("hardware flow owns RTS and cancelling a reordered sequence retains its opening receipt", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    automation: {
+      action,
+      state: "held",
+      connectionReport: {
+        steps: [{ kind: "open" }, { kind: "delay" }, { kind: "line" }],
+      },
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Connection parameters", exact: true })
+    .click();
+  const parameters = page.getByRole("dialog", {
+    name: "Connection parameters",
+  });
+  await parameters.getByRole("combobox", { name: "Flow control" }).click();
+  await page.getByRole("option", { name: "RTS/CTS", exact: true }).click();
+  await parameters.getByRole("button", { name: "Connection sequence" }).click();
+
+  const tool = page.getByRole("dialog", { name: "Connection sequence" });
+  const start = tool.getByRole("button", { name: "Open and run" });
+  const add = tool.getByRole("button", { name: "Add step" });
+  await add.click();
+  const line = tool.getByRole("combobox", { name: "Control line" });
+  await line.click();
+  await page.getByRole("option", { name: "RTS", exact: true }).click();
+  await expect(start).toBeDisabled();
+  await expect(
+    tool.getByText("Check the line, timing or HEX bytes for this step."),
+  ).toBeVisible();
+  await line.click();
+  await page.getByRole("option", { name: "DTR", exact: true }).click();
+  await expect(start).toBeEnabled();
+  await add.click();
+  await tool.getByRole("combobox", { name: "Step 2", exact: true }).click();
+  await page.getByRole("option", { name: "Wait", exact: true }).click();
+  const delay = tool.getByRole("textbox", { name: "Wait (ms)" });
+  await delay.fill("1250");
+  await tool.getByRole("button", { name: "Move step up" }).last().click();
+  await expect(
+    tool.getByRole("combobox", { name: "Step 1", exact: true }),
+  ).toHaveText("Wait");
+  await expect(delay).toHaveValue("1250");
+  await start.click();
+  const cancel = tool.getByRole("button", { name: "Cancel", exact: true });
+  await expect(cancel).toBeEnabled();
+  await expect(delay).toBeDisabled();
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations
+          .filter((call) => call.actionId === id)
+          .map((call) => call.params.definition),
+      builtinConnectionSequenceAction,
+    ),
+  ).toEqual([
+    {
+      version: 1,
+      beforeOpenMs: 0,
+      steps: [
+        { kind: "delay", milliseconds: 1250 },
+        { kind: "line", line: "dtr", value: false },
+      ],
+    },
+  ]);
+  await cancel.click();
+  await waitForAutomationCancellation(page, "fixture-connection-sequence");
+  const status = tool.getByRole("status");
+  await expect(status).toContainText("Stop requested");
+  await expect(cancel).toBeDisabled();
+  await expect(start).toBeDisabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(status).toHaveText("Stopped");
+  const receipts = tool
+    .getByRole("region", { name: "Results" })
+    .getByRole("listitem");
+  await expect(receipts).toHaveCount(1);
+  await expect(receipts).toHaveText("Open device · Child operation Completed");
+  await tool.getByRole("button", { name: "Show session" }).click();
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+});
 
 test("connection parameters can preview, confirm and reopen one ordered startup task", async ({
   page,

@@ -2044,6 +2044,21 @@ fn owner_loop(
         runtime,
         replay_checks,
     } = context;
+    let append_lifecycle = |state: &SessionSnapshot| {
+        if let Ok(boundary) = object(&serde_json::json!({"state": state.state})) {
+            let _ = source.append_boundary(
+                source_meta(&identity, clock.as_ref(), state.configuration_revision),
+                SourceBoundary::Lifecycle(boundary),
+            );
+        }
+    };
+    let fail_backend = |error| {
+        // fail_backend 会封闭 Raw。须先让按事件游标读取的任务看见断连。
+        if let Ok(state) = snapshot.lock() {
+            append_lifecycle(&state);
+        }
+        let _ = source.fail_backend(error);
+    };
     let mut checking_replay: Option<PendingReplayWrite> = None;
     let mut writing: Option<PendingWriteReply> = None;
     let mut pending: Option<PendingDrainReply> = None;
@@ -2144,7 +2159,7 @@ fn owner_loop(
                     .map_err(|_| unavailable())?
                     .disconnected(clock.mono_ns());
                 publish_disconnect(&snapshot, &projections, TxGate::ControlUnknown);
-                let _ = source.fail_backend(error.clone());
+                fail_backend(error.clone());
                 closing.store(true, Ordering::SeqCst);
             }
             let _ = line_control
@@ -2467,7 +2482,7 @@ fn owner_loop(
                         .disconnected(clock.mono_ns());
                     disconnected(&snapshot, &projections);
                     // 设备已交付此块，源无法保留字节时必须报告已知故障。
-                    let _ = source.fail_backend(error);
+                    fail_backend(error);
                     if pending.is_some() || writing.is_some() || line_control.is_some() {
                         closing.store(true, Ordering::SeqCst);
                     } else {
@@ -2483,7 +2498,7 @@ fn owner_loop(
                     metrics.disconnected(clock.mono_ns());
                 }
                 disconnected(&snapshot, &projections);
-                let _ = source.fail_backend(*error.error);
+                fail_backend(*error.error);
                 if pending.is_some() || writing.is_some() || line_control.is_some() {
                     closing.store(true, Ordering::SeqCst);
                 } else {
@@ -2539,12 +2554,7 @@ fn owner_loop(
         } else if requested_close && state.tx_gate != TxGate::ControlUnknown {
             state.tx_gate = TxGate::Disconnected;
         }
-        if let Ok(boundary) = object(&serde_json::json!({"state": state.state})) {
-            let _ = source.append_boundary(
-                source_meta(&identity, clock.as_ref(), state.configuration_revision),
-                SourceBoundary::Lifecycle(boundary),
-            );
-        }
+        append_lifecycle(&state);
     }
     let _ = source.finish_backend_close(&result, requested_close);
     if let Some(reply) = close_reply {
