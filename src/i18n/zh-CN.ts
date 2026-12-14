@@ -1119,7 +1119,7 @@ export const zhCN = {
   "workbench.bindingUnmatched": "未匹配",
   "workbench.bindingUnavailable":
     "尚未匹配此视图的端口，请在上方选择当前端口后连接。",
-  "workbench.pinned": "已固定",
+  "workbench.pinned": "已置顶",
   "workbench.transferProgress.readBytes": "已读取源文件字节",
   "workbench.transferProgress.bar": "传输进度",
   "workbench.transferProgress.rate": "实测速率",
@@ -1586,6 +1586,7 @@ export const zhCN = {
   "workbench.tools.unsupportedConfiguration":
     "无法读取此配置，请确认文件类型及软件版本。",
   "workbench.tools.workspaceName": "工作区名称",
+  "workbench.tools.pinTab": "置顶标签",
   "workbench.tools.viewName": "视图名称",
   "workbench.tools.color": "颜色",
   "workbench.tools.icon": "图标",

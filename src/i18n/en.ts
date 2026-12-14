@@ -1711,6 +1711,7 @@ export const en = {
   "workbench.tools.unsupportedConfiguration":
     "Cannot read this configuration. Check its file type and application version.",
   "workbench.tools.workspaceName": "Workspace name",
+  "workbench.tools.pinTab": "Pin tab",
   "workbench.tools.viewName": "View name",
   "workbench.tools.color": "Color",
   "workbench.tools.icon": "Icon",

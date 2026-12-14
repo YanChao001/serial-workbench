@@ -647,6 +647,11 @@ async fn workspace_save_is_shared_between_actors_but_independent_between_workspa
     let before = read(&f.first, &bench, "workspace.read", json!({})).await;
     let mut value = before["document"]["value"].clone();
     value["name"] = json!("UART bench");
+    value["views"] = json!([{
+        "id":"sensor", "bindingId":"port-choice", "name":"温度探头",
+        "color":"#C2410C", "icon":"usb", "pinned":true,
+        "receiveMode":"text", "sendMode":"hex"
+    }]);
     value["bindings"] = json!([{
         "bindingId":"port-choice", "hostId":bench.host_id, "deviceId":"old-device",
         "portName":"COM5",
@@ -668,6 +673,10 @@ async fn workspace_save_is_shared_between_actors_but_independent_between_workspa
     assert_eq!(operation.state, OperationState::Succeeded);
     let shared = read(&f.second, &bench, "workspace.read", json!({})).await;
     assert_eq!(shared["document"]["value"]["name"], "UART bench");
+    let sensor = &shared["document"]["value"]["views"][0];
+    for field in ["id", "bindingId", "name", "color", "icon", "pinned"] {
+        assert_eq!(sensor[field], value["views"][0][field], "{field}");
+    }
     assert_eq!(
         shared["document"]["value"]["bindings"][0]["portName"],
         "COM5"

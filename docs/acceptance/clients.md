@@ -77,6 +77,14 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
 
+## 会话标签（SESS-04）
+
+1. 在含三个视图的工作区选中第二个，修改名称、颜色与图标，勾选「置顶标签」并保存。标签移到前面，选中项、设备与草稿保持不变。名称能区分视图，读屏可读出置顶状态。
+2. 用方向键、Home 和 Delete 按可见顺序切换和关闭，核对焦点、活动面板与设备一致。多个置顶项保持组内顺序。刷新后检查标签属性，取消置顶并保存，再刷新确认恢复原顺序。
+3. 两个客户端打开同一工作区。一个保存后，另一个应读到同一视图的名称、颜色、图标和置顶状态。旧查询、迟到的变更事件或其他工作区的更新不能回退当前文档。切换到版本号较小的其他工作区仍可正常加载。
+
+运行 `pnpm test:browser workspace-workflow.spec.ts -g "pinning a renamed view"`、`pnpm exec vitest run src/providers/host.test.tsx src/features/workbench/workspace-layout.test.tsx src/features/workbench/workspace-editor.test.tsx` 和 `cargo test --locked -p serial-workbench-host --test shared_documents_host --test shared_documents`。浏览器用模拟 Host，Rust 联测用隔离 Host 的独立客户端。原生窗口和发行安装另验。
+
 ## 复现实验包（SESS-09）
 
 在工作区选择「文件」 → 「实验包」。在实际界面核对导出证据选择、脱敏预览、文件保存、导入依赖检查和配置替换。

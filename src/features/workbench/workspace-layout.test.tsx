@@ -148,6 +148,48 @@ it("device selection follows saved-view tabs after an explicit replacement choic
   expect(adapter.send).not.toHaveBeenCalled();
 });
 
+it("keeps the active device on pin changes and closes to the visible neighbor", () => {
+  const { adapter, document } = deviceSelectionFixture();
+  adapter.state.sessions = [];
+  const first = document.views[0]!;
+  const second = document.views[1]!;
+  const third = { ...first, id: "monitor", name: "Monitor" };
+  const content = (views: WorkspaceDocument["views"]) => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={{ ...document, views }}
+    />
+  );
+  const mounted = render(content([first, second, third]));
+  const active = screen.getByRole("tab", { selected: true });
+  const picker = screen.getByRole("combobox", { name: labels.devices });
+  mounted.rerender(
+    content([first, { ...second, pinned: true }, { ...third, pinned: true }]),
+  );
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "Pinned COM14 secondary",
+    "Pinned Monitor",
+    "COM5 primary",
+  ]);
+  expect(active).toHaveAttribute("aria-selected", "true");
+  expect(picker).toHaveTextContent("COM5");
+  expect(screen.getByRole("tabpanel")).toHaveAttribute(
+    "aria-labelledby",
+    active.id,
+  );
+  fireEvent.keyDown(active, { key: "Home" });
+  expect(picker).toHaveTextContent("COM14");
+  fireEvent.keyDown(screen.getByRole("tab", { selected: true }), {
+    key: "Delete",
+  });
+  const monitor = screen.getByRole("tab", { name: /Monitor/, selected: true });
+  expect(monitor).toHaveFocus();
+  expect(picker).toHaveTextContent("COM5");
+  expect(adapter.open).not.toHaveBeenCalled();
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+
 it("shows reconnect progress only on the tab whose live session disconnected", async () => {
   const { adapter, document, secondSession } = deviceSelectionFixture();
   const content = () => (

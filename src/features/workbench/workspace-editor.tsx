@@ -30,6 +30,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ColorPicker } from "@/components/color-picker";
 import { HelpTooltip } from "@/components/help-tooltip";
 import {
@@ -108,6 +109,7 @@ export type WorkspaceEditorLabels = {
   title: string;
   workspaceName: string;
   viewName: string;
+  pinTab: string;
   color: string;
   icon: string;
   receiveMode: string;
@@ -1003,15 +1005,30 @@ function WorkspaceEditorDraft({
               </div>
               {view && (
                 <>
-                  <label className="grid gap-1 text-sm">
-                    {labels.viewName}
+                  <div className="grid gap-1 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2">
+                      <label htmlFor={`${id}-view-name`}>
+                        {labels.viewName}
+                      </label>
+                      <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={view.pinned}
+                          disabled={locked}
+                          onCheckedChange={(checked) =>
+                            editView({ pinned: checked === true })
+                          }
+                        />
+                        {labels.pinTab}
+                      </label>
+                    </div>
                     <Input
+                      id={`${id}-view-name`}
                       value={view.name}
                       onChange={(event) =>
                         editView({ name: event.target.value })
                       }
                     />
-                  </label>
+                  </div>
                   <div className="workbench-workspace-row">
                     <label htmlFor={`${id}-color`}>{labels.color}</label>
                     <div className="workbench-workspace-color">

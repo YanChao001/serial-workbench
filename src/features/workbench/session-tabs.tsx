@@ -22,6 +22,13 @@ export type SessionTab = {
   transientCapture?: true;
   recordingName?: string;
 };
+// 置顶仅改变标签栏顺序，保留文档和会话匹配顺序，取消后可原位恢复。
+export function visibleTabOrder(tabs: SessionTab[]) {
+  const pinned = tabs.filter((tab) => tab.view?.pinned);
+  return pinned.length
+    ? [...pinned, ...tabs.filter((tab) => !tab.view?.pinned)]
+    : tabs;
+}
 export type SessionTabStatus = {
   state: "connected" | "pending" | "disconnected";
   label: string;
@@ -48,7 +55,7 @@ export function SessionTabs({
   status: (tab: SessionTab) => SessionTabStatus | undefined;
   onSelect: (id: string) => void;
   onDuplicate: () => void;
-  onClose?: (id: string) => void;
+  onClose?: (id: string, neighbor?: string) => void;
   onEmptyFocus?: () => void;
 }) {
   const names = new Map(
@@ -68,7 +75,7 @@ export function SessionTabs({
     if (tab.left < bounds.left) list.scrollLeft += tab.left - bounds.left;
     else if (tab.right > bounds.right)
       list.scrollLeft += tab.right - bounds.right;
-  }, [selected, tabs.length]);
+  }, [selected, tabs]);
 
   useEffect(() => {
     if (pendingFocus.current === null) return;
@@ -80,10 +87,9 @@ export function SessionTabs({
   }, [tabs, panelId, onEmptyFocus]);
   function close(tabId: string) {
     const index = tabs.findIndex((tab) => tab.id === tabId);
-    const remaining = tabs.filter((tab) => tab.id !== tabId);
-    pendingFocus.current =
-      remaining[Math.min(index, remaining.length - 1)]?.id ?? "";
-    onClose?.(tabId);
+    const neighbor = (tabs[index + 1] ?? tabs[index - 1])?.id;
+    pendingFocus.current = neighbor ?? "";
+    onClose?.(tabId, neighbor);
   }
   if (!tabs.length) return null;
   return (

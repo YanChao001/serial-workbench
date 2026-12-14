@@ -810,13 +810,22 @@ export function createHostWorkspace(
               )
                 projectionFailures = 0;
             } else if (scope.target.kind === "workspace") {
+              const current = state.workspace;
+              if (
+                current?.scope.scopeId !== scope.scopeId ||
+                !sameTarget(current.scope.target, scope.target)
+              )
+                return;
               const parsed = asQueryResult({
                 kind: "workspace",
                 value: payload,
               });
               if (
                 parsed.kind === "workspace" &&
-                state.workspace?.scope.scopeId === scope.scopeId
+                parsed.value.scope.scopeId === scope.scopeId &&
+                sameTarget(parsed.value.scope.target, scope.target) &&
+                BigInt(parsed.value.document.revision) >
+                  BigInt(current.document.revision)
               )
                 change({ workspace: parsed.value });
             } else if (scope.scopeId === "host.activity") {
@@ -874,18 +883,13 @@ export function createHostWorkspace(
     workspaceId: string,
     signal?: AbortSignal,
   ): Promise<WorkspaceDocumentResult> {
+    const target = workspaceTarget(workspaceId);
     const result = await queryCurrent(
-      connection.buildQuery("workspace.read", workspaceTarget(workspaceId)),
+      connection.buildQuery("workspace.read", target),
       signal,
     );
     if (result.kind !== "workspace") throw new ContractValidationError();
-    if (
-      result.value.scope.target.hostId !== connection.attachment.hostId ||
-      result.value.scope.target.kind !== "workspace" ||
-      result.value.scope.target.id !== workspaceId
-    )
-      throw new ContractValidationError("Workspace belongs to another target");
-    return result.value;
+    return checkedWorkspace(result.value, target);
   }
   async function listWorkspaces(signal?: AbortSignal, after?: string) {
     const waiting = signal
@@ -916,6 +920,15 @@ export function createHostWorkspace(
       );
     return result.value;
   }
+  // 查询、保存回执和投影可能交错。只在同一工作区比较文档版本，投影版本独立推进。
+  function latestWorkspace(value: WorkspaceDocumentResult) {
+    const current = state.workspace;
+    return current &&
+      sameTarget(current.scope.target, value.scope.target) &&
+      BigInt(current.document.revision) > BigInt(value.document.revision)
+      ? current
+      : value;
+  }
   async function loadWorkspace(
     workspaceId: string,
     signal?: AbortSignal,
@@ -924,20 +937,20 @@ export function createHostWorkspace(
     if (options?.select === false) return readWorkspace(workspaceId, signal);
     signal?.throwIfAborted();
     const selection = ++workspaceSelection;
-    const result = await readWorkspace(workspaceId, signal);
+    const result = latestWorkspace(await readWorkspace(workspaceId, signal));
     const selected =
       result.document.value.archived && workspaceId !== "default"
-        ? await readWorkspace("default", signal)
+        ? latestWorkspace(await readWorkspace("default", signal))
         : result;
     if (
       selection === workspaceSelection &&
       !signal?.aborted &&
       !lifetime.signal.aborted
     ) {
-      change({ workspace: selected });
+      if (selected !== state.workspace) change({ workspace: selected });
       if (!options?.deferProjections) await syncProjections();
     }
-    return selected;
+    return latestWorkspace(selected);
   }
   async function saveWorkspace(
     base: WorkspaceDocumentResult,
