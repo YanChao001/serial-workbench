@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
 
 [长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
 
@@ -71,6 +71,12 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 对端分两次送入 `AB` 和 `CD\r\n`。[无头浏览器](../../e2e/paired-browser-reconnect.mjs)跨事件选中 `BC`，复制与预览均为 `42 43`，预览指向第一条 RX，确认前零发送。确认后核对原草稿、焦点和接纳范围 `[0, 2)`。独立 Raw 连接核对两条连续 RX 和唯一的 TX 回执，对端只收到一次 `BC`。对照 `browser-receipt.json` 与 `host-receipt.json`。
 
 [隔离产品布局](../contracts/runtime-distribution.md#安装布局与启动)可另跑完整的 `e2e/paired-browser.mjs`。仅运行[四目标配对专项](./lan.md#四目标浏览器工作台验收fut-08)时使用 `--fut-08`，不含选区复制与确认发送。
+
+## 文本高亮规则（DISP-07）
+
+[工作台回归](../../e2e/browser/receive-history.spec.ts)在中文深色窄窗检查试样中的「超时」是否加粗，英文窗口核对关键字、正则、颜色与排序。以 `ERROR code=42` 为例，关键字 `ERR` 优先时高亮 `ERR`、`OR`、`42`，正则上移后高亮 `ERROR`、`42`。试样仅用于预览，不写入收发记录。按 Esc 关闭面板，焦点回到显示选项。首个长记录页有 257 段匹配时显示前 256 段，下一页只有 1 段时清除超限提示，保留无效规则提示。
+
+同一包先收到 `ER` 再收到 `R42`，正则 `ERR\d+$` 命中，追加 `X` 后失效。模拟匹配线程不回应，在发起请求后追加 ` ERR`。[客户端](../../src/features/workbench/stream-search-client.test.ts)在 500 ms 超时后终止线程。超时后继续接收 `84`，修改正则后恢复两处匹配，全程单订阅、零发送。[缓存回归](../../src/features/workbench/use-stream-highlights.test.ts)核对翻页后丢弃迟到结果，清空后释放旧正文。
 
 ## 协议字节分色（DISP-08）
 

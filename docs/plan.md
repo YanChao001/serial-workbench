@@ -56,7 +56,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  119 |     95 |     30 |    0 |      0 |
+| 软件 |  120 |     94 |     30 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -68,7 +68,7 @@
 
 [静默分帧](./acceptance/display.md#静默分帧disp-09)（DISP-09）通过软件验收。[#454](https://github.com/YanChao001/serial-workbench/pull/454) 统一时间边界，[#456](https://github.com/YanChao001/serial-workbench/pull/456) 核对包末时间、长度和跨页扫描。USB 合块内的线路间隔仍待实测。
 
-[高亮规则](https://github.com/YanChao001/serial-workbench/pull/455)已核对长记录翻页、旧结果晚到和无样式规则。Windows x64 在候选 `c6762350` 上通过 220 个文件共 3,427 项前端单测。
+[文本高亮规则](./acceptance/display.md#文本高亮规则disp-07)（DISP-07）通过软件验收。[#455](https://github.com/YanChao001/serial-workbench/pull/455) 修复超限提示，Windows x64 在候选 `c6762350` 上通过 220 个文件共 3,427 项前端单测。[#458](https://github.com/YanChao001/serial-workbench/pull/458) 补齐中英文试样、重叠匹配与超时后继续接收的验证。
 
 [PR #426](https://github.com/YanChao001/serial-workbench/pull/426) 和 [#429](https://github.com/YanChao001/serial-workbench/pull/429) 补齐[接收区右键操作](./acceptance/display.md#接收区右键操作ux-08)的软件验收（UX-08）。只读回放允许复制、书签与分屏，写入禁用时说明原因。可写会话跨两条 RX 选中 `BC`，预览与首事件一致，确认后独立 Raw 读回和对端均核对到唯一一次 `42 43`。
 
