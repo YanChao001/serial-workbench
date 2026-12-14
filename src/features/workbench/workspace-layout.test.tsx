@@ -2998,6 +2998,65 @@ it("clears only the current view and shows new data after the bounded reader tri
   expect(adapter.refresh).not.toHaveBeenCalled();
   expect(adapter.open).toHaveBeenCalledOnce();
 });
+async function draftToolFixture() {
+  const adapter = host();
+  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  render(
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      toolLabels={tools}
+      renderTool={(_tool, context) => (
+        <output aria-label="Tool draft">
+          {context.characterRemap?.sendText ??
+            context.draftBytes?.join(",") ??
+            "none"}
+        </output>
+      )}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  const draft = screen.getByRole("textbox", { name: labels.draft });
+  function open(name: string) {
+    const menu = screen.getByRole("button", { name: "Workspace menu" });
+    menu.focus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    const item = screen.getByRole("menuitem", { name });
+    fireEvent.keyDown(item, { key: "Enter" });
+    return screen.getByLabelText("Tool draft");
+  }
+  return { adapter, draft, open };
+}
+
+it("keeps the remapping sample current while its dialog is open", async () => {
+  const { draft, open } = await draftToolFixture();
+  fireEvent.change(draft, { target: { value: "before" } });
+  const sample = open("Character remapping");
+  expect(sample).toHaveTextContent("before");
+  fireEvent.change(draft, { target: { value: "after" } });
+  expect(sample).toHaveTextContent("after");
+  fireEvent.change(draft, { target: { value: "" } });
+  expect(sample).toBeEmptyDOMElement();
+});
+
+it("withdraws old bytes before opening scheduled send and publishes only the latest draft", async () => {
+  const { adapter, draft, open } = await draftToolFixture();
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(draft, { target: { value: "A" } });
+    act(() => vi.advanceTimersByTime(150));
+    fireEvent.change(draft, { target: { value: "B" } });
+    const bytes = open("Scheduled send");
+    expect(bytes).toHaveTextContent("none");
+    act(() => vi.advanceTimersByTime(150));
+    expect(bytes).toHaveTextContent("66");
+    expect(adapter.send).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("watches exact send bytes and immediately disables a revoked target while catalog remains unchanged", async () => {
   const adapter = host();
   let publish:
@@ -3258,6 +3317,8 @@ it("waits for a fresh grant before rearming the global send shortcut and retires
   expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
   let publish!: (allowed: boolean) => void;
   adapter.watchActions = (inputs, listener) => {
+    if (!inputs.some((input) => input.actionId === "session.tx"))
+      return () => {};
     publish = (allowed) =>
       listener(
         inputs.map((input) => ({

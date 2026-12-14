@@ -2,14 +2,30 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useLayoutEffect,
+  useState,
+  type ComponentProps,
   useRef,
   useSyncExternalStore,
 } from "react";
 import type {
   CommandDraft,
+  Target,
   TerminalMode,
   TextEncoding,
 } from "@serial-workbench/contracts";
+import type {
+  HostActionCheckInput,
+  HostContextValue,
+} from "@/providers/host-context";
+import { bytesToBase64 } from "@/lib/base64";
+import { nativeErrorCode } from "@/lib/native-error";
+import type { WriteWaitMode } from "@/lib/generated/bindings";
+import { sendWaitMs } from "./send-wait";
+import {
+  sameActionInput,
+  useObservedActions,
+} from "./use-tool-action-availability";
 import type { TextSendPreview } from "@/lib/text-encoding";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { SendPanel, type SendPanelProps } from "./send-panel";
@@ -44,6 +60,96 @@ export function WorkspaceDraftRegistration({
     discard: drafts.discard,
   });
   return null;
+}
+
+// 工作台只关心明确拒绝和工具正在读取的草稿。普通编辑不订阅整份发送预览。
+export function createSendAccess() {
+  let denied = false;
+  let bytes: Uint8Array | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    denied: () => denied,
+    bytes: () => bytes,
+    update(blocked: boolean, draft: Uint8Array | undefined) {
+      if (denied === blocked && bytes === draft) return;
+      denied = blocked;
+      bytes = draft;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+export function CheckedSendPanel({
+  access,
+  target,
+  watchActions,
+  writeWaitMode,
+  allowShortcut,
+  ...props
+}: Omit<
+  ComponentProps<typeof WorkspaceSendPanel>,
+  "onPreviewChange" | "globalSendPreview"
+> & {
+  access: ReturnType<typeof createSendAccess>;
+  target: Target | undefined;
+  watchActions: HostContextValue["watchActions"];
+  writeWaitMode: WriteWaitMode;
+  allowShortcut: boolean;
+}) {
+  const [preview, setPreview] = useState<SendPermissionPreview | null>(null);
+  const bytes = preview?.bytes;
+  const configuration = props.session?.configuration;
+  const wait =
+    configuration && bytes?.length
+      ? sendWaitMs(configuration, bytes.length, writeWaitMode)
+      : undefined;
+  const inputs = useMemo((): HostActionCheckInput[] => {
+    if (!target || wait === undefined || !bytes) return [];
+    return [
+      {
+        actionId: "session.tx",
+        target,
+        params: { bytesBase64: bytesToBase64(bytes), writeWaitMs: wait },
+      },
+    ];
+  }, [target, wait, bytes]);
+  const values = useObservedActions(
+    inputs,
+    watchActions,
+    props.preprocessScope,
+  );
+  const input = inputs[0];
+  const current =
+    input && values.find((value) => sameActionInput(value.input, input));
+  const denied =
+    current?.result?.allowed === false ||
+    nativeErrorCode(current?.error) === "PERMISSION_DENIED";
+  useLayoutEffect(() => {
+    access.update(denied, bytes);
+  }, [access, denied, bytes]);
+  useLayoutEffect(() => () => access.update(false, undefined), [access]);
+  const allowed = props.permissionAllowed && !denied;
+  return (
+    <WorkspaceSendPanel
+      {...props}
+      permissionAllowed={allowed}
+      onPreviewChange={setPreview}
+      globalSendPreview={
+        allowShortcut &&
+        allowed &&
+        current?.result?.allowed === true &&
+        current.error === null
+          ? preview?.prepared
+          : undefined
+      }
+    />
+  );
 }
 
 /** 文字只订阅当前草稿，权限预览在输入停顿后才编码。保存和发送始终使用同步正文。 */
