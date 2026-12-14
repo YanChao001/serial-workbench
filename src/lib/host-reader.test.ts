@@ -1178,7 +1178,16 @@ describe("Host raw reader owner", () => {
       h.workspace.getSnapshot().state.streams.get(h.session.sessionId),
     ).toMatchObject({ error: null, items: [expect.any(Object)] });
     const secondStop = h.workspace.watchSession(h.session.sessionId, () => {});
-    await h.workspace.trustedConnect(h.session.deviceId);
+    await expect(
+      h.workspace.trustedConnect(h.session.deviceId),
+    ).rejects.toMatchObject({ code: "SESSION_NOT_OPEN" });
+    expect(h.workspace.getSnapshot().state.sessions).toContainEqual(
+      expect.objectContaining({
+        sessionId: h.session.sessionId,
+        state: "closed",
+        revision: "2",
+      }),
+    );
     expect(h.deliveries).toHaveLength(1);
     expect(reportClientError).not.toHaveBeenCalled();
     stop();
