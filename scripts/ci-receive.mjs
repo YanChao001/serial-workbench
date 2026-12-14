@@ -75,15 +75,30 @@ export function inputTiming(sample, browser) {
       nextFrameMs - split,
     );
   }
-  if (work?.beforeAppend !== undefined || work?.fromAppend !== undefined) {
-    const first = work.appends?.find(({ atMs }) => atMs >= deliveredMs);
-    assert(first && Number.isFinite(first.atMs) && first.atMs <= nextFrameMs);
-    checkTaskSplit(
+  function checkAppendSplit(all, before, from, start, end, includeEnd) {
+    if (before === undefined && from === undefined) return;
+    const first = work.appends?.find(({ atMs }) => atMs >= start);
+    assert(first && Number.isFinite(first.atMs));
+    assert(includeEnd ? first.atMs <= end : first.atMs < end);
+    checkTaskSplit(all, before, from, first.atMs - start, end - first.atMs);
+  }
+  if (work) {
+    // 送达时刻的追加只属于后一段，旧收据可以没有排队期拆分。
+    checkAppendSplit(
+      work.queue,
+      work.queueBeforeAppend,
+      work.queueFromAppend,
+      eventMs,
+      deliveredMs,
+      false,
+    );
+    checkAppendSplit(
       work.afterDelivery,
       work.beforeAppend,
       work.fromAppend,
-      first.atMs - deliveredMs,
-      nextFrameMs - first.atMs,
+      deliveredMs,
+      nextFrameMs,
+      true,
     );
   }
   if (work?.keydownStartMs !== undefined) {
