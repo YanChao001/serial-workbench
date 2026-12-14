@@ -169,6 +169,29 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
   };
   assert.equal(lastBatchMs.text, browser.lastBatchToTextMs);
   assert.equal(lastBatchMs.nextFrame, browser.lastBatchToNextFrameMs);
+  if (browser.receiveLagMs !== undefined) {
+    const { commit, append, observation } = browser.receiveLagMs;
+    const phases = [commit, append, observation];
+    for (const { elapsed, task, layout, shapeText } of phases) {
+      assert(Number.isFinite(elapsed) && elapsed >= 0);
+      for (const ms of [task, layout, shapeText])
+        assert(Number.isFinite(ms) && ms >= 0 && ms <= elapsed + 1e-6);
+    }
+    assert(
+      Number.isFinite(append.queued) &&
+        append.queued >= 0 &&
+        append.queued <= append.elapsed + 1e-6,
+    );
+    assert(
+      Math.abs(
+        commit.elapsed +
+          append.elapsed +
+          observation.elapsed -
+          lastBatchMs.text,
+      ) < 1e-6,
+    );
+    lastBatchMs.phases = { commit, append, observation };
+  }
   const freeze = browser.controls.find(
     (control) => control.action === "Freeze",
   );

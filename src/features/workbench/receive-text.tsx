@@ -125,6 +125,8 @@ export const ReceiveText = memo(function ReceiveText({
       element.replaceChildren();
     }
     // 已排队的追加沿用当前进度，跟随方式与正文一起更新。
+    if (import.meta.env.VITE_SWB_TRACE_APPEND === "1" && state.target !== text)
+      performance.mark("swb-rx-commit");
     state.target = text;
     state.followAfterAppend = followAfterAppend;
     if (text.length === state.offset) {
@@ -136,6 +138,11 @@ export const ReceiveText = memo(function ReceiveText({
     const appendThrough = (end: number) => {
       appendReceiveText(element, state.target.slice(state.offset, end));
       state.offset = end;
+      if (
+        import.meta.env.VITE_SWB_TRACE_APPEND === "1" &&
+        end === state.target.length
+      )
+        performance.mark("swb-rx-done");
     };
     if (
       !stageEligible ||
@@ -182,11 +189,18 @@ export const ReceiveText = memo(function ReceiveText({
         priority === "user-visible"
           ? RECEIVE_TEXT_STREAM_SLICE
           : RECEIVE_TEXT_TAIL_SLICE;
+      if (
+        import.meta.env.VITE_SWB_TRACE_APPEND === "1" &&
+        end < state.target.length
+      )
+        performance.mark("swb-rx-schedule");
       state.cancelAppend =
         end < state.target.length
           ? scheduleReceiveAppend(appendTask, scheduler, priority)
           : undefined;
     };
+    if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+      performance.mark("swb-rx-schedule");
     const frame = requestAnimationFrame(appendTask);
     state.cancelAppend = () => cancelAnimationFrame(frame);
   }, [followAfterAppend, stageEligible, text]);

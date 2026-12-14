@@ -272,6 +272,35 @@ test("first batch timings start at page delivery and require ordered observation
     assert.throws(() => checkReceive(host, { ...browser, firstTextMs }, false));
 });
 
+test("last batch trace separates overlapping work from the three elapsed intervals", () => {
+  const { host, browser } = fixture(false);
+  const phase = (elapsed) => ({
+    elapsed,
+    task: elapsed,
+    layout: elapsed,
+    shapeText: elapsed,
+  });
+  const timing = {
+    commit: phase(8),
+    append: { ...phase(10), queued: 9 },
+    observation: phase(2),
+  };
+  const read = (receiveLagMs) =>
+    checkReceive(host, { ...browser, receiveLagMs }, false).lastBatchMs.phases;
+  assert.deepEqual(read(timing), timing);
+  assert.throws(() => read({ ...timing, commit: phase(9) }));
+  for (const change of [
+    { queued: -1 },
+    { queued: 11 },
+    { task: Infinity },
+    { shapeText: 11 },
+    { layout: NaN },
+  ])
+    assert.throws(() =>
+      read({ ...timing, append: { ...timing.append, ...change } }),
+    );
+});
+
 test("receive timing keeps later controls before the frame without adjusting latency", () => {
   const { host, browser } = fixture(false);
   const atFrame = { ...sample, deliveredMs: 110 };
