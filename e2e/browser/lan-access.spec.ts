@@ -713,7 +713,10 @@ for (const language of ["en", "zh"] as const) {
       await expect(
         panel.getByText(text["workbench.captureQueue.local"], { exact: true }),
       ).toBeVisible();
-      await expect(panel.getByText(/75720.*34328/)).toBeVisible();
+      const receipt = panel
+        .getByRole("listitem")
+        .filter({ hasText: /75720.*34328/ });
+      await expect(receipt).toBeVisible();
       await expect(
         panel.getByText(text["workbench.operation.failed"], { exact: true }),
       ).toBeVisible();
@@ -721,10 +724,10 @@ for (const language of ["en", "zh"] as const) {
         panel.getByText(text["workbench.captureState.failed"], { exact: true }),
       ).toBeVisible();
       await expect(
-        panel.getByLabel(text["workbench.synced"], { exact: true }),
+        receipt.getByLabel(text["workbench.synced"], { exact: true }),
       ).toHaveText(`3 ${records}`);
       await expect(
-        panel.getByLabel(text["workbench.verified"], { exact: true }),
+        receipt.getByLabel(text["workbench.verified"], { exact: true }),
       ).toHaveText(`0 ${records}`);
       await expect(
         panel

@@ -218,7 +218,7 @@ impl Fixture {
         .await
         .expect("real virtual RX must enter the Host source before continuing");
     }
-    async fn status(&self, live: &ObjectRef) -> CaptureSummary {
+    async fn capture_status(&self, live: &ObjectRef) -> CaptureStatusResult {
         let QueryResult::CaptureStatus(status) = self
             .query(
                 &self.h.actor,
@@ -231,7 +231,10 @@ impl Fixture {
         else {
             panic!("status")
         };
-        status.summary
+        status
+    }
+    async fn status(&self, live: &ObjectRef) -> CaptureSummary {
+        self.capture_status(live).await.summary
     }
     async fn written(&self, live: &ObjectRef, minimum: u64) {
         tokio::time::timeout(Duration::from_secs(5), async {
@@ -823,12 +826,32 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
                     == "capture_budget"),
         "{error:?}"
     );
+    let QueryResult::Operation(visible) = f.get(&f.h.actor, &owner).await.unwrap() else {
+        panic!("recording operation")
+    };
+    let operation = visible.operation;
+    assert_eq!(operation.operation_id, owner.operation_id);
+    assert_eq!(operation.state, OperationState::Failed);
+    let inspected = operation.error.unwrap();
+    assert_eq!(inspected.code, error.code);
     if error.code == "CAPTURE_IO_FAILED" {
-        let QueryResult::Operation(visible) = f.get(&f.h.actor, &owner).await.unwrap() else {
-            panic!("recording operation")
-        };
-        assert_eq!(visible.operation.error.unwrap().details, error.details);
+        assert_eq!(inspected.details, error.details);
     }
+    let status = f.capture_status(&live).await;
+    assert_eq!(status.capture_ref.id, live.id);
+    assert_eq!(
+        status.owner_operation_id.as_ref(),
+        Some(&owner.operation_id)
+    );
+    assert_eq!(status.summary.state, CaptureState::Failed);
+    let progress = operation.progress.unwrap();
+    assert_eq!(progress.unit, "records");
+    let marks = &status.summary.watermarks;
+    assert_eq!(progress.completed, marks.synced);
+    assert_eq!(marks.written, marks.flushed);
+    assert_eq!(marks.flushed, marks.synced);
+    // 故障收尾只同步已接纳的前缀，独立读回才提供校验结果。
+    assert_eq!(marks.verified.get(), 0);
     assert!(closed.load(Ordering::SeqCst));
     assert_eq!(capture.memory_usage().queued_bytes, 0);
 
@@ -837,6 +860,8 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
     assert!(scan.report.container_complete);
     assert!(scan.report.recoverable);
     assert!(scan.report.verified_prefix.get() >= 4);
+    assert_eq!(status.summary.capture_id, scan.summary.capture_id);
+    assert_eq!(marks.synced, scan.report.verified_prefix);
     assert!(scan.manifest.redaction_resume.is_none());
     let source_fingerprint = scan.report.source_fingerprint.clone();
     let recovered_path = f.path.with_file_name("redacted-recovery");

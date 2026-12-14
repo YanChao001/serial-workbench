@@ -54,6 +54,8 @@ it("waits for an owned running operation reference and ignores other clients' op
     }));
   });
   expect(publish).not.toHaveBeenCalled();
+  view.rerender({ operations: [{ ...captured, actorId: "other" }] });
+  expect(publish).not.toHaveBeenCalled();
   view.rerender({ operations: [captured] });
   expect(publish).toHaveBeenCalledOnce();
 });
@@ -74,34 +76,45 @@ it("does not publish an operation that finishes after unmount", async () => {
   expect(publish).not.toHaveBeenCalled();
 });
 
-it("uses the real capture reference when a locally started operation has already reached terminal status", async () => {
-  const publish = vi.fn();
-  const view = renderHook(() => useCaptureOperations("A", [], publish));
-  await act(async () => {
-    await view.result.current(async () => ({
-      ...captured,
-      result: {
-        kind: "capture_status",
-        value: {
-          captureRef: { ...ref, revision: "2" },
-          summary: {
-            captureId: ref.id,
-            state: "complete",
-            watermarks: {
-              written: "2",
-              flushed: "2",
-              synced: "2",
-              verified: "2",
+it.each([
+  [ref.id, undefined, true],
+  [ref.id, "mine", true],
+  [ref.id, "other", false],
+  ["other", "mine", false],
+] as const)(
+  "validates a terminal capture %s and owner %s before publishing",
+  async (captureId, ownerOperationId, accepted) => {
+    const publish = vi.fn();
+    const view = renderHook(() => useCaptureOperations("A", [], publish));
+    await act(async () => {
+      await view.result.current(async () => ({
+        ...captured,
+        result: {
+          kind: "capture_status",
+          value: {
+            ownerOperationId,
+            captureRef: { ...ref, revision: "2" },
+            summary: {
+              captureId,
+              state: "complete",
+              watermarks: {
+                written: "2",
+                flushed: "2",
+                synced: "2",
+                verified: "2",
+              },
+              containerComplete: true,
+              sourceContinuous: true,
             },
-            containerComplete: true,
-            sourceContinuous: true,
           },
         },
-      },
-    }));
-  });
-  expect(publish).toHaveBeenCalledWith({ ...ref, revision: "2" });
-});
+      }));
+    });
+    if (accepted)
+      expect(publish).toHaveBeenCalledWith({ ...ref, revision: "2" });
+    else expect(publish).not.toHaveBeenCalled();
+  },
+);
 
 it("uses the owned projected reference if projection arrives before the start receipt", async () => {
   const publish = vi.fn();

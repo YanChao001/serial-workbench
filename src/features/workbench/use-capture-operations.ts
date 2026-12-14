@@ -1,6 +1,7 @@
 import { isOperationTerminal } from "@/lib/operation-state";
 import { useCallback, useEffect, useRef } from "react";
 import type { ObjectRef, Operation } from "@serial-workbench/contracts";
+import { recordingKey, recordingReference } from "./capture-receipt";
 export type CaptureTracker = (
   start: (signal?: AbortSignal) => Promise<Operation | undefined>,
   signal?: AbortSignal,
@@ -20,24 +21,23 @@ export function useCaptureOperations(
   receive.current = onReference;
   const publish = useCallback((operation: Operation) => {
     if (operation.actionId === "capture.start") {
-      const result = operation.result;
-      const ref =
-        result?.kind === "reference"
-          ? result.value.resultRef
-          : result?.kind === "capture_status"
-            ? result.value.captureRef
-            : undefined;
-      if (ref?.kind === "capture" && ref.hostId === operation.executionHostId) {
-        current.current.ids.delete(operation.operationId);
+      const ref = recordingReference(operation);
+      if (ref) {
+        current.current.ids.delete(recordingKey(operation));
         receive.current(ref);
       } else if (isOperationTerminal(operation.state)) {
-        current.current.ids.delete(operation.operationId);
+        current.current.ids.delete(recordingKey(operation));
       }
     }
   }, []);
   useEffect(() => {
+    if (!current.current.ids.size) return;
     for (const operation of operations)
-      if (current.current.ids.has(operation.operationId)) publish(operation);
+      if (
+        operation.actionId === "capture.start" &&
+        current.current.ids.has(recordingKey(operation))
+      )
+        publish(operation);
   }, [operations, publish, scope]);
   useEffect(() => {
     const owner = {
@@ -63,9 +63,10 @@ export function useCaptureOperations(
         !signal?.aborted &&
         owner === current.current
       ) {
-        owner.ids.add(operation.operationId);
+        const key = recordingKey(operation);
+        owner.ids.add(key);
         const projected = latest.current.find(
-          (value) => value.operationId === operation.operationId,
+          (value) => recordingKey(value) === key,
         );
         publish(
           projected && BigInt(projected.revision) >= BigInt(operation.revision)

@@ -1,3 +1,4 @@
+import { recordingKey } from "./capture-receipt";
 import { useMemo } from "react";
 import type {
   ObjectRef,
@@ -17,8 +18,7 @@ import { useToolActionAvailability } from "./use-tool-action-availability";
 import { OperationDetails } from "./operation-details";
 import { operationName, operationProgress } from "./operation-text";
 import {
-  CaptureStatus,
-  LiveCaptureStatus,
+  RecordingStatus,
   type CaptureStatusReader,
   type CaptureStopper,
 } from "./capture-status";
@@ -37,10 +37,6 @@ function queueFailure(
     detail.error?.code !== summary.errorCode ||
     (summary.actionId !== "capture.start" &&
       summary.actionId !== "lan.recording.start") ||
-    detail.actionId !== summary.actionId ||
-    detail.operationId !== summary.operationId ||
-    detail.executionHostId !== summary.executionHostId ||
-    detail.actorId !== summary.actorId ||
     detail.revision !== summary.revision
   )
     return;
@@ -75,7 +71,7 @@ function CaptureOperationSummary({
     queue?.message ??
     (operation.errorCode ? text.failure(operation.errorCode) : undefined);
   return (
-    <li>
+    <>
       <div className="workbench-operation-heading">
         <span className="font-medium">
           {operationName(operation.actionId, text)}
@@ -92,7 +88,7 @@ function CaptureOperationSummary({
       )}
       {message && <p className="text-muted-foreground">{message}</p>}
       {queue?.bytes && <p className="text-muted-foreground">{queue.bytes}</p>}
-    </li>
+    </>
   );
 }
 
@@ -154,11 +150,40 @@ export function CapturePanel({
   const captureOperations =
     remote?.operations ??
     operations.filter((operation) => operation.actionId === "capture.start");
-  const failedRecordings = new Map(
-    captureOperations
-      .filter((op) => op.error?.code === "CAPTURE_IO_FAILED")
-      .map((op) => [op.operationId, op]),
-  );
+  // 摘要和详情可分别到达。保持同一行，避免重新挂载时丢失停止请求。
+  const rows = new Map<
+    string,
+    { summary?: OperationSummary; detail?: Operation }
+  >();
+  for (const summary of captures) rows.set(recordingKey(summary), { summary });
+  for (const detail of captureOperations) {
+    const key = recordingKey(detail);
+    const row = rows.get(key);
+    if (row) row.detail = detail;
+    else if (detail.result) rows.set(key, { detail });
+  }
+  function status(operation: Operation) {
+    return (
+      <RecordingStatus
+        operation={operation}
+        labels={labels}
+        disabled={disabled}
+        onStop={onStop}
+        read={readStatus}
+        watchActions={watchActions}
+        open={
+          remote && {
+            label: remote.openLabel,
+            run: remote.onOpen,
+            replay: remote.onReplay && {
+              label: remote.replayLabel,
+              run: remote.onReplay,
+            },
+          }
+        }
+      />
+    );
+  }
   const remoteBusy = remote?.operations.some(
     (operation) =>
       isOperationActive(operation.state) &&
@@ -211,50 +236,19 @@ export function CapturePanel({
         <p className="text-muted-foreground">{labels.emptyTasks}</p>
       ) : null}
       <ul>
-        {captures.map((operation) => (
-          <CaptureOperationSummary
-            key={operation.operationId}
-            operation={operation}
-            detail={failedRecordings.get(operation.operationId)}
-            labels={labels}
-          />
+        {Array.from(rows, ([key, { summary, detail }]) => (
+          <li key={key}>
+            {summary && (
+              <CaptureOperationSummary
+                operation={summary}
+                detail={detail}
+                labels={labels}
+              />
+            )}
+            {detail && status(detail)}
+          </li>
         ))}
       </ul>
-      {captureOperations.map((operation) =>
-        operation.result?.kind === "capture_status" ? (
-          <CaptureStatus
-            key={operation.operationId}
-            value={operation.result.value}
-            labels={labels}
-            disabled={disabled}
-            onStop={onStop}
-            read={readStatus}
-            watchActions={watchActions}
-            open={
-              remote && {
-                label: remote.openLabel,
-                run: remote.onOpen,
-                replay: remote.onReplay && {
-                  label: remote.replayLabel,
-                  run: remote.onReplay,
-                },
-              }
-            }
-          />
-        ) : operation.result?.kind === "reference" &&
-          operation.result.value.resultRef.kind === "capture" &&
-          readStatus ? (
-          <LiveCaptureStatus
-            key={operation.operationId}
-            reference={operation.result.value.resultRef}
-            read={readStatus}
-            labels={labels}
-            disabled={disabled}
-            onStop={onStop}
-            watchActions={watchActions}
-          />
-        ) : null,
-      )}
     </section>
   );
 }

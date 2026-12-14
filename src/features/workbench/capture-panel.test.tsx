@@ -9,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -268,6 +269,131 @@ it("keeps historical recording failures in the record without replaying notices 
   expect(toast.custom).not.toHaveBeenCalled();
   expect(getUserLog()).toEqual([]);
 });
+function recording(id: string, synced: string): CaptureStatusResult {
+  return {
+    captureRef: { hostId: "host", kind: "capture", id },
+    ownerOperationId: id,
+    summary: {
+      captureId: id,
+      state: "recording",
+      watermarks: { written: synced, flushed: synced, synced, verified: "0" },
+      containerComplete: false,
+      sourceContinuous: true,
+    },
+  };
+}
+
+it("keeps each recording's watermarks with its own queue failure in summary order", () => {
+  const t = createTranslator(en);
+  const text = operationText(t, (code) => nativeErrorText({ code }, t));
+  const failed = (id: string, reason: string, count: string): Operation => {
+    const value = recording(id, count);
+    value.summary.state = "failed";
+    return {
+      ...operation(id),
+      actionId: "capture.start",
+      state: "failed",
+      error: {
+        code: "CAPTURE_IO_FAILED",
+        message: "private",
+        retryable: false,
+        details: { queueReason: reason },
+      },
+      result: { kind: "capture_status", value },
+    };
+  };
+  const operations = [
+    failed("a", "capture_budget", "18"),
+    failed("b", "host_budget", "53"),
+  ];
+  render(
+    <CapturePanel
+      watchActions={allowControlActions}
+      operations={operations}
+      summaries={operations
+        .map((op) => ({ ...op, errorCode: op.error?.code }))
+        .reverse()}
+      labels={{ ...labels, operationText: text }}
+      disabled={false}
+    />,
+  );
+  const rows = screen.getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  for (const [index, reason, count] of [
+    [0, text.queue.host, "53"],
+    [1, text.queue.local, "18"],
+  ] as const) {
+    const row = within(rows[index]!);
+    expect(row.getByText(reason)).toBeVisible();
+    expect(row.getByLabelText(labels.synced)).toHaveAttribute("title", count);
+  }
+});
+
+it("preserves the pending stop when its summary arrives after the live reference", async () => {
+  const value = recording("late", "21");
+  const running: Operation = {
+    ...operation("late"),
+    actionId: "capture.start",
+    state: "running",
+    result: { kind: "reference", value: { resultRef: value.captureRef } },
+  };
+  const read = vi.fn().mockResolvedValue(value);
+  const props = {
+    operations: [running],
+    labels,
+    disabled: false,
+    watchActions: allowControlActions,
+    readStatus: read,
+    onStop: vi.fn(() => new Promise<void>(() => {})),
+  };
+  const view = render(<CapturePanel {...props} summaries={[]} />);
+  const stop = await screen.findByRole("button", { name: labels.stopCapture });
+  await waitFor(() => expect(stop).toBeEnabled());
+  fireEvent.click(stop);
+  view.rerender(<CapturePanel {...props} summaries={[running]} />);
+  expect(screen.getByRole("button", { name: labels.stopCapture })).toBe(stop);
+  expect(stop).toBeDisabled();
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("blocks stop after an append changes the owner until a matching poll succeeds", async () => {
+  const value = recording("current", "18");
+  const running: Operation = {
+    ...operation("current"),
+    actionId: "capture.start",
+    state: "running",
+    result: { kind: "capture_status", value },
+  };
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ...recording("current", "99"),
+      ownerOperationId: "other",
+    })
+    .mockResolvedValue(recording("current", "19"));
+  render(
+    <CapturePanel
+      operations={[running]}
+      summaries={[running]}
+      labels={labels}
+      disabled={false}
+      watchActions={allowControlActions}
+      readStatus={read}
+      onStop={vi.fn()}
+    />,
+  );
+  const stop = screen.getByRole("button", { name: labels.stopCapture });
+  await waitFor(() => expect(stop).toBeEnabled());
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(stop).toBeDisabled());
+  expect(screen.getByLabelText(labels.synced)).toHaveAttribute("title", "18");
+  fireEvent.click(screen.getByRole("button", { name: labels.retry }));
+  expect(stop).toBeDisabled();
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(stop).toBeEnabled());
+  expect(screen.getByLabelText(labels.synced)).toHaveAttribute("title", "19");
+});
+
 it("reads the live reference of a running capture before offering exact-target stop", async () => {
   const reference = { hostId: "host", kind: "capture", id: "live" };
   const running: Operation = {

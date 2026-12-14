@@ -116,8 +116,10 @@ it("warns once outside the status panel and displays the actual protection stop 
   const recording: CaptureStatusResult = {
     ...status,
     captureRef,
+    ownerOperationId: "capture-storage",
     summary: {
       ...status.summary,
+      captureId: captureRef.id,
       storage: {
         volumeCount: "2",
         capacityBytes: "10000000",
