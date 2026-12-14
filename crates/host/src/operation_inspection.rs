@@ -208,6 +208,25 @@ fn allows_connection_sequence_tx_state(
         && snapshot.require("metadata.read", &parent.target).is_ok())
 }
 
+fn public_capture_queue(details: &JsonObject) -> bool {
+    let Some(JsonValue::String(reason)) = details.get("queueReason") else {
+        return false;
+    };
+    match reason.as_str() {
+        "channel_full" | "channel_closed" => details.len() == 1,
+        "capture_budget" | "host_budget" => {
+            let bytes = |key: &str| match details.get(key) {
+                Some(JsonValue::String(value)) => U64::try_from(value.as_str()).ok(),
+                _ => None,
+            };
+            details.len() == 3
+                && bytes("requestedBytes").is_some_and(|requested| requested.get() > 0)
+                && bytes("availableBytes").is_some()
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn redact_error_details(operation: &mut Operation) {
     // 查询和同键重放保持同一公开投影，持久证据中的私有诊断仍保留。
     if let Some(error) = operation.error.as_mut() {
@@ -241,7 +260,16 @@ pub(super) fn redact_error_details(operation: &mut Operation) {
                                 .is_some_and(|value| value <= 512 * 1024)
                         })
             });
-        if !public_open_detail && !open_conflict && !peer_position {
+        let capture_queue = operation.owner.kind == OwnerKind::Host
+            && operation.execution_mode == ExecutionMode::Independent
+            && operation.state == OperationState::Failed
+            && error.code == "CAPTURE_IO_FAILED"
+            && matches!(
+                (operation.action_id.as_str(), operation.target.kind.as_str()),
+                ("capture.start", "file") | ("lan.recording.start", "session")
+            )
+            && error.details.as_deref().is_some_and(public_capture_queue);
+        if !public_open_detail && !open_conflict && !peer_position && !capture_queue {
             error.details = None;
         }
     }
@@ -496,6 +524,103 @@ mod tests {
     use super::*;
     use crate::test_support::{Harness, id};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn capture_queue_inspection_exposes_only_the_terminal_budget_or_channel_reason() {
+        let h = Harness::new().await;
+        let session = h.open("queue").await;
+        let reader = h
+            .auth
+            .authenticate_user_control(
+                &id("inspector"),
+                &ContextToken::try_from("test-user-control").unwrap(),
+            )
+            .unwrap();
+        let mut call = h.call(&session, "lan.recording.start", json!({}));
+        call.execution_mode = Some(ExecutionMode::Independent);
+        let Acceptance::New(owner) = h
+            .store
+            .accept(&h.actor, &call, &canonical_digest(&call).unwrap())
+            .unwrap()
+        else {
+            panic!("new recording")
+        };
+        h.store.mark_dispatch(&owner.operation_id).unwrap();
+        // 拒绝后采样，可用额度可以大于当次请求。读取不能改写持久证据。
+        let budget =
+            json!({"queueReason":"host_budget","requestedBytes":"80","availableBytes":"96"});
+        let mut error = HostError::new("CAPTURE_IO_FAILED", "Writer queue exhausted");
+        error.details = Some(serde_json::from_value(budget.clone()).unwrap());
+        let failed = h
+            .store
+            .settle(
+                &owner.operation_id,
+                Settlement {
+                    state: OperationState::Failed,
+                    result: None,
+                    error: Some(error),
+                },
+            )
+            .unwrap();
+        let (visible, _) = h
+            .host
+            .inspect_operation(
+                &reader,
+                &session,
+                OperationGetParams::ById {
+                    operation_id: owner.operation_id.clone(),
+                    request_context: None,
+                },
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(json!(visible.error.unwrap().details), budget);
+        let project = |mut operation: Operation, details: serde_json::Value| {
+            operation.error.as_mut().unwrap().details =
+                Some(serde_json::from_value(details).unwrap());
+            redact_error_details(&mut operation);
+            json!(operation.error.unwrap().details)
+        };
+        let mut local = failed.clone();
+        local.action_id = id("capture.start");
+        local.target = h.device("destination");
+        local.target.kind = ResourceKind::try_from("file").unwrap();
+        for valid in [
+            json!({"queueReason":"capture_budget","requestedBytes":"1","availableBytes":"0"}),
+            json!({"queueReason":"channel_full"}),
+            json!({"queueReason":"channel_closed"}),
+        ] {
+            assert_eq!(project(local.clone(), valid.clone()), valid);
+        }
+        for malformed in [
+            json!({"queueReason":"capture_budget","requestedBytes":"80","availableBytes":"0","path":"private"}),
+            json!({"queueReason":"host_budget","requestedBytes":"01","availableBytes":"0"}),
+            json!({"queueReason":"host_budget","requestedBytes":"0","availableBytes":"0"}),
+            json!({"queueReason":"host_budget","requestedBytes":"1","availableBytes":"18446744073709551616"}),
+            json!({"queueReason":"host_budget","requestedBytes":1,"availableBytes":"0"}),
+            json!({"queueReason":"capture_budget"}),
+            json!({"queueReason":"channel_closed","privateDiagnostic":"private"}),
+            json!({"queueReason":"private"}),
+        ] {
+            assert!(project(local.clone(), malformed).is_null());
+        }
+        let mut plugin = failed.clone();
+        plugin.owner.kind = OwnerKind::Plugin;
+        let mut wrong_action = failed.clone();
+        wrong_action.action_id = id("session.configure");
+        let mut wrong_code = failed.clone();
+        wrong_code.error.as_mut().unwrap().code = "INVALID_ARGUMENT".into();
+        let mut wrong_state = failed.clone();
+        wrong_state.state = OperationState::Running;
+        let mut wrong_target = failed.clone();
+        wrong_target.action_id = id("capture.start");
+        for other in [plugin, wrong_action, wrong_code, wrong_state, wrong_target] {
+            assert!(project(other, budget.clone()).is_null());
+        }
+        assert_eq!(h.store.get(&h.actor, &owner.operation_id).unwrap(), failed);
+        h.host.shutdown().await.unwrap();
+    }
 
     #[tokio::test]
     async fn open_conflict_replay_exposes_only_the_original_session_revision() {

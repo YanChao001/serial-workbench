@@ -711,8 +711,9 @@ for (const language of ["en", "zh"] as const) {
     for (let visit = 0; visit < 2; visit++) {
       const panel = await openCapture();
       await expect(
-        panel.getByText(text["errors.IO"], { exact: true }),
+        panel.getByText(text["workbench.captureQueue.local"], { exact: true }),
       ).toBeVisible();
+      await expect(panel.getByText(/75720.*34328/)).toBeVisible();
       await expect(
         panel.getByText(text["workbench.operation.failed"], { exact: true }),
       ).toBeVisible();
@@ -739,12 +740,17 @@ for (const language of ["en", "zh"] as const) {
         panel.getByRole("button", { name: text["lanRecording.open"] }),
       ).toHaveCount(0);
       await expect(page.locator("body")).not.toContainText(
-        /Private recording writer failure|CAPTURE_IO_FAILED/,
+        /Private recording writer failure|CAPTURE_IO_FAILED|capture_budget/,
       );
       await expect(
         page
           .locator("[data-sonner-toast]")
           .filter({ hasText: text["errors.IO"] }),
+      ).toHaveCount(0);
+      await expect(
+        page
+          .locator("[data-sonner-toast]")
+          .filter({ hasText: text["workbench.captureQueue.local"] }),
       ).toHaveCount(0);
       await panel.press("Escape");
       await expect(panel).toHaveCount(0);

@@ -1877,6 +1877,11 @@ export async function seedWorkbenchFixture(
           error: {
             code: "CAPTURE_IO_FAILED",
             message: "Private recording writer failure",
+            details: {
+              queueReason: "capture_budget",
+              requestedBytes: "75720",
+              availableBytes: "34328",
+            },
             retryable: false,
           },
         };
