@@ -277,15 +277,16 @@ describe("unified application commands", () => {
       "/settings?section=updates",
     );
   });
-  it("opens settings at its search field and omits browser page commands", () => {
+  it("opens settings at its search field and omits browser page commands", async () => {
     render(<Harness />);
     fireEvent.click(screen.getByText("Open settings"));
     expect(screen.getByTestId("location")).toHaveTextContent(
       "/settings?focus=search",
     );
     fireEvent.click(screen.getByText("Palette"));
+    const input = await screen.findByRole("combobox");
     for (const label of ["重新加载", "复制地址", "全选"]) {
-      fireEvent.change(screen.getByRole("combobox"), {
+      fireEvent.change(input, {
         target: { value: label },
       });
       expect(

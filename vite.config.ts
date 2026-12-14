@@ -98,6 +98,12 @@ export default defineConfig(({ mode, command, isPreview }) => {
         output: {
           codeSplitting: {
             groups: [
+              // 首屏共用的会话定位与读取模块，按需面板也复用同一份。
+              {
+                name: "host-session",
+                includeDependenciesRecursively: false,
+                test: /\/src\/lib\/host-(?:reader|scope|target)\.ts$/,
+              },
               // 首屏已依赖的提示与进度模块按用途合并，避免按需面板把它们拆成小请求。
               {
                 name: "workbench-notices",

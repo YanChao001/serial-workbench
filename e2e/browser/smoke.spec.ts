@@ -1,3 +1,4 @@
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { appConfig } from "./json-fixtures";
 import { seedBrowserSettings } from "./browser-settings.fixture";
 /// <reference lib="dom" />
@@ -103,6 +104,114 @@ test("theme and language preferences survive a real browser reload", async ({
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
 });
 
+for (const [shortcut, title, chunk, role, other] of [
+  [
+    "Control+k",
+    "Quick actions",
+    "command-actions",
+    "combobox",
+    "shortcut-reference",
+  ],
+  [
+    "F1",
+    "Keyboard shortcuts",
+    "shortcut-reference",
+    "searchbox",
+    "command-actions",
+  ],
+] as const) {
+  test(`closing a loading ${title} dialog restores focus without fetching the other mode`, async ({
+    page,
+  }) => {
+    const pending = await holdWorkbenchChunk(page, chunk);
+    const unused = await holdWorkbenchChunk(page, other);
+    unused.release();
+    const trigger = page
+      .locator(".app-title-bar")
+      .getByRole("button", { name: "Quick actions", exact: true });
+    const dialog = page.getByRole("dialog", { name: title });
+    try {
+      await page.goto("./#/settings");
+      await trigger.focus();
+      await page.keyboard.press(shortcut);
+      await expect.poll(pending.requests).toBe(1);
+      await expect(dialog.getByRole("status")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+    } finally {
+      pending.release();
+    }
+    await page.keyboard.press(shortcut);
+    await expect(dialog.getByRole(role)).toBeFocused();
+    expect(unused.requests()).toBe(0);
+  });
+}
+
+test("late Quick actions content preserves a deliberate move to Close", async ({
+  page,
+}) => {
+  const pending = await holdWorkbenchChunk(page, "command-actions");
+  const dialog = page.getByRole("dialog", { name: "Quick actions" });
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  try {
+    await page.goto("./#/settings");
+    await page
+      .locator(".app-title-bar")
+      .getByRole("button", { name: "Quick actions", exact: true })
+      .click();
+    await expect.poll(pending.requests).toBe(1);
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+  } finally {
+    pending.release();
+  }
+  await expect(dialog.getByRole("combobox")).toBeVisible();
+  await expect(close).toBeFocused();
+  await close.click();
+  await expect(dialog).toBeHidden();
+});
+
+test("an unresolved action search cannot replace the current shortcut reference", async ({
+  page,
+}) => {
+  const pending = await holdWorkbenchChunk(page, "command-actions");
+  const dialog = page.getByRole("dialog");
+  const search = dialog.getByRole("searchbox");
+  try {
+    await page.goto("./#/settings");
+    await page
+      .locator(".app-title-bar")
+      .getByRole("button", { name: "Quick actions", exact: true })
+      .click();
+    await expect.poll(pending.requests).toBe(1);
+    await page.keyboard.press("F1");
+    await expect(search).toBeFocused();
+    await search.fill("enter hex");
+    const finished = page.waitForEvent("requestfinished", (request) =>
+      request.url().includes("/assets/command-actions-"),
+    );
+    pending.release();
+    await finished;
+  } finally {
+    pending.release();
+  }
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("enter hex");
+  await page.keyboard.press("Control+k");
+  const input = dialog.getByRole("combobox");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await input.fill("theme");
+  await page.keyboard.press("Control+k");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("Control+k");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+});
+
 test("keyboard opens the command palette and restores trigger focus", async ({
   page,
 }) => {
@@ -115,6 +224,12 @@ test("keyboard opens the command palette and restores trigger focus", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("combobox")).toBeFocused();
+  const options = dialog.getByRole("option");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
@@ -124,7 +239,6 @@ test("shortcut edits reject conflicts and survive a reload", async ({
   page,
 }) => {
   await page.goto("./#/settings");
-  await expect(page.getByRole("main")).toBeVisible();
   await expect(page.getByRole("main")).toBeVisible();
   await page.keyboard.press("F1");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });

@@ -71,6 +71,8 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     expect(scripts.filter((file) => file?.startsWith(group))).toHaveLength(1);
   }
   for (const tool of [
+    "command-actions-",
+    "shortcut-reference-",
     "workbench-tools-",
     "workspace-editor-",
     "command-sequence-tool-",
