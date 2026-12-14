@@ -169,13 +169,18 @@ const render = () => {
       draw(plot, paint);
     } catch {
       // 绘制已移出 SDK 的逐页回调，失败时仍需结束读取并告知用户。
-      observer.disconnect();
       view.close();
       stopReading();
     }
   });
 };
 function stopReading() {
+  if (state === "stopped") return;
+  observer.disconnect();
+  if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
+  // 本页可能已经确认，关闭本地端口不会通知宿主停止轮询。
+  const [frameId] = window.location.hash.slice(1).split(".");
+  window.parent.postMessage({ frameId, kind: "viewStopped" }, "*");
   state = "stopped";
   renderStatus();
 }

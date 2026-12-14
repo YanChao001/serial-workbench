@@ -8,16 +8,35 @@ import type { HostConnection } from "@/lib/host-client";
 import { STORAGE_KEY } from "@/lib/settings-model";
 import { I18nProvider } from "@/providers/i18n";
 import { SettingsProvider } from "@/providers/settings";
+import * as assets from "./browser-view-assets";
+import * as derived from "./browser-view-derived";
 import { useState } from "react";
 import { BrowserPluginView, type BrowserViewOpen } from "./browser-plugin-view";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
 const title =
   "发布者提供的字段图表与测量记录 SerialMeasurementCollectionFromManyDevices";
+
+const viewFixture: BrowserViewOpen = {
+  archiveSha256: "0".repeat(64),
+  dark: false,
+  operationId: "operation",
+  packageId: "swb.fixture",
+  target: {
+    hostId: "host",
+    id: "session",
+    kind: "session",
+    sessionEpoch: "1",
+    sessionId: "session",
+  },
+  title,
+  viewId: "fixture",
+};
 
 it("keeps the plugin name, localized failure and close action accessible", async () => {
   let rejectOpen: (reason: Error) => void = () => {};
@@ -40,20 +59,8 @@ it("keeps the plugin name, localized failure and close action accessible", async
           <button
             onClick={(event) =>
               setView({
-                archiveSha256: "0".repeat(64),
-                dark: false,
-                operationId: "operation",
+                ...viewFixture,
                 opener: event.currentTarget,
-                packageId: "swb.fixture",
-                target: {
-                  hostId: "host",
-                  id: "session",
-                  kind: "session",
-                  sessionEpoch: "1",
-                  sessionId: "session",
-                },
-                title,
-                viewId: "fixture",
               })
             }
           >
@@ -104,4 +111,81 @@ it("keeps the plugin name, localized failure and close action accessible", async
   await user.keyboard("{Enter}");
   await waitFor(() => expect(open).toHaveFocus());
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("only the active plugin can stop its reader and keep the final table until close", async () => {
+  const main = new AbortController();
+  const unsubscribe = vi.fn();
+  const connection = {
+    browser: {
+      closed: main.signal,
+      openViewConnection: async () => ({
+        browser: { closed: new AbortController().signal },
+      }),
+    },
+    client: {
+      query: async () => ({ kind: "session", value: viewFixture.target }),
+    },
+    buildQuery: vi.fn(),
+    onCatalogChanged: async () => unsubscribe,
+  };
+  vi.spyOn(assets, "prepareBrowserView").mockResolvedValue({
+    authorize: async () => {},
+    feed: "derived",
+    payload: { kind: "signed-view-assets", html: "", scripts: [], styles: [] },
+  });
+  const read = vi.spyOn(derived, "readBrowserViewDerived").mockResolvedValue();
+  const { unmount } = render(
+    <SettingsProvider>
+      <I18nProvider>
+        <BrowserPluginView
+          view={viewFixture}
+          connection={connection as unknown as HostConnection}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>
+    </SettingsProvider>,
+  );
+  const frame = await screen.findByTitle<HTMLIFrameElement>(title);
+  const source = frame.contentWindow!;
+  const transfer = vi.spyOn(source, "postMessage").mockImplementation(() => {});
+  frame.dispatchEvent(new Event("load"));
+  await waitFor(() => expect(transfer).toHaveBeenCalled());
+  const frameId = new URL(frame.src).hash.slice(1).split(".")[0];
+  const port = {
+    postMessage: vi.fn(),
+    close: vi.fn(),
+  } as unknown as MessagePort;
+  const stop = { kind: "viewStopped", frameId };
+  const send = (
+    data: unknown,
+    ports: MessagePort[] = [],
+    sender: Window = source,
+  ) =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: sender,
+        origin: "null",
+        data,
+        ports,
+      }),
+    );
+  send(stop);
+  send(frameId, [port]);
+  await waitFor(() => expect(read).toHaveBeenCalledOnce());
+  const signal = read.mock.calls[0]![5];
+  send(stop, [], window);
+  send({ ...stop, frameId: "stale" });
+  expect(signal.aborted).toBe(false);
+  send(stop);
+  expect(signal.aborted).toBe(true);
+  expect(port.close).toHaveBeenCalledOnce();
+  expect(unsubscribe).not.toHaveBeenCalled();
+  expect(frame.isConnected).toBe(true);
+  main.abort();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(frame.isConnected).toBe(false);
+  unmount();
+  expect(port.close).toHaveBeenCalledOnce();
+  expect(frame.isConnected).toBe(false);
 });

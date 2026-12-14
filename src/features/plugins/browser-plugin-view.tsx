@@ -56,7 +56,11 @@ export function BrowserPluginView({
     if (!container || !browser) return;
     const owner = new AbortController();
     const signal = AbortSignal.any([owner.signal, browser.closed]);
+    // 主动停止只结束读取，保留的表格仍受授权、导航和主连接约束。
+    const reader = new AbortController();
+    const readingSignal = AbortSignal.any([signal, reader.signal]);
     let port: MessagePort | undefined;
+    let snapshotSent = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const fail = (reason: unknown) => {
       if (signal.aborted) return;
@@ -71,17 +75,24 @@ export function BrowserPluginView({
       owner.abort();
     };
 
+    const failReading = (reason: unknown) => {
+      if (!readingSignal.aborted) fail(reason);
+    };
     void (async () => {
-      const viewConnection = await browser.openViewConnection(signal);
+      const viewConnection = await browser.openViewConnection(readingSignal);
       signal.throwIfAborted();
       const viewClosed = viewConnection.browser?.closed;
       if (!viewClosed)
         throw new ContractValidationError("Plugin view connection changed");
       viewClosed.throwIfAborted();
-      viewClosed.addEventListener("abort", () => fail(viewClosed.reason), {
-        signal,
-        once: true,
-      });
+      viewClosed.addEventListener(
+        "abort",
+        () => failReading(viewClosed.reason),
+        {
+          signal: readingSignal,
+          once: true,
+        },
+      );
       const [prepared, snapshot] = await Promise.all([
         prepareBrowserView(connection, view, signal),
         connection.client.query(
@@ -98,7 +109,7 @@ export function BrowserPluginView({
 
       signal.throwIfAborted();
       const frame = document.createElement("iframe");
-      frame.sandbox.add("allow-scripts");
+      frame.setAttribute("sandbox", "allow-scripts");
       frame.referrerPolicy = "no-referrer";
       frame.title = view.title;
       frame.className =
@@ -147,11 +158,28 @@ export function BrowserPluginView({
         (event: MessageEvent<unknown>) => {
           const [opened] = event.ports;
           const data = event.data;
-          const localeUpdates = Boolean(
+          if (event.source !== frame.contentWindow || event.origin !== "null")
+            return;
+          const identified =
             data &&
             typeof data === "object" &&
             "frameId" in data &&
-            data.frameId === frameId &&
+            data.frameId === frameId;
+          if (
+            port &&
+            identified &&
+            "kind" in data &&
+            data.kind === "viewStopped"
+          ) {
+            if (snapshotSent) reader.abort();
+            else
+              fail(
+                new ContractValidationError("Plugin stopped before snapshot"),
+              );
+            return;
+          }
+          const localeUpdates = Boolean(
+            identified &&
             "localeUpdates" in data &&
             data.localeUpdates === true,
           );
@@ -159,19 +187,25 @@ export function BrowserPluginView({
             !opened ||
             port ||
             !transferred ||
-            event.source !== frame.contentWindow ||
-            event.origin !== "null" ||
             (data !== frameId && !localeUpdates) ||
             event.ports.length !== 1
           )
             return;
           clearTimeout(timer);
           port = opened;
+          readingSignal.addEventListener(
+            "abort",
+            () => {
+              if (localePort.current === opened) localePort.current = null;
+              opened.close();
+            },
+            { once: true },
+          );
           opened.onmessageerror = () =>
-            fail(new ContractValidationError("Plugin port closed"));
+            failReading(new ContractValidationError("Plugin port closed"));
           void (async () => {
             await prepared.authorize();
-            signal.throwIfAborted();
+            readingSignal.throwIfAborted();
             opened.postMessage({ ok: true, result: snapshot });
             if (localeUpdates) {
               localePort.current = opened;
@@ -180,6 +214,7 @@ export function BrowserPluginView({
                 locale: latestLocale.current,
               });
             }
+            snapshotSent = true;
             setReading(true);
             if (prepared.feed === "derived") {
               await readBrowserViewDerived(
@@ -187,8 +222,8 @@ export function BrowserPluginView({
                 view,
                 opened,
                 prepared.authorize,
-                fail,
-                signal,
+                failReading,
+                readingSignal,
               );
             } else {
               await readBrowserViewRaw(
@@ -196,11 +231,11 @@ export function BrowserPluginView({
                 view.target,
                 opened,
                 prepared.authorize,
-                fail,
-                signal,
+                failReading,
+                readingSignal,
               );
             }
-          })().catch(fail);
+          })().catch(failReading);
         },
         { signal },
       );
@@ -215,8 +250,6 @@ export function BrowserPluginView({
         "abort",
         () => {
           clearTimeout(timer);
-          if (localePort.current === port) localePort.current = null;
-          port?.close();
           frame.remove();
         },
         { once: true },
