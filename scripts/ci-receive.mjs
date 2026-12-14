@@ -50,12 +50,42 @@ export function inputTiming(sample, browser) {
   const queueMs = deliveredMs - eventMs;
   const totalMs = nextFrameMs - eventMs;
   const gap = preRenderWindow(sample, browser);
+  const work = sample.mainThreadMs;
+  if (work?.deliveryTaskEndMs !== undefined) {
+    const end = work.deliveryTaskEndMs;
+    assert(Number.isFinite(end) && end >= deliveredMs);
+    const split = Math.min(end, nextFrameMs);
+    const {
+      afterDelivery: all,
+      afterDeliveryInTask: same,
+      afterDeliveryLater: later,
+    } = work;
+    for (const key of Object.keys({ ...all, ...same, ...later })) {
+      const first = same[key] ?? 0;
+      const second = later[key] ?? 0;
+      assert(first >= 0 && first <= split - deliveredMs + 1e-6);
+      assert(second >= 0 && second <= nextFrameMs - split + 1e-6);
+      assert(Math.abs(first + second - all[key]) < 1e-6);
+    }
+  }
+  let resumeFocusOverlapMs;
+  if (browser.resumeFocus) {
+    const { startMs, endMs } = browser.resumeFocus;
+    assert(
+      Number.isFinite(startMs) && Number.isFinite(endMs) && startMs <= endMs,
+    );
+    resumeFocusOverlapMs = Math.max(
+      0,
+      Math.min(endMs, nextFrameMs) - Math.max(startMs, deliveredMs),
+    );
+  }
   return {
     action,
     chunks: sample.chunks,
     ...(sample.mainThreadMs && { mainThreadMs: sample.mainThreadMs }),
     queueMs,
     afterDeliveryMs: nextFrameMs - deliveredMs,
+    ...(resumeFocusOverlapMs !== undefined && { resumeFocusOverlapMs }),
     deliveryPhasesMs: gap
       ? {
           throughLastScript: gap.last - deliveredMs,

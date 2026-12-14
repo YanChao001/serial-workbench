@@ -177,6 +177,11 @@ const receiveTasks = new Map([
   ["RunTask", "task"],
   ["EventDispatch", "dispatch"],
   ["FunctionCall", "callback"],
+  ["RunMicrotasks", "microtasks"],
+  ["TimerFire", "timer"],
+  ["EvaluateScript", "script"],
+  ["MajorGC", "gc"],
+  ["MinorGC", "gc"],
   ["Blink.ForcedStyleAndLayout.UpdateTime", "forcedLayout"],
   ["UpdateLayoutTree", "style"],
   ["Layout", "layout"],
@@ -243,7 +248,7 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     }
   }
   for (const spans of groups.values())
-    spans.sort((a, b) => a.startMs - b.startMs);
+    spans.sort((a, b) => a.startMs - b.startMs || b.durationMs - a.durationMs);
   const forcedShape = intersectSpans(
     groups.get("forcedLayout"),
     groups.get("shapeText"),
@@ -286,6 +291,9 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
         ({ startMs, durationMs }) =>
           startMs <= deliveredMs && deliveredMs < startMs + durationMs,
       );
+    const deliveryTaskEndMs =
+      deliveryTask && deliveryTask.startMs + deliveryTask.durationMs;
+    const split = Math.min(deliveryTaskEndMs ?? nextFrameMs, nextFrameMs);
     const changes = report.textChangesMs;
     const previous = changes?.findLast((ms) => ms <= eventMs);
     sample.mainThreadMs = {
@@ -306,6 +314,9 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
       }),
       queue: windowMs(eventMs, deliveredMs),
       ...(deliveryTask && {
+        deliveryTaskEndMs,
+        afterDeliveryInTask: windowMs(deliveredMs, split),
+        afterDeliveryLater: windowMs(split, nextFrameMs),
         queueInDeliveryTask: windowMs(
           Math.max(eventMs, deliveryTask.startMs),
           deliveredMs,

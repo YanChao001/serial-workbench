@@ -20,6 +20,31 @@ const timing = {
   frameProbe: { pageStartMs: 100, longFrames: null },
 };
 
+test("checks the delivery task split and clips the resume focus to the observed window", () => {
+  const mainThreadMs = {
+    deliveryTaskEndMs: 80,
+    afterDelivery: { task: 50, callback: 20 },
+    afterDeliveryInTask: { task: 30, callback: 12 },
+    afterDeliveryLater: { task: 20, callback: 8 },
+  };
+  const measure = (change = {}, startMs = 106, endMs = 125) =>
+    inputTiming(
+      { ...sample, mainThreadMs: { ...mainThreadMs, ...change } },
+      { ...timing, resumeFocus: { startMs, endMs } },
+    );
+  assert.equal(measure().resumeFocusOverlapMs, 4);
+  assert.equal(measure({}, 111, 112).resumeFocusOverlapMs, 0);
+  assert.equal(inputTiming(sample, timing).resumeFocusOverlapMs, undefined);
+  assert.throws(() => measure({ deliveryTaskEndMs: 49 }));
+  assert.throws(() =>
+    measure({ afterDeliveryLater: { task: 21, callback: 8 } }),
+  );
+  assert.throws(() =>
+    measure({ afterDeliveryInTask: { task: 30, callback: NaN } }),
+  );
+  assert.throws(() => measure({}, 110, 109));
+});
+
 test("receive timing aligns both clocks, reports overlap without adding whole script durations", () => {
   const frames = [
     { startMs: 0, durationMs: 60, scripts: [] },

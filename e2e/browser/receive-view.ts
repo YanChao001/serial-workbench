@@ -179,6 +179,8 @@ export async function checkSlowReceive(
         endMs: number;
         focused: boolean;
       }[] = [];
+      let resumeFocus:
+        { startMs: number; endMs: number; focused: boolean } | undefined;
       let measuringTail = false;
       const record = (event: Event) => {
         // 先记捕获回调入口，查找目标和识别操作的时间属于送达之后。
@@ -312,6 +314,22 @@ export async function checkSlowReceive(
           freezeFocus.push({ checkMs, startMs, endMs, focused });
           return focused;
         },
+        focusResume(
+          button: HTMLElement | SVGElement,
+          editor: HTMLElement | SVGElement,
+        ) {
+          // 恢复时就切回草稿框。沿用当前页面时钟，不额外轮询或等待一帧。
+          button.addEventListener("click", () => editor.focus(), {
+            once: true,
+          });
+          const startMs = performance.now() - started;
+          button.focus();
+          resumeFocus = {
+            startMs,
+            endMs: performance.now() - started,
+            focused: document.activeElement === button,
+          };
+        },
         beginTail() {
           if (count() < totalChunks * 0.75) return false;
           measuringTail = true;
@@ -337,6 +355,7 @@ export async function checkSlowReceive(
             discontinuity,
             controls,
             freezeFocus,
+            resumeFocus,
             tailControls,
             framesMs,
             textProgress,
@@ -414,11 +433,10 @@ export async function checkSlowReceive(
     const [unchanged] = await Promise.all([
       payload.textContent(),
       expect(draft).toHaveValue(prefix + during),
-      toggle.evaluate((button, editor) => {
-        // 恢复时就切回草稿框，避免恢复后的整页排版拖延下一次键盘操作。
-        button.addEventListener("click", () => editor.focus(), { once: true });
-        button.focus();
-      }, editor),
+      probe.evaluate(
+        (probe, { toggle, editor }) => probe.focusResume(toggle, editor),
+        { toggle, editor },
+      ),
     ]);
     expect(unchanged).toBe(snapshot.text);
     await page.keyboard.press("Space");
@@ -521,6 +539,12 @@ export async function checkSlowReceive(
   expect(focus.startMs).toBeLessThanOrEqual(focus.endMs);
   expect(focus.endMs).toBeLessThanOrEqual(
     samples.controls[prefix.length]!.deliveredMs,
+  );
+  const resumeFocus = samples.resumeFocus;
+  if (!resumeFocus?.focused) throw new Error("Missing resume focus timing");
+  expect(resumeFocus.startMs).toBeLessThanOrEqual(resumeFocus.endMs);
+  expect(resumeFocus.endMs).toBeLessThanOrEqual(
+    samples.controls[prefix.length + 1 + during.length]!.deliveredMs,
   );
   if (items)
     expect(

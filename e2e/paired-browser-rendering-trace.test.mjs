@@ -41,12 +41,62 @@ test("receive trace clips nested work to both phases on the marked thread only",
     queue: { task: 5, layout: 2 },
     queueInDeliveryTask: { task: 5, layout: 2 },
     afterDelivery: { task: 10, layout: 7 },
+    deliveryTaskEndMs: 30,
+    afterDeliveryInTask: { task: 10, layout: 7 },
+    afterDeliveryLater: {},
   });
   assert.deepEqual(report.tailControls[0].mainThreadMs, {
     queue: { task: 1 },
     queueInDeliveryTask: { task: 1 },
     afterDelivery: { task: 4 },
+    deliveryTaskEndMs: 30,
+    afterDeliveryInTask: { task: 4 },
+    afterDeliveryLater: {},
   });
+});
+
+test("splits callbacks and later tasks at the outer delivery task even for equal starts", () => {
+  const mark = { name: "swb-receive-start", ts: 0, pid: 1, tid: 2 };
+  const span = (name, ts, dur) => ({
+    ...mark,
+    name,
+    ts: ts * 1000,
+    dur: dur * 1000,
+    ph: "X",
+  });
+  const report = {
+    pageStartMs: 0,
+    controls: [
+      { eventMs: 0, deliveredMs: 3, nextFrameMs: 17 },
+      { eventMs: 9, deliveredMs: 10, nextFrameMs: 17 },
+    ],
+    tailControls: [],
+  };
+  const traceEvents = [
+    mark,
+    span("RunTask", 1, 4),
+    span("ThreadControllerImpl::RunTask", 1, 8),
+    span("FunctionCall", 2, 4),
+    span("RunMicrotasks", 6, 2),
+    span("RunTask", 12, 9),
+    span("TimerFire", 13, 7),
+    span("FunctionCall", 14, 6),
+  ];
+  summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 0, report);
+  const [first, missing] = report.controls.map((s) => s.mainThreadMs);
+  assert.equal(first.deliveryTaskEndMs, 9);
+  assert.deepEqual(first.afterDeliveryInTask, {
+    task: 6,
+    callback: 3,
+    microtasks: 2,
+  });
+  assert.deepEqual(first.afterDeliveryLater, {
+    task: 5,
+    timer: 4,
+    callback: 3,
+  });
+  assert.equal(missing.deliveryTaskEndMs, undefined);
+  assert.equal(missing.afterDeliveryLater, undefined);
 });
 
 test("receive trace restricts pre-render activity to the gap after the last observed script", () => {
