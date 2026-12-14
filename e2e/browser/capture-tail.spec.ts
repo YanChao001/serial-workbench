@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { defaults } from "./json-fixtures";
 import { readFile, writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -927,14 +928,7 @@ test("closing a recording before its panel loads only reads the remaining tab", 
       },
     },
   });
-  let release!: () => void;
-  const allowed = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/assets/capture-tail-panel-*.js", async (route) => {
-    await allowed;
-    await route.continue();
-  });
+  const { release } = await holdWorkbenchChunk(page, "capture-tail-panel");
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   try {
     await page.goto("./#/");

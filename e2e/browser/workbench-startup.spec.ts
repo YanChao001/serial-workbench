@@ -1,7 +1,29 @@
 /// <reference lib="dom" />
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+function scriptSnapshot(start: number) {
+  const readyMs = performance.now() - start;
+  const scripts = performance
+    .getEntriesByType("resource")
+    .filter(
+      (item): item is PerformanceResourceTiming =>
+        item instanceof PerformanceResourceTiming &&
+        new URL(item.name).pathname.endsWith(".js") &&
+        item.startTime >= start,
+    )
+    .map((item) => ({
+      file: new URL(item.name).pathname.split("/").at(-1),
+      bytes: item.decodedBodySize,
+    }));
+  return {
+    readyMs,
+    scripts,
+    jsBytes: scripts.reduce((sum, item) => sum + item.bytes, 0),
+  };
+}
 
 test("cold workbench opens a virtual port after loading its initial scripts", async ({
   page,
@@ -20,25 +42,7 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   await expect(
     page.getByRole("textbox", { name: "Send draft", exact: true }),
   ).toBeEditable();
-  const navigation = await page.evaluate(() => {
-    const readyMs = performance.now();
-    const scripts = performance
-      .getEntriesByType("resource")
-      .filter(
-        (item): item is PerformanceResourceTiming =>
-          item instanceof PerformanceResourceTiming &&
-          new URL(item.name).pathname.endsWith(".js"),
-      )
-      .map(({ name, decodedBodySize }) => ({
-        file: new URL(name).pathname.split("/").at(-1),
-        bytes: decodedBodySize,
-      }));
-    return {
-      readyMs,
-      jsBytes: scripts.reduce((sum, item) => sum + item.bytes, 0),
-      scripts,
-    };
-  });
+  const navigation = await page.evaluate(scriptSnapshot, 0);
   const after = (await cdp.send("Performance.getMetrics")).metrics;
   const elapsed = (name: string) => {
     const start = before.find((item) => item.name === name)?.value;
@@ -68,6 +72,8 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   }
   for (const tool of [
     "workbench-tools-",
+    "workspace-editor-",
+    "command-sequence-tool-",
     "metrics-panel-",
     "encoding-detection-",
     "protocol-fields-",
@@ -97,7 +103,42 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   ).toBeEnabled();
 });
 
+test("connection parameters load without workspace and command editors", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await page.goto("./#/");
+  const button = page.getByRole("button", {
+    name: "Connection parameters",
+    exact: true,
+  });
+  await button.click({ trial: true });
+  const start = await page.evaluate(() => performance.now());
+  await button.click();
+  await expect(
+    page.getByRole("combobox", { name: "Baud rate", exact: true }),
+  ).toBeVisible();
+  const record = await page.evaluate(scriptSnapshot, start);
+  await writeFile(
+    info.outputPath("parameters.json"),
+    JSON.stringify(record, null, 2),
+  );
+  expect(
+    record.scripts.some(({ file }) => file?.startsWith("workbench-tools-")),
+  ).toBe(true);
+  expect(
+    record.scripts.filter(
+      ({ file }) =>
+        file?.startsWith("workspace-editor-") ||
+        file?.startsWith("command-sequence-tool-"),
+    ),
+  ).toEqual([]);
+});
+
 for (const [name, chunk, trigger] of [
+  ["Workspace", "workspace-editor", "Workspace"],
   ["Activity", "activity-panel", "Activity"],
   ["Logs", "workbench-log-panel", "Workspace menu"],
 ] as const) {
@@ -105,14 +146,7 @@ for (const [name, chunk, trigger] of [
     page,
   }) => {
     await seedWorkbenchFixture(page, {});
-    let release!: () => void;
-    const allowed = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(`**/assets/${chunk}-*.js`, async (route) => {
-      await allowed;
-      await route.continue();
-    });
+    const { release, requests } = await holdWorkbenchChunk(page, chunk);
     const button = page.getByRole("button", { name: trigger, exact: true });
     const dialog = page.getByRole("dialog", { name, exact: true });
     const open = async () => {
@@ -123,6 +157,7 @@ for (const [name, chunk, trigger] of [
     try {
       await page.goto("./#/");
       await open();
+      await expect.poll(requests).toBe(1);
       await expect(dialog.getByRole("status")).toHaveText("Loading…");
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
@@ -131,6 +166,12 @@ for (const [name, chunk, trigger] of [
       release();
     }
     await open();
+    if (name === "Workspace") {
+      await expect(
+        dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
+      ).toBeVisible();
+      return;
+    }
     await expect(
       dialog.getByText(name === "Logs" ? "All modules" : "No tasks", {
         exact: true,

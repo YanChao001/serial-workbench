@@ -39,7 +39,6 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import { SessionControls } from "./session-controls";
 import { DeviceLibrary } from "./device-library";
 import { VirtualSerialPairsPanel } from "./virtual-serial-pairs-panel";
-import { WorkspaceEditor } from "./workspace-editor";
 import { WorkspacePicker } from "./workspace-picker";
 import { WorkspaceStartup } from "./workspace-startup";
 import {
@@ -84,10 +83,7 @@ import { DiagnosticPanel } from "./diagnostic-panel";
 import { FramingTool } from "./framing-tool";
 import { UartWaveformTool } from "./uart-waveform-tool";
 import { waveformActions } from "./uart-waveform-model";
-import {
-  CommandSequenceTool,
-  type CommandSequenceDraft,
-} from "./command-sequence-tool";
+import type { CommandSequenceDraft } from "./command-sequence-tool";
 import {
   builtinCommandSequenceAction,
   commandSequenceAction,
@@ -115,6 +111,12 @@ import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { CharacterRemapTool } from "./character-remap-tool";
 import type { WorkbenchTool, WorkbenchToolContext } from "./workspace-layout";
 
+const WorkspaceEditor = lazy(async () => ({
+  default: (await import("./workspace-editor")).WorkspaceEditor,
+}));
+const CommandSequenceTool = lazy(async () => ({
+  default: (await import("./command-sequence-tool")).CommandSequenceTool,
+}));
 const FirmwareTool = lazy(async () => ({
   default: (await import("./firmware-tool")).FirmwareTool,
 }));

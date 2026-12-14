@@ -109,6 +109,17 @@ export default defineConfig(({ mode, command, isPreview }) => {
                 includeDependenciesRecursively: false,
                 test: /\/src\/features\/workbench\/(?:operation-text|metric-format)\.ts$/,
               },
+              // 两个按需编辑器和首屏共用的会话模型，不把编辑器组件带入首屏。
+              {
+                name: "workbench-models",
+                includeDependenciesRecursively: false,
+                test: /\/src\/features\/workbench\/(?:workspace-model|view-device|serial-configuration|reconnect-status|stream-model)\.ts$/,
+              },
+              {
+                name: "workbench-actions",
+                includeDependenciesRecursively: false,
+                test: /\/src\/features\/workbench\/(?:transfer-capture-actions|use-tool-action-availability|workbench-dialog-exit|workbench-icon-button|operation-details)\.tsx?$/,
+              },
               {
                 name: "host-validators",
                 test: /\/contracts\/src\/generated\/validators\.mjs$/,
