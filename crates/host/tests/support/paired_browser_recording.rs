@@ -3,6 +3,8 @@ use receive::CHUNKS;
 
 use tokio::time::sleep;
 
+const STOP_LIMIT: Duration = Duration::from_secs(8);
+
 #[path = "rx_recording.rs"]
 mod rx_recording;
 
@@ -206,7 +208,7 @@ impl Recording {
                 assert!(written < CHUNKS as u64);
                 let paired = metrics(f, control).await;
                 let stopped = if stop_during_receive {
-                    Some(self.seal(f, target, control).await)
+                    Some(self.seal(f, target, control, STOP_LIMIT).await)
                 } else {
                     None
                 };
@@ -260,11 +262,23 @@ impl Recording {
         control: &HostClient,
         chunks: usize,
     ) -> (serde_json::Value, HostMetrics) {
+        self.stop_and_verify_with_limit(f, target, control, chunks, STOP_LIMIT)
+            .await
+    }
+
+    pub(super) async fn stop_and_verify_with_limit(
+        &self,
+        f: &Fixture,
+        target: &Target,
+        control: &HostClient,
+        chunks: usize,
+        limit: Duration,
+    ) -> (serde_json::Value, HostMetrics) {
         // 每次内存对端读取对应一条 RX，最后一次 session.metrics 可能早于录制队列写完。
         let wait = Instant::now();
         let progress = self.written(f, control, chunks).await;
         let wait_us = wait.elapsed().as_micros();
-        let (mut sealed, after, count, _) = self.seal(f, target, control).await;
+        let (mut sealed, after, count, _) = self.seal(f, target, control, limit).await;
         assert_eq!(count, chunks as u64);
         sealed["lastWriteWaitUs"] = json!(wait_us);
         sealed["writeWait"] = json!({
@@ -279,6 +293,7 @@ impl Recording {
         f: &Fixture,
         target: &Target,
         control: &HostClient,
+        limit: Duration,
     ) -> (serde_json::Value, HostMetrics, u64, Instant) {
         let request = ipc::invoke_request(
             &f.client,
@@ -287,22 +302,22 @@ impl Recording {
             json!({"captureRef":self.live}),
         );
         let issued = Instant::now();
-        let (admission_us, (stop, stop_us), (owner, owner_us)) =
-            timeout(Duration::from_secs(8), async {
-                let reply = f.client.request(request).await.unwrap();
-                let RpcResult::Operation(admission) = ipc::success(reply) else {
-                    panic!("Expected capture stop admission")
-                };
-                let admission_us = issued.elapsed().as_micros();
-                assert_ne!(admission.operation.operation_id, self.owner);
-                let (stop, owner) = tokio::join!(
-                    settled(f, &admission.operation.operation_id, issued),
-                    settled(f, &self.owner, issued)
-                );
-                (admission_us, stop, owner)
-            })
+        let reply = timeout(STOP_LIMIT, f.client.request(request))
             .await
-            .expect("Capture stop and owner did not both settle in time");
+            .expect("Capture stop admission timed out")
+            .unwrap();
+        let RpcResult::Operation(admission) = ipc::success(reply) else {
+            panic!("Expected capture stop admission")
+        };
+        let admission_us = issued.elapsed().as_micros();
+        assert_ne!(admission.operation.operation_id, self.owner);
+        let ((stop, stop_us), (owner, owner_us)) = tokio::time::timeout_at(
+            (issued + limit).into(),
+            async {tokio::join!(
+                settled(f, &admission.operation.operation_id, issued),
+                settled(f, &self.owner, issued)
+            )},
+        ).await.unwrap_or_else(|_| panic!("Capture stop and owner did not both settle within {limit:?}, admitted after {admission_us} us"));
         let finished = Instant::now();
         assert_eq!(stop.summary, owner.summary);
         assert_eq!(stop.capture_ref, owner.capture_ref);
