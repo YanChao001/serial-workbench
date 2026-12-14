@@ -75,6 +75,17 @@ export function inputTiming(sample, browser) {
       nextFrameMs - split,
     );
   }
+  if (work?.beforeAppend !== undefined || work?.fromAppend !== undefined) {
+    const first = work.appends?.find(({ atMs }) => atMs >= deliveredMs);
+    assert(first && Number.isFinite(first.atMs) && first.atMs <= nextFrameMs);
+    checkTaskSplit(
+      work.afterDelivery,
+      work.beforeAppend,
+      work.fromAppend,
+      first.atMs - deliveredMs,
+      nextFrameMs - first.atMs,
+    );
+  }
   if (work?.keydownStartMs !== undefined) {
     assert(action === "keydown" && work.deliveryTaskEndMs !== undefined);
     const inTask = work.queueInDeliveryTask?.task ?? 0;

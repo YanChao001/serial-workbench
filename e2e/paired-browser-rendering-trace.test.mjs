@@ -280,6 +280,7 @@ test("receive input separates frame work from the task delivering the event", ()
   assert.equal(report.controls[0].mainThreadMs.queueInDeliveryTask, undefined);
   const { queue, queueInDeliveryTask, afterDelivery } =
     report.tailControls[0].mainThreadMs;
+  assert.equal(report.tailControls[0].mainThreadMs.beforeAppend, undefined);
   assert.deepEqual(report.tailControls[0].mainThreadMs.textChanges, {
     lastBeforeEventMs: 0,
     inQueue: 2,
@@ -335,9 +336,13 @@ test("receive appends keep only the latest prior mark and stop at the next appen
     tailControls: [{ eventMs: 3, deliveredMs: 5, nextFrameMs: 11 }],
   };
   summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 1, report);
-  assert.deepEqual(report.controls[0].mainThreadMs.appends, [
-    { path: "sync", atMs: 1 },
-  ]);
+  const first = report.controls[0].mainThreadMs;
+  const tail = report.tailControls[0].mainThreadMs;
+  assert.deepEqual(first.beforeAppend, { task: 0.5 });
+  assert.deepEqual(first.fromAppend, { task: 0.5 });
+  assert.deepEqual(tail.beforeAppend, { task: 4, layout: 1.5 });
+  assert.deepEqual(tail.fromAppend, { task: 2, shapeText: 1 });
+  assert.deepEqual(first.appends, [{ path: "sync", atMs: 1 }]);
   assert.deepEqual(report.tailControls[0].mainThreadMs.appends, [
     { path: "user-visible", atMs: 3, layoutDelayMs: 0.5 },
     { path: "frame", atMs: 4, layoutDelayMs: 2 },
