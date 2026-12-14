@@ -749,6 +749,15 @@ test("Windows gates real Chromium file transfer, experiments and held sends and 
     step,
     /paired_browser_held_send_settles_two_writes_and_stops_on_release/,
   );
+  assert.match(step, /SWB_TEST_HISTORY_BROWSER_OUTPUT="\$output\/history"/);
+  assert.match(
+    step,
+    /--test device_runtime_host[^\n]*\n\s+paired_browser_reconnect::paired_browser_resends_history_in_preview_order[^\n]*\n\s+-- --ignored --exact --test-threads=1/,
+  );
+  assert.match(step, /历史重发测试进程失败/);
+  assert.match(step, /历史重发收据缺失/);
+  assert.match(step, /history\/host-receipt\.json/);
+  assert.match(step, /history\/browser-receipt\.json/);
   assert.match(step, /按住连发测试进程失败/);
   assert.match(step, /按住连发收据缺失/);
   assert.match(step, /hold-send\/host-receipt\.json/);
@@ -759,7 +768,7 @@ test("Windows gates real Chromium file transfer, experiments and held sends and 
   );
   assert.doesNotMatch(
     step,
-    /\b(?:cat|tee)\b.*(?:transfer|experiment|hold-send)\.log/,
+    /\b(?:cat|tee)\b.*(?:transfer|experiment|history|hold-send)\.log/,
   );
   assert.match(
     step,

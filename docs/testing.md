@@ -226,7 +226,7 @@ macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `ar
 
 期限内的事件可能在下一次轮询才被读到。边界用例固定事件源时间，单独控制观察进度，核对最后一次读取和完整来源。真实运行再验证跨进程接线及结果一致性。
 
-Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑文件交接、实验包交换、字符重映射和按住连发。MicroPython 设备文件按专项步骤单独复验。 [真实配对工作台专项](./acceptance/lan.md#真实配对工作台专项)
+Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑文件交接、实验包交换、字符重映射、[历史重发](./acceptance/io.md#发送历史io-06)和按住连发。MicroPython 设备文件按专项步骤单独复验。 [真实配对工作台专项](./acceptance/lan.md#真实配对工作台专项)
 
 Git Bash 以 `cygpath` 转换运行器临时路径供 Cargo 与 Node 共用。日志、截图和原始回执留在该目录，CI 分别报告进程失败和收据缺失。按住连发的 Host、浏览器两份回执均存在且用例通过后，作业摘要记录候选提交、两笔 Raw 写入、精确回显和松手停写。
 

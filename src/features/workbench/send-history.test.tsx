@@ -274,23 +274,28 @@ it("stops the batch when write access is lost even if it recovers before the rec
   );
 });
 
-it("stops on a partial receipt and reports the admitted operation", async () => {
-  const { user, send, wait } = setup();
-  const submit = await preview(user);
-  wait.mockImplementationOnce(async (operation) =>
-    result(operation.operationId, "AP8=", false),
-  );
-  await user.click(submit);
-  await waitFor(() =>
+it.each(["partial", "unknown"])(
+  "stops on a %s receipt and reports the admitted operation",
+  async (outcome) => {
+    const { user, send, wait } = setup();
+    const submit = await preview(user);
+    wait.mockImplementationOnce(async (operation) =>
+      outcome === "unknown"
+        ? tx(operation.operationId, { state: "unknown" })
+        : result(operation.operationId, "AP8=", false),
+    );
+    await user.click(submit);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Batch stopped after 0 confirmed writes.",
+      ),
+    );
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Batch stopped after 0 confirmed writes.",
-    ),
-  );
-  expect(screen.getByRole("status")).toHaveTextContent(
-    "Last admitted operation new-1",
-  );
-  expect(send).toHaveBeenCalledOnce();
-});
+      "Last admitted operation new-1",
+    );
+    expect(send).toHaveBeenCalledOnce();
+  },
+);
 
 it("revalidates previewed contents and sends nothing when the input has changed", async () => {
   const { user, read, send } = setup();
