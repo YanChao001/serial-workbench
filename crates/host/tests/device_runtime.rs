@@ -1048,6 +1048,36 @@ async fn reconnect_discards_late_open_when_the_port_moves_during_capabilities() 
 
 #[tokio::test]
 async fn reconnect_stops_when_an_unpublished_handle_fails_to_close() {
+    assert_reopen_cleanup_failure(false).await;
+}
+
+#[tokio::test]
+async fn reconnect_stops_before_rebind_when_unpublished_cleanup_fails() {
+    assert_reopen_cleanup_failure(true).await;
+}
+
+async fn add_duplicate_during_reopen(f: &PendingReopen) {
+    let devices = f.h.host.devices();
+    let mut duplicate = f.original.clone();
+    duplicate.device_id = id("duplicate-provider-id");
+    duplicate.system_name = "COM43".into();
+    duplicate.fingerprint.topology_path = Some("socket-b".into());
+    f.provider
+        .devices
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .push(duplicate);
+    let list = tokio::time::timeout(Duration::from_secs(3), devices.refresh())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(list.devices.contains(&f.original));
+    assert!(list.devices.iter().any(|d| d.system_name == "COM43"));
+}
+
+async fn assert_reopen_cleanup_failure(duplicate: bool) {
     let close = Arc::new(Gate::default());
     let f = delayed_reconnect_with_limit(
         ReopenStage::Capabilities {
@@ -1057,7 +1087,12 @@ async fn reconnect_stops_when_an_unpublished_handle_fails_to_close() {
     )
     .await;
     let device = f.h.device(f.original.device_id.as_str());
-    move_port_during_reopen(&f, false).await;
+    if duplicate {
+        add_duplicate_during_reopen(&f).await;
+        f.gate.release();
+    } else {
+        move_port_during_reopen(&f, false).await;
+    }
     close.entered().await;
     // 退避到期且目录已刷新，未完成的清理不能消耗新的尝试。
     f.h.clock.advance_ms(1_000);
@@ -1072,15 +1107,13 @@ async fn reconnect_stops_when_an_unpublished_handle_fails_to_close() {
     assert_eq!(during.state, SessionState::Disconnected);
     let pending = during.reconnect.unwrap();
     assert_eq!(pending.attempts, U64::from(1));
-    assert!(matches!(
-        pending.state,
-        ReconnectState::Attempting | ReconnectState::Waiting
-    ));
+    assert_eq!(pending.state, ReconnectState::Attempting);
     await_reconnect_state(&f.h, &device, &f.old, "stopped").await;
     let stopped = devices.snapshot(&f.old).await.unwrap().reconnect.unwrap();
     assert_eq!(stopped.attempts, U64::from(1));
     assert_eq!(stopped.last_error.unwrap().code, "CONTROL_UNKNOWN");
     assert_eq!(f.h.probe.opens.load(Ordering::SeqCst), 2);
+    assert!(f.h.probe.writes.lock().unwrap().is_empty());
     let shutdown = f.h.host.shutdown().await.unwrap_err();
     assert_eq!(shutdown.code, "SHUTDOWN_INCOMPLETE");
     let report: ShutdownReport =
@@ -1164,23 +1197,7 @@ async fn assert_renumbered_reconnect(stage: ReopenStage, restore_original: bool)
 async fn reconnect_requires_rebind_when_a_duplicate_appears_during_open() {
     let f = delayed_reconnect(ReopenStage::Open).await;
     let devices = f.h.host.devices();
-    let mut duplicate = f.original.clone();
-    duplicate.device_id = id("duplicate-provider-id");
-    duplicate.system_name = "COM43".into();
-    duplicate.fingerprint.topology_path = Some("socket-b".into());
-    f.provider
-        .devices
-        .lock()
-        .unwrap()
-        .as_mut()
-        .unwrap()
-        .push(duplicate);
-    let list = tokio::time::timeout(Duration::from_secs(3), devices.refresh())
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(list.devices.contains(&f.original));
-    assert!(list.devices.iter().any(|d| d.system_name == "COM43"));
+    add_duplicate_during_reopen(&f).await;
 
     // 在下一次扫描前就必须处理已确认的歧义，不能先转回普通退避等待。
     let scan = Arc::new(Gate::default());

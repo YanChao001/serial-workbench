@@ -4094,7 +4094,7 @@ impl DeviceService {
             let mut target = target;
             let mut schedule: Option<super::ReconnectResponsibility> = None;
             let mut refresh_after: Option<(u64, bool)> = None;
-            let mut retry_error = None;
+            let mut pending_status = None;
             let mut attempts = 0;
             loop {
                 let Some(inner) = weak.upgrade() else {
@@ -4111,7 +4111,7 @@ impl DeviceService {
                     responsibility.session_epoch != snapshot.session_epoch
                 }) {
                     schedule = None;
-                    retry_error = None;
+                    pending_status = None;
                     attempts = 0;
                 }
                 let checked = {
@@ -4202,6 +4202,7 @@ impl DeviceService {
                     if settled {
                         let initial = schedule.is_none();
                         if initial {
+                            pending_status = Some((ReconnectState::Waiting, None));
                             refresh_after = None;
                             schedule = super::ReconnectResponsibility::new(
                                 admission.actor.id().clone(),
@@ -4211,15 +4212,14 @@ impl DeviceService {
                             )
                             .ok();
                         }
-                        if initial || retry_error.is_some() {
+                        if let Some((state, error)) = pending_status.take() {
+                            let rebind = state == ReconnectState::RequiresRebind;
                             let _ = service
-                                .reconnect_status(
-                                    &session,
-                                    ReconnectState::Waiting,
-                                    attempts,
-                                    retry_error.take(),
-                                )
+                                .reconnect_status(&session, state, attempts, error)
                                 .await;
+                            if rebind {
+                                break;
+                            }
                         }
                         // 断线时先查是否需要重绑，实际打开前须等退避到期后发起的新扫描。
                         // 每个阶段只请求一次，等候期间继续轮询停止和撤权。
@@ -4329,21 +4329,17 @@ impl DeviceService {
                                             attempts = 0;
                                         }
                                         Err(error) if error.code == "REQUIRES_REBIND" => {
-                                            let _ = service
-                                                .reconnect_status(
-                                                    &session,
-                                                    ReconnectState::RequiresRebind,
-                                                    attempts,
-                                                    Some(error),
-                                                )
-                                                .await;
-                                            break;
+                                            // 锁存身份歧义。复核原授权和清理结果后再提示重绑，不再扫描。
+                                            pending_status =
+                                                Some((ReconnectState::RequiresRebind, Some(error)));
+                                            continue;
                                         }
                                         Err(error) => {
                                             schedule.attempt_failed();
                                             refresh_after = None;
                                             // 等下一轮复核原授权和句柄清理，仍可重试时才发布等待状态。
-                                            retry_error = (!schedule.exhausted()).then_some(error);
+                                            pending_status = (!schedule.exhausted())
+                                                .then_some((ReconnectState::Waiting, Some(error)));
                                             continue;
                                         }
                                     }
@@ -4368,7 +4364,7 @@ impl DeviceService {
                     }
                 } else {
                     schedule = None;
-                    retry_error = None;
+                    pending_status = None;
                 }
                 drop(service);
                 tokio::select! { _ = grants.changed() => {}, _ = tokio::time::sleep(Duration::from_millis(20)) => {} }

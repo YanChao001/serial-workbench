@@ -1328,12 +1328,14 @@ test("connection preflight checks reconnect identity and serializes components o
     "revoke_and_reauthorize_during_reopen_stops_without_publishing_another_wait",
     "reconnect_stops_on_the_last_failed_attempt_without_waiting_again",
     "reconnect_stops_when_an_unpublished_handle_fails_to_close",
+    "reconnect_requires_rebind_when_a_duplicate_appears_during_open",
+    "reconnect_stops_before_rebind_when_unpublished_cleanup_fails",
   ]) {
     assert.ok(reconnect.includes(name), name);
   }
   assert.ok(
     step.includes(
-      `grep -F 'test result: ok. 7 passed; 0 failed; 0 ignored;' "$output/reconnect.log"`,
+      `grep -F 'test result: ok. 9 passed; 0 failed; 0 ignored;' "$output/reconnect.log"`,
     ),
   );
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
