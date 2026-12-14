@@ -54,7 +54,7 @@ import {
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { stateScopeKey } from "@/lib/host-scope";
 import { receiveEncodingFor } from "@/lib/text-encoding";
-import { diffWorkspaceImport } from "./workspace-import";
+import { diffWorkspaceImport, workspaceImportHeader } from "./workspace-import";
 import { WorkspaceConfigurationSummary } from "./workspace-configuration-summary";
 import { WorkspaceConfigurationExport } from "./workspace-configuration-export";
 import {
@@ -164,6 +164,8 @@ export type WorkspaceEditorLabels = {
   before?: string;
   after?: string;
   noChanges?: string;
+  workspaceFormat?: string;
+  importScope?: string;
   views?: string;
   bindings?: string;
   favorites?: string;
@@ -212,6 +214,7 @@ export type WorkspaceEditorProps = {
   onPreviewImport?: (
     json: string,
     signal: AbortSignal,
+    kind: "workspace" | "configuration",
   ) => Promise<WorkspaceDocument | WorkspaceConfigurationInspection>;
   onApplyConfiguration?: (
     base: WorkspaceDocumentResult,
@@ -334,9 +337,11 @@ function WorkspaceEditorDraft({
       fileActionsButton.current?.focus();
     }
   }, [exportOpen, fileActionsButton, importOpen]);
-  const [importCandidate, setCandidate] = useState<
-    WorkspaceDocument | WorkspaceConfigurationInspection
-  >();
+  const [inspection, setCandidate] = useState<{
+    preview: WorkspaceDocument | WorkspaceConfigurationInspection;
+    version?: string;
+  }>();
+  const importCandidate = inspection?.preview;
   const packagePreview =
     importCandidate && "configuration" in importCandidate
       ? importCandidate
@@ -554,8 +559,9 @@ function WorkspaceEditorDraft({
     const generation = importGeneration.current;
     importPending.current = true;
     try {
+      const { kind, version } = workspaceImportHeader(importJson);
       const { preview, current } = await request(async (signal) => {
-        const preview = await onPreviewImport(importJson, signal);
+        const preview = await onPreviewImport(importJson, signal, kind);
         if (
           !("configuration" in preview) ||
           preview.workspaceRevision === original.document.revision
@@ -572,7 +578,7 @@ function WorkspaceEditorDraft({
         setOriginal(current);
         if (pristine) change(current.document.value);
       }
-      setCandidate(preview);
+      setCandidate({ preview, version });
     } finally {
       if (generation === importGeneration.current)
         importPending.current = false;
@@ -1243,6 +1249,14 @@ function WorkspaceEditorDraft({
                     className="grid min-w-0 gap-2"
                   >
                     <h4 className="text-sm font-medium">{labels.changes}</h4>
+                    <p className="text-xs text-muted-foreground wrap-anywhere">
+                      {!packagePreview && inspection?.version && (
+                        <>
+                          {labels.workspaceFormat} {inspection.version} ·{" "}
+                        </>
+                      )}
+                      {labels.importScope}
+                    </p>
                     {importChanges.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
                         {labels.noChanges ?? "No changes"}

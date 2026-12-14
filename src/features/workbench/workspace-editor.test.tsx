@@ -192,6 +192,8 @@ const labels: WorkspaceEditorLabels = {
   saved: "Configuration saved",
   import: "Import configuration",
   export: "Export configuration",
+  workspaceFormat: "Workspace JSON",
+  importScope: "Startup variables leave imported fields unchanged.",
   importJson: "Configuration content",
   importFile: "Configuration file",
   apply: "Apply import",
@@ -1123,13 +1125,19 @@ it("previews Host-validated JSON against the edited draft and only saves on expl
   });
   clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
-    target: { value: "raw envelope" },
+    target: {
+      value: JSON.stringify({ formatVersion: "0.1", value: candidate }),
+    },
   });
   fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
   await screen.findByRole("region", { name: "Import changes" });
   expect(onPreviewImport).toHaveBeenCalledWith(
-    "raw envelope",
+    JSON.stringify({ formatVersion: "0.1", value: candidate }),
     expect.any(AbortSignal),
+    "workspace",
+  );
+  expect(screen.getByText(/Workspace JSON 0\.1/)).toHaveTextContent(
+    /Startup variables leave imported fields unchanged/,
   );
   expect(screen.getAllByText("Current draft").length).toBeGreaterThan(0);
   expect(screen.getByText("Imported")).toBeInTheDocument();
@@ -1316,6 +1324,7 @@ it("reads a JSON file as text and requires the same explicit Host preview and ap
   expect(onPreviewImport).toHaveBeenCalledWith(
     "file envelope",
     expect.any(AbortSignal),
+    "workspace",
   );
   expect(onSave).not.toHaveBeenCalled();
 });

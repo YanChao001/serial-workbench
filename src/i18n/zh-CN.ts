@@ -1629,6 +1629,9 @@ export const zhCN = {
   "workbench.tools.changed": "修改",
   "workbench.tools.before": "当前草稿",
   "workbench.tools.after": "导入候选",
+  "workbench.tools.workspaceFormat": "工作区 JSON",
+  "workbench.tools.importScope":
+    "SWB_PROFILE 和 SWB_LOG_LEVEL 仅在启动时生效，不覆盖导入的工作区字段。",
   "workbench.tools.noChanges": "没有变化",
   "workbench.tools.views": "视图",
   "workbench.tools.bindings": "设备绑定",

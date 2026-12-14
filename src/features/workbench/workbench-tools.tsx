@@ -27,7 +27,6 @@ import type {
   HostInvocation,
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { isWorkspaceConfiguration } from "./workspace-import";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { isRecord } from "@/lib/settings-model";
 import { nativeErrorText } from "@/lib/native-error";
@@ -768,8 +767,8 @@ export function WorkbenchTools({
                     select: false,
                   })
                 }
-                onPreviewImport={(json, signal) => {
-                  return isWorkspaceConfiguration(json)
+                onPreviewImport={(json, signal, kind) => {
+                  return kind === "configuration"
                     ? host.inspectWorkspaceConfiguration(
                         base.scope.target.id,
                         json,

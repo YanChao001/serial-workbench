@@ -1757,6 +1757,9 @@ export const en = {
   "workbench.tools.changed": "Changed",
   "workbench.tools.before": "Current draft",
   "workbench.tools.after": "Import candidate",
+  "workbench.tools.workspaceFormat": "Workspace JSON",
+  "workbench.tools.importScope":
+    "SWB_PROFILE and SWB_LOG_LEVEL apply at startup and leave imported workspace fields unchanged.",
   "workbench.tools.noChanges": "No changes",
   "workbench.tools.views": "Views",
   "workbench.tools.bindings": "Device bindings",
