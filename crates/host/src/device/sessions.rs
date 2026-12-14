@@ -4094,6 +4094,7 @@ impl DeviceService {
             let mut target = target;
             let mut schedule: Option<super::ReconnectResponsibility> = None;
             let mut refresh_after: Option<(u64, bool)> = None;
+            let mut retry_error = None;
             let mut attempts = 0;
             loop {
                 let Some(inner) = weak.upgrade() else {
@@ -4110,6 +4111,7 @@ impl DeviceService {
                     responsibility.session_epoch != snapshot.session_epoch
                 }) {
                     schedule = None;
+                    retry_error = None;
                     attempts = 0;
                 }
                 let checked = {
@@ -4198,7 +4200,8 @@ impl DeviceService {
                             matches!(lease.state, LeaseState::Active | LeaseState::Revoking)
                         });
                     if settled {
-                        if schedule.is_none() {
+                        let initial = schedule.is_none();
+                        if initial {
                             refresh_after = None;
                             schedule = super::ReconnectResponsibility::new(
                                 admission.actor.id().clone(),
@@ -4207,8 +4210,15 @@ impl DeviceService {
                                 service.inner.clock.clone(),
                             )
                             .ok();
+                        }
+                        if initial || retry_error.is_some() {
                             let _ = service
-                                .reconnect_status(&session, ReconnectState::Waiting, attempts, None)
+                                .reconnect_status(
+                                    &session,
+                                    ReconnectState::Waiting,
+                                    attempts,
+                                    retry_error.take(),
+                                )
                                 .await;
                         }
                         // 断线时先查是否需要重绑，实际打开前须等退避到期后发起的新扫描。
@@ -4332,18 +4342,9 @@ impl DeviceService {
                                         Err(error) => {
                                             schedule.attempt_failed();
                                             refresh_after = None;
-                                            // 最后一次失败仍须复核撤权和句柄清理，期间不再承诺重试。
-                                            if schedule.exhausted() {
-                                                continue;
-                                            }
-                                            let _ = service
-                                                .reconnect_status(
-                                                    &session,
-                                                    ReconnectState::Waiting,
-                                                    attempts,
-                                                    Some(error),
-                                                )
-                                                .await;
+                                            // 等下一轮复核原授权和句柄清理，仍可重试时才发布等待状态。
+                                            retry_error = (!schedule.exhausted()).then_some(error);
+                                            continue;
                                         }
                                     }
                                 }
@@ -4367,6 +4368,7 @@ impl DeviceService {
                     }
                 } else {
                     schedule = None;
+                    retry_error = None;
                 }
                 drop(service);
                 tokio::select! { _ = grants.changed() => {}, _ = tokio::time::sleep(Duration::from_millis(20)) => {} }
