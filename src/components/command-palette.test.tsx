@@ -68,34 +68,43 @@ function Palette({
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
-it("filters registered application actions", () => {
+it("filters registered application actions", async () => {
   render(<Palette />);
-  fireEvent.change(screen.getByRole("combobox", { name: "Quick actions" }), {
-    target: { value: "settings" },
-  });
+  fireEvent.change(
+    await screen.findByRole("combobox", { name: "Quick actions" }),
+    {
+      target: { value: "settings" },
+    },
+  );
   expect(screen.getByRole("option", { name: "Settings" })).toBeVisible();
 });
 
 it("executes registered commands and closes the palette while excluding unavailable actions", async () => {
   const user = userEvent.setup();
   render(<Palette />);
+  const registered = await screen.findByRole("option", {
+    name: "Registered action",
+  });
   expect(
     screen.queryByRole("option", { name: "Unavailable action" }),
   ).not.toBeInTheDocument();
-  await user.click(screen.getByRole("option", { name: "Registered action" }));
+  await user.click(registered);
   expect(execute).toHaveBeenCalledExactlyOnceWith("registered-command");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("shows an empty state for unmatched commands", () => {
+it("shows an empty state for unmatched commands", async () => {
   render(<Palette />);
-  fireEvent.change(screen.getByRole("combobox", { name: "Quick actions" }), {
-    target: { value: "unmatched" },
-  });
+  fireEvent.change(
+    await screen.findByRole("combobox", { name: "Quick actions" }),
+    {
+      target: { value: "unmatched" },
+    },
+  );
   expect(screen.getByText("No matching actions")).toBeVisible();
 });
 
-it("finds editor keys and marks collisions between available registered commands", () => {
+it("finds editor keys and marks collisions between available registered commands", async () => {
   render(
     <Palette
       shortcutHelp
@@ -105,7 +114,7 @@ it("finds editor keys and marks collisions between available registered commands
       }))}
     />,
   );
-  const search = screen.getByRole("searchbox", {
+  const search = await screen.findByRole("searchbox", {
     name: "Search keyboard shortcuts",
   });
   fireEvent.change(search, { target: { value: "F8" } });
