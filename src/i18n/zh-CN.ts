@@ -3089,6 +3089,9 @@ export const zhCN = {
   "workbench.fieldChart.liveResume": "恢复跟随",
   "workbench.fieldChart.liveWaiting": "正在等待字段样本…",
   "workbench.fieldChart.liveCount": "已保留 {retained} / 已采样 {total}",
+  "workbench.fieldChart.liveMissingSlots": "窗口内缺失帧位 {count}",
+  "workbench.fieldChart.liveInvalid": "无效读数 {count}",
+  "workbench.fieldChart.liveSelected": "LTTB 选点 {selected} / 有效点 {valid}",
   "workbench.fieldChart.liveNotice.boundary": "已在来源边界停止采样。",
   "workbench.fieldChart.liveNotice.source":
     "采样来源已过期，请重新扫描当前帧。",

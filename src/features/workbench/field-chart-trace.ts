@@ -17,6 +17,7 @@ export function collectColumnTrace(
   const segments: TracePoint[][] = [];
   let segment: TracePoint[] | undefined;
   let min = Infinity;
+  let validCount = 0;
   let max = -Infinity;
   for (let index = start; index < end; index++) {
     const slot = index % values.length;
@@ -30,11 +31,12 @@ export function collectColumnTrace(
       segments.push(segment);
     }
     segment.push({ index, value });
+    validCount++;
     min = Math.min(min, value);
     max = Math.max(max, value);
   }
   const scale = segments.length ? Math.max(Math.abs(min), Math.abs(max)) : 0;
-  return { segments, min, max, scale: scale || 1, end };
+  return { segments, min, max, scale: scale || 1, end, validCount };
 }
 
 export function collectFieldTrace(

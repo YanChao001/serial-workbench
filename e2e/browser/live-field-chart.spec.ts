@@ -42,7 +42,7 @@ test("live field chart rolls two million-point channels under an independent Raw
     payload.writeUInt16BE(32767 - (index % 32768), index * width + 2);
   }
   const events: Array<Extract<RawEvent, { kind: "rx" }>> = [];
-  function push(start: number, end: number) {
+  function push(start: number, end: number, skipped = 0) {
     const sequence = String(events.length + 3);
     events.push({
       ...anchorEvent,
@@ -50,8 +50,8 @@ test("live field chart rolls two million-point channels under an independent Raw
       time: { ...anchorEvent.time, sourceMonoNs: sequence },
       payload: {
         bytesBase64: payload.subarray(start, end).toString("base64"),
-        byteStart: String(start),
-        byteEnd: String(end),
+        byteStart: String(start + skipped),
+        byteEnd: String(end + skipped),
       },
     });
   }
@@ -59,7 +59,8 @@ test("live field chart rolls two million-point channels under an independent Raw
   for (let index = 5; index < count * width; index += 24_001)
     push(index, Math.min(index + 24_001, count * width));
   const initialPages = events.length;
-  push(count * width, payload.length);
+  // 新到数据跨过一个帧位。暂停窗口不包含该缺口，恢复跟随后可见。
+  push(count * width, payload.length, width);
 
   const frame = payload.subarray(0, width);
   const framePage = Buffer.from(
@@ -352,6 +353,16 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(
     chart.getByRole("img", { name: "Live trace for current" }),
   ).toBeVisible();
+  const coverage = chart.getByText("LTTB selected 640 / 4,096 valid points", {
+    exact: true,
+  });
+  const missing = chart.getByText("Missing frame slots in window 1", {
+    exact: true,
+  });
+  await expect(coverage).toHaveCount(2);
+  await expect(
+    chart.getByText(/Missing frame slots|Invalid readings/),
+  ).toHaveCount(0);
   const latest = events[initialPages - 1]!.eventSeq;
   const previous = events[initialPages - 2]!;
   const firstByte = (count - 1) * width;
@@ -395,6 +406,7 @@ test("live field chart rolls two million-point channels under an independent Raw
     Reflect.get(window, "liveChartRaw").release(available);
   }, events.length);
   await expect(countText).toHaveText("1,000,000 retained / 1,000,008 sampled");
+  await expect(missing).toHaveCount(0);
   await expect(chart.getByText(savedOrigin, { exact: true })).toBeVisible();
   await chart
     .getByRole("button", { name: "Resume chart follow", exact: true })
@@ -402,10 +414,12 @@ test("live field chart rolls two million-point channels under an independent Raw
   const tailEvent = events.at(-1)!.eventSeq;
   await expect(
     chart.getByText(
-      `Events [${tailEvent}, ${BigInt(tailEvent) + 1n}) · Bytes [${(count + tail - 1) * width}, ${payload.length})`,
+      `Events [${tailEvent}, ${BigInt(tailEvent) + 1n}) · Bytes [${(count + tail) * width}, ${payload.length + width})`,
       { exact: true },
     ),
   ).toBeVisible();
+  await expect(missing).toBeVisible();
+  await expect(coverage).toHaveCount(2);
   await chart.screenshot({
     path: info.outputPath("live-million-field-chart.png"),
   });
@@ -462,6 +476,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   });
   await windowStart.fill(String(tail + 1));
   await expect(cursor).toHaveAttribute("min", String(tail));
+  await expect(missing).toHaveCount(0);
   await cursor.press("Home");
   await expect(cursor).toHaveValue(String(tail));
   await reveal.click();

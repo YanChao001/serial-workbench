@@ -32,6 +32,8 @@ export type LiveChartView = {
 type Trace = {
   id: string;
   path: string;
+  validCount: number;
+  selectedCount: number;
   minimum: number | undefined;
   maximum: number | undefined;
 };
@@ -48,6 +50,7 @@ export type LiveChartPreview = {
   start: number;
   end: number;
   traces: readonly Trace[];
+  missingFrameSlots: bigint;
   sample?: {
     index: number;
     values: readonly number[];
@@ -125,6 +128,7 @@ export function createLiveChart(input: LiveChartInput) {
   ): Trace {
     const {
       segments,
+      validCount,
       min: minimum,
       max: maximum,
       scale,
@@ -132,7 +136,14 @@ export function createLiveChart(input: LiveChartInput) {
     mark?.("scanMs");
     const id = fields[channel]!;
     if (!segments.length)
-      return { id, path: "", minimum: undefined, maximum: undefined };
+      return {
+        id,
+        path: "",
+        minimum: undefined,
+        maximum: undefined,
+        validCount: 0,
+        selectedCount: 0,
+      };
 
     const min = minimum / scale;
     const range = maximum / scale - min;
@@ -142,8 +153,11 @@ export function createLiveChart(input: LiveChartInput) {
       range ? 88 - ((value / scale - min) * 80) / range : 48;
     const sampled = sampleFieldTrace(segments, 640, scale);
     mark?.("sampleMs");
+    // 按真实选点计数。保留断段端点可能超出目标，省略共线绘图指令不再扣减。
+    let selectedCount = 0;
     const path = sampled
       .map((segment) => {
+        selectedCount += segment.length;
         const coordinate = ({ index, value }: (typeof segment)[number]) =>
           `${x(index).toFixed(2)} ${y(value).toFixed(2)}`;
         let previous = segment[0]!;
@@ -165,7 +179,7 @@ export function createLiveChart(input: LiveChartInput) {
       })
       .join("");
     mark?.("pathMs");
-    return { id, path, minimum, maximum };
+    return { id, path, minimum, maximum, validCount, selectedCount };
   }
 
   let plotted: { start: number; end: number; traces: Trace[] } | undefined;
@@ -191,7 +205,22 @@ export function createLiveChart(input: LiveChartInput) {
         end,
         traces: fields.map((_, channel) => trace(channel, start, end, mark)),
       };
-    const common = { oldest, total, start, end, traces: plotted.traces };
+    // 扫描器按锚点对齐。只核对窗口首末完整帧之间的空位，不把窗口外历史或读数无效算作丢帧。
+    const missingFrameSlots =
+      start === end
+        ? 0n
+        : (offsets[(end - 1) % liveChartCapacity]! -
+            offsets[start % liveChartCapacity]!) /
+            BigInt(width) -
+          BigInt(end - start - 1);
+    const common = {
+      oldest,
+      total,
+      start,
+      end,
+      traces: plotted.traces,
+      missingFrameSlots,
+    };
     if (start === end) return common;
     const index = Math.max(start, Math.min(end - 1, view.cursor ?? end - 1));
     const slot = index % liveChartCapacity;
