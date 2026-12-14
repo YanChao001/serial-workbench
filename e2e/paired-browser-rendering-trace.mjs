@@ -166,17 +166,44 @@ function receiveLag(report, events, groups, reads) {
   const end = Math.min(full, Math.max(last, done.atMs));
   const start = Math.min(end, Math.max(last, commit.atMs));
   const pending = groups.get("appendWait") ?? [];
+  // 主帧可嵌套脚本。先记脚本交集，再从帧内工作扣掉共有部分。
+  // 其余时长保持未分类，不根据时间相邻推断是哪次 DOM 写入触发布局。
+  const scripts = ["callback", "script", "microtasks"]
+    .flatMap((key) => groups.get(key) ?? [])
+    .sort((a, b) => a.startMs - b.startMs);
+  function classify(key) {
+    const script = intersectSpans(groups.get(key), scripts);
+    const frame = intersectSpans(groups.get(key), groups.get("frameTask"));
+    const shared = intersectSpans(frame, scripts);
+    return (from, until) => ({
+      script: overlapMs(script, from, until),
+      frame: Math.max(
+        0,
+        overlapMs(frame, from, until) - overlapMs(shared, from, until),
+      ),
+    });
+  }
+  const layoutWork = classify("layout");
+  const shapeWork = classify("shapeText");
   const followLayout = intersectSpans(reads, groups.get("layout"));
   const followShape = intersectSpans(reads, groups.get("shapeText"));
-  const work = (from, until) => ({
-    elapsed: until - from,
-    task: overlapMs(groups.get("task") ?? [], from, until),
-    layout: overlapMs(groups.get("layout") ?? [], from, until),
-    shapeText: overlapMs(groups.get("shapeText") ?? [], from, until),
-    followRead: overlapMs(reads, from, until),
-    followLayout: overlapMs(followLayout, from, until),
-    followShape: overlapMs(followShape, from, until),
-  });
+  function work(from, until) {
+    const layout = layoutWork(from, until);
+    const shape = shapeWork(from, until);
+    return {
+      elapsed: until - from,
+      scriptLayout: layout.script,
+      frameLayout: layout.frame,
+      scriptShape: shape.script,
+      frameShape: shape.frame,
+      task: overlapMs(groups.get("task") ?? [], from, until),
+      layout: overlapMs(groups.get("layout") ?? [], from, until),
+      shapeText: overlapMs(groups.get("shapeText") ?? [], from, until),
+      followRead: overlapMs(reads, from, until),
+      followLayout: overlapMs(followLayout, from, until),
+      followShape: overlapMs(followShape, from, until),
+    };
+  }
   // 旧续段可能跨过最终提交。按相邻阶段裁切，交界处不重复计时。
   function phase(begin, finish) {
     const waits = [];

@@ -202,7 +202,42 @@ function checkFollow({
   checkIntersection(elapsed, followRead, shapeText, followShape);
 }
 
-function checkAppendWaits({ waits, queued, elapsed, ...work }) {
+const attributionKeys = [
+  "scriptLayout",
+  "frameLayout",
+  "scriptShape",
+  "frameShape",
+];
+
+function hasAttribution(work) {
+  return attributionKeys.some((key) => Object.hasOwn(work, key));
+}
+
+function checkAttribution(work) {
+  for (const key of attributionKeys)
+    assert(Number.isFinite(work[key]) && work[key] >= 0);
+  const {
+    elapsed,
+    layout,
+    shapeText,
+    scriptLayout,
+    frameLayout,
+    scriptShape,
+    frameShape,
+  } = work;
+  const otherLayout = layout - scriptLayout - frameLayout;
+  const otherShape = shapeText - scriptShape - frameShape;
+  assert(otherLayout >= -1e-6 && otherShape >= -1e-6);
+  // 同一类中的布局和整形可以重叠，脚本、帧和未归类区间互斥。
+  assert(
+    Math.max(scriptLayout, scriptShape) +
+      Math.max(frameLayout, frameShape) +
+      Math.max(otherLayout, otherShape) <=
+      elapsed + 1e-6,
+  );
+}
+
+function checkAppendWaits({ waits, queued, elapsed, ...work }, attributed) {
   checkFollow({ elapsed, ...work });
   assert(Number.isFinite(queued) && queued >= 0 && queued <= elapsed + 1e-6);
   assert(Array.isArray(waits));
@@ -214,21 +249,48 @@ function checkAppendWaits({ waits, queued, elapsed, ...work }) {
     followLayout: 0,
     followShape: 0,
   };
+  if (attributed) {
+    checkAttribution({ elapsed, ...work });
+    for (const key of attributionKeys) totals[key] = 0;
+  }
   let sum = 0;
   for (const wait of waits) {
     assert(["frame", "background", "user-visible"].includes(wait.path));
     checkPhase(wait);
+    if (attributed) checkAttribution(wait);
+    else assert(!hasAttribution(wait));
     assert(wait.elapsed > 0);
     sum += wait.elapsed;
     for (const key of Object.keys(totals)) totals[key] += wait[key];
     checkFollow(wait);
   }
   assert(Math.abs(sum - queued) < 1e-6);
-  for (const [key, total] of Object.entries(totals))
+  const remaining = { elapsed: Math.max(0, elapsed - queued) };
+  for (const [key, total] of Object.entries(totals)) {
     checkIntersection(elapsed, queued, work[key], total);
+    remaining[key] = Math.max(0, work[key] - total);
+  }
+  // 各项累计未超限时，扣除等待后仍可能出现互斥区间挤占同一段时间。
+  if (attributed) checkAttribution(remaining);
+  checkFollow(remaining);
 }
 
-export function checkReceive(host, browser, stopping, kind = "binary") {
+export function checkReceive(
+  host,
+  browser,
+  stopping,
+  kind = "binary",
+  { requireAttribution = false } = {},
+) {
+  // 历史收据和四目标基线没有追加标记，当前单目标诊断必须带完整跟踪。
+  if (requireAttribution) {
+    assert(
+      browser.receiveShapeMs &&
+        browser.receiveLagMs?.commit &&
+        hasAttribution(browser.receiveLagMs.commit),
+      "Missing receive layout attribution: build with VITE_SWB_TRACE_APPEND=1 and set SWB_TEST_RECEIVE_TASKS=1",
+    );
+  }
   assert(kind === "binary" || kind === "printable");
   assert.equal(browser.payloadKind ?? "binary", kind);
   const source = receiveBytes(kind === "printable");
@@ -331,12 +393,14 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
     const { commit, append, observation } = browser.receiveLagMs;
     const phases = [commit, append, observation];
     for (const phase of phases) checkPhase(phase);
+    const attributed = phases.some(hasAttribution);
     if (
+      attributed ||
       phases.some(
         (phase) => phase.waits !== undefined || phase.followRead !== undefined,
       )
     ) {
-      for (const phase of phases) checkAppendWaits(phase);
+      for (const phase of phases) checkAppendWaits(phase, attributed);
     } else {
       // 旧收据只有正文追加阶段的等待总量。
       assert(
@@ -396,6 +460,7 @@ if (import.meta.main) {
       read("browser"),
       stopping,
       process.argv[3],
+      { requireAttribution: process.env.SWB_TEST_RECEIVE_TASKS === "1" },
     );
   }
   console.log(

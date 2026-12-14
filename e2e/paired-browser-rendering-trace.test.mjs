@@ -477,6 +477,12 @@ test("receive lag separates the final text commit, queued slices and observation
     return report.receiveLagMs;
   };
   assert.equal(read(stamp("swb-rx-sync", 23)), undefined);
+  const unclassified = {
+    scriptLayout: 0,
+    frameLayout: 0,
+    scriptShape: 0,
+    frameShape: 0,
+  };
   const commit = stamp("swb-rx-commit", 15);
   const done = stamp("swb-rx-done", 40);
   assert.deepEqual(
@@ -508,6 +514,7 @@ test("receive lag separates the final text commit, queued slices and observation
         task: 5,
         layout: 3,
         shapeText: 0,
+        ...unclassified,
         followRead: 2,
         followLayout: 2,
         followShape: 0,
@@ -519,6 +526,7 @@ test("receive lag separates the final text commit, queued slices and observation
             task: 3,
             layout: 3,
             shapeText: 0,
+            ...unclassified,
             followRead: 2,
             followLayout: 2,
             followShape: 0,
@@ -530,6 +538,7 @@ test("receive lag separates the final text commit, queued slices and observation
         task: 25,
         layout: 4,
         shapeText: 1,
+        ...unclassified,
         followRead: 5,
         followLayout: 3,
         followShape: 1,
@@ -541,6 +550,7 @@ test("receive lag separates the final text commit, queued slices and observation
             task: 7,
             layout: 3,
             shapeText: 1,
+            ...unclassified,
             followRead: 5,
             followLayout: 3,
             followShape: 1,
@@ -551,6 +561,7 @@ test("receive lag separates the final text commit, queued slices and observation
             task: 15,
             layout: 0,
             shapeText: 0,
+            ...unclassified,
             followRead: 0,
             followLayout: 0,
             followShape: 0,
@@ -562,6 +573,7 @@ test("receive lag separates the final text commit, queued slices and observation
         task: 10,
         layout: 10,
         shapeText: 5,
+        ...unclassified,
         followRead: 0,
         followLayout: 0,
         followShape: 0,
@@ -578,6 +590,7 @@ test("receive lag separates the final text commit, queued slices and observation
       task: 25,
       layout: 0,
       shapeText: 0,
+      ...unclassified,
       followRead: 0,
       followLayout: 0,
       followShape: 0,
@@ -585,6 +598,33 @@ test("receive lag separates the final text commit, queued slices and observation
       waits: [],
     },
   );
+  // 12–18 ms 跨越提交边界，嵌套回调和微任务只算一次；18–20 ms 无法归类。
+  const attributed = read(
+    commit,
+    done,
+    stamp("swb-rx-schedule", 12),
+    stamp("swb-rx-frame", 22),
+    stamp("Layout", 10, 10),
+    stamp("InlineNode::ShapeTextIncludingFirstLine", 12, 8),
+    {
+      ...stamp("RunTask", 12, 6),
+      args: { src_func: "ScheduledActionSendBeginMainFrame" },
+    },
+    stamp("FunctionCall", 13, 3),
+    stamp("RunMicrotasks", 14, 1),
+    stamp("EvaluateScript", 10, 1),
+    { ...stamp("FunctionCall", 10, 10), tid: 3 },
+  );
+  const parts = ({ scriptLayout, frameLayout, scriptShape, frameShape }) => [
+    scriptLayout,
+    frameLayout,
+    scriptShape,
+    frameShape,
+  ];
+  assert.deepEqual(parts(attributed.commit), [3, 1, 2, 1]);
+  assert.deepEqual(parts(attributed.commit.waits[0]), [2, 1, 2, 1]);
+  assert.deepEqual(parts(attributed.append), [1, 2, 1, 2]);
+  assert.deepEqual(parts(attributed.append.waits[0]), [1, 2, 1, 2]);
   assert.throws(() => read(commit), /completion/);
   assert.throws(() => read(done), /commit/);
   assert.throws(
