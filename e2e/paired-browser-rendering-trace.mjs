@@ -181,6 +181,7 @@ const receiveTasks = new Map([
   ["RunTask", "task"],
   ["EventDispatch", "dispatch"],
   ["FunctionCall", "callback"],
+  ["Editor::HandleKeyboardEvent", "editor"],
   ["RunMicrotasks", "microtasks"],
   ["TimerFire", "timer"],
   ["EvaluateScript", "script"],
@@ -270,6 +271,28 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     "frameForcedShape",
     intersectSpans(forcedShape, groups.get("frameTask")),
   );
+  markers.sort((a, b) => a.atMs - b.atMs);
+  // 单行基准中，只有紧邻完成标记的同步续写才能确定结束时间。
+  const sync = [];
+  for (const [index, mark] of markers.entries()) {
+    const next = markers[index + 1];
+    if (mark.name === "swb-rx-sync" && next?.name === "swb-rx-done")
+      sync.push({ startMs: mark.atMs, durationMs: next.atMs - mark.atMs });
+  }
+  groups.set("syncForcedShape", intersectSpans(forcedShape, sync));
+  groups.set(
+    "callbackForcedShape",
+    intersectSpans(forcedShape, groups.get("callback")),
+  );
+  groups.set(
+    "frameCallbackForcedShape",
+    intersectSpans(groups.get("frameForcedShape"), groups.get("callback")),
+  );
+  groups.set(
+    "editorForcedShape",
+    intersectSpans(forcedShape, groups.get("editor")),
+  );
+  groups.delete("editor");
   // 各类工作可以相互包含，不能将排版、整形、任务时长相加。
   function windowMs(from, until) {
     const result = {};
@@ -279,11 +302,25 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     }
     return result;
   }
-  markers.sort((a, b) => a.atMs - b.atMs);
   const waits = appendWaits(markers);
   if (waits.length) groups.set("appendWait", waits);
-  if (markers.some((e) => !appendMarks.has(e.name)))
+  if (markers.some((e) => !appendMarks.has(e.name))) {
     report.receiveLagMs = receiveLag(report, markers, groups);
+    const start = report.deliveries[0].elapsedMs;
+    report.receiveShapeMs = Object.fromEntries(
+      [
+        "forcedShape",
+        "frameForcedShape",
+        "callbackForcedShape",
+        "frameCallbackForcedShape",
+        "editorForcedShape",
+        "syncForcedShape",
+      ].map((key) => [
+        key,
+        overlapMs(groups.get(key), start, report.fullPayloadMs),
+      ]),
+    );
+  }
   const appends = markers
     .filter((e) => appendMarks.has(e.name))
     .map(({ name, atMs }) => ({ path: appendMarks.get(name), atMs }));

@@ -394,6 +394,60 @@ test("queued appends split at the first write and clip scheduled waits to each i
   assert.equal(report.receiveLagMs.append.queued, 3);
 });
 
+test("receive shaping attributes only overlapping frame, callback, editor and completed sync spans", () => {
+  const mark = { name: "swb-receive-start", ts: 0, pid: 1, tid: 2, ph: "I" };
+  const stamp = (name, ms, duration) => ({
+    ...mark,
+    name,
+    ts: ms * 1000,
+    ...(duration && { ph: "X", dur: duration * 1000 }),
+  });
+  const traceEvents = [
+    mark,
+    {
+      ...stamp("RunTask", 0, 14),
+      args: { src_func: "ScheduledActionSendBeginMainFrame" },
+    },
+    stamp("RunTask", 14, 10),
+    stamp("FunctionCall", 8, 8),
+    stamp("FunctionCall", 9, 2),
+    stamp("Editor::HandleKeyboardEvent", 14, 5),
+    { ...stamp("FunctionCall", 3, 4), tid: 8 },
+    stamp("Blink.ForcedStyleAndLayout.UpdateTime", 1, 20),
+    stamp("InlineNode::ShapeTextIncludingFirstLine", 2, 20),
+    stamp("swb-rx-sync", 2),
+    stamp("swb-rx-done", 6),
+    stamp("swb-rx-sync", 7),
+    stamp("swb-rx-commit", 10),
+    stamp("swb-rx-sync", 11),
+    stamp("swb-rx-done", 13),
+  ].reverse();
+  const report = {
+    pageStartMs: 0,
+    deliveries: [{ elapsedMs: 4 }, { elapsedMs: 10 }],
+    fullPayloadMs: 18,
+    controls: [{ eventMs: 6, deliveredMs: 12, nextFrameMs: 18 }],
+    tailControls: [],
+  };
+  summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 0, report);
+  assert.deepEqual(report.receiveShapeMs, {
+    forcedShape: 14,
+    frameForcedShape: 10,
+    callbackForcedShape: 8,
+    frameCallbackForcedShape: 6,
+    editorForcedShape: 4,
+    syncForcedShape: 4,
+  });
+  const { queue, afterDelivery } = report.controls[0].mainThreadMs;
+  assert.equal(queue.syncForcedShape, 1);
+  assert.equal(afterDelivery.syncForcedShape, 1);
+  assert.equal(queue.editorForcedShape, undefined);
+  assert.equal(afterDelivery.editorForcedShape, 4);
+  assert.equal(queue.frameCallbackForcedShape, 4);
+  assert.equal(afterDelivery.frameCallbackForcedShape, 2);
+  assert.equal(afterDelivery.callbackForcedShape, 4);
+});
+
 test("receive lag separates the final text commit, queued slices and observation", () => {
   const mark = { name: "swb-receive-start", ts: 9000, pid: 1, tid: 2, ph: "I" };
   const stamp = (name, ms, duration) => ({

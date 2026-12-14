@@ -393,6 +393,40 @@ test("first batch timings start at page delivery and require ordered observation
     assert.throws(() => checkReceive(host, { ...browser, firstTextMs }, false));
 });
 
+test("receive shaping clips the frame and callback union to the full delivery window", () => {
+  const { host, browser } = fixture(false);
+  const read = (receiveShapeMs) =>
+    checkReceive(host, { ...browser, receiveShapeMs }, false).receiveShapeMs;
+  const timing = {
+    forcedShape: 30,
+    frameForcedShape: 21,
+    callbackForcedShape: 16,
+    frameCallbackForcedShape: 7,
+    editorForcedShape: 28,
+    syncForcedShape: 24,
+  };
+  assert.equal(checkReceive(host, browser, false).receiveShapeMs, undefined);
+  assert.deepEqual(read(timing), timing);
+  const rounded = { ...timing, frameCallbackForcedShape: 7 - 1e-7 };
+  assert.deepEqual(read(rounded), rounded);
+  for (const key of Object.keys(timing)) {
+    const missing = { ...timing };
+    delete missing[key];
+    assert.throws(() => read(missing));
+    for (const value of [-1, Infinity, NaN, "3"])
+      assert.throws(() => read({ ...timing, [key]: value }));
+  }
+  for (const change of [
+    { forcedShape: 31 },
+    { editorForcedShape: 31 },
+    { syncForcedShape: 31 },
+    { frameCallbackForcedShape: 6 },
+    { frameCallbackForcedShape: 17 },
+    { frameForcedShape: 6 },
+  ])
+    assert.throws(() => read({ ...timing, ...change }));
+});
+
 test("last batch trace separates overlapping work from the three elapsed intervals", () => {
   const { host, browser } = fixture(false);
   const phase = (elapsed) => ({
