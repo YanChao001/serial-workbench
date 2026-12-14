@@ -1448,6 +1448,7 @@ async function operationProjection(
             revision: options?.revisions?.[operationId] ?? source.revision,
             revealTarget: source.revealTarget,
             acceptedAt: source.acceptedAt,
+            ...(source.progress ? { progress: source.progress } : {}),
             ...(source.error ? { errorCode: source.error.code } : {}),
           })),
         },
@@ -1782,7 +1783,75 @@ it("finishes fresh authorization reads even if an unchanged delta arrives mid-re
   }
 });
 
-it("does not republish unchanged operation details while still reading each operation with current permissions", async () => {
+it("batches running progress with details without delaying the first snapshot or terminal state", async () => {
+  const { connection, workspace, operation, metadata } =
+    await operationProjection();
+  const running = (revision: string) => ({
+    ...operation,
+    revision,
+    state: "running" as const,
+    progress: { completed: revision, unit: "bytes" },
+  });
+  const ids = [operation.operationId];
+  const published = vi.fn();
+  const stop = workspace.subscribe(published);
+  vi.useFakeTimers();
+  let revision = "1";
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockImplementation(async () => ({
+      kind: "operation" as const,
+      value: { operation: running(revision) },
+    }));
+  const progress = (next: string) => {
+    revision = next;
+    metadata(ids, running(revision), { delta: true });
+  };
+  try {
+    metadata([]);
+    expect(published).toHaveBeenCalledOnce();
+    expect(workspace.getSnapshot().state.operationSummariesReady).toBe(true);
+    progress("1");
+    expect(published).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(32);
+    published.mockClear();
+    progress("2");
+    expect(workspace.getSnapshot().state.operationSummaries[0]?.revision).toBe(
+      "2",
+    );
+    await vi.advanceTimersByTimeAsync(8);
+    progress("3");
+    await vi.advanceTimersByTimeAsync(7);
+    expect(published).not.toHaveBeenCalled();
+    expect(
+      workspace.getSnapshot().state.operations[0]?.progress?.completed,
+    ).toBe("3");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(published.mock.calls).toEqual([[false]]);
+    expect(query).toHaveBeenCalledTimes(3);
+    revision = "4";
+    metadata(ids, running(revision));
+    expect(published).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(0);
+    published.mockClear();
+    progress("5");
+    metadata(
+      ids,
+      { ...operation, state: "succeeded", revision: "6" },
+      { delta: true },
+    );
+    expect(published).toHaveBeenCalledOnce();
+    expect(workspace.getSnapshot().state.operationSummaries[0]?.state).toBe(
+      "succeeded",
+    );
+  } finally {
+    stop();
+    workspace.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it("keeps unchanged operation summaries and details stable while rechecking permissions", async () => {
   const { connection, workspace, operation, metadata } =
     await operationProjection();
   const ids = ["stable-a", "stable-b", "stable-c", "changing"];
@@ -1798,27 +1867,39 @@ it("does not republish unchanged operation details while still reading each oper
         },
       };
     });
-  metadata(ids);
-  await waitFor(() =>
-    expect(workspace.getSnapshot().state.operations).toHaveLength(ids.length),
+  const published = vi.fn(
+    () => workspace.getSnapshot().state.operations.length,
   );
-  const before = workspace.getSnapshot().state.operations;
-  const published = vi.fn();
   const stop = workspace.subscribe(published);
   try {
+    metadata(ids);
+    await waitFor(() => expect(published).toHaveReturnedWith(ids.length));
+    const before = workspace.getSnapshot().state;
+    published.mockClear();
     query.mockClear();
     metadata(ids);
     await waitFor(() => expect(query).toHaveBeenCalledTimes(ids.length));
     await Promise.all(query.mock.results.map((result) => result.value));
-    expect({
-      notifications: published.mock.calls.length,
-      stableOperationObjects: workspace
-        .getSnapshot()
-        .state.operations.every((value, index) => value === before[index]),
-    }).toEqual({ notifications: 1, stableOperationObjects: true });
-    expect(workspace.getSnapshot().state.operations).toBe(before);
+    expect(published).not.toHaveBeenCalled();
+    expect(workspace.getSnapshot().state).toBe(before);
     expect(query.mock.calls.map(([input]) => input.params.operationId)).toEqual(
       ids,
+    );
+    metadata([...ids].reverse(), operation, { delta: true });
+    expect(published).toHaveBeenCalledOnce();
+    expect(
+      workspace
+        .getSnapshot()
+        .state.operationSummaries.map((item) => item.operationId),
+    ).toEqual([...ids].reverse());
+    metadata(
+      [...ids].reverse(),
+      { ...operation, actorId: "another-actor" },
+      { delta: true },
+    );
+    expect(published).toHaveBeenCalledTimes(2);
+    expect(workspace.getSnapshot().state.operationSummaries[0]?.actorId).toBe(
+      "another-actor",
     );
   } finally {
     stop();
