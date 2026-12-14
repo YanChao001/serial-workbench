@@ -527,6 +527,86 @@ test("append waits partition queued time and bound follow read intersections", (
     );
 });
 
+test("layout attribution partitions every phase, wait and nonwaiting remainder", () => {
+  const { host, browser } = fixture(false);
+  const work = (unit) => ({
+    elapsed: 4 * unit,
+    task: 4 * unit,
+    layout: 3 * unit,
+    shapeText: 3 * unit,
+    scriptLayout: unit,
+    frameLayout: unit,
+    scriptShape: unit,
+    frameShape: unit,
+    followRead: 0,
+    followLayout: 0,
+    followShape: 0,
+  });
+  const wait = { path: "frame", ...work(1) };
+  const phase = { ...work(2), waits: [wait], queued: 4 };
+  const timing = {
+    commit: { ...work(2), waits: [], queued: 0 },
+    append: phase,
+    observation: { ...work(1), waits: [], queued: 0 },
+  };
+  const read = (receiveLagMs) =>
+    checkReceive(host, { ...browser, receiveLagMs }, false).lastBatchMs.phases;
+  assert.deepEqual(read(timing), timing);
+  const strict = (changes) =>
+    checkReceive(host, { ...browser, ...changes }, false, "binary", {
+      requireAttribution: true,
+    });
+  const receiveShapeMs = {
+    forcedShape: 0,
+    frameForcedShape: 0,
+    callbackForcedShape: 0,
+    frameCallbackForcedShape: 0,
+    editorForcedShape: 0,
+    syncForcedShape: 0,
+  };
+  assert.throws(() => strict({}), /Missing receive layout attribution/);
+  assert.throws(
+    () => strict({ receiveShapeMs }),
+    /Missing receive layout attribution/,
+  );
+  assert.throws(
+    () => strict({ receiveLagMs: timing }),
+    /Missing receive layout attribution/,
+  );
+  assert.deepEqual(
+    strict({ receiveLagMs: timing, receiveShapeMs }).lastBatchMs.phases,
+    timing,
+  );
+  const append = (changes) =>
+    read({ ...timing, append: { ...phase, ...changes } });
+  const keys = ["scriptLayout", "frameLayout", "scriptShape", "frameShape"];
+  for (const name of Object.keys(timing)) {
+    const missing = structuredClone(timing);
+    for (const key of keys) delete missing[name][key];
+    assert.throws(() => read(missing));
+  }
+  for (const key of keys) {
+    for (const value of [-1, Infinity, NaN, "1", undefined]) {
+      assert.throws(() =>
+        read({ ...timing, commit: { ...timing.commit, [key]: value } }),
+      );
+      assert.throws(() => append({ waits: [{ ...wait, [key]: value }] }));
+    }
+    assert.throws(() => append({ [key]: 0.5 }));
+  }
+  for (const change of [
+    { scriptLayout: 4.5 },
+    { frameShape: 4.5 },
+    { waits: [{ ...wait, scriptLayout: 2.5 }] },
+    { waits: [{ ...wait, frameShape: 2.5 }] },
+    // 总计与等待均可单独成立，但扣掉等待后，剩余布局仅 3 ms，归类合计 4 ms。
+    { scriptLayout: 3, frameLayout: 3 },
+    // 脚本布局与非脚本帧整形不能占用同一时间。
+    { scriptLayout: 4, frameShape: 4 },
+  ])
+    assert.throws(() => append(change));
+});
+
 test("receive timing keeps later controls before the frame without adjusting latency", () => {
   const { host, browser } = fixture(false);
   const atFrame = { ...sample, deliveredMs: 110 };
