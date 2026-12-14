@@ -14,7 +14,7 @@ pub(super) struct Recording {
     active: HostMetrics,
 }
 
-async fn metrics(f: &Fixture, control: &HostClient) -> HostMetrics {
+pub(super) async fn metrics(f: &Fixture, control: &HostClient) -> HostMetrics {
     let request = ipc::query(control.attachment(), f.host(), "host.metrics", json!({}));
     let RpcResult::Query(QueryResult::HostMetrics(sample)) =
         ipc::success(control.request(RpcRequest::Query(request)).await.unwrap())

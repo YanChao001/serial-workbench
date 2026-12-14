@@ -1,0 +1,145 @@
+use super::*;
+
+const BLOCK: usize = 12_000;
+const BATCHES: usize = 1_500;
+const ROUNDS: usize = 4;
+const BYTES: usize = BLOCK * BATCHES;
+
+#[tokio::test]
+#[ignore = "Controlled Host IPC retention, RSS and recording workload"]
+async fn paused_reader_recovers_after_repeated_source_eviction() {
+    let (f, peer, probe, gate) = reconnect_fixture().await;
+    let result =
+        std::panic::AssertUnwindSafe(timeout(Duration::from_secs(300), exercise(&f, &peer)))
+            .catch_unwind()
+            .await;
+    gate.release();
+    timeout(Duration::from_secs(15), f.finish()).await.unwrap();
+    assert!(probe.writes.lock().unwrap().is_empty());
+    result
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        .expect("Retention exercise timed out");
+}
+
+async fn feed(peer: &PeerInput, data: &'static [u8]) {
+    for block in data.as_chunks::<BLOCK>().0 {
+        loop {
+            tokio::time::sleep(PERIOD).await;
+            match peer.try_send(Some(block)) {
+                Ok(()) => break,
+                Err(TrySendError::Full(_)) => continue,
+                Err(TrySendError::Disconnected(_)) => panic!("Controlled peer disconnected"),
+            }
+        }
+    }
+}
+
+async fn expired(client: &HostClient, raw: &RawConnection, target: &Target, seq: u64) -> Cursor {
+    let RpcReply::Failure { error, .. } = raw.request(raw_page(client, target, seq)).await.unwrap()
+    else {
+        panic!("Expired reader silently skipped lost data");
+    };
+    assert_eq!(error.code, "CURSOR_EXPIRED");
+    let details = serde_json::to_value(error.details.unwrap()).unwrap();
+    assert_eq!(details["snapshotRequired"], true);
+    let oldest: Cursor = serde_json::from_value(details["oldestCursor"].clone()).unwrap();
+    assert_eq!(
+        details["scopeId"],
+        serde_json::to_value(&oldest.scope_id).unwrap()
+    );
+    oldest
+}
+
+async fn exercise(f: &Fixture, peer: &PeerInput) {
+    let target = open_bound_serial(f).await;
+    let control = capture_control(f).await;
+    let capture = recording::start(f, &target, &control).await;
+    let (fast, relay, slow) = readers(f).await;
+    // 对端接收静态切片。各轮平移一批，同一位置的内容可区分，输入内存不随供数累加。
+    static DATA: LazyLock<Vec<u8>> = LazyLock::new(|| {
+        (0..((BYTES + BLOCK * (ROUNDS - 1)) / 8) as u64)
+            .flat_map(u64::to_be_bytes)
+            .collect()
+    });
+    let mut hash = Sha256::new();
+    let mut next = RawPosition::default();
+    let mut paused = next;
+    let start = Instant::now();
+    for round in 0..ROUNDS {
+        let base = round * BYTES;
+        let source = &DATA[round * BLOCK..round * BLOCK + BYTES];
+        hash.update(source);
+        let mut boundaries = Vec::with_capacity(BATCHES);
+        let mut fast_encoded = 0;
+        let mut slow_encoded = 0;
+        let (_, digest, control_samples) = tokio::join!(
+            feed(peer, source),
+            next.read(
+                &f.client,
+                &target,
+                &fast,
+                source,
+                async |seq, end, encoded| {
+                    boundaries.push((seq, end));
+                    fast_encoded += encoded.len();
+                }
+            ),
+            receive::observe(f, &target, Instant::now(), base + BYTES),
+        );
+        assert_eq!(digest, format!("{:x}", Sha256::digest(source)));
+        // 配置事件也占序号。按快路实收的 RX 边界核对恢复位置。
+        assert_eq!(next.offset, base + BYTES);
+        assert_eq!(boundaries.len(), BATCHES);
+        let oldest = expired(&relay, &slow, &target, paused.seq).await;
+        let lost = oldest.position.get();
+        assert!((paused.seq..next.seq - 1).contains(&lost));
+        // 返回边界前一条仍须过期，边界后一条开始可连续读取。
+        assert_eq!(expired(&relay, &slow, &target, lost).await, oldest);
+        let offset = boundaries
+            .iter()
+            .rev()
+            .find(|(seq, _)| *seq <= lost)
+            .expect("Expected dropped RX bytes")
+            .1;
+        assert!(offset > base && offset < next.offset);
+        let suffix = &source[offset - base..];
+        paused = RawPosition {
+            seq: lost + 1,
+            offset,
+        };
+        let restored = paused
+            .read(&relay, &target, &slow, suffix, async |_, _, encoded| {
+                slow_encoded += encoded.len();
+            })
+            .await;
+        assert_eq!(restored, format!("{:x}", Sha256::digest(suffix)));
+        assert_eq!(paused, next);
+        let sample = recording::metrics(f, &control).await;
+        assert!(sample.rss_bytes.get() > 0 && sample.rss_peak_bytes >= sample.rss_bytes);
+        assert!(
+            sample.source.used_bytes.get()
+                <= serial_workbench_host::stream::StreamLimits::default().source_bytes as u64
+        );
+        println!(
+            "raw_retention {}",
+            json!({
+                "round":round+1,"elapsedMs":start.elapsed().as_millis(),"rxBytes":next.offset,
+                "fastBase64Bytes":fast_encoded,"slowBase64Bytes":slow_encoded,
+                "expiredThrough":lost,"resumeByte":offset,"restoredBytes":suffix.len(),
+                "controlP95Us":control_samples["controlP95Us"],"rss":sample.rss_bytes,"rssPeak":sample.rss_peak_bytes,
+                "source":sample.source,"reader":sample.reader,"capture":sample.capture_queue
+            })
+        );
+    }
+    let (sealed, _) = capture
+        .stop_and_verify(f, &target, &control, ROUNDS * BATCHES)
+        .await;
+    assert_eq!(sealed["rxBytes"], ROUNDS * BYTES);
+    assert_eq!(sealed["rawSha256"], format!("{:x}", hash.finalize()));
+    drop((fast, slow, relay));
+    let released = capture.after_exit(f, &control).await;
+    println!(
+        "raw_retention_sealed {}",
+        json!({"watermarks":sealed["watermarks"],"sha256":sealed["rawSha256"],"afterRelease":released})
+    );
+}
