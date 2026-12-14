@@ -39,10 +39,12 @@ test("receive trace clips nested work to both phases on the marked thread only",
   );
   assert.deepEqual(report.controls[0].mainThreadMs, {
     queue: { task: 5, layout: 2 },
+    queueInDeliveryTask: { task: 5, layout: 2 },
     afterDelivery: { task: 10, layout: 7 },
   });
   assert.deepEqual(report.tailControls[0].mainThreadMs, {
     queue: { task: 1 },
+    queueInDeliveryTask: { task: 1 },
     afterDelivery: { task: 4 },
   });
 });
@@ -132,4 +134,47 @@ test("joins compositor feedback only to exact renderer surface IDs", () => {
     swapAckTimesMs: [6],
     displayedEventsOnMatchingThreads: 1,
   });
+});
+
+test("receive input separates frame work from the task delivering the event", () => {
+  const mark = { name: "swb-receive-start", ts: 0, pid: 1, tid: 2 };
+  const span = (name, start, end) => ({
+    ...mark,
+    name,
+    ph: "X",
+    ts: start * 1000,
+    dur: (end - start) * 1000,
+  });
+  const traceEvents = [
+    mark,
+    span("RunTask", 11, 15),
+    span("ThreadControllerImpl::RunTask", 10, 20),
+    {
+      ...span("RunTask", 2, 9),
+      args: { src_func: "ScheduledActionSendBeginMainFrame" },
+    },
+    span("Blink.ForcedStyleAndLayout.UpdateTime", 4, 14),
+    span("Blink.ForcedStyleAndLayout.UpdateTime", 5, 6),
+    ...[
+      [6, 12],
+      [3, 8],
+      [14, 16],
+    ].map(([start, end]) =>
+      span("InlineNode::ShapeTextIncludingFirstLine", start, end),
+    ),
+  ];
+  const report = {
+    pageStartMs: 0,
+    controls: [{ eventMs: 1, deliveredMs: 9, nextFrameMs: 11 }],
+    tailControls: [{ eventMs: 1, deliveredMs: 13, nextFrameMs: 18 }],
+  };
+  summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 0, report);
+  assert.equal(report.controls[0].mainThreadMs.queueInDeliveryTask, undefined);
+  const { queue, queueInDeliveryTask, afterDelivery } =
+    report.tailControls[0].mainThreadMs;
+  assert.equal(queue.forcedShape, 8);
+  assert.equal(queue.frameForcedShape, 5);
+  assert.equal(queueInDeliveryTask.forcedShape, 2);
+  assert.equal(queueInDeliveryTask.frameForcedShape, undefined);
+  assert.equal(afterDelivery.forcedShape, undefined);
 });

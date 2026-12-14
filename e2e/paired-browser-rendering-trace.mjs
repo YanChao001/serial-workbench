@@ -74,6 +74,25 @@ export function preRenderWindow(sample, { frameProbe, pageStartMs }) {
   }
 }
 
+// 两组区间已按起点排序，保留交集后仍由 overlapMs 合并嵌套与重复片段。
+function intersectSpans(left = [], right = []) {
+  const result = [];
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const a = left[i];
+    const b = right[j];
+    const startMs = Math.max(a.startMs, b.startMs);
+    const endA = a.startMs + a.durationMs;
+    const endB = b.startMs + b.durationMs;
+    const durationMs = Math.min(endA, endB) - startMs;
+    if (durationMs > 0) result.push({ startMs, durationMs });
+    if (endA <= endB) i++;
+    else j++;
+  }
+  return result;
+}
+
 const receiveTasks = new Map([
   ["ThreadControllerImpl::RunTask", "task"],
   ["RunTask", "task"],
@@ -111,18 +130,33 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   // 跟踪时间戳为微秒。只取页面标记所在的进程和线程，不保存参数、网址或原始跟踪。
   const origin = mark.ts + (report.pageStartMs - markMs) * 1000;
   const groups = new Map();
-  for (const { pid, tid, ph, ts, dur, name } of traceEvents) {
+  for (const { pid, tid, ph, ts, dur, name, args } of traceEvents) {
     if (pid !== mark.pid || tid !== mark.tid || ph !== "X" || !(dur > 0))
       continue;
     const key = receiveTasks.get(name);
     if (!key) continue;
     if (!groups.has(key)) groups.set(key, []);
-    groups
-      .get(key)
-      .push({ startMs: (ts - origin) / 1000, durationMs: dur / 1000 });
+    const span = { startMs: (ts - origin) / 1000, durationMs: dur / 1000 };
+    groups.get(key).push(span);
+    if (
+      key === "task" &&
+      args?.src_func === "ScheduledActionSendBeginMainFrame"
+    ) {
+      if (!groups.has("frameTask")) groups.set("frameTask", []);
+      groups.get("frameTask").push(span);
+    }
   }
   for (const spans of groups.values())
     spans.sort((a, b) => a.startMs - b.startMs);
+  const forcedShape = intersectSpans(
+    groups.get("forcedLayout"),
+    groups.get("shapeText"),
+  );
+  groups.set("forcedShape", forcedShape);
+  groups.set(
+    "frameForcedShape",
+    intersectSpans(forcedShape, groups.get("frameTask")),
+  );
   // 各类工作可以相互包含，不能将排版、整形、任务时长相加。
   function windowMs(from, until) {
     const result = {};
@@ -136,8 +170,21 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   for (const sample of samples) {
     const { eventMs, deliveredMs, nextFrameMs } = sample;
     const gap = preRenderWindow(sample, report);
+    // 取覆盖送达时刻的最外层任务。没有记录时不推断任务边界。
+    const deliveryTask = groups
+      .get("task")
+      ?.find(
+        ({ startMs, durationMs }) =>
+          startMs <= deliveredMs && deliveredMs < startMs + durationMs,
+      );
     sample.mainThreadMs = {
       queue: windowMs(eventMs, deliveredMs),
+      ...(deliveryTask && {
+        queueInDeliveryTask: windowMs(
+          Math.max(eventMs, deliveryTask.startMs),
+          deliveredMs,
+        ),
+      }),
       afterDelivery: windowMs(deliveredMs, nextFrameMs),
       ...(gap && { beforeRender: windowMs(gap.last, gap.render) }),
     };
