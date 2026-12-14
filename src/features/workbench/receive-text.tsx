@@ -88,6 +88,8 @@ function scheduleReceiveAppend(
   const timer = window.setTimeout(() => {
     if (controller.signal.aborted) return;
     controller.abort();
+    if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+      performance.mark("swb-rx-timer");
     append();
   }, 1000);
   const run = () => {
@@ -102,6 +104,8 @@ function scheduleReceiveAppend(
   return () => {
     window.clearTimeout(timer);
     controller.abort();
+    if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+      performance.mark("swb-rx-cancel");
   };
 }
 
@@ -162,6 +166,10 @@ export const ReceiveText = memo(function ReceiveText({
 
     const appendThrough = (end: number) => {
       appendReceiveText(element, state.target.slice(state.offset, end));
+      if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+        performance.mark(
+          `swb-rx-write-${state.offset}-${end}-${state.target.length}`,
+        );
       state.offset = end;
       if (
         import.meta.env.VITE_SWB_TRACE_APPEND === "1" &&
@@ -223,7 +231,11 @@ export const ReceiveText = memo(function ReceiveText({
     if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
       performance.mark("swb-rx-schedule");
     const frame = requestAnimationFrame(appendTask);
-    state.cancelAppend = () => cancelAnimationFrame(frame);
+    state.cancelAppend = () => {
+      cancelAnimationFrame(frame);
+      if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+        performance.mark("swb-rx-cancel");
+    };
   }, [followAfterAppend, stageEligible, text]);
   return (
     <span

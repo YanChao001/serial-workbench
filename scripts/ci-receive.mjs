@@ -275,6 +275,67 @@ function checkAppendWaits({ waits, queued, elapsed, ...work }, attributed) {
   checkFollow(remaining);
 }
 
+function checkWriteFrames(browser, source) {
+  const { framesMs, receiveWriteFrames, expectedCodeUnits, fullPayloadMs } =
+    browser;
+  assert(Array.isArray(framesMs) && framesMs.length >= 2);
+  assert(
+    framesMs.every(
+      (ms, i) => Number.isFinite(ms) && ms >= (i ? framesMs[i - 1] : 0),
+    ),
+  );
+  assert.equal(framesMs.at(-2), fullPayloadMs);
+  assert.equal(framesMs.at(-1), browser.fullPayloadNextFrameMs);
+  assert.equal(
+    expectedCodeUnits,
+    new TextDecoder().decode(source, { stream: true }).length,
+  );
+  assert(Array.isArray(receiveWriteFrames) && receiveWriteFrames.length > 0);
+  let previousFrame = -1;
+  let previousWrite = 0;
+  for (const { frameIndex, layoutMs, shapeMs, writes } of receiveWriteFrames) {
+    assert(Number.isSafeInteger(frameIndex) && frameIndex > previousFrame);
+    assert(frameIndex + 1 < framesMs.length);
+    previousFrame = frameIndex;
+    const elapsed = framesMs[frameIndex + 1] - framesMs[frameIndex];
+    // 同帧布局与整形可以重叠，分别受该帧时长约束。
+    for (const ms of [layoutMs, shapeMs])
+      assert(Number.isFinite(ms) && ms >= 0 && ms <= elapsed + 1e-6);
+    assert(Array.isArray(writes) && writes.length > 0);
+    for (const write of writes) {
+      const { startMs, atMs, path, offset, end, target, timer, scheduledMs } =
+        write;
+      assert(Number.isFinite(startMs) && startMs >= previousWrite);
+      assert(Number.isFinite(atMs) && atMs >= startMs);
+      previousWrite = atMs;
+      // CDP 与页面计时精度不同，末笔写入可能略晚于读到全文的帧时间。
+      assert(atMs <= fullPayloadMs + 0.25);
+      const observed = Math.min(atMs, fullPayloadMs);
+      assert(observed <= framesMs[frameIndex]);
+      assert(frameIndex === 0 || observed > framesMs[frameIndex - 1]);
+      assert([offset, end, target].every(Number.isSafeInteger));
+      assert(0 <= offset && offset < end && end <= target);
+      assert.equal(typeof timer, "boolean");
+      const continuation = path === "background" || path === "user-visible";
+      assert(!timer || continuation);
+      if (continuation || path === "frame") {
+        assert(
+          Number.isFinite(scheduledMs) &&
+            scheduledMs >= 0 &&
+            scheduledMs <= startMs,
+        );
+      } else {
+        assert(["direct", "sync", "initial"].includes(path));
+        assert.equal(scheduledMs, undefined);
+      }
+    }
+  }
+  // 中途允许清空、替换或接续，只有末笔必须覆盖全部预期正文。
+  const last = receiveWriteFrames.at(-1).writes.at(-1);
+  assert.equal(last.end, expectedCodeUnits);
+  assert.equal(last.target, expectedCodeUnits);
+}
+
 export function checkReceive(
   host,
   browser,
@@ -287,7 +348,8 @@ export function checkReceive(
     assert(
       browser.receiveShapeMs &&
         browser.receiveLagMs?.commit &&
-        hasAttribution(browser.receiveLagMs.commit),
+        hasAttribution(browser.receiveLagMs.commit) &&
+        browser.receiveWriteFrames !== undefined,
       "Missing receive layout attribution: build with VITE_SWB_TRACE_APPEND=1 and set SWB_TEST_RECEIVE_TASKS=1",
     );
   }
@@ -383,6 +445,8 @@ export function checkReceive(
   );
   if (receiveShapeMs !== undefined)
     checkReceiveShape(receiveShapeMs, fullPayloadMs - first);
+  if (browser.receiveWriteFrames !== undefined)
+    checkWriteFrames(browser, source);
   const lastBatchMs = {
     text: fullPayloadMs - last.elapsedMs,
     nextFrame: fullPayloadNextFrameMs - last.elapsedMs,
@@ -440,6 +504,9 @@ export function checkReceive(
     firstBatchMs,
     lastBatchMs,
     ...(receiveShapeMs !== undefined && { receiveShapeMs }),
+    ...(browser.receiveWriteFrames !== undefined && {
+      receiveWriteFrames: browser.receiveWriteFrames,
+    }),
     recorded,
     chunksSentAfterStop: recording.chunksSentAfterStop,
     referenceMs: browser.referenceMs,

@@ -448,6 +448,120 @@ test("receive shaping attributes only overlapping frame, callback, editor and co
   assert.equal(afterDelivery.callbackForcedShape, 4);
 });
 
+test("write frames distinguish timer takeover and retain partial progress on timeout", () => {
+  const mark = { name: "swb-receive-start", ts: 1000, pid: 1, tid: 2, ph: "I" };
+  const stamp = (name, ms, duration) => ({
+    ...mark,
+    name,
+    ts: 1000 + ms * 1000,
+    ...(duration && { ph: "X", dur: duration * 1000 }),
+  });
+  function read(partial, ...events) {
+    const report = {
+      pageStartMs: 0,
+      deliveries: [{ elapsedMs: 5 }],
+      framesMs: [3, 10, 1010, 1030],
+      ...(!partial && { fullPayloadMs: 1010 }),
+      controls: [{ eventMs: 4, deliveredMs: 6, nextFrameMs: 8 }],
+      tailControls: [],
+    };
+    summarizeReceiveTrace(
+      gzipSync(
+        JSON.stringify({
+          traceEvents: [
+            mark,
+            stamp("RunTask", 0, 1050),
+            stamp("swb-rx-schedule", 1),
+            stamp("swb-rx-cancel", 2),
+            stamp("swb-rx-initial", 3),
+            stamp("swb-rx-write-0-4-4", 4),
+            stamp("swb-rx-commit", 5),
+            stamp("swb-rx-schedule", 6),
+            stamp("swb-rx-frame", 7),
+            stamp("swb-rx-write-4-10-30", 8),
+            stamp("swb-rx-schedule", 9),
+            stamp("Layout", 1006, 10),
+            stamp("Layout", 1007, 2),
+            stamp("InlineNode::ShapeTextIncludingFirstLine", 1009, 3),
+            ...events,
+          ],
+        }),
+      ),
+      0,
+      report,
+      { partial },
+    );
+    return JSON.parse(JSON.stringify(report));
+  }
+  const result = read(
+    false,
+    stamp("swb-rx-timer", 1009),
+    stamp("swb-rx-user-visible", 1009),
+    stamp("swb-rx-write-10-30-30", 1010.05),
+    stamp("swb-rx-done", 1010.1),
+  );
+  assert.deepEqual(result.receiveWriteFrames, [
+    {
+      frameIndex: 1,
+      layoutMs: 4,
+      shapeMs: 1,
+      writes: [
+        {
+          path: "initial",
+          startMs: 3,
+          atMs: 4,
+          offset: 0,
+          end: 4,
+          target: 4,
+          timer: false,
+        },
+        {
+          path: "frame",
+          startMs: 7,
+          atMs: 8,
+          offset: 4,
+          end: 10,
+          target: 30,
+          timer: false,
+          scheduledMs: 6,
+        },
+      ],
+    },
+    {
+      frameIndex: 2,
+      layoutMs: 6,
+      shapeMs: 2,
+      writes: [
+        {
+          path: "user-visible",
+          startMs: 1009,
+          atMs: 1010.05,
+          offset: 10,
+          end: 30,
+          target: 30,
+          timer: true,
+          scheduledMs: 9,
+        },
+      ],
+    },
+  ]);
+  const pending = read(true);
+  assert.equal(pending.pendingReceiveScheduleMs, 9);
+  assert.equal(pending.receiveWriteFrames.length, 1);
+  assert.equal(pending.receiveLagMs, undefined);
+  const late = read(
+    true,
+    stamp("swb-rx-background", 1014),
+    stamp("swb-rx-write-10-20-30", 1015),
+  );
+  assert.equal(late.pendingReceiveScheduleMs, undefined);
+  assert.equal(late.unobservedWrites[0].end, 20);
+  assert.throws(
+    () => read(true, stamp("swb-rx-write-private", 9)),
+    /Invalid receive write/,
+  );
+});
+
 test("receive lag separates the final text commit, queued slices and observation", () => {
   const mark = { name: "swb-receive-start", ts: 9000, pid: 1, tid: 2, ph: "I" };
   const stamp = (name, ms, duration) => ({
