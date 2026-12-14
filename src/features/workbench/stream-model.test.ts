@@ -3,9 +3,83 @@ import type { MessageFragment, StreamItem } from "@serial-workbench/contracts";
 import { ReceiveHistoryBuffer } from "@/lib/receive-history";
 import { encodeText, prepareTextEncoding } from "@/lib/text-encoding";
 import { receiveEncodingSample, receiveTextSample } from "./encoding-sample";
-import { findNextStreamMatch, projectStreamItems } from "./stream-model";
+import {
+  countPendingUpdates,
+  streamReviewBoundary,
+  findNextStreamMatch,
+  projectStreamItems,
+} from "./stream-model";
 import { searchStream } from "./stream-search";
 import { txItem } from "./test-fixtures";
+
+describe("pending stream updates", () => {
+  it.each(["hostId", "instanceEpoch", "sessionId", "sessionEpoch"] as const)(
+    "distinguishes equal sequences across %s even when sources alternate",
+    (field) => {
+      const first = rx("QQ==", "0", "1");
+      if (first.kind !== "source") throw new Error("Expected source");
+      const other: StreamItem = {
+        ...first,
+        event: { ...first.event, [field]: "2" },
+      };
+      const snapshot = streamReviewBoundary([first]);
+      expect(
+        countPendingUpdates(snapshot, [
+          first,
+          other,
+          structuredClone(first),
+          other,
+        ]),
+      ).toBe(2);
+      expect(
+        countPendingUpdates(streamReviewBoundary([other, first]), [
+          first,
+          other,
+        ]),
+      ).toBe(0);
+    },
+  );
+
+  it("counts lower unseen sequences and repeated new gaps after trimming", () => {
+    const gap: StreamItem = {
+      kind: "reader_gap",
+      gap: {
+        hostId: "host",
+        instanceEpoch: "1",
+        sessionId: "session",
+        sessionEpoch: "1",
+        reason: "reader_overflow",
+        missingEventRange: { start: "2", end: "3" },
+      },
+    };
+    const next: StreamItem = {
+      ...gap,
+      gap: { ...gap.gap, missingEventRange: { start: "4", end: "5" } },
+    };
+    const boundary = streamReviewBoundary([
+      rx("QQ==", "0", "1"),
+      gap,
+      rx("Qg==", "1", "2", "6"),
+    ]);
+    expect(
+      countPendingUpdates(boundary, [
+        structuredClone(gap),
+        rx("Qw==", "2", "3", "3"),
+        next,
+        next,
+      ]),
+    ).toBe(3);
+  });
+
+  it("groups a large rolling window by source and counts only retained arrivals", () => {
+    const items = Array.from({ length: 10032 }, (_, i) =>
+      rx("QQ==", String(i), String(i + 1), String(i + 1)),
+    );
+    const boundary = streamReviewBoundary(items.slice(0, 10000));
+    expect(boundary.sources.size).toBe(1);
+    expect(countPendingUpdates(boundary, items.slice(32))).toBe(32);
+  });
+});
 
 describe("TX block projection", () => {
   it("keeps separate chunks of one file operation and updates each matching intent", () => {

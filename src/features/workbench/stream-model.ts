@@ -5,6 +5,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { encodeSend } from "@serial-workbench/host-client";
 import { base64ToBytes as decodeBytes } from "@/lib/base64";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { continuesMessage, streamSourceKey } from "@/lib/stream-source";
 export { decodeBytes, streamSourceKey };
 
@@ -15,6 +16,74 @@ export type StreamMatch = {
   itemIndex: number;
   span?: { lastItemIndex: number; direction: StreamDirection };
 };
+
+export type StreamReviewBoundary = {
+  sources: ReadonlyMap<string, ReadonlySet<string>>;
+  gaps: ReadonlySet<string>;
+};
+
+// 连续同源事件只生成一次来源键，保留完整序号以兼容重叠批次与历史裁剪。
+function visitStreamIdentities(
+  items: readonly StreamItem[],
+  source: (key: string, seq: string) => void,
+  gap: (key: string) => void,
+) {
+  let previous: RawEvent | undefined;
+  let key = "";
+  for (const item of items) {
+    if (item.kind === "reader_gap") {
+      gap(JSON.stringify(item.gap));
+      continue;
+    }
+    const event = item.event;
+    if (
+      !previous ||
+      previous.instanceEpoch !== event.instanceEpoch ||
+      !sameSessionIdentity(previous, event)
+    ) {
+      key = streamSourceKey(event);
+      previous = event;
+    }
+    source(key, event.eventSeq);
+  }
+}
+
+export function streamReviewBoundary(
+  items: readonly StreamItem[],
+): StreamReviewBoundary {
+  const sources = new Map<string, Set<string>>();
+  const gaps = new Set<string>();
+  visitStreamIdentities(
+    items,
+    (key, seq) => {
+      let sequences = sources.get(key);
+      if (!sequences) {
+        sequences = new Set();
+        sources.set(key, sequences);
+      }
+      sequences.add(seq);
+    },
+    (key) => gaps.add(key),
+  );
+  return { sources, gaps };
+}
+
+export function countPendingUpdates(
+  boundary: StreamReviewBoundary,
+  items: readonly StreamItem[],
+) {
+  let count = 0;
+  visitStreamIdentities(
+    items,
+    (key, seq) => {
+      if (!boundary.sources.get(key)?.has(seq)) count++;
+    },
+    (key) => {
+      if (!boundary.gaps.has(key)) count++;
+    },
+  );
+  return count;
+}
 
 export function sliceRawBytes(
   encoded: string,
