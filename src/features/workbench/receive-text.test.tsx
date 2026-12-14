@@ -25,6 +25,7 @@ function nativeTaskQueue() {
   });
   return {
     tasks,
+    hasFrame: () => frame !== undefined,
     paint() {
       const callback = frame;
       if (!callback) throw new Error("No pending paint");
@@ -37,7 +38,7 @@ function nativeTaskQueue() {
 describe("ReceiveText staged append", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function renderGreeting() {
+  function renderPayload(initial = "Hello") {
     const followAfterAppend = vi.fn();
     const view = (text: string) => (
       <ReceiveText
@@ -47,8 +48,9 @@ describe("ReceiveText staged append", () => {
         followAfterAppend={followAfterAppend}
       />
     );
-    const { container, rerender } = render(view("Hello"));
+    const { container, rerender } = render(view(initial));
     return {
+      followAfterAppend,
       container,
       payload: container.firstElementChild!,
       update: (text: string) => rerender(view(text)),
@@ -58,7 +60,7 @@ describe("ReceiveText staged append", () => {
   it.each(["forward", "backward"])(
     "keeps a %s selection of the payload from growing with incoming text",
     (direction) => {
-      const { payload, update } = renderGreeting();
+      const { payload, update } = renderPayload();
       const selection = document.getSelection()!;
       const range = document.createRange();
       range.selectNodeContents(payload);
@@ -87,7 +89,7 @@ describe("ReceiveText staged append", () => {
   it.each(["none", "caret", "outer"])(
     "continues the same text node with selection state %s",
     (state) => {
-      const { payload, container, update } = renderGreeting();
+      const { payload, container, update } = renderPayload();
       const first = payload.firstChild;
       const selection = document.getSelection()!;
       selection.removeAllRanges();
@@ -114,7 +116,7 @@ describe("ReceiveText staged append", () => {
   it.each(["forward", "backward"])(
     "keeps a %s selection inside the unfinished line when it closes",
     (direction) => {
-      const { payload, update } = renderGreeting();
+      const { payload, update } = renderPayload();
       const tail = payload.firstChild!;
       const selection = document.getSelection()!;
       const [start, end] = direction === "forward" ? [1, 4] : [4, 1];
@@ -313,6 +315,52 @@ describe("ReceiveText staged append", () => {
       );
     },
   );
+
+  it("shows a replacement short message before the old first frame", () => {
+    const queue = nativeTaskQueue();
+    const { container, update, followAfterAppend } = renderPayload(input);
+    expect(queue.hasFrame()).toBe(true);
+    expect(container.textContent).toBe("");
+    update("OK");
+    expect(container.textContent).toBe("OK");
+    expect(queue.hasFrame()).toBe(false);
+    expect(followAfterAppend).not.toHaveBeenCalled();
+  });
+
+  it("keeps the scheduled continuation when the replacement still needs staging", () => {
+    const queue = nativeTaskQueue();
+    const { container, update } = renderPayload(input);
+    queue.paint();
+    const pending = queue.tasks[0]!;
+    const next = input.slice(0, -5) + "B\u0001C\r\n";
+    update(next);
+    expect(pending.signal.aborted).toBe(false);
+    expect(queue.hasFrame()).toBe(false);
+    while (queue.tasks.length) act(queue.tasks.shift()!.run);
+    expect(container.textContent).toBe(next);
+  });
+
+  it("cancels a superseded continuation and keeps the selected prefix", () => {
+    const queue = nativeTaskQueue();
+    const { container, update, followAfterAppend } = renderPayload(input);
+    queue.paint();
+    const prefix = container.textContent!;
+    const first = container.firstElementChild!.firstChild!;
+    const selection = document.getSelection()!;
+    selection.setBaseAndExtent(first, 3, first, 0);
+    try {
+      update(prefix + "OK");
+      expect(container.textContent).toBe(prefix + "OK");
+      expect(queue.tasks[0]?.signal.aborted).toBe(true);
+      expect(selection.anchorNode).toBe(first);
+      expect(selection.anchorOffset).toBe(3);
+      expect(selection.focusOffset).toBe(0);
+      expect(selection.toString()).toBe(prefix.slice(0, 3));
+      expect(followAfterAppend).toHaveBeenCalledTimes(1);
+    } finally {
+      selection.removeAllRanges();
+    }
+  });
 
   it("cancels the old target when receive data is cleared", () => {
     const queue = nativeTaskQueue();
