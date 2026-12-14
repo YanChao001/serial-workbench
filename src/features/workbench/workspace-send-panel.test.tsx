@@ -12,6 +12,8 @@ import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import { createDraftStore } from "./draft-store";
 import {
+  CheckedSendPanel,
+  createSendAccess,
   WorkspaceDraftRegistration,
   WorkspaceSendPanel,
 } from "./workspace-send-panel";
@@ -166,6 +168,78 @@ it("keeps manual endings with each remounted draft, including unfinished custom 
   expect(customInput()).toHaveValue("0d  A");
   expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
   expect(drafts.isDirty()).toBe(false);
+});
+
+it("skips unchanged permission renders but immediately applies denial and invalidates old bytes", () => {
+  vi.useFakeTimers();
+  const drafts = createDraftStore({ first: "A" });
+  const access = createSendAccess();
+  const readLabel = vi.fn(() => labels.draftByteCount);
+  const current = session();
+  const publish: ((allowed: boolean) => void)[] = [];
+  render(
+    <CheckedSendPanel
+      access={access}
+      drafts={drafts}
+      draftKey="first"
+      session={current}
+      target={{
+        hostId: "host",
+        kind: "session",
+        id: current.sessionId,
+        sessionId: current.sessionId,
+        sessionEpoch: current.sessionEpoch,
+      }}
+      allowShortcut
+      writeWaitMode="automatic"
+      permissionAllowed
+      watchActions={(inputs, listener) => {
+        publish.push((allowed) =>
+          listener(
+            inputs.map((input) => ({
+              input,
+              result: {
+                actionId: input.actionId,
+                target: input.target,
+                allowed,
+              },
+              error: null,
+            })),
+          ),
+        );
+        return () => {};
+      }}
+      labels={{
+        ...labels,
+        get draftByteCount() {
+          return readLabel();
+        },
+      }}
+      onSend={vi.fn()}
+    />,
+  );
+  const button = screen.getByRole("button", { name: labels.send });
+  expect(readLabel).toHaveBeenCalled();
+  readLabel.mockClear();
+  act(() => vi.advanceTimersByTime(150));
+  expect(access.bytes()).toEqual(new Uint8Array([65]));
+  act(() => publish[0]!(true));
+  expect(readLabel).not.toHaveBeenCalled();
+  act(() => publish[0]!(false));
+  expect(button).toBeDisabled();
+  expect(access.denied()).toBe(true);
+  act(() => publish[0]!(true));
+  expect(button).toBeEnabled();
+  fireEvent.input(screen.getByRole("textbox", { name: labels.draft }), {
+    target: { value: "B" },
+  });
+  expect(access.bytes()).toBeUndefined();
+  act(() => publish[0]!(false));
+  expect(access.denied()).toBe(false);
+  act(() => vi.advanceTimersByTime(150));
+  expect(access.bytes()).toEqual(new Uint8Array([66]));
+  act(() => publish[1]!(false));
+  expect(button).toBeDisabled();
 });
 
 it("encodes ASCII permission previews after the quiet interval and sends current edits immediately", async () => {
