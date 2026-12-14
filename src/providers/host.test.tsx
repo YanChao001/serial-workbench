@@ -2845,6 +2845,36 @@ it("keeps an operation-wait RPC failure free of terminal operation identity", as
   }
 });
 
+it("rejects a terminal revision older than the last poll even above Number precision", async () => {
+  const connection = await createHostConnection(port());
+  const initial = {
+    ...workspaceOperation(workspaceFixture(), "queued"),
+    revision: "9007199254740991",
+  };
+  const running = {
+    ...initial,
+    state: "running" as const,
+    revision: "9007199254740993",
+  };
+  const stale = {
+    ...initial,
+    state: "succeeded" as const,
+    revision: "9007199254740992",
+  };
+  vi.spyOn(connection.client, "query")
+    .mockResolvedValueOnce({ kind: "operation", value: { operation: running } })
+    .mockResolvedValueOnce({ kind: "operation", value: { operation: stale } });
+  const workspace = createHostWorkspace(connection);
+  try {
+    await expect(
+      workspace.waitForOperation(initial, undefined, "terminal", 1),
+    ).rejects.toBeInstanceOf(ContractValidationError);
+    expect(workspace.getSnapshot().state.operations).toEqual([running]);
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it.each(["operationId", "target"] as const)(
   "does not attach terminal identity from a mismatched operation %s",
   async (mismatch) => {

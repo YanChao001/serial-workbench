@@ -1566,6 +1566,36 @@ it("repeats only after complete Host settlement and stops on a partial write", a
   }
 });
 
+it("stops held sends when a stale success predates admission", async () => {
+  vi.useFakeTimers();
+  try {
+    const { full, send, wait, props } = holdSendFixture();
+    send.mockResolvedValue({
+      ...full,
+      state: "queued",
+      result: undefined,
+      revision: "9007199254740993",
+    });
+    wait.mockResolvedValue({ ...full, revision: "9007199254740992" });
+    render(<SendPanel {...props} />);
+    const hold = screen.getByRole("button", { name: labels.send });
+    fireEvent.keyDown(hold, { key: " " });
+    await act(() => vi.advanceTimersByTimeAsync(950));
+    expect(send).toHaveBeenCalledOnce();
+    expect(hold).not.toHaveAttribute("aria-busy");
+    expect(getUserLog()).toEqual([
+      expect.objectContaining({ message: labels.sendWaitFailed }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: labels.receipt }));
+    expect(
+      screen.getByRole("status", { name: labels.receipt }),
+    ).toHaveTextContent(labels.queued);
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
 it("stops repeating and keeps the admitted receipt when status cannot be read", async () => {
   vi.useFakeTimers();
   try {
