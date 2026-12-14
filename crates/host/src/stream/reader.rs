@@ -15,7 +15,7 @@ pub struct RawSubscription(pub(crate) Arc<ReaderInner>);
 pub struct PreparedRawBatch {
     frame: WireFrame,
     bytes: usize,
-    _lease: Lease,
+    _leases: (Lease, Option<Lease>),
     delivery: Option<IpcDelivery>,
     reservation: Arc<ReaderReservation>,
     pub(crate) stamp: Option<GrantStamp>,
@@ -71,6 +71,24 @@ enum Item {
     Source(Arc<SourceEvent>),
     Gap(ReaderGap),
 }
+impl Queued {
+    fn preparation(&self) -> HostResult<(usize, usize)> {
+        let raw = match &self.item {
+            Item::Source(event) => event.payload_bytes().len(),
+            Item::Gap(_) => 0,
+        };
+        let payload_length = ring::base64_len(raw)?;
+        let reserve = self
+            .cost
+            .checked_sub(raw)
+            .and_then(|meta| meta.checked_mul(4))
+            .and_then(|bytes| bytes.checked_add(8192))
+            .and_then(|bytes| bytes.checked_add(payload_length))
+            .ok_or_else(limit)?;
+        Ok((payload_length, reserve))
+    }
+}
+
 enum PreparationLease {
     Ready(Lease),
     AwaitAck,
@@ -308,6 +326,50 @@ impl ReaderInner {
             }
         }
     }
+    // 只尝试已到达的下一条 RX。预算不足就保留单条，不为凑批等待或淘汰队首。
+    fn pair_capture_rx(
+        &self,
+        state: &ReaderState,
+        batch: &mut RawBatch,
+        first_payload: usize,
+    ) -> HostResult<Option<(Lease, usize)>> {
+        let mut queue = state.queue.iter();
+        let (Some(first), Some(second)) = (queue.next(), queue.next()) else {
+            return Ok(None);
+        };
+        let (Item::Source(a), Item::Source(b)) = (&first.item, &second.item) else {
+            return Ok(None);
+        };
+        if !matches!(a.payload, SourcePayload::Rx { .. })
+            || !matches!(b.payload, SourcePayload::Rx { .. })
+        {
+            return Ok(None);
+        }
+        let (payload, reserve) = second.preparation()?;
+        let max = self
+            .batch_limit
+            .min(self.queue_limit)
+            .min(usize::try_from(state.credit.available()).unwrap_or(usize::MAX));
+        let Some(total) = first_payload.checked_add(payload).filter(|n| *n <= max) else {
+            return Ok(None);
+        };
+        let Ok(extra) = self.budget.take(reserve) else {
+            return Ok(None);
+        };
+        batch.items.push(StreamItem::Source {
+            event: Box::new(b.wire_without_bytes(&self.source)?),
+        });
+        batch.cursor.position = b.seq.into();
+        match ring::json_len_with_payload(batch, total, max) {
+            Ok(length) => Ok(Some((extra, length))),
+            Err(_) => {
+                batch.items.pop();
+                batch.cursor.position = a.seq.into();
+                Ok(None)
+            }
+        }
+    }
+
     async fn authorize(&self) -> HostResult<()> {
         let auth = self.auth.clone();
         let actor = self.actor.clone();
@@ -355,18 +417,7 @@ impl RawSubscription {
                 return Ok(None);
             };
             // 源字节由环持有。准备批次只分配一份 Base64，元数据与暂存仍按原上限预留。
-            let raw = match &front.item {
-                Item::Source(event) => event.payload_bytes().len(),
-                Item::Gap(_) => 0,
-            };
-            let payload_length = ring::base64_len(raw)?;
-            let reserve = front
-                .cost
-                .checked_sub(raw)
-                .and_then(|meta| meta.checked_mul(4))
-                .and_then(|bytes| bytes.checked_add(8192))
-                .and_then(|bytes| bytes.checked_add(payload_length))
-                .ok_or_else(limit)?;
+            let (payload_length, reserve) = front.preparation()?;
             let reservation = state.reservation.as_ref().ok_or_else(busy)?.clone();
             let lease = match self.0.reserve_preparation(&mut state, reserve)? {
                 PreparationLease::Ready(lease) => lease,
@@ -396,7 +447,7 @@ impl RawSubscription {
                 items: vec![item],
             };
             let max_bytes = self.0.batch_limit.min(self.0.queue_limit);
-            let length = match fit_batch(&mut batch, payload_length, max_bytes) {
+            let mut length = match fit_batch(&mut batch, payload_length, max_bytes) {
                 Ok(length) => length,
                 Err(error) => {
                     state.end(Some(error.clone()));
@@ -407,6 +458,16 @@ impl RawSubscription {
             if length as u64 > state.credit.available() {
                 return Ok(None);
             }
+            let extra = if !self.0.ipc_delivery
+                && let Some((lease, paired_length)) =
+                    self.0.pair_capture_rx(&state, &mut batch, payload_length)?
+            {
+                length = paired_length;
+                Some(lease)
+            } else {
+                None
+            };
+            let count = batch.items.len();
             let mut frame = WireFrame {
                 request_id: self.0.request_id.clone(),
                 channel: IpcChannel::Raw,
@@ -440,27 +501,32 @@ impl RawSubscription {
             } else {
                 None
             };
-            if let Item::Source(event) = &state.queue.front().ok_or_else(busy)?.item {
-                let IpcMessage::RawBatch { batch } = &mut frame.body else {
-                    unreachable!();
-                };
-                let [StreamItem::Source { event: wire }] = batch.items.as_mut_slice() else {
-                    unreachable!();
-                };
-                event.fill_payload(wire)?;
+            let IpcMessage::RawBatch { batch } = &mut frame.body else {
+                unreachable!();
+            };
+            for (queued, item) in state.queue.iter().zip(&mut batch.items) {
+                match (&queued.item, item) {
+                    (Item::Source(event), StreamItem::Source { event: wire }) => {
+                        event.fill_payload(wire)?
+                    }
+                    (Item::Gap(_), StreamItem::ReaderGap { .. }) => {}
+                    _ => unreachable!(),
+                }
             }
             let prepared = Arc::new(PreparedRawBatch {
                 frame,
                 bytes: length,
-                _lease: lease,
+                _leases: (lease, extra),
                 delivery,
                 reservation,
                 stamp: self.0.stamp.clone(),
                 liveness: state.liveness.subscribe(),
                 reader: Arc::downgrade(&self.0),
             });
-            let popped = state.queue.pop_front().ok_or_else(busy)?;
-            state.logical -= popped.cost;
+            for _ in 0..count {
+                let popped = state.queue.pop_front().ok_or_else(busy)?;
+                state.logical -= popped.cost;
+            }
             state.pending = Some(prepared.clone());
             return Ok(Some(prepared));
         }
@@ -1381,6 +1447,128 @@ mod tests {
         drop(state);
         raw.close();
         assert!(!raw.0.state.lock().unwrap().check_open().unwrap());
+    }
+
+    #[tokio::test]
+    async fn capture_pairs_only_ready_rx_and_keeps_individual_payloads() {
+        let h = Harness::new().await;
+        let (source, raw, capture, meta) = raw_and_capture(&h).await;
+        for byte in [1, 2, 3] {
+            source
+                .append_rx(meta.clone(), vec![byte].into(), None)
+                .unwrap();
+        }
+        let external = raw.try_next().await.unwrap().unwrap();
+        assert_eq!(external.batch().items.len(), 1);
+        let pair = capture.try_next().await.unwrap().unwrap();
+        let batch = pair.batch();
+        assert_eq!(batch.items.len(), 2);
+        assert_eq!(batch.items[0], external.batch().items[0]);
+        assert_eq!(
+            pair.encoded_batch_len(),
+            serde_json::to_vec(batch).unwrap().len()
+        );
+        let cursor = batch.cursor.clone();
+        assert_eq!(
+            cursor.position.get(),
+            batch.previous_cursor.position.get() + 2
+        );
+        capture
+            .admit_capture(pair, |items| {
+                let StreamItem::Source { event } = &items[1] else {
+                    panic!()
+                };
+                let RawPayload::Rx(rx) = &event.payload else {
+                    panic!()
+                };
+                assert_eq!(rx.bytes_base64.as_str(), "Ag==");
+                Ok(())
+            })
+            .unwrap();
+        let last = capture.try_next().await.unwrap().unwrap();
+        assert_eq!(last.batch().previous_cursor, cursor);
+        assert_eq!(last.batch().items.len(), 1);
+        capture.admit_capture(last, |_| Ok(())).unwrap();
+        let state = capture.0.state.lock().unwrap();
+        assert_eq!(state.credit.available(), CAPTURE_WINDOW);
+        assert_eq!(state.logical, 0);
+    }
+
+    #[tokio::test]
+    async fn capture_pair_falls_back_without_consuming_the_second_event() {
+        let h = Harness::new().await;
+        let (source, _, capture, meta) = raw_and_capture(&h).await;
+        for _ in 0..2 {
+            source
+                .append_rx(meta.clone(), vec![1].into(), None)
+                .unwrap();
+        }
+        let reader = &capture.0;
+        let reserve = reader
+            .state
+            .lock()
+            .unwrap()
+            .queue
+            .front()
+            .unwrap()
+            .preparation()
+            .unwrap()
+            .1;
+        let pressure = reader
+            .budget
+            .take(CAPTURE_WINDOW as usize - reader.budget.used() - reserve)
+            .unwrap();
+        let first = capture.try_next().await.unwrap().unwrap();
+        assert_eq!(first.batch().items.len(), 1);
+        let cursor = first.batch().cursor.clone();
+        capture.admit_capture(first, |_| Ok(())).unwrap();
+        drop(pressure);
+        let second = capture.try_next().await.unwrap().unwrap();
+        assert_eq!(second.batch().previous_cursor, cursor);
+        assert_eq!(second.batch().items.len(), 1);
+        assert_eq!(
+            second.batch().cursor.position.get(),
+            cursor.position.get() + 1
+        );
+    }
+
+    #[tokio::test]
+    async fn capture_pair_reverts_the_cursor_when_metadata_exceeds_credit() {
+        let h = Harness::new().await;
+        let (source, _, capture, meta) = raw_and_capture(&h).await;
+        // 两条 Base64 正文刚好占满额度，合批加上 JSON 元数据后放不下。
+        let available = 2 * ring::base64_len(1024).unwrap() as u64;
+        let initial = {
+            let mut state = capture.0.state.lock().unwrap();
+            let initial = state.credit.previous();
+            state.credit = CreditBook::new(initial.clone(), CAPTURE_WINDOW, available).unwrap();
+            initial
+        };
+        for byte in [1, 2] {
+            source
+                .append_rx(meta.clone(), vec![byte; 1024].into(), None)
+                .unwrap();
+        }
+        for i in 0..2 {
+            let prepared = capture.try_next().await.unwrap().unwrap();
+            let batch = prepared.batch();
+            assert_eq!(batch.items.len(), 1);
+            assert_eq!(
+                batch.previous_cursor.position.get(),
+                initial.position.get() + i
+            );
+            assert_eq!(batch.cursor.position.get(), initial.position.get() + i + 1);
+            assert_eq!(
+                prepared.encoded_batch_len(),
+                serde_json::to_vec(batch).unwrap().len()
+            );
+            assert!(prepared.encoded_batch_len() as u64 <= available);
+            capture.admit_capture(prepared, |_| Ok(())).unwrap();
+        }
+        assert_eq!(
+            capture.0.state.lock().unwrap().credit.available(),
+            available
+        );
     }
 
     #[tokio::test]
