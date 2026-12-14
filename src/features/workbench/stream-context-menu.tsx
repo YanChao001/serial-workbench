@@ -11,7 +11,7 @@ import type { Operation, TextEncoding } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { notifyMessage } from "@/lib/notifications";
 import { Button } from "@/components/ui/button";
-import { CodeBlock } from "@/components/code-block";
+import { CodeFrame } from "@/components/code-frame";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -380,11 +380,12 @@ function SelectionSendDialog({
           </DialogDescription>
         </DialogHeader>
         {available && (
-          <CodeBlock
-            code={formatHex(spec.point.sample.bytes)}
+          <CodeFrame
             language="text"
             className="max-h-44 rounded-md border p-2 whitespace-pre-wrap wrap-anywhere"
-          />
+          >
+            {formatHex(spec.point.sample.bytes)}
+          </CodeFrame>
         )}
         {!available && !busy && !result && !error && (
           <p role="alert">{labels.contextSendUnavailable}</p>
