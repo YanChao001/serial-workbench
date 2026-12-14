@@ -213,6 +213,7 @@ export type WorkbenchFixture = {
   sessionMetricsSample?: SessionMetrics | "denied";
   hostMetricsSample?: HostMetrics;
   deniedRawSessions: string[];
+  expireRawThrough?: string;
   rawCursorGate?: Promise<void>;
   releaseRawCursor?: () => void;
   sendHistoryReadable: boolean;
@@ -5414,6 +5415,23 @@ export async function seedWorkbenchFixture(
                   code: "PERMISSION_DENIED",
                   message: "Content access revoked",
                   retryable: false,
+                };
+              }
+              const expiredThrough = fixture.expireRawThrough;
+              if (
+                expiredThrough !== undefined &&
+                BigInt(after.position) < BigInt(expiredThrough)
+              ) {
+                fixture.automationCursorPosition = expiredThrough;
+                throw {
+                  code: "CURSOR_EXPIRED",
+                  message: "History evicted",
+                  retryable: false,
+                  details: {
+                    scopeId: after.scopeId,
+                    oldestCursor: { ...after, position: expiredThrough },
+                    snapshotRequired: true,
+                  },
                 };
               }
               const subscriptionId = `workbench-gui-subscription-${nextSubscription++}`;
