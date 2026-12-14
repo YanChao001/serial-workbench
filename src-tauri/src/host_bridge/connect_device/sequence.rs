@@ -1,4 +1,4 @@
-use super::query;
+use super::{checked_opened_session, opened_target, query};
 use crate::host_bridge::{DesktopHostBridge, reply_result};
 use serial_workbench_core::*;
 
@@ -69,11 +69,11 @@ pub(crate) enum ConnectionSequenceIntentResult {
     Session(Box<SessionSnapshot>),
 }
 
-fn fresh_session(
+fn fresh_session<'a>(
     business: &AttachResult,
     root: &Operation,
-    child: &Operation,
-) -> HostResult<Target> {
+    child: &'a Operation,
+) -> HostResult<&'a OpenResult> {
     let invalid = || {
         HostError::new(
             "PERMISSION_DENIED",
@@ -104,16 +104,10 @@ fn fresh_session(
     let Some(ActionResult::Opened(opened)) = &child.result else {
         return Err(invalid());
     };
-    if opened.reused {
+    if opened.reused || child.error.is_some() {
         return Err(invalid());
     }
-    Ok(Target {
-        host_id: business.host_id.clone(),
-        kind: ResourceKind::try_from("session")?,
-        id: opened.session_id.clone(),
-        session_id: Some(opened.session_id.clone()),
-        session_epoch: Some(opened.session_epoch),
-    })
+    Ok(opened)
 }
 
 impl DesktopHostBridge {
@@ -239,7 +233,8 @@ impl DesktopHostBridge {
                 let child = self
                     .read_sequence_operation(window, generation, &business, opened_operation_id)
                     .await?;
-                let session = fresh_session(&business, &root, &child)?;
+                let opened = fresh_session(&business, &root, &child)?;
+                let session = opened_target(&business.host_id, opened)?;
                 self.grant_device_intent(
                     window,
                     generation,
@@ -248,28 +243,12 @@ impl DesktopHostBridge {
                     &["metadata.read", "content.read", "device.modify"],
                 )
                 .await?;
-                let request = query(
-                    &business,
-                    "session.get",
-                    session.clone(),
-                    serde_json::json!({}),
-                )?;
-                let RpcResult::Query(QueryResult::Session(snapshot)) = reply_result(
+                let request = query(&business, "session.get", session, serde_json::json!({}))?;
+                let result = reply_result(
                     self.read_request_at_generation(window, generation, RpcRequest::Query(request))
                         .await?,
-                )?
-                else {
-                    return Err(HostError::new("INTERNAL", "Invalid session response"));
-                };
-                if snapshot.device_id != root.target.id
-                    || snapshot.session_id != session.id
-                    || Some(snapshot.session_epoch) != session.session_epoch
-                {
-                    return Err(HostError::new(
-                        "INTERNAL",
-                        "Opened session identity changed",
-                    ));
-                }
+                )?;
+                let snapshot = checked_opened_session(&root.target.id, opened, result)?;
                 Ok(ConnectionSequenceIntentResult::Session(Box::new(snapshot)))
             }
         }
@@ -337,7 +316,8 @@ mod tests {
             "settledAt":"2026-11-10T00:00:01Z", "owner":{"kind":"host","id":"host"},
             "result":{"kind":"opened","value":{"sessionId":"session","sessionEpoch":"4","revision":"1","reused":false}}
         })).unwrap();
-        let selected = fresh_session(&business, &root, &child).unwrap();
+        let opened = fresh_session(&business, &root, &child).unwrap();
+        let selected = opened_target(&business.host_id, opened).unwrap();
         assert_eq!(selected.id.as_str(), "session");
         assert_eq!(selected.session_epoch, Some(4.into()));
 
@@ -357,6 +337,9 @@ mod tests {
         let mut unlinked = child.clone();
         unlinked.admission = root.admission.clone();
         assert!(fresh_session(&business, &root, &unlinked).is_err());
+        let mut inconsistent = child.clone();
+        inconsistent.error = Some(HostError::new("INTERNAL", "Unexpected failure"));
+        assert!(fresh_session(&business, &root, &inconsistent).is_err());
         let mut reused = child;
         let Some(ActionResult::Opened(opened)) = &mut reused.result else {
             unreachable!()

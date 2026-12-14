@@ -1869,6 +1869,31 @@ export function createHostWorkspace(
       }
     : undefined;
 
+  function acceptOpenedSession(
+    snapshot: SessionSnapshot,
+    deviceId = snapshot.deviceId,
+  ) {
+    if (snapshot.deviceId !== deviceId) throw new ContractValidationError();
+    const previous = state.sessions.find(
+      (value) => value.sessionId === snapshot.sessionId,
+    );
+    if (
+      previous?.sessionEpoch === snapshot.sessionEpoch &&
+      previous.deviceId !== deviceId
+    )
+      throw new ContractValidationError();
+    updateSession(snapshot);
+    // 订阅可能先于打开回执推进到更新的修订，按当前状态决定能否接入。
+    const current = sessionById(snapshot.sessionId);
+    if (
+      current.sessionEpoch !== snapshot.sessionEpoch ||
+      current.deviceId !== deviceId
+    )
+      throw failure("EPOCH_MISMATCH", "Session changed while connecting");
+    if (current.state !== "open")
+      throw failure("SESSION_NOT_OPEN", "Session is no longer open");
+    return current;
+  }
   function trustedConnect(
     deviceId: string,
     signal?: AbortSignal,
@@ -1889,7 +1914,7 @@ export function createHostWorkspace(
       );
     if (!pending) {
       pending = (async () => {
-        const session = await userActions
+        const snapshot = await userActions
           .connectDevice(connection.generation, deviceId, {
             configuration,
             ...(transportParams === undefined ? {} : { transportParams }),
@@ -1899,7 +1924,7 @@ export function createHostWorkspace(
             if (!lifetime.signal.aborted) invalidateActions();
           });
         if (lifetime.signal.aborted) throw hostAbortError();
-        updateSession(session);
+        const session = acceptOpenedSession(snapshot, deviceId);
         readers.retryAuthorized(session);
         // 打开已由 Native 确认；元数据恢复的读失败不能改写这次实际操作的结果。
         void (async () => {
@@ -1939,14 +1964,14 @@ export function createHostWorkspace(
         lifetime.signal.throwIfAborted();
         if (result.kind === "accepted") {
           updateOperation(result.value);
-        } else {
-          updateSession(result.value);
-          readers.retryAuthorized(result.value);
-          void syncProjections().catch((error: unknown) => {
-            if (!lifetime.signal.aborted) report(error);
-          });
+          return result;
         }
-        return result;
+        const session = acceptOpenedSession(result.value);
+        readers.retryAuthorized(session);
+        void syncProjections().catch((error: unknown) => {
+          if (!lifetime.signal.aborted) report(error);
+        });
+        return { ...result, value: session };
       })();
       return waitForHost(pending, waiting);
     });
@@ -2434,23 +2459,21 @@ export function createHostWorkspace(
         if (operation.result?.kind !== "opened")
           throw new ContractValidationError();
         const opened = operation.result.value;
-        const sessionTarget: Target = {
-          hostId: target.hostId,
-          kind: "session",
-          id: opened.sessionId,
-          sessionId: opened.sessionId,
-          sessionEpoch: opened.sessionEpoch,
-        };
-        const result = await connection.client.query(
-          connection.buildQuery("session.get", sessionTarget),
-          lifetime.signal,
+        const result = await queryCurrent(
+          connection.buildQuery("session.get", sessionTarget(opened)),
         );
-        if (result.kind !== "session") throw new ContractValidationError();
-        updateSession(result.value);
+        if (
+          result.kind !== "session" ||
+          result.value.sessionId !== opened.sessionId ||
+          result.value.sessionEpoch !== opened.sessionEpoch ||
+          BigInt(result.value.revision) < BigInt(opened.revision)
+        )
+          throw new ContractValidationError();
+        const session = acceptOpenedSession(result.value, deviceId);
         void syncProjections().catch((error: unknown) => {
           if (!lifetime.signal.aborted) report(error);
         });
-        return result.value;
+        return session;
       })();
       pendingOpens.set(deviceId, pending);
       void pending.finally(() => pendingOpens.delete(deviceId)).catch(() => {});
