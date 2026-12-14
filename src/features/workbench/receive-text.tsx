@@ -118,13 +118,18 @@ export const ReceiveText = memo(function ReceiveText({
     const element = container.current;
     if (!element) return;
     const state = progress.current;
-    if (!text.startsWith(state.target.slice(0, state.offset))) {
+    // 追加沿用已排队的任务。替换待显示内容时重新判断分段，短消息不等待旧任务。
+    const extendsPending =
+      state.cancelAppend !== undefined && text.startsWith(state.target);
+    if (
+      !extendsPending &&
+      !text.startsWith(state.target.slice(0, state.offset))
+    ) {
       state.cancelAppend?.();
       state.cancelAppend = undefined;
       state.offset = 0;
       element.replaceChildren();
     }
-    // 已排队的追加沿用当前进度，跟随方式与正文一起更新。
     if (import.meta.env.VITE_SWB_TRACE_APPEND === "1" && state.target !== text)
       performance.mark("swb-rx-commit");
     state.target = text;
@@ -147,8 +152,7 @@ export const ReceiveText = memo(function ReceiveText({
     if (
       !stageEligible ||
       typeof scheduler?.postTask !== "function" ||
-      (state.cancelAppend === undefined &&
-        !shouldStageReceiveText(text, state.offset))
+      (!extendsPending && !shouldStageReceiveText(text, state.offset))
     ) {
       state.cancelAppend?.();
       state.cancelAppend = undefined;
