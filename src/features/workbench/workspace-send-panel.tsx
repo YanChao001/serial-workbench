@@ -1,5 +1,7 @@
 import {
+  memo,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useLayoutEffect,
@@ -27,6 +29,7 @@ import {
   useObservedActions,
 } from "./use-tool-action-availability";
 import type { TextSendPreview } from "@/lib/text-encoding";
+import { CommandsContext } from "@/providers/commands-context";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { SendPanel, type SendPanelProps } from "./send-panel";
 import type { DraftEnding, DraftStore } from "./draft-store";
@@ -103,6 +106,7 @@ export function CheckedSendPanel({
   allowShortcut: boolean;
 }) {
   const [preview, setPreview] = useState<SendPermissionPreview | null>(null);
+  const globalSend = useContext(CommandsContext)?.globalSend;
   const bytes = preview?.bytes;
   const configuration = props.session?.configuration;
   const wait =
@@ -142,6 +146,7 @@ export function CheckedSendPanel({
       onPreviewChange={setPreview}
       globalSendPreview={
         allowShortcut &&
+        globalSend &&
         allowed &&
         current?.result?.allowed === true &&
         current.error === null
@@ -153,7 +158,7 @@ export function CheckedSendPanel({
 }
 
 /** 文字只订阅当前草稿，权限预览在输入停顿后才编码。保存和发送始终使用同步正文。 */
-export function WorkspaceSendPanel({
+export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
   drafts,
   draftKey,
   onPreviewChange,
@@ -286,4 +291,4 @@ export function WorkspaceSendPanel({
       onPreviewChange={preview}
     />
   );
-}
+});
