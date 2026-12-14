@@ -165,6 +165,8 @@ export async function checkSlowReceive(
       }[] = [];
       let measuringTail = false;
       const record = (event: Event) => {
+        // 先记捕获回调入口，查找目标和识别操作的时间属于送达之后。
+        const deliveredMs = performance.now() - started;
         if (!event.isTrusted || !(event.target instanceof Element)) return;
         const draft = event.target.matches(".workbench-draft");
         const action = draft
@@ -183,7 +185,7 @@ export async function checkSlowReceive(
           action,
           chunks: count(),
           eventMs: event.timeStamp - started,
-          deliveredMs: performance.now() - started,
+          deliveredMs,
         };
         (measuringTail ? tailControls : controls).push(sample);
         requestAnimationFrame(() => {

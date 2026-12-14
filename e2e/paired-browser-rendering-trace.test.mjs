@@ -47,6 +47,47 @@ test("receive trace clips nested work to both phases on the marked thread only",
   });
 });
 
+test("receive trace restricts pre-render activity to the gap after the last observed script", () => {
+  const mark = { name: "swb-receive-start", ts: 100000, pid: 1, tid: 2 };
+  const task = { ...mark, ph: "X", name: "RunTask", ts: 100000, dur: 90000 };
+  const report = {
+    pageStartMs: 20,
+    controls: [{ eventMs: 4, deliveredMs: 10, nextFrameMs: 70 }],
+    tailControls: [],
+    frameProbe: {
+      pageStartMs: 15,
+      longFrames: [
+        {
+          startMs: 5,
+          durationMs: 81,
+          renderStartMs: 65,
+          scripts: [{ startMs: 10, durationMs: 15 }],
+        },
+      ],
+    },
+  };
+  summarizeReceiveTrace(
+    gzipSync(
+      JSON.stringify({
+        traceEvents: [
+          mark,
+          task,
+          { ...task, name: "Layout", ts: 110000, dur: 20000 },
+          { ...task, name: "Layout", ts: 125000, dur: 30000 },
+          { ...task, name: "Paint", ts: 160000 },
+          { ...task, name: "Paint", tid: 4 },
+        ],
+      }),
+    ),
+    20,
+    report,
+  );
+  assert.deepEqual(report.controls[0].mainThreadMs.beforeRender, {
+    task: 40,
+    layout: 35,
+  });
+});
+
 test("joins compositor feedback only to exact renderer surface IDs", () => {
   function event(name, ts, pid, args) {
     return { name, ts, pid, tid: 1, args };

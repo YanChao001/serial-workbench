@@ -108,6 +108,52 @@ test("receive timing clips unsorted overlapping scripts at delivery and the next
   assert.deepEqual(measure([]), { queue: 0, afterDelivery: 0 });
 });
 
+test("delivery phases require one observed frame and a script before rendering", () => {
+  // 观察器时钟上送达、渲染、回调分别在 100、150、160 ms。
+  const frame = {
+    startMs: 60,
+    durationMs: 110,
+    renderStartMs: 150,
+    scripts: [
+      { startMs: 110, durationMs: 15 },
+      { startMs: 152, durationMs: 7 },
+      { startMs: 90, durationMs: 20 },
+      { startMs: 111, durationMs: 1 },
+    ],
+  };
+  const phases = (changes) =>
+    inputTiming(sample, {
+      ...timing,
+      frameProbe: { pageStartMs: 100, longFrames: [{ ...frame, ...changes }] },
+    }).deliveryPhasesMs;
+  assert.deepEqual(phases({}), {
+    throughLastScript: 25,
+    beforeRender: 25,
+    fromRenderStart: 10,
+  });
+  assert.deepEqual(phases({ scripts: [{ startMs: 90, durationMs: 70 }] }), {
+    throughLastScript: 50,
+    beforeRender: 0,
+    fromRenderStart: 10,
+  });
+  assert.equal(inputTiming(sample, timing).deliveryPhasesMs, null);
+  for (const changes of [
+    { durationMs: 99 },
+    { startMs: 101 },
+    { renderStartMs: 99 },
+    { renderStartMs: 161 },
+    { renderStartMs: undefined },
+    { scripts: [] },
+    {
+      scripts: [
+        { startMs: 80, durationMs: 20 },
+        { startMs: 150, durationMs: 12 },
+      ],
+    },
+  ])
+    assert.equal(phases(changes), null);
+});
+
 function fixture(stopping) {
   const source = binaryBytes();
   const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
