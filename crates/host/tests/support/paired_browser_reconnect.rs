@@ -260,7 +260,10 @@ async fn exercise(
         )
     } else if let Some(initial) = initial {
         let confirmation = confirm_configuration(f, &old, initial, peer, probe, &mut stages).await;
-        (vec![b"CHECK".as_slice()], confirmation)
+        (
+            vec![b"CHECK".as_slice(), b"A\nB\r\n".as_slice()],
+            confirmation,
+        )
     } else {
         let recovery = reconnect(f, &old, peer, probe, gate, &mut stages).await;
         (vec![b"FIRST".as_slice(), b"SECOND".as_slice()], recovery)
