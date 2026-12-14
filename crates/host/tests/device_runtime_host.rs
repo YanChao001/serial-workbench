@@ -415,8 +415,32 @@ async fn host_directory_refresh_publishes_real_provider_snapshot_and_open_record
 async fn host_favorites_and_rebind_share_document_cas_and_preserve_binding_preferences() {
     let f = Fixture::new().await;
     let mut workspace = f.workspace();
-    workspace.bindings[0].configuration.baud_rate =
-        PositiveU64::try_from(U64::from(57600)).unwrap();
+    let view = WorkspaceView {
+        id: id("source-view"),
+        name: "Source".into(),
+        color: "#2266aa".into(),
+        icon: "terminal".into(),
+        pinned: true,
+        receive_mode: TerminalMode::Hex,
+        send_mode: TerminalMode::Text,
+        receive_encoding: None,
+        send_encoding: TextEncoding::Utf8,
+        binding_id: workspace.bindings[0].binding_id.clone(),
+    };
+    let mut copy = DeviceBinding {
+        binding_id: id("binding-copy"),
+        ..workspace.bindings[0].clone()
+    };
+    copy.configuration.baud_rate = PositiveU64::try_from(U64::from(57600)).unwrap();
+    copy.reconnect.enabled = true;
+    let copy_view = WorkspaceView {
+        id: id("copy-view"),
+        name: "Copy".into(),
+        binding_id: copy.binding_id.clone(),
+        ..view.clone()
+    };
+    workspace.bindings.push(copy);
+    workspace.views = vec![view, copy_view];
     WorkspaceService::new(f.store.clone(), id("bench"))
         .save(0.into(), workspace.clone())
         .unwrap();
@@ -447,7 +471,7 @@ async fn host_favorites_and_rebind_share_document_cas_and_preserve_binding_prefe
         .invoke(
             &target,
             "device.rebind",
-            json!({"bindingId":"binding","deviceId":"virtual:echo"}),
+            json!({"bindingId":"binding-copy","deviceId":"virtual:echo"}),
             Some(2.into()),
         )
         .await;
@@ -461,22 +485,22 @@ async fn host_favorites_and_rebind_share_document_cas_and_preserve_binding_prefe
         panic!("workspace")
     };
     assert_eq!(saved.document.revision, U64::from(3));
+    assert_eq!(saved.document.value.views, workspace.views);
+    assert_eq!(saved.document.value.bindings.len(), 2);
+    assert_eq!(saved.document.value.bindings[0], workspace.bindings[0]);
+    let copy = &saved.document.value.bindings[1];
+    assert_eq!(copy.binding_id, id("binding-copy"));
+    assert_eq!(copy.device_id, id("virtual:echo"));
     assert_eq!(
-        saved.document.value.bindings[0].device_id,
-        id("virtual:echo")
-    );
-    assert_eq!(
-        serde_json::to_value(&saved.document.value.bindings[0]).unwrap()["portName"],
+        serde_json::to_value(copy).unwrap()["portName"],
         "virtual:echo"
     );
-    assert_eq!(
-        saved.document.value.bindings[0].configuration,
-        workspace.bindings[0].configuration
-    );
-    assert_eq!(
-        saved.document.value.bindings[0].reconnect,
-        workspace.bindings[0].reconnect
-    );
+    assert_eq!(copy.configuration, workspace.bindings[1].configuration);
+    assert_eq!(copy.reconnect, workspace.bindings[1].reconnect);
+    let QueryResult::Workspace(current) = f.read(&target, "workspace.read").await else {
+        panic!("workspace")
+    };
+    assert_eq!(current.document, saved.document);
     let conflict = f
         .invoke(
             &target,

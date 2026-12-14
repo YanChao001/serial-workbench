@@ -34,7 +34,12 @@ import { Info } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
-import { matchesRebind, sameJsonValue } from "./workspace-model";
+import {
+  distinctWorkspaceLabels,
+  matchesRebind,
+  sameJsonValue,
+  workspaceViewNames,
+} from "./workspace-model";
 import { resolveRecentDevice } from "./connection-presets";
 import { formatSerialLine } from "./serial-configuration";
 
@@ -86,6 +91,7 @@ export type DeviceLibraryProps = {
   hostId?: string;
   devicesStale?: boolean;
   reviewBindingId?: string;
+  initialBindingId?: string;
   labels: DeviceLibraryLabels;
   disabled?: boolean;
   onSaveFavorites?: (
@@ -132,6 +138,7 @@ function LibraryContent({
   hostId,
   devicesStale,
   reviewBindingId,
+  initialBindingId,
   labels,
   disabled = false,
   onSaveFavorites,
@@ -148,7 +155,9 @@ function LibraryContent({
     devices.find(
       (device) => `${device.hostId}:${device.deviceId}` === activeDevice,
     ) ?? devices[0];
-  const [activeBinding, setActiveBinding] = useState(reviewBindingId);
+  const [activeBinding, setActiveBinding] = useState(
+    reviewBindingId ?? initialBindingId,
+  );
   const [choice, setChoice] = useState<
     RebindSelection | { bindingId: string }
   >();
@@ -197,9 +206,16 @@ function LibraryContent({
   const bindings = document?.bindings ?? [];
   const binding =
     bindings.find((item) => item.bindingId === activeBinding) ?? bindings[0];
-  const bindingName = (id: string) =>
-    document?.views.find((view) => view.bindingId === id)?.name ??
-    `${labels.binding} ${bindings.findIndex((item) => item.bindingId === id) + 1}`;
+  const { byBinding } = workspaceViewNames(document?.views ?? []);
+  const names = distinctWorkspaceLabels(
+    bindings.map((item, index) => ({
+      value: item.bindingId,
+      label: byBinding.get(item.bindingId) ?? `${labels.binding} ${index + 1}`,
+    })),
+  );
+  const bindingName = names.find(
+    (item) => item.value === binding?.bindingId,
+  )?.label;
   const currentBindingDevice = devices.find(
     (device) =>
       binding &&
@@ -515,9 +531,9 @@ function LibraryContent({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {bindings.map(({ bindingId }) => (
-                        <SelectItem key={bindingId} value={bindingId}>
-                          {bindingName(bindingId)}
+                      {names.map(({ value, label }) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -525,16 +541,16 @@ function LibraryContent({
                 ) : (
                   <h3
                     className="min-w-0 truncate font-medium"
-                    title={bindingName(binding.bindingId)}
+                    title={bindingName}
                   >
-                    {bindingName(binding.bindingId)}
+                    {bindingName}
                   </h3>
                 )}
                 <span className="workbench-toolbar-spacer" />
                 <Button
                   size="sm"
                   variant="ghost"
-                  aria-label={`${favorite ? labels.removeFavorite : labels.addFavorite} ${bindingName(binding.bindingId)}`}
+                  aria-label={`${favorite ? labels.removeFavorite : labels.addFavorite} ${bindingName}`}
                   disabled={busy || !onSaveFavorites}
                   onClick={() => {
                     const { favoriteBindingIds } = document;
@@ -598,7 +614,7 @@ function LibraryContent({
                   >
                     <SelectTrigger
                       className="w-full min-w-0"
-                      aria-label={`${labels.chooseDevice} ${bindingName(binding.bindingId)}`}
+                      aria-label={`${labels.chooseDevice} ${bindingName}`}
                     >
                       <SelectValue
                         placeholder={
@@ -642,7 +658,7 @@ function LibraryContent({
                 </p>
                 <Button
                   size="sm"
-                  aria-label={`${labels.rebind} ${bindingName(binding.bindingId)}`}
+                  aria-label={`${labels.rebind} ${bindingName}`}
                   disabled={busy || !onRebindDevice || !confirmedCandidate}
                   onClick={() => run(() => rebind())}
                 >
