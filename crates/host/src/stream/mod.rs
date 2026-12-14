@@ -365,8 +365,13 @@ impl StreamHub {
                 break;
             }
             let _candidate = self.inner.reader_budget.take(candidate_bytes)?;
-            let wire = event.wire(&source)?;
-            let wire_bytes = match ring::json_len(&wire, params.max_bytes.get() as usize) {
+            let mut wire = event.wire_without_bytes(&source)?;
+            let payload_bytes = ring::base64_len(event.payload_bytes().len())?;
+            let wire_bytes = match ring::json_len_with_payload(
+                &wire,
+                payload_bytes,
+                params.max_bytes.get() as usize,
+            ) {
                 Ok(bytes) => bytes,
                 Err(_) if result.events.is_empty() => return Err(limit()),
                 Err(_) => break,
@@ -390,6 +395,7 @@ impl StreamHub {
                 }
                 break;
             }
+            event.fill_payload(&mut wire)?;
             content_bytes = next_content_bytes;
             result.next_event_seq = header.next_event_seq;
             result.has_more = header.has_more;
@@ -589,7 +595,7 @@ mod capture_cursor_tests {
         let mut events = state
             .ring
             .iter()
-            .map(|event| event.wire(&source.0).unwrap());
+            .map(|event| event.wire_without_bytes(&source.0).unwrap());
         let event = events
             .find(|event| matches!(event.payload, RawPayload::Gap(_)))
             .unwrap();

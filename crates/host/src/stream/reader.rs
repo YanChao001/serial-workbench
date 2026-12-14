@@ -353,10 +353,10 @@ impl RawSubscription {
             };
             // 源字节由环持有。准备批次只分配一份 Base64，元数据与暂存仍按原上限预留。
             let raw = match &front.item {
-                Item::Source(event) => event.payload_len(),
+                Item::Source(event) => event.payload_bytes().len(),
                 Item::Gap(_) => 0,
             };
-            let payload_length = raw.div_ceil(3).checked_mul(4).ok_or_else(limit)?;
+            let payload_length = ring::base64_len(raw)?;
             let reserve = front
                 .cost
                 .checked_sub(raw)
@@ -441,9 +441,10 @@ impl RawSubscription {
                 let IpcMessage::RawBatch { batch } = &mut frame.body else {
                     unreachable!();
                 };
-                batch.items[0] = StreamItem::Source {
-                    event: Box::new(event.wire(&self.0.source)?),
+                let [StreamItem::Source { event: wire }] = batch.items.as_mut_slice() else {
+                    unreachable!();
                 };
+                event.fill_payload(wire)?;
             }
             let prepared = Arc::new(PreparedRawBatch {
                 frame,
@@ -520,9 +521,8 @@ impl RawSubscription {
     }
 }
 fn fit_batch(batch: &mut RawBatch, payload_bytes: usize, max_bytes: usize) -> HostResult<usize> {
-    let json_limit = max_bytes.checked_sub(payload_bytes).ok_or_else(limit)?;
-    match json_len(batch, json_limit) {
-        Ok(length) => Ok(length + payload_bytes),
+    match ring::json_len_with_payload(batch, payload_bytes, max_bytes) {
+        Ok(length) => Ok(length),
         Err(error) => {
             let [StreamItem::ReaderGap { gap }] = batch.items.as_mut_slice() else {
                 return Err(error);
@@ -531,7 +531,7 @@ fn fit_batch(batch: &mut RawBatch, payload_bytes: usize, max_bytes: usize) -> Ho
             if gap.missing_byte_ranges.take().is_none() {
                 return Err(overflow());
             }
-            json_len(batch, json_limit).map_err(|_| overflow())
+            json_len(batch, max_bytes).map_err(|_| overflow())
         }
     }
 }
