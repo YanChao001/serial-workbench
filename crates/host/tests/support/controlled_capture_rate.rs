@@ -2,6 +2,9 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::sync::{LazyLock, OnceLock, mpsc::TrySendError};
 
+#[path = "controlled_node_gc.rs"]
+mod node_gc;
+
 // 8N1 每字节占 10 位。仅模拟 Host 收到的字节量，内存对端不设置物理波特率。
 const CHUNKS: usize = 1_000;
 const PERIOD: Duration = Duration::from_millis(10);
@@ -196,7 +199,8 @@ async fn records_and_reads_three_payload_rates() {
             .await;
         let result = std::panic::AssertUnwindSafe(timeout(
             Duration::from_secs(60),
-            measure(&fixture, peer, size, trace.clone()),
+            // 封存期间保留发送端，使空读仍按原来的超时等待。
+            measure(&fixture, peer.clone(), size, trace.clone()),
         ))
         .catch_unwind()
         .await;
@@ -233,6 +237,16 @@ async fn records_and_reads_three_payload_rates() {
     );
 }
 
+async fn capture_control(f: &Fixture) -> HostClient {
+    let mut options = ConnectOptions::new(
+        f._dir.path().to_path_buf(),
+        f.client.attachment().client_id.clone(),
+        ClientKind::Desktop,
+    );
+    options.user_control_credential = Some(read_user_control_credential(f._dir.path()).unwrap());
+    HostClient::connect(options).await.unwrap()
+}
+
 async fn measure(
     f: &Fixture,
     peer: PeerInput,
@@ -242,13 +256,7 @@ async fn measure(
     let source = &SOURCE[..size * CHUNKS];
     let digest = format!("{:x}", Sha256::digest(source));
     let target = open_bound_serial(f).await;
-    let mut options = ConnectOptions::new(
-        f._dir.path().to_path_buf(),
-        f.client.attachment().client_id.clone(),
-        ClientKind::Desktop,
-    );
-    options.user_control_credential = Some(read_user_control_credential(f._dir.path()).unwrap());
-    let control = HostClient::connect(options).await.unwrap();
+    let control = capture_control(f).await;
     let capture = recording::start(f, &target, &control).await;
     let raw = f.client.connect_raw().await.unwrap();
     let producer_trace = trace.clone();
@@ -325,7 +333,7 @@ async fn measure(
     let (sent, counters, raw_digest) = tokio::join!(
         async { producer.await.unwrap() },
         receive::observe(f, &target, start, source.len()),
-        read_raw(f, &target, &raw, source),
+        read_raw(&f.client, &target, &raw, source, async |_, _| {}),
     );
     let (elapsed, late, full, wake, first_full) = sent;
     assert_eq!(digest, raw_digest);
@@ -360,12 +368,19 @@ async fn measure(
 }
 
 // 按流位置逐字节比对，既不依赖 Raw 分页大小，也不依赖每次读取的字节数。
-async fn read_raw(f: &Fixture, target: &Target, raw: &RawConnection, expected: &[u8]) -> String {
+async fn read_raw(
+    client: &HostClient,
+    target: &Target,
+    raw: &RawConnection,
+    expected: &[u8],
+    mut observe: impl AsyncFnMut(usize, &str),
+) -> String {
     let mut event_seq = 1u64;
     let mut offset = 0;
     let mut digest = Sha256::new();
     while offset < expected.len() {
-        let query = f.query(
+        let query = Fixture::query_as(
+            client,
             target,
             "stream.read",
             json!({
@@ -395,6 +410,7 @@ async fn read_raw(f: &Fixture, target: &Target, raw: &RawConnection, expected: &
                     );
                     digest.update(bytes);
                     offset = end;
+                    observe(end, rx.bytes_base64.as_str()).await;
                 }
                 RawPayload::Gap(gap) => panic!("Unexpected source gap: {gap:?}"),
                 _ => {}
