@@ -1320,7 +1320,7 @@ it.each(["Host", "instance", "generation", "session epoch"])(
   },
 );
 
-it("uses a generic session label for an unknown source instead of opaque identities", () => {
+it("uses a generic session label for an unknown source instead of opaque identities", async () => {
   const adapter = host();
   adapter.state = {
     ...adapter.state,
@@ -1328,7 +1328,7 @@ it("uses a generic session label for an unknown source instead of opaque identit
     operationSummaries: [operation("unknown-name")],
   };
   render(<WorkspaceLayout host={adapter} labels={namedSessionLabels} />);
-  locateActivity("Locate unknown-name");
+  await locateActivity("Locate unknown-name");
   expect(screen.getByRole("tab", { selected: true }).textContent).toBe(
     "Session",
   );
@@ -3970,7 +3970,7 @@ it("keeps capture progress live when receive rendering is frozen and disables re
     },
   ];
   const view = render(<WorkspaceLayout host={adapter} labels={labels} />);
-  locateActivity("Locate capture");
+  await locateActivity("Locate capture");
   fireEvent.click(screen.getByRole("button", { name: "Freeze" }));
   adapter.state = {
     ...adapter.state,
@@ -4003,14 +4003,14 @@ it("activity navigation preserves drafts and an old operation update cannot stea
   const first = operation("a");
   adapter.state.operationSummaries = [first];
   const view = render(<WorkspaceLayout host={adapter} labels={labels} />);
-  locateActivity(/Locate a/);
+  await locateActivity(/Locate a/);
   fireEvent.change(screen.getByRole("textbox", { name: "Send input" }), {
     target: { value: "unsent command" },
   });
   const newer = operation("b", "other");
   adapter.state = { ...adapter.state, operationSummaries: [first, newer] };
   view.rerender(<WorkspaceLayout host={adapter} labels={labels} />);
-  locateActivity(/Locate b/);
+  await locateActivity(/Locate b/);
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue("");
   adapter.state = {
     ...adapter.state,
@@ -4020,7 +4020,7 @@ it("activity navigation preserves drafts and an old operation update cannot stea
   expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
     labels.sessionLabel,
   );
-  locateActivity(/Locate a/);
+  await locateActivity(/Locate a/);
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
     "unsent command",
   );
@@ -4070,7 +4070,7 @@ it("does not move selection when an earlier open completes after explicit activi
   );
   const view = render(<WorkspaceLayout host={adapter} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: /Open Virtual serial/ }));
-  locateActivity("Locate other-operation");
+  await locateActivity("Locate other-operation");
   adapter.state = {
     ...adapter.state,
     sessions: [...adapter.state.sessions, session()],
@@ -4481,7 +4481,7 @@ it("allows an explicit trusted connection from metadata-only mode without enabli
   view.rerender(<WorkspaceLayout host={adapter} labels={labels} />);
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
-it("locates a safe MCP summary while operation details remain unavailable", () => {
+it("locates a safe MCP summary while operation details remain unavailable", async () => {
   const adapter = host();
   const source = operation("safe-summary");
   adapter.state.operationSummaries = [
@@ -4500,7 +4500,7 @@ it("locates a safe MCP summary while operation details remain unavailable", () =
     },
   ];
   render(<WorkspaceLayout host={adapter} labels={labels} />);
-  locateActivity("Locate safe-summary");
+  await locateActivity("Locate safe-summary");
   expect(
     screen.getByRole("textbox", { name: "Send input" }),
   ).toBeInTheDocument();
@@ -4545,7 +4545,7 @@ it("uses the replay reader for a real replay.open result without opening a seria
   const view = render(
     <WorkspaceLayout host={adapter} labels={labels} replay={replay} />,
   );
-  locateActivity("Locate replay");
+  await locateActivity("Locate replay");
   expect(adapter.watchSession).not.toHaveBeenCalled();
   expect(replay.read).not.toHaveBeenCalled();
 
@@ -4565,9 +4565,9 @@ it("uses the replay reader for a real replay.open result without opening a seria
   await screen.findByText("End reached");
 });
 
-function locateActivity(name: string | RegExp) {
+async function locateActivity(name: string | RegExp) {
   fireEvent.click(screen.getByRole("button", { name: "Activity" }));
-  fireEvent.click(screen.getByRole("button", { name }));
+  fireEvent.click(await screen.findByRole("button", { name }));
 }
 
 it("restores isolated readonly capture tabs without connecting or overwriting the local draft", async () => {

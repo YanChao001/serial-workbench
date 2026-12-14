@@ -1677,22 +1677,7 @@ async fn unsettled_configuration_survives_disconnect_and_never_reopens() {
     h.host.shutdown().await.unwrap();
 }
 
-#[tokio::test]
-async fn rapid_revoke_and_reauthorize_cannot_revive_the_original_responsibility() {
-    let h = support::Harness::new().await;
-    let (_, _, device, _) = attach(&h, true).await;
-    let opened = h
-        .host
-        .devices()
-        .open_authorized(
-            &h.actor,
-            &device,
-            bound_params(),
-            Arc::new(AtomicBool::new(false)),
-        )
-        .await
-        .unwrap();
-    let target = session_target(&h, &opened);
+fn rapid_revoke_and_reauthorize(h: &support::Harness, device: &Target) {
     let operator = h
         .auth
         .authenticate_user_control(
@@ -1722,7 +1707,54 @@ async fn rapid_revoke_and_reauthorize_cannot_revive_the_original_responsibility(
             },
         )
         .unwrap();
-    assert!(h.auth.require(&h.actor, "device.modify", &device).is_ok());
+    assert!(h.auth.require(&h.actor, "device.modify", device).is_ok());
+}
+
+#[tokio::test]
+async fn revoke_and_reauthorize_during_reopen_stops_without_publishing_another_wait() {
+    let f = delayed_reconnect(ReopenStage::Open).await;
+    let device = f.h.device(f.original.device_id.as_str());
+    rapid_revoke_and_reauthorize(&f.h, &device);
+    let projections = f.h.host.projections();
+    let scope = id(&format!("session:{}", f.old.id));
+    let snapshot = projections.snapshot(&f.h.actor, &scope).await.unwrap();
+    let mut changes = projections
+        .subscribe(&f.h.actor, &scope, &snapshot.cursor)
+        .await
+        .unwrap();
+    f.gate.release();
+
+    // 即使等待状态很短，订阅者也不能先收到一次无效的重试承诺。
+    let delta = tokio::time::timeout(Duration::from_secs(3), changes.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    drop(changes);
+    assert_eq!(delta.event_type.as_str(), "session.changed");
+    let first: SessionSnapshot =
+        serde_json::from_value(serde_json::to_value(delta.payload).unwrap()).unwrap();
+    assert_eq!(Some(first.session_epoch), f.old.session_epoch);
+    assert_eq!(first.state, SessionState::Disconnected);
+    let status = first.reconnect.unwrap();
+    assert_eq!(status.state, ReconnectState::Stopped);
+    assert_eq!(status.attempts, U64::from(1));
+    assert_eq!(status.last_error.unwrap().code, "PERMISSION_DENIED");
+    support::until(|| f.h.probe.closes.load(Ordering::SeqCst) == 2).await;
+    f.h.clock.advance_ms(1_000);
+    f.h.host.devices().refresh().await.unwrap();
+    f.h.host.shutdown().await.unwrap();
+    assert_eq!(f.h.probe.opens.load(Ordering::SeqCst), 2);
+    assert!(f.h.probe.writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn rapid_revoke_and_reauthorize_cannot_revive_the_original_responsibility() {
+    let h = support::Harness::new().await;
+    let (_, _, device, _) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    rapid_revoke_and_reauthorize(&h, &device);
     await_reconnect_state(&h, &device, &target, "stopped").await;
     h.probe.read_fails.store(true, Ordering::SeqCst);
     support::until(|| h.probe.closes.load(Ordering::SeqCst) == 1).await;

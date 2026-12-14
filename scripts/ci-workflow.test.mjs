@@ -1325,12 +1325,15 @@ test("connection preflight checks reconnect identity and serializes components o
     "duplicate_serial_requires_review_but_explicit_open_can_keep_the_original_device_id",
     "opaque_id_resolves_trusted_locator_and_renumbering_preserves_identity",
     "reconnect_discards_late_open_when_the_original_port_changes_owners",
+    "revoke_and_reauthorize_during_reopen_stops_without_publishing_another_wait",
+    "reconnect_stops_on_the_last_failed_attempt_without_waiting_again",
+    "reconnect_stops_when_an_unpublished_handle_fails_to_close",
   ]) {
     assert.ok(reconnect.includes(name), name);
   }
   assert.ok(
     step.includes(
-      `grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored;' "$output/reconnect.log"`,
+      `grep -F 'test result: ok. 7 passed; 0 failed; 0 ignored;' "$output/reconnect.log"`,
     ),
   );
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
