@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { binaryBytes, chunkBytes } from "../e2e/browser/receive-view.ts";
+import {
+  binaryBytes,
+  chunkBytes,
+  receiveBytes,
+} from "../e2e/browser/receive-view.ts";
 import { checkReceive, inputTiming } from "./ci-receive.mjs";
 
 const sample = {
@@ -154,8 +158,37 @@ test("delivery phases require one observed frame and a script before rendering",
     assert.equal(phases(changes), null);
 });
 
-function fixture(stopping) {
-  const source = binaryBytes();
+test("printable control preserves bytes per batch, line breaks, tabs and the header", () => {
+  const original = binaryBytes();
+  const printable = receiveBytes(true);
+  assert.deepEqual(receiveBytes(false), original);
+  assert.equal(printable.length, original.length);
+  assert.notDeepEqual(printable, original);
+  assert.equal(printable.toString("ascii", 0, 8), "SWBtrace");
+  for (const [i, byte] of original.entries()) {
+    const visible = (byte >= 32 && byte <= 126) || [9, 10, 13].includes(byte);
+    assert.equal(printable[i], visible ? byte : 46);
+  }
+});
+
+test("capture cannot substitute one payload or prefix for the other", () => {
+  for (const stopping of [false, true]) {
+    const { host, browser } = fixture(stopping, true);
+    assert.equal(
+      checkReceive(host, browser, stopping, "printable").payloadKind,
+      "printable",
+    );
+    assert.throws(() => checkReceive(host, browser, stopping));
+    assert.throws(() =>
+      checkReceive(host, { ...browser, payloadKind: "binary" }, stopping),
+    );
+    host.recording.rawSha256 = fixture(stopping).host.recording.rawSha256;
+    assert.throws(() => checkReceive(host, browser, stopping, "printable"));
+  }
+});
+
+function fixture(stopping, printable = false) {
+  const source = receiveBytes(printable);
   const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
   const rawSha256 = hash(source);
   const rxBytes = stopping ? source.length / 2 : source.length;
@@ -181,6 +214,7 @@ function fixture(stopping) {
   };
   const browser = {
     ...timing,
+    ...(printable && { payloadKind: "printable" }),
     writeEpochs: [],
     discontinuity: false,
     cpuThrottle: 4,
@@ -197,6 +231,21 @@ function fixture(stopping) {
   };
   return { host, browser };
 }
+test("first batch timings start at page delivery and require ordered observations", () => {
+  const { host, browser } = fixture(false);
+  browser.deliveries = [{ elapsedMs: 4 }];
+  browser.firstTextMs = 17;
+  browser.firstTextFrameMs = 29;
+  browser.controls.push({ ...sample, action: "Freeze" });
+  assert.deepEqual(checkReceive(host, browser, false).firstBatchMs, {
+    text: 13,
+    nextFrame: 25,
+    freezeFrame: 106,
+  });
+  for (const firstTextMs of [3, 30])
+    assert.throws(() => checkReceive(host, { ...browser, firstTextMs }, false));
+});
+
 test("receive timing keeps later controls before the frame without adjusting latency", () => {
   const { host, browser } = fixture(false);
   const atFrame = { ...sample, deliveredMs: 110 };

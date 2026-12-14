@@ -433,6 +433,7 @@ try {
       const report = await checkSlowReceive(page, browser, {
         ready: () => process.stdout.write("receive-ready\n"),
         tailInput: process.env.SWB_TEST_RECEIVE_TAIL_INPUT === "1",
+        printable: process.env.SWB_TEST_RECEIVE_PRINTABLE === "1",
         report: async (samples) => {
           timing = samples;
           if (traceFrames) {

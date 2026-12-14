@@ -6,12 +6,7 @@ import {
   overlapMs,
   preRenderWindow,
 } from "../e2e/paired-browser-rendering-trace.mjs";
-import { binaryBytes, chunkBytes } from "../e2e/browser/receive-view.ts";
-
-const source = binaryBytes();
-const chunks = source.length / chunkBytes;
-const digest = (length) =>
-  createHash("sha256").update(source.subarray(0, length)).digest("hex");
+import { chunkBytes, receiveBytes } from "../e2e/browser/receive-view.ts";
 
 export function inputTiming(sample, browser) {
   const { action, eventMs, deliveredMs, nextFrameMs } = sample;
@@ -79,7 +74,13 @@ export function inputTiming(sample, browser) {
   };
 }
 
-export function checkReceive(host, browser, stopping) {
+export function checkReceive(host, browser, stopping, kind = "binary") {
+  assert(kind === "binary" || kind === "printable");
+  assert.equal(browser.payloadKind ?? "binary", kind);
+  const source = receiveBytes(kind === "printable");
+  const chunks = source.length / chunkBytes;
+  const digest = (length) =>
+    createHash("sha256").update(source.subarray(0, length)).digest("hex");
   const { recording } = host;
   assert.equal(host.opens, 1);
   assert.equal(host.writes, 0);
@@ -148,7 +149,27 @@ export function checkReceive(host, browser, stopping) {
     inputs.filter((s) => s.afterDeliveryMs >= browser.referenceMs).length,
     browser.inputAtOrAboveReference,
   );
+  const first = browser.deliveries?.[0]?.elapsedMs;
+  const freeze = browser.controls.find(
+    (control) => control.action === "Freeze",
+  );
+  let firstBatchMs;
+  if (browser.firstTextMs !== undefined) {
+    assert(Number.isFinite(first));
+    assert(
+      first <= browser.firstTextMs &&
+        browser.firstTextMs <= browser.firstTextFrameMs,
+    );
+    assert(Number.isFinite(freeze?.nextFrameMs) && freeze.nextFrameMs >= first);
+    firstBatchMs = {
+      text: browser.firstTextMs - first,
+      nextFrame: browser.firstTextFrameMs - first,
+      freezeFrame: freeze.nextFrameMs - first,
+    };
+  }
   return {
+    payloadKind: kind,
+    firstBatchMs,
     recorded,
     chunksSentAfterStop: recording.chunksSentAfterStop,
     referenceMs: browser.referenceMs,
@@ -164,7 +185,12 @@ if (import.meta.main) {
   function check(directory, stopping) {
     const read = (name) =>
       JSON.parse(readFileSync(join(directory, name + "-receipt.json"), "utf8"));
-    return checkReceive(read("host"), read("browser"), stopping);
+    return checkReceive(
+      read("host"),
+      read("browser"),
+      stopping,
+      process.argv[3],
+    );
   }
   console.log(
     JSON.stringify(

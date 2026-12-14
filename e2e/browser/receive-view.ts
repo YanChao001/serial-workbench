@@ -28,6 +28,18 @@ export function binaryBytes() {
   return bytes;
 }
 
+// 对照组只替换非打印字节，保留批次边界、行宽控制和定位前缀。
+export function receiveBytes(printable: boolean) {
+  const bytes = binaryBytes();
+  if (printable) {
+    for (const [index, byte] of bytes.entries()) {
+      if (byte !== 9 && byte !== 10 && byte !== 13 && (byte < 32 || byte > 126))
+        bytes[index] = 46;
+    }
+  }
+  return bytes;
+}
+
 export async function expectReceiveFollowing(page: Page) {
   const log = page.getByRole("log");
   await expect(log).toHaveAttribute("data-following", "true");
@@ -84,6 +96,7 @@ type ReceiveOptions = {
   ready?: () => void;
   workers?: number;
   tailInput?: boolean;
+  printable?: boolean;
   report?: (data: Record<string, unknown>) => Promise<void>;
 };
 
@@ -93,7 +106,7 @@ export async function checkSlowReceive(
   options: ReceiveOptions,
 ) {
   const { items } = options;
-  const bytes = binaryBytes();
+  const bytes = receiveBytes(options.printable === true);
   const expected = new TextDecoder().decode(bytes, { stream: true });
   const totalChunks = bytes.length / chunkBytes;
   const draft = page.getByRole("textbox", {
@@ -427,6 +440,7 @@ export async function checkSlowReceive(
       scope:
         (items ? "Synthetic Chromium RX." : "Paired Chromium RX.") +
         " Input timings separate event queueing from delivery to the next animation callback.",
+      payloadKind: options.printable ? "printable" : "binary",
       expectedCodeUnits: expected.length,
       deliverySpanMs:
         first !== undefined && last !== undefined ? last - first : undefined,
