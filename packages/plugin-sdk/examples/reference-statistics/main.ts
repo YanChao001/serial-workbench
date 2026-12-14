@@ -1,5 +1,5 @@
 import type { NodeRegister } from "@serial-workbench/plugin-sdk/node";
-import { sampleStatistics } from "../reference-chart/sample-statistics.ts";
+import { windowStatistics } from "../reference-chart/window-statistics.ts";
 
 import { alignXY } from "./align-xy.ts";
 import { spectrum } from "./spectrum.ts";
@@ -91,7 +91,7 @@ export function summarize(input: unknown, signal: AbortSignal) {
         ({ position }) => position >= fromPosition && position < toPosition,
       )
       .map(({ value }) => value);
-    const statistics = sampleStatistics(validValues, toPosition - fromPosition);
+    const statistics = windowStatistics(validValues, toPosition - fromPosition);
     windows.push({
       fromPosition: String(fromPosition),
       toPosition: String(toPosition),

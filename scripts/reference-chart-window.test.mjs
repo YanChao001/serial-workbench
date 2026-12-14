@@ -84,6 +84,35 @@ for (const locale of ["en", "zh-CN"]) {
   });
 }
 
+test("a one-step voltage change retains its population deviation after paging and rebuilding", (t) => {
+  for (const sign of [1, -1]) {
+    const low = 0.9999999999999991;
+    const readings = Array.from({ length: 128 }, (_, index) =>
+      point(index + 1, sign * (index === 127 ? 1 : low)),
+    );
+    const paged = fixture(t);
+    for (let offset = 0; offset < readings.length; offset += 32)
+      paged.append(readings.slice(offset, offset + 32));
+    const rebuilt = fixture(t);
+    rebuilt.append(readings);
+    const result = paged.summary();
+    assert.deepEqual(result, rebuilt.summary());
+    // 127 个相同读数加一个阶跃，标准差为阶跃幅度 × sqrt(127) / 128。
+    assert.equal(result.metrics.deviation, ((1 - low) * Math.sqrt(127)) / 128);
+    assert.equal(result.metrics.average, sign * low);
+    assert.equal(result.missingCount, 0n);
+  }
+});
+
+test("adjacent voltage readings retain half their difference as population deviation", (t) => {
+  const { append, summary } = fixture(t);
+  const low = 1 - Number.EPSILON / 2;
+  append([point(1, low)]);
+  assert.equal(summary().metrics.deviation, 0);
+  append([point(2, 1)]);
+  assert.equal(summary().metrics.deviation, (1 - low) / 2);
+});
+
 test("a small DC offset survives cancellation across voltage pages and gaps", (t) => {
   const batch = fixture(t);
   const paged = fixture(t);
