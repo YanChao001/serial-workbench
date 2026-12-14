@@ -73,6 +73,8 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     "capture-tail-panel-",
     "replay-panel-",
     "replay-peer-panel-",
+    "activity-panel-",
+    "workbench-log-panel-",
     "send-history-tool-",
     "command-library-panel-",
     "tcp-connection-parameters-",
@@ -91,3 +93,45 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     page.getByRole("button", { name: "Close session", exact: true }),
   ).toBeEnabled();
 });
+
+for (const [name, chunk, trigger] of [
+  ["Activity", "activity-panel", "Activity"],
+  ["Logs", "workbench-log-panel", "Workspace menu"],
+] as const) {
+  test(`closing a loading ${name} dialog restores focus and allows reopening`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {});
+    let release!: () => void;
+    const allowed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**/assets/${chunk}-*.js`, async (route) => {
+      await allowed;
+      await route.continue();
+    });
+    const button = page.getByRole("button", { name: trigger, exact: true });
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    const open = async () => {
+      await button.click();
+      if (name === "Logs")
+        await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    try {
+      await page.goto("./#/");
+      await open();
+      await expect(dialog.getByRole("status")).toHaveText("Loading…");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(button).toBeFocused();
+    } finally {
+      release();
+    }
+    await open();
+    await expect(
+      dialog.getByText(name === "Logs" ? "All modules" : "No tasks", {
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+}

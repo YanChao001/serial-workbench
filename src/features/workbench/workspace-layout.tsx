@@ -170,8 +170,6 @@ import { useViewSend } from "./view-send";
 import { useObservedActions } from "./use-tool-action-availability";
 import { restoreViewDraftIdentity, viewDraftKey } from "./draft-identity";
 import { resolveViewDevice } from "./view-device";
-import { ActivityPanel } from "./activity-panel";
-import { WorkbenchLogPanel } from "./workbench-log-panel";
 import type { ReceiptReader } from "./transfer-receipts";
 import type { MetricsReader } from "./metrics-panel";
 import {
@@ -189,6 +187,12 @@ import {
 } from "./window-layout-template";
 import "./workbench.css";
 
+const ActivityPanel = lazy(async () => ({
+  default: (await import("./activity-panel")).ActivityPanel,
+}));
+const WorkbenchLogPanel = lazy(async () => ({
+  default: (await import("./workbench-log-panel")).WorkbenchLogPanel,
+}));
 const SendHistoryTool = lazy(async () => ({
   default: (await import("./send-history-tool")).SendHistoryTool,
 }));
