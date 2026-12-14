@@ -311,13 +311,14 @@ describe("ReceiveText staged append", () => {
     const prefix = container.firstElementChild?.firstChild;
     expect(prefix).toBeInstanceOf(Text);
 
+    const nextFollow = vi.fn();
     const extended = input + "next receive\n";
     rerender(
       <ReceiveText
         text={extended}
         unwrapped={false}
         stageEligible
-        followAfterAppend={followAfterAppend}
+        followAfterAppend={nextFollow}
       />,
     );
     while (queue.tasks.length) {
@@ -326,6 +327,8 @@ describe("ReceiveText staged append", () => {
       act(task.run);
     }
 
+    expect(followAfterAppend).toHaveBeenCalledTimes(1);
+    expect(nextFollow).toHaveBeenCalled();
     expect(container.firstElementChild?.firstChild).toBe(prefix);
     expect(container.textContent).toBe(extended);
   });
