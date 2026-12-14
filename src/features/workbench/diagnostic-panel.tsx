@@ -10,6 +10,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { sameJsonValue } from "./workspace-model";
+import { retainedGapBytes, type GapBytes } from "./gap-bytes";
 import { receiveEncodingSample } from "./encoding-sample";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +23,12 @@ import type { Platform } from "@/lib/platform";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchFailure } from "./workbench-failure";
 import type { reconnectStatusLabels } from "./reconnect-status";
+
+function describeBytes(value: GapBytes, labels: DiagnosticLabels) {
+  if (!value.known) return labels.unknownGapBytes;
+  const bytes = `RX ${value.rx} B · TX ${value.tx} B`;
+  return value.unknown ? bytes + " · " + labels.partialGapBytes : bytes;
+}
 
 type DiagnosticMode = "overview" | "open" | "encoding" | "loss" | "disconnect";
 
@@ -84,6 +91,10 @@ export type DiagnosticLabels = Record<
   | "latestReaderGap"
   | "nextEvent"
   | "readerGapDetected"
+  | "readerGapBytes"
+  | "sourceGapBytes"
+  | "unknownGapBytes"
+  | "partialGapBytes"
   | "readerGapRecords"
   | "sourceGapRecords"
   | "noGap"
@@ -275,10 +286,25 @@ export function DiagnosticPanel({
     sourceInstanceEpoch,
     streamPermissionDenied,
   ]);
-  const gaps = scopedItems.filter(
-    (item) => item.kind === "reader_gap" || item.event.kind === "gap",
+  const gaps = useMemo(
+    () =>
+      scopedItems.filter(
+        (item) => item.kind === "reader_gap" || item.event.kind === "gap",
+      ),
+    [scopedItems],
   );
-  const readerGaps = gaps.filter((item) => item.kind === "reader_gap").length;
+  const readerGaps = useMemo(
+    () =>
+      gaps.reduce(
+        (count, item) => count + Number(item.kind === "reader_gap"),
+        0,
+      ),
+    [gaps],
+  );
+  const bytes = useMemo(
+    () => (mode === "loss" ? retainedGapBytes(gaps) : undefined),
+    [mode, gaps],
+  );
   const hasGap = gaps.length > 0 || !!latest;
   const sample = useMemo(() => {
     if (mode !== "encoding") return;
@@ -507,6 +533,18 @@ export function DiagnosticPanel({
                   <dt>{labels.sourceGapRecords}</dt>
                   <dd>{gaps.length - readerGaps}</dd>
                 </div>
+                {bytes && readerGaps > 0 && (
+                  <div>
+                    <dt>{labels.readerGapBytes}</dt>
+                    <dd>{describeBytes(bytes.reader, labels)}</dd>
+                  </div>
+                )}
+                {bytes && gaps.length > readerGaps && (
+                  <div>
+                    <dt>{labels.sourceGapBytes}</dt>
+                    <dd>{describeBytes(bytes.source, labels)}</dd>
+                  </div>
+                )}
                 {latest && (
                   <>
                     <div>

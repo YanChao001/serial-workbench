@@ -3498,6 +3498,10 @@ export const zhCN = {
   "workbench.guide.nextEvent": "下一个事件序号",
   "workbench.guide.readerGapDetected":
     "当前读端曾漏取事件。记录数只统计留存范围。",
+  "workbench.guide.readerGapBytes": "留存的读取缺口（字节）",
+  "workbench.guide.sourceGapBytes": "留存的来源缺口（字节）",
+  "workbench.guide.unknownGapBytes": "字节数未知",
+  "workbench.guide.partialGapBytes": "另有未知范围",
   "workbench.guide.readerGapRecords": "读取缺口记录",
   "workbench.guide.sourceGapRecords": "来源缺口记录",
   "workbench.guide.noGap": "当前留存流没有记录缺口。请对照设备序号和运行指标。",

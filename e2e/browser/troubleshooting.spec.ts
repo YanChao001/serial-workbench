@@ -176,3 +176,56 @@ test("encoding diagnosis uses live RX and returns to the same view without resen
     page.getByRole("button", { name: en["workbench.tools.more"], exact: true }),
   ).toBeFocused();
 });
+
+test("retained byte ranges distinguish reader loss from unknown source loss", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const source = workbenchStreamItems()[0];
+  if (source?.kind !== "source") throw Error("Expected source sample");
+  const { hostId, instanceEpoch, sessionId, sessionEpoch } = source.event;
+  const items = [
+    {
+      kind: "reader_gap",
+      gap: {
+        hostId,
+        instanceEpoch,
+        sessionId,
+        sessionEpoch,
+        reason: "reader_overflow",
+        missingEventRange: { start: "1", end: "2" },
+        missingByteRanges: [{ direction: "rx", start: "0", end: "128" }],
+      },
+    },
+    {
+      kind: "source",
+      event: {
+        ...source.event,
+        eventSeq: "2",
+        kind: "gap",
+        payload: { reason: "backend_loss", knownExtent: false },
+      },
+    },
+  ];
+  await page.evaluate((value) => window.workbenchFixture.emitRaw(value), items);
+  const guide = await openGuide(page);
+  await inspect(page, "Missing data");
+  await expect(
+    guide.getByText("RX 128 B · TX 0 B", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    guide.getByText(en["workbench.guide.unknownGapBytes"], { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
