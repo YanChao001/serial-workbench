@@ -1,4 +1,5 @@
 use super::*;
+use tokio::sync::watch;
 
 const BLOCK: usize = 12_000;
 const BATCHES: usize = 1_500;
@@ -21,8 +22,8 @@ async fn paused_reader_recovers_after_repeated_source_eviction() {
         .expect("Retention exercise timed out");
 }
 
-async fn feed(peer: &PeerInput, data: &'static [u8]) {
-    for block in data.as_chunks::<BLOCK>().0 {
+async fn feed(peer: &PeerInput, data: &'static [u8], sent: watch::Sender<usize>) {
+    for (index, block) in data.as_chunks::<BLOCK>().0.iter().enumerate() {
         loop {
             tokio::time::sleep(PERIOD).await;
             match peer.try_send(Some(block)) {
@@ -30,6 +31,43 @@ async fn feed(peer: &PeerInput, data: &'static [u8]) {
                 Err(TrySendError::Full(_)) => continue,
                 Err(TrySendError::Disconnected(_)) => panic!("Controlled peer disconnected"),
             }
+        }
+        sent.send_replace(index + 1);
+    }
+}
+
+// 供数不等待查询。分别记录发起时已送入对端的批数和查询耗时，避免把它当作 Host 实收水位。
+async fn sample_capture(
+    f: &Fixture,
+    control: &HostClient,
+    capture: &recording::Recording,
+    start: Instant,
+    round: usize,
+    mut sent: watch::Receiver<usize>,
+) {
+    let mut timer = tokio::time::interval(Duration::from_secs(1));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            _ = sent.wait_for(|count| *count == BATCHES) => return,
+            _ = timer.tick() => {}
+        }
+        let issued = start.elapsed().as_micros();
+        let offered = round * BATCHES + *sent.borrow();
+        let (metrics, (status, status_us)) =
+            tokio::join!(recording::metrics(f, control), capture.status(f));
+        println!(
+            "raw_retention_progress {}",
+            json!({
+                "round": round+1, "issuedUs": issued, "offeredBatches": offered,
+                "completedUs": start.elapsed().as_micros(), "statusUs": status_us,
+                "queue": metrics.capture_queue, "state": status.summary.state,
+                "watermarks": status.summary.watermarks,
+            })
+        );
+        if status.summary.state != CaptureState::Recording {
+            // 两路仍须继续核对。最后由 stop_and_verify 报告录制操作终态和失败详情。
+            return;
         }
     }
 }
@@ -72,8 +110,9 @@ async fn exercise(f: &Fixture, peer: &PeerInput) {
         let mut boundaries = Vec::with_capacity(BATCHES);
         let mut fast_encoded = 0;
         let mut slow_encoded = 0;
-        let (_, digest, control_samples) = tokio::join!(
-            feed(peer, source),
+        let (sent, progress) = watch::channel(0);
+        let (_, digest, control_samples, _) = tokio::join!(
+            feed(peer, source, sent),
             next.read(
                 &f.client,
                 &target,
@@ -85,6 +124,7 @@ async fn exercise(f: &Fixture, peer: &PeerInput) {
                 }
             ),
             receive::observe(f, &target, Instant::now(), base + BYTES),
+            sample_capture(f, &control, &capture, start, round, progress),
         );
         assert_eq!(digest, format!("{:x}", Sha256::digest(source)));
         // 配置事件也占序号。按快路实收的 RX 边界核对恢复位置。
