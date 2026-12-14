@@ -1558,6 +1558,8 @@ test("raw retention preflight runs the budget suite and requires all rounds and 
   for (const expected of [
     "set -euo pipefail",
     "output=artifacts/runtime-preflight/raw-retention",
+    'cargo test --locked -p serial-workbench-host --test capture_integrity -- --exact temporary_writer_stall_keeps_the_entire_admitted_rx_prefix slow_capture_overflow_does_not_block_rx_or_the_fast_reader --test-threads=1 2>&1 | tee "$output/writer-stall.log"',
+    `grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored;' "$output/writer-stall.log"`,
     '"$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"',
     "cargo test --locked -p serial-workbench-host --test stream_budget -- --test-threads=1",
     '2>&1 | tee "$output/stream-budget.log"',
