@@ -1,4 +1,12 @@
-import type { EventTime, RawEvent } from "@serial-workbench/contracts";
+import type { Cursor, EventTime, RawEvent } from "@serial-workbench/contracts";
+
+export function sameCursorScope(a: Cursor, b: Cursor) {
+  return (
+    a.hostId === b.hostId &&
+    a.instanceEpoch === b.instanceEpoch &&
+    a.scopeId === b.scopeId
+  );
+}
 
 type Receive = Extract<RawEvent, { kind: "rx" }>;
 

@@ -9,7 +9,7 @@ import {
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { HostConnection } from "@/lib/host-client";
 import { createRawCredit } from "@/lib/host-raw-credit";
-import { streamSourceKey } from "@/lib/stream-source";
+import { sameCursorScope, streamSourceKey } from "@/lib/stream-source";
 import { parseU64 } from "@/lib/u64";
 import type {
   LiveChartInput,
@@ -23,14 +23,6 @@ import type {
 import { requestChartWorker } from "./chart-worker-request";
 
 const frameInterval = 1000 / 60;
-
-function sameScope(a: Cursor, b: Cursor) {
-  return (
-    a.hostId === b.hostId &&
-    a.instanceEpoch === b.instanceEpoch &&
-    a.scopeId === b.scopeId
-  );
-}
 
 export async function readLiveChart(
   connection: HostConnection,
@@ -245,8 +237,8 @@ export async function readLiveChart(
         if (signal.aborted) return;
         if (
           (id !== undefined && id !== batch.subscriptionId) ||
-          !sameScope(batch.cursor, received) ||
-          !sameScope(batch.previousCursor, received) ||
+          !sameCursorScope(batch.cursor, received) ||
+          !sameCursorScope(batch.previousCursor, received) ||
           batch.previousCursor.position !== received.position
         )
           throw new ContractValidationError(

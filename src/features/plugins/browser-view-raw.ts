@@ -2,21 +2,13 @@ import {
   ContractValidationError,
   parseReply,
   validateCursor,
-  type Cursor,
   type RawBatch,
   type Query,
   type Target,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { sameCursorScope } from "@/lib/stream-source";
 import type { HostConnection } from "@/lib/host-client";
-
-function sameScope(a: Cursor, b: Cursor) {
-  return (
-    a.hostId === b.hostId &&
-    a.instanceEpoch === b.instanceEpoch &&
-    a.scopeId === b.scopeId
-  );
-}
 
 function invalid() {
   return new ContractValidationError("Plugin view stream changed");
@@ -129,8 +121,8 @@ export async function readBrowserViewRaw(
         query,
         (batch) => {
           if (
-            !sameScope(batch.cursor, incoming) ||
-            !sameScope(batch.previousCursor, incoming) ||
+            !sameCursorScope(batch.cursor, incoming) ||
+            !sameCursorScope(batch.previousCursor, incoming) ||
             batch.previousCursor.position !== incoming.position ||
             BigInt(batch.cursor.position) <= BigInt(incoming.position)
           )
@@ -170,7 +162,7 @@ export async function readBrowserViewRaw(
       const oldest: unknown = error.details.details?.oldestCursor;
       if (
         !validateCursor(oldest) ||
-        !sameScope(oldest, after) ||
+        !sameCursorScope(oldest, after) ||
         BigInt(oldest.position) <= BigInt(after.position)
       )
         throw invalid();
@@ -230,7 +222,7 @@ export async function readBrowserViewRaw(
           );
           if (
             reply.kind !== "stream_credit" ||
-            !sameScope(reply.value.ackCursor, ackCursor) ||
+            !sameCursorScope(reply.value.ackCursor, ackCursor) ||
             reply.value.ackCursor.position !== ackCursor.position ||
             reply.value.grantedBytesTotal !== amount.toString() ||
             BigInt(reply.value.acknowledgedBytesTotal) >

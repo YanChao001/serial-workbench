@@ -305,6 +305,235 @@ async function setupReader(
     },
   };
 }
+describe("Raw cursor expiry at subscription admission", () => {
+  const cursor = {
+    hostId: "host",
+    instanceEpoch: "7",
+    scopeId: "opaque-raw",
+    position: "4",
+  };
+
+  function expired(
+    oldest = cursor,
+    scopeId = cursor.scopeId,
+    snapshotRequired = true,
+  ) {
+    return new HostRequestError({
+      code: "CURSOR_EXPIRED",
+      message: "History evicted",
+      retryable: false,
+      details: { scopeId, snapshotRequired, oldestCursor: oldest },
+    });
+  }
+
+  function currentCursor(
+    h: Awaited<ReturnType<typeof setupReader>>,
+    position: string,
+  ) {
+    return parseReply({
+      ok: true,
+      result: {
+        kind: "stream_cursor",
+        value: {
+          target: {
+            hostId: "host",
+            kind: "session",
+            id: h.session.sessionId,
+            sessionId: h.session.sessionId,
+            sessionEpoch: h.session.sessionEpoch,
+          },
+          cursor: { ...cursor, position },
+        },
+      },
+    });
+  }
+
+  it.each([true, false])(
+    "marks only evicted events once before the first batch (early=%s)",
+    async (early) => {
+      const h = await setupReader();
+      const read = () =>
+        h.workspace.getSnapshot().state.streams.get(h.session.sessionId);
+      const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+      try {
+        await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+        h.batch(0, "0", "1");
+        await waitFor(() =>
+          expect(h.native.rawRequest).toHaveBeenCalledTimes(3),
+        );
+        const old = h.deliveries[0]!;
+        const subscribe = vi
+          .mocked(h.native.rawSubscribe)
+          .getMockImplementation()!;
+        vi.mocked(h.native.rawSubscribe)
+          .mockRejectedValueOnce(expired())
+          .mockImplementationOnce(async (...args) => {
+            const id = await subscribe(...args);
+            if (early) h.batch(1, "4", "5");
+            return id;
+          });
+        vi.mocked(h.native.rawRequest)
+          .mockResolvedValueOnce(currentCursor(h, "5"))
+          .mockResolvedValueOnce(currentCursor(h, "5"));
+        old.lifecycle({
+          requestId: old.query.requestId,
+          channel: "raw",
+          body: {
+            type: "subscriptionEnded",
+            subscriptionId: old.id,
+            error: {
+              code: "PERMISSION_DENIED",
+              message: "Authorization changed",
+              retryable: false,
+            },
+          },
+        });
+        await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
+        expect(h.deliveries[1]?.query.params.after).toEqual(cursor);
+        if (!early) {
+          expect(read()?.items).toHaveLength(2);
+          h.batch(1, "4", "5");
+        }
+        h.batch(0, "1", "2");
+        const expected = [
+          { kind: "source", event: { eventSeq: "1" } },
+          {
+            kind: "reader_gap",
+            gap: {
+              sessionId: h.session.sessionId,
+              sessionEpoch: h.session.sessionEpoch,
+              reason: "reader_overflow",
+              missingEventRange: { start: "2", end: "5" },
+            },
+          },
+          { kind: "source", event: { eventSeq: "5" } },
+        ];
+        await waitFor(() =>
+          expect(read()).toMatchObject({
+            error: null,
+            items: expected,
+            sourceItems: expected,
+          }),
+        );
+      } finally {
+        stop();
+        h.workspace.dispose();
+      }
+    },
+  );
+
+  it.each([
+    expired({ ...cursor, hostId: "different" }),
+    expired({ ...cursor, instanceEpoch: "8" }),
+    expired({ ...cursor, scopeId: "other" }),
+    expired(cursor, "other"),
+    expired(cursor, cursor.scopeId, false),
+    expired({ ...cursor, position: "0" }),
+    expired({ ...cursor, position: "18446744073709551615" }),
+    expired({ ...cursor, position: "bad" }),
+  ])("does not advance an unusable cursor %#", async (error) => {
+    const h = await setupReader();
+    vi.mocked(h.native.rawSubscribe).mockRejectedValueOnce(error);
+    const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+    try {
+      await waitFor(() =>
+        expect(
+          h.workspace.getSnapshot().state.streams.get(h.session.sessionId),
+        ).toMatchObject({ error: { code: "CURSOR_EXPIRED" }, items: [] }),
+      );
+      expect(h.native.rawRequest).toHaveBeenCalledTimes(1);
+      expect(h.native.rawSubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      h.workspace.dispose();
+    }
+  });
+
+  it("rejects an oldest cursor beyond the refreshed stream head", async () => {
+    const h = await setupReader();
+    vi.mocked(h.native.rawSubscribe).mockRejectedValueOnce(expired());
+    const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+    try {
+      await waitFor(() =>
+        expect(
+          h.workspace.getSnapshot().state.streams.get(h.session.sessionId),
+        ).toMatchObject({ error: { code: "CURSOR_EXPIRED" }, items: [] }),
+      );
+      expect(h.native.rawRequest).toHaveBeenCalledTimes(2);
+      expect(h.native.rawSubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      h.workspace.dispose();
+    }
+  });
+
+  it("never shows the gap or previous data if recovery loses read permission", async () => {
+    const h = await setupReader();
+    const read = () =>
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId);
+    const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+    try {
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+      h.batch(0, "0", "1");
+      await waitFor(() => expect(h.native.rawRequest).toHaveBeenCalledTimes(3));
+      const denied = {
+        code: "PERMISSION_DENIED",
+        message: "Revoked",
+        retryable: false,
+      };
+      vi.mocked(h.native.rawSubscribe).mockRejectedValueOnce(expired());
+      vi.mocked(h.native.rawRequest)
+        .mockResolvedValueOnce(currentCursor(h, "5"))
+        .mockResolvedValue(parseReply({ ok: false, error: denied }));
+      const old = h.deliveries[0]!;
+      old.lifecycle({
+        requestId: old.query.requestId,
+        channel: "raw",
+        body: {
+          type: "subscriptionEnded",
+          subscriptionId: old.id,
+          error: denied,
+        },
+      });
+      await waitFor(() =>
+        expect(read()).toMatchObject({
+          error: { code: "PERMISSION_DENIED" },
+          items: [],
+        }),
+      );
+      expect(read()?.sourceItems).toBeUndefined();
+      expect(read()?.sourceSubscriptionId).toBeUndefined();
+      expect(h.native.rawSubscribe).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+      h.workspace.dispose();
+    }
+  });
+
+  it("bounds retries if the oldest cursor keeps advancing", async () => {
+    const h = await setupReader();
+    vi.mocked(h.native.rawRequest)
+      .mockResolvedValueOnce(currentCursor(h, "0"))
+      .mockResolvedValue(currentCursor(h, "20"));
+    let oldest = 0;
+    vi.mocked(h.native.rawSubscribe).mockImplementation(async () => {
+      throw expired({ ...cursor, position: String(++oldest) });
+    });
+    const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+    try {
+      await waitFor(() =>
+        expect(
+          h.workspace.getSnapshot().state.streams.get(h.session.sessionId),
+        ).toMatchObject({ error: { code: "CURSOR_EXPIRED" }, items: [] }),
+      );
+      expect(h.native.rawSubscribe).toHaveBeenCalledTimes(4);
+    } finally {
+      stop();
+      h.workspace.dispose();
+    }
+  });
+});
+
 describe("Raw history across automatic reconnect", () => {
   function recovering(session: SessionSnapshot): SessionSnapshot {
     return {

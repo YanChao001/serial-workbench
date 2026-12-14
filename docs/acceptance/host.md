@@ -108,6 +108,10 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 
 [读页和派生来源校验](../../crates/host/src/stream/ring.rs)从留存链表较近的一端查找，尾端取得的页恢复正序。拉取只克隆事件引用，派生校验借用事件。已追平的订阅跳过历史扫描，有积压时仍按序逐项入队。Windows x64 调试构建留存 6,000 条单字节记录，每轮拉取末条 500 次。各六轮中位数从 440 ms 到 509 ms，包含授权与编码。尾页定位少遍历 5,999 条，尚未测得端到端提速。继续核对并发采集时的源锁占用与复制开销。
 
+**工作台续订。** 订阅接纳前返回 `CURSOR_EXPIRED` 时，[读者](../../src/lib/host-session-readers.ts)只接受同一来源向前移动的留存边界。重新查询当前游标，复核权限、连接代次、会话和范围。成功打开或收到首批有效数据时，补记一次从上次提交位置加一到最早游标加一的左闭右开事件缺口，不推算字节。与授权恢复共用三次重试上限。
+
+[单测](../../src/lib/host-reader.test.ts)覆盖首批先到、撤权、过期信息异常及边界持续前移。[无头浏览器](../../e2e/browser/receive-history.spec.ts)在订阅前淘汰前十条，核对仅显示一个 `reader_overflow [1, 11)`、第 11 条正文可读且只有一个活动订阅。
+
 **双读者反复追赶。** 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host paused_reader_recovers_after_repeated_source_eviction -- --ignored --nocapture --test-threads=1` 运行[受控 Host IPC 场景](../../crates/host/tests/support/controlled_retention.rs)。每轮供入 1,500 批，每批 12,000 字节。快路连续拉取，慢路等供数结束后才拉取。原起点和返回边界之前的最后一条都须报告过期。用快路记录的 RX 事件号与字节末端确定恢复位置，从 `oldestCursor.position + 1` 读到当前末尾。配置事件占序号，不能直接用序号换算字节。
 
 Windows x64 调试构建，默认单源 16 MiB。下表 RSS 为每轮追平时 Host 与夹具所在测试进程的工作集，包含复用的 18,036,000 字节输入。控制查询 P95 按轮统计。

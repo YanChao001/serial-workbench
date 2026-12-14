@@ -1,6 +1,7 @@
 import {
   ContractValidationError,
   parseReply,
+  validateCursor,
 } from "@serial-workbench/contracts";
 import type {
   Cursor,
@@ -9,11 +10,12 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { HostRequestError, waitForHost } from "@serial-workbench/host-client";
+import { sameCursorScope } from "@/lib/stream-source";
 import type { HostConnection } from "./host-client";
 import type { HostStreamView } from "@/providers/host-context";
 import { nativeErrorCode } from "./native-error";
 import { reportClientError } from "./report-error";
-import { parseU64 } from "./u64";
+import { parseU64, U64_MAX } from "./u64";
 import { createRawCredit } from "./host-raw-credit";
 import {
   DEFAULT_RECEIVE_IDLE_MS,
@@ -43,6 +45,7 @@ type ReaderResume = {
   history: ReceiveHistoryBuffer;
   cursor?: Cursor;
   recoveries: number;
+  oldest?: Cursor;
 };
 
 type PreviousEpoch = NonNullable<HostStreamView["previousEpoch"]>;
@@ -140,6 +143,10 @@ export function createSessionReaders(
     const originalInstance = connection.attachment.instanceEpoch;
     const originalGeneration = connection.generation;
     const originalTarget = sessionTarget(session);
+    const sameAttachment = () =>
+      connection.generation === originalGeneration &&
+      connection.attachment.hostId === originalHost &&
+      connection.attachment.instanceEpoch === originalInstance;
     const history =
       resume?.history ??
       new ReceiveHistoryBuffer(undefined, { preserveSource: true });
@@ -193,15 +200,7 @@ export function createSessionReaders(
         recoveries: 0,
       }),
       previousDisplay: (): PreviousEpoch | undefined => {
-        if (
-          closed ||
-          !authorized ||
-          historyHidden ||
-          connection.generation !== originalGeneration ||
-          connection.attachment.hostId !== originalHost ||
-          connection.attachment.instanceEpoch !== originalInstance
-        )
-          return;
+        if (closed || !authorized || historyHidden || !sameAttachment()) return;
         const items = historyChanged ? history.items() : view.items;
         if (!items.length) return;
         return {
@@ -347,9 +346,7 @@ export function createSessionReaders(
             !owned() ||
             closed ||
             controller.signal.aborted ||
-            connection.generation !== originalGeneration ||
-            connection.attachment.hostId !== originalHost ||
-            connection.attachment.instanceEpoch !== originalInstance
+            !sameAttachment()
           )
             return;
           if (
@@ -418,6 +415,10 @@ export function createSessionReaders(
       if (!current()) return;
       const { target, cursor } = reference.value;
       if (
+        !sameAttachment() ||
+        target.hostId !== originalTarget.hostId ||
+        target.kind !== originalTarget.kind ||
+        target.id !== originalTarget.id ||
         target.sessionId !== session.sessionId ||
         target.sessionEpoch !== session.sessionEpoch ||
         cursor.hostId !== connection.attachment.hostId ||
@@ -426,14 +427,38 @@ export function createSessionReaders(
         throw new ContractValidationError(
           "Raw cursor belongs to another attachment",
         );
-      let last = resumeCursor ?? cursor;
-      if (
-        last.hostId !== cursor.hostId ||
-        last.instanceEpoch !== cursor.instanceEpoch ||
-        last.scopeId !== cursor.scopeId
-      )
+      resumeCursor ??= cursor;
+      const committed = resumeCursor;
+      let last = resume?.oldest ?? committed;
+      if (!sameCursorScope(committed, cursor) || !sameCursorScope(last, cursor))
         throw failure("EPOCH_MISMATCH", "Raw stream source changed");
-      resumeCursor = last;
+      if (resume?.oldest && BigInt(last.position) > BigInt(cursor.position))
+        throw failure(
+          "CURSOR_EXPIRED",
+          "Raw recovery cursor is ahead of source",
+        );
+      // 通道可能在打开 Promise 完成前交付首批。仅在首次有效交付或成功打开时提交缺口。
+      const commitGap = () => {
+        if (resumeCursor?.position === last.position) return;
+        history.append([
+          {
+            kind: "reader_gap",
+            gap: {
+              hostId: last.hostId,
+              instanceEpoch: last.instanceEpoch,
+              sessionId: session.sessionId,
+              sessionEpoch: session.sessionEpoch,
+              reason: "reader_overflow",
+              missingEventRange: {
+                start: (BigInt(committed.position) + 1n).toString(),
+                end: (BigInt(last.position) + 1n).toString(),
+              },
+            },
+          },
+        ]);
+        resumeCursor = last;
+        historyChanged = true;
+      };
       authorized = true;
       const identity: { subscriptionId?: string } = {};
       const credit = createRawCredit(
@@ -471,9 +496,9 @@ export function createSessionReaders(
             )
               throw new ContractValidationError("Raw subscription changed");
             if (
-              batch.cursor.hostId !== last.hostId ||
-              batch.cursor.instanceEpoch !== last.instanceEpoch ||
-              batch.cursor.scopeId !== last.scopeId ||
+              !sameAttachment() ||
+              !sameCursorScope(batch.cursor, last) ||
+              !sameCursorScope(batch.previousCursor, last) ||
               batch.previousCursor.position !== last.position
             )
               throw failure("CURSOR_EXPIRED", "Raw stream cursor gap");
@@ -487,6 +512,7 @@ export function createSessionReaders(
               )
                 throw failure("EPOCH_MISMATCH", "Raw stream session changed");
             }
+            commitGap();
             history.append(batch.items);
             last = batch.cursor;
             resumeCursor = last;
@@ -541,8 +567,44 @@ export function createSessionReaders(
           fail,
         )
         .catch((error: unknown) => {
+          // 仅处理订阅接纳前明确返回的源淘汰。复查权限与当前快照后再接续，不猜测字节范围。
+          if (
+            current() &&
+            sameAttachment() &&
+            recoveries < 3 &&
+            resumeCursor === committed &&
+            error instanceof HostRequestError &&
+            error.code === "CURSOR_EXPIRED"
+          ) {
+            const details = error.details.details;
+            const oldest: unknown = details?.oldestCursor;
+            if (
+              details?.snapshotRequired === true &&
+              details.scopeId === last.scopeId &&
+              validateCursor(oldest) &&
+              sameCursorScope(oldest, last) &&
+              BigInt(oldest.position) > BigInt(last.position) &&
+              BigInt(oldest.position) < U64_MAX
+            ) {
+              controller.abort();
+              startReader(
+                session,
+                notifications,
+                {
+                  view: readView(),
+                  history,
+                  cursor: committed,
+                  oldest,
+                  recoveries: recoveries + 1,
+                },
+                previousEpoch,
+              );
+              return;
+            }
+          }
           throw new RemoteRawFailure(error);
         });
+      if (!channel) return;
       identity.subscriptionId = channel.subscriptionId;
       if (!current()) {
         channel.unsubscribe();
@@ -551,6 +613,9 @@ export function createSessionReaders(
       controller.signal.addEventListener("abort", channel.unsubscribe, {
         once: true,
       });
+      if (!sameAttachment())
+        throw failure("EPOCH_MISMATCH", "Raw attachment changed");
+      commitGap();
       if (historyHidden) {
         historyHidden = false;
         historyChanged = true;

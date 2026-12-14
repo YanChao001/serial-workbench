@@ -81,6 +81,31 @@ function packets(
   });
 }
 
+test("shows one gap and continues when retention advances during subscription", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.evaluate(() => {
+    window.workbenchFixture.expireRawThrough = "10";
+  });
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const log = page
+    .getByRole("region", { name: "Receive", exact: true })
+    .getByRole("log");
+  const gap = log.getByText("reader_overflow [1, 11)", { exact: true });
+  await expect(gap).toBeVisible();
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    packets(1, 1, 12, 120),
+  );
+  await expect(log).toContainText("packet-0001");
+  await expect(gap).toHaveCount(1);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+  ).toBe(1);
+});
+
 test("large receive history keeps offscreen rows out of the DOM and locates retained bytes", async ({
   page,
 }, info) => {
