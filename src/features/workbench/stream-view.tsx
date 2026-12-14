@@ -1043,9 +1043,12 @@ export function StreamView({
     showAnsi,
     hexFormat,
   ]);
+  // 回放页同时保留发送意图和回执。合并行的复制与书签仍从原事件定位。
   const locationSource = chartSourceItems
     ? (freeze?.source ?? chartSourceItems)
-    : undefined;
+    : replay
+      ? displayed
+      : undefined;
   const locationSources = useMemo(
     () =>
       locationSource && (showRecordNumbers || locationOpen)

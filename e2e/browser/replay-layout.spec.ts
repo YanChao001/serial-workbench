@@ -9,7 +9,11 @@ import type {
   ReplayRecord,
 } from "@serial-workbench/contracts";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
-import { operation, session } from "../../src/features/workbench/test-fixtures";
+import {
+  operation,
+  session,
+  txItem,
+} from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { xyCaptureFixture } from "./xy-capture.fixture";
@@ -1217,16 +1221,6 @@ for (const {
 
 async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
   const hostId = "workbench-gui-host";
-  const replaySession = {
-    ...session("fixture-playback"),
-    sessionEpoch: "7",
-    readOnly: true,
-  };
-  const scope = {
-    sessionId: replaySession.sessionId,
-    sessionEpoch: replaySession.sessionEpoch,
-  };
-  const target = { hostId, kind: "session", id: scope.sessionId, ...scope };
   let byteEnd = 0;
   const records: ReplayRecord[] = payloads.map((body, index) => {
     const ordinal = String(index + 1);
@@ -1267,6 +1261,21 @@ async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
       },
     };
   });
+  return openReplayRecords(page, records);
+}
+
+async function openReplayRecords(page: Page, records: ReplayRecord[]) {
+  const hostId = "workbench-gui-host";
+  const replaySession = {
+    ...session("fixture-playback"),
+    sessionEpoch: "7",
+    readOnly: true,
+  };
+  const scope = {
+    sessionId: replaySession.sessionId,
+    sessionEpoch: replaySession.sessionEpoch,
+  };
+  const target = { hostId, kind: "session", id: scope.sessionId, ...scope };
   await seedWorkbenchFixture(page, {
     language: "en",
     hostStart: "pending",
@@ -1300,6 +1309,74 @@ async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
 
   const panel = page.getByRole("region", { name: "Replay", exact: true });
   return { panel, scope, target };
+}
+
+for (const paired of [true, false]) {
+  test(`replay TX copies and bookmarks the ${paired ? "original intent" : "standalone receipt"}`, async ({
+    page,
+  }) => {
+    const sent = "2026-11-10T10:00:01Z";
+    const settled = "2026-11-10T10:00:02Z";
+    const expected = paired ? sent : settled;
+    const kinds = paired ? (["tx_intent", "tx"] as const) : (["tx"] as const);
+    const records: ReplayRecord[] = kinds.map((kind, index) => {
+      const item = txItem(kind);
+      if (item.kind !== "source") throw new Error("Missing TX");
+      const event = item.event;
+      event.time.receivedWallTime = kind === "tx_intent" ? sent : settled;
+      return {
+        kind: "inline",
+        record: {
+          recordOrdinal: String(index + 1),
+          entry: { kind: "event", value: event },
+        },
+      };
+    });
+    const { panel } = await openReplayRecords(page, records);
+    await panel
+      .getByRole("button", { name: "Read replay", exact: true })
+      .click();
+    await panel.getByRole("radio", { name: "HEX", exact: true }).click();
+    const log = panel.getByRole("log", { name: "Receive", exact: true });
+    const tx = log.locator('[data-direction="tx"]');
+    const bytes = tx.locator("[data-hex-source]");
+    await expect(bytes).toHaveText("48 65 6C 6C 6F");
+    await expect(tx.locator("time")).toHaveAttribute("datetime", expected);
+    const menu = page.getByRole("menu", { name: "Receive actions" });
+    async function openSelection() {
+      await expect(menu).toBeHidden();
+      await bytes.evaluate((element) => {
+        const node = element.firstChild;
+        if (!node) throw new Error("Missing replay TX bytes");
+        document.getSelection()?.setBaseAndExtent(node, 0, node, 14);
+      });
+      await log.press("Shift+F10");
+      await expect(menu).toBeVisible();
+    }
+    await openSelection();
+    await menu.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
+    const timed = page.getByRole("menuitem", { name: "Text with timestamps" });
+    await expect(timed).toBeEnabled();
+    await timed.click();
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+      .toEqual([expected + '\tTX\t0\t"Hello"']);
+    await openSelection();
+    await menu.getByRole("menuitem", { name: "Add time bookmark" }).click();
+    await panel.getByRole("button", { name: "Record location" }).click();
+    const location = page.getByRole("dialog", { name: "Record location" });
+    const bookmark = location.getByRole("button", {
+      name: paired ? /Event 1/ : /Event 2/,
+    });
+    await expect(bookmark).toContainText(expected);
+    await bookmark.click();
+    await expect(location.getByRole("status")).toContainText(
+      paired ? "Event 1" : "Event 2",
+    );
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
 }
 
 test("read-only replay copies selected bytes and locates the recorded event without sending", async ({
