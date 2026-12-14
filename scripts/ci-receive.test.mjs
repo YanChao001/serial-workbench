@@ -20,6 +20,35 @@ const timing = {
   frameProbe: { pageStartMs: 100, longFrames: null },
 };
 
+test("clips work at the first append after delivery, including frame boundaries", () => {
+  const measure = (atMs, change = {}) =>
+    inputTiming(
+      {
+        ...sample,
+        mainThreadMs: {
+          appends: [{ atMs: 20 }, { atMs }, { atMs: 105 }],
+          afterDelivery: { task: 60 },
+          beforeAppend: { task: 30 },
+          fromAppend: { task: 30 },
+          ...change,
+        },
+      },
+      timing,
+    );
+  measure(80);
+  measure(50, { beforeAppend: {}, fromAppend: { task: 60 } });
+  measure(110, {
+    appends: [{ atMs: 110 }],
+    beforeAppend: { task: 60 },
+    fromAppend: {},
+  });
+  assert.throws(() => measure(79));
+  assert.throws(() => measure(81));
+  assert.throws(() => measure(80, { fromAppend: undefined }));
+  assert.throws(() => measure(80, { beforeAppend: { task: 29 } }));
+  assert.throws(() => measure(80, { appends: [{ atMs: 20 }] }));
+});
+
 test("validates the keydown split against the queue inside the delivery task", () => {
   const work = {
     deliveryTaskEndMs: 70,

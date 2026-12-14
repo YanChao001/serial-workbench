@@ -307,9 +307,14 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     const split = Math.min(deliveryTaskEndMs ?? nextFrameMs, nextFrameMs);
     const changes = report.textChangesMs;
     const previous = changes?.findLast((ms) => ms <= eventMs);
+    const writes = appendWindow(appends, groups, eventMs, nextFrameMs);
+    // 仅用送达后的首个写入标记分段。DOM 变动通知晚于写入，不能代替起点。
+    const firstWrite = writes.find(({ atMs }) => atMs >= deliveredMs);
     sample.mainThreadMs = {
-      ...(appends.length && {
-        appends: appendWindow(appends, groups, eventMs, nextFrameMs),
+      ...(appends.length && { appends: writes }),
+      ...(firstWrite && {
+        beforeAppend: windowMs(deliveredMs, firstWrite.atMs),
+        fromAppend: windowMs(firstWrite.atMs, nextFrameMs),
       }),
       ...(changes && {
         textChanges: {
