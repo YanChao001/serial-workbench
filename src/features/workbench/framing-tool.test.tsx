@@ -170,7 +170,19 @@ it("waits for the terminal receipt and uses the exact byte cursor for the next p
     }),
   );
   expect(results.getByRole("status")).toHaveTextContent("Frames 128");
-  fireEvent.click(screen.getByRole("button", { name: "Next frames" }));
+  const next = screen.getByRole("button", { name: "Next frames" });
+  const length = screen.getByLabelText("Frame length (bytes)");
+  expect(results.getByText("Requested events [1, 2)")).toBeInTheDocument();
+  fireEvent.change(length, { target: { value: "2" } });
+  expect(next).toBeDisabled();
+  expect(results.getByRole("status")).toHaveTextContent(
+    en["workbench.framing.previous"],
+  );
+  expect(results.getByRole("status")).toHaveTextContent("Frames 128");
+  fireEvent.change(length, { target: { value: "1" } });
+  expect(results.queryByText(en["workbench.framing.previous"])).toBeNull();
+  expect(next).toBeEnabled();
+  fireEvent.click(next);
   await waitFor(() =>
     expect(results.getByRole("status")).toHaveTextContent(/^Frames 1 ·/),
   );
@@ -184,6 +196,30 @@ it("waits for the terminal receipt and uses the exact byte cursor for the next p
   });
   expect(results.getByText("AA", { selector: "code" })).toBeInTheDocument();
   expect(screen.getByText(/Bytes 128 to 129/)).toBeInTheDocument();
+  expect(
+    results.getByText("Requested events [1, 2) · From byte 128"),
+  ).toBeInTheDocument();
+});
+
+it("keeps the scanned range until the new request completes, including empty pages", async () => {
+  mount({});
+  const scan = screen.getByRole("button", { name: "Scan frames" });
+  fireEvent.click(scan);
+  const previous = await screen.findByText("Requested events [1, 2)");
+  fireEvent.change(screen.getByLabelText("Stop before event"), {
+    target: { value: "4" },
+  });
+  expect(previous).toBeInTheDocument();
+  expect(
+    screen.getByText(en["workbench.framing.previous"]),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Requested events [1, 4)")).toBeNull();
+  fireEvent.click(scan);
+  expect(
+    await screen.findByText("Requested events [1, 4)"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(en["workbench.framing.previous"])).toBeNull();
+  expect(screen.getByText(/Frames 0 · Unframed bytes 0/)).toBeInTheDocument();
 });
 
 it("does not read a late result when the session panel has closed", async () => {

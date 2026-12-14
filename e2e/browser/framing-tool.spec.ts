@@ -369,7 +369,21 @@ test("long framing results keep a summary and render only the requested preview 
   const frames = metrics.getByRole("button", {
     name: en["workbench.tools.framing"],
   });
+  const sessionMetrics = metrics.getByRole("region", {
+    name: en["workbench.sessionMetrics"],
+    exact: true,
+  });
+  const sessionCount = sessionMetrics
+    .getByText(en["workbench.frameCounts"], { exact: true })
+    .locator("..")
+    .locator("dd");
   await expect(frames).toBeVisible();
+  await expect(sessionCount).toHaveText(en["workbench.metricUnavailable"]);
+  expect(
+    await sessionMetrics.evaluate(
+      (node) => node.scrollWidth <= node.clientWidth,
+    ),
+  ).toBe(true);
   await frames.press("Enter");
   const dialog = page.getByRole("dialog", {
     name: en["workbench.tools.framing"],
@@ -394,6 +408,23 @@ test("long framing results keep a summary and render only the requested preview 
     exact: true,
   });
   await expect(counts).toBeVisible();
+  const end = dialog.getByLabel(en["workbench.framing.end"], { exact: true });
+  const originalEnd = await end.inputValue();
+  const request = results.getByText(/^Requested events /);
+  const originalRequest = await request.innerText();
+  await end.fill((BigInt(originalEnd) + 1n).toString());
+  await expect(
+    results.getByText(en["workbench.framing.previous"]),
+  ).toBeVisible();
+  await expect(counts).toBeVisible();
+  await expect(request).toHaveText(originalRequest);
+  expect(
+    await results.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await end.fill(originalEnd);
+  await expect(results.getByText(en["workbench.framing.previous"])).toHaveCount(
+    0,
+  );
   expect(await scans()).toBe(1);
   await expect(results.getByText("DE AD", { exact: true })).toBeVisible();
   await expect(results).not.toContainText("A1 A1");
@@ -444,6 +475,7 @@ test("long framing results keep a summary and render only the requested preview 
 
   await status.press("Enter");
   await expect(frames).toBeVisible();
+  await expect(sessionCount).toHaveText(en["workbench.metricUnavailable"]);
   expect(
     await page.evaluate(() => {
       const fixture = window.workbenchFixture;
@@ -455,6 +487,7 @@ test("long framing results keep a summary and render only the requested preview 
     }),
   ).toBe(1);
   await expect(frames).toHaveCount(0);
+  await expect(sessionCount).toHaveText(en["workbench.metricUnavailable"]);
   await expect(
     metrics.getByText("115200 / 8N1", { exact: true }),
   ).toBeVisible();

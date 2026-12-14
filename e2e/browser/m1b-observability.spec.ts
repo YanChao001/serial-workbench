@@ -758,9 +758,9 @@ for (const theme of ["light", "dark"] as const)
         ),
       ),
     ).toEqual([]);
-    await expect(
-      metrics.getByText("Frame counts", { exact: true }),
-    ).toBeVisible();
+    await expect(metricValue(metrics, en["workbench.frameCounts"])).toHaveText(
+      en["workbench.metricUnavailable"],
+    );
     const body = dialog.locator(".workbench-dialog-body");
     await expect(body).toBeFocused();
     await page.keyboard.press("Tab");

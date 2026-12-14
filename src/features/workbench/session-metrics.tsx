@@ -149,10 +149,11 @@ export function SessionMetricsView({
           </div>
           <div>
             <dt>{labels.frameCounts}</dt>
-            <dd>{frameInspector ?? labels.metricUnavailable}</dd>
+            <dd>{labels.metricUnavailable}</dd>
           </div>
         </dl>
       )}
+      {current && frameInspector}
     </section>
   );
 }

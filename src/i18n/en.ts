@@ -1240,7 +1240,7 @@ export const en = {
   "workbench.txAcceptedBytesPerSecond": "Accepted send rate",
   "workbench.metricUnavailable": "Unavailable",
   "workbench.lineErrors": "Line framing / parity errors",
-  "workbench.frameCounts": "Frame counts",
+  "workbench.frameCounts": "Session frame count",
   "workbench.tools.inputSignals": "Actual input samples",
   "workbench.tools.sampledAt": "Sampled at",
   "workbench.tools.on": "On",
@@ -2936,6 +2936,11 @@ export const en = {
   "workbench.framing.invalid":
     "Check the event range, numeric limits, and complete HEX bytes.",
   "workbench.framing.results": "Frame results",
+  "workbench.framing.previous":
+    "Settings changed. Scan again to update the frames and related analysis.",
+  "workbench.framing.request": "Requested events [{start}, {end})",
+  "workbench.framing.resume":
+    "Requested events [{start}, {end}) · From byte {byte}",
   "workbench.framing.summary":
     "Frames {frames} · Unframed bytes {bytes} · This page",
   "workbench.framing.range":
