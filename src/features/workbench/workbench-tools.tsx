@@ -104,8 +104,6 @@ import {
 import { workbenchToolLabels } from "./tool-labels";
 import { WorkbenchNotice } from "./workbench-notice";
 import { modbusSlaveAction } from "./modbus-slave-model";
-import { TestSuiteTool } from "./test-suite-tool";
-import { RuleTriggerTool } from "./rule-trigger-tool";
 import { ruleActionIds } from "./rule-trigger-model";
 import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { CharacterRemapTool } from "./character-remap-tool";
@@ -116,6 +114,12 @@ const WorkspaceEditor = lazy(async () => ({
 }));
 const CommandSequenceTool = lazy(async () => ({
   default: (await import("./command-sequence-tool")).CommandSequenceTool,
+}));
+const TestSuiteTool = lazy(async () => ({
+  default: (await import("./test-suite-tool")).TestSuiteTool,
+}));
+const RuleTriggerTool = lazy(async () => ({
+  default: (await import("./rule-trigger-tool")).RuleTriggerTool,
 }));
 const FirmwareTool = lazy(async () => ({
   default: (await import("./firmware-tool")).FirmwareTool,
