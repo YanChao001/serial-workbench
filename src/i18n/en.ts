@@ -814,6 +814,10 @@ export const en = {
   "workbench.captureRedactionOmitted.incomplete": "Skipped an unfinished line",
   "workbench.captureRedactionTxAttempt": "TX attempt",
   "workbench.capturePartial": "Verified prefix of a partial recording",
+  "workbench.captureUnsyncedTail":
+    "Some records at the end were written but not synced.",
+  "workbench.captureVerifyRecovery":
+    "Verify the recording separately to determine which records can be recovered.",
   "workbench.captureEmpty": "No verified records",
   "workbench.captureLoading": "Verifying recording…",
   "workbench.captureLargeRecord": "Large record summary",

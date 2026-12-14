@@ -375,6 +375,8 @@ export default function Overview({
         incomplete: t("workbench.captureRedactionOmitted.incomplete"),
       },
       capturePartial: t("workbench.capturePartial"),
+      captureUnsyncedTail: t("workbench.captureUnsyncedTail"),
+      captureVerifyRecovery: t("workbench.captureVerifyRecovery"),
       captureEmpty: t("workbench.captureEmpty"),
       captureLoading: t("workbench.captureLoading"),
       captureLargeRecord: t("workbench.captureLargeRecord"),

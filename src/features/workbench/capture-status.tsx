@@ -453,7 +453,7 @@ function CaptureStatusView({
   if (noticeOnly) return null;
   return (
     <section aria-label={labels.capture} className="grid gap-2">
-      <div className="workbench-operation-heading">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span role="status" className="font-medium">
           {labels.captureStates[summary.state]}
         </span>
@@ -489,6 +489,15 @@ function CaptureStatusView({
           </dd>
         </div>
       </dl>
+      {summary.state === "failed" && (
+        <p className="text-muted-foreground">
+          {BigInt(summary.watermarks.written) >
+          BigInt(summary.watermarks.synced)
+            ? `${labels.captureUnsyncedTail} `
+            : null}
+          {labels.captureVerifyRecovery}
+        </p>
+      )}
       <div className="workbench-toolbar">
         {open && reference.revision && !active ? (
           <>

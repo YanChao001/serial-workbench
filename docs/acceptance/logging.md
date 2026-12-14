@@ -58,6 +58,17 @@ Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 �
 
 [慢盘回归](../../crates/host/src/capture/final_fix_tests.rs)用受控对端阻塞写盘，核对同一操作的失败码、录制归属和进度。在队列溢出且收尾同步成功的样本中，进度与已同步条数一致，状态仍为已验证 0 条。独立扫描确认同一录制的可恢复前缀等于已同步条数。写盘本身失败时以独立扫描为准。
 
+**写盘失败与恢复范围。** Windows 受控对端先提交 3 条，再注入故障。用 `cargo test --locked -p serial-workbench-host --lib capture_checkpoint_ -- --test-threads=1` 联查操作失败码、录制归属、同步进度、源文件指纹及恢复副本。
+
+| 故障                 | 已写入 | 已刷新 | 已同步 | 已验证 | 独立恢复 |
+| -------------------- | -----: | -----: | -----: | -----: | -------: |
+| 下一帧只写入 12 字节 |      3 |      3 |      3 |      0 |        3 |
+| 第二次清单替换失败   |      6 |      6 |      3 |      0 |        3 |
+
+清单用例在隔离目录中暂存旧清单、阻止替换，故障后放回旧清单再扫描。两种情况都保留源文件尾部，恢复副本标为不完整。中英文[录制面板测试](../../e2e/browser/lan-access.spec.ts)用相同水位核对同步进度与恢复提示，仅第二种水位显示末尾未同步。
+
+[封存回归](../../crates/host/src/capture/writer_tests.rs)另测追加时最终清单发布失败、两次扫描之间卷内容损坏，以及同一写入失败经 Host 收尾时不再重复生成失败候选。[Windows 替换测试](../../crates/host/tests/capture_metadata_windows.rs)核对读者持有文件时旧清单和失败候选仍可查。
+
 用 `cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_storage_limits --test capture_recovery --test capture_api_host` 验证录制线程和独立 Raw 读者。慢写入夹具阻塞数据卷，在队列溢出前后核对读者仍按序收到事件、录制队列受限并释放额度。容量、预留空间与注入的磁盘已满错误分别验证。
 
 用计数写入器核对卷头及相邻两条记录。底层接受全部字节时，每条记录一次提交，逐字节核对长度、录制时间、JSON 和摘要。短写由同一次 `write_all` 继续补齐。若中途失败，保留失败卷，独立校验仅恢复完整的已提交前缀。
@@ -81,6 +92,8 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 查看 `capture-enospc/source.txt` 和 `result.log`。核对候选与平台、命中 1 个用例、`recovered=1 unchanged=true clean=true` 和 `unmounted=true`。该场景验证 Linux 返回的真实空间不足错误。物理介质故障和整机断电单独验收。
 
 2026-12-13，[PR #383](https://github.com/YanChao001/serial-workbench/pull/383) 的 [Linux x64 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49108422235/job/151062418983)在 `1aeecd79` 上通过上述检查。Windows x64 用同一录制代码通过 5 个检查点与慢盘测试、38 个完整性测试和 5 个限额测试。[百万条合成 RX](./archive.md#先做定向检查)分为 8 卷，索引共 12,000,056 字节，写入 173.094 秒、封存 36.356 秒。打开后直读末条和反向 100 条分别用时 6.293 和 361.215 毫秒。以上为单次调试构建观测。结合[四目标持续负载](./host.md#四目标签名解析器组合负载)，当前沿用整帧写入、分卷索引及有界队列，压缩按需另验。
+
+2026-12-15 在 Windows 调试构建 [cad013e8](https://github.com/YanChao001/serial-workbench/pull/557) 复验。两次扫描之间释放首轮索引和逐条摘要。百万条合成 RX 分 8 卷，索引 12,000,056 字节。写入 157.689 秒，封存 32.955 秒，注册 384 毫秒，打开 16.684 秒。直读末条 2.121 毫秒，反向 100 条 90.571 毫秒，浏览后播放游标仍为 1。后段每 2 秒读取一次测试进程峰值工作集，28 次观测最高为 99,020,800 字节。以上是单次样本，未做同条件内存对照。
 
 ## 磁盘保护（LOG-11）
 

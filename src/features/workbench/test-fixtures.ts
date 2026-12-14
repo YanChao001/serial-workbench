@@ -31,6 +31,8 @@ export const labels: WorkbenchLabels = {
     incomplete: "Skipped an unfinished line",
   },
   capturePartial: "Verified prefix of a partial recording",
+  captureUnsyncedTail: en["workbench.captureUnsyncedTail"],
+  captureVerifyRecovery: en["workbench.captureVerifyRecovery"],
   captureEmpty: "No verified records",
   captureLoading: "Verifying recording…",
   captureLargeRecord: "Large record summary",

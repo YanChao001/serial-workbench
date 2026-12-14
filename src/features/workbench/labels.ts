@@ -41,6 +41,8 @@ export type WorkbenchLabels = {
   | "captureRedactedEvents"
   | "captureRedactionTxAttempt"
   | "capturePartial"
+  | "captureUnsyncedTail"
+  | "captureVerifyRecovery"
   | "captureEmpty"
   | "captureLoading"
   | "captureLargeRecord"

@@ -743,6 +743,8 @@ export const zhCN = {
   "workbench.captureRedactionOmitted.incomplete": "已略过未结束的行",
   "workbench.captureRedactionTxAttempt": "TX 尝试",
   "workbench.capturePartial": "不完整录制的已验证前缀",
+  "workbench.captureUnsyncedTail": "末尾有记录已写入但未同步。",
+  "workbench.captureVerifyRecovery": "请单独验证录制文件，确认可恢复范围。",
   "workbench.captureEmpty": "暂无已验证记录",
   "workbench.captureLoading": "正在验证录制…",
   "workbench.captureLargeRecord": "大记录摘要",

@@ -701,6 +701,48 @@ async function startSharedCapture(page: Page, language: "en" | "zh") {
 }
 
 for (const language of ["en", "zh"] as const) {
+  test(`a failed manifest distinguishes the unsynced tail in ${language}`, async ({
+    page,
+  }, info) => {
+    const { openCapture, text } = await startSharedCapture(page, language);
+    await page.evaluate(() =>
+      window.workbenchFixture.failLanRecording("manifest"),
+    );
+    const panel = await openCapture();
+    if (language === "zh")
+      await page.setViewportSize({ width: 420, height: 740 });
+    const receipt = panel
+      .getByRole("listitem")
+      .filter({ hasText: text["workbench.captureUnsyncedTail"] });
+    await expect(receipt).toContainText(
+      text["workbench.captureVerifyRecovery"],
+    );
+    const records = text["workbench.operation.records"];
+    await expect(
+      receipt.getByText(`${text["workbench.synced"]} 3 ${records}`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    for (const [name, count] of [
+      ["workbench.written", 6],
+      ["workbench.flushed", 6],
+      ["workbench.synced", 3],
+      ["workbench.verified", 0],
+    ] as const) {
+      await expect(receipt.getByLabel(text[name], { exact: true })).toHaveText(
+        `${count} ${records}`,
+      );
+    }
+    await expect(receipt).not.toContainText(
+      text["workbench.captureQueue.local"],
+    );
+    expect(
+      await receipt.evaluate((row) => row.scrollWidth <= row.clientWidth + 1),
+    ).toBe(true);
+    await page.screenshot({
+      path: info.outputPath(`failed-manifest-${language}.png`),
+    });
+  });
   test(`a failed LAN recording keeps its synced prefix without repeating notices in ${language}`, async ({
     page,
   }) => {
@@ -717,6 +759,12 @@ for (const language of ["en", "zh"] as const) {
         .getByRole("listitem")
         .filter({ hasText: /75720.*34328/ });
       await expect(receipt).toBeVisible();
+      await expect(receipt).toContainText(
+        text["workbench.captureVerifyRecovery"],
+      );
+      await expect(receipt).not.toContainText(
+        text["workbench.captureUnsyncedTail"],
+      );
       await expect(
         panel.getByText(text["workbench.operation.failed"], { exact: true }),
       ).toBeVisible();

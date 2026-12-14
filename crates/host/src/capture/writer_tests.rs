@@ -97,6 +97,102 @@ fn assert_volumes(path: &Path, starts: &[u64], timestamps: &[Option<u64>]) {
 }
 
 #[test]
+fn capture_checkpoint_failed_seal_retains_the_previously_verified_append_prefix() {
+    let (_dir, path, mut original) = recording(CaptureFormat::Indexed);
+    original.push(event(1), 1).unwrap();
+    assert_eq!(original.finish().unwrap().watermarks.verified.get(), 1);
+    let mut writer =
+        CaptureWriter::append(&path, vec![source()], CaptureLimits::default()).unwrap();
+    writer.push(event(2), 2).unwrap();
+    writer.manifest.state = CaptureState::Finalizing;
+    writer.checkpoint().unwrap();
+    writer.file.take();
+    writer.volume_index.take();
+    let prefix = verify_directory(&path).unwrap().report.verified_prefix;
+    assert_eq!(prefix.get(), 2);
+    let target = path.join("manifest.json");
+    let prior = path.with_file_name("prior.json");
+    std::fs::rename(&target, &prior).unwrap();
+    std::fs::create_dir(&target).unwrap();
+    let error = writer
+        .publish_verified(CaptureState::Complete, prefix, None)
+        .unwrap_err();
+    assert_eq!(error.code, "CAPTURE_IO_FAILED");
+    assert_eq!(writer.summary().state, CaptureState::Finalizing);
+    assert_eq!(writer.manifest.verified_prefix.get(), 1);
+    std::fs::remove_dir(&target).unwrap();
+    std::fs::rename(&prior, &target).unwrap();
+    let failed = writer.fail();
+    assert_eq!(failed.state, CaptureState::Failed);
+    assert_eq!(failed.watermarks.synced, prefix);
+    assert_eq!(failed.watermarks.verified.get(), 1);
+    assert!(failed.source_fingerprint.is_none());
+    let after = verify_directory(&path).unwrap();
+    assert_eq!(after.manifest.verified_prefix.get(), 1);
+    assert_eq!(after.manifest.watermarks, failed.watermarks);
+    assert_eq!(after.report.verified_prefix, prefix);
+}
+
+#[test]
+fn capture_checkpoint_failed_final_readback_does_not_publish_verified_watermarks() {
+    let (_dir, path, mut writer) = recording(CaptureFormat::Indexed);
+    writer.push(event(1), 1).unwrap();
+    writer.manifest.state = CaptureState::Finalizing;
+    writer.checkpoint().unwrap();
+    writer.file.take();
+    writer.volume_index.take();
+    let prefix = verify_directory(&path).unwrap().report.verified_prefix;
+    assert_eq!(prefix.get(), 1);
+    std::fs::write(path.join(volume_name(1)), b"truncated").unwrap();
+    assert!(
+        writer
+            .publish_verified(CaptureState::Complete, prefix, None)
+            .is_err()
+    );
+    let failed = writer.fail();
+    assert_eq!(failed.state, CaptureState::Failed);
+    assert_eq!(failed.watermarks.verified.get(), 0);
+    assert!(failed.source_fingerprint.is_none());
+    let after = verify_directory(&path).unwrap();
+    assert!(!after.report.container_complete);
+    assert_eq!(after.manifest.verified_prefix.get(), 0);
+    assert_eq!(after.report.verified_prefix.get(), 0);
+}
+
+#[test]
+fn capture_checkpoint_host_failure_does_not_repeat_failed_writer_cleanup() {
+    let (_dir, path, mut writer) = recording(CaptureFormat::Indexed);
+    writer.push(event(1), 1).unwrap();
+    let manifest = path.join("manifest.json");
+    std::fs::rename(&manifest, path.with_file_name("previous.json")).unwrap();
+    std::fs::create_dir(&manifest).unwrap();
+    assert_eq!(
+        writer
+            .push_observed(event(2), 1_000_000_000, Some(2))
+            .unwrap_err()
+            .code,
+        "CAPTURE_IO_FAILED"
+    );
+    let candidates = || {
+        std::fs::read_dir(&path)
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.unwrap().path();
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(".pending-")
+                    .then_some(path)
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let before = candidates();
+    assert_eq!(before.len(), 2);
+    assert_eq!(writer.fail().state, CaptureState::Failed);
+    assert_eq!(candidates(), before);
+}
+
+#[test]
 fn slow_disk_does_not_split_a_short_recording_or_delay_sync() {
     let (_dir, path, mut writer) = recording(CaptureFormat::Provenance(CaptureMode::Raw));
     writer.push_observed(event(1), 5_000, Some(5_000)).unwrap();

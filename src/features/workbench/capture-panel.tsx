@@ -84,7 +84,14 @@ function CaptureOperationSummary({
         />
       </div>
       {operation.progress && (
-        <p>{operationProgress(operation.progress, text)}</p>
+        <p>
+          {operation.progress.unit === "records" &&
+          (operation.actionId === "capture.start" ||
+            operation.actionId === "lan.recording.start")
+            ? `${labels.synced} `
+            : null}
+          {operationProgress(operation.progress, text)}
+        </p>
       )}
       {message && <p className="text-muted-foreground">{message}</p>}
       {queue?.bytes && <p className="text-muted-foreground">{queue.bytes}</p>}
