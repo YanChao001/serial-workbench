@@ -634,6 +634,8 @@ export default function Overview({
       encodingHelp: t("workbench.encodingHelp"),
       wrapReceiveText: t("workbench.wrapReceiveText"),
       highlightRules: t("workbench.highlightRules"),
+      loading: t("common.loading"),
+      highlightLoadFailed: t("workbench.highlightLoadFailed"),
       highlightHelp: t("workbench.highlightHelp"),
       highlightSample: t("workbench.highlightSample"),
       highlightPreview: t("workbench.highlightPreview"),

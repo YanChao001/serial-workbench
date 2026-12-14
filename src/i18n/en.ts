@@ -886,6 +886,7 @@ export const en = {
   "workbench.encodingHelp": "Switch to HEX to inspect original bytes",
   "workbench.wrapReceiveText": "Wrap received text",
   "workbench.highlightRules": "Text highlight rules",
+  "workbench.highlightLoadFailed": "Could not load the highlight editor.",
   "workbench.highlightHelp":
     "Rules match displayed text with case sensitivity. Higher rules win where matches overlap.",
   "workbench.highlightSample": "Sample text",
