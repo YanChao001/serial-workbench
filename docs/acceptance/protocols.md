@@ -277,7 +277,7 @@ FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响�
 
 **任务丢弃统计（PERF-10）。** 从站终态的 `plugin_result` 中，每条 `processed[].status = discarded` 计一帧。其中 `path` 为 `frame.crc` 或 `frame.lrc` 的计入校验失败子集。静默、广播、忽略其他站号和异常应答均不算丢弃。停止时有残帧（`pendingFrame`）单独提示。只统计本次任务已返回的完整请求，不能外推到整个会话。
 
-[受控脚本](../../scripts/modbus-live-slave.test.mjs)将一个 RTU 请求的错误 CRC 分到两页，第二页紧接有效写请求。[工作台](../../e2e/browser/framing-tool.spec.ts)应显示处理 2 帧，丢弃 1 帧，其中校验失败 1 帧。两帧共享接收事件，字节范围分别为 [10, 18) 和 [18, 26)。只有第二帧更新寄存器并有确认回执。
+[受控脚本](../../scripts/modbus-live-slave.test.mjs)将一个 RTU 请求的错误 CRC 分到两页，第二页紧接有效写请求。[工作台](../../e2e/browser/framing-tool.spec.ts)应显示处理 2 帧，丢弃 1 帧，其中校验失败 1 帧。两帧共享接收事件，字节范围分别为 [10, 18) 和 [18, 26)。只有第二帧更新寄存器并有确认回执。[原生 Host 用例](../../crates/host/src/dispatch.rs)在取消前一任务后运行同一组 RTU 请求。Windows 固定 Node 26.13.0 与随包从站 0.1.1 已核对终态文件收到 16 字节、丢弃 1 帧、确认 1 帧，受控对端只收到正确请求的 8 字节应答。
 
 先送分块 FC06，再在同一接收块附带 FC03。两次应答应由对端按原序收到，读取返回更新后的值，结果可查请求字节区间与发送确认。RTU 广播更新地址模型并保持静默。点击「请求停止」后核对操作真实取消与租约可重用。任务完成时回填返回的地址模型，取消时保留工作台上一次已收到的模型。运行 `node --test scripts/modbus-live-slave.test.mjs scripts/product-modbus.test.mjs` 校验组帧、广播、断档、发送不确定和签名归档，再用隔离 Host 原生用例与无头工作台验证授权、回执和入口。
 
