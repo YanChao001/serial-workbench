@@ -1195,22 +1195,22 @@ export function StreamView({
     [plainRx, tail],
   );
   const layoutObserver = useRef<ResizeObserver | null>(null);
-  const firstRx = useRef<"empty" | "pending" | "done">("done");
+  const rxLayout = useRef<"empty" | "pending" | "done">("done");
   useLayoutEffect(() => {
     followingActive.current = following;
     if (showAnsi || !following || !viewport.current || !content.current) return;
     let frame: number | undefined;
     const observer = new ResizeObserver(() => {
       if (layoutObserver.current !== observer) return;
-      if (followAfterLayout || firstRx.current === "pending") {
-        firstRx.current = "done";
+      if (followAfterLayout || rxLayout.current === "pending") {
+        rxLayout.current = "done";
         followToEnd();
         return;
       }
       frame ??= requestAnimationFrame(() => {
         frame = undefined;
         // 空视图排队的帧可能晚于首批提交，由本次尺寸回调统一跟随。
-        if (firstRx.current !== "pending") followToEnd();
+        if (rxLayout.current !== "pending") followToEnd();
       });
     });
     layoutObserver.current = observer;
@@ -1218,7 +1218,7 @@ export function StreamView({
     observer.observe(content.current);
     return () => {
       layoutObserver.current = null;
-      if (firstRx.current === "pending") firstRx.current = "done";
+      if (rxLayout.current === "pending") rxLayout.current = "done";
       observer.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
@@ -1226,26 +1226,26 @@ export function StreamView({
   const followAfterAppend = useCallback(() => {
     const observer = layoutObserver.current;
     const body = content.current;
-    if (
-      !observer ||
-      !body ||
-      (!followAfterLayout && firstRx.current !== "pending")
-    )
-      return followToEnd();
-    // 首次接收和长正文追加等浏览器排版后再量高度。重新观察也覆盖等高替换。
+    if (!observer || !body) return followToEnd();
+    // 可读前缀之后也会分段追加。按实际追加等待排版，重新观察也覆盖等高替换。
+    rxLayout.current = "pending";
     observer.unobserve(body);
     observer.observe(body);
-  }, [followAfterLayout, followToEnd]);
+  }, [followToEnd]);
   useLayoutEffect(() => {
     // 首批接收可能和草稿首键同次提交，避免在输入回调里同步排版接收正文。
-    if (!rows.length) firstRx.current = "empty";
-    else if (!plainRx) firstRx.current = "done";
-    else if (firstRx.current === "empty") firstRx.current = "pending";
-    if (following && !showAnsi) followAfterAppend();
+    if (!rows.length) rxLayout.current = "empty";
+    else if (!plainRx) rxLayout.current = "done";
+    if (!following || showAnsi) return;
+    if (plainRx && (followAfterLayout || rxLayout.current !== "done"))
+      followAfterAppend();
+    else followToEnd();
   }, [
     displayed,
     following,
     followAfterAppend,
+    followAfterLayout,
+    followToEnd,
     plainRx,
     rows.length,
     searchOpen,

@@ -1280,6 +1280,58 @@ it("does not defer text after a nonempty HEX view", () => {
   }
 });
 
+it("waits for layout on each staged binary append after a printable header", () => {
+  const notifications = observeFollowSizes();
+  try {
+    const header = "Ready ".repeat(200);
+    const payload = "A\x01B\r\n".repeat(2000);
+    const item = (text: string): StreamItem => ({
+      kind: "source",
+      event: {
+        ...first.event!,
+        kind: "rx",
+        payload: {
+          bytesBase64: btoa(text),
+          byteStart: "0",
+          byteEnd: String(text.length),
+        },
+      },
+    });
+    const { view, log, size, readHeight } = followViewport([item(header)]);
+    const body = log.firstElementChild!;
+    const frames: FrameRequestCallback[] = [];
+    const tasks: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) =>
+      frames.push(fn),
+    );
+    vi.stubGlobal("scheduler", {
+      async postTask(run: () => void) {
+        tasks.push(run);
+      },
+    });
+    view.rerender(
+      <StreamView items={[item(header + payload)]} labels={labels} />,
+    );
+    const append = (run: () => void) => {
+      notifications.delete(body);
+      readHeight.mockClear();
+      size.height += 200;
+      act(run);
+      expect(readHeight).not.toHaveBeenCalled();
+      act(notifications.get(body)!);
+      expect(log.scrollTop).toBe(size.height - size.viewport);
+    };
+    append(() => frames.splice(0).forEach((frame) => frame(0)));
+    expect(tasks).toHaveLength(1);
+    while (tasks.length) append(tasks.shift()!);
+    expect(log.querySelector(".workbench-payload")?.textContent).toBe(
+      header + payload,
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("follows costly text after layout without overriding a drag or freeze", () => {
   const notifications = observeFollowSizes();
   try {
