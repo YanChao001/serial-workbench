@@ -1224,6 +1224,14 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
       "grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log",
     ),
   );
+  const receiveBuild = runtime
+    .split(/^ {6}- name: /m)
+    .find((step) => step.includes("pnpm build:web"));
+  assert.ok(
+    receiveBuild?.includes(
+      "VITE_SWB_TRACE_APPEND: ${{ inputs.suite == 'slow-receive' && inputs.target != 'all' && '1' || '0' }}",
+    ),
+  );
   const receive = runtime
     .split(/^ {6}- name: /m)
     .find((step) => step.startsWith("验证慢视图下的完整录制和中途停录"));
