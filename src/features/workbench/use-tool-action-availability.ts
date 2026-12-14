@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   HostActionAvailability,
   HostActionCheckInput,
@@ -11,28 +11,36 @@ export function useObservedActions(
   watchActions: HostContextValue["watchActions"] | undefined,
   owner?: string,
 ) {
+  // 输入或归属切走后再切回，即便复用原数组，也要等待本轮订阅确认。
+  const subscription = useMemo(
+    () => ({ owner, inputs, watchActions }),
+    [owner, inputs, watchActions],
+  );
   const [observation, setObservation] = useState<{
-    owner: string | undefined;
-    inputs: readonly HostActionCheckInput[];
-    watchActions: HostContextValue["watchActions"];
+    subscription: typeof subscription;
     values: readonly HostActionAvailability[];
   }>();
   useEffect(() => {
+    const { inputs, watchActions } = subscription;
     if (!inputs.length || !watchActions) return;
     let active = true;
     const stop = watchActions(inputs, (values) => {
-      if (active) setObservation({ owner, inputs, watchActions, values });
+      if (!active) return;
+      // 首次全未知与尚无结果等价。已发布的结果失效时仍要立即撤下。
+      if (values.every((v) => !v.result && !v.error && !v.renewing)) {
+        setObservation((previous) =>
+          previous?.subscription === subscription ? undefined : previous,
+        );
+      } else {
+        setObservation({ subscription, values });
+      }
     });
     return () => {
       active = false;
       stop();
     };
-  }, [owner, inputs, watchActions]);
-  return observation?.inputs === inputs &&
-    observation.owner === owner &&
-    observation.watchActions === watchActions
-    ? observation.values
-    : [];
+  }, [subscription]);
+  return observation?.subscription === subscription ? observation.values : [];
 }
 
 export function useToolActionObservation(
