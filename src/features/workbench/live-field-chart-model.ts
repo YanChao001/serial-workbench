@@ -51,6 +51,8 @@ export type LiveChartPreview = {
   end: number;
   traces: readonly Trace[];
   missingFrameSlots: bigint;
+  checksumFailures: number;
+  decodeFailures: number;
   sample?: {
     index: number;
     values: readonly number[];
@@ -81,6 +83,10 @@ export function createLiveChart(input: LiveChartInput) {
   const firstEvents = new BigUint64Array(liveChartCapacity);
   const lastEvents = new BigUint64Array(liveChartCapacity);
   const breaks = new Uint8Array(liveChartCapacity);
+  // 0 连续，1 段首。整帧失败时所有列均断开，复用同一字节记录原因。
+  const checksumBreak = 2,
+    decodeBreak = 3;
+  let lastRejected = -1;
   let total = 0;
   let stopped = false;
 
@@ -91,8 +97,14 @@ export function createLiveChart(input: LiveChartInput) {
       offsets[slot] = byteStart;
       firstEvents[slot] = BigInt(eventStart);
       lastEvents[slot] = eventEnd;
-      breaks[slot] = Number(breakBefore);
-      sample(bytes, values);
+      const failure = sample(bytes, values);
+      if (failure) lastRejected = total;
+      breaks[slot] =
+        failure === "checksum"
+          ? checksumBreak
+          : failure === "decode"
+            ? decodeBreak
+            : Number(breakBefore);
       for (let index = 0; index < columns.length; index++) {
         columns[index]![slot] = values[index]!;
       }
@@ -182,7 +194,17 @@ export function createLiveChart(input: LiveChartInput) {
     return { id, path, minimum, maximum, validCount, selectedCount };
   }
 
-  let plotted: { start: number; end: number; traces: Trace[] } | undefined;
+  let plotted:
+    | Pick<
+        LiveChartPreview,
+        | "start"
+        | "end"
+        | "traces"
+        | "missingFrameSlots"
+        | "checksumFailures"
+        | "decodeFailures"
+      >
+    | undefined;
   function preview(
     view: LiveChartView,
     work?: LiveChartPreviewWork,
@@ -199,28 +221,34 @@ export function createLiveChart(input: LiveChartInput) {
     const latest = Math.max(oldest, total - liveChartWindow);
     const start = Math.max(oldest, Math.min(latest, view.start ?? latest));
     const end = Math.min(total, start + liveChartWindow);
-    if (plotted?.start !== start || plotted.end !== end)
+    if (plotted?.start !== start || plotted.end !== end) {
+      let checksumFailures = 0,
+        decodeFailures = 0;
+      if (lastRejected >= start)
+        for (let index = start; index < end; index++) {
+          const reason = breaks[index % liveChartCapacity];
+          if (reason === checksumBreak) checksumFailures++;
+          else if (reason === decodeBreak) decodeFailures++;
+        }
+      // 扫描器按锚点对齐。只核对窗口首末完整帧之间的空位，不把窗口外历史或读数无效算作丢帧。
+      const missingFrameSlots =
+        start === end
+          ? 0n
+          : (offsets[(end - 1) % liveChartCapacity]! -
+              offsets[start % liveChartCapacity]!) /
+              BigInt(width) -
+            BigInt(end - start - 1);
+
       plotted = {
         start,
         end,
+        checksumFailures,
+        decodeFailures,
+        missingFrameSlots,
         traces: fields.map((_, channel) => trace(channel, start, end, mark)),
       };
-    // 扫描器按锚点对齐。只核对窗口首末完整帧之间的空位，不把窗口外历史或读数无效算作丢帧。
-    const missingFrameSlots =
-      start === end
-        ? 0n
-        : (offsets[(end - 1) % liveChartCapacity]! -
-            offsets[start % liveChartCapacity]!) /
-            BigInt(width) -
-          BigInt(end - start - 1);
-    const common = {
-      oldest,
-      total,
-      start,
-      end,
-      traces: plotted.traces,
-      missingFrameSlots,
-    };
+    }
+    const common = { oldest, total, ...plotted };
     if (start === end) return common;
     const index = Math.max(start, Math.min(end - 1, view.cursor ?? end - 1));
     const slot = index % liveChartCapacity;

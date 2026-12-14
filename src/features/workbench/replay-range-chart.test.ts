@@ -110,11 +110,81 @@ it("keeps calibration and splits the replay trace at a failed checksum", () => {
   scan.push([capture(1, 0, [6, 6, 8, 7, 10, 10])]);
   const result = scan.result();
   expect([...result.values]).toEqual([3, NaN, 5]);
-  expect(result.valid).toBe(2);
+  expect(result).toMatchObject({
+    length: 3,
+    completeFrames: 3,
+    valid: 2,
+    checksumFailures: 1,
+    decodeFailures: 0,
+  });
   expect(replayChartSegments(result, 0).segments).toEqual([
     [{ index: 0, value: 3 }],
     [{ index: 2, value: 5 }],
   ]);
+});
+
+it("counts a missing slot separately from a failed float decode and a partial tail across pages", () => {
+  const scan = createReplayChartScan({
+    ...input,
+    count: 5,
+    width: 4,
+    definition: JSON.stringify({
+      version: "1",
+      byteLength: 4,
+      fields: [
+        { id: "value", kind: "float", byteOffset: 0, width: 4, order: "big" },
+      ],
+    }),
+  });
+  scan.push([capture(1, 0, [0x3f, 0x80, 0, 0, 0x7f, 0xc0])]);
+  scan.push([capture(2, 6, [0, 0])]);
+  scan.push([capture(3, 12, [0x40, 0, 0, 0, 0x41])]);
+  const columns = scan.result();
+  expect(columns).toMatchObject({
+    length: 4,
+    completeFrames: 3,
+    valid: 2,
+    checksumFailures: 0,
+    decodeFailures: 1,
+    boundary: false,
+  });
+  expect([...columns.values]).toEqual([1, NaN, NaN, 2, NaN]);
+  expect([...columns.firstRecords]).toEqual([1n, 1n, 0n, 3n, 0n]);
+  expect([...columns.lastRecords]).toEqual([1n, 2n, 0n, 3n, 0n]);
+});
+
+it("keeps an unmapped reading out of frame failures and missing slots", () => {
+  const scan = createReplayChartScan({
+    ...input,
+    definition: JSON.stringify({
+      version: "1",
+      byteLength: 2,
+      fields: [
+        {
+          id: "value",
+          kind: "integer",
+          byteOffset: 0,
+          width: 2,
+          order: "big",
+          calibration: {
+            kind: "table",
+            revision: "probe-1",
+            points: [{ raw: "7", value: "1" }],
+          },
+        },
+      ],
+    }),
+  });
+  scan.push([capture(1, 0, [0, 7, 0, 8])]);
+  const columns = scan.result();
+  expect(columns).toMatchObject({
+    length: 2,
+    completeFrames: 2,
+    valid: 1,
+    checksumFailures: 0,
+    decodeFailures: 0,
+  });
+  expect([...columns.values]).toEqual([1, NaN, NaN]);
 });
 
 function archivePage(record?: CaptureRecord): ReplayReadResult {
@@ -199,7 +269,12 @@ it("retains the exact first and last source record of a frame spanning two pages
   expect([...result.firstRecords]).toEqual([1n, 1n, 2n]);
   expect([...result.lastRecords]).toEqual([1n, 2n, 2n]);
   expect(result.length).toBe(3);
-  expect(result.valid).toBe(3);
+  expect(result).toMatchObject({
+    completeFrames: 3,
+    valid: 3,
+    checksumFailures: 0,
+    decodeFailures: 0,
+  });
   expect(read.mock.calls.map(([params]) => params.archive?.record)).toEqual([
     "1",
     "2",
@@ -255,7 +330,12 @@ it("discards a buffered partial frame when configuration changes across pages", 
   scan.push([capture(2, 3, [2, 0, 9], "2")]);
   const result = scan.result();
   expect(result.length).toBe(1);
-  expect(result.valid).toBe(1);
+  expect(result).toMatchObject({
+    completeFrames: 1,
+    valid: 1,
+    checksumFailures: 0,
+    decodeFailures: 0,
+  });
   expect(result.boundary).toBe(true);
   expect([...result.values]).toEqual([7, NaN, NaN]);
 });

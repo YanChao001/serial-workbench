@@ -144,7 +144,42 @@ it("retains calibration and suppresses readings for invalid checksums", () => {
   const invalid = chart.preview({ version: 1, cursor: 1 });
   expect(invalid.sample?.values).toEqual([NaN]);
   expect(invalid.missingFrameSlots).toBe(0n);
+  expect(invalid).toMatchObject({ checksumFailures: 1, decodeFailures: 0 });
   expect(invalid.traces[0]).toMatchObject({ validCount: 1, selectedCount: 1 });
+});
+
+it("counts a decode failure once across channels and only while visible", () => {
+  const chart = createLiveChart({
+    ...input,
+    width: 8,
+    definition: JSON.stringify({
+      version: "1",
+      byteLength: 8,
+      fields: [
+        { id: "voltage", kind: "float", byteOffset: 0, width: 4, order: "big" },
+        { id: "current", kind: "float", byteOffset: 4, width: 4, order: "big" },
+      ],
+    }),
+  });
+  chart.push([
+    rx("7", 0, [0x7f, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+  ]);
+  const failed = chart.preview({ version: 0, cursor: 0 });
+  expect(failed).toMatchObject({
+    decodeFailures: 1,
+    checksumFailures: 0,
+    missingFrameSlots: 0n,
+  });
+  expect(failed.sample?.values).toEqual([NaN, NaN]);
+  expect(failed.traces.map((trace) => trace.validCount)).toEqual([1, 1]);
+  chart.push([rx("8", 16, Array<number>((liveChartWindow - 1) * 8).fill(0))]);
+  const tail = chart.preview({ version: 1 });
+  expect(tail).toMatchObject({
+    start: 1,
+    decodeFailures: 0,
+    checksumFailures: 0,
+  });
+  expect(chart.preview({ version: 2, start: 0 }).decodeFailures).toBe(1);
 });
 
 it("keeps trace corners and exact cursor values when a segment has collinear points", () => {

@@ -28,6 +28,9 @@ export type ReplayChartColumns = {
   lastRecords: BigUint64Array;
   breaks: Uint8Array;
   length: number;
+  completeFrames: number;
+  checksumFailures: number;
+  decodeFailures: number;
   valid: number;
   boundary: boolean;
 };
@@ -62,6 +65,9 @@ export function createReplayChartScan(input: ReplayChartInput) {
   const lastRecords = new BigUint64Array(count);
   const breaks = new Uint8Array(count);
   const span = BigInt(width);
+  let completeFrames = 0;
+  let checksumFailures = 0;
+  let decodeFailures = 0;
   let valid = 0;
   const scanner = createFixedReceiveScan(
     {
@@ -87,7 +93,10 @@ export function createReplayChartScan(input: ReplayChartInput) {
       lastRecords[index] = lastRecord;
       breaks[index] = Number(frame.breakBefore);
 
-      sample(frame.bytes, reading);
+      completeFrames++;
+      const failure = sample(frame.bytes, reading);
+      if (failure === "checksum") checksumFailures++;
+      else if (failure === "decode") decodeFailures++;
       const value = reading[0]!;
       values[index] = value;
       if (Number.isFinite(value)) valid++;
@@ -97,6 +106,7 @@ export function createReplayChartScan(input: ReplayChartInput) {
   function status() {
     const current = scanner.state();
     return {
+      // 仅统计已扫描至完整边界的帧位。跳过的整帧占位，末尾残帧和未扫描区间不占位。
       length: Number((current.coveredByte - anchor!) / span),
       stopped: current.stop !== undefined,
       boundary: current.stop === "boundary",
@@ -123,6 +133,9 @@ export function createReplayChartScan(input: ReplayChartInput) {
         lastRecords,
         breaks,
         length,
+        completeFrames,
+        checksumFailures,
+        decodeFailures,
         valid,
         boundary,
       };

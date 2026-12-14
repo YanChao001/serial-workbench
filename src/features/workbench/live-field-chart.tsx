@@ -333,6 +333,20 @@ export function LiveFieldChart({
                 }}
               />
             </label>
+            {preview.checksumFailures > 0 && (
+              <span className="tabular-nums">
+                {t("workbench.fieldChart.checksumFailures", {
+                  count: number.format(preview.checksumFailures),
+                })}
+              </span>
+            )}
+            {preview.decodeFailures > 0 && (
+              <span className="tabular-nums">
+                {t("workbench.fieldChart.decodeFailures", {
+                  count: number.format(preview.decodeFailures),
+                })}
+              </span>
+            )}
             {preview.missingFrameSlots > 0n && (
               <span className="tabular-nums">
                 {t("workbench.fieldChart.liveMissingSlots", {
@@ -351,7 +365,12 @@ export function LiveFieldChart({
                 ((frame.index - preview.start) * 608) /
                   Math.max(preview.end - preview.start - 1, 1);
               const value = frame.values[index]!;
-              const invalid = preview.end - preview.start - trace.validCount;
+              const invalid =
+                preview.end -
+                preview.start -
+                trace.validCount -
+                preview.checksumFailures -
+                preview.decodeFailures;
               const unit = channels.find(
                 (channel) => channel.id === trace.id,
               )?.unit;

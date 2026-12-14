@@ -72,6 +72,26 @@ export function ReplayRangeChart({
   }
 
   const result = load?.kind === "loaded" ? load.columns : undefined;
+  // 整段扫描的累计值与绘制窗口无关，校验或解码失败的帧不重复计入无效读数。
+  const issues = result
+    ? (
+        [
+          [
+            "workbench.fieldChart.rangeMissingSlots",
+            result.length - result.completeFrames,
+          ],
+          ["workbench.fieldChart.checksumFailures", result.checksumFailures],
+          ["workbench.fieldChart.decodeFailures", result.decodeFailures],
+          [
+            "workbench.fieldChart.liveInvalid",
+            result.completeFrames -
+              result.checksumFailures -
+              result.decodeFailures -
+              result.valid,
+          ],
+        ] as const
+      ).filter(([, count]) => count > 0)
+    : [];
   return (
     <details
       className="rounded-md border p-3"
@@ -131,6 +151,13 @@ export function ReplayRangeChart({
           </span>
         )}
       </div>
+      {issues.length > 0 && (
+        <ul className="flex flex-wrap gap-x-3 text-sm tabular-nums">
+          {issues.map(([key, count]) => (
+            <li key={key}>{t(key, { count: format.format(count) })}</li>
+          ))}
+        </ul>
+      )}
       {result && result.length > 0 && (
         <RangePlot columns={result} input={input} />
       )}
