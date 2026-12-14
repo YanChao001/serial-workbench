@@ -81,7 +81,13 @@ import {
 } from "@/components/ui/popover";
 import type { WorkbenchLabels } from "./labels";
 import { continuesMessage, isEmptyMessage } from "@/lib/stream-source";
-import { projectStreamItems, type StreamMatch } from "./stream-model";
+import {
+  countPendingUpdates,
+  streamReviewBoundary,
+  type StreamReviewBoundary,
+  projectStreamItems,
+  type StreamMatch,
+} from "./stream-model";
 import {
   presentStreamTimes,
   streamDuration,
@@ -470,7 +476,7 @@ export function StreamView({
   const freeze = readDenied ? null : heldSnapshot;
   const frozen = freeze?.display ?? null;
   const rawItems = chartSourceItems ?? items;
-  const [reviewed, setReviewed] = useState<ReadonlySet<string> | null>(null);
+  const [reviewed, setReviewed] = useState<StreamReviewBoundary | null>(null);
   const [query, setQuery] = useState("");
   const [queryMode, setQueryMode] = useState<"text" | "hex">("text");
   const [searchDirection, setSearchDirection] =
@@ -693,22 +699,18 @@ export function StreamView({
   }, [reviewPendingDrag]);
   useStreamNotices(items, labels.gapHelp, replay ? undefined : labels);
   const pendingBoundary = useMemo(
-    () => (frozen ? new Set(frozen.map(streamItemIdentity)) : reviewed),
+    () => (frozen ? streamReviewBoundary(frozen) : reviewed),
     [frozen, reviewed],
   );
   const pendingCount = useMemo(
-    () =>
-      pendingBoundary
-        ? items.filter((item) => !pendingBoundary.has(streamItemIdentity(item)))
-            .length
-        : 0,
+    () => (pendingBoundary ? countPendingUpdates(pendingBoundary, items) : 0),
     [pendingBoundary, items],
   );
   const fixedPage = fixedPageKey !== undefined;
   const following = !fixedPage && !frozen && !reviewed;
   const reviewHistory = () => {
     if (frozen || fixedPage) return;
-    setReviewed((current) => current ?? new Set(items.map(streamItemIdentity)));
+    setReviewed((current) => current ?? streamReviewBoundary(items));
   };
   const resume = useCallback(() => {
     scrollIntent.current = null;
