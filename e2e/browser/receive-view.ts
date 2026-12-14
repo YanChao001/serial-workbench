@@ -116,7 +116,6 @@ export async function checkSlowReceive(
   });
   const freeze = page.getByRole("button", { name: "Freeze", exact: true });
   const resume = page.getByRole("button", { name: "Resume", exact: true });
-  const payload = page.locator(payloadSelector);
   // 冻结和恢复共用同一按钮。在降速前定位，避免供数期间反复遍历整页的可访问性树。
   const [toggle, editor] = await Promise.all([
     freeze.elementHandle(),
@@ -384,13 +383,6 @@ export async function checkSlowReceive(
   const prefix = items ? "sta" : "s";
   const during = items ? "" : "tat";
   const suffix = items ? "tus" : "us";
-  // 按输入源的批次间隔检查进度，避免轮询退避挤占供数期间的操作时间。
-  const expectMoreChunks = (after: number) =>
-    expect
-      .poll(() => probe.evaluate((probe) => probe.count()), {
-        intervals: [receiveIntervalMs],
-      })
-      .toBeGreaterThan(after);
   let rawSha256: string | undefined;
   let rendering: Awaited<ReturnType<typeof finishRendering>> | undefined;
   const stop = () => probe.evaluate((probe) => probe.stop());
@@ -399,7 +391,10 @@ export async function checkSlowReceive(
   try {
     options.ready?.();
     // 首批到达即可在已聚焦的发送栏输入，不能等接收区排版完才开始测响应。
-    await expectMoreChunks(0);
+    await page.waitForFunction((probe) => probe.count() > 0, probe, {
+      polling: receiveIntervalMs,
+      timeout: 10000,
+    });
     await Promise.all([
       page.keyboard.type(prefix),
       page.waitForFunction(
@@ -427,18 +422,32 @@ export async function checkSlowReceive(
     expect(snapshot.text).toContain("SWBtrace");
     await Promise.all([
       page.keyboard.type(during),
-      expectMoreChunks(snapshot.chunks),
       expect(page.locator(".workbench-pending-count")).toBeVisible(),
     ]);
-    const [unchanged] = await Promise.all([
-      payload.textContent(),
-      expect(draft).toHaveValue(prefix + during),
-      probe.evaluate(
-        (probe, { toggle, editor }) => probe.focusResume(toggle, editor),
-        { toggle, editor },
-      ),
-    ]);
-    expect(unchanged).toBe(snapshot.text);
+    // 同一轮确认冻结期间仍有新批次、草稿输入已生效且接收正文未变，再切焦一次。
+    await page.waitForFunction(
+      ({ probe, toggle, editor, selector, snapshot, value }) => {
+        if (
+          probe.count() <= snapshot.chunks ||
+          !(editor instanceof HTMLTextAreaElement) ||
+          editor.value !== value
+        )
+          return false;
+        if (document.querySelector(selector)?.textContent !== snapshot.text)
+          throw new Error("Receive text changed while frozen");
+        probe.focusResume(toggle, editor);
+        return true;
+      },
+      {
+        probe,
+        toggle,
+        editor,
+        selector: payloadSelector,
+        snapshot,
+        value: prefix + during,
+      },
+      { polling: receiveIntervalMs, timeout: 10000 },
+    );
     await page.keyboard.press("Space");
     await page.keyboard.type(suffix);
     if (tailBox) {
