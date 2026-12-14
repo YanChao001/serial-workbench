@@ -338,17 +338,75 @@ test("header alignment and a length field recover after an oversized declaration
   });
 });
 
-test("silence ends a frame only when the same source clock measures the gap", async () => {
-  function timed(eventSeq, byteStart, bytes, clockId, sourceMonoNs) {
-    return {
-      ...rx(eventSeq, byteStart, bytes),
-      time: {
-        clockId,
-        sourceMonoNs: String(sourceMonoNs),
-        precision: { source: "host_read", resolutionNs: "1000" },
+function timed(eventSeq, byteStart, bytes, clockId, sourceMonoNs) {
+  return {
+    ...rx(eventSeq, byteStart, bytes),
+    time: {
+      clockId,
+      sourceMonoNs: String(sourceMonoNs),
+      precision: { source: "host_read", resolutionNs: "1000" },
+    },
+  };
+}
+
+test("the 10 ms receive preview and paged scan agree at both sides of the boundary", async () => {
+  const pages = new Map([
+    [
+      "10",
+      {
+        events: [
+          timed(10, 2, [0x43], "clock-a", 51_000_000),
+          timed(11, 3, [0x44], "clock-a", 60_999_999),
+        ],
+        nextEventSeq: "12",
+        hasMore: true,
       },
-    };
-  }
+    ],
+    [
+      "12",
+      {
+        events: [
+          timed(12, 4, [0x45], "clock-a", 70_999_999),
+          timed(13, 5, [0x46], "clock-a", 81_000_000),
+        ],
+        nextEventSeq: "14",
+        hasMore: false,
+      },
+    ],
+  ]);
+  const { result, cursors } = scanPages(pages, {
+    endEventSeq: "14",
+    idleTimeoutMs: 10,
+  });
+  assert.deepEqual(await result, {
+    frames: [
+      {
+        bytesBase64: "Q0Q=",
+        source: {
+          ...source,
+          eventStart: "10",
+          eventEnd: "12",
+          byteStart: "2",
+          byteEnd: "4",
+        },
+      },
+      {
+        bytesBase64: "RQ==",
+        source: {
+          ...source,
+          eventStart: "12",
+          eventEnd: "13",
+          byteStart: "4",
+          byteEnd: "5",
+        },
+      },
+    ],
+    incompleteBytes: 1,
+  });
+  assert.deepEqual(cursors, ["10", "12"]);
+});
+
+test("silence ends a frame only when the same source clock measures the gap", async () => {
   const pages = new Map([
     [
       "10",
