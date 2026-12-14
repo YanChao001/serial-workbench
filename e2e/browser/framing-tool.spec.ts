@@ -483,7 +483,12 @@ test("Modbus registers watch confirmed values and write the selected register wo
     (item) => item.actionId === "swb.reference.modbus.transaction",
   );
   if (!action) throw new Error("Missing Modbus catalog action");
-  function fixtureResult(id: string, pdu?: object, exceptionCode?: number) {
+  function fixtureResult(
+    id: string,
+    pdu?: object,
+    options: { exceptionCode?: number; ignoredFrames?: number } = {},
+  ) {
+    const { exceptionCode, ignoredFrames = 0 } = options;
     const wire =
       pdu && encodeModbusFrame("rtu", "response", { unitId: 1, pdu });
     const fileRef = {
@@ -527,7 +532,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
     const attempt = {
       operationId: `${id}-tx`,
       outcome,
-      ignoredFrames: 0,
+      ignoredFrames,
       ...(response && { response }),
       trace: {
         tx: point("6", "100000000"),
@@ -555,10 +560,11 @@ test("Modbus registers watch confirmed values and write the selected register wo
     language: "en",
     framing: {
       action,
-      page: fixtureResult("register-read", {
-        functionCode: 3,
-        values: [0x5678, 0x1234, 1, 0],
-      }),
+      page: fixtureResult(
+        "register-read",
+        { functionCode: 3, values: [0x5678, 0x1234, 1, 0] },
+        { ignoredFrames: 1 },
+      ),
     },
   });
   await page.goto("./#/");
@@ -642,6 +648,9 @@ test("Modbus registers watch confirmed values and write the selected register wo
     .click();
   await expect(watch).toBeEnabled();
   const settledCount = (await transactions()).length;
+  await expect(view.getByRole("status")).toContainText(
+    `${en["workbench.timeline.ignored"]} 1`,
+  );
   await page.waitForTimeout(400);
   expect((await transactions()).length).toBe(settledCount);
   const first = (await transactions())[0]!;
@@ -691,6 +700,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
     exact: false,
   });
   await expect(receipt).toContainText("RX [12, 20)");
+  await expect(receipt).not.toContainText(en["workbench.timeline.ignored"]);
   await expect(secondValue).toHaveText("1");
   await expect(secondRow).toContainText(en["workbench.fieldTable.previous"]);
   await data.screenshot({ path: info.outputPath("registers-after-write.png") });
@@ -723,7 +733,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
     fixtureResult(
       "register-refused-write",
       { functionCode: 16, exceptionCode: 3 },
-      3,
+      { exceptionCode: 3 },
     ),
   );
   await view.getByRole("button", { name: "Write value · FC16" }).click();
@@ -734,11 +744,11 @@ test("Modbus registers watch confirmed values and write the selected register wo
 
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),
-    fixtureResult("register-timeout"),
+    fixtureResult("register-timeout", undefined, { ignoredFrames: 2 }),
   );
   await view.getByRole("button", { name: "Write value · FC16" }).click();
   await expect(view.getByRole("status")).toHaveText(
-    en["workbench.timeline.outcome.response_timeout"],
+    `${en["workbench.timeline.outcome.response_timeout"]} · ${en["workbench.timeline.ignored"]} 2`,
   );
   await expect(receipt).toHaveCount(0);
   await expect(secondValue).toHaveText("305419896");
@@ -749,7 +759,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
     fixtureResult(
       "register-exception",
       { functionCode: 4, exceptionCode: 2 },
-      2,
+      { exceptionCode: 2 },
     ),
   );
   await view

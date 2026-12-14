@@ -61,7 +61,7 @@ function registerPanel(source: ReturnType<typeof access>) {
   return () => panel.rerender(tool("2"));
 }
 
-function matched(): Timeline {
+function matched(ignoredFrames = 0): Timeline {
   const bytes = encodeModbusFrame("rtu", "response", {
     unitId: 1,
     pdu: { functionCode: 3, values: [42] },
@@ -80,7 +80,7 @@ function matched(): Timeline {
       {
         operationId: "tx",
         outcome: "matched",
-        ignoredFrames: 0,
+        ignoredFrames,
         tx,
         response: {
           first: rx,
@@ -113,9 +113,10 @@ it("stops polling and ignores a read settling after a configuration change in th
   expect(reader).toHaveBeenCalledOnce();
   reconfigure();
   await act(async () => {
-    complete(matched());
+    complete(matched(2));
   });
   expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByText(/Skipped frames/)).toBeNull();
   await waitFor(() => expect(watch).toBeEnabled());
   expect(address).toHaveValue(22);
   expect(reader).toHaveBeenCalledOnce();
@@ -124,16 +125,20 @@ it("stops polling and ignores a read settling after a configuration change in th
 it("clears previous confirmed values and ends the interval between reads", async () => {
   const reader = vi
     .spyOn(transaction, "runModbusTransaction")
-    .mockResolvedValue(matched());
+    .mockResolvedValue(matched(3));
   const reconfigure = registerPanel(access());
   const watch = screen.getByRole("button", { name: "Start watching" });
   await act(async () => {
     fireEvent.click(watch);
   });
   expect(screen.getByRole("table")).toHaveTextContent("42");
+  expect(screen.getByText(/Skipped frames/)).toHaveTextContent(
+    "Skipped frames 3",
+  );
   reconfigure();
   await waitFor(() => expect(watch).toBeEnabled());
   expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByText(/Skipped frames/)).toBeNull();
   expect(reader).toHaveBeenCalledOnce();
 });
 

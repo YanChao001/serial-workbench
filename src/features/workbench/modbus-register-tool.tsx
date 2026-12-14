@@ -419,6 +419,13 @@ export default function ModbusRegisterTool({
                 : t(
                     `workbench.timeline.outcome.${last.result.attempt.outcome}`,
                   )}
+              {last.result.attempt.ignoredFrames ? (
+                <>
+                  {" "}
+                  · {t("workbench.timeline.ignored")}{" "}
+                  <code>{last.result.attempt.ignoredFrames}</code>
+                </>
+              ) : null}
               {last.result.attempt.response?.exceptionCode !== undefined ? (
                 <>
                   {" "}
