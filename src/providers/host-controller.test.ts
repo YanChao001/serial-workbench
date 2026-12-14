@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { parseReply } from "@serial-workbench/contracts";
+import {
+  ContractValidationError,
+  parseReply,
+} from "@serial-workbench/contracts";
 import type {
   ActionSpec,
   DeviceDescriptor,
@@ -150,7 +153,11 @@ function pluginDevice(deviceId: string): DeviceDescriptor {
 }
 
 it("sends plugin transport parameters only through the existing desktop connect intent", async () => {
-  const opened = { ...session(), deviceId: "plugin:loopback" };
+  const opened = {
+    ...session(),
+    sessionId: "plugin-session",
+    deviceId: "plugin:loopback",
+  };
   const denied = pluginDevice("plugin:denied");
   const native = port(() => [pluginDevice(opened.deviceId), denied]);
   const connectDevice = vi
@@ -200,6 +207,35 @@ it("sends plugin transport parameters only through the existing desktop connect 
     expect(connectDevice).toHaveBeenCalledTimes(3);
     expect(requestedActions(native)).not.toContain("action.invoke");
     expect(requestedActions(native)).not.toContain("auth.authorize");
+  } finally {
+    workspace.dispose();
+  }
+});
+
+it("rejects a native reply that assigns the same session epoch to a second device", async () => {
+  const first = session();
+  const other = {
+    ...first,
+    deviceId: "plugin:other",
+    revision: String(BigInt(first.revision) + 1n),
+  };
+  const native = port(() => [pluginDevice(other.deviceId)]);
+  const workspace = createHostWorkspace(await createHostConnection(native), {
+    connectDevice: vi
+      .fn()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(other),
+    chooseFile: vi.fn(),
+    applyDocumentIntent: vi.fn(),
+  });
+  try {
+    await expect(workspace.trustedConnect(first.deviceId)).resolves.toEqual(
+      first,
+    );
+    await expect(
+      workspace.trustedConnect(other.deviceId),
+    ).rejects.toBeInstanceOf(ContractValidationError);
+    expect(workspace.getSnapshot().state.sessions).toContainEqual(first);
   } finally {
     workspace.dispose();
   }
