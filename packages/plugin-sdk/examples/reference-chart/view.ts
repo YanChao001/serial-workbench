@@ -99,12 +99,22 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   );
   const left = Math.min(width * 0.5, Math.max(56, Math.ceil(labelWidth) + 14)),
     right = width - 16,
-    top = 18,
-    bottom = height - 31;
+    top = 18;
   // 缺点统计包含首尾失效的位置，横轴只覆盖仍可绘制的点。内部断点保留原始间距。
   const first = pointFor(samples[0]!).position;
   const last = pointFor(samples[samples.length - 1]!).position;
   const span = Number(last - first) || 1;
+  const firstLabel = String(first);
+  const lastLabel = String(last);
+  // 长序号不取整或省略。横轴两端放不下时给末点单独留一行。
+  const firstWidth = context.measureText(firstLabel).width;
+  const available = right - left;
+  const stacked =
+    first !== last &&
+    firstWidth + context.measureText(lastLabel).width + 8 > available;
+  const rowOffset = stacked ? 18 : 0;
+  const firstX = stacked ? Math.max(4, left - firstWidth / 2) : left;
+  const bottom = height - 31 - rowOffset;
   // 留白按绘图区高度计算，避免改变端点读数或在小量程下溢。
   const y = (fraction: number) =>
     bottom - ((fraction + 0.06) / 1.12) * (bottom - top);
@@ -122,10 +132,10 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     context.fillText(label, left - 8, line, left - 12);
   }
   context.textAlign = "left";
-  context.fillText(String(first), left, bottom + 17);
+  context.fillText(firstLabel, firstX, bottom + 17, width - firstX - 4);
   if (last !== first) {
     context.textAlign = "right";
-    context.fillText(String(last), right, bottom + 17);
+    context.fillText(lastLabel, right, bottom + 17 + rowOffset, right - 4);
   }
   context.strokeStyle = style.getPropertyValue("--trace");
   context.fillStyle = context.strokeStyle;

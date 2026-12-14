@@ -511,6 +511,101 @@ test("isolated chart keeps a small mean when opposite voltages cancel across pag
   await expect(mean).toHaveText("3.3333333E-13 V");
 });
 
+// 保留沙箱内的真实绘制，仅记录当前帧中画布文字的墨迹边界。
+function observeAxisLabels(plot: Locator) {
+  return plot.evaluateHandle((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing plot context");
+    const calls: {
+      text: string;
+      left: number;
+      right: number;
+      top: number;
+      bottom: number;
+      width: number;
+      height: number;
+      lang: string;
+    }[] = [];
+    const clear = context.clearRect.bind(context);
+    context.clearRect = (...args) => {
+      calls.length = 0;
+      clear(...args);
+    };
+    const fill = context.fillText.bind(context);
+    context.fillText = (...args) => {
+      fill(...args);
+      const [text, x, y, maxWidth] = args;
+      const bounds = context.measureText(text);
+      const scale = Math.min(1, (maxWidth ?? bounds.width) / bounds.width);
+      const { width, height } = canvas.getBoundingClientRect();
+      calls.push({
+        text,
+        left: x - bounds.actualBoundingBoxLeft * scale,
+        right: x + bounds.actualBoundingBoxRight * scale,
+        top: y - bounds.actualBoundingBoxAscent,
+        bottom: y + bounds.actualBoundingBoxDescent,
+        width,
+        height,
+        lang: document.documentElement.lang,
+      });
+    };
+    return calls;
+  });
+}
+
+test("long sample positions stay distinct in a narrow plot and share a row again after widening", async ({
+  page,
+}, info) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  const frame = page.locator('iframe[title="Plugin view"]');
+  await frame.evaluate((element) => {
+    element.style.width = "320px";
+  });
+  const first = "18446744073709551612";
+  const last = "18446744073709551613";
+  const labels = await observeAxisLabels(view.locator("#plot"));
+  const readPositions = () =>
+    labels.evaluate((calls) =>
+      calls.filter(({ text }) => /^\d{20}$/.test(text)),
+    );
+  const check = async (lang: string, wide: boolean, positions: string[]) => {
+    await expect
+      .poll(async () =>
+        (await readPositions()).map((c) => [c.text, c.lang, c.width > 500]),
+      )
+      .toEqual(positions.map((p) => [p, lang, wide]));
+    const ticks = await readPositions();
+    for (const tick of ticks) {
+      expect(tick.left).toBeGreaterThanOrEqual(0);
+      expect(tick.right).toBeLessThanOrEqual(tick.width);
+      expect(tick.bottom).toBeLessThanOrEqual(tick.height);
+    }
+    const [a, b] = ticks;
+    if (a && b) {
+      if (wide) {
+        expect(a.right).toBeLessThan(b.left);
+        expect(Math.abs(a.top - b.top)).toBeLessThan(2);
+      } else expect(a.bottom).toBeLessThan(b.top);
+    }
+  };
+  payloads.push(
+    read("0", "18446744073709551611", [sample(first, 1.2345678901234567)]),
+  );
+  await check("en", false, [first]);
+  payloads.push(read(first, first, [sample(last, 1.234567890123457)]));
+  await check("en", false, [first, last]);
+  await switchToChinese(page);
+  await check("zh-CN", false, [first, last]);
+  await frame.screenshot({ path: info.outputPath("long-positions.png") });
+  await frame.evaluate((element) => {
+    element.style.width = "760px";
+  });
+  await check("zh-CN", true, [first, last]);
+  await labels.dispose();
+});
+
 test("isolated chart preserves microvolt samples, statistics and axis labels across locales", async ({
   page,
 }, info) => {
@@ -519,24 +614,7 @@ test("isolated chart preserves microvolt samples, statistics and axis labels acr
   await view.getByText("Sample values").click();
   await view.getByText("Statistics", { exact: true }).click();
 
-  // 只观察此画布实际绘制的文字和墨迹左缘，保留原有绘制与沙箱。
-  const labels = await view.locator("#plot").evaluateHandle((canvas) => {
-    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Missing plot context");
-    const calls: { text: string; left: number; lang: string }[] = [];
-    const fillText = context.fillText.bind(context);
-    context.fillText = (...args) => {
-      fillText(...args);
-      const [text, x] = args;
-      calls.push({
-        text,
-        left: x - context.measureText(text).actualBoundingBoxLeft,
-        lang: document.documentElement.lang,
-      });
-    };
-    return calls;
-  });
+  const labels = await observeAxisLabels(view.locator("#plot"));
   const values = view.locator("#values tr td:nth-child(2)");
   payloads.push(read("0", "0", [sample("1", 0.000001)]));
   await expect(values).toHaveText(["0.000001"]);
