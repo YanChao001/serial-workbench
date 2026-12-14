@@ -316,20 +316,16 @@ impl StreamHub {
         let stamp = self.authorize_read(actor, &source, fixed_stamp).await?;
         let (events, source_next, end) = {
             let state = source.state.lock().map_err(|_| busy())?;
-            let oldest = state.ring.front().map_or(state.next, |event| event.seq);
-            if params.start_event_seq.get() < oldest {
+            let oldest = state.oldest();
+            let start = params.start_event_seq.get();
+            if start < oldest {
                 return Err(expired(&source, oldest));
             }
-            if params.start_event_seq.get() > state.next {
+            if start > state.next {
                 return Err(invalid());
             }
-            let events = state
-                .ring
-                .iter()
-                .filter(|e| e.seq >= params.start_event_seq.get())
-                .take(params.max_events.get() as usize)
-                .cloned()
-                .collect::<Vec<_>>();
+            let count = (state.next - start).min(params.max_events.get());
+            let events = state.collect_window(start, start + count, Arc::clone);
             let end = if reader.is_some() && state.pending_tx == 0 {
                 state.end.clone().map(|reason| SessionSourceEnd {
                     after: Cursor {

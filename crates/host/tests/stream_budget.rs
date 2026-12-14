@@ -838,6 +838,132 @@ async fn credit_uses_exact_json_and_initial_cursor_without_ack_inflation() {
 }
 
 #[tokio::test]
+async fn raw_pages_keep_source_order_when_reading_near_either_end() {
+    let f = Fixture::new(StreamLimits::default());
+    for marker in 1..=8u8 {
+        f.source
+            .append_rx(meta(), Arc::from([marker]), None)
+            .unwrap();
+    }
+    for (start, expected) in [
+        (1, &[1, 2, 3][..]),
+        (5, &[5, 6, 7][..]),
+        (7, &[7, 8][..]),
+        (9, &[][..]),
+    ] {
+        let mut params = ordered_event_params(start);
+        params.max_events = 3.into();
+        let (page, _lease) = f
+            .hub
+            .read_prepared(&f.actor, params)
+            .await
+            .unwrap()
+            .into_parts();
+        let seqs: Vec<_> = page.events.iter().map(|e| e.event_seq.get()).collect();
+        assert_eq!(seqs, expected);
+        let next = start + expected.len() as u64;
+        assert_eq!(page.next_event_seq.get(), next);
+        assert_eq!(page.has_more, next < 9);
+    }
+}
+
+#[tokio::test]
+async fn expired_raw_read_and_subscription_resume_at_the_same_retained_boundary() {
+    const BLOCK: usize = 16 * 1024;
+    let f = Fixture::new(StreamLimits {
+        source_bytes: 48 * 1024,
+        max_readers: 1,
+        ..StreamLimits::default()
+    });
+    // 分别分配，避免切片共享同一块底层内存。预算只容得下最后两批。
+    for marker in 1..=4u8 {
+        f.source
+            .append_rx(meta(), Arc::from(vec![marker; BLOCK]), None)
+            .unwrap();
+    }
+    assert!(f.hub.memory_usage().source_peak <= 48 * 1024);
+    let subscribe = |after: Cursor| {
+        f.hub.subscribe(
+            &f.actor,
+            StreamSubscribeParams {
+                scope_id: after.scope_id.clone(),
+                after,
+                queue_bytes: (256 * 1024).into(),
+                initial_credit_bytes: (256 * 1024).into(),
+                overflow_policy: OverflowPolicy::DropWithGap,
+            },
+        )
+    };
+    let read_error = f
+        .hub
+        .read_prepared(&f.actor, ordered_event_params(2))
+        .await
+        .err()
+        .unwrap();
+    let subscribe_error = subscribe(f.source.cursor(1)).await.err().unwrap();
+    let oldest = f.source.cursor(2);
+    for error in [read_error, subscribe_error] {
+        assert_eq!(error.code, "CURSOR_EXPIRED");
+        let details = serde_json::to_value(error.details.unwrap()).unwrap();
+        assert_eq!(
+            details["scopeId"],
+            serde_json::to_value(&oldest.scope_id).unwrap()
+        );
+        assert_eq!(
+            details["oldestCursor"],
+            serde_json::to_value(&oldest).unwrap()
+        );
+        assert_eq!(details["snapshotRequired"], true);
+    }
+    assert_eq!(f.hub.memory_usage().reader_bytes, 0);
+
+    // 订阅从游标之后开始，拉取则包含指定的起始事件。
+    let sub = subscribe(oldest.clone()).await.unwrap();
+    let mut items = Vec::new();
+    for seq in oldest.position.get() + 1..=4 {
+        let (page, _lease) = f
+            .hub
+            .read_prepared(&f.actor, ordered_event_params(seq))
+            .await
+            .unwrap()
+            .into_parts();
+        assert_eq!(page.next_event_seq.get(), seq + 1);
+        assert_eq!(page.has_more, seq < 4);
+        let [event] = page.events.as_slice() else {
+            panic!("Expected one retained event")
+        };
+        assert_eq!(event.event_seq.get(), seq);
+        let RawPayload::Rx(rx) = &event.payload else {
+            panic!("Expected RX")
+        };
+        assert_eq!(rx.byte_start.get(), (seq - 1) * BLOCK as u64);
+        assert_eq!(rx.byte_end.get(), seq * BLOCK as u64);
+        assert_eq!(
+            STANDARD.decode(rx.bytes_base64.as_str()).unwrap(),
+            vec![seq as u8; BLOCK]
+        );
+        items.push(StreamItem::Source {
+            event: Box::new(event.clone()),
+        });
+    }
+    let mut cursor = oldest;
+    let mut remaining = items.as_slice();
+    while !remaining.is_empty() {
+        let prepared = sub.try_next().await.unwrap().unwrap();
+        let batch = prepared.batch();
+        assert_eq!(batch.previous_cursor, cursor);
+        assert!(!batch.items.is_empty());
+        remaining = remaining
+            .strip_prefix(batch.items.as_slice())
+            .expect("Same events as pull reads");
+        cursor = f.source.cursor(4 - remaining.len() as u64);
+        assert_eq!(batch.cursor, cursor);
+        sub.mark_sent(&prepared).unwrap();
+    }
+    assert!(sub.try_next().await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn eight_mib_slow_reader_gap_does_not_change_independent_consumer_hashes() {
     use sha2::{Digest, Sha256};
     let f = Fixture::new(StreamLimits::default());

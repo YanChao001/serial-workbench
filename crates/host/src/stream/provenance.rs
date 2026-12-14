@@ -24,7 +24,7 @@ impl StreamHub {
         if state.closed {
             return Err(HostError::new("EPOCH_MISMATCH", "Derived source is closed"));
         }
-        let oldest = state.ring.front().map_or(state.next, |event| event.seq);
+        let oldest = state.oldest();
         let complete = params.quality.contains(&DerivedQuality::Complete);
         for range in &params.sources {
             if range.host_id != target.host_id
@@ -38,27 +38,10 @@ impl StreamHub {
             if start < oldest {
                 return Err(expired(&source, oldest));
             }
-            if end > state.next {
+            if end < start || end > state.next {
                 return Err(invalid());
             }
-            // 实时解析通常使用源尾部，从留存范围较近的一端查找。
-            let count = (end - start) as usize;
-            let candidates = if start - oldest <= state.next - end {
-                state
-                    .ring
-                    .iter()
-                    .skip((start - oldest) as usize)
-                    .take(count)
-                    .collect::<Vec<_>>()
-            } else {
-                state
-                    .ring
-                    .iter()
-                    .rev()
-                    .skip((state.next - end) as usize)
-                    .take(count)
-                    .collect()
-            };
+            let candidates = state.collect_window(start, end, |event| event.as_ref());
             let mut offsets = Vec::with_capacity(candidates.len());
             for event in candidates {
                 let part = match (&event.payload, range.direction) {

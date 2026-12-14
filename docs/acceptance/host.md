@@ -88,6 +88,12 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份为同一普通用户，只有关闭的回环接口，没有能对外通信的地址和路由。各归档仅包含候选收据和合成场景证据。
 
+### 有界原始数据留存（PERF-03）
+
+用 `cargo test --locked -p serial-workbench-host --test stream_budget -- --test-threads=1` 复验[原始数据留存](../../crates/host/tests/stream_budget.rs)。单源 48 KiB，分别写入四块带不同标记的 16 KiB 数据。拉取第 2 条或从游标 1 订阅均返回 `CURSOR_EXPIRED`，最早可恢复游标为 2，失败后读者预算归零。拉取从第 3 条开始，订阅从游标 2 之后开始。两路都应按序取得第 3、4 条及字节区间 `[32768, 65536)`，无重复或额外缺口。
+
+[读页和派生来源校验](../../crates/host/src/stream/ring.rs)从留存链表较近的一端查找，尾端取得的页恢复正序。拉取只克隆事件引用，派生校验借用事件。已追平的订阅跳过历史扫描，有积压时仍按序逐项入队。Windows x64 调试构建留存 6,000 条单字节记录，每轮拉取末条 500 次。各六轮中位数从 440 ms 到 509 ms，包含授权与编码。尾页定位少遍历 5,999 条，尚未测得端到端提速。继续核对并发采集时的源锁占用、数据复制开销和 Node 垃圾回收期间的采集进度。
+
 #### 背压与流控（PERF-04）
 
 本次四目标的签名负载与既有慢盘、Raw 停止专项共同完成软件验收。慢读者的缺口不会改变快速读者和录制的数据。暂停数据卷写入后，录制到达独立队列上限会停止并释放额度，采集及快速读者继续收取。选择 Raw 停止策略时可观察到 `READER_OVERFLOW`。当前公开订阅以 `UNSUPPORTED_CAPABILITY` 拒绝源端流控请求，设备流控仍由用户明确配置。上述两个专项已在 `20c78f65` 的四目标 Rust 日志中独立查到通过，相关流与录制代码和用例逐文件等同于本次候选。本机以当前候选复验 `stream_budget` 和 `capture_integrity`，65 项通过，百万条压力用例沿用默认跳过。实体线路流控与正式发行继续验收。 [四目标策略日志](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083) · [订阅契约](../contracts/stream-and-operations-v0.md#原始事件与独立-reader)
