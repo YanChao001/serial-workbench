@@ -352,14 +352,15 @@ export function SendPanel({
     [viewSend, sessionScope],
   );
   const currentSend = useSyncExternalStore(tracker.subscribe, tracker.snapshot);
-  const admittedReceipt = currentSend.receipt;
-  const receiptId = admittedReceipt?.operationId;
-  const receipt =
-    admittedReceipt &&
-    (operations.find((operation) =>
-      matchesOperationUpdate(operation, admittedReceipt),
-    ) ??
-      admittedReceipt);
+  const receipt = currentSend.receipt;
+  const receiptId = receipt?.operationId;
+  useLayoutEffect(() => {
+    if (!receiptId) return;
+    const shared = operations.find(
+      (operation) => operation.operationId === receiptId,
+    );
+    if (shared) tracker.observe(shared);
+  }, [operations, receiptId, tracker]);
   const busy =
     !!currentSend.pending ||
     (!waitForSend && !!receipt && isOperationActive(receipt.state));
@@ -627,7 +628,10 @@ export function SendPanel({
     const controller = new AbortController();
     const version = admissionVersion.current;
     preparing.current = controller;
-    tracker.update({ pending: controller, receipt: admittedReceipt });
+    tracker.update({
+      pending: controller,
+      receipt: tracker.snapshot().receipt,
+    });
     const isCurrent = () =>
       !controller.signal.aborted && tracker.snapshot().pending === controller;
     let admitted: Operation | undefined;
@@ -639,7 +643,7 @@ export function SendPanel({
         : undefined;
       if (!isCurrent()) return;
       if (scopeSignal?.aborted || version !== admissionVersion.current) {
-        tracker.update({ receipt: admittedReceipt });
+        tracker.update({ receipt: tracker.snapshot().receipt });
         return;
       }
       const source =
@@ -661,8 +665,10 @@ export function SendPanel({
           "terminal",
         );
         if (!isCurrent()) return;
+        const latest = tracker.snapshot().receipt;
         if (
-          !matchesOperationUpdate(settled, admitted) ||
+          !latest ||
+          !matchesOperationUpdate(settled, latest) ||
           isOperationActive(settled.state)
         )
           throw new ContractValidationError();
@@ -672,15 +678,21 @@ export function SendPanel({
       return admitted;
     } catch (reason) {
       const code = nativeErrorCode(reason);
-      if (isCurrent())
-        tracker.update({
-          receipt: admitted ?? admittedReceipt,
-          error: admitted
-            ? labels.sendWaitFailed
-            : (formatError?.({ code }) ?? `${labels.send}: ${labels.failed}`),
-          errorCode: code,
-          errorEventKey: operationFailureEventKey(reason),
-        });
+      if (!isCurrent()) return;
+      const latest = tracker.snapshot().receipt;
+      if (admitted && latest && !isOperationActive(latest.state)) {
+        tracker.update({ receipt: latest });
+        return;
+      }
+      tracker.update({
+        receipt: latest,
+        waitFailed: !!admitted,
+        error: admitted
+          ? labels.sendWaitFailed
+          : (formatError?.({ code }) ?? `${labels.send}: ${labels.failed}`),
+        errorCode: code,
+        errorEventKey: operationFailureEventKey(reason),
+      });
     } finally {
       if (preparing.current === controller) preparing.current = null;
     }

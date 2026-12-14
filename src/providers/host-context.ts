@@ -375,6 +375,11 @@ export type HostContextValue = {
     params: WorkspaceConfigurationExportParams,
     signal: AbortSignal,
   ): Promise<DocumentJsonResult>;
+  /** 观察既有操作更新。undefined 表示读取权限被撤回。 */
+  watchOperation?(
+    id: string,
+    listener: (value: Operation | undefined) => void,
+  ): () => void;
   waitForOperation(
     operation: Operation,
     signal?: AbortSignal,

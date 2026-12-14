@@ -344,6 +344,35 @@ export function createHostWorkspace(
       if (!nested) notify();
     }
   }
+  const operationWatchers = new Map<
+    string,
+    Set<(value: Operation | undefined) => void>
+  >();
+  function watchOperation(
+    id: string,
+    listener: (value: Operation | undefined) => void,
+  ) {
+    let group = operationWatchers.get(id);
+    if (!group) {
+      group = new Set();
+      operationWatchers.set(id, group);
+    }
+    group.add(listener);
+    return () => {
+      group.delete(listener);
+      if (!group.size && operationWatchers.get(id) === group)
+        operationWatchers.delete(id);
+    };
+  }
+  function notifyOperation(id: string, value: Operation | undefined) {
+    for (const listener of operationWatchers.get(id) ?? []) listener(value);
+  }
+  function denyOperation(id: string) {
+    notifyOperation(id, undefined);
+    change({
+      operations: state.operations.filter((item) => item.operationId !== id),
+    });
+  }
   function updateOperation(operation: Operation, deferNotification = false) {
     const previous = state.operations.find(
       (value) => value.operationId === operation.operationId,
@@ -356,6 +385,7 @@ export function createHostWorkspace(
       previous.revision !== operation.revision ||
       JSON.stringify(previous) !== JSON.stringify(operation)
     ) {
+      notifyOperation(operation.operationId, operation);
       change(
         {
           operations: [
@@ -488,12 +518,20 @@ export function createHostWorkspace(
             );
           })
           .map((summary) => summary.operationId);
+        // 视图最后一笔可能已移出共享窗口。授权刷新仍需复核，不把旧记录塞回列表。
+        const outside = new Set<string>();
+        if (refresh.all) {
+          const projected = new Set(ids);
+          for (const id of operationWatchers.keys())
+            if (!projected.has(id)) outside.add(id);
+          ids.unshift(...outside);
+        }
         // Bound simultaneous lookups and collapse changes arriving during a refresh.
         for (let offset = 0; offset < ids.length; offset += 8) {
           // 首次补齐和普通增量给用户发起的连接让路。已有详情的授权复核立即执行。
           if (
             pendingTrustedConnections.size &&
-            (!refresh.all || !details.size)
+            (!refresh.all || (!details.size && !operationWatchers.size))
           ) {
             const authorizationChanged = new Promise<void>((resolve) => {
               resumeOperationHistory = resolve;
@@ -520,8 +558,18 @@ export function createHostWorkspace(
                 }),
                 lifetime.signal,
               );
-              if (result.kind !== "operation")
+              if (
+                result.kind !== "operation" ||
+                result.value.operation.operationId !== id
+              )
                 throw new ContractValidationError();
+              if (
+                outside.has(id) &&
+                !state.operations.some((item) => item.operationId === id)
+              ) {
+                notifyOperation(id, result.value.operation);
+                return;
+              }
               updateOperation(
                 result.value.operation,
                 !refresh.all || !details.has(id),
@@ -534,11 +582,7 @@ export function createHostWorkspace(
               result.reason instanceof HostRequestError &&
               result.reason.code === "PERMISSION_DENIED"
             ) {
-              change({
-                operations: state.operations.filter(
-                  (operation) => operation.operationId !== batch[index],
-                ),
-              });
+              denyOperation(batch[index]!);
             } else report(result.reason);
           }
         }
@@ -2280,11 +2324,7 @@ export function createHostWorkspace(
             error instanceof HostRequestError &&
             error.code === "PERMISSION_DENIED"
           )
-            change({
-              operations: state.operations.filter(
-                (candidate) => candidate.operationId !== id,
-              ),
-            });
+            denyOperation(id);
           throw error;
         });
       waiting.throwIfAborted();
@@ -2644,6 +2684,7 @@ export function createHostWorkspace(
     inspectWorkspaceConfiguration,
     importWorkspaceConfiguration,
     exportWorkspaceConfiguration,
+    watchOperation,
     waitForOperation,
     checkAction,
     watchActions,
@@ -2718,6 +2759,7 @@ export function createHostWorkspace(
       readers.dispose();
       projections.clear();
 
+      operationWatchers.clear();
       listeners.clear();
       connection.dispose();
     },

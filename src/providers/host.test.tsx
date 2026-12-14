@@ -1604,6 +1604,66 @@ it("serves newest operation metadata after the in-flight batch instead of draini
   }
 });
 
+it("keeps a watched receipt through eviction and rechecks it outside the shared window", async () => {
+  const { connection, workspace, operation, metadata } =
+    await operationProjection();
+  const id = operation.operationId;
+  const others = Array.from({ length: 128 }, (_, i) => "other-" + i);
+  let denied = false;
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockImplementation(async (input) => {
+      const operationId = input.params.operationId;
+      if (typeof operationId !== "string") throw new Error("operation id");
+      if (operationId === id && denied)
+        throw new HostRequestError({
+          code: "PERMISSION_DENIED",
+          message: "Fixture denied",
+          retryable: false,
+        });
+      return {
+        kind: "operation",
+        value: { operation: { ...operation, operationId } },
+      };
+    });
+  try {
+    const observed = vi.fn();
+    const stop = workspace.watchOperation(id, observed);
+    metadata([id]);
+    await waitFor(() => expect(observed).toHaveBeenCalledWith(operation));
+    metadata(others, operation, { delta: true });
+    await waitFor(() =>
+      expect(workspace.getSnapshot().state.operations).toHaveLength(128),
+    );
+    await waitFor(() =>
+      expect(
+        workspace
+          .getSnapshot()
+          .state.operations.some((o) => o.operationId === id),
+      ).toBe(false),
+    );
+    expect(observed).toHaveBeenCalledOnce();
+    const retained = workspace.getSnapshot().state.operations;
+    metadata([]);
+    await waitFor(() => expect(observed).toHaveBeenCalledTimes(2));
+    expect(observed).toHaveBeenLastCalledWith(operation);
+    expect(workspace.getSnapshot().state.operations).toBe(retained);
+    denied = true;
+    metadata([]);
+    await waitFor(() => expect(observed).toHaveBeenLastCalledWith(undefined));
+    expect(workspace.getSnapshot().state.operations).toHaveLength(128);
+    stop();
+    query.mockClear();
+    metadata([others[0]!]);
+    await waitFor(() => expect(query).toHaveBeenCalled());
+    expect(query.mock.calls.map(([q]) => q.params.operationId)).toEqual([
+      others[0],
+    ]);
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it("reads only changed operation details for a delta but reauthorizes all details for a fresh snapshot", async () => {
   const { connection, workspace, operation, metadata } =
     await operationProjection();
@@ -2840,6 +2900,28 @@ it("keeps an operation-wait RPC failure free of terminal operation identity", as
     expect(error).toBe(rpcError);
     expect(error).not.toHaveProperty("operationId");
     expect(error).not.toHaveProperty("executionHostId");
+  } finally {
+    workspace.dispose();
+  }
+});
+
+it("drops a watched receipt on a denied wait without waiting for another projection", async () => {
+  const connection = await createHostConnection(port());
+  const initial = workspaceOperation(workspaceFixture(), "queued");
+  const denied = new HostRequestError({
+    code: "PERMISSION_DENIED",
+    message: "denied",
+    retryable: false,
+  });
+  vi.spyOn(connection.client, "query").mockRejectedValue(denied);
+  const workspace = createHostWorkspace(connection);
+  try {
+    const observer = vi.fn();
+    workspace.watchOperation(initial.operationId, observer);
+    await expect(
+      workspace.waitForOperation(initial, undefined, "terminal", 1),
+    ).rejects.toBe(denied);
+    expect(observer).toHaveBeenCalledWith(undefined);
   } finally {
     workspace.dispose();
   }

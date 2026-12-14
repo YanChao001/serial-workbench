@@ -16,6 +16,7 @@ import { encodeSend, formatHex } from "@serial-workbench/host-client";
 import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { SendPanel, type SendPanelProps } from "./send-panel";
+import { createViewSend } from "./view-send";
 import * as remap from "./character-remap";
 import type { SendPreprocessQuery } from "./send-preprocess";
 import { labels, operation, session } from "./test-fixtures";
@@ -1346,6 +1347,8 @@ it.each([
     view.rerender(<SendPanel {...props} operations={[settled]} />);
     expect(receipt).toHaveTextContent(labels[outcome]);
     expect(receipt).not.toHaveTextContent(labels.succeeded);
+    view.rerender(<SendPanel {...props} operations={[]} />);
+    expect(receipt).toHaveTextContent(labels[outcome]);
     for (const text of expected) expect(receipt).toHaveTextContent(text);
     expect(receipt).toHaveTextContent(labels.peerUnconfirmed);
     expect(screen.getByRole("textbox", { name: labels.draft })).toHaveValue(
@@ -1564,6 +1567,51 @@ it("repeats only after complete Host settlement and stops on a partial write", a
     cleanup();
     vi.useRealTimers();
   }
+});
+
+it("does not restore a revoked receipt when an outstanding wait settles", async () => {
+  const { full, wait, props, send } = holdSendFixture();
+  let finish!: (value: Operation) => void;
+  wait.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  let revoke!: () => void;
+  const tracker = createViewSend("view", (_id, listener) => {
+    revoke = () => listener(undefined);
+    return () => {};
+  });
+  render(<SendPanel {...props} viewSend={tracker} />);
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  await waitFor(() => expect(wait).toHaveBeenCalledOnce());
+  act(() => revoke());
+  await act(async () => finish(full));
+  expect(screen.getByRole("button", { name: labels.receipt })).toBeDisabled();
+  expect(tracker.snapshot().receipt).toBeUndefined();
+  expect(tracker.snapshot().pending).toBeUndefined();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("keeps a late terminal receipt after a failed wait and shared history eviction", async () => {
+  const { full, wait, props, send } = holdSendFixture();
+  wait.mockRejectedValue(new Error("status unavailable"));
+  const view = render(<SendPanel {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  await waitFor(() =>
+    expect(getUserLog()).toContainEqual(
+      expect.objectContaining({ message: labels.sendWaitFailed }),
+    ),
+  );
+  const receipt = await openReceipt();
+  expect(receipt).toHaveTextContent(labels.queued);
+  const terminal = { ...full, revision: "3" };
+  view.rerender(<SendPanel {...props} operations={[terminal]} />);
+  expect(receipt).toHaveTextContent(labels.succeeded);
+  view.rerender(<SendPanel {...props} operations={[]} />);
+  expect(receipt).toHaveTextContent(labels.succeeded);
+  expect(screen.queryByText(labels.sendWaitFailed)).not.toBeInTheDocument();
+  expect(send).toHaveBeenCalledOnce();
 });
 
 it("stops held sends when a stale success predates admission", async () => {
