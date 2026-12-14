@@ -93,6 +93,7 @@ function intersectSpans(left = [], right = []) {
   return result;
 }
 
+const editEvents = ["keydown", "keypress", "beforeinput", "input", "keyup"];
 const receiveTasks = new Map([
   ["ThreadControllerImpl::RunTask", "task"],
   ["RunTask", "task"],
@@ -138,6 +139,11 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     if (!groups.has(key)) groups.set(key, []);
     const span = { startMs: (ts - origin) / 1000, durationMs: dur / 1000 };
     groups.get(key).push(span);
+    if (key === "dispatch" && editEvents.includes(args?.data?.type)) {
+      const type = args.data.type;
+      if (!groups.has(type)) groups.set(type, []);
+      groups.get(type).push(span);
+    }
     if (
       key === "task" &&
       args?.src_func === "ScheduledActionSendBeginMainFrame"
@@ -153,6 +159,13 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     groups.get("shapeText"),
   );
   groups.set("forcedShape", forcedShape);
+  // 只保留按键与编辑事件类型，不保存键值、正文或跟踪参数。
+  for (const type of editEvents) {
+    const events = groups.get(type);
+    if (!events) continue;
+    groups.delete(type);
+    groups.set(type + "ForcedShape", intersectSpans(forcedShape, events));
+  }
   groups.set(
     "frameForcedShape",
     intersectSpans(forcedShape, groups.get("frameTask")),
@@ -177,7 +190,21 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
         ({ startMs, durationMs }) =>
           startMs <= deliveredMs && deliveredMs < startMs + durationMs,
       );
+    const changes = report.textChangesMs;
+    const previous = changes?.findLast((ms) => ms <= eventMs);
     sample.mainThreadMs = {
+      ...(changes && {
+        textChanges: {
+          ...(previous !== undefined && {
+            lastBeforeEventMs: eventMs - previous,
+          }),
+          inQueue: changes.filter((ms) => ms > eventMs && ms <= deliveredMs)
+            .length,
+          afterDelivery: changes.filter(
+            (ms) => ms > deliveredMs && ms <= nextFrameMs,
+          ).length,
+        },
+      }),
       queue: windowMs(eventMs, deliveredMs),
       ...(deliveryTask && {
         queueInDeliveryTask: windowMs(

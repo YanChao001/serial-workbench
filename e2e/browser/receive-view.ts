@@ -96,6 +96,7 @@ type ReceiveOptions = {
   ready?: () => void;
   workers?: number;
   tailInput?: boolean;
+  traceTextChanges?: boolean;
   printable?: boolean;
   report?: (data: Record<string, unknown>) => Promise<void>;
 };
@@ -141,6 +142,7 @@ export async function checkSlowReceive(
       payloadSelector,
       expected,
       firstText,
+      traceTextChanges,
     }) => {
       const started = performance.now();
       const deliveries: {
@@ -229,7 +231,19 @@ export async function checkSlowReceive(
       if (!log) throw new Error("Missing receive log");
       let firstTextMs: number | undefined;
       let firstTextFrameMs: number | undefined;
-      const firstBatch = new MutationObserver(() => {
+      // 仅单目标诊断记录正文变动通知的时点，不在热路径读回全文或测量布局。
+      const textChangesMs: number[] = [];
+      const firstBatch = new MutationObserver((records) => {
+        if (
+          traceTextChanges &&
+          records.some(({ target }) => {
+            const parent =
+              target instanceof Element ? target : target.parentElement;
+            return parent?.matches(payloadSelector);
+          })
+        )
+          textChangesMs.push(performance.now() - started);
+        if (firstTextMs !== undefined) return;
         if (
           !log
             .querySelector(payloadSelector)
@@ -237,7 +251,8 @@ export async function checkSlowReceive(
         )
           return;
         firstTextMs = performance.now() - started;
-        firstBatch.disconnect();
+        if (!traceTextChanges) firstBatch.disconnect();
+        else if (!textChangesMs.length) textChangesMs.push(firstTextMs);
       });
       firstBatch.observe(log, {
         subtree: true,
@@ -318,6 +333,7 @@ export async function checkSlowReceive(
             tailControls,
             framesMs,
             textProgress,
+            ...(traceTextChanges && { textChangesMs }),
             firstTextMs,
             firstTextFrameMs,
             fullPayloadMs,
@@ -330,6 +346,7 @@ export async function checkSlowReceive(
       items,
       totalChunks,
       chunkBytes,
+      traceTextChanges: options.traceTextChanges,
       interval: receiveIntervalMs,
       payloadSelector,
       expected,

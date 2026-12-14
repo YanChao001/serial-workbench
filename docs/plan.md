@@ -33,7 +33,7 @@
 
 **多端配置与发送。** [在线配置](./acceptance/connections.md#在线配置恢复conn-16)按配置修订核对晚回执。确认[广播](./acceptance/io.md#多端口广播io-17)前若有目标暂停写入，须等待恢复或明确移除。确认后各端口独立结算，取消或结果未知时保留原回执，手动复查不会重发。定时发送读不到进度时，在原窗口和会话代次下保留任务 ID，确认终态前禁止重复启动。DTR 或 RTS 的已确认电平与请求相反时，[批次](./acceptance/automation.md#无头批次与退出契约auto-11auto-17)保留原回执并停止后续写入。异步置线结果未知时，首条断线通知须明确隔离发送，在线时长截止于断线。手动控制提示实际电平，仍保留 Host 原始终态。连接序列切换结果或会话换代后，旧的「显示会话」不再跳转。
 
-**接着做。** [持续接收与输入响应](./acceptance/charts.md#持续接收时编辑发送草稿)已修正跨批折行，移除了[不可见发送说明的布局框](https://github.com/YanChao001/serial-workbench/pull/477)。[Intel Mac 复验](https://github.com/YanChao001/serial-workbench/actions/runs/49232027419)中，首键在第 1 批的五组均低于 100 毫秒，但第 2 批仍有一次达到 181 毫秒。[末段按键复验](./acceptance/charts.md#持续接收时编辑发送草稿)中，Windows 和 Intel Mac 的三次二进制长排队都有文字整形落在送达任务内。下一步对照正文追加和按键派发前的排版时段，另查送达后等待超过 100 毫秒的场景。保留折行、选区、跟随、草稿、录制和零误发检查。
+**接着做。** [持续接收与输入响应](./acceptance/charts.md#持续接收时编辑发送草稿)已修正跨批折行，移除了[不可见发送说明的布局框](https://github.com/YanChao001/serial-workbench/pull/477)。[Intel Mac 复验](https://github.com/YanChao001/serial-workbench/actions/runs/49232027419)中，首键在第 1 批的五组均低于 100 毫秒，但第 2 批仍有一次达到 181 毫秒。[末段按键复验](./acceptance/charts.md#持续接收时编辑发送草稿)中，Windows 和 Intel Mac 的三次二进制长排队都有文字整形落在送达任务内。Windows 两次末段长排队期间未收到新正文变动通知。继续核对已追加正文的排版时机，另查送达后等待超过 100 毫秒的场景。保留折行、选区、跟随、草稿、录制和零误发检查。
 
 [原始数据留存](./acceptance/host.md#有界原始数据留存perf-03)已通过四目标 72 MB 双路读取、过期恢复与封存复验。工作台续订时重新验权，短留存裁掉缺口行后仍能查到当前读者最近的缺失范围。[录制队列诊断](./acceptance/logging.md#异步写盘log-06)区分两级预算、通道已满和关闭。[实时字段图表](./acceptance/charts.md#实时字段图表viz-02)和回放已分开统计缺失帧位、整帧校验或解码失败、通道无效读数。[Modbus 从站](./acceptance/protocols.md#modbus-从站模拟proto-17proto-20)可按任务核对丢弃帧、校验失败和残帧。PERF-10 继续核对其他解析器的丢弃记录及其作用范围。未提供计数时保留未知，不能拿窗口统计补全会话总数。签名插件长稳、真实窗口、设备换口和持续拔插另验。
 
