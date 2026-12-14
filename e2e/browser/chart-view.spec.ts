@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
+  chartPage,
   shippedChart,
   unsignedChart,
 } from "../../scripts/test-fixtures/chart-assets.mjs";
@@ -59,6 +60,7 @@ async function chartFixture(
     previousPosition: string,
     after: string,
     samples: DerivedReadResult["samples"],
+    hasMore = false,
   ) => ({
     derived: {
       previousPosition,
@@ -72,7 +74,7 @@ async function chartFixture(
             instanceEpoch: "1",
             samples,
             nextPosition: samples.at(-1)!.position,
-            hasMore: false,
+            hasMore,
           },
         },
       },
@@ -125,7 +127,7 @@ async function chartFixture(
     await page.goto(`${shellOrigin}/index.html`);
     return page.frameLocator('iframe[title="Plugin view"]');
   };
-  return { sample, read, payloads, open, pulls: () => pulled };
+  return { session, sample, read, payloads, open, pulls: () => pulled };
 }
 
 async function switchToChinese(page: Page) {
@@ -383,6 +385,76 @@ async function recordPlot(plot: Locator) {
     };
     return commands;
   });
+}
+
+for (const load of [shippedChart, unsignedChart]) {
+  const candidate = load === unsignedChart;
+  for (const expired of [false, true]) {
+    test(`${candidate ? "candidate" : "shipped"} chart renders parser output across three pages${expired ? " with an expired sample" : ""}`, async ({
+      page,
+    }) => {
+      const { session, read, payloads, open, pulls } = await chartFixture(
+        page,
+        load,
+      );
+      const { samples } = await chartPage(session);
+      const view = await open();
+      const plot = view.locator("#plot");
+      await expect(plot).toBeVisible();
+      const probe = candidate ? await holdPlot(plot) : undefined;
+      const path = await recordPlot(plot);
+      // 原始 RX 连续。仅模拟派生位置 2 在首批确认后过期。
+      payloads.push(
+        read("0", "0", samples.slice(0, 1), true),
+        read("1", expired ? "2" : "1", samples.slice(expired ? 2 : 1, 3), true),
+        read("3", "3", samples.slice(3)),
+      );
+      const values = view.locator("#values tr td:last-child");
+      // 封存版表格最多五位小数，候选保留微伏。两版统计均使用原值。
+      const expected = [
+        "12.5",
+        ...(expired ? [] : ["-0.25"]),
+        ...(candidate ? ["0.000001", "-0.000002"] : ["0", "-0"]),
+      ];
+      await expect(values).toHaveText(expected);
+      await expect(view.locator("#values tr td:first-child")).toHaveText(
+        expired ? ["1", "3", "4"] : ["1", "2", "3", "4"],
+      );
+      const delivered = pulls();
+      await expect.poll(pulls).toBeGreaterThan(delivered);
+      const stats = view.locator("#statistics dd");
+      await expect(stats.first()).toHaveText(
+        expired ? "-0.000002 V" : "-0.25 V",
+      );
+      await expect(stats.last()).toHaveText(
+        expired ? "1 / 4 (25%)" : "0 / 4 (0%)",
+      );
+      await switchToChinese(page);
+      await expect(view.locator("#statistics dt").last()).toHaveText("缺点");
+      await expect(values).toHaveText(expected);
+      if (probe) {
+        expect(await probe.evaluate((p) => p.read())).toMatchObject({
+          pending: 1,
+          points: 0,
+        });
+        await probe.evaluate((p) => p.flush());
+        expect(await probe.evaluate((p) => p.read())).toMatchObject({
+          pending: 0,
+          points: expected.length,
+        });
+        await probe.dispose();
+      }
+      const starts = () =>
+        path.evaluate(
+          (points, count) => points.slice(-count).map((point) => point.start),
+          expected.length,
+        );
+      await expect
+        .poll(starts)
+        .toEqual(expired ? [true, true, false] : [true, false, false, false]);
+      await path.dispose();
+    });
+  }
 }
 
 test("shipped chart acknowledges both pages and retains a visible sample gap across locales", async ({

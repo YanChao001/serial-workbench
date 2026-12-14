@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { validateDerivedPublishParams } from "../../packages/contracts/src/generated/validators.mjs";
+import { parseViewDerivedPage } from "../../packages/contracts/src/view.ts";
+import { register } from "../../packages/plugin-sdk/examples/reference-chart/builtin.ts";
 import { archiveReader } from "../bundled-archive.mjs";
 import {
   buildPackageEntry,
@@ -41,7 +44,7 @@ export function unsignedChart() {
   };
 }
 
-export function shippedChart() {
+function packagedChart() {
   const { manifest, archive, descriptor } = chartManifest();
   const packaged = archiveReader(archive);
   function asset(name, digest) {
@@ -52,10 +55,139 @@ export function shippedChart() {
   }
   // 先确认归档内清单与校验过的产品清单一致，视图资源只从 ZIP 读取。
   asset("manifest.json", descriptor.manifestSha256);
+  return { manifest, descriptor, asset };
+}
+
+export function shippedChart() {
+  const { manifest, descriptor, asset } = packagedChart();
   return {
     html: asset(manifest.webUi.entry, descriptor.viewHtmlSha256),
     css: asset("ui/view.css", descriptor.viewCssSha256),
     script: asset("ui/view.js", descriptor.viewScriptSha256),
     ...parserIdentity(manifest),
   };
+}
+
+export const fileRead = (text, start, sequence) => ({
+  kind: "rx",
+  eventSeq: String(sequence),
+  payload: {
+    bytesBase64: Buffer.from(text).toString("base64"),
+    byteStart: String(start),
+    byteEnd: String(start + BigInt(Buffer.byteLength(text))),
+  },
+});
+
+async function replay(registerChart, { parserId, parserVersion }, target) {
+  const parsers = new Map();
+  registerChart({
+    parsers: { register: (id, handler) => parsers.set(id, handler) },
+    actions: { register() {} },
+    contributions: { register() {} },
+  });
+  const origin = 9007199254740993n;
+  const events = [
+    fileRead("12.", origin, 11),
+    fileRead("50\r\n-0.25\n", origin + 3n, 12),
+    fileRead("0.000001\n-0.000002\n", origin + 13n, 13),
+  ];
+  const samples = [];
+  const receipt = await parsers.get(parserId)(
+    { target, params: { startEventSeq: "11", sampleCount: 4 } },
+    {
+      signal: AbortSignal.timeout(2000),
+      progress: { report() {} },
+      streams: {
+        read({ startEventSeq }) {
+          const event = events.shift();
+          assert.equal(event?.eventSeq, startEventSeq);
+          return {
+            events: [event],
+            nextEventSeq: String(BigInt(startEventSeq) + 1n),
+            hasMore: events.length > 0,
+          };
+        },
+        publishDerived(params) {
+          assert.ok(validateDerivedPublishParams(params));
+          const { value, ...metadata } = params;
+          assert.deepEqual(metadata.quality, ["complete", "transformed"]);
+          const position = String(samples.length + 1);
+          // 按 Host 的 commit_task_sample 补全调用所绑定的来源信息。
+          samples.push({
+            position,
+            value,
+            provenance: {
+              ...metadata,
+              parserId,
+              parserVersion,
+              configurationDigest: "0".repeat(64),
+            },
+          });
+          return { position };
+        },
+      },
+    },
+  );
+  assert.deepEqual(receipt, { samples: 4, lastPosition: "4" });
+  const page = parseViewDerivedPage({
+    ok: true,
+    result: {
+      kind: "stream_derived_read",
+      value: {
+        operationId: "chart-operation",
+        instanceEpoch: "1",
+        samples,
+        nextPosition: receipt.lastPosition,
+        hasMore: false,
+      },
+    },
+  });
+  const span = (eventStart, eventEnd, from, to) => [
+    {
+      ...target,
+      direction: "rx",
+      eventStart,
+      eventEnd,
+      byteStart: String(origin + from),
+      byteEnd: String(origin + to),
+    },
+  ];
+  assert.deepEqual(
+    page.samples.map(({ provenance }) => provenance.sources),
+    [
+      span("11", "13", 0n, 7n),
+      span("12", "13", 7n, 13n),
+      span("13", "14", 13n, 22n),
+      span("13", "14", 22n, 32n),
+    ],
+  );
+
+  assert.deepEqual(
+    page.samples.map(({ position, value, provenance }) => [
+      position,
+      value,
+      provenance.unit,
+    ]),
+    [
+      ["1", 12.5, "V"],
+      ["2", -0.25, "V"],
+      ["3", 0.000001, "V"],
+      ["4", -0.000002, "V"],
+    ],
+  );
+  return page;
+}
+
+export async function chartPage({ sessionId, sessionEpoch }) {
+  const { manifest, descriptor, asset } = packagedChart();
+  const identity = parserIdentity(manifest);
+  const target = { hostId: "host", sessionId, sessionEpoch };
+  // 仅从已校验归档读取后端，按入口摘要核对后在内存中运行。
+  const code = asset(manifest.main, descriptor.compiledModuleSha256);
+  const shipped = await import(
+    "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+  );
+  const page = await replay(shipped.register, identity, target);
+  assert.deepEqual(page, await replay(register, identity, target));
+  return page;
 }
