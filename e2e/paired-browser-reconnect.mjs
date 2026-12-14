@@ -468,6 +468,7 @@ try {
         traceTextChanges: Boolean(diagnostics),
         printable: process.env.SWB_TEST_RECEIVE_PRINTABLE === "1",
         report: async (samples) => {
+          samples.receiveIdleMs = 1000;
           timing = samples;
           if (traceFrames) {
             // 使用页面单调时钟对齐长帧，不额外轮询 DOM 或打印正文。
@@ -480,7 +481,6 @@ try {
       assert.deepEqual(writes, []);
       assert.deepEqual(subscriptions, [epoch]);
       await sampleClock();
-      report.receiveIdleMs = 1000;
       await finishTrace?.(report);
       return report;
     } catch (error) {
