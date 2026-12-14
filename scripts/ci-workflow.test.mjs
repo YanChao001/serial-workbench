@@ -1265,11 +1265,28 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
 });
 
-test("connection preflight confines serial component execution to Intel macOS", () => {
+test("connection preflight checks reconnect identity and serializes components only on Intel macOS", () => {
   const step = read(".github/workflows/runtime-preflight.yml")
     .split(/^ {6}- name: /m)
     .find((part) => part.startsWith("验证收藏与最近连接的恢复和重绑"));
   assert.ok(step);
+  const reconnect = step.match(
+    /--test device_runtime -- --exact([\s\S]*?)--test-threads=1 2>&1 \| tee "\$output\/reconnect\.log"/,
+  )?.[1];
+  assert.ok(reconnect);
+  for (const name of [
+    "reassigned_device_id_requires_rebind_even_after_the_duplicate_disappears",
+    "duplicate_serial_requires_review_but_explicit_open_can_keep_the_original_device_id",
+    "opaque_id_resolves_trusted_locator_and_renumbering_preserves_identity",
+    "reconnect_discards_late_open_when_the_original_port_changes_owners",
+  ]) {
+    assert.ok(reconnect.includes(name), name);
+  }
+  assert.ok(
+    step.includes(
+      `grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored;' "$output/reconnect.log"`,
+    ),
+  );
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,
