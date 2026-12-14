@@ -42,7 +42,7 @@ import {
   HostRequestError,
   waitForHost,
 } from "@serial-workbench/host-client";
-import { sameTarget } from "@/lib/host-target";
+import { matchesOperationUpdate, sameTarget } from "@/lib/host-target";
 import { isOperationTerminal } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
 import type { SendSourceMetadata } from "./host-context";
@@ -2256,7 +2256,6 @@ export function createHostWorkspace(
       ? AbortSignal.any([signal, lifetime.signal])
       : lifetime.signal;
     waiting.throwIfAborted();
-    const initial = operation;
     if (
       operation.executionHostId !== connection.attachment.hostId ||
       operation.target.hostId !== connection.attachment.hostId
@@ -2291,10 +2290,7 @@ export function createHostWorkspace(
       waiting.throwIfAborted();
       if (
         result.kind !== "operation" ||
-        result.value.operation.operationId !== initial.operationId ||
-        result.value.operation.actionId !== initial.actionId ||
-        result.value.operation.executionHostId !== initial.executionHostId ||
-        !sameTarget(result.value.operation.target, initial.target)
+        !matchesOperationUpdate(result.value.operation, operation)
       )
         throw new ContractValidationError();
       operation = result.value.operation;

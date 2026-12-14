@@ -1,5 +1,7 @@
 import type { Operation, Target } from "@serial-workbench/contracts";
 
+import { parseU64 } from "./u64";
+
 type SessionIdentity = Pick<Target, "hostId" | "sessionId" | "sessionEpoch">;
 
 export function sameSessionIdentity(
@@ -15,6 +17,25 @@ export function sameSessionIdentity(
 
 export function sameTarget(a: Target, b: Target) {
   return a.kind === b.kind && a.id === b.id && sameSessionIdentity(a, b);
+}
+
+/** 每轮以最近确认的操作为基准。同版本允许按当前权限重新读取。 */
+export function matchesOperationUpdate(
+  value: Operation,
+  previous: Operation,
+): boolean {
+  if (
+    value.operationId !== previous.operationId ||
+    value.executionHostId !== previous.executionHostId ||
+    value.actionId !== previous.actionId ||
+    !sameTarget(value.target, previous.target)
+  )
+    return false;
+  const revision = parseU64(value.revision);
+  const baseline = parseU64(previous.revision);
+  return (
+    revision !== undefined && baseline !== undefined && revision >= baseline
+  );
 }
 
 export function matchesSessionOperation(

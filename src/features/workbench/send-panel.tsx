@@ -47,10 +47,9 @@ import {
   operationFailureKey,
   WorkbenchNotice,
 } from "./workbench-notice";
-import { sameTarget } from "@/lib/host-target";
+import { matchesOperationUpdate } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorCode } from "@/lib/native-error";
-import { parseU64 } from "@/lib/u64";
 import { formatByteSize } from "./metric-format";
 import {
   Popover,
@@ -135,15 +134,6 @@ function bytePreview(bytes: Uint8Array): TextSendPreview {
     byteLength: bytes.length,
     readBytes: () => bytes.slice(),
   });
-}
-
-function sameReceiptIdentity(value: Operation, admitted: Operation): boolean {
-  return (
-    value.operationId === admitted.operationId &&
-    value.executionHostId === admitted.executionHostId &&
-    value.actionId === admitted.actionId &&
-    sameTarget(value.target, admitted.target)
-  );
 }
 
 export type SendPanelProps = {
@@ -364,17 +354,12 @@ export function SendPanel({
   const currentSend = useSyncExternalStore(tracker.subscribe, tracker.snapshot);
   const admittedReceipt = currentSend.receipt;
   const receiptId = admittedReceipt?.operationId;
-  const admittedRevision = parseU64(admittedReceipt?.revision);
   const receipt =
-    operations.find((operation) => {
-      if (!admittedReceipt || admittedRevision === undefined) return false;
-      const revision = parseU64(operation.revision);
-      return (
-        revision !== undefined &&
-        revision >= admittedRevision &&
-        sameReceiptIdentity(operation, admittedReceipt)
-      );
-    }) ?? admittedReceipt;
+    admittedReceipt &&
+    (operations.find((operation) =>
+      matchesOperationUpdate(operation, admittedReceipt),
+    ) ??
+      admittedReceipt);
   const busy =
     !!currentSend.pending ||
     (!waitForSend && !!receipt && isOperationActive(receipt.state));
@@ -677,7 +662,7 @@ export function SendPanel({
         );
         if (!isCurrent()) return;
         if (
-          !sameReceiptIdentity(settled, admitted) ||
+          !matchesOperationUpdate(settled, admitted) ||
           isOperationActive(settled.state)
         )
           throw new ContractValidationError();
