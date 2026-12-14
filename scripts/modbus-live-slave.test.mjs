@@ -157,6 +157,55 @@ for (const transport of ["rtu", "ascii", "tcp"]) {
   });
 }
 
+test("the RTU slave keeps a split CRC failure and the next confirmed write in its terminal report", async () => {
+  const bad = wire("rtu", "request", 7, {
+    functionCode: 6,
+    address: 0,
+    value: 99,
+  });
+  bad[7] ^= 1;
+  const good = wire("rtu", "request", 8, {
+    functionCode: 6,
+    address: 1,
+    value: 258,
+  });
+  const { result, effects, progress } = await serve("rtu", [
+    [rx(4, 10, bad.subarray(0, 7))],
+    [rx(5, 17, Uint8Array.of(bad[7], ...good))],
+  ]);
+  assert.equal(result.reason, "request_limit");
+  assert.equal(result.receivedBytes, 16);
+  assert.equal(result.pendingFrame, false);
+  assert.deepEqual(progress, ["0", "1", "2"]);
+  assert.deepEqual(result.model.tables.holdingRegisters[0].values, [12, 258]);
+  assert.deepEqual(
+    effects.map(({ actionId }) => actionId),
+    ["lease.acquire", "session.tx", "lease.release"],
+  );
+  assert.equal(effects[1].params.bytesBase64, hex(good));
+  const [discarded, replied] = result.processed;
+  assert.equal(discarded.status, "discarded");
+  assert.equal(discarded.path, "frame.crc");
+  assert.equal(discarded.requestBase64, hex(bad));
+  assert.equal(discarded.responseBase64, undefined);
+  assert.equal(discarded.tx, undefined);
+  assert.equal(replied.status, "replied");
+  assert.equal(replied.responseBase64, hex(good));
+  assert.equal(replied.tx.confirmed, true);
+  assert.deepEqual(
+    result.processed.map(({ source }) => [
+      source.eventStart,
+      source.eventEnd,
+      source.byteStart,
+      source.byteEnd,
+    ]),
+    [
+      ["4", "6", "10", "18"],
+      ["5", "6", "18", "26"],
+    ],
+  );
+});
+
 test("an unconfirmed response records the consumed request and prevents further writes", async () => {
   const request = wire("tcp", "request", 7, {
     functionCode: 6,

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import {
   decodeModbusFrame,
@@ -769,6 +769,16 @@ test("Modbus registers watch confirmed values and write the selected register wo
 test("the live Modbus slave uses its Host session and commits the settled model", async ({
   page,
 }) => {
+  await verifyLiveSlave(page, "tcp");
+});
+
+test("the live RTU slave retains the CRC failure and confirmed reply with their source ranges", async ({
+  page,
+}) => {
+  await verifyLiveSlave(page, "rtu");
+});
+
+async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu") {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -788,43 +798,69 @@ test("the live Modbus slave uses its Host session and commits the settled model"
     id: "slave-fixture",
     revision: "1",
   };
+  const source = {
+    hostId: fileRef.hostId,
+    sessionId: "session",
+    sessionEpoch: "1",
+    direction: "rx",
+    eventStart: "4",
+    eventEnd: "6",
+  };
+  const time = {
+    clockId: "fixture",
+    sourceMonoNs: "4000000",
+    precision: {
+      source: "host_read",
+      resolutionNs: "1000000",
+      syncMethod: "fixture",
+    },
+  };
+  const processed = [];
+  if (transport === "rtu") {
+    const bad = Buffer.from(
+      encodeModbusFrame("rtu", "request", {
+        unitId: 1,
+        pdu: { functionCode: 6, address: 0, value: 99 },
+      }),
+    );
+    bad[7] = bad[7]! ^ 1;
+    processed.push({
+      status: "discarded",
+      path: "frame.crc",
+      requestBase64: bad.toString("base64"),
+      time,
+      source: { ...source, byteStart: "10", byteEnd: "18" },
+    });
+  }
+  const write = Buffer.from(
+    encodeModbusFrame(transport, "request", {
+      unitId: 1,
+      ...(transport === "tcp" && { transactionId: 21 }),
+      pdu: { functionCode: 6, address: 1, value: 258 },
+    }),
+  ).toString("base64");
+  processed.push({
+    status: "replied",
+    requestBase64: write,
+    responseBase64: write,
+    tx: { operationId: "slave-reply", confirmed: true },
+    time,
+    source:
+      transport === "rtu"
+        ? { ...source, eventStart: "5", byteStart: "18", byteEnd: "26" }
+        : { ...source, byteStart: "10", byteEnd: "22" },
+  });
   const encoded = Buffer.from(
     JSON.stringify({
       reason: "request_limit",
-      receivedBytes: 12,
+      receivedBytes: transport === "rtu" ? 16 : 12,
       pendingFrame: false,
       model: {
         unitId: 1,
         tables: { holdingRegisters: [{ start: 0, values: [12, 258] }] },
         faults: [],
       },
-      processed: [
-        {
-          status: "replied",
-          requestBase64: "ABUAAAAGAQYAAQEC",
-          responseBase64: "ABUAAAAGAQYAAQEC",
-          tx: { operationId: "slave-reply", confirmed: true },
-          time: {
-            clockId: "fixture",
-            sourceMonoNs: "4000000",
-            precision: {
-              source: "host_read",
-              resolutionNs: "1000000",
-              syncMethod: "fixture",
-            },
-          },
-          source: {
-            hostId: fileRef.hostId,
-            sessionId: "session",
-            sessionEpoch: "1",
-            direction: "rx",
-            eventStart: "4",
-            eventEnd: "6",
-            byteStart: "10",
-            byteEnd: "22",
-          },
-        },
-      ],
+      processed,
     }),
   );
   await page.setViewportSize({ width: 720, height: 650 });
@@ -869,21 +905,36 @@ test("the live Modbus slave uses its Host session and commits the settled model"
   await slave
     .getByRole("combobox", { name: en["workbench.modbus.transport"] })
     .click();
-  await page.getByRole("option", { name: "TCP", exact: true }).click();
+  await page
+    .getByRole("option", { name: transport.toUpperCase(), exact: true })
+    .click();
   await slave
     .getByRole("button", { name: en["workbench.modbusServer.example"] })
     .click();
   await live
     .getByRole("spinbutton", { name: en["workbench.modbusServer.live.limit"] })
-    .fill("1");
+    .fill(String(processed.length));
   await start.click();
   await expect(live.getByRole("status")).toContainText(
     en["workbench.modbusServer.live.reason.request_limit"],
   );
-  await expect(live.getByRole("listitem")).toContainText("[10, 22)");
-  await expect(live.getByRole("listitem")).toContainText(
-    en["workbench.modbusServer.live.txConfirmed"],
-  );
+  const rows = live.getByRole("listitem");
+  await expect(rows).toHaveCount(processed.length);
+  if (transport === "rtu") {
+    await expect(live).toContainText("Discarded frames 1 · Checksum errors 1");
+    const discarded = rows.filter({ hasText: "[10, 18)" });
+    await expect(discarded).toContainText(
+      en["workbench.modbusServer.live.frame.discarded"],
+    );
+    await expect(discarded).toContainText("CRC");
+    await expect(discarded).toContainText("#4..6");
+    await expect(discarded).not.toContainText(
+      en["workbench.modbusServer.live.txConfirmed"],
+    );
+  }
+  await expect(
+    rows.filter({ hasText: transport === "rtu" ? "[18, 26)" : "[10, 22)" }),
+  ).toContainText(en["workbench.modbusServer.live.txConfirmed"]);
   await slave
     .getByText(en["workbench.modbusServer.current"], { exact: true })
     .click();
@@ -901,8 +952,8 @@ test("the live Modbus slave uses its Host session and commits the settled model"
       sessionEpoch: "1",
     },
     params: {
-      transport: "tcp",
-      requestLimit: 1,
+      transport,
+      requestLimit: processed.length,
       durationMs: 15000,
       replyDelayMs: 0,
     },
@@ -925,7 +976,7 @@ test("the live Modbus slave uses its Host session and commits the settled model"
   );
   await expect(start).toBeEnabled();
   await expect(slave.locator("pre")).toContainText("258");
-});
+}
 
 test("the Modbus master timeline uses the selected Host session and shows split receive evidence", async ({
   page,

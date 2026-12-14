@@ -2912,6 +2912,9 @@ export const zhCN = {
   "workbench.modbusServer.live.frame.ignored": "其他单元",
   "workbench.modbusServer.live.frame.silent": "配置静默",
   "workbench.modbusServer.live.frame.broadcast": "广播已处理",
+  "workbench.modbusServer.live.discards":
+    "丢弃 {count} 帧 · 其中校验失败 {errors} 帧",
+  "workbench.modbusServer.live.partial": "停止时有未完成帧",
   "workbench.modbusServer.live.frame.discarded": "请求已丢弃",
   "workbench.modbusServer.live.frame.replied": "已生成应答",
   "workbench.modbusServer.live.frame.exception": "已生成异常应答",

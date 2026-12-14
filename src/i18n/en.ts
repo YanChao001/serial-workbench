@@ -3198,6 +3198,9 @@ export const en = {
   "workbench.modbusServer.live.frame.ignored": "Other unit",
   "workbench.modbusServer.live.frame.silent": "Configured silence",
   "workbench.modbusServer.live.frame.broadcast": "Broadcast applied",
+  "workbench.modbusServer.live.discards":
+    "Discarded frames {count} · Checksum errors {errors}",
+  "workbench.modbusServer.live.partial": "Incomplete frame at stop",
   "workbench.modbusServer.live.frame.discarded": "Request discarded",
   "workbench.modbusServer.live.frame.replied": "Reply generated",
   "workbench.modbusServer.live.frame.exception": "Exception reply generated",
