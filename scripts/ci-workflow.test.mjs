@@ -1232,15 +1232,34 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.startsWith("run_receive "));
+  const reversedRuns = [
+    'run_receive "$output/reverse/printable" 1 records_while_control_stays_responsive',
+    'run_receive "$output/reverse" 0 records_while_control_stays_responsive',
+    'run_receive "$output/reverse" 0 stops_recording_during_receive',
+    'run_receive "$output/reverse/printable" 1 stops_recording_during_receive',
+  ];
   assert.deepEqual(runs, [
     'run_receive "$output" 0 records_while_control_stays_responsive',
     'run_receive "$output/printable" 1 records_while_control_stays_responsive',
     'run_receive "$output/printable" 1 stops_recording_during_receive',
     'run_receive "$output" 0 stops_recording_during_receive',
+    ...reversedRuns,
   ]);
-  const diagnostic = receive
-    .split('if [[ "$SWB_TEST_RECEIVE_TASKS" == 1 ]]; then')[1]
-    ?.split("\n          fi")[0];
+  const [diagnostic, reverse] = receive
+    .split('if [[ "$SWB_TEST_RECEIVE_TASKS" == 1 ]]; then')
+    .slice(1)
+    .map((block) => block.split("\n          fi")[0]);
+  assert.deepEqual(
+    reverse
+      ?.trim()
+      .split("\n")
+      .map((line) => line.trim()),
+    [
+      ...reversedRuns,
+      'node scripts/ci-receive.mjs "$output/reverse" > "$output/reverse/input-timing.json"',
+      'node scripts/ci-receive.mjs "$output/reverse/printable" printable > "$output/reverse/printable/input-timing.json"',
+    ],
+  );
   assert.ok(
     diagnostic?.includes(
       'node scripts/ci-receive.mjs "$output/printable" printable',

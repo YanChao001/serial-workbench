@@ -319,6 +319,15 @@ jobs:
           fi
           run_receive "$output" 0 stops_recording_during_receive
           node scripts/ci-receive.mjs "$output" > "$output/input-timing.json"
+          # 同一运行器交换两种负载的先后，保留两轮独立收据。
+          if [[ "$SWB_TEST_RECEIVE_TASKS" == 1 ]]; then
+            run_receive "$output/reverse/printable" 1 records_while_control_stays_responsive
+            run_receive "$output/reverse" 0 records_while_control_stays_responsive
+            run_receive "$output/reverse" 0 stops_recording_during_receive
+            run_receive "$output/reverse/printable" 1 stops_recording_during_receive
+            node scripts/ci-receive.mjs "$output/reverse" > "$output/reverse/input-timing.json"
+            node scripts/ci-receive.mjs "$output/reverse/printable" printable > "$output/reverse/printable/input-timing.json"
+          fi
       - name: 验证百万条回放、搜索、滚动与并行录制
         if: inputs.suite == 'replay-million'
         shell: bash
