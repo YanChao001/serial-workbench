@@ -150,6 +150,36 @@ export function inputTiming(sample, browser) {
   };
 }
 
+function checkReceiveShape(timing, elapsed) {
+  const {
+    forcedShape,
+    frameForcedShape,
+    callbackForcedShape,
+    frameCallbackForcedShape,
+    editorForcedShape,
+    syncForcedShape,
+  } = timing;
+  assert(Number.isFinite(forcedShape) && forcedShape >= 0);
+  assert(forcedShape <= elapsed + 1e-6);
+  for (const ms of [
+    frameForcedShape,
+    callbackForcedShape,
+    frameCallbackForcedShape,
+    editorForcedShape,
+    syncForcedShape,
+  ])
+    assert(Number.isFinite(ms) && ms >= 0 && ms <= forcedShape + 1e-6);
+  // 帧任务和回调可能重叠，编辑与同步追加也可能落在任一窗口内。
+  assert(
+    frameCallbackForcedShape <=
+      Math.min(frameForcedShape, callbackForcedShape) + 1e-6,
+  );
+  assert(
+    frameForcedShape + callbackForcedShape - frameCallbackForcedShape <=
+      forcedShape + 1e-6,
+  );
+}
+
 export function checkReceive(host, browser, stopping, kind = "binary") {
   assert(kind === "binary" || kind === "printable");
   assert.equal(browser.payloadKind ?? "binary", kind);
@@ -229,7 +259,7 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
   );
   const first = browser.deliveries?.[0]?.elapsedMs;
   const last = browser.deliveries?.at(-1);
-  const { fullPayloadMs, fullPayloadNextFrameMs } = browser;
+  const { fullPayloadMs, fullPayloadNextFrameMs, receiveShapeMs } = browser;
   assert.equal(last?.throughBytes, source.length);
   assert(
     [first, last.elapsedMs, fullPayloadMs, fullPayloadNextFrameMs].every(
@@ -241,6 +271,8 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
       last.elapsedMs <= fullPayloadMs &&
       fullPayloadMs <= fullPayloadNextFrameMs,
   );
+  if (receiveShapeMs !== undefined)
+    checkReceiveShape(receiveShapeMs, fullPayloadMs - first);
   const lastBatchMs = {
     text: fullPayloadMs - last.elapsedMs,
     nextFrame: fullPayloadNextFrameMs - last.elapsedMs,
@@ -290,6 +322,7 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
     payloadKind: kind,
     firstBatchMs,
     lastBatchMs,
+    ...(receiveShapeMs !== undefined && { receiveShapeMs }),
     recorded,
     chunksSentAfterStop: recording.chunksSentAfterStop,
     referenceMs: browser.referenceMs,
