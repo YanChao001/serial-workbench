@@ -169,14 +169,14 @@ export const ReceiveText = memo(function ReceiveText({
     const priority = state.offset === 0 ? "background" : "user-visible";
 
     const appendTask = () => {
-      // 首帧保持原有上限。续段只剩一个短尾时，一次写完，省去末次排队和跟随。
-      const finish =
-        slice !== RECEIVE_TEXT_FIRST_SLICE &&
-        state.target.length - state.offset <= slice + 256;
-      const nextBreak = finish
-        ? -1
-        : state.target.indexOf("\n", state.offset + slice - 1);
-      const end = nextBreak < 0 ? state.target.length : nextBreak + 1;
+      // 续段先延伸到行尾，再判断是否合并短尾。首帧仍停在原换行处。
+      const nextBreak = state.target.indexOf("\n", state.offset + slice - 1);
+      const end =
+        nextBreak < 0 ||
+        (slice !== RECEIVE_TEXT_FIRST_SLICE &&
+          state.target.length - (nextBreak + 1) <= 256)
+          ? state.target.length
+          : nextBreak + 1;
       if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
         performance.mark(
           slice === RECEIVE_TEXT_FIRST_SLICE

@@ -274,9 +274,12 @@ describe("ReceiveText staged append", () => {
     { initial: true, tail: 80 },
     { initial: false, tail: 256 },
     { initial: false, tail: 257 },
+    { initial: true, tail: 80, extend: 220 },
+    { initial: false, tail: 256, extend: 1 },
+    { initial: false, tail: 257, extend: 1 },
   ])(
-    "bounds the final append for initial=$initial tail=$tail",
-    ({ initial, tail }) => {
+    "bounds the final append for initial=$initial tail=$tail extend=$extend",
+    ({ initial, tail, extend = 0 }) => {
       const queue = nativeTaskQueue();
       const followAfterAppend = vi.fn();
       const view = (text: string) => (
@@ -291,7 +294,8 @@ describe("ReceiveText staged append", () => {
       const { container, rerender } = render(view(prefix));
       const line = "A\u0001\r\n";
       const first = prefix + line.repeat(512);
-      const body = first + line.repeat(initial ? 3072 : 2048);
+      const body =
+        first + line.repeat(initial ? 3071 : 2047) + "文".repeat(extend) + line;
       const text = body + "x".repeat(tail - 2) + "🧪";
       rerender(view(text));
       queue.paint();
