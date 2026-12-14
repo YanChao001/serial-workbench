@@ -33,7 +33,7 @@
 | `session.tx.writeWaitMs`            | 后端实际开始写入前，排队不扣减。工作台手发按线路估算或使用固定值 | 到期请求后端取消。核对 `WRITE_TIMEOUT`、已接受与未知范围。用户取消不撤回已写字节，全部已接受仍可成功，无法判定则为 `unknown`。                                                                                             |
 | 分帧 `idleTimeoutMs`                | 同一时钟及精度下，相邻非空 RX 块的源时间差                       | 间隔达到阈值才确认空闲。仅按空闲分帧时，扫描末尾无后续块的残段计入未完成字节。取消停止扫描，不改变 Raw。                                                                                                                   |
 | 自动化与 Modbus `responseTimeoutMs` | 同一源时钟下，完整写入的 `tx` 回执到匹配应答最后一块 RX          | 等于阈值仍准时。支持 `lateResponseWaitMs` 的动作可单列迟到应答，仍为 `response_timeout`。取消后停止后续步骤，由 Host 结算已接纳子操作。                                                                                    |
-| 已保存串口绑定 `reconnectBackoffMs` | 断线后旧持口和租约清理完成起，后续每次打开失败结算后重新计时     | 间隔翻倍至 `maxDelayMs`，最多尝试 `maxAttempts` 次。到期后重新核对身份才打开。显式停止、关闭或撤权后停止重试，换代不重发旧队列。                                                                                           |
+| 已保存串口绑定 `reconnectBackoffMs` | 断线后旧持口和租约清理完成起，仍可重试时从打开失败结算后重新计时 | 间隔翻倍至 `maxDelayMs`，最多尝试 `maxAttempts` 次。到期后重新核对身份才打开。显式停止、关闭或撤权后停止重试，换代不重发旧队列。                                                                                           |
 
 用[受控时钟](../../crates/host/tests/control_state.rs)让排队 5 毫秒到期，再让另一笔等待 15 毫秒后取得完整的 7 毫秒写入预算。用[分帧用例](../../scripts/reference-framing.test.mjs)和[应答用例](../../scripts/reference-automation.test.mjs)分别核对阈值、时钟变化与迟到结果。按[自动重连](#自动重连conn-07)复验退避、换代与停止。
 
@@ -134,6 +134,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 本机证据位于 `.cache/conn-05-multiport-20261209-0450/`。`host-final.log` 的 SHA-256 为 `763588e726c7a3e66e1d243400ae09c6c0362f6d5834f3c9dea0c4b2f95e7ad3`，`unit.log` 为 `8ba8c1ff1d64ab9b61d151f54230be961c6ee61df5d48f5fc7765d25c570b048`，`browser-final.log` 为 `213fd1e98adb90e992232ce2c55762ee88714ae7f8672109e828b3fd3f8fd7e2`，使用的 `web/index.html` 为 `ef90829ba1c0506c0ffe0445d4c9d174bdd9b4cec1468c933ab79123214c2eee`。
 
 ## 自动重连（CONN-07）
+
+2026-12-14 在 Windows 用[受控端口换号](../../crates/host/tests/device_runtime.rs)验证重试上限。仅允许一次重试时，打开期间端口易主，旧句柄关闭后复核授权与清理，状态从尝试中转为已停止（`RECONNECT_EXHAUSTED`），不再显示等待或发起下一次扫描。初次打开和重试各一次，零写入。若句柄关闭失败，保留 `CONTROL_UNKNOWN`。[受控时钟](../../crates/host/tests/device_identity.rs)另验上限为两次时首次失败仍退避，最后一次打开结算前不提前报耗尽。
 
 2026-12-13 在 Windows 分层验证。真实 Host IPC 与受控对端跑通断线、等待、重试和换代。旧状态与 Raw 订阅分别以 `EPOCH_MISMATCH`、`BACKEND_DISCONNECTED` 结束，按新目标重新订阅后读到新数据，旧数据仍可查，对端只收到一次发送。[工作台四项无头用例](../../e2e/browser/session-reconnect.spec.ts)用同样的终态驱动浏览器夹具，检查历史只读、旧帧迟到、撤权、重绑和停止。两组测试可独立运行。
 

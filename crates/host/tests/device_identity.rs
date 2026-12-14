@@ -559,6 +559,7 @@ fn reconnect_waits_for_failed_attempt_to_settle_before_starting_next_backoff() {
         reconnect: ReconnectPolicy::default(),
     };
     binding.reconnect.enabled = true;
+    binding.reconnect.max_attempts = PositiveU64::try_from(U64::from(2)).unwrap();
     let mut responsibility =
         ReconnectResponsibility::new(id("actor"), binding, U64::from(1), clock.clone()).unwrap();
     let gate = ReconnectGate {
@@ -579,6 +580,9 @@ fn reconnect_waits_for_failed_attempt_to_settle_before_starting_next_backoff() {
     assert_eq!(responsibility.poll(gate), ReconnectDecision::Wait);
     clock.0.store(6_500_000_000, Ordering::SeqCst);
     assert_eq!(responsibility.poll(gate), ReconnectDecision::Attempt);
+    assert_eq!(responsibility.poll(gate), ReconnectDecision::Wait);
+    responsibility.attempt_failed();
+    assert_eq!(responsibility.poll(gate), ReconnectDecision::Stopped);
 }
 
 #[test]

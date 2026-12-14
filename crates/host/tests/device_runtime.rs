@@ -917,6 +917,13 @@ struct PendingReopen {
 }
 
 async fn delayed_reconnect(stage: ReopenStage) -> PendingReopen {
+    delayed_reconnect_with_limit(stage, ReconnectPolicy::default().max_attempts).await
+}
+
+async fn delayed_reconnect_with_limit(
+    stage: ReopenStage,
+    max_attempts: PositiveU64,
+) -> PendingReopen {
     use serial_workbench_host::{Host, workspace::WorkspaceService};
 
     let mut h = support::Harness::new().await;
@@ -955,11 +962,13 @@ async fn delayed_reconnect(stage: ReopenStage) -> PendingReopen {
         .find(|d| d.system_name == "COM42")
         .unwrap();
     let device = h.device(a.device_id.as_str());
+    let mut binding = saved_binding(&a, true);
+    binding.reconnect.max_attempts = max_attempts;
     WorkspaceService::new(h.store.clone(), id("bench"))
         .save(
             0.into(),
             WorkspaceDocument {
-                bindings: vec![saved_binding(&a, true)],
+                bindings: vec![binding],
                 ..Default::default()
             },
         )
@@ -1007,6 +1016,22 @@ impl PendingReopen {
 }
 
 #[tokio::test]
+async fn reconnect_stops_on_the_last_failed_attempt_without_waiting_again() {
+    let limit = PositiveU64::try_from(U64::from(1)).unwrap();
+    let f = delayed_reconnect_with_limit(ReopenStage::Open, limit).await;
+    move_port_during_reopen(&f, false).await;
+    let status = f.rejected().await;
+    assert_eq!(status.state, ReconnectState::Stopped);
+    assert_eq!(status.attempts, U64::from(1));
+    assert_eq!(status.last_error.unwrap().code, "RECONNECT_EXHAUSTED");
+    f.h.clock.advance_ms(1_000);
+    f.h.host.devices().refresh().await.unwrap();
+    f.h.host.shutdown().await.unwrap();
+    assert_eq!(f.h.probe.opens.load(Ordering::SeqCst), 2);
+    assert!(f.h.probe.writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn reconnect_discards_late_open_when_the_original_port_changes_owners() {
     assert_renumbered_reconnect(ReopenStage::Open, false).await;
 }
@@ -1024,9 +1049,12 @@ async fn reconnect_discards_late_open_when_the_port_moves_during_capabilities() 
 #[tokio::test]
 async fn reconnect_stops_when_an_unpublished_handle_fails_to_close() {
     let close = Arc::new(Gate::default());
-    let f = delayed_reconnect(ReopenStage::Capabilities {
-        fail_close: Some(close.clone()),
-    })
+    let f = delayed_reconnect_with_limit(
+        ReopenStage::Capabilities {
+            fail_close: Some(close.clone()),
+        },
+        PositiveU64::try_from(U64::from(1)).unwrap(),
+    )
     .await;
     let device = f.h.device(f.original.device_id.as_str());
     move_port_during_reopen(&f, false).await;

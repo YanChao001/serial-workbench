@@ -4202,7 +4202,9 @@ impl DeviceService {
                         // 断线时先查是否需要重绑，实际打开前须等退避到期后发起的新扫描。
                         // 每个阶段只请求一次，等候期间继续轮询停止和撤权。
                         let due = schedule.as_ref().is_some_and(|s| s.backoff_elapsed());
-                        if refresh_after.is_none_or(|(_, at_deadline)| due && !at_deadline) {
+                        if !schedule.as_ref().is_some_and(|s| s.exhausted())
+                            && refresh_after.is_none_or(|(_, at_deadline)| due && !at_deadline)
+                        {
                             match runtime.directory.request_refresh() {
                                 Ok(started) => refresh_after = Some((started, due)),
                                 Err(error) => {
@@ -4318,6 +4320,10 @@ impl DeviceService {
                                         Err(error) => {
                                             schedule.attempt_failed();
                                             refresh_after = None;
+                                            // 最后一次失败仍须复核撤权和句柄清理，期间不再承诺重试。
+                                            if schedule.exhausted() {
+                                                continue;
+                                            }
                                             let _ = service
                                                 .reconnect_status(
                                                     &session,
