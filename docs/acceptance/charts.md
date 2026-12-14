@@ -24,6 +24,8 @@ Windows 无头 Chromium 另验跨页淘汰、选区、微伏和中英切换。�
 
 ## 字段折线降采样（VIZ-02）
 
+**读数和坐标。** 普通折线、实时窗口、回放和 XY 图共用[量程换算](../../src/features/workbench/field-chart-scale.ts)。用 [精度用例](../../src/features/workbench/field-chart-scale.test.ts)核对从 `1e17` 开始、间距 16 的三个点。旧算法把中点画在量程的三分之二处，修正后位于正中。正负极值相减溢出时先减半。计数和序号保留全部整数位，游标读数和量程端点沿用图表插件的读数精度。
+
 测试用 `pnpm exec vitest run src/features/workbench/field-chart-trace.test.ts src/features/workbench/field-chart-model.test.ts src/pages/overview.test.tsx` 核对 LTTB 点位、段边界、极大有限值和单通道百万点的选点数量。实际实时字段图表与回放入口用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --grep 'replay chart traces|scans only visible receive data' --workers=1`。回放从 46 个有效点绘制 32 个，曲线仍分两段，统计保持 1 / 47 缺点。CSV 保留全部有效记录，游标能定位压缩曲线对应的原始帧及跨记录字节。
 
 本机 Windows x64、Intel Core 7 250H、Chromium 156.0.8078.4 环境，对预先构造的单通道 1,000,000 点连续快照选取 640 点。预热 10 次后测量 60 次，选点耗时中位数 3.9 ms，P95 为 4.3 ms，最长 4.6 ms。这里只计选点耗时。[交付 PR #259](https://github.com/YanChao001/serial-workbench/pull/259)

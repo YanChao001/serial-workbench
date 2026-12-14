@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
+import { fieldChartNumbers } from "./field-chart-scale";
 import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
@@ -77,8 +78,8 @@ export function LiveFieldChart({
   } | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
-  const number = useMemo(
-    () => new Intl.NumberFormat(language, { maximumSignificantDigits: 8 }),
+  const { count: number, reading } = useMemo(
+    () => fieldChartNumbers(language),
     [language],
   );
 
@@ -381,9 +382,7 @@ export function LiveFieldChart({
                       {trace.id}
                       {unit ? ` (${unit})` : ""}
                     </span>
-                    <span>
-                      {Number.isFinite(value) ? number.format(value) : "—"}
-                    </span>
+                    <span>{Number.isFinite(value) ? reading(value) : "—"}</span>
                   </figcaption>
                   <svg
                     role="img"
@@ -417,8 +416,7 @@ export function LiveFieldChart({
                     {trace.minimum !== undefined &&
                       trace.maximum !== undefined && (
                         <span>
-                          {number.format(trace.minimum)}–
-                          {number.format(trace.maximum)}
+                          {reading(trace.minimum)}–{reading(trace.maximum)}
                         </span>
                       )}
                     {invalid > 0 && (

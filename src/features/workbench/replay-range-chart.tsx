@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
+import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import {
   replayChartFrameCapacity,
@@ -180,12 +181,9 @@ function RangePlot({
       columns,
       windowStart,
     );
-    const first = min / scale;
-    const range = max / scale - first;
     const x = (index: number) =>
       16 + ((index - windowStart) * 608) / Math.max(end - windowStart - 1, 1);
-    const y = (value: number) =>
-      range === 0 ? 80 : 144 - ((value / scale - first) * 128) / range;
+    const y = fieldAxis(min, max, 144, 16);
     const plot = sampleFieldTrace(segments, 640, scale).map((segment) => (
       <g key={segment[0]!.index}>
         {segment.length === 1 ? (
@@ -213,9 +211,10 @@ function RangePlot({
   const begin = BigInt(input.anchor) + BigInt(cursor * input.width);
   const last = columns.lastRecords[cursor]!;
   const first = columns.firstRecords[cursor]!;
-  const format = new Intl.NumberFormat(language, {
-    maximumSignificantDigits: 8,
-  });
+  const { count: format, reading } = useMemo(
+    () => fieldChartNumbers(language),
+    [language],
+  );
 
   function shift(nextWindow: number) {
     setWindowStart(nextWindow);
@@ -306,7 +305,7 @@ function RangePlot({
           })}{" "}
           · {input.field} ·{" "}
           {Number.isFinite(value)
-            ? format.format(value)
+            ? reading(value)
             : t("workbench.fieldChart.gap")}
         </span>
         {first > 0n && (
