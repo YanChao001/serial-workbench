@@ -20,6 +20,46 @@ const timing = {
   frameProbe: { pageStartMs: 100, longFrames: null },
 };
 
+test("splits queued work at the first append from the event up to delivery", () => {
+  const queue = { task: 40, appendWait: 24 };
+  const measure = (change = {}) =>
+    inputTiming(
+      {
+        ...sample,
+        action: "keydown",
+        mainThreadMs: {
+          appends: [{ atMs: 9 }, { atMs: 20 }, { atMs: 30 }, { atMs: 50 }],
+          queue,
+          queueBeforeAppend: { task: 10, appendWait: 4 },
+          queueFromAppend: { task: 30, appendWait: 20 },
+          ...change,
+        },
+      },
+      timing,
+    );
+  measure();
+  measure({
+    appends: [{ atMs: 10 }],
+    queueBeforeAppend: {},
+    queueFromAppend: queue,
+  });
+  measure({ queueBeforeAppend: undefined, queueFromAppend: undefined });
+  assert.throws(() => measure({ queueBeforeAppend: undefined }));
+  assert.throws(() => measure({ queueFromAppend: undefined }));
+  assert.throws(() => measure({ appends: [{ atMs: 19 }] }));
+  assert.throws(() => measure({ appends: [{ atMs: 21 }] }));
+  assert.throws(() =>
+    measure({
+      appends: [{ atMs: 9 }, { atMs: 50 }],
+      queueBeforeAppend: queue,
+      queueFromAppend: {},
+    }),
+  );
+  assert.throws(() =>
+    measure({ queueFromAppend: { task: 30, appendWait: 19 } }),
+  );
+});
+
 test("clips work at the first append after delivery, including frame boundaries", () => {
   const measure = (atMs, change = {}) =>
     inputTiming(

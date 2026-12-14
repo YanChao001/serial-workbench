@@ -121,6 +121,25 @@ function appendWindow(appends, groups, eventMs, nextFrameMs) {
   return result;
 }
 
+// 已排队的续段可跨提交复用。同步接管或没有执行标记时，不推断等待时长。
+function appendWaits(markers) {
+  const waits = [];
+  let scheduled;
+  for (const { name, atMs } of markers) {
+    if (name === "swb-rx-schedule") scheduled = atMs;
+    if (!appendMarks.has(name)) continue;
+    if (
+      scheduled !== undefined &&
+      ["swb-rx-frame", "swb-rx-background", "swb-rx-user-visible"].includes(
+        name,
+      )
+    )
+      waits.push({ startMs: scheduled, durationMs: atMs - scheduled });
+    scheduled = undefined;
+  }
+  return waits;
+}
+
 // 单行接收基准中，页面送达、React 收到目标、正文写完和帧回调读回是四个不同的时刻。
 function receiveLag(report, events, groups) {
   const last = report.deliveries.at(-1).elapsedMs;
@@ -142,22 +161,7 @@ function receiveLag(report, events, groups) {
   assert.ok(done, "Missing final receive completion");
   const end = Math.min(full, Math.max(last, done.atMs));
   const start = Math.min(end, Math.max(last, commit.atMs));
-  let scheduled;
-  let queued = 0;
-  for (const { name, atMs } of events) {
-    if (atMs > end) break;
-    if (name === "swb-rx-schedule") scheduled = atMs;
-    if (!appendMarks.has(name)) continue;
-    // 最新目标可以复用旧任务，仅计算目标提交后的等待。同步接管会取消旧任务。
-    if (
-      scheduled !== undefined &&
-      ["swb-rx-frame", "swb-rx-background", "swb-rx-user-visible"].includes(
-        name,
-      )
-    )
-      queued += Math.max(0, atMs - Math.max(start, scheduled));
-    scheduled = undefined;
-  }
+  const queued = overlapMs(groups.get("appendWait") ?? [], start, end);
   const phase = (from, until) => ({
     elapsed: until - from,
     task: overlapMs(groups.get("task") ?? [], from, until),
@@ -276,6 +280,8 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     return result;
   }
   markers.sort((a, b) => a.atMs - b.atMs);
+  const waits = appendWaits(markers);
+  if (waits.length) groups.set("appendWait", waits);
   if (markers.some((e) => !appendMarks.has(e.name)))
     report.receiveLagMs = receiveLag(report, markers, groups);
   const appends = markers
@@ -308,10 +314,17 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     const changes = report.textChangesMs;
     const previous = changes?.findLast((ms) => ms <= eventMs);
     const writes = appendWindow(appends, groups, eventMs, nextFrameMs);
-    // 仅用送达后的首个写入标记分段。DOM 变动通知晚于写入，不能代替起点。
+    // 送达时刻的追加归到送达后。DOM 变动通知晚于写入，不能代替起点。
+    const queuedWrite = writes.find(
+      ({ atMs }) => atMs >= eventMs && atMs < deliveredMs,
+    );
     const firstWrite = writes.find(({ atMs }) => atMs >= deliveredMs);
     sample.mainThreadMs = {
       ...(appends.length && { appends: writes }),
+      ...(queuedWrite && {
+        queueBeforeAppend: windowMs(eventMs, queuedWrite.atMs),
+        queueFromAppend: windowMs(queuedWrite.atMs, deliveredMs),
+      }),
       ...(firstWrite && {
         beforeAppend: windowMs(deliveredMs, firstWrite.atMs),
         fromAppend: windowMs(firstWrite.atMs, nextFrameMs),

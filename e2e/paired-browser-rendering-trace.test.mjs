@@ -338,6 +338,9 @@ test("receive appends keep only the latest prior mark and stop at the next appen
   summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 1, report);
   const first = report.controls[0].mainThreadMs;
   const tail = report.tailControls[0].mainThreadMs;
+  assert.equal(first.queueBeforeAppend, undefined);
+  assert.deepEqual(tail.queueBeforeAppend, {});
+  assert.deepEqual(tail.queueFromAppend, { task: 2, layout: 1.5 });
   assert.deepEqual(first.beforeAppend, { task: 0.5 });
   assert.deepEqual(first.fromAppend, { task: 0.5 });
   assert.deepEqual(tail.beforeAppend, { task: 4, layout: 1.5 });
@@ -349,6 +352,46 @@ test("receive appends keep only the latest prior mark and stop at the next appen
     { path: "direct", atMs: 9, shapeTextDelayMs: 0 },
   ]);
   assert.ok(!JSON.stringify(report).includes("private"));
+});
+
+test("queued appends split at the first write and clip scheduled waits to each input phase", () => {
+  const mark = { name: "swb-receive-start", ts: 9000, pid: 1, tid: 2, ph: "I" };
+  const stamp = (path, ms) => ({
+    ...mark,
+    name: "swb-rx-" + path,
+    ts: 10000 + ms * 1000,
+  });
+  const traceEvents = [
+    mark,
+    { ...mark, name: "RunTask", ph: "X", ts: 10000, dur: 30000 },
+    stamp("commit", 0),
+    stamp("schedule", 1),
+    stamp("frame", 5),
+    stamp("schedule", 6),
+    stamp("commit", 7),
+    stamp("user-visible", 10),
+    stamp("schedule", 11),
+    stamp("sync", 12),
+    stamp("done", 13),
+  ];
+  const report = {
+    pageStartMs: 1,
+    deliveries: [{ elapsedMs: 7 }],
+    fullPayloadMs: 15,
+    controls: [{ eventMs: 3, deliveredMs: 8, nextFrameMs: 14 }],
+    tailControls: [{ eventMs: 6, deliveredMs: 10, nextFrameMs: 13 }],
+  };
+  summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 0, report);
+  const first = report.controls[0].mainThreadMs;
+  assert.deepEqual(first.queueBeforeAppend, { task: 2, appendWait: 2 });
+  assert.deepEqual(first.queueFromAppend, { task: 3, appendWait: 2 });
+  assert.deepEqual(first.beforeAppend, { task: 2, appendWait: 2 });
+  assert.deepEqual(first.fromAppend, { task: 4 });
+  const tail = report.tailControls[0].mainThreadMs;
+  assert.deepEqual(tail.queue, { task: 4, appendWait: 4 });
+  assert.equal(tail.queueFromAppend, undefined);
+  assert.deepEqual(tail.beforeAppend, {});
+  assert.equal(report.receiveLagMs.append.queued, 3);
 });
 
 test("receive lag separates the final text commit, queued slices and observation", () => {
