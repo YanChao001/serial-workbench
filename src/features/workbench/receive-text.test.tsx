@@ -270,6 +270,46 @@ describe("ReceiveText staged append", () => {
     expect(container.textContent).toBe(prefix + input);
   });
 
+  it.each([
+    { initial: true, tail: 80 },
+    { initial: false, tail: 256 },
+    { initial: false, tail: 257 },
+  ])(
+    "bounds the final append for initial=$initial tail=$tail",
+    ({ initial, tail }) => {
+      const queue = nativeTaskQueue();
+      const followAfterAppend = vi.fn();
+      const view = (text: string) => (
+        <ReceiveText
+          text={text}
+          unwrapped={false}
+          stageEligible
+          followAfterAppend={followAfterAppend}
+        />
+      );
+      const prefix = initial ? "" : "rx\n";
+      const { container, rerender } = render(view(prefix));
+      const line = "A\u0001\r\n";
+      const first = prefix + line.repeat(512);
+      const body = first + line.repeat(initial ? 3072 : 2048);
+      const text = body + "x".repeat(tail - 2) + "🧪";
+      rerender(view(text));
+      queue.paint();
+      expect(container.textContent).toBe(first);
+      if (!initial) act(queue.tasks.shift()!.run);
+      act(queue.tasks.shift()!.run);
+      if (tail > 256) {
+        expect(container.textContent).toBe(body);
+        act(queue.tasks.shift()!.run);
+      }
+      expect(container.textContent).toBe(text);
+      expect(queue.tasks).toHaveLength(0);
+      expect(followAfterAppend).toHaveBeenCalledTimes(
+        initial ? 2 : tail > 256 ? 4 : 3,
+      );
+    },
+  );
+
   it("cancels the old target when receive data is cleared", () => {
     const queue = nativeTaskQueue();
     const followAfterAppend = vi.fn();
