@@ -635,6 +635,8 @@ export default function Overview({
       wrapReceiveText: t("workbench.wrapReceiveText"),
       highlightRules: t("workbench.highlightRules"),
       highlightHelp: t("workbench.highlightHelp"),
+      highlightSample: t("workbench.highlightSample"),
+      highlightPreview: t("workbench.highlightPreview"),
       highlightRule: t("workbench.highlightRule"),
       highlightEnabled: t("workbench.highlightEnabled"),
       highlightUp: t("workbench.highlightUp"),

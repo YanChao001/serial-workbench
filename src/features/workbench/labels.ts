@@ -259,6 +259,8 @@ export type WorkbenchLabels = {
   | "wrapReceiveText"
   | "highlightRules"
   | "highlightHelp"
+  | "highlightSample"
+  | "highlightPreview"
   | "highlightRule"
   | "highlightEnabled"
   | "highlightUp"
