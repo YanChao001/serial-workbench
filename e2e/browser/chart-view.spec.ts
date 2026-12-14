@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
+import { shippedChart } from "../../scripts/test-fixtures/shipped-chart.mjs";
 import type {
   DerivedReadResult,
   SessionSnapshot,
@@ -11,12 +12,10 @@ const shellOrigin = "https://chart-shell.example";
 const assetOrigin = "https://chart-assets.example";
 const identity = "b".repeat(43);
 
-async function chartFixture(page: Page) {
-  const [shell, html, css, fixturesText, bundle] = await Promise.all([
-    readFile("src-tauri/src/node_view/shell.js", "utf8"),
+async function currentChart() {
+  const [html, css, bundle] = await Promise.all([
     readFile(`${example}/index.html`, "utf8"),
     readFile(`${example}/view.css`, "utf8"),
-    readFile("packages/contracts/src/generated/fixtures.json", "utf8"),
     build({
       entryPoints: [`${example}/view.ts`],
       bundle: true,
@@ -24,12 +23,30 @@ async function chartFixture(page: Page) {
       format: "iife",
     }),
   ]);
+  return {
+    html,
+    css,
+    script: bundle.outputFiles[0]?.text,
+    parserId: "swb.reference.chart.sample",
+    parserVersion: "0.1.0",
+  };
+}
+
+async function chartFixture(
+  page: Page,
+  load: typeof currentChart | typeof shippedChart = currentChart,
+) {
+  const [shell, fixturesText, assets] = await Promise.all([
+    readFile("src-tauri/src/node_view/shell.js", "utf8"),
+    readFile("packages/contracts/src/generated/fixtures.json", "utf8"),
+    load(),
+  ]);
   const fixtures = JSON.parse(fixturesText) as {
     valid: { name: string; value: unknown }[];
   };
   const session = fixtures.valid.find(({ name }) => name === "session-snapshot")
     ?.value as SessionSnapshot;
-  const script = bundle.outputFiles[0]?.text;
+  const { html, css, script, parserId, parserVersion } = assets;
   if (!session || !script) throw new Error("Missing chart bootstrap data");
   const sample = (
     position: string,
@@ -50,8 +67,8 @@ async function chartFixture(page: Page) {
           byteEnd: "2",
         },
       ],
-      parserId: "swb.reference.chart.sample",
-      parserVersion: "0.1.0",
+      parserId,
+      parserVersion,
       configurationDigest: "0".repeat(64),
       quality: ["complete", "transformed"],
       unit: "V",
@@ -319,15 +336,9 @@ test("chart renders only retained samples and marks expired positions in the iso
   await expect(view.getByText("0 / 128 (0%)", { exact: true })).toBeVisible();
 });
 
-test("expired positions leave the ramp and sine visible without drawing across a gap", async ({
-  page,
-}, info) => {
-  const { sample, read, payloads, open } = await chartFixture(page);
-  const view = await open();
-  await view.getByText("Statistics", { exact: true }).click();
-  const plot = view.locator("#plot");
-  // 记录实际路径，每次重绘只取最后 128 个样本，排除先画的网格。
-  const path = await plot.evaluateHandle((canvas) => {
+async function recordPlot(plot: Locator) {
+  // 记录实际路径，每次重绘只取最后一组样本，排除先画的网格。
+  return plot.evaluateHandle((canvas) => {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing plot");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Missing plot context");
@@ -344,6 +355,57 @@ test("expired positions leave the ramp and sine visible without drawing across a
     };
     return commands;
   });
+}
+
+test("shipped chart acknowledges both pages and retains a visible sample gap across locales", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open, pulls } = await chartFixture(
+    page,
+    shippedChart,
+  );
+  const view = await open();
+  const path = await recordPlot(view.locator("#plot"));
+  payloads.push(
+    read("0", "0", [sample("1", 1.25), sample("2", -2), sample("3", 3)]),
+    read("3", "4", [sample("5", 0.5), sample("6", 2.25)]),
+  );
+  await expect(view.getByRole("status")).toHaveText(
+    /5 samples.*Earlier data expired/,
+  );
+  // 只有视图确认最后一页后，壳才会继续请求下一页。
+  const delivered = pulls();
+  await expect.poll(pulls).toBeGreaterThan(delivered);
+  const rows = view.locator("#values tr");
+  await expect(rows).toHaveText(["11.25", "2-2", "33", "50.5", "62.25"]);
+  await expect(view.locator("#statistics dd").last()).toHaveText(
+    "1 / 6 (16.67%)",
+  );
+  const segments = () =>
+    path.evaluate((commands) => commands.slice(-5).map((point) => point.start));
+  const expected = [true, false, false, true, false];
+  await expect.poll(segments).toEqual(expected);
+  await path.evaluate((commands) => {
+    commands.length = 0;
+  });
+  await switchToChinese(page);
+  await expect(view.getByRole("status")).toHaveText(/5 个样本.*早期数据已过期/);
+  await expect(view.locator("#statistics dt").last()).toHaveText("缺点");
+  await expect(view.locator("#statistics dd").last()).toHaveText(
+    "1 / 6 (16.67%)",
+  );
+  await expect.poll(segments).toEqual(expected);
+  await path.dispose();
+});
+
+test("expired positions leave the ramp and sine visible without drawing across a gap", async ({
+  page,
+}, info) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  await view.getByText("Statistics", { exact: true }).click();
+  const plot = view.locator("#plot");
+  const path = await recordPlot(plot);
   payloads.push(
     read(
       "0",
