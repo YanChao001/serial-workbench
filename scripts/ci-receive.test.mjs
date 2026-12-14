@@ -20,6 +20,32 @@ const timing = {
   frameProbe: { pageStartMs: 100, longFrames: null },
 };
 
+test("validates the keydown split against the queue inside the delivery task", () => {
+  const work = {
+    deliveryTaskEndMs: 70,
+    afterDelivery: { task: 20 },
+    afterDeliveryInTask: { task: 20 },
+    afterDeliveryLater: {},
+    keydownStartMs: 45,
+    queueInDeliveryTask: { task: 25, forcedLayout: 16 },
+    queueBeforeKeydown: { task: 20, forcedLayout: 15 },
+    queueInKeydown: { task: 5, forcedLayout: 1 },
+  };
+  const measure = (change = {}, action = "keydown") =>
+    inputTiming(
+      { ...sample, action, mainThreadMs: { ...work, ...change } },
+      timing,
+    );
+  assert.equal(measure().mainThreadMs.keydownStartMs, 45);
+  assert.throws(() => measure({ keydownStartMs: 51 }));
+  assert.throws(() => measure({ keydownStartMs: 24 }));
+  assert.throws(() =>
+    measure({ queueBeforeKeydown: { task: 20, forcedLayout: 16 } }),
+  );
+  assert.throws(() => measure({ queueInKeydown: undefined }));
+  assert.throws(() => measure({}, "input"));
+});
+
 test("checks the delivery task split and clips the resume focus to the observed window", () => {
   const mainThreadMs = {
     deliveryTaskEndMs: 80,

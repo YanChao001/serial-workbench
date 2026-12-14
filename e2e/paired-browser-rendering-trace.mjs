@@ -255,6 +255,7 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   );
   groups.set("forcedShape", forcedShape);
   // 只保留按键与编辑事件类型，不保存键值、正文或跟踪参数。
+  const keydowns = groups.get("keydown");
   for (const type of editEvents) {
     const events = groups.get(type);
     if (!events) continue;
@@ -291,6 +292,16 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
         ({ startMs, durationMs }) =>
           startMs <= deliveredMs && deliveredMs < startMs + durationMs,
       );
+    // 仅拆分同一任务内、实际覆盖捕获监听器入口的按键分派。时钟不吻合时保留未知。
+    const keydown =
+      sample.action === "keydown" && deliveryTask
+        ? keydowns?.find(
+            ({ startMs, durationMs }) =>
+              startMs >= Math.max(eventMs, deliveryTask.startMs) &&
+              startMs <= deliveredMs &&
+              deliveredMs < startMs + durationMs,
+          )
+        : undefined;
     const deliveryTaskEndMs =
       deliveryTask && deliveryTask.startMs + deliveryTask.durationMs;
     const split = Math.min(deliveryTaskEndMs ?? nextFrameMs, nextFrameMs);
@@ -315,6 +326,14 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
       queue: windowMs(eventMs, deliveredMs),
       ...(deliveryTask && {
         deliveryTaskEndMs,
+        ...(keydown && {
+          keydownStartMs: keydown.startMs,
+          queueBeforeKeydown: windowMs(
+            Math.max(eventMs, deliveryTask.startMs),
+            keydown.startMs,
+          ),
+          queueInKeydown: windowMs(keydown.startMs, deliveredMs),
+        }),
         afterDeliveryInTask: windowMs(deliveredMs, split),
         afterDeliveryLater: windowMs(split, nextFrameMs),
         queueInDeliveryTask: windowMs(

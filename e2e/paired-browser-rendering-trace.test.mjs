@@ -55,6 +55,57 @@ test("receive trace clips nested work to both phases on the marked thread only",
   });
 });
 
+test("separates pre-dispatch layout from keydown handling only within the delivery task", () => {
+  const mark = { name: "swb-receive-start", ts: 0, pid: 1, tid: 2 };
+  const span = (name, start, end, type) => ({
+    ...mark,
+    name,
+    ts: start * 1000,
+    dur: (end - start) * 1000,
+    ph: "X",
+    args: { data: { type, key: "private" } },
+  });
+  const traceEvents = [
+    mark,
+    span("RunTask", 0, 4),
+    span("RunTask", 6, 25),
+    span("EventDispatch", 2, 5, "keydown"),
+    span("EventDispatch", 7, 18, "keypress"),
+    { ...span("EventDispatch", 8, 19, "keydown"), tid: 3 },
+    span("EventDispatch", 14, 19, "keydown"),
+    span("Blink.ForcedStyleAndLayout.UpdateTime", 3, 16),
+    span("FunctionCall", 13, 18),
+    span("LayoutView::HitTest", 10, 12),
+  ];
+  const key = {
+    action: "keydown",
+    eventMs: 1,
+    deliveredMs: 17,
+    nextFrameMs: 22,
+  };
+  const report = {
+    pageStartMs: 0,
+    controls: [],
+    tailControls: [
+      key,
+      { ...key, action: "pointerdown" },
+      { ...key, deliveredMs: 19 },
+    ],
+  };
+  summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 0, report);
+  const [hit, other, missing] = report.tailControls.map((s) => s.mainThreadMs);
+  assert.equal(hit.keydownStartMs, 14);
+  assert.equal(hit.queueBeforeKeydown.task, 8);
+  assert.equal(hit.queueBeforeKeydown.forcedLayout, 8);
+  assert.equal(hit.queueBeforeKeydown.callback, 1);
+  assert.equal(hit.queueBeforeKeydown.hitTest, 2);
+  assert.equal(hit.queueInKeydown.forcedLayout, 2);
+  assert.equal(hit.queueInKeydown.callback, 3);
+  assert.equal(other.keydownStartMs, undefined);
+  assert.equal(missing.queueBeforeKeydown, undefined);
+  assert(!JSON.stringify(report).includes("private"));
+});
+
 test("splits callbacks and later tasks at the outer delivery task even for equal starts", () => {
   const mark = { name: "swb-receive-start", ts: 0, pid: 1, tid: 2 };
   const span = (name, ts, dur) => ({

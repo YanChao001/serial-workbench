@@ -8,6 +8,18 @@ import {
 } from "../e2e/paired-browser-rendering-trace.mjs";
 import { chunkBytes, receiveBytes } from "../e2e/browser/receive-view.ts";
 
+function checkTaskSplit(all, left, right, leftMs, rightMs) {
+  assert(all && left && right);
+  assert(leftMs >= -1e-6 && rightMs >= -1e-6);
+  for (const key of Object.keys({ ...all, ...left, ...right })) {
+    const first = left[key] ?? 0;
+    const second = right[key] ?? 0;
+    assert(first >= 0 && first <= leftMs + 1e-6);
+    assert(second >= 0 && second <= rightMs + 1e-6);
+    assert(Math.abs(first + second - all[key]) < 1e-6);
+  }
+}
+
 export function inputTiming(sample, browser) {
   const { action, eventMs, deliveredMs, nextFrameMs } = sample;
   const { frameProbe, pageStartMs } = browser;
@@ -55,18 +67,26 @@ export function inputTiming(sample, browser) {
     const end = work.deliveryTaskEndMs;
     assert(Number.isFinite(end) && end >= deliveredMs);
     const split = Math.min(end, nextFrameMs);
-    const {
-      afterDelivery: all,
-      afterDeliveryInTask: same,
-      afterDeliveryLater: later,
-    } = work;
-    for (const key of Object.keys({ ...all, ...same, ...later })) {
-      const first = same[key] ?? 0;
-      const second = later[key] ?? 0;
-      assert(first >= 0 && first <= split - deliveredMs + 1e-6);
-      assert(second >= 0 && second <= nextFrameMs - split + 1e-6);
-      assert(Math.abs(first + second - all[key]) < 1e-6);
-    }
+    checkTaskSplit(
+      work.afterDelivery,
+      work.afterDeliveryInTask,
+      work.afterDeliveryLater,
+      split - deliveredMs,
+      nextFrameMs - split,
+    );
+  }
+  if (work?.keydownStartMs !== undefined) {
+    assert(action === "keydown" && work.deliveryTaskEndMs !== undefined);
+    const inTask = work.queueInDeliveryTask?.task ?? 0;
+    const handling = deliveredMs - work.keydownStartMs;
+    assert(Number.isFinite(work.keydownStartMs) && inTask <= queueMs + 1e-6);
+    checkTaskSplit(
+      work.queueInDeliveryTask,
+      work.queueBeforeKeydown,
+      work.queueInKeydown,
+      inTask - handling,
+      handling,
+    );
   }
   let resumeFocusOverlapMs;
   if (browser.resumeFocus) {
