@@ -82,6 +82,7 @@ function scheduleReceiveAppend(
 
 type ReceiveTextProgress = {
   target: string;
+  followAfterAppend: () => void;
   offset: number;
   cancelAppend: (() => void) | undefined;
 };
@@ -100,6 +101,7 @@ export const ReceiveText = memo(function ReceiveText({
   const container = useRef<HTMLSpanElement>(null);
   const progress = useRef<ReceiveTextProgress>({
     target: "",
+    followAfterAppend,
     offset: 0,
     cancelAppend: undefined,
   });
@@ -122,7 +124,9 @@ export const ReceiveText = memo(function ReceiveText({
       state.offset = 0;
       element.replaceChildren();
     }
+    // 已排队的追加沿用当前进度，跟随方式与正文一起更新。
     state.target = text;
+    state.followAfterAppend = followAfterAppend;
     if (text.length === state.offset) {
       state.cancelAppend?.();
       state.cancelAppend = undefined;
@@ -153,7 +157,7 @@ export const ReceiveText = memo(function ReceiveText({
       const nextBreak = state.target.indexOf("\n", state.offset + slice - 1);
       const end = nextBreak < 0 ? state.target.length : nextBreak + 1;
       appendThrough(end);
-      followAfterAppend();
+      state.followAfterAppend();
       slice =
         priority === "user-visible"
           ? RECEIVE_TEXT_STREAM_SLICE
