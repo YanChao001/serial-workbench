@@ -3384,6 +3384,11 @@ export const en = {
   "workbench.fieldChart.liveResume": "Resume chart follow",
   "workbench.fieldChart.liveWaiting": "Waiting for field samples…",
   "workbench.fieldChart.liveCount": "{retained} retained / {total} sampled",
+  "workbench.fieldChart.rangeMissingSlots":
+    "Missing frame slots in scanned range {count}",
+  "workbench.fieldChart.checksumFailures":
+    "Frames with checksum errors {count}",
+  "workbench.fieldChart.decodeFailures": "Frames with decoding errors {count}",
   "workbench.fieldChart.liveMissingSlots":
     "Missing frame slots in window {count}",
   "workbench.fieldChart.liveInvalid": "Invalid readings {count}",

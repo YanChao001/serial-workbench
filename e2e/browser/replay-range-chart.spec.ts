@@ -183,6 +183,11 @@ test("recording range decodes a million paged frames and releases them on revoca
     "999,999 valid points / 1,000,000 positions",
     { timeout: 50_000 },
   );
+  const missing = range.getByText("Missing frame slots in scanned range 1", {
+    exact: true,
+  });
+  await expect(missing).toBeVisible();
+  await expect(range.getByText(/Invalid readings/)).toHaveCount(0);
   const cursor = range.getByRole("slider", { name: "Frame cursor" });
   await cursor.press("ArrowRight");
   await expect(
@@ -194,6 +199,7 @@ test("recording range decodes a million paged frames and releases them on revoca
   await expect(range.getByRole("img").locator("polyline")).toHaveCount(2);
   await plotWindow.fill(String(Math.ceil(count / 4096)));
   await cursor.press("End");
+  await expect(missing).toBeVisible();
   await expect(
     range.getByText(
       `Record ${total} · Bytes [${origin + BigInt(count * 2 - 2)}, ${origin + BigInt(count * 2)})`,
@@ -208,6 +214,7 @@ test("recording range decodes a million paged frames and releases them on revoca
   );
   await expect(browse).toBeDisabled();
   await expect(dialog).toBeHidden();
+  await expect(missing).toHaveCount(0);
   await expect(
     page.getByText("999,999 valid points / 1,000,000 positions"),
   ).toHaveCount(0);
