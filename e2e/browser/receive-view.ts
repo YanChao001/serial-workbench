@@ -127,6 +127,7 @@ export async function checkSlowReceive(
       interval,
       payloadSelector,
       expected,
+      firstText,
     }) => {
       const started = performance.now();
       const deliveries: {
@@ -210,7 +211,26 @@ export async function checkSlowReceive(
       } else {
         window.addEventListener("swb-test-receive", receive);
       }
-      // 与投递和输入共用时间原点。只在末批到达后读取正文，避免逐帧复制不断增长的文本。
+      // 同一帧里，观察回调可能早于正文追加。分别记录首批入 DOM 和帧回调看到它的时刻。
+      const log = document.querySelector('[role="log"][data-following]');
+      if (!log) throw new Error("Missing receive log");
+      let firstTextMs: number | undefined;
+      let firstTextFrameMs: number | undefined;
+      const firstBatch = new MutationObserver(() => {
+        if (
+          !log
+            .querySelector(payloadSelector)
+            ?.textContent?.startsWith(firstText)
+        )
+          return;
+        firstTextMs = performance.now() - started;
+        firstBatch.disconnect();
+      });
+      firstBatch.observe(log, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
       const framesMs: number[] = [];
       const textProgress: { elapsedMs: number; codeUnits: number }[] = [];
       let fullPayloadMs: number | undefined;
@@ -222,6 +242,8 @@ export async function checkSlowReceive(
           fullPayloadNextFrameMs = now;
           return;
         }
+        if (firstTextMs !== undefined && firstTextFrameMs === undefined)
+          firstTextFrameMs = now;
         if (count() === totalChunks) {
           const text = document.querySelector(payloadSelector)?.textContent;
           if (text != null && textProgress.at(-1)?.codeUnits !== text.length)
@@ -267,6 +289,7 @@ export async function checkSlowReceive(
           tailControls.every((sample) => sample.nextFrameMs !== undefined),
         stop() {
           clearInterval(timer);
+          firstBatch.disconnect();
           window.removeEventListener("swb-test-receive", receive);
           cancelAnimationFrame(frame);
           document.removeEventListener("input", record, true);
@@ -282,6 +305,8 @@ export async function checkSlowReceive(
             tailControls,
             framesMs,
             textProgress,
+            firstTextMs,
+            firstTextFrameMs,
             fullPayloadMs,
             fullPayloadNextFrameMs,
           };
@@ -295,6 +320,9 @@ export async function checkSlowReceive(
       interval: receiveIntervalMs,
       payloadSelector,
       expected,
+      firstText: new TextDecoder().decode(bytes.subarray(0, chunkBytes), {
+        stream: true,
+      }),
     },
   );
   const prefix = items ? "sta" : "s";
@@ -447,6 +475,8 @@ export async function checkSlowReceive(
     await options.report?.(report);
   }
   expect(samples.discontinuity).toBe(false);
+  expect(samples.firstTextMs).toBeDefined();
+  expect(samples.firstTextFrameMs).toBeGreaterThanOrEqual(samples.firstTextMs!);
   const focus = samples.freezeFocus.at(-1);
   if (!focus?.focused) throw new Error("Missing freeze focus timing");
   expect(focus.checkMs).toBeLessThanOrEqual(focus.startMs);
