@@ -281,8 +281,10 @@ jobs:
             revoke_and_reauthorize_during_reopen_stops_without_publishing_another_wait \
             reconnect_stops_on_the_last_failed_attempt_without_waiting_again \
             reconnect_stops_when_an_unpublished_handle_fails_to_close \
+            reconnect_requires_rebind_when_a_duplicate_appears_during_open \
+            reconnect_stops_before_rebind_when_unpublished_cleanup_fails \
             --test-threads=1 2>&1 | tee "$output/reconnect.log"
-          grep -F 'test result: ok. 7 passed; 0 failed; 0 ignored;' "$output/reconnect.log"
+          grep -F 'test result: ok. 9 passed; 0 failed; 0 ignored;' "$output/reconnect.log"
           component_options=(--maxWorkers=2)
           # Intel Mac 上整段多视图交互曾轮流超过 5 秒。串行运行，保留每个用例的耗时。
           if [[ "$RUNTIME_TARGET" == "x86_64-apple-darwin" ]]; then
