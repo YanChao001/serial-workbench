@@ -63,6 +63,9 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   expect(scripts.some((file) => file?.startsWith("host-validators-"))).toBe(
     true,
   );
+  for (const group of ["workbench-notices-", "operation-progress-"]) {
+    expect(scripts.filter((file) => file?.startsWith(group))).toHaveLength(1);
+  }
   for (const tool of [
     "workbench-tools-",
     "metrics-panel-",

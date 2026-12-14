@@ -98,6 +98,17 @@ export default defineConfig(({ mode, command, isPreview }) => {
         output: {
           codeSplitting: {
             groups: [
+              // 首屏已依赖的提示与进度模块按用途合并，避免按需面板把它们拆成小请求。
+              {
+                name: "workbench-notices",
+                includeDependenciesRecursively: false,
+                test: /\/src\/(?:lib\/(?:notifications|user-log)|components\/scoped-notice|features\/workbench\/workbench-notice)\.tsx?$/,
+              },
+              {
+                name: "operation-progress",
+                includeDependenciesRecursively: false,
+                test: /\/src\/features\/workbench\/(?:operation-text|metric-format)\.ts$/,
+              },
               {
                 name: "host-validators",
                 test: /\/contracts\/src\/generated\/validators\.mjs$/,
