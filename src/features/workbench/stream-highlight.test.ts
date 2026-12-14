@@ -25,10 +25,12 @@ it("gives an earlier overlapping rule precedence and preserves Unicode text posi
   });
   expect(result).toEqual({
     rows: [
-      [
-        { start: 2, end: 6, rule: 0 },
-        { start: 6, end: 8, rule: 1 },
-      ],
+      {
+        ranges: [
+          { start: 2, end: 6, rule: 0 },
+          { start: 6, end: 8, rule: 1 },
+        ],
+      },
     ],
     invalid: [],
   });
@@ -37,18 +39,21 @@ it("gives an earlier overlapping rule precedence and preserves Unicode text posi
 it("isolates invalid and disabled rules and bounds the number of output ranges", () => {
   const result = findStreamHighlights({
     mode: "highlight",
-    texts: ["ab".repeat(300), "missing"],
+    texts: ["ab".repeat(257), "missing", "ab".repeat(256)],
     rules: [
       rule("invalid", "[", "regex"),
       { ...rule("disabled", "missing"), enabled: false },
       rule("valid", "b"),
+      { ...rule("invisible", "[", "regex"), bold: false },
     ],
   });
   expect(result.invalid).toEqual(["invalid"]);
-  expect(result.rows[0]).toHaveLength(256);
-  expect(result.rows[0]?.[0]).toEqual({ start: 1, end: 2, rule: 2 });
-  expect(result.rows[1]).toEqual([]);
-  expect(result.limited).toBe(true);
+  expect(result.rows[0]?.ranges).toHaveLength(256);
+  expect(result.rows[0]?.ranges[0]).toEqual({ start: 1, end: 2, rule: 2 });
+  expect(result.rows[0]?.limited).toBe(true);
+  expect(result.rows[1]).toEqual({ ranges: [] });
+  expect(result.rows[2]?.ranges).toHaveLength(256);
+  expect(result.rows[2]?.limited).toBeUndefined();
 });
 
 it("rejects a text batch over the worker allocation budget", () => {
@@ -58,5 +63,5 @@ it("rejects a text batch over the worker allocation budget", () => {
       texts: ["x".repeat(HIGHLIGHT_BATCH_UNITS + 1)],
       rules: [rule("keyword", "x")],
     }),
-  ).toEqual({ rows: [], invalid: [], limited: true });
+  ).toEqual({ rows: [], invalid: [], rejected: true });
 });

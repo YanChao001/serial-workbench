@@ -2,16 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   HIGHLIGHT_BATCH_ROWS,
   HIGHLIGHT_BATCH_UNITS,
-  type HighlightRange,
+  type HighlightRow,
   type StreamHighlightRule,
 } from "./stream-highlight";
 import { requestStreamHighlights } from "./stream-search-client";
 
 type HighlightState = {
   rules: readonly StreamHighlightRule[];
-  ranges: ReadonlyMap<string, HighlightRange[]>;
+  rows: ReadonlyMap<string, HighlightRow>;
   invalid: readonly string[];
-  limited?: true;
   failed?: "timeout" | "worker";
 };
 
@@ -23,6 +22,17 @@ type Work = {
   result?: HighlightState;
 };
 
+function retainRows(
+  cached: HighlightState["rows"] | undefined,
+  retained: ReadonlySet<string>,
+) {
+  const rows = new Map<string, HighlightRow>();
+  for (const [text, row] of cached ?? []) {
+    if (retained.has(text)) rows.set(text, row);
+  }
+  return rows;
+}
+
 export function useStreamHighlights(
   rules: readonly StreamHighlightRule[],
   texts: readonly string[],
@@ -31,7 +41,7 @@ export function useStreamHighlights(
   const work = useRef<Work | undefined>(undefined);
   const [result, setResult] = useState<HighlightState>();
   useEffect(() => {
-    if (!enabled || !rules.some((rule) => rule.enabled && rule.pattern)) return;
+    if (!enabled) return;
     const current: Work = {
       controller: new AbortController(),
       pending: false,
@@ -59,10 +69,14 @@ export function useStreamHighlights(
       const { signal } = active.controller;
       let units = 0;
       const batch = new Set<string>();
+      const oversized = new Set<string>();
       // New data has priority. Exact strings can reuse ranges as rows move after eviction.
       for (const text of active.texts) {
-        if (!text || active.result?.ranges.has(text) || batch.has(text))
+        if (!text || active.result?.rows.has(text) || batch.has(text)) continue;
+        if (text.length > HIGHLIGHT_BATCH_UNITS) {
+          oversized.add(text);
           continue;
+        }
         if (
           batch.size === HIGHLIGHT_BATCH_ROWS ||
           units + text.length > HIGHLIGHT_BATCH_UNITS
@@ -71,7 +85,17 @@ export function useStreamHighlights(
         batch.add(text);
         units += text.length;
       }
-      if (!batch.size && active.result) {
+      if (!batch.size && !oversized.size && active.result) {
+        const { rows } = active.result;
+        const retained = new Set(active.texts);
+        retained.delete("");
+        if (rows.size > retained.size) {
+          active.result = {
+            ...active.result,
+            rows: retainRows(rows, retained),
+          };
+          setResult(active.result);
+        }
         active.pending = false;
         return;
       }
@@ -84,26 +108,21 @@ export function useStreamHighlights(
         );
         if (signal.aborted) return;
         const retained = new Set(active.texts);
-        const ranges = new Map<string, HighlightRange[]>();
-        for (const [text, highlights] of active.result?.ranges ?? []) {
-          if (retained.has(text)) ranges.set(text, highlights);
-        }
+        const rows = retainRows(active.result?.rows, retained);
+        const limited: HighlightRow = { ranges: [], limited: true };
+        for (const text of oversized)
+          if (retained.has(text)) rows.set(text, limited);
         for (const [index, text] of input.entries()) {
-          if (retained.has(text)) ranges.set(text, next.rows[index] ?? []);
+          if (retained.has(text))
+            rows.set(text, next.rejected ? limited : next.rows[index]!);
         }
-        active.result = {
-          rules,
-          ranges,
-          invalid: next.invalid,
-          limited: next.limited || active.result?.limited,
-        };
+        active.result = { rules, rows, invalid: next.invalid };
       } catch (error) {
         if (signal.aborted) return;
         active.result = {
           rules,
-          ranges: active.result?.ranges ?? new Map(),
+          rows: active.result?.rows ?? new Map(),
           invalid: active.result?.invalid ?? [],
-          limited: active.result?.limited,
           failed:
             error instanceof Error && error.message === "SEARCH_TIMEOUT"
               ? "timeout"
