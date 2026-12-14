@@ -37,8 +37,11 @@ export function createDraftStore(initial: Drafts) {
   let dirty = false;
   const options = new Map<string, DraftOptions>();
   const listeners = new Set<() => void>();
-  const publish = () => {
-    dirty = !sameDrafts(current, saved);
+  const publish = (changedKey?: string) => {
+    // 已知当前键与保存值不同就无需扫描其他视图。撤销到原值时仍要核对整份快照。
+    dirty =
+      (changedKey !== undefined && current[changedKey] !== saved[changedKey]) ||
+      !sameDrafts(current, saved);
     for (const listener of listeners) listener();
   };
   const replace = (next: Drafts) => {
@@ -85,7 +88,7 @@ export function createDraftStore(initial: Drafts) {
     change: (key: string, value: string) => {
       if (Object.hasOwn(current, key) && current[key] === value) return;
       current = { ...current, [key]: value };
-      publish();
+      publish(key);
     },
     getOptions: (key: string) => options.get(key),
     getCommand: (key: string) => options.get(key)?.command,
@@ -110,7 +113,7 @@ export function createDraftStore(initial: Drafts) {
         },
       });
       current = { ...current, [key]: command.body };
-      publish();
+      publish(key);
     },
     editCommandOptions: (
       key: string,
@@ -126,7 +129,7 @@ export function createDraftStore(initial: Drafts) {
       if (ending) options.set(key, { ending });
       else options.delete(key);
       current = { ...current, [key]: "" };
-      publish();
+      publish(key);
     },
     claimUnconnected: (key: string) => {
       if (Object.hasOwn(current, key)) return;

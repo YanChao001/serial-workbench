@@ -19,6 +19,21 @@ it("keeps synchronous per-view drafts and tracks exact saved content without ser
   expect(store.get("constructor")).toBe("");
 });
 
+it("rechecks other views on undo and distinguishes an absent draft from an empty one", () => {
+  const store = createDraftStore({ first: "A", second: "B" });
+  store.change("first", "edited");
+  store.change("second", "edited");
+  store.change("second", "B");
+  expect(store.isDirty()).toBe(true);
+  store.change("first", "A");
+  expect(store.isDirty()).toBe(false);
+  store.clear("constructor");
+  expect(store.isDirty()).toBe(true);
+  store.setSaved(store.snapshot());
+  store.changeEnding("first", { kind: "cr" });
+  expect(store.isDirty()).toBe(false);
+});
+
 it("preserves edits made while an older save snapshot is in flight", () => {
   const store = createDraftStore({ first: "A", second: "B" });
   store.change("first", "typed");

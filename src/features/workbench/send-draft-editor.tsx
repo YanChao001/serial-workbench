@@ -255,13 +255,20 @@ export function SendDraftEditor({
     return true;
   }
 
+  // 普通编辑只计换行；行数不变时复用整列行号。
+  const lineCount = useMemo(() => {
+    let count = 1;
+    for (
+      let i = source.indexOf("\n");
+      i !== -1;
+      i = source.indexOf("\n", i + 1)
+    )
+      count++;
+    return count;
+  }, [source]);
   const numbers = useMemo(
-    () =>
-      source
-        .split("\n")
-        .map((_, index) => index + 1)
-        .join("\n"),
-    [source],
+    () => Array.from({ length: lineCount }, (_, index) => index + 1).join("\n"),
+    [lineCount],
   );
   const painted = useMemo(() => {
     const tokens = sendDraftTokens(source, grammar);
@@ -280,7 +287,7 @@ export function SendDraftEditor({
     return [...parts, source.slice(offset)];
   }, [grammar, source]);
   // A draft without line breaks keeps the soft wrapping of the plain send field.
-  const softWrap = !source.includes("\n");
+  const softWrap = lineCount === 1;
   const editor = (
     <div
       className="workbench-source-editor"
