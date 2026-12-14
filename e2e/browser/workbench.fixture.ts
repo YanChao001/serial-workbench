@@ -743,7 +743,11 @@ export async function seedWorkbenchFixture(
                 },
               ]
             : []),
-          ...(replayScope || sendHistory || transferSource || plugin
+          ...(replayScope ||
+          sendHistory ||
+          transferSource ||
+          plugin ||
+          (automation?.connectionReport && automation.state === "held")
             ? [
                 {
                   scopeId: "host.operations",
@@ -962,6 +966,7 @@ export async function seedWorkbenchFixture(
       deviceFilesReports,
     } = JSON.parse(raw) as typeof fixturePayload;
     let automationOperation: Operation | undefined;
+    let connectionOpen: Operation | undefined;
     let manualTxEnd = 0;
     let deferredManualSend: Operation | undefined;
     function manualSendSnapshot(operation: Operation): Operation {
@@ -3553,6 +3558,32 @@ export async function seedWorkbenchFixture(
                         ),
                       },
                 );
+                if (connection && automation.state === "held") {
+                  // 取消后没有最终报告，已成功的打开操作仍能通过子操作查询。
+                  connectionOpen = {
+                    ...sentOperation,
+                    operationId: "open",
+                    rootOperationId: id,
+                    actionId: "device.open",
+                    target: call.target,
+                    admission: {
+                      kind: "child",
+                      parentOperationId: id,
+                      taskContextDigest: "0".repeat(64),
+                      childKey: "1",
+                    },
+                    result: {
+                      kind: "opened",
+                      value: {
+                        sessionId: openedSession.sessionId,
+                        sessionEpoch: openedSession.sessionEpoch,
+                        revision: openedSession.revision,
+                        reused: false,
+                      },
+                    },
+                  };
+                  broadcastOperation(connectionOpen);
+                }
                 if (connection && automation.connectionReport)
                   automationFile = JSON.stringify(automation.connectionReport);
                 if (loopback) {
@@ -4225,6 +4256,18 @@ export async function seedWorkbenchFixture(
                         fixture.calendarSessionRevision ??
                         currentSession.revision,
                     },
+                  },
+                };
+              if (
+                connectionOpen &&
+                query.actionId === "operation.get" &&
+                query.params.operationId === connectionOpen.operationId
+              )
+                return {
+                  ok: true,
+                  result: {
+                    kind: "operation",
+                    value: { operation: connectionOpen },
                   },
                 };
               if (
@@ -5221,7 +5264,10 @@ export async function seedWorkbenchFixture(
                 }
                 if (
                   scopeId === "host.operations" &&
-                  (transferSource || (plugin && !sendHistory && !replayProfile))
+                  (transferSource ||
+                    (automation?.connectionReport &&
+                      automation.state === "held") ||
+                    (plugin && !sendHistory && !replayProfile))
                 ) {
                   const { hostId, instanceEpoch } = hostAttachment.attachment;
                   return {

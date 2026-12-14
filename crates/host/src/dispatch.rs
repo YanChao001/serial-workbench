@@ -3448,7 +3448,21 @@ mod tests {
         read_fails: AtomicBool,
         incoming: Mutex<VecDeque<Vec<u8>>>,
         replies: Mutex<Vec<Vec<u8>>>,
+        lines: Mutex<Vec<(ControlLine, bool, std::time::Instant)>>,
         retry_response: Mutex<Option<(Vec<u8>, Vec<u8>)>>,
+    }
+
+    impl BundledSlavePeer {
+        fn opener(self: &Arc<Self>) -> TransportOpener {
+            let peer = self.clone();
+            let open = DeviceService::virtual_opener();
+            Arc::new(move |id, config| {
+                Ok(Box::new(BundledPeerTransport {
+                    inner: open(id, config)?,
+                    peer: peer.clone(),
+                }))
+            })
+        }
     }
 
     struct BundledPeerTransport {
@@ -3505,7 +3519,15 @@ mod tests {
             self.inner.configure(config)
         }
         fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
-            self.inner.control(command)
+            let result = self.inner.control(command)?;
+            if let ControlResult::Line { line, value } = &result {
+                self.peer
+                    .lines
+                    .lock()
+                    .unwrap()
+                    .push((*line, *value, std::time::Instant::now()));
+            }
+            Ok(result)
         }
         fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
             self.inner.begin_drain(request)
@@ -3659,16 +3681,7 @@ mod tests {
                 store.clone(),
                 server.auth(),
                 Arc::new(crate::clock::SystemClock::new().unwrap()),
-                DeviceSource::Opener({
-                    let peer = peer.clone();
-                    let open = crate::device::DeviceService::virtual_opener();
-                    Arc::new(move |id, config| {
-                        Ok(Box::new(BundledPeerTransport {
-                            inner: open(id, config)?,
-                            peer: peer.clone(),
-                        }))
-                    })
-                }),
+                DeviceSource::Opener(peer.opener()),
                 Some(StartupConfigSnapshot {
                     profile_reference: StartupProfileReference::HostProfile,
                     profile_source: StartupConfigSource::Argument,
@@ -3901,11 +3914,12 @@ mod tests {
             .unwrap();
         let store = server.store();
         let identity = store.identity().unwrap();
+        let peer = Arc::new(BundledSlavePeer::default());
         let host = Host::initialize(
             store.clone(),
             auth.clone(),
             Arc::new(crate::clock::SystemClock::new().unwrap()),
-            DeviceSource::Opener(crate::device::DeviceService::virtual_opener()),
+            DeviceSource::Opener(peer.opener()),
             Some(StartupConfigSnapshot {
                 profile_reference: StartupProfileReference::HostProfile,
                 profile_source: StartupConfigSource::Argument,
@@ -4209,7 +4223,7 @@ mod tests {
         let host_target = Target {
             kind: ResourceKind::try_from("host").unwrap(),
             id: identity.host_id.clone(),
-            ..device
+            ..device.clone()
         };
         let selector = OperationGetParams::ById {
             operation_id: written.operation_id.clone(),
@@ -4237,10 +4251,103 @@ mod tests {
                 .is_err()
         );
         grant(&written.target);
-        assert_eq!(raw(written.target).await, ["AQID"]);
+        assert_eq!(raw(written.target.clone()).await, ["AQID"]);
+        let close = host
+            .invoke(
+                &actor,
+                call(&written.target, "session.close", serde_json::json!({})),
+            )
+            .await
+            .unwrap();
+        assert_eq!(settle(close).await.state, OperationState::Succeeded);
+
+        // 切换为独立对端。只在观察到唤醒帧后才交付就绪字节，不能靠本地回显通过。
+        peer.serving.store(true, Ordering::Release);
+        for disconnect in [false, true] {
+            peer.replies.lock().unwrap().clear();
+            peer.lines.lock().unwrap().clear();
+            let mut reset = send("T0s=");
+            reset["definition"]["steps"] = serde_json::json!([
+                {"kind":"line","line":"dtr","value":false},
+                {"kind":"line","line":"rts","value":false},
+                {"kind":"delay","milliseconds":30},
+                {"kind":"line","line":"dtr","value":true},
+                {"kind":"line","line":"rts","value":true},
+                {"kind":"send","bytesBase64":"AQID"},
+                {"kind":"ready","bytesBase64":"T0s=","timeoutMs":5000},
+                {"kind":"send","bytesBase64":"BA=="}
+            ]);
+            let running = host
+                .invoke(&actor, call(&device, action, reset))
+                .await
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(4), async {
+                while peer.replies.lock().unwrap().is_empty() {
+                    let progress = store.get(&actor, &running.operation_id).unwrap();
+                    assert!(!progress.state.is_terminal(), "{progress:?}");
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .expect("Expected wake bytes");
+            assert_eq!(*peer.replies.lock().unwrap(), [vec![1, 2, 3]]);
+            {
+                let lines = peer.lines.lock().unwrap();
+                use ControlLine::{Dtr, Rts};
+                assert_eq!(
+                    lines
+                        .iter()
+                        .map(|&(line, value, _)| (line, value))
+                        .collect::<Vec<_>>(),
+                    [(Dtr, false), (Rts, false), (Dtr, true), (Rts, true)]
+                );
+                assert!(lines[2].2.duration_since(lines[1].2) >= Duration::from_millis(29));
+            }
+            peer.incoming.lock().unwrap().push_back(vec![b'O']);
+            tokio::time::timeout(Duration::from_secs(3), async {
+                while !peer.incoming.lock().unwrap().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("Expected first ready fragment");
+            if disconnect {
+                peer.read_fails.store(true, Ordering::Release);
+            } else {
+                peer.incoming.lock().unwrap().push_back(vec![b'K']);
+            }
+            let report = read_result(settle(running).await);
+            let target: Target = serde_json::from_value(report["session"].clone()).unwrap();
+            grant(&target);
+            let steps = &report["steps"];
+            assert_eq!(steps[7]["state"], "succeeded", "{report}");
+            if disconnect {
+                assert_eq!(report["outcome"], "session_changed", "{report}");
+                assert_eq!(steps[9]["state"], "skipped");
+                assert_eq!(*peer.replies.lock().unwrap(), [vec![1, 2, 3]]);
+                assert_eq!(raw(target).await, ["AQID"]);
+            } else {
+                assert_eq!(report["outcome"], "completed", "{report}");
+                let source = &steps[8]["source"];
+                assert_eq!(source["byteStart"], "0");
+                assert_eq!(source["byteEnd"], "2");
+                let event = |key: &str| source[key].as_str().unwrap().parse::<u64>().unwrap();
+                assert!(event("eventEnd") >= event("eventStart") + 2);
+                assert_eq!(*peer.replies.lock().unwrap(), [vec![1, 2, 3], vec![4]]);
+                assert_eq!(raw(target.clone()).await, ["AQID", "BA=="]);
+                let close = host
+                    .invoke(
+                        &actor,
+                        call(&target, "session.close", serde_json::json!({})),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(settle(close).await.state, OperationState::Succeeded);
+            }
+        }
         host.shutdown().await.unwrap();
         eprintln!(
-            "connection_sequence rx=010203 successful_tail=04 timed_out_tail=none reused_write=none preopen_cancel_children=0 post_wake_cancel_metadata_only=true cancel_tail=none"
+            "connection_sequence rx=010203 successful_tail=04 timed_out_tail=none reused_write=none preopen_cancel_children=0 post_wake_cancel_metadata_only=true cancel_tail=none reset=dtr_rts split_ready=OK disconnect_tail=none"
         );
     }
 

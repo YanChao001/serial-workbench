@@ -126,6 +126,10 @@ impl TransmissionService {
                 let task_owned = accepted.actor.task().is_some();
                 let mut task_states = self.devices.inner.store.subscribe_operation_state_changes();
                 let mut authorization_valid = self.require_token(accepted, token).await.is_ok();
+                // 断连后无法再提交 release。由原会话的租约持有者收尾，仍须等在途操作结算。
+                let terminated = session.wait_terminated();
+                tokio::pin!(terminated);
+                let mut owner_ended = false;
                 loop {
                     let changed = runtime.changed.notified();
                     tokio::pin!(changed);
@@ -142,6 +146,8 @@ impl TransmissionService {
                     }
                     let is_cancelled = token.cancelled.load(Ordering::SeqCst);
                     if is_cancelled
+                        // 邮箱退出和领域断连有先后。仍为 Open 时保留已知零写入回执。
+                        || (owner_ended && session.snapshot()?.state != SessionState::Open)
                         || !authorization_valid
                         || self.now() >= current.expires_at_mono_ns.get()
                     {
@@ -160,6 +166,7 @@ impl TransmissionService {
                     }
                     tokio::select! {
                         _=&mut changed=>{},
+                        _=&mut terminated, if !owner_ended=>{owner_ended=true;},
                         _=token.wake.notified()=>{},
                         _=crate::clock::wait_until(self.devices.inner.clock.as_ref(),current.expires_at_mono_ns.get())=>{},
                         _=self.devices.inner.auth.wait_grant_expiry(token.grant_stamp.as_ref())=>{authorization_valid=false;},
