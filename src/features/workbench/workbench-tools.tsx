@@ -552,6 +552,11 @@ export function WorkbenchTools({
           hostId={host.connection?.attachment.hostId}
           devicesStale={host.state.devicesStale}
           reviewBindingId={context.reviewDeviceBindingId}
+          initialBindingId={
+            base?.document.value.views.find(
+              (view) => view.id === context.selectedViewId,
+            )?.bindingId
+          }
           onRebound={context.onDeviceRebound}
           workspace={base}
           recent={recent}

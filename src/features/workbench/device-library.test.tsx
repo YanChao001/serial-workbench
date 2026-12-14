@@ -182,6 +182,38 @@ it("shows the selected port's friendly name and reported metadata, with readable
   expect(screen.getByText("Cannot uniquely identify")).toBeVisible();
 });
 
+it("distinguishes same-name copies and prioritizes an explicit rebind review", () => {
+  const base = workspace();
+  const value = base.document.value;
+  value.bindings.push({ ...value.bindings[0]!, bindingId: "copy" });
+  value.views = value.bindings.map(({ bindingId }) => ({
+    id: "view-" + bindingId,
+    bindingId,
+    name: "Sensor",
+    color: "#2266AA",
+    icon: "terminal",
+    pinned: false,
+    receiveMode: "text",
+    sendMode: "text",
+  }));
+  const content = (reviewBindingId?: string) => (
+    <DeviceLibrary
+      {...props()}
+      workspace={base}
+      initialBindingId="copy"
+      reviewBindingId={reviewBindingId}
+    />
+  );
+  const mounted = renderFavorites(content());
+  const picker = () => screen.getByRole("combobox", { name: "Binding" });
+  expect(picker()).toHaveTextContent("Sensor (2)");
+  expect(
+    screen.getByRole("button", { name: "Rebind Sensor (2)" }),
+  ).toBeDisabled();
+  mounted.rerender(content("probe"));
+  expect(picker()).toHaveTextContent("Sensor (1)");
+});
+
 it("never guesses an ambiguous candidate and only submits the explicitly confirmed rebind", async () => {
   const onRebindDevice = vi.fn().mockResolvedValue(deviceRebound("device-b"));
   const base = props();

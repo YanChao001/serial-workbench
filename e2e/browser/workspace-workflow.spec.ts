@@ -3,6 +3,7 @@ import { defaults } from "./json-fixtures";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
 import type {
   DeviceDescriptor,
   DeviceFingerprint,
@@ -333,6 +334,112 @@ test("a favorite requires explicit rebinding when another adapter takes its port
       deviceId: replacement.deviceId,
       params: { configuration: savedConfiguration },
     },
+  ]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("a cloned live view can rebind to another device without opening it or changing the source", async ({
+  page,
+}) => {
+  const workspace = preset("Parallel probes");
+  const binding = workspace.bindings[0]!;
+  const first = {
+    hostId: binding.hostId,
+    deviceId: binding.deviceId,
+    systemName: "COM5",
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "PROBE-A",
+    },
+    capabilities: session().capabilities,
+  } satisfies DeviceDescriptor;
+  const second = {
+    ...first,
+    deviceId: "probe-b",
+    systemName: "COM14",
+    fingerprint: { ...first.fingerprint, serialNumber: "PROBE-B" },
+  };
+  workspace.bindings[0] = {
+    ...binding,
+    portName: first.systemName,
+    fingerprint: first.fingerprint,
+    configuration: savedConfiguration,
+  };
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace,
+    device: first,
+    secondDevice: second,
+    openedConfiguration: savedConfiguration,
+  });
+  await page.goto("./#/");
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  const saved = () =>
+    page.evaluate(() => window.workbenchFixture.workspaceWrites.at(-1));
+  const source = page.getByRole("tab", { name: "Controller", exact: true });
+  const clone = page.getByRole("tab", { name: "Sensor", exact: true });
+  await page.getByRole("button", { name: "Open COM5", exact: true }).click();
+  await expect(source).toHaveAccessibleDescription("Connected");
+  const editor = await openWorkspace(page);
+  await editor.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Copy view", exact: true }).click();
+  await editor
+    .getByRole("textbox", { name: "View name", exact: true })
+    .fill("Sensor");
+  await saveWorkspace(page);
+  await editor.press("Escape");
+  await clone.click();
+  await expect(clone).toHaveAccessibleDescription("Connected");
+  const original = await saved();
+  const cloneId = original!.views[1]!.bindingId;
+  expect(cloneId).not.toBe(binding.bindingId);
+  expect(original!.bindings[1]).toEqual({
+    ...original!.bindings[0],
+    bindingId: cloneId,
+  });
+  await page.getByRole("button", { name: "Devices", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Devices", exact: true });
+  await dialog.getByRole("tab", { name: "Saved", exact: true }).click();
+  await expect(
+    dialog.getByRole("combobox", { name: "Device binding", exact: true }),
+  ).toHaveText("Sensor");
+  await dialog
+    .getByRole("region", { name: "New device" })
+    .getByRole("combobox")
+    .click();
+  await page.getByRole("option", { name: "COM14 · PROBE-B" }).click();
+  await dialog.getByRole("button", { name: "Save binding Sensor" }).click();
+  await expect(
+    dialog.getByRole("region", { name: "Saved device" }),
+  ).toContainText("PROBE-B");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await saved()).toEqual({
+    ...original,
+    bindings: [
+      original!.bindings[0],
+      {
+        ...original!.bindings[1],
+        deviceId: second.deviceId,
+        portName: second.systemName,
+        fingerprint: second.fingerprint,
+      },
+    ],
+  });
+  await expect(source).toHaveAccessibleDescription("Connected");
+  await expect(clone).toHaveAccessibleDescription("Not connected");
+  const params = { configuration: savedConfiguration };
+  expect(await requests()).toEqual([{ deviceId: first.deviceId, params }]);
+  await page.getByRole("button", { name: "Open COM14", exact: true }).click();
+  await expect(clone).toHaveAccessibleDescription("Connected");
+  await expect(source).toHaveAccessibleDescription("Connected");
+  expect(await requests()).toEqual([
+    { deviceId: first.deviceId, params },
+    { deviceId: second.deviceId, params },
   ]);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
@@ -689,7 +796,7 @@ test("pinning a renamed view preserves its active panel and restores tab order w
   await page.goto("./#/");
   const tabs = page.getByRole("tablist", { name: "Sessions" }).getByRole("tab");
   const originalOrder = ["Controller", "Sensor", "Monitor"];
-  const pinnedOrder = ["Pinned Sensor", "Controller", "Monitor"];
+  const pinnedOrder = ["Sensor", "Controller", "Monitor"];
   async function expectActive(name: string) {
     await expect(
       page.getByRole("tab", { selected: true, name, exact: true }),
@@ -1007,7 +1114,43 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await expect(
     page.getByRole("button", { name: "Save drafts", exact: true }),
   ).toBeDisabled();
-  await page.getByRole("tab", { name: "Sensor", exact: true }).click();
+  const controller = page.getByRole("tab", { name: "Controller", exact: true });
+  const sensor = page.getByRole("tab", { name: "Sensor", exact: true });
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const text = receive.getByRole("radio", { name: "Text", exact: true });
+  const hex = receive.getByRole("radio", { name: "HEX", exact: true });
+  const rx = receive
+    .getByRole("log")
+    .locator("[data-direction=rx] .workbench-payload");
+  await text.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const batch = workbenchStreamItems().filter(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  await page.evaluate(
+    (items: unknown[]) => window.workbenchFixture.emitRaw(items),
+    batch as unknown[],
+  );
+  await expect(rx).toHaveText("OK");
+  await controller.focus();
+  await rx.evaluate((element) =>
+    document.getSelection()?.selectAllChildren(element),
+  );
+  const selection = () =>
+    page.evaluate(() => document.getSelection()?.toString().trim());
+  expect(await selection()).toBe("OK");
+  await controller.press("ArrowRight");
+  await expect(sensor).toHaveAttribute("aria-selected", "true");
+  await expect(rx).toHaveText("OK");
+  expect(await selection()).toBe("");
+  await hex.click();
+  await expect(rx).toHaveText("4F 4B 0D 0A");
+  expect(await selection()).toBe("");
+  await expect(draft).toHaveValue("");
   await draft.fill("SENSOR COMMAND");
   await expect(
     page.getByRole("button", { name: "Send", exact: true }),
@@ -1017,9 +1160,24 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
     page.getByRole("button", { name: "Save drafts", exact: true }),
   ).toBeDisabled();
   await evidence(page, info, "lab-a-shared-connection-independent-drafts");
+  await controller.click();
+  await expect(text).toBeChecked();
+  await expect(rx).toHaveText("OK");
+  await expect(draft).toHaveValue("CONTROLLER COMMAND");
+  await sensor.click();
+  await expect(hex).toBeChecked();
+  await expect(rx).toHaveText("4F 4B 0D 0A");
+  await expect(draft).toHaveValue("SENSOR COMMAND");
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),
   ).toEqual(["device"]);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) => call.actionId === "session.tx",
+      ),
+    ),
+  ).toEqual([]);
 
   await openWorkspace(page);
   await switchWorkspace(page, "Lab B");

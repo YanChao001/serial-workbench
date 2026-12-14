@@ -111,6 +111,9 @@ export function SessionTabs({
               key={tab.id}
               role="tab"
               aria-selected={tab.id === selected}
+              aria-label={
+                tab.view?.pinned ? `${labels.pinned} ${label}` : undefined
+              }
               aria-controls={panelId}
               aria-description={connection?.label}
               title={
@@ -176,12 +179,7 @@ export function SessionTabs({
                   )}
                 </span>
               )}
-              {tab.view?.pinned && (
-                <>
-                  <PinIcon aria-hidden="true" />
-                  <span className="sr-only">{labels.pinned} </span>
-                </>
-              )}
+              {tab.view?.pinned && <PinIcon aria-hidden="true" />}
               <span className="min-w-0 truncate">{label}</span>
             </Button>
           );

@@ -148,6 +148,31 @@ it("device selection follows saved-view tabs after an explicit replacement choic
   expect(adapter.send).not.toHaveBeenCalled();
 });
 
+it("retains saved names for pinned duplicate views after closing their sibling", () => {
+  const { adapter, document } = deviceSelectionFixture();
+  const views = document.views.map((view, index) => ({
+    ...view,
+    name: "Sensor",
+    pinned: index === 1,
+  }));
+  render(
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={{ ...document, views }}
+    />,
+  );
+  const copy = screen.getByRole("tab", {
+    name: "Pinned Sensor (2)",
+    selected: true,
+  });
+  const source = screen.getByRole("tab", { name: "Sensor (1)" });
+  fireEvent.click(source);
+  fireEvent.keyDown(source, { key: "Delete" });
+  expect(copy).toHaveAccessibleName("Pinned Sensor (2)");
+  expect(copy).toHaveAttribute("aria-selected", "true");
+});
+
 it("keeps the active device on pin changes and closes to the visible neighbor", () => {
   const { adapter, document } = deviceSelectionFixture();
   adapter.state.sessions = [];
@@ -168,8 +193,8 @@ it("keeps the active device on pin changes and closes to the visible neighbor", 
     content([first, { ...second, pinned: true }, { ...third, pinned: true }]),
   );
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-    "Pinned COM14 secondary",
-    "Pinned Monitor",
+    "COM14 secondary",
+    "Monitor",
     "COM5 primary",
   ]);
   expect(active).toHaveAttribute("aria-selected", "true");
@@ -1047,7 +1072,7 @@ it("updates visible view metadata and adds new views without reopening a closed 
   };
   mounted.rerender(content(edited));
   const tab = screen.getByRole("tab", { name: /Edited view/ });
-  expect(tab).toHaveTextContent(labels.pinned);
+  expect(tab).toHaveAccessibleName(`${labels.pinned} Edited view`);
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
     "LOCAL DRAFT",
   );

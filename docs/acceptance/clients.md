@@ -85,6 +85,14 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 运行 `pnpm test:browser workspace-workflow.spec.ts -g "pinning a renamed view"`、`pnpm exec vitest run src/providers/host.test.tsx src/features/workbench/workspace-layout.test.tsx src/features/workbench/workspace-editor.test.tsx` 和 `cargo test --locked -p serial-workbench-host --test shared_documents_host --test shared_documents`。浏览器用模拟 Host，Rust 联测用隔离 Host 的独立客户端。原生窗口和发行安装另验。
 
+## 会话克隆（SESS-05）
+
+在工作区的「视图操作」中复制视图，命名并保存。副本有独立的视图与设备绑定，沿用原串口参数和重连偏好。切换到副本后打开设备库，在已保存的绑定中核对名称与设备身份，再选新设备并保存绑定。工作区编辑器的绑定下拉用于改用已有配置。
+
+- **同端口。** 原视图和副本只打开一次端口。用同一批数据在原视图选中 `OK`，切换到副本显示 HEX `4F 4B 0D 0A`。确认选区不串用，格式和发送草稿各自保留，没有发送请求。
+- **换设备。** 在已连接的源视图上复制，设备库默认定位所选副本。确认换绑后原连接仍在，副本等待显式打开。核对两次打开使用不同设备和同一套参数。Host 重启后复查两个绑定、视图、收藏和重连策略。
+- **复验。** 运行 `pnpm test:browser workspace-workflow.spec.ts -g "a cloned live view|a person can create two views"` 和 `cargo test --locked -p serial-workbench-host --test device_runtime_host host_favorites_and_rebind_share_document_cas_and_preserve_binding_preferences`。浏览器使用模拟设备目录，Host 使用隔离存储与受控提供方。物理双口并测另验。
+
 ## 复现实验包（SESS-09）
 
 在工作区选择「文件」 → 「实验包」。在实际界面核对导出证据选择、脱敏预览、文件保存、导入依赖检查和配置替换。

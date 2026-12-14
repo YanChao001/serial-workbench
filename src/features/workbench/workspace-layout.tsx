@@ -133,6 +133,7 @@ import {
   sameJsonValue,
   sameWorkspace,
   withPanelHeight,
+  workspaceViewNames,
 } from "./workspace-model";
 import { canWriteSession } from "./session-write";
 import { CONFIG_FIELDS, sameSerialConfiguration } from "./serial-configuration";
@@ -1392,6 +1393,10 @@ export function WorkspaceLayout({
   const stream = sessionId ? state.streams.get(sessionId) : undefined;
   const labelHostId = host.connection?.attachment.hostId;
   const labelHost = host.connection ? nativeOwnershipKey : undefined;
+  const savedViewNames = useMemo(
+    () => workspaceViewNames(initialWorkspace?.views ?? []).byView,
+    [initialWorkspace?.views],
+  );
   const tabNameSources = useMemo(
     () =>
       new Map(
@@ -3304,7 +3309,8 @@ export function WorkspaceLayout({
                 return tab.recordingName
                   ? `${labels.replay} · ${tab.recordingName}`
                   : labels.replay;
-              if (tab.view?.name.trim()) return tab.view.name;
+              if (tab.view?.name.trim())
+                return savedViewNames.get(tab.view.id) ?? tab.view.name;
               const source = tabNameSources.get(tab);
               return (
                 source?.name ??

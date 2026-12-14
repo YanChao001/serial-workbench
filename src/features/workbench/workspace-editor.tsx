@@ -79,6 +79,7 @@ import {
   uniqueViewName,
   distinctWorkspaceLabels,
   sameWorkspace,
+  workspaceViewNames,
 } from "./workspace-model";
 import {
   RotateCw,
@@ -400,21 +401,19 @@ function WorkspaceEditorDraft({
     draft.views.find(
       (item) => item.id === (selectedViewId ?? localSelection),
     ) ?? draft.views[0];
-  const viewChoices = distinctWorkspaceLabels(
-    draft.views.map((item) => ({ value: item.id, label: item.name })),
-  );
+  const { choices: viewChoices, byBinding } = workspaceViewNames(draft.views);
   const bindingChoices = distinctWorkspaceLabels(
     draft.bindings
       .filter(
         (item) =>
-          draft.views.some((view) => view.bindingId === item.bindingId) ||
+          byBinding.has(item.bindingId) ||
           draft.favoriteBindingIds.includes(item.bindingId),
       )
       .map((item, index) => ({
         value: item.bindingId,
         label:
           bindingNames?.[item.bindingId] ??
-          draft.views.find((view) => view.bindingId === item.bindingId)?.name ??
+          byBinding.get(item.bindingId) ??
           `${labels.binding} ${index + 1}`,
       })),
   );

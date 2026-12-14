@@ -110,6 +110,20 @@ export function distinctWorkspaceLabels(
   });
 }
 
+/** 同名视图按文档顺序编号，避免置顶或关闭标签改变设备库和编辑器里的对应关系。 */
+export function workspaceViewNames(views: WorkspaceDocument["views"]) {
+  const choices = distinctWorkspaceLabels(
+    views.map((view) => ({ value: view.id, label: view.name })),
+  );
+  const byView = new Map(choices.map(({ value, label }) => [value, label]));
+  const byBinding = new Map<string, string>();
+  for (const view of views) {
+    if (!byBinding.has(view.bindingId))
+      byBinding.set(view.bindingId, byView.get(view.id)!);
+  }
+  return { choices, byView, byBinding };
+}
+
 /** 显式保存可补全端口位置，但不改写硬件身份。 */
 export function enrichWorkspacePorts(
   document: WorkspaceDocument,
