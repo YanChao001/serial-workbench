@@ -6,6 +6,7 @@ import {
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import { compileChartSampler } from "./field-chart-model";
+import { fieldAxis } from "./field-chart-scale";
 import { collectColumnTrace, sampleFieldTrace } from "./field-chart-trace";
 import { createFixedReceiveScan } from "./fixed-receive-frame-scan";
 
@@ -157,12 +158,9 @@ export function createLiveChart(input: LiveChartInput) {
         selectedCount: 0,
       };
 
-    const min = minimum / scale;
-    const range = maximum / scale - min;
     const x = (index: number) =>
       16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
-    const y = (value: number) =>
-      range ? 88 - ((value / scale - min) * 80) / range : 48;
+    const y = fieldAxis(minimum, maximum, 88, 8);
     const sampled = sampleFieldTrace(segments, 640, scale);
     mark?.("sampleMs");
     // 按真实选点计数。保留断段端点可能超出目标，省略共线绘图指令不再扣减。

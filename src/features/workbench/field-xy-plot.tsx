@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { useI18n } from "@/providers/i18n";
+import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
 import { fieldChartPairs, type FieldChartFrame } from "./field-chart-model";
 
 const left = 24;
@@ -9,17 +11,7 @@ const bottom = 150;
 function axis(values: number[], first: number, last: number) {
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const scale = Math.max(Math.abs(min), Math.abs(max)) || 1;
-  const start = min / scale;
-  const span = max / scale - start;
-  return {
-    min,
-    max,
-    position: (value: number) =>
-      span === 0
-        ? (first + last) / 2
-        : first + ((value / scale - start) / span) * (last - first),
-  };
+  return { min, max, position: fieldAxis(min, max, first, last) };
 }
 
 export function FieldXyPlot({
@@ -40,6 +32,7 @@ export function FieldXyPlot({
   onSelect: (frameIndex: number) => void;
 }) {
   const { t, language } = useI18n();
+  const { reading } = useMemo(() => fieldChartNumbers(language), [language]);
   const segments = fieldChartPairs(entries, start, xField, yField);
   const points = segments.flat();
   if (!points.length) return <p>{t("workbench.fieldChart.noPairs")}</p>;
@@ -62,11 +55,8 @@ export function FieldXyPlot({
   );
   const plotPoints = positioned.flat();
   const active = plotPoints.find((point) => point.index === selected);
-  const number = new Intl.NumberFormat(language, {
-    maximumSignificantDigits: 6,
-  });
   const extent = (min: number, max: number) =>
-    `${number.format(min)} – ${number.format(max)}`;
+    `${reading(min)} – ${reading(max)}`;
 
   return (
     <>

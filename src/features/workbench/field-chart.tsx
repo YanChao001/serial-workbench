@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { saveTextExport } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
+import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
 import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
@@ -171,10 +172,7 @@ export function FieldChart({
   const { x, y, traces, drawnCount } = useMemo(() => {
     const x = (index: number) =>
       16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
-    const min = minimum / scale;
-    const max = maximum / scale;
-    const y = (value: number) =>
-      min === max ? 80 : 144 - ((value / scale - min) * 128) / (max - min);
+    const y = fieldAxis(minimum, maximum, 144, 16);
     const sampled = sampleFieldTrace(segments, compact ? 32 : 640, scale);
     let drawnCount = 0;
     const traces = sampled.map((segment) => {
@@ -200,9 +198,11 @@ export function FieldChart({
     });
     return { x, y, traces, drawnCount };
   }, [compact, end, maximum, minimum, scale, segments, start]);
-  const number = new Intl.NumberFormat(language, {
-    maximumSignificantDigits: 8,
-  });
+  const {
+    count: number,
+    reading,
+    detail,
+  } = useMemo(() => fieldChartNumbers(language), [language]);
   const percent = new Intl.NumberFormat(language, {
     style: "percent",
     maximumFractionDigits: 2,
@@ -573,7 +573,11 @@ export function FieldChart({
                           {t(`workbench.fieldChart.statistics.${metric}`)}
                         </dt>
                         <dd className="font-medium">
-                          {value === undefined ? "—" : number.format(value)}
+                          {value === undefined
+                            ? "—"
+                            : metric === "minimum" || metric === "maximum"
+                              ? reading(value)
+                              : detail(value)}
                         </dd>
                       </div>
                     );
