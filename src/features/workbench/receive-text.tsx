@@ -145,6 +145,14 @@ export const ReceiveText = memo(function ReceiveText({
     ) {
       state.cancelAppend?.();
       state.cancelAppend = undefined;
+      if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+        performance.mark(
+          !stageEligible
+            ? "swb-rx-direct"
+            : state.offset
+              ? "swb-rx-sync"
+              : "swb-rx-initial",
+        );
       appendThrough(text.length);
       return;
     }
@@ -156,6 +164,12 @@ export const ReceiveText = memo(function ReceiveText({
     const appendTask = () => {
       const nextBreak = state.target.indexOf("\n", state.offset + slice - 1);
       const end = nextBreak < 0 ? state.target.length : nextBreak + 1;
+      if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+        performance.mark(
+          slice === RECEIVE_TEXT_FIRST_SLICE
+            ? "swb-rx-frame"
+            : "swb-rx-" + priority,
+        );
       appendThrough(end);
       state.followAfterAppend();
       slice =

@@ -93,6 +93,34 @@ function intersectSpans(left = [], right = []) {
   return result;
 }
 
+const appendMarks = new Map(
+  ["direct", "sync", "initial", "frame", "background", "user-visible"].map(
+    (path) => ["swb-rx-" + path, path],
+  ),
+);
+
+// 只关联最近一次追加和本次输入窗口内的追加。下一次追加发生后，不再把排版归到前一段。
+function appendWindow(appends, groups, eventMs, nextFrameMs) {
+  const first = Math.max(
+    0,
+    appends.findLastIndex((item) => item.atMs <= eventMs),
+  );
+  const result = [];
+  for (let i = first; i < appends.length; i++) {
+    const item = appends[i];
+    if (item.atMs > nextFrameMs) break;
+    const until = Math.min(nextFrameMs, appends[i + 1]?.atMs ?? Infinity);
+    const entry = { ...item };
+    for (const name of ["layout", "shapeText"]) {
+      const next = groups.get(name)?.find((span) => span.startMs >= item.atMs);
+      if (next && next.startMs < until)
+        entry[name + "DelayMs"] = next.startMs - item.atMs;
+    }
+    result.push(entry);
+  }
+  return result;
+}
+
 const editEvents = ["keydown", "keypress", "beforeinput", "input", "keyup"];
 const receiveTasks = new Map([
   ["ThreadControllerImpl::RunTask", "task"],
@@ -131,7 +159,16 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
   // 跟踪时间戳为微秒。只取页面标记所在的进程和线程，不保存参数、网址或原始跟踪。
   const origin = mark.ts + (report.pageStartMs - markMs) * 1000;
   const groups = new Map();
+  const appends = [];
   for (const { pid, tid, ph, ts, dur, name, args } of traceEvents) {
+    if (
+      pid === mark.pid &&
+      tid === mark.tid &&
+      ts >= origin &&
+      ph === "I" &&
+      appendMarks.has(name)
+    )
+      appends.push({ path: appendMarks.get(name), atMs: (ts - origin) / 1000 });
     if (pid !== mark.pid || tid !== mark.tid || ph !== "X" || !(dur > 0))
       continue;
     const key = receiveTasks.get(name);
@@ -179,6 +216,7 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     }
     return result;
   }
+  appends.sort((a, b) => a.atMs - b.atMs);
   const samples = [...report.controls, ...report.tailControls];
   for (const sample of samples) {
     const { eventMs, deliveredMs, nextFrameMs } = sample;
@@ -193,6 +231,9 @@ export function summarizeReceiveTrace(compressedTrace, markMs, report) {
     const changes = report.textChangesMs;
     const previous = changes?.findLast((ms) => ms <= eventMs);
     sample.mainThreadMs = {
+      ...(appends.length && {
+        appends: appendWindow(appends, groups, eventMs, nextFrameMs),
+      }),
       ...(changes && {
         textChanges: {
           ...(previous !== undefined && {

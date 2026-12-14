@@ -193,3 +193,54 @@ test("receive input separates frame work from the task delivering the event", ()
   assert.equal(queueInDeliveryTask.frameForcedShape, undefined);
   assert.equal(afterDelivery.forcedShape, undefined);
 });
+
+test("receive appends keep only the latest prior mark and stop at the next append or frame", () => {
+  const mark = { name: "swb-receive-start", pid: 2, tid: 3, ph: "I", ts: 9000 };
+  const append = (path, at) => ({
+    ...mark,
+    name: "swb-rx-" + path,
+    ts: 10000 + at * 1000,
+    args: { detail: "private" },
+  });
+  const span = (name, at, duration = 1) => ({
+    ...mark,
+    name,
+    ph: "X",
+    ts: 10000 + at * 1000,
+    dur: duration * 1000,
+  });
+  const shape = "InlineNode::ShapeTextIncludingFirstLine";
+  const traceEvents = [
+    mark,
+    span("RunTask", 0, 30),
+    append("initial", -0.5),
+    append("sync", 1),
+    append("frame", 4),
+    append("user-visible", 3),
+    append("direct", 9),
+    append("background", 12),
+    { ...append("initial", 4.5), tid: 4 },
+    { ...append("initial", 4.5), pid: 1 },
+    { ...append("initial", 4.5), ph: "B" },
+    append("private", 5),
+    span("Layout", 3.5, 2),
+    span("Layout", 6),
+    span(shape, 9),
+    span(shape, 12),
+  ];
+  const report = {
+    pageStartMs: 2,
+    controls: [{ eventMs: 0, deliveredMs: 0.5, nextFrameMs: 1.5 }],
+    tailControls: [{ eventMs: 3, deliveredMs: 5, nextFrameMs: 11 }],
+  };
+  summarizeReceiveTrace(gzipSync(JSON.stringify({ traceEvents })), 1, report);
+  assert.deepEqual(report.controls[0].mainThreadMs.appends, [
+    { path: "sync", atMs: 1 },
+  ]);
+  assert.deepEqual(report.tailControls[0].mainThreadMs.appends, [
+    { path: "user-visible", atMs: 3, layoutDelayMs: 0.5 },
+    { path: "frame", atMs: 4, layoutDelayMs: 2 },
+    { path: "direct", atMs: 9, shapeTextDelayMs: 0 },
+  ]);
+  assert.ok(!JSON.stringify(report).includes("private"));
+});

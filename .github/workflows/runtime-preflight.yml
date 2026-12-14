@@ -243,6 +243,8 @@ jobs:
       - name: 准备回放、接收与连接测试的无头浏览器
         if: inputs.suite == 'replay-million' || inputs.suite == 'slow-receive' || inputs.suite == 'connection-presets'
         shell: bash
+        env:
+          VITE_SWB_TRACE_APPEND: ${{ inputs.suite == 'slow-receive' && inputs.target != 'all' && '1' || '0' }}
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
             source scripts/ci-linux-deps.sh
