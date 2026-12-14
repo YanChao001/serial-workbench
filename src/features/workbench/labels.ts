@@ -258,6 +258,8 @@ export type WorkbenchLabels = {
   | "encodingHelp"
   | "wrapReceiveText"
   | "highlightRules"
+  | "loading"
+  | "highlightLoadFailed"
   | "highlightHelp"
   | "highlightSample"
   | "highlightPreview"

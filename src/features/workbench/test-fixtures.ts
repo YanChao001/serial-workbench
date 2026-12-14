@@ -294,6 +294,8 @@ export const labels: WorkbenchLabels = {
   encodingHelp: "Switch to HEX to inspect original bytes",
   wrapReceiveText: "Wrap received text",
   highlightRules: "Text highlight rules",
+  loading: "Loading…",
+  highlightLoadFailed: "Could not load the highlight editor.",
   highlightHelp:
     "Rules match displayed text with case sensitivity. Higher rules win where matches overlap.",
   highlightSample: "Sample text",

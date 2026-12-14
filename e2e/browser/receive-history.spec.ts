@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { en } from "../../src/i18n/en";
@@ -502,6 +503,56 @@ async function highlightWorkbench(page: Page) {
 
   return { terminal, log, display, editor, openEditor, rule, add, addText };
 }
+
+test("highlight controls can load after closing without interrupting RX or taking focus", async ({
+  page,
+}) => {
+  const held = await holdWorkbenchChunk(page, "highlight-rule-controls");
+  const { openEditor, editor, display, add, addText, log } =
+    await highlightWorkbench(page);
+  try {
+    expect(held.requests()).toBe(0);
+    await openEditor();
+    await expect.poll(held.requests).toBe(1);
+    await expect(editor.getByText(en["common.loading"])).toBeVisible();
+    const sample = editor.getByRole("textbox", {
+      name: en["workbench.highlightSample"],
+    });
+    await expect(sample).toBeFocused();
+    await sample.fill("local sample");
+    await page.keyboard.press("Escape");
+    await expect(display).toBeFocused();
+    await addText("live RX", 0, "1000000");
+    await expect(log).toContainText("live RX");
+  } finally {
+    held.release();
+  }
+  await openEditor();
+  await expect(add).toBeEnabled();
+  await expect(
+    editor.getByRole("textbox", { name: en["workbench.highlightSample"] }),
+  ).toHaveValue("RX ERROR code=42");
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+});
+
+test("failed highlight controls leave the receive log and dialog usable", async ({
+  page,
+}) => {
+  await page.route("**/assets/highlight-rule-controls-*.js", (route) =>
+    route.abort(),
+  );
+  const { openEditor, editor, display, addText, log } =
+    await highlightWorkbench(page);
+  await openEditor();
+  await expect(editor.getByRole("alert")).toHaveText(
+    en["workbench.highlightLoadFailed"],
+  );
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await addText("after failure", 0, "1");
+  await expect(log).toContainText("after failure");
+});
 
 test("checks a Chinese highlight sample in a narrow dark window without live input", async ({
   page,

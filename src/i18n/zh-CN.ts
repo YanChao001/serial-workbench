@@ -814,6 +814,7 @@ export const zhCN = {
   "workbench.encodingHelp": "切换到 HEX 检查原始字节",
   "workbench.wrapReceiveText": "接收文本自动折行",
   "workbench.highlightRules": "文本高亮规则",
+  "workbench.highlightLoadFailed": "无法加载高亮规则编辑器。",
   "workbench.highlightHelp":
     "规则区分大小写并匹配显示文本。重叠部分以上方规则为准。",
   "workbench.highlightSample": "试样文本",
