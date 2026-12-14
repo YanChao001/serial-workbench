@@ -1152,7 +1152,11 @@ export function StreamView({
   const followToEnd = useCallback(() => {
     const element = viewport.current;
     if (!followingActive.current || !element || reviewPendingDrag()) return;
+    if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+      performance.mark("swb-follow-read");
     const viewportHeight = element.clientHeight;
+    if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
+      performance.mark("swb-follow-read-end");
     if (viewportHeight === 0) return;
     const scrollHeight = element.scrollHeight;
     const body = content.current;

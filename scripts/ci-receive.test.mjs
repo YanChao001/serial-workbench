@@ -456,6 +456,77 @@ test("last batch trace separates overlapping work from the three elapsed interva
     );
 });
 
+test("append waits partition queued time and bound follow read intersections", () => {
+  const { host, browser } = fixture(false);
+  const waits = ["frame", "background", "user-visible"].map((path) => ({
+    path,
+    elapsed: 3,
+    task: 2,
+    layout: 2,
+    shapeText: 2,
+    followRead: 2,
+    followLayout: 1.5,
+    followShape: 1,
+  }));
+  const phase = {
+    elapsed: 10,
+    task: 7,
+    layout: 7,
+    shapeText: 7,
+    followRead: 6,
+    followLayout: 4.5,
+    followShape: 3,
+    queued: 0,
+    waits: [],
+  };
+  const read = (changes) => {
+    const receiveLagMs = {
+      commit: phase,
+      append: { ...phase, queued: 9, waits, ...changes },
+      observation: {
+        elapsed: 0,
+        task: 0,
+        layout: 0,
+        shapeText: 0,
+        followRead: 0,
+        followLayout: 0,
+        followShape: 0,
+        queued: 0,
+        waits: [],
+      },
+    };
+    return checkReceive(host, { ...browser, receiveLagMs }, false).lastBatchMs
+      .phases.append.waits;
+  };
+  assert.deepEqual(read({}), waits);
+  assert.deepEqual(read({ waits: [], queued: 0 }), []);
+  assert.throws(() => read({ waits: undefined }));
+  assert.throws(() => read({ followLayout: 4 }));
+  assert.throws(() => read({ waits: null }));
+  assert.throws(() => read({ waits: [] }));
+  assert.throws(() => read({ queued: 8 }));
+  for (const key of ["task", "layout", "shapeText"]) {
+    assert.throws(() => read({ [key]: 5 }));
+    assert.throws(() => read({ [key]: 8 }));
+  }
+  for (const change of [
+    { path: "sync" },
+    { elapsed: 0 },
+    { task: NaN },
+    { layout: -1 },
+    { shapeText: 4 },
+    { followRead: "2" },
+    { followLayout: 0 },
+    { followLayout: 2.5 },
+    { followShape: undefined },
+    { followShape: 0.5 },
+    { followShape: 3 },
+  ])
+    assert.throws(() =>
+      read({ waits: [{ ...waits[0], ...change }, ...waits.slice(1)] }),
+    );
+});
+
 test("receive timing keeps later controls before the frame without adjusting latency", () => {
   const { host, browser } = fixture(false);
   const atFrame = { ...sample, deliveredMs: 110 };
