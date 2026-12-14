@@ -1169,14 +1169,15 @@ it("keeps receiving live while reviewing history and follows again after returni
   expect(log.scrollTop).toBe(1200);
 });
 
-function followViewport() {
-  const view = render(<StreamView items={[first]} labels={labels} />);
+function followViewport(initial: StreamItem[] = [first]) {
+  const view = render(<StreamView items={initial} labels={labels} />);
   const log = screen.getByRole("log");
   const size = { height: 1000, viewport: 200 };
+  const readHeight = vi.fn(() => size.viewport);
   let top = 800;
   Object.defineProperties(log, {
     scrollHeight: { get: () => size.height },
-    clientHeight: { get: () => size.viewport },
+    clientHeight: { get: readHeight },
     scrollTop: {
       get: () => top,
       set: (value: number) => {
@@ -1186,7 +1187,7 @@ function followViewport() {
   });
   const append = () =>
     view.rerender(<StreamView items={[first, second]} labels={labels} />);
-  return { view, log, size, append };
+  return { view, log, size, append, readHeight };
 }
 
 function observeFollowSizes() {
@@ -1235,6 +1236,49 @@ it.each(["content", "viewport"])(
     }
   },
 );
+
+it("lets first RX layout supersede the empty view's queued frame", () => {
+  const notifications = observeFollowSizes();
+  try {
+    const { view, log, size, append, readHeight } = followViewport([]);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) =>
+      frames.push(fn),
+    );
+    act(notifications.get(log)!);
+    expect(frames).toHaveLength(1);
+
+    size.height = 1400;
+    view.rerender(<StreamView items={[first]} labels={labels} />);
+    append();
+    act(() => frames[0]!(0));
+    expect(readHeight).not.toHaveBeenCalled();
+    expect(log.scrollTop).toBe(800);
+    size.viewport = 150;
+    act(notifications.get(log.firstElementChild!)!);
+    expect(log.scrollTop).toBe(1250);
+
+    size.height = 1600;
+    append();
+    expect(log.scrollTop).toBe(1450);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not defer text after a nonempty HEX view", () => {
+  const notifications = observeFollowSizes();
+  try {
+    const { view, log, size, append } = followViewport([]);
+    view.rerender(<StreamView items={[first]} labels={labels} mode="hex" />);
+    size.height = 1400;
+    append();
+    expect(log.scrollTop).toBe(1200);
+    expect(notifications.has(log)).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it("follows costly text after layout without overriding a drag or freeze", () => {
   const notifications = observeFollowSizes();
