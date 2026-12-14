@@ -37,8 +37,12 @@ fn export(sources: Vec<CaptureSource>, entries: Vec<CaptureEntry>) -> Vec<Value>
         writer.push(entry, 0).unwrap();
     }
     writer.finish().unwrap();
-    export_text(&root.join("source"), &root.join("text.jsonl")).unwrap();
-    std::fs::read_to_string(root.join("text.jsonl"))
+    export_jsonl(&root.join("source"), &root.join("text.jsonl"))
+}
+
+fn export_jsonl(capture: &Path, jsonl: &Path) -> Vec<Value> {
+    export_text(capture, jsonl).unwrap();
+    std::fs::read_to_string(jsonl)
         .unwrap()
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -500,6 +504,110 @@ fn final_fix_utf8_gap_and_stream_end_flush_only_real_truncated_tails() {
         .expect("truncated EOF must preserve its source record");
     assert_eq!(tail["sourceSpans"][0]["byteStart"], "4");
     assert_eq!(tail["sourceSpans"][0]["byteEnd"], "6");
+}
+
+#[test]
+fn replay_and_exports_keep_each_hosts_clock_when_a_character_spans_records() {
+    use crate::capture::replay::ReplayReader;
+
+    // 两台 Host 共用相同会话号和代次。第二台的“中”被第一台的 A 隔开。
+    let local = source("serial", 1);
+    let mut remote = source("serial", 1);
+    remote.host_id = Id::try_from("remote").unwrap();
+    remote.time_precision = TimePrecision {
+        source: TimeSource::SampleClock,
+        resolution_ns: 10.into(),
+        sync_method: "round_trip".into(),
+        offset_estimate_ns: Some(SignedDecimal::try_from("-2000000000").unwrap()),
+        offset_error_ns: None,
+        rtt_ns: Some(40.into()),
+    };
+    let remote_part = |seq: u64, start, bytes: &[u8], received: &str, error: Option<u64>| {
+        let mut part = event("serial", 1, seq, "rx", start, bytes);
+        let CaptureEntry::Event(row) = &mut part else {
+            unreachable!()
+        };
+        row.host_id = remote.host_id.clone();
+        row.time.clock_id = Id::try_from("sample-clock").unwrap();
+        row.time.source_mono_ns = (9_007_199_254_740_992 + seq).into();
+        row.time.source_wall_time = Some(Timestamp::try_from("2026-11-07T00:00:02Z").unwrap());
+        row.time.received_wall_time = Timestamp::try_from(received).unwrap();
+        row.time.precision = remote.time_precision.clone();
+        row.time.precision.offset_error_ns = error.map(U64::from);
+        part
+    };
+    let entries = [
+        remote_part(1, 0, b"\xe4", "2026-11-07T00:00:01Z", None),
+        event("serial", 1, 1, "rx", 0, b"A"),
+        remote_part(2, 1, b"\xb8\xad", "2026-11-07T00:00:00Z", Some(0)),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let capture = root.join("source");
+    let mut writer =
+        CaptureWriter::create(&capture, vec![local, remote], CaptureLimits::default()).unwrap();
+    for (index, entry) in entries.iter().enumerate() {
+        writer.push(entry.clone(), index as u64).unwrap();
+    }
+    writer.finish().unwrap();
+
+    let mut replay = ReplayReader::open(&capture, ReplayMode::Fastest).unwrap();
+    let records = replay.read(10, 0).unwrap().records;
+    assert_eq!(records.len(), entries.len());
+    for (item, expected) in records.into_iter().zip(&entries) {
+        let ReplayRecord::Inline { record, .. } = item else {
+            panic!("expected a small inline event");
+        };
+        assert_eq!(&record.entry, expected);
+    }
+
+    let rows = export_jsonl(&capture, &root.join("text.jsonl"));
+    assert_eq!(text(&rows), "A中");
+    let local = rows.iter().find(|row| row["text"] == "A").unwrap();
+    assert_eq!(local["hostId"], "h");
+    assert_eq!(local["eventTime"]["clockId"], "c");
+    let joined = rows.iter().find(|row| row["text"] == "中").unwrap();
+    assert_eq!(joined["hostId"], "remote");
+    let spans = joined["sourceSpans"].as_array().unwrap();
+    assert_eq!(spans.len(), 2);
+    for (span, entry) in spans.iter().zip([&entries[0], &entries[2]]) {
+        let CaptureEntry::Event(expected) = entry else {
+            unreachable!()
+        };
+        assert_eq!(span["eventSeq"], json!(expected.event_seq));
+        assert_eq!(span["eventTime"], json!(expected.time));
+    }
+    assert!(
+        spans[0]["eventTime"]["precision"]
+            .get("offsetErrorNs")
+            .is_none()
+    );
+    assert_eq!(spans[0]["eventTime"]["sourceMonoNs"], "9007199254740993");
+    assert_eq!(spans[1]["eventTime"]["precision"]["offsetErrorNs"], "0");
+    assert_eq!(joined["eventTime"], spans[1]["eventTime"]);
+    assert_eq!(
+        joined["eventTime"]["precision"]["offsetEstimateNs"],
+        "-2000000000"
+    );
+
+    let csv = root.join("text.csv");
+    export_text_observed(&capture, &csv, TextExportFormat::Csv, |_| {}).unwrap();
+    let output = std::fs::read_to_string(csv).unwrap();
+    let mut lines = output.split_terminator("\r\n");
+    let index = lines
+        .next()
+        .unwrap()
+        .split(',')
+        .position(|column| column == "sourceSpansJson")
+        .unwrap();
+    for expected in rows {
+        let cells = read_csv_cells(lines.next().unwrap());
+        assert_eq!(
+            serde_json::from_str::<Value>(&cells[index]).unwrap(),
+            expected["sourceSpans"]
+        );
+    }
+    assert!(lines.next().is_none());
 }
 
 #[test]
