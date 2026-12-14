@@ -115,12 +115,23 @@ export function SendHistoryPanel({
     rows.map(({ operation }) => operation.operationId),
   );
   const allRetained = selected.every((id) => retainedIds.has(id));
+  const sourceAvailable = readable && allRetained;
+  const writable = !!destination;
   useLayoutEffect(() => {
-    if ((!readable || !allRetained) && preview) {
+    if (!sourceAvailable) {
       setPreview(undefined);
       pending.current?.abort();
+      // 首次读取也可能尚未返回。恢复权限后允许重新预览，旧结果不再拥有面板。
+      if (phase === "reading") {
+        pending.current = null;
+        setPhase("idle");
+        setStatus("unavailable");
+      }
+    } else if (phase === "sending" && !writable) {
+      // 保留已接纳操作的编号，恢复写入资格不自动续发。
+      pending.current?.abort();
     }
-  }, [preview, readable, allRetained]);
+  }, [sourceAvailable, writable, phase]);
   const matching = filterHistoryRows(rows, search);
   const unavailablePins = [...pinned].filter((id) => !retainedIds.has(id));
 
@@ -137,7 +148,7 @@ export function SendHistoryPanel({
   }
 
   async function run(phase: "reading" | "sending", batch?: HistoryPayload[]) {
-    if (pending.current || !readable || !allRetained) return;
+    if (pending.current || !sourceAvailable) return;
     const controller = new AbortController();
     const { signal } = controller;
     pending.current = controller;
@@ -323,7 +334,7 @@ export function SendHistoryPanel({
         <Button
           size="sm"
           variant="outline"
-          disabled={busy || !readable || !allRetained}
+          disabled={busy || !sourceAvailable}
           onClick={() => void run("reading")}
         >
           {t("sendHistory.preview")}
@@ -341,12 +352,12 @@ export function SendHistoryPanel({
           {t("sendHistory.clearSelection")}
         </Button>
       </div>
-      {selected.length > 0 && (!readable || !allRetained) && (
+      {selected.length > 0 && !sourceAvailable && status !== "unavailable" && (
         <p className="text-sm text-muted-foreground">
           {t("sendHistory.unavailable")}
         </p>
       )}
-      {preview && readable && allRetained && (
+      {preview && sourceAvailable && (
         <div className="grid gap-2 rounded-md border p-3">
           <p className="break-all">
             {destination
