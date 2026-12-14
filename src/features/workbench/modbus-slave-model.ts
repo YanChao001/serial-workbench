@@ -6,7 +6,6 @@ import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import { parseModbusServerModel } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-server";
 
-export const modbusSlaveAction = "swb.reference.modbus.slave.serve";
 const reasons = [
   "request_limit",
   "receive_deadline",

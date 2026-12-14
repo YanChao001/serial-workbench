@@ -109,7 +109,12 @@ import {
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { Button } from "@/components/ui/button";
-import { supportsFraming } from "./framing-action";
+import { supportsFraming, supportsModbusSlave } from "./framing-action";
+import {
+  useParserSummary,
+  type FramingSummary,
+  type SlaveSummary,
+} from "./parser-summary";
 import type { CommandLibrarySource } from "./command-library";
 import { WorkbenchCommands } from "./workbench-commands";
 import type { CaptureTailReader } from "./capture-tail-panel";
@@ -472,6 +477,8 @@ export type WorkbenchToolContext = {
   items: readonly import("@serial-workbench/contracts").StreamItem[];
   sourceItems?: readonly import("@serial-workbench/contracts").StreamItem[];
   rawSourceKey?: string;
+  framingSummary?: ReturnType<typeof useParserSummary<FramingSummary>>;
+  slaveSummary?: ReturnType<typeof useParserSummary<SlaveSummary>>;
   openError?: WorkbenchFailure;
   onInspectBytes?: () => void;
   chartSelection?: ChartSourceSelection;
@@ -2838,6 +2845,29 @@ export function WorkspaceLayout({
   const marker = cleared?.find(
     (item) => item.source === historySource,
   )?.position;
+  const revision = session?.configurationRevision;
+  const rawSourceKey = useMemo(
+    () =>
+      receiveRemapOwner && revision !== undefined
+        ? JSON.stringify([receiveRemapOwner, revision])
+        : undefined,
+    [receiveRemapOwner, revision],
+  );
+  const parserOwner = useMemo(
+    () =>
+      rawSourceKey && !disabled
+        ? JSON.stringify([rawSourceKey, marker])
+        : undefined,
+    [disabled, rawSourceKey, marker],
+  );
+  const framingAvailable = useMemo(() => supportsFraming(catalog), [catalog]);
+  const slaveAvailable = useMemo(() => supportsModbusSlave(catalog), [catalog]);
+  const framingSummary = useParserSummary<FramingSummary>(
+    framingAvailable ? parserOwner : undefined,
+  );
+  const slaveSummary = useParserSummary<SlaveSummary>(
+    !session?.readOnly && slaveAvailable ? parserOwner : undefined,
+  );
   const previous =
     !isReplay && !isCapture && !stream?.error
       ? stream?.previousEpoch
@@ -4072,7 +4102,7 @@ export function WorkspaceLayout({
                 receiveScope &&
                 session?.state === "open" &&
                 !isClosing(session) &&
-                supportsFraming(catalog) ? (
+                framingAvailable ? (
                   <Button
                     type="button"
                     size="sm"
@@ -4565,12 +4595,13 @@ export function WorkspaceLayout({
                     : isReplay),
                 items,
                 sourceItems,
-                rawSourceKey:
-                  receiveRemapOwner && session
-                    ? JSON.stringify([
-                        receiveRemapOwner,
-                        session.configurationRevision,
-                      ])
+                rawSourceKey,
+                framingSummary,
+                slaveSummary:
+                  dialog !== "sessionTemplates" ||
+                  (connectionSession?.sessionId === sessionId &&
+                    connectionSession?.sessionEpoch === session?.sessionEpoch)
+                    ? slaveSummary
                     : undefined,
                 chartSelection: currentChartLink?.selection,
                 onRevealChartSource: (source, stillCurrent) =>

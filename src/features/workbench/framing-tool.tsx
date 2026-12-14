@@ -5,6 +5,7 @@ import {
   type StreamItem,
   type Target,
 } from "@serial-workbench/contracts";
+import { framingRequestText, type FramingSummary } from "./parser-summary";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -109,6 +110,7 @@ const modes: readonly [FramingMode, MessageKey][] = [
 export function FramingTool({
   items,
   rawSourceKey,
+  onReport,
   connection,
   target,
   sourceName,
@@ -124,6 +126,7 @@ export function FramingTool({
 }: {
   items: readonly StreamItem[];
   rawSourceKey?: string;
+  onReport?: (report: FramingSummary) => void;
   connection?: HostConnection;
   target: Target;
   sourceName?: string;
@@ -220,6 +223,21 @@ export function FramingTool({
       );
       const page = parseFramingPage(content, target, query);
       signal.throwIfAborted();
+      const frameStart = {
+        eventSeq:
+          typeof query.startEventSeq === "string"
+            ? query.startEventSeq
+            : snapshot.startEventSeq,
+        byteStart:
+          typeof query.startByte === "string" ? query.startByte : undefined,
+      };
+      onReport?.({
+        frames: page.frames.length,
+        bytes: page.incompleteBytes,
+        start: frameStart.eventSeq,
+        end: snapshot.endEventSeq,
+        byte: frameStart.byteStart,
+      });
       setApplied(snapshot);
       setResult((previous) => ({
         operationId: completed.operationId,
@@ -230,16 +248,7 @@ export function FramingTool({
           target,
           items: framingSourceItems(items, target, snapshot),
           frames: page.frames,
-          frameStart:
-            typeof query.startEventSeq === "string"
-              ? {
-                  eventSeq: query.startEventSeq,
-                  byteStart:
-                    typeof query.startByte === "string"
-                      ? query.startByte
-                      : undefined,
-                }
-              : undefined,
+          frameStart,
           previous: clear
             ? undefined
             : (previous?.page.frames.at(-1) ?? previous?.inspection.previous),
@@ -430,16 +439,11 @@ export function FramingTool({
             </p>
             {pageStart && (
               <p className="text-muted-foreground wrap-anywhere">
-                {pageStart.byteStart === undefined
-                  ? t("workbench.framing.request", {
-                      start: pageStart.eventSeq,
-                      end: applied.endEventSeq,
-                    })
-                  : t("workbench.framing.resume", {
-                      start: pageStart.eventSeq,
-                      end: applied.endEventSeq,
-                      byte: pageStart.byteStart,
-                    })}
+                {framingRequestText(t, {
+                  start: pageStart.eventSeq,
+                  end: applied.endEventSeq,
+                  byte: pageStart.byteStart,
+                })}
               </p>
             )}
             {dirty && <p>{t("workbench.framing.previous")}</p>}

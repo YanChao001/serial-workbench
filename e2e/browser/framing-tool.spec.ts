@@ -266,6 +266,45 @@ test("structured field table follows verified frames, reports quality and drops 
     .toBe("AA 49 49");
 });
 
+async function openLossDiagnostics(page: Page) {
+  await page
+    .getByRole("button", { name: en["workbench.tools.more"], exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", {
+      name: en["workbench.tools.diagnostics"],
+      exact: true,
+    })
+    .click();
+  const guide = page.getByRole("dialog", {
+    name: en["workbench.tools.diagnostics"],
+    exact: true,
+  });
+  await guide
+    .getByRole("combobox", { name: en["workbench.guide.check"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: en["workbench.guide.lossProblem"],
+      exact: true,
+    })
+    .click();
+  return guide;
+}
+
+async function revokeReceiveAccess(page: Page) {
+  expect(
+    await page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      fixture.deniedRawSessions.push("session");
+      return fixture.endRaw(
+        { code: "PERMISSION_DENIED", message: "Revoked", retryable: false },
+        "session",
+      );
+    }),
+  ).toBe(1);
+}
+
 test("long framing results keep a summary and render only the requested preview page", async ({
   page,
 }, info) => {
@@ -404,7 +443,8 @@ test("long framing results keep a summary and render only the requested preview 
   const results = dialog.getByRole("region", {
     name: en["workbench.framing.results"],
   });
-  const counts = results.getByText("Frames 2 · Unframed bytes 2 · This page", {
+  const summaryText = "Frames 2 · Unframed bytes 2 · This page";
+  const counts = results.getByText(summaryText, {
     exact: true,
   });
   await expect(counts).toBeVisible();
@@ -473,25 +513,43 @@ test("long framing results keep a summary and render only the requested preview 
   await expect(dialog).toBeHidden();
   await expect(status).toBeFocused();
 
+  await page.setViewportSize({ width: 420, height: 460 });
+  const guide = await openLossDiagnostics(page);
+  const pageLabel = guide.getByText(en["workbench.guide.framingPage"], {
+    exact: true,
+  });
+  await expect(pageLabel).toBeVisible();
+  await expect(pageLabel.locator("..").locator("dd")).toContainText(
+    summaryText,
+  );
+  await expect(
+    guide.getByText(en["workbench.guide.slaveTask"], { exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await guide
+      .locator(".workbench-diagnostics")
+      .evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
   await status.press("Enter");
   await expect(frames).toBeVisible();
   await expect(sessionCount).toHaveText(en["workbench.metricUnavailable"]);
-  expect(
-    await page.evaluate(() => {
-      const fixture = window.workbenchFixture;
-      fixture.deniedRawSessions.push("session");
-      return fixture.endRaw(
-        { code: "PERMISSION_DENIED", message: "Revoked", retryable: false },
-        "session",
-      );
-    }),
-  ).toBe(1);
+  await revokeReceiveAccess(page);
   await expect(frames).toHaveCount(0);
   await expect(sessionCount).toHaveText(en["workbench.metricUnavailable"]);
   await expect(
     metrics.getByText("115200 / 8N1", { exact: true }),
   ).toBeVisible();
   await expect(metrics.getByText("222 B/s", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(metrics).toBeHidden();
+  await openLossDiagnostics(page);
+  await expect(
+    guide.getByText(en["workbench.diagnostics.permissionDenied"]),
+  ).toBeVisible();
+  await expect(pageLabel).toHaveCount(0);
+  await expect(guide).not.toContainText(summaryText);
   expect(await scans()).toBe(2);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
@@ -963,8 +1021,9 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu") {
   );
   const rows = live.getByRole("listitem");
   await expect(rows).toHaveCount(processed.length);
+  const discardText = "Discarded frames 1 · Checksum errors 1";
   if (transport === "rtu") {
-    await expect(live).toContainText("Discarded frames 1 · Checksum errors 1");
+    await expect(live).toContainText(discardText);
     const discarded = rows.filter({ hasText: "[10, 18)" });
     await expect(discarded).toContainText(
       en["workbench.modbusServer.live.frame.discarded"],
@@ -1019,6 +1078,31 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu") {
   );
   await expect(start).toBeEnabled();
   await expect(slave.locator("pre")).toContainText("258");
+  if (transport === "rtu") {
+    // 取消下一轮不能覆盖上一轮已核验的 CRC 丢弃记录。
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: en["lifecycle.discard"], exact: true })
+      .click();
+    await expect(dialog).toBeHidden();
+    const guide = await openLossDiagnostics(page);
+    const taskLabel = guide.getByText(en["workbench.guide.slaveTask"], {
+      exact: true,
+    });
+    await expect(taskLabel).toBeVisible();
+    await expect(taskLabel.locator("..").locator("dd")).toContainText(
+      discardText,
+    );
+    await expect(
+      guide.getByText(en["workbench.guide.framingPage"], { exact: true }),
+    ).toHaveCount(0);
+    await revokeReceiveAccess(page);
+    await expect(
+      guide.getByText(en["workbench.diagnostics.permissionDenied"]),
+    ).toBeVisible();
+    await expect(taskLabel).toHaveCount(0);
+    await expect(guide).not.toContainText(discardText);
+  }
 }
 
 test("the Modbus master timeline uses the selected Host session and shows split receive evidence", async ({

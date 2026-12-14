@@ -3522,6 +3522,8 @@ export const zhCN = {
   "workbench.guide.unknownGapBytes": "字节数未知",
   "workbench.guide.partialGapBytes": "另有未知范围",
   "workbench.guide.readerGapRecords": "读取缺口记录",
+  "workbench.guide.framingPage": "最近核验的分帧页",
+  "workbench.guide.slaveTask": "最近核验的 Modbus 从站任务",
   "workbench.guide.sourceGapRecords": "来源缺口记录",
   "workbench.guide.noGap": "当前留存流没有记录缺口。请对照设备序号和运行指标。",
   "workbench.guide.gapHelp":

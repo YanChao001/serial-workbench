@@ -3862,6 +3862,8 @@ export const en = {
   "workbench.guide.unknownGapBytes": "Byte count unknown",
   "workbench.guide.partialGapBytes": "Other ranges unknown",
   "workbench.guide.readerGapRecords": "Reader gap records",
+  "workbench.guide.framingPage": "Last verified frame scan",
+  "workbench.guide.slaveTask": "Last verified Modbus slave task",
   "workbench.guide.sourceGapRecords": "Source gap records",
   "workbench.guide.noGap":
     "No gap is recorded in the retained stream. Compare the device sequence with runtime metrics.",
