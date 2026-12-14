@@ -247,6 +247,7 @@ test("last batch timings require complete delivery and ordered frame observation
     nextFrame: 36,
   });
   for (const change of [
+    { receiveIdleMs: 100 },
     { deliveries: [] },
     { deliveries: [{ elapsedMs: 14, throughBytes: browser.bytes - 1 }] },
     { fullPayloadMs: 12, lastBatchToTextMs: -2 },
