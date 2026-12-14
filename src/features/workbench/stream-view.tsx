@@ -1183,34 +1183,36 @@ export function StreamView({
     mode === "text" &&
     !highlightEnabled;
   const tail = rows.at(-1);
+  const plainRx = stageTail && tail?.kind === "rx" && !tail.longRecord;
   const followAfterLayout = useMemo(
-    () =>
-      stageTail &&
-      tail?.kind === "rx" &&
-      !tail.longRecord &&
-      shouldStageReceiveText(tail.text, 0),
-    [stageTail, tail],
+    () => plainRx && shouldStageReceiveText(tail.text, 0),
+    [plainRx, tail],
   );
   const layoutObserver = useRef<ResizeObserver | null>(null);
+  const firstRx = useRef<"empty" | "pending" | "done">("done");
   useLayoutEffect(() => {
     followingActive.current = following;
     if (showAnsi || !following || !viewport.current || !content.current) return;
     let frame: number | undefined;
     const observer = new ResizeObserver(() => {
-      if (followAfterLayout) {
-        if (layoutObserver.current === observer) followToEnd();
+      if (layoutObserver.current !== observer) return;
+      if (followAfterLayout || firstRx.current === "pending") {
+        firstRx.current = "done";
+        followToEnd();
         return;
       }
       frame ??= requestAnimationFrame(() => {
         frame = undefined;
-        followToEnd();
+        // 空视图排队的帧可能晚于首批提交，由本次尺寸回调统一跟随。
+        if (firstRx.current !== "pending") followToEnd();
       });
     });
-    if (followAfterLayout) layoutObserver.current = observer;
+    layoutObserver.current = observer;
     observer.observe(viewport.current);
     observer.observe(content.current);
     return () => {
       layoutObserver.current = null;
+      if (firstRx.current === "pending") firstRx.current = "done";
       observer.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
@@ -1218,17 +1220,28 @@ export function StreamView({
   const followAfterAppend = useCallback(() => {
     const observer = layoutObserver.current;
     const body = content.current;
-    if (!observer || !body) return followToEnd();
-    // 长正文追加后等浏览器排版再量高度。重新观察也覆盖等高替换。
+    if (
+      !observer ||
+      !body ||
+      (!followAfterLayout && firstRx.current !== "pending")
+    )
+      return followToEnd();
+    // 首次接收和长正文追加等浏览器排版后再量高度。重新观察也覆盖等高替换。
     observer.unobserve(body);
     observer.observe(body);
-  }, [followToEnd]);
+  }, [followAfterLayout, followToEnd]);
   useLayoutEffect(() => {
+    // 首批接收可能和草稿首键同次提交，避免在输入回调里同步排版接收正文。
+    if (!rows.length) firstRx.current = "empty";
+    else if (!plainRx) firstRx.current = "done";
+    else if (firstRx.current === "empty") firstRx.current = "pending";
     if (following && !showAnsi) followAfterAppend();
   }, [
     displayed,
     following,
     followAfterAppend,
+    plainRx,
+    rows.length,
     searchOpen,
     showAnsi,
     showMapped,
