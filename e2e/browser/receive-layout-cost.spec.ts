@@ -217,6 +217,27 @@ test("freezing at the first displayed slice keeps a complete snapshot until resu
   await expectRawBytes(page, all);
 });
 
+test("staged binary after a readable header follows the last line and keeps the selection", async ({
+  page,
+}) => {
+  await openReceiveFixture(page);
+  const header = Buffer.from("Ready\n".repeat(2048));
+  const burst = Buffer.from("A\x01B!\r\n".repeat(2048));
+  await displayBurst(page, header, 0, header.toString());
+  await expectReceiveFollowing(page);
+  await page.locator(payloadSelector).evaluate((element) => {
+    const start = element.firstChild!;
+    document.getSelection()!.setBaseAndExtent(start, 5, start, 0);
+  });
+  const all = Buffer.concat([header, burst]);
+  await displayBurst(page, burst, header.length, all.toString());
+  await expectReceiveFollowing(page);
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    "Ready",
+  );
+  await expectRawBytes(page, all);
+});
+
 test("selecting the entire receive payload excludes future batches", async ({
   page,
 }) => {
