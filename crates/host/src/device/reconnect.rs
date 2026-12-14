@@ -36,6 +36,9 @@ impl ReconnectResponsibility {
             return;
         }
         self.in_flight = false;
+        if self.exhausted() {
+            return;
+        }
         self.delay_ms = self
             .delay_ms
             .saturating_mul(2)
@@ -69,6 +72,9 @@ impl ReconnectResponsibility {
             stopped,
         })
     }
+    pub(super) fn exhausted(&self) -> bool {
+        !self.in_flight && self.attempts >= self.binding.reconnect.max_attempts.get()
+    }
     pub(super) fn backoff_elapsed(&self) -> bool {
         self.clock.mono_ns() >= self.deadline_ns
     }
@@ -81,7 +87,7 @@ impl ReconnectResponsibility {
         if self.in_flight {
             return ReconnectDecision::Wait;
         }
-        if self.attempts >= self.binding.reconnect.max_attempts.get() {
+        if self.exhausted() {
             self.stopped = true;
             return ReconnectDecision::Stopped;
         }
