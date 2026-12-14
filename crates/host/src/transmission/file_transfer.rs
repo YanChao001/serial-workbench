@@ -209,11 +209,9 @@ impl TransferSource {
         let files = replay.files.clone();
         let reference = replay.reference.clone();
         let actor = replay.actor.clone();
-        let grants = replay.grants.clone();
         blocking(move || {
             let proof = files.prove_replay_source(&reference, &actor, REPLAY_PEER_SOURCE_BYTES)?;
             Ok(Some(BackendReplaySource {
-                grants,
                 proof,
                 #[cfg(test)]
                 check_gate: None,
@@ -746,6 +744,10 @@ impl FileRun<'_> {
                 let mut admission =
                     self.service
                         .backend_admission(&self.accepted, self.token, &self.runtime);
+                if let TransferSource::Replay(replay) = &source {
+                    // 回放的授权同时绑定录制读取和目标写入，校验来源前后都要复核。
+                    admission.tx_grants = replay.grants.clone();
+                }
                 admission.replay_source = replay_source;
                 drop(dispatch);
                 write_settlement(
