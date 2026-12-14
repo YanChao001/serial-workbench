@@ -302,12 +302,22 @@ jobs:
           output="$PWD/artifacts/runtime-preflight/slow-receive"
           mkdir -p "$output"
           if [[ "$RUNNER_OS" == Windows ]]; then output="$(cygpath -am "$output")"; fi
-          export SWB_TEST_CAPTURE_BROWSER_OUTPUT="$output"
-          for scenario in records_while_control_stays_responsive stops_recording_during_receive; do
-            cargo test --locked -p serial-workbench-host --test device_runtime_host \
-              "paired_browser_reconnect::paired_browser_$scenario" \
-              -- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$output/$scenario.log"
-          done
+          run_receive() {
+            local directory="$1" printable="$2" scenario="$3"
+            mkdir -p "$directory"
+            SWB_TEST_CAPTURE_BROWSER_OUTPUT="$directory" SWB_TEST_RECEIVE_PRINTABLE="$printable" \
+              cargo test --locked -p serial-workbench-host --test device_runtime_host \
+                "paired_browser_reconnect::paired_browser_$scenario" \
+                -- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$directory/$scenario.log"
+          }
+          run_receive "$output" 0 records_while_control_stays_responsive
+          # 单目标交替负载，完整与中途停录采用相反次序。四目标基线仍只跑原始帧。
+          if [[ "$SWB_TEST_RECEIVE_TASKS" == 1 ]]; then
+            run_receive "$output/printable" 1 records_while_control_stays_responsive
+            run_receive "$output/printable" 1 stops_recording_during_receive
+            node scripts/ci-receive.mjs "$output/printable" printable > "$output/printable/input-timing.json"
+          fi
+          run_receive "$output" 0 stops_recording_during_receive
           node scripts/ci-receive.mjs "$output" > "$output/input-timing.json"
       - name: 验证百万条回放、搜索、滚动与并行录制
         if: inputs.suite == 'replay-million'
@@ -830,7 +840,7 @@ jobs:
             artifacts/runtime-preflight/udp-interfaces-*.log
             artifacts/runtime-preflight/connection-presets/source.txt
             artifacts/runtime-preflight/connection-presets/*.log
-            artifacts/runtime-preflight/slow-receive/*.log
+            artifacts/runtime-preflight/slow-receive/**/*.log
             artifacts/runtime-preflight/slow-receive/**/*.json
             artifacts/runtime-preflight/replay-million/source.txt
             artifacts/runtime-preflight/replay-million/cpu-*/*.log

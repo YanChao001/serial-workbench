@@ -1228,6 +1228,24 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     .split(/^ {6}- name: /m)
     .find((step) => step.startsWith("验证慢视图下的完整录制和中途停录"));
   assert.ok(receive);
+  const runs = receive
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("run_receive "));
+  assert.deepEqual(runs, [
+    'run_receive "$output" 0 records_while_control_stays_responsive',
+    'run_receive "$output/printable" 1 records_while_control_stays_responsive',
+    'run_receive "$output/printable" 1 stops_recording_during_receive',
+    'run_receive "$output" 0 stops_recording_during_receive',
+  ]);
+  const diagnostic = receive
+    .split('if [[ "$SWB_TEST_RECEIVE_TASKS" == 1 ]]; then')[1]
+    ?.split("\n          fi")[0];
+  assert.ok(
+    diagnostic?.includes(
+      'node scripts/ci-receive.mjs "$output/printable" printable',
+    ),
+  );
   assert.ok(receive.includes('SWB_TEST_RECEIVE_LONG_FRAMES: "1"'));
   assert.ok(receive.includes('SWB_TEST_RECEIVE_TAIL_INPUT: "1"'));
   assert.ok(

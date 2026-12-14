@@ -11,8 +11,14 @@ const CHUNK_BYTES: usize = 256;
 const TOTAL: usize = CHUNKS * CHUNK_BYTES;
 const PERIOD: Duration = Duration::from_millis(20);
 static SOURCE: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    let printable = std::env::var("SWB_TEST_RECEIVE_PRINTABLE").as_deref() == Ok("1");
     (0..TOTAL / fixed_frame::WIDTH)
         .flat_map(fixed_frame::frame)
+        .map(|byte| match byte {
+            b'\t' | b'\r' | b'\n' | b' '..=b'~' => byte,
+            _ if printable => b'.',
+            _ => byte,
+        })
         .collect()
 });
 
