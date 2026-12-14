@@ -1189,7 +1189,7 @@ function followViewport() {
   return { view, log, size, append };
 }
 
-it("follows costly text after layout without overriding a drag or freeze", () => {
+function observeFollowSizes() {
   const notifications = new Map<Element, () => void>();
   vi.stubGlobal(
     "ResizeObserver",
@@ -1207,6 +1207,37 @@ it("follows costly text after layout without overriding a drag or freeze", () =>
       }
     },
   );
+  return notifications;
+}
+
+it.each(["content", "viewport"])(
+  "follows the first overflow after a change to the %s size",
+  async (change) => {
+    const notifications = observeFollowSizes();
+    try {
+      const { log, size, append } = followViewport();
+      size.height = 160;
+      log.scrollTop = 0;
+      append();
+      expect(log.scrollTop).toBe(0);
+
+      if (change === "content") {
+        size.height = 260;
+        act(notifications.get(log.firstElementChild!)!);
+      } else {
+        size.viewport = 100;
+        act(notifications.get(log)!);
+      }
+      await waitFor(() => expect(log.scrollTop).toBe(60));
+      expect(log).toHaveAttribute("data-following", "true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("follows costly text after layout without overriding a drag or freeze", () => {
+  const notifications = observeFollowSizes();
   try {
     const { view, log, size } = followViewport();
     const body = log.firstElementChild!;
