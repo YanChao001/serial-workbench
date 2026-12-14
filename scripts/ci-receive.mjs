@@ -150,12 +150,30 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
     browser.inputAtOrAboveReference,
   );
   const first = browser.deliveries?.[0]?.elapsedMs;
+  const last = browser.deliveries?.at(-1);
+  const { fullPayloadMs, fullPayloadNextFrameMs } = browser;
+  assert.equal(last?.throughBytes, source.length);
+  assert(
+    [first, last.elapsedMs, fullPayloadMs, fullPayloadNextFrameMs].every(
+      Number.isFinite,
+    ),
+  );
+  assert(
+    first <= last.elapsedMs &&
+      last.elapsedMs <= fullPayloadMs &&
+      fullPayloadMs <= fullPayloadNextFrameMs,
+  );
+  const lastBatchMs = {
+    text: fullPayloadMs - last.elapsedMs,
+    nextFrame: fullPayloadNextFrameMs - last.elapsedMs,
+  };
+  assert.equal(lastBatchMs.text, browser.lastBatchToTextMs);
+  assert.equal(lastBatchMs.nextFrame, browser.lastBatchToNextFrameMs);
   const freeze = browser.controls.find(
     (control) => control.action === "Freeze",
   );
   let firstBatchMs;
   if (browser.firstTextMs !== undefined) {
-    assert(Number.isFinite(first));
     assert(
       first <= browser.firstTextMs &&
         browser.firstTextMs <= browser.firstTextFrameMs,
@@ -170,6 +188,7 @@ export function checkReceive(host, browser, stopping, kind = "binary") {
   return {
     payloadKind: kind,
     firstBatchMs,
+    lastBatchMs,
     recorded,
     chunksSentAfterStop: recording.chunksSentAfterStop,
     referenceMs: browser.referenceMs,

@@ -215,6 +215,14 @@ function fixture(stopping, printable = false) {
   const browser = {
     ...timing,
     ...(printable && { payloadKind: "printable" }),
+    deliveries: [
+      { elapsedMs: 4 },
+      { elapsedMs: 14, throughBytes: source.length },
+    ],
+    fullPayloadMs: 34,
+    fullPayloadNextFrameMs: 50,
+    lastBatchToTextMs: 20,
+    lastBatchToNextFrameMs: 36,
     writeEpochs: [],
     discontinuity: false,
     cpuThrottle: 4,
@@ -231,9 +239,27 @@ function fixture(stopping, printable = false) {
   };
   return { host, browser };
 }
+
+test("last batch timings require complete delivery and ordered frame observations", () => {
+  const { host, browser } = fixture(false);
+  assert.deepEqual(checkReceive(host, browser, false).lastBatchMs, {
+    text: 20,
+    nextFrame: 36,
+  });
+  for (const change of [
+    { deliveries: [] },
+    { deliveries: [{ elapsedMs: 14, throughBytes: browser.bytes - 1 }] },
+    { fullPayloadMs: 12, lastBatchToTextMs: -2 },
+    { fullPayloadNextFrameMs: 30, lastBatchToNextFrameMs: 16 },
+    { fullPayloadNextFrameMs: Infinity, lastBatchToNextFrameMs: Infinity },
+    { lastBatchToTextMs: 21 },
+    { lastBatchToNextFrameMs: 37 },
+  ])
+    assert.throws(() => checkReceive(host, { ...browser, ...change }, false));
+});
+
 test("first batch timings start at page delivery and require ordered observations", () => {
   const { host, browser } = fixture(false);
-  browser.deliveries = [{ elapsedMs: 4 }];
   browser.firstTextMs = 17;
   browser.firstTextFrameMs = 29;
   browser.controls.push({ ...sample, action: "Freeze" });
