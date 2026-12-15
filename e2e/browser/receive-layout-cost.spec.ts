@@ -719,6 +719,7 @@ receiveTimingTest(
     await checkSlowReceive(page, browser, {
       items,
       workers: info.config.workers,
+      tailInput: true,
       report: async (report) => {
         const path = info.outputPath("receive-slow-view.json");
         await writeFile(path, JSON.stringify(report, null, 2));

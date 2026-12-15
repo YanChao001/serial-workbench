@@ -5,6 +5,7 @@ import {
   binaryBytes,
   chunkBytes,
   receiveBytes,
+  receiveBacklog,
 } from "../e2e/browser/receive-view.ts";
 import { checkReceive, inputTiming } from "./ci-receive.mjs";
 
@@ -369,6 +370,74 @@ function fixture(stopping, printable = false) {
   };
   return { host, browser };
 }
+
+test("frame backlog counts decoded UTF-16 units across split UTF-8 and frozen input", () => {
+  const bytes = Buffer.from("a🧪温b");
+  const samples = {
+    framesMs: [1, 2, 3, 4, 5, 6, 7],
+    fullPayloadMs: 6,
+    fullPayloadNextFrameMs: 7,
+    controls: [
+      { action: "Freeze", deliveredMs: 2 },
+      { action: "Resume", deliveredMs: 4 },
+    ],
+    deliveries: [2, 5, 6, 9].map((throughBytes, i) => ({
+      elapsedMs: i + 1,
+      throughBytes,
+    })),
+    frameProgress: [
+      { deliveries: 1, codeUnits: 0 },
+      { deliveries: 2, codeUnits: 1 },
+      { deliveries: 3, codeUnits: 1 },
+      { deliveries: 4, codeUnits: 1 },
+      { deliveries: 4, codeUnits: 3 },
+      { deliveries: 4, codeUnits: 5 },
+    ],
+  };
+  assert.deepEqual(receiveBacklog(bytes, samples), {
+    live: 1,
+    frozen: 2,
+    resumed: 4,
+  });
+  for (const [index, change] of [
+    [0, { codeUnits: 2 }],
+    [1, { deliveries: 4 }],
+    [3, { deliveries: 1 }],
+    [4, { codeUnits: 0 }],
+    [5, { codeUnits: 4 }],
+  ]) {
+    const bad = structuredClone(samples);
+    Object.assign(bad.frameProgress[index], change);
+    assert.throws(() => receiveBacklog(bytes, bad));
+  }
+});
+
+test("receive receipts recompute frame backlog and distinguish unsampled phases", () => {
+  const { host, browser } = fixture(false);
+  browser.controls.push(
+    { ...sample, action: "Freeze", deliveredMs: 11 },
+    { ...sample, action: "Resume", deliveredMs: 22 },
+  );
+  browser.deliveries[0].throughBytes = 1;
+  browser.framesMs = [8, 34, 50];
+  browser.frameProgress = [
+    { deliveries: 1, codeUnits: 0 },
+    {
+      deliveries: 2,
+      codeUnits: new TextDecoder().decode(binaryBytes(), { stream: true })
+        .length,
+    },
+  ];
+  browser.peakBacklogCodeUnits = { live: 1, frozen: null, resumed: 0 };
+  assert.deepEqual(
+    checkReceive(host, browser, false).peakBacklogCodeUnits,
+    browser.peakBacklogCodeUnits,
+  );
+  browser.peakBacklogCodeUnits.live = 0;
+  assert.throws(() => checkReceive(host, browser, false));
+  delete browser.peakBacklogCodeUnits;
+  assert.throws(() => checkReceive(host, browser, false));
+});
 
 test("last batch timings require complete delivery and ordered frame observations", () => {
   const { host, browser } = fixture(false);
