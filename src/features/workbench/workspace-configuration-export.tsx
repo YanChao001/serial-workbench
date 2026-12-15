@@ -152,7 +152,6 @@ export function WorkspaceConfigurationExport({
       });
       setPackageId("");
       setScripts([]);
-      setSelectedScripts(undefined);
     });
   }
 
@@ -192,6 +191,17 @@ export function WorkspaceConfigurationExport({
     });
   }
 
+  const staleScripts =
+    selectedScripts && plugins
+      ? [...selectedScripts.values()].filter(
+          (script) =>
+            !plugins.packages.some(
+              (pkg) =>
+                pkg.id === script.packageId &&
+                pkg.archiveSha256 === script.archiveSha256,
+            ),
+        )
+      : [];
   const params = {
     workspaceRevision: base.document.revision,
     ...(commands && selected.size > 0
@@ -382,6 +392,44 @@ export function WorkspaceConfigurationExport({
           <legend className="sr-only">
             {t("workbench.configuration.scripts")}
           </legend>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedScripts === undefined ? "default" : "outline"}
+              aria-pressed={selectedScripts === undefined}
+              onClick={() => setSelectedScripts(undefined)}
+            >
+              {t("workbench.configuration.useSavedScripts")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedScripts?.size === 0 ? "default" : "outline"}
+              aria-pressed={selectedScripts?.size === 0}
+              onClick={() => setSelectedScripts(new Map())}
+            >
+              {t("workbench.configuration.omitScripts")}
+            </Button>
+          </div>
+          <p role="status" className="text-sm text-muted-foreground">
+            {selectedScripts === undefined
+              ? t("workbench.configuration.keepScripts")
+              : selectedScripts.size === 0
+                ? t("workbench.configuration.noScriptReferences")
+                : t("workbench.configuration.selectedScripts", {
+                    count: selectedScripts.size,
+                  })}
+          </p>
+          {staleScripts.length > 0 && (
+            <p role="alert" className="text-sm text-destructive wrap-anywhere">
+              {t("workbench.configuration.staleScripts", {
+                packages: [
+                  ...new Set(staleScripts.map((script) => script.packageId)),
+                ].join(", "),
+              })}
+            </p>
+          )}
           {connection && (
             <Button
               type="button"
@@ -427,7 +475,10 @@ export function WorkspaceConfigurationExport({
                     className="flex min-w-0 items-center gap-2 text-sm"
                   >
                     <Checkbox
-                      checked={selectedScripts?.has(key) ?? false}
+                      checked={
+                        selectedScripts?.get(key)?.archiveSha256 ===
+                        script.archiveSha256
+                      }
                       onCheckedChange={(checked) =>
                         setSelectedScripts((current) => {
                           const next = new Map(current);
@@ -450,13 +501,6 @@ export function WorkspaceConfigurationExport({
               )}
             </div>
           )}
-          <p className="text-sm text-muted-foreground">
-            {selectedScripts === undefined
-              ? t("workbench.configuration.keepScripts")
-              : t("workbench.configuration.selectedScripts", {
-                  count: selectedScripts.size,
-                })}
-          </p>
         </fieldset>
         {action.error && (
           <p role="alert" className="text-sm wrap-anywhere">
@@ -484,7 +528,7 @@ export function WorkspaceConfigurationExport({
         <Button
           type="button"
           size="sm"
-          disabled={action.busy}
+          disabled={action.busy || staleScripts.length > 0}
           onClick={current ? save : preview}
         >
           {t(

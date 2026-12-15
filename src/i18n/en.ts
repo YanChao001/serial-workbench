@@ -1601,10 +1601,16 @@ export const en = {
   "workbench.configuration.chooseScripts": "Choose signed scripts",
   "workbench.configuration.choosePackage": "Signed package",
   "workbench.configuration.noScripts": "No trusted script actions here.",
+  "workbench.configuration.useSavedScripts": "Use saved scripts",
+  "workbench.configuration.omitScripts": "Omit scripts",
   "workbench.configuration.keepScripts":
-    "Saved script and credential references will carry over.",
+    "Keep saved script and credential references. Selecting actions replaces the saved script list in this file.",
+  "workbench.configuration.noScriptReferences":
+    "Omit script references from this file. Keep credential references.",
   "workbench.configuration.selectedScripts":
-    "Script references selected ({count})",
+    "Include only the selected script actions ({count}) and keep credential references. The workspace stays unchanged.",
+  "workbench.configuration.staleScripts":
+    "Missing or changed packages ({packages}). Use saved scripts, omit scripts, or clear the selection and choose again.",
   "workbench.configuration.savePackage": "Save configuration package",
   "workbench.configuration.previewPackage": "Preview configuration package",
   "workbench.configuration.unnamedWorkspace": "Unnamed workspace",

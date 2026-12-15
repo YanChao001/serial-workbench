@@ -140,10 +140,10 @@ test("exports a selected command and previews a configuration package before app
     },
     scripts: [
       {
-        actionId: action.actionId,
         packageId: manifest.id,
         version: manifest.version,
         archiveSha256,
+        actionId: action.actionId,
       },
     ],
   } satisfies WorkspaceConfiguration;
@@ -251,12 +251,25 @@ test("exports a selected command and previews a configuration package before app
                   ok: true,
                   result: { kind: "command_library", value: commands },
                 };
-              case "workspace.configuration.export":
+              case "workspace.configuration.export": {
+                if (!object(query.params))
+                  throw new Error("Missing export options");
                 window.configurationFixture.exports.push(query.params);
+                const existing: unknown = JSON.parse(packed);
+                if (!object(existing))
+                  throw new Error("Missing workspace package");
+                const json =
+                  query.params.scripts === undefined
+                    ? packed
+                    : JSON.stringify({
+                        ...existing,
+                        scripts: query.params.scripts,
+                      });
                 return {
                   ok: true,
-                  result: { kind: "document_json", value: { json: packed } },
+                  result: { kind: "document_json", value: { json } },
                 };
+              }
               case "workspace.importPreview":
                 if (
                   !object(query.params) ||
@@ -274,28 +287,32 @@ test("exports a selected command and previews a configuration package before app
                     value: configuration.workspace,
                   },
                 };
-              case "workspace.configuration.inspect":
+              case "workspace.configuration.inspect": {
                 if (
                   !object(query.params) ||
                   typeof query.params.json !== "string"
                 )
                   throw new Error("Missing configuration");
+                const inspected: unknown = JSON.parse(query.params.json);
+                if (!object(inspected) || !Array.isArray(inspected.scripts))
+                  throw new Error("Missing script references");
+                const status =
+                  query.params.json === packed
+                    ? "matched"
+                    : (window.configurationFixture.status ?? "missing");
                 return {
                   ok: true,
                   result: {
                     kind: "workspace_configuration_inspection",
                     value: {
-                      configuration: JSON.parse(query.params.json),
+                      configuration: inspected,
                       workspaceRevision: "1",
                       commandRevision,
-                      scriptStatuses: [
-                        query.params.json === packed
-                          ? "matched"
-                          : (window.configurationFixture.status ?? "missing"),
-                      ],
+                      scriptStatuses: inspected.scripts.map(() => status),
                     },
                   },
                 };
+              }
             }
           }
           return Reflect.apply(invoke, native, [command, args]);
@@ -341,9 +358,33 @@ test("exports a selected command and previews a configuration package before app
   await page.getByRole("option", { name: "Registers" }).click();
   await page.getByRole("checkbox", { name: "Read holding registers" }).check();
   await expect(page.getByText("Command bodies to include (1)")).toBeVisible();
-  await workspace
-    .getByRole("button", { name: "Choose signed scripts" })
-    .click();
+  const savedScripts = workspace.getByRole("button", {
+    name: "Use saved scripts",
+  });
+  const omitScripts = workspace.getByRole("button", { name: "Omit scripts" });
+  const previewPackage = workspace.getByRole("button", {
+    name: "Preview configuration package",
+  });
+  const editOptions = workspace.getByRole("button", { name: "Edit options" });
+  const dependencies = workspace.getByRole("list", {
+    name: "Script dependencies",
+  });
+  await expect(savedScripts).toHaveAttribute("aria-pressed", "true");
+  await omitScripts.click();
+  await expect(omitScripts).toHaveAttribute("aria-pressed", "true");
+  await previewPackage.click();
+  await expect(editOptions).toBeVisible();
+  await expect(dependencies).toHaveCount(0);
+  await expect(workspace.getByText("gateway", { exact: true })).toBeVisible();
+  await editOptions.click();
+  await savedScripts.click();
+  await previewPackage.click();
+  await expect(dependencies).toContainText(action.actionId);
+  await editOptions.click();
+  const chooseScripts = workspace.getByRole("button", {
+    name: "Choose signed scripts",
+  });
+  await chooseScripts.click();
   await workspace.getByRole("combobox", { name: "Signed package" }).click();
   const packageOption = (id: string) =>
     page.getByRole("option", {
@@ -352,7 +393,27 @@ test("exports a selected command and previews a configuration package before app
     });
   await expect(packageOption(otherPackageId)).toBeVisible();
   await packageOption(manifest.id).click();
-  await workspace.getByRole("checkbox", { name: action.actionId }).check();
+  const scriptAction = workspace.getByRole("checkbox", {
+    name: action.actionId,
+  });
+  await scriptAction.check();
+  await expect(savedScripts).toHaveAttribute("aria-pressed", "false");
+  await scriptAction.uncheck();
+  await expect(omitScripts).toHaveAttribute("aria-pressed", "true");
+  await scriptAction.check();
+  await chooseScripts.click();
+  await expect(scriptAction).toHaveCount(0);
+  await workspace.getByRole("combobox", { name: "Signed package" }).click();
+  await packageOption(manifest.id).click();
+  await expect(scriptAction).toBeChecked();
+  await expect(omitScripts).toHaveAttribute("aria-pressed", "false");
+  expect(await readFrame()).toEqual(narrow);
+  expect(
+    await workspace.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await page.screenshot({
+    path: info.outputPath("narrow-export-script-options.png"),
+  });
   expect(
     await page.evaluate(() => window.workbenchFixture.savedTextExports),
   ).toEqual([]);
@@ -418,6 +479,13 @@ test("exports a selected command and previews a configuration package before app
   expect(
     await page.evaluate(() => window.configurationFixture.exports),
   ).toEqual([
+    {
+      workspaceRevision: "1",
+      commandRevision: "7",
+      commandIds: ["read"],
+      scripts: [],
+    },
+    { workspaceRevision: "1", commandRevision: "7", commandIds: ["read"] },
     {
       workspaceRevision: "1",
       commandRevision: "7",
