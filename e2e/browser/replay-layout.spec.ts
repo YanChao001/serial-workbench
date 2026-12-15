@@ -332,18 +332,38 @@ test("replay chart traces a compacted and filtered field to both original captur
   const bus = dialog.getByRole("region", { name: "Bus load" });
   await expect(bus.getByText(/Clock capture-clock/)).toBeVisible();
   await expect(bus.getByText("Source gap", { exact: true })).toBeVisible();
+  await expect(bus.getByText("Reader gap", { exact: true })).toBeVisible();
+  await expect(bus.getByText("Unexplained sequence jump")).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await expect(
+    page.getByText(en["workbench.gapHelp"], { exact: true }).first(),
+  ).toBeHidden({ timeout: 12000 });
+  await expect(bus.getByText("94 B observed", { exact: true })).toBeVisible();
+  await bus.screenshot({ path: info.outputPath("replay-bus-gaps.png") });
   await dialog.getByText("Bus load", { exact: true }).click();
   const drawn = chart.getByRole("img");
   await expect(drawn.locator("polyline")).toHaveCount(2);
   await chart.getByText("Statistics", { exact: true }).click();
-  const missing = chart.getByRole("definition").filter({ hasText: /1 \/ / });
+  const stat = (name: string) =>
+    chart.getByText(name, { exact: true }).locator("+ dd");
+  const missing = stat("Missing points");
+  const positions = stat("Missing fixed frame positions");
+  await expect(positions).toHaveText("1");
+  await expect(
+    chart.getByText("Recognized frames without a field value"),
+  ).toHaveCount(0);
   await expect(missing).toHaveText("1 / 47 (2.13%)");
   await chart.getByRole("checkbox", { name: "Compact curve" }).check();
   await expect(drawn.locator("polyline")).toHaveCount(2);
   await expect(drawn.locator("circle")).toHaveCount(33);
   await expect(chart.getByText("32 / 46", { exact: true })).toBeVisible();
   await expect(missing).toHaveText("1 / 47 (2.13%)");
-  await chart.screenshot({ path: info.outputPath("replay-trace-lttb.png") });
+  await expect(positions).toHaveText("1");
+  await drawn.screenshot({ path: info.outputPath("replay-trace-lttb.png") });
+  await chart
+    .locator("dl")
+    .filter({ hasText: "Missing points" })
+    .screenshot({ path: info.outputPath("replay-trace-statistics.png") });
   const csv = chart.getByRole("button", { name: "Export CSV", exact: true });
   const exported = () =>
     page.evaluate(() => window.workbenchFixture.savedTextExports.at(-1));
@@ -361,6 +381,7 @@ test("replay chart traces a compacted and filtered field to both original captur
   await expect(chart.getByRole("listitem")).toContainText("Capture record 40");
 
   await chart.getByRole("checkbox", { name: "Last 32 frames" }).check();
+  await expect(positions).toHaveText("1");
   await expect(missing).toHaveText("1 / 33 (3.03%)");
   const cursor = chart.getByRole("slider", { name: "Frame cursor" });
   await cursor.press("End");

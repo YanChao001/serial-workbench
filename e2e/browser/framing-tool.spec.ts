@@ -2597,6 +2597,12 @@ test("the workbench scans only visible receive data through the Host action and 
   await chart.getByText("Statistics", { exact: true }).click();
   await expect(chart.getByText("1 / 1 (100%)", { exact: true })).toBeVisible();
   await expect(
+    chart
+      .getByText("Recognized frames without a field value", { exact: true })
+      .locator("+ dd"),
+  ).toHaveText("1");
+  await expect(chart.getByText("Missing fixed frame positions")).toHaveCount(0);
+  await expect(
     chart.getByRole("definition").filter({ hasText: "—" }),
   ).toHaveCount(7);
   await definition.fill(

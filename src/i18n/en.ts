@@ -3385,6 +3385,8 @@ export const en = {
   "workbench.busLoad.frames": "Frames/s",
   "workbench.busLoad.errors": "Protocol errors",
   "workbench.busLoad.coverage": "Coverage",
+  "workbench.busLoad.readerGap": "Reader gap",
+  "workbench.busLoad.sequenceJump": "Unexplained sequence jump",
   "workbench.busLoad.gap": "Source gap",
   "workbench.busLoad.complete": "Complete",
   "workbench.busLoad.rawOnly": "Raw complete · partial frame coverage",
@@ -3543,6 +3545,10 @@ export const en = {
   "workbench.comparison.clear": "Clear comparison",
   "workbench.fieldChart.statistics.valid": "Valid points",
   "workbench.fieldChart.statistics.drawn": "Drawn points",
+  "workbench.fieldChart.statistics.unavailable":
+    "Recognized frames without a field value",
+  "workbench.fieldChart.statistics.missingPositions":
+    "Missing fixed frame positions",
   "workbench.fieldChart.statistics.missing": "Missing points",
   "workbench.fieldChart.statistics.observedScope":
     "Counts frames recognized in the selected range. Capture gaps with an unknown frame count are excluded.",

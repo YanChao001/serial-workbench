@@ -163,15 +163,19 @@ export function BusLoad({
                             : "—"}
                         </td>
                         <td className="px-2 py-1.5">
-                          {t(
-                            bucket.gap
-                              ? "workbench.busLoad.gap"
-                              : bucket.framesComplete
-                                ? "workbench.busLoad.complete"
-                                : bucket.complete
-                                  ? "workbench.busLoad.rawOnly"
-                                  : "workbench.busLoad.partial",
-                          )}
+                          {bucket.gaps.size
+                            ? Array.from(bucket.gaps, (kind) => (
+                                <span key={kind} className="block">
+                                  {t(`workbench.busLoad.${kind}`)}
+                                </span>
+                              ))
+                            : t(
+                                bucket.framesComplete
+                                  ? "workbench.busLoad.complete"
+                                  : bucket.complete
+                                    ? "workbench.busLoad.rawOnly"
+                                    : "workbench.busLoad.partial",
+                              )}
                         </td>
                       </tr>
                     ))}
