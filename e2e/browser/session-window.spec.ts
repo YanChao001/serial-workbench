@@ -133,6 +133,61 @@ async function checkIndependentReading(reader: Page, follower: Page) {
   }
 }
 
+test("session offers respect an open command palette and succeed after dismissal", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    currentPage: "settings",
+    existingSessionEpoch: "1",
+  });
+  const confirmations: unknown[] = [];
+  await page.exposeBinding(
+    "sessionWindowCommand",
+    (_source, command: string, args: Record<string, unknown>) => {
+      confirmations.push({ command, args });
+    },
+  );
+  await page.goto("./#/settings");
+  await expect(page.locator("#settings-language")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const input = page.getByRole("dialog").getByRole("combobox");
+  await expect(input).toBeFocused();
+  await input.fill("settings");
+  async function offer(requestId: string) {
+    expect(
+      await page.evaluate(
+        (payload) => window.workbenchFixture.offerSessionWindow(payload),
+        { requestId, target },
+      ),
+    ).toBe(1);
+  }
+  const rejected = {
+    command: "confirm_session_window",
+    args: { requestId: "41", accepted: false },
+  };
+  await offer("41");
+  await expect.poll(() => confirmations).toEqual([rejected]);
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(input).toHaveValue("settings");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(input).toBeHidden();
+  await offer("42");
+  await expect
+    .poll(() => confirmations)
+    .toEqual([
+      rejected,
+      {
+        command: "confirm_session_window",
+        args: { requestId: "42", accepted: true },
+      },
+    ]);
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await assertNoTransmissionOrClose(page);
+});
+
 for (const stale of [false, true]) {
   test(
     stale

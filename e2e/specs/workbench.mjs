@@ -10,7 +10,9 @@ import { browser, $ } from "@wdio/globals";
 import { Key } from "webdriverio";
 import {
   clickRenderedButton,
+  invoke,
   openDeepLink,
+  ready,
   reloadDocument,
 } from "../helpers.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
@@ -19,6 +21,7 @@ import {
   checkGlobalSendRaw,
   globalSendRawReader,
   rawRxBytes,
+  virtualEchoRawProbe,
 } from "../global-send.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
@@ -587,6 +590,75 @@ export function workbenchChecks() {
     const state = await nativeValue("client_state_read");
     assert.ok(Object.values(state.state.drafts).includes("ORIGINAL UNSENT"));
     assert.ok(Object.values(state.state.drafts).includes("CLONE UNSENT"));
+  });
+
+  it("opens the same Virtual Echo session in the existing settings window without a second connection or send", async () => {
+    const main = await browser.getWindowHandle();
+    assert.deepEqual(await browser.getWindowHandles(), [main]);
+    const { session, read } = await virtualEchoRawProbe();
+    async function assertOriginalSession() {
+      const { session: current } = await virtualEchoRawProbe();
+      assert.equal(current.sessionId, session.sessionId);
+      assert.equal(current.sessionEpoch, session.sessionEpoch);
+    }
+    const sourceTab = () => byText("*[@role='tab']", "Original view");
+    let secondary;
+    try {
+      assert.equal((await invoke("open_secondary_window")).ok, true);
+      await browser.waitUntil(
+        async () => (await browser.getWindowHandles()).length === 2,
+      );
+      secondary = (await browser.getWindowHandles()).find(
+        (handle) => handle !== main,
+      );
+      assert.ok(secondary);
+      await browser.switchToWindow(secondary);
+      await ready("secondary");
+      await openDeepLink("/settings");
+      await $("#settings-language").waitForDisplayed();
+      await browser.switchToWindow(main);
+      const tab = await sourceTab();
+      assert.equal(await tab.getAttribute("aria-selected"), "true");
+      // 通过真实 WebView 的标签键盘入口触发菜单，保留原生窗口路由和确认。
+      await browser.execute((button) => {
+        button.focus();
+        button.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "F10",
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }, tab);
+      await click(byText("*[@role='menuitem']", "Open in another window"));
+      await browser.switchToWindow(secondary);
+      await $(
+        ".workbench-tablist [role='tab'][aria-selected='true'] [data-session-state='connected']",
+      ).waitForDisplayed();
+      await assertOriginalSession();
+      assert.deepEqual(
+        (await browser.getWindowHandles()).sort(),
+        [main, secondary].sort(),
+      );
+    } finally {
+      await browser.switchToWindow(main);
+      if (secondary && (await browser.getWindowHandles()).includes(secondary)) {
+        await invoke("plugin:window|close", { label: "secondary" });
+        await browser.waitUntil(
+          async () => (await browser.getWindowHandles()).length === 1,
+        );
+      }
+    }
+    await assertOriginalSession();
+    assert.equal(await sourceTab().getAttribute("aria-selected"), "true");
+    assert.equal(await sendDraft().getValue(), "ORIGINAL UNSENT");
+    await $("button[aria-label='Send']").waitForEnabled();
+    const { events } = await read();
+    assert.deepEqual(
+      events.filter(({ kind }) => kind === "tx" || kind === "tx_intent"),
+      [],
+    );
   });
 
   it("waits for actual configuration completion and renders one TX block with its receipt", async () => {
