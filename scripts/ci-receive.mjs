@@ -87,6 +87,21 @@ export function inputTiming(sample, browser) {
     checkTaskSplit(all, before, from, first.atMs - start, end - first.atMs);
   }
   if (work) {
+    // 输入区间只记录非零耗时。复用末批读取的交集校验，兼容旧收据。
+    for (const [phase, elapsed] of [
+      [work.queue, queueMs],
+      [work.afterDelivery, nextFrameMs - deliveredMs],
+    ]) {
+      if (!phase) continue;
+      checkFollow({
+        elapsed,
+        layout: phase.layout ?? 0,
+        shapeText: phase.shapeText ?? 0,
+        followRead: phase.followRead ?? 0,
+        followLayout: phase.followLayout ?? 0,
+        followShape: phase.followShape ?? 0,
+      });
+    }
     // 送达时刻的追加只属于后一段，旧收据可以没有排队期拆分。
     checkAppendSplit(
       work.queue,

@@ -579,7 +579,7 @@ test("receive lag separates the final text commit, queued slices and observation
     args: { detail: "private" },
     ...(duration && { ph: "X", dur: duration * 1000 }),
   });
-  const read = (...events) => {
+  const receiveReport = (...events) => {
     const report = {
       pageStartMs: 1,
       deliveries: [{ elapsedMs: 10 }],
@@ -596,8 +596,9 @@ test("receive lag separates the final text commit, queued slices and observation
       0,
       report,
     );
-    return report.receiveLagMs;
+    return report;
   };
+  const read = (...events) => receiveReport(...events).receiveLagMs;
   assert.equal(read(stamp("swb-rx-sync", 23)), undefined);
   const unclassified = {
     scriptLayout: 0,
@@ -607,6 +608,24 @@ test("receive lag separates the final text commit, queued slices and observation
   };
   const commit = stamp("swb-rx-commit", 15);
   const done = stamp("swb-rx-done", 40);
+  // 输入早于最后一批，分别裁切排队和送达后的跟随读取。
+  const report = receiveReport(
+    stamp("swb-rx-commit", 15),
+    stamp("swb-rx-done", 40),
+    stamp("swb-follow-read-end", 7),
+    stamp("swb-follow-read", 3),
+    stamp("Layout", 5, 4),
+    stamp("InlineNode::ShapeTextIncludingFirstLine", 6, 2),
+    stamp("swb-follow-read", 7.5),
+  );
+  const work = report.controls[0].mainThreadMs;
+  assert.equal(work.queue.followRead, 2);
+  assert.equal(work.queue.followLayout, 1);
+  assert.equal(work.queue.followShape, undefined);
+  assert.equal(work.afterDelivery.followRead, 1);
+  assert.equal(work.afterDelivery.followLayout, 1);
+  assert.equal(work.afterDelivery.followShape, 1);
+  assert.equal(report.receiveLagMs.commit.followRead, 0);
   assert.deepEqual(
     read(
       done,
