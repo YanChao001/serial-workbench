@@ -58,7 +58,7 @@ import {
   scriptLineOffset,
   setScriptDebugMarks,
 } from "./script-editor-debug";
-import { sessionFrameSource } from "./script-frame-codec";
+import { frameCodecSample, sessionFrameSource } from "./script-frame-codec";
 import "./script-editor.css";
 
 const externalSource = Annotation.define<boolean>();
@@ -388,11 +388,22 @@ export function ScriptEditor({
     return readOnly || ("wholeFile" in snippet && Boolean(source.trim()));
   }
 
-  function insert(text: string) {
+  function insertSnippet(snippet: (typeof scriptSnippets)[number]) {
+    insert(snippet.text(language), snippet.id === "codec" && !!scriptFrame);
+  }
+
+  function insert(text: string, selectSample = false) {
     const view = editor.current;
     if (!view || readOnly) return;
+    const change = view.state.replaceSelection(text);
+    // 只在新模板里选中示例，已编辑的源码始终使用用户选区。
+    const offset = selectSample ? text.indexOf(frameCodecSample) : -1;
+    if (offset >= 0) {
+      const anchor = view.state.selection.main.from + offset;
+      change.selection = { anchor, head: anchor + frameCodecSample.length };
+    }
     view.dispatch({
-      ...view.state.replaceSelection(text),
+      ...change,
       annotations: isolateHistory.of("full"),
       scrollIntoView: true,
       userEvent: "input",
@@ -421,7 +432,7 @@ export function ScriptEditor({
               variant="ghost"
               className="justify-start"
               disabled={disabled(snippet)}
-              onClick={() => insert(snippet.text(language))}
+              onClick={() => insertSnippet(snippet)}
             >
               {t(snippet.label)}
             </Button>
@@ -449,7 +460,7 @@ export function ScriptEditor({
                   disabled={disabled(snippet)}
                   onSelect={() => {
                     insertedFromMenu.current = true;
-                    insert(snippet.text(language));
+                    insertSnippet(snippet);
                   }}
                 >
                   {t(snippet.label)}
