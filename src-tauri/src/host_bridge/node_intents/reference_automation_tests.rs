@@ -85,13 +85,21 @@ fn step(send: &[u8], expected: &[u8]) -> Value {
     json!({"sendBase64": STANDARD.encode(send), "expectBase64": STANDARD.encode(expected)})
 }
 
-struct ModbusPeer {
-    inner: Box<dyn Transport>,
-    chunks: VecDeque<(std::time::Instant, Arc<[u8]>)>,
-    first_attempt_dropped: bool,
+#[path = "reference_response_faults.rs"]
+mod faults;
+
+enum PeerScript {
+    Modbus { first_attempt_dropped: bool },
+    ResponseFaults,
 }
 
-impl Transport for ModbusPeer {
+struct ScheduledPeer {
+    inner: Box<dyn Transport>,
+    chunks: VecDeque<(std::time::Instant, Arc<[u8]>)>,
+    script: PeerScript,
+}
+
+impl Transport for ScheduledPeer {
     fn capabilities(&self) -> TransportCapabilities {
         self.inner.capabilities()
     }
@@ -118,6 +126,16 @@ impl Transport for ModbusPeer {
             });
         }
         let echoed = self.inner.read(limit, wait)?;
+        if echoed.bytes.is_empty() {
+            return Ok(empty());
+        }
+        let PeerScript::Modbus {
+            first_attempt_dropped,
+        } = &mut self.script
+        else {
+            faults::answer(&echoed.bytes, &mut self.chunks);
+            return Ok(empty());
+        };
         let now = std::time::Instant::now();
         if echoed.bytes.as_ref() == MODBUS_REQUEST {
             let mixed = [MODBUS_FOREIGN_REPLY, &MODBUS_REPLY[..3]].concat();
@@ -133,21 +151,15 @@ impl Transport for ModbusPeer {
                 Arc::from(MODBUS_LATE_REPLY),
             ));
         } else if echoed.bytes.as_ref() == MODBUS_RETRY_START {
-            assert!(
-                !self.first_attempt_dropped,
-                "TCP retry reused the previous ID"
-            );
-            self.first_attempt_dropped = true;
+            assert!(!*first_attempt_dropped, "TCP retry reused the previous ID");
+            *first_attempt_dropped = true;
         } else if echoed.bytes.as_ref() == MODBUS_RETRY_NEXT {
-            assert!(std::mem::take(&mut self.first_attempt_dropped));
+            assert!(std::mem::take(first_attempt_dropped));
             let mixed = [MODBUS_STALE_REPLY, MODBUS_RETRY_REPLY].concat();
             self.chunks
                 .push_back((now + Duration::from_millis(20), Arc::from(mixed)));
         } else {
-            assert!(
-                echoed.bytes.is_empty(),
-                "Virtual peer received an unexpected request"
-            );
+            panic!("Virtual peer received an unexpected request");
         }
         Ok(empty())
     }
@@ -179,6 +191,29 @@ impl Transport for ModbusPeer {
     }
 }
 
+async fn open_peer(bridge: &DesktopHostBridge, desktop: &DesktopAttachment) -> Target {
+    let opened = bridge
+        .connect_device_intent(
+            "main",
+            desktop.generation,
+            Id::try_from("virtual:echo").unwrap(),
+            OpenParams {
+                transport_params: None,
+                configuration: SerialConfiguration::default(),
+                binding: None,
+            },
+        )
+        .await
+        .unwrap();
+    Target {
+        host_id: desktop.attachment.host_id.clone(),
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+    }
+}
+
 async fn result(bridge: &DesktopHostBridge, client: &AttachResult, operation: Operation) -> Value {
     let operation = wait(bridge, client, operation).await;
     let Some(ActionResult::Reference(output)) = operation.result else {
@@ -204,10 +239,12 @@ async fn native_automation_modbus_matches_owned_tx_and_reports_a_late_exception(
     let package = signed_reference("SWB_TEST_SIGNED_AUTOMATION_RECEIPT");
     let open_virtual = DeviceService::virtual_opener();
     let opener: TransportOpener = Arc::new(move |id, config| {
-        Ok(Box::new(ModbusPeer {
+        Ok(Box::new(ScheduledPeer {
             inner: open_virtual(id, config)?,
             chunks: VecDeque::new(),
-            first_attempt_dropped: false,
+            script: PeerScript::Modbus {
+                first_attempt_dropped: false,
+            },
         }))
     });
     with_embedded_opener(opener, async move |profile| {
@@ -215,17 +252,7 @@ async fn native_automation_modbus_matches_owned_tx_and_reports_a_late_exception(
         let desktop = bridge.attach("main").await.unwrap();
         let client = &desktop.attachment;
         install_signed_reference(&bridge, &desktop, package, "swb.reference.automation").await;
-        let opened = bridge.connect_device_intent(
-            "main", desktop.generation, Id::try_from("virtual:echo").unwrap(),
-            OpenParams { transport_params: None, configuration: SerialConfiguration::default(), binding: None },
-        ).await.unwrap();
-        let session = Target {
-            host_id: client.host_id.clone(),
-            kind: ResourceKind::try_from("session").unwrap(),
-            id: opened.session_id.clone(),
-            session_id: Some(opened.session_id),
-            session_epoch: Some(opened.session_epoch),
-        };
+        let session = open_peer(&bridge, &desktop).await;
         let first = invoke(
             &bridge, client, &session, MODBUS,
             json!({"transport":"tcp", "requestBase64":STANDARD.encode(MODBUS_REQUEST), "includeTrace":true}),
@@ -312,22 +339,7 @@ async fn native_automation_uses_exact_responses_and_keeps_capture_running() {
         let client = &desktop.attachment;
         install_signed_reference(&bridge, &desktop, package, "swb.reference.automation").await;
 
-        let opened = bridge
-            .connect_device_intent(
-                "main",
-                desktop.generation,
-                Id::try_from("virtual:echo").unwrap(),
-                OpenParams { transport_params: None, configuration: SerialConfiguration::default(), binding: None },
-            )
-            .await
-            .unwrap();
-        let session = Target {
-            host_id: client.host_id.clone(),
-            kind: ResourceKind::try_from("session").unwrap(),
-            id: opened.session_id.clone(),
-            session_id: Some(opened.session_id),
-            session_epoch: Some(opened.session_epoch),
-        };
+        let session = open_peer(&bridge, &desktop).await;
         let capture_path = profile.join("automation-continuity.swbcap");
         let capture_start = automation_source_position(&bridge, client, &session).await;
         let (capture, live, _) = start_reference_capture(&bridge, &desktop, &session, &capture_path).await;

@@ -1,0 +1,105 @@
+[
+  {
+    "version": 1,
+    "kind": "offline-response-fault",
+    "suite": "Response faults",
+    "case": "flip",
+    "round": 1,
+    "step": 1,
+    "expectedHex": "55 AA",
+    "timeoutMs": 400,
+    "fault": {
+      "kind": "flip",
+      "byte": 0,
+      "bit": 0
+    },
+    "frames": [
+      {
+        "atMs": 0,
+        "hex": "54 AA"
+      }
+    ],
+    "outcome": "mismatch"
+  },
+  {
+    "version": 1,
+    "kind": "offline-response-fault",
+    "suite": "Response faults",
+    "case": "checksum",
+    "round": 2,
+    "step": 1,
+    "expectedHex": "55 AA",
+    "timeoutMs": 400,
+    "fault": {
+      "kind": "checksum",
+      "byte": 1
+    },
+    "frames": [
+      {
+        "atMs": 0,
+        "hex": "55 55"
+      }
+    ],
+    "outcome": "mismatch"
+  },
+  {
+    "version": 1,
+    "kind": "offline-response-fault",
+    "suite": "Response faults",
+    "case": "drop",
+    "round": 3,
+    "step": 1,
+    "expectedHex": "55 AA",
+    "timeoutMs": 400,
+    "fault": {
+      "kind": "drop"
+    },
+    "frames": [],
+    "outcome": "timeout"
+  },
+  {
+    "version": 1,
+    "kind": "offline-response-fault",
+    "suite": "Response faults",
+    "case": "delay",
+    "round": 4,
+    "step": 1,
+    "expectedHex": "55 AA",
+    "timeoutMs": 400,
+    "fault": {
+      "kind": "delay",
+      "milliseconds": 800
+    },
+    "frames": [
+      {
+        "atMs": 800,
+        "hex": "55 AA"
+      }
+    ],
+    "outcome": "late"
+  },
+  {
+    "version": 1,
+    "kind": "offline-response-fault",
+    "suite": "Response faults",
+    "case": "duplicate",
+    "round": 5,
+    "step": 1,
+    "expectedHex": "55 AA",
+    "timeoutMs": 400,
+    "fault": {
+      "kind": "duplicate"
+    },
+    "frames": [
+      {
+        "atMs": 0,
+        "hex": "55 AA"
+      },
+      {
+        "atMs": 0,
+        "hex": "55 AA"
+      }
+    ],
+    "outcome": "duplicate"
+  }
+]
