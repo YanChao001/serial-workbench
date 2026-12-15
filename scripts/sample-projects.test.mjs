@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { createConnection } from "node:net";
-import { createInterface } from "node:readline";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { startPeer, transact } from "./test-fixtures/loopback-peer.mjs";
 import { parseAtResponse } from "../packages/plugin-sdk/examples/reference-protocol-fields/at-response.ts";
 import { decodeModbusFrame } from "../packages/plugin-sdk/examples/reference-protocol-fields/modbus-frame.ts";
 
@@ -29,50 +25,6 @@ function wire(format, value) {
     : Buffer.from(value + "\r\n", "ascii");
 }
 
-async function startPeer(t, mode) {
-  const processHandle = spawn(process.execPath, [peer, mode, "0"], {
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  const exited = once(processHandle, "exit");
-  let errorText = "";
-  processHandle.stderr.setEncoding("utf8").on("data", (chunk) => {
-    errorText += chunk;
-  });
-  t.after(async () => {
-    if (processHandle.exitCode === null && processHandle.signalCode === null)
-      processHandle.kill();
-    await exited;
-  });
-  const output = createInterface({ input: processHandle.stdout });
-  const [description] = await Promise.race([
-    once(output, "line"),
-    exited.then(([exitCode]) => {
-      throw new Error(
-        `Peer exited before listening (${exitCode}): ${errorText}`,
-      );
-    }),
-  ]);
-  const match = /^127\.0\.0\.1:(\d+)$/.exec(description);
-  assert.ok(match, description);
-  return Number(match[1]);
-}
-
-async function transact(t, port, firstChunk, lastChunk) {
-  const connection = createConnection({ host: "127.0.0.1", port });
-  t.after(() => connection.destroy());
-  const closed = once(connection, "close");
-  const parts = [];
-  connection.on("data", (chunk) => parts.push(chunk));
-  await once(connection, "connect");
-  connection.write(firstChunk);
-  await delay(30);
-  assert.equal(parts.length, 0, "partial and unrelated input is silent");
-  connection.end(lastChunk);
-  await closed;
-  return Buffer.concat(parts);
-}
-
 for (const [mode, example] of Object.entries(examples)) {
   test(
     `${mode} project exchanges the displayed bytes over an independent peer`,
@@ -80,7 +32,7 @@ for (const [mode, example] of Object.entries(examples)) {
       timeout: 8_000,
     },
     async (t) => {
-      const port = await startPeer(t, mode);
+      const port = await startPeer(t, peer, [mode, "0"]);
       const request = wire(example.format, example.request);
       const response = wire(example.format, example.response);
       const ignored =

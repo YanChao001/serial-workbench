@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { readBoundedText } from "./read-bounded-text.mjs";
 import {
   parseResponseFaultFile,
   responseFaultFileMaxBytes,
@@ -129,33 +129,15 @@ export async function replayResponse(sample) {
   };
 }
 
-function loadSample(path) {
-  const fd = openSync(path, "r");
-  try {
-    if (!fstatSync(fd).isFile())
-      throw new Error("Expected a regular sample file");
-    const bytes = Buffer.alloc(responseFaultFileMaxBytes + 1);
-    let size = 0;
-    while (size < bytes.length) {
-      const count = readSync(fd, bytes, size, bytes.length - size);
-      if (!count) break;
-      size += count;
-    }
-    if (size > responseFaultFileMaxBytes)
-      throw new Error("Sample file too large");
-    return parseResponseFaultFile(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)),
-    );
-  } finally {
-    closeSync(fd);
-  }
-}
-
 if (import.meta.main) {
   try {
     if (process.argv.length !== 3)
       throw new Error("Usage: node scripts/replay-response.mjs <sample.json>");
-    const report = await replayResponse(loadSample(process.argv[2]));
+    const report = await replayResponse(
+      parseResponseFaultFile(
+        readBoundedText(process.argv[2], responseFaultFileMaxBytes),
+      ),
+    );
     console.log(JSON.stringify(report));
     if (!report.ok) process.exitCode = 1;
   } catch (error) {

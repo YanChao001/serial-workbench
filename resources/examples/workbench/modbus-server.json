@@ -1,0 +1,9 @@
+{
+  "unitId": 1,
+  "tables": {
+    "coils": [{ "start": 0, "values": [true, false, true, false] }],
+    "discreteInputs": [{ "start": 0, "values": [false, true] }],
+    "holdingRegisters": [{ "start": 0, "values": [4660, 0, 22136] }],
+    "inputRegisters": [{ "start": 100, "values": [25, 50] }]
+  }
+}
