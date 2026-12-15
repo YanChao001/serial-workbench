@@ -2433,6 +2433,7 @@ export const zhCN = {
   "manualRecording.description":
     "录制已确认的写入及等待时间。使用「发送凭据」可为密钥记录槽位。",
   "manualRecording.referenceBytes": "将发送字节保存为输入引用",
+  "manualRecording.loadFailed": "未能加载手工发送录制功能。",
   "manualRecording.start": "开始录制",
   "manualRecording.stop": "停止录制",
   "manualRecording.review": "在命令序列中查看",

@@ -25,7 +25,7 @@ import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/lib/settings-model";
 import { restoreSidebarWidth, sidebarWidthFields } from "@/lib/client-settings";
-import { workbenchToolLabels } from "@/features/workbench/tool-labels";
+import { workbenchLayoutLabels } from "@/features/workbench/layout-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
 import { captureProvenanceLabels } from "@/features/workbench/capture-provenance-labels";
@@ -73,7 +73,7 @@ export default function Overview({
   const host = useHost();
   const settings = useContext(SettingsContext);
   const workspaceSidebar = useContext(WorkspaceSidebarContext);
-  const toolLabels = useMemo(() => workbenchToolLabels(t), [t]);
+  const toolLabels = useMemo(() => workbenchLayoutLabels(t), [t]);
   const [savedWorkspace, setSavedWorkspace] = useState<{
     attachment: string;
     observedHostScope: string;

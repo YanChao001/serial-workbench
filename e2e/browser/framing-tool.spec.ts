@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
@@ -2767,13 +2768,28 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
     ],
   );
   await expect(page.getByRole("log")).toContainText("BCD");
-  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
-  await page
-    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: en["workbench.tools.framing"],
+  const menu = page.getByRole("button", {
+    name: en["workbench.tools.more"],
+    exact: true,
   });
+  const name = en["workbench.tools.framing"];
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const open = async () => {
+    await menu.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  const { requests, release } = await holdWorkbenchChunk(page, "framing-tool");
+  try {
+    await open();
+    await expect.poll(requests).toBe(1);
+    await expect(dialog.getByRole("status")).toHaveText("Loading…");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(menu).toBeFocused();
+  } finally {
+    release();
+  }
+  await open();
   await dialog
     .getByRole("combobox", { name: en["workbench.framing.mode"] })
     .click();

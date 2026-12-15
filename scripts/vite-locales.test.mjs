@@ -58,7 +58,11 @@ for (const mode of ["production", "web-preview"]) {
       ...common,
       build: {
         write: false,
-        rolldownOptions: loaded.config.build.rolldownOptions,
+        rolldownOptions: {
+          ...loaded.config.build.rolldownOptions,
+          // 多入口库默认 strict 与应用的非递归拆包冲突，保留入口导出并允许共享依赖。
+          preserveEntrySignatures: "allow-extension",
+        },
         lib: {
           entry: {
             registry,
@@ -81,6 +85,11 @@ for (const mode of ["production", "web-preview"]) {
     assert.equal(entries.length, 2);
     for (const chunk of entries) {
       assert.ok(chunk.imports.includes(locales[0].fileName));
+      assert.ok(
+        chunk.exports.includes(
+          chunk.name === "registry" ? "getLocale" : "createTranslator",
+        ),
+      );
     }
   });
 }

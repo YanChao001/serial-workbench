@@ -2812,7 +2812,7 @@ it("keeps the same capture observation when its active session parent renders ag
   );
   const view = render(content());
   fireEvent.click(
-    screen.getByRole("button", { name: "Select capture destination" }),
+    await screen.findByRole("button", { name: "Select capture destination" }),
   );
   await waitFor(() =>
     expect(screen.getByRole("textbox", { name: "Recording file" })).toHaveValue(
@@ -2935,7 +2935,9 @@ it.each(["quick", "tools"])(
         }),
       );
       fireEvent.click(
-        screen.getByRole("button", { name: "Select capture destination" }),
+        await screen.findByRole("button", {
+          name: "Select capture destination",
+        }),
       );
       await waitFor(() =>
         expect(

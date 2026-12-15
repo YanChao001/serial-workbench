@@ -71,6 +71,9 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     expect(scripts.filter((file) => file?.startsWith(group))).toHaveLength(1);
   }
   for (const tool of [
+    "manual-send-recording-",
+    "command-sequence-inputs-",
+    "command-sequence-model-",
     "command-actions-",
     "shortcut-reference-",
     "code-block-",
@@ -110,6 +113,118 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
   ).toBeEnabled();
 });
 
+test("manual recording opens on demand without dispatching a send", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const button = page.getByRole("button", {
+    name: "Record manual sends",
+    exact: true,
+  });
+  await button.click({ trial: true });
+  const start = await page.evaluate(() => performance.now());
+  await button.click();
+  await expect(
+    page.getByRole("button", { name: "Start recording", exact: true }),
+  ).toBeEnabled();
+  const record = await page.evaluate(scriptSnapshot, start);
+  await writeFile(
+    info.outputPath("manual-recording.json"),
+    JSON.stringify(record, null, 2),
+  );
+  expect(
+    record.scripts.filter(({ file }) =>
+      file?.startsWith("manual-send-recording-"),
+    ),
+  ).toHaveLength(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("manual recording can close during loading without losing focus or starting a recording", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  const { release, requests } = await holdWorkbenchChunk(
+    page,
+    "manual-send-recording",
+  );
+  const trigger = page.getByRole("button", {
+    name: "Record manual sends",
+    exact: true,
+  });
+  const option = page.getByRole("checkbox", {
+    name: "Store sent bytes as input references",
+  });
+  try {
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: "Open Virtual serial", exact: true })
+      .click();
+    await expect(trigger).toBeEnabled();
+    expect(requests()).toBe(0);
+    await trigger.press("Enter");
+    await expect.poll(requests).toBe(1);
+    await expect(option).toBeFocused();
+    await option.press("Space");
+    await expect(option).toBeChecked();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading…" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Start recording", exact: true }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  } finally {
+    release();
+  }
+  await trigger.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Start recording", exact: true }),
+  ).toBeEnabled();
+  await expect(option).toBeChecked();
+  await expect(
+    page.getByRole("button", { name: "Stop recording", exact: true }),
+  ).toHaveCount(0);
+  expect(requests()).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("manual recording recovers from an interrupted script download", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.route(
+    "**/assets/manual-send-recording-*.js",
+    (route) => route.abort(),
+    { times: 1 },
+  );
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Record manual sends", exact: true })
+    .click();
+  await expect(
+    page.getByText("Couldn’t load manual recording.", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Start recording", exact: true }),
+  ).toBeEnabled();
+});
+
 test("connection parameters load without unrelated editors and automation panels", async ({
   page,
 }, info) => {
@@ -138,6 +253,10 @@ test("connection parameters load without unrelated editors and automation panels
   expect(
     record.scripts.filter(
       ({ file }) =>
+        file?.startsWith("capture-tools-") ||
+        file?.startsWith("diagnostic-panel-") ||
+        file?.startsWith("framing-tool-") ||
+        file?.startsWith("manual-send-recording-") ||
         file?.startsWith("workspace-editor-") ||
         file?.startsWith("command-sequence-tool-") ||
         file?.startsWith("test-suite-tool-") ||
@@ -150,6 +269,8 @@ for (const [name, chunk, trigger, editor] of [
   ["Workspace", "workspace-editor", "Workspace"],
   ["Activity", "activity-panel", "Activity"],
   ["Logs", "workbench-log-panel", "Workspace menu"],
+  ["Capture and replay tools", "capture-tools", "Capture and replay tools"],
+  ["Troubleshooting", "diagnostic-panel", "Workspace menu"],
   [
     "Test suites",
     "test-suite-tool",
@@ -196,6 +317,18 @@ for (const [name, chunk, trigger, editor] of [
         dialog.getByRole("textbox", { name: editor, exact: true }),
       ).toBeVisible();
       expect(requests()).toBe(1);
+      return;
+    }
+    if (name === "Capture and replay tools") {
+      await expect(
+        dialog.getByRole("tab", { name: "Playback and repair" }),
+      ).toBeVisible();
+      return;
+    }
+    if (name === "Troubleshooting") {
+      await expect(
+        dialog.getByRole("combobox", { name: "Problem to check" }),
+      ).toBeVisible();
       return;
     }
     if (name === "Workspace") {

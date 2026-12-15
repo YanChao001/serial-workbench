@@ -16,7 +16,7 @@ import { ReceiveHistoryBuffer } from "@/lib/receive-history";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { StreamView } from "./stream-view";
-import { workbenchToolLabels } from "./tool-labels";
+import { workbenchLayoutLabels } from "./layout-labels";
 import { labels, txItem } from "./test-fixtures";
 import { compactStreamTime } from "./stream-presentation";
 it.each(["text", "hex"] as const)(
@@ -405,7 +405,7 @@ it("uses shared receive defaults while keeping an uncontrolled display switch us
   expect(screen.getByRole("radio", { name: "Text" })).toBeChecked();
 });
 const presentationLabels = {
-  ...workbenchToolLabels(createTranslator(en)).presentation,
+  ...workbenchLayoutLabels(createTranslator(en)).presentation,
   intervalTime: "Block interval",
   missingTime: "Unavailable",
 };

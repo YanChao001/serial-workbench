@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleDotIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,6 +8,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useI18n } from "@/providers/i18n";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import type { useManualSendRecording } from "./use-manual-send-recording";
 
@@ -35,10 +36,31 @@ export function ManualRecordingControls({
   available: boolean;
   onReview: (definition: string, trigger: HTMLElement | null) => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [engine, setEngine] = useState<
+    typeof import("./manual-send-recording") | null
+  >();
   const [referenceBytes, setReferenceBytes] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const { snapshot } = recording;
+  // 下载只准备录制能力，开始时再使用当前会话和勾选项。
+  useEffect(() => {
+    if (!open || snapshot || engine !== undefined) return;
+    let active = true;
+    void import("./manual-send-recording").then(
+      (module) => {
+        if (active) setEngine(module);
+      },
+      () => {
+        if (active) setEngine(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [open, snapshot, engine]);
+
   const reason = snapshot?.reason;
   const notice =
     snapshot?.phase === "ready" && reason && reason !== "user"
@@ -83,18 +105,36 @@ export function ManualRecordingControls({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          {!snapshot && (
+          {!snapshot && engine === null && (
+            <>
+              <p role="alert">{t("manualRecording.loadFailed")}</p>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setEngine(undefined)}
+              >
+                {t("common.retry")}
+              </Button>
+            </>
+          )}
+          {!snapshot && engine !== null && (
             <Button
               type="button"
               size="sm"
-              disabled={!available}
+              disabled={!available || !engine}
               onClick={() => {
-                recording.start(referenceBytes);
+                if (!engine) return;
+                recording.start(engine.ManualSendRecording, referenceBytes);
                 setOpen(false);
               }}
             >
               {labels.start}
             </Button>
+          )}
+          {!snapshot && engine === undefined && (
+            <span className="self-center text-sm" role="status">
+              {t("common.loading")}
+            </span>
           )}
           {snapshot?.phase === "recording" && (
             <Button type="button" size="sm" onClick={recording.stop}>
