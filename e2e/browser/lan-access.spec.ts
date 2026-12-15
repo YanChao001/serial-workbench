@@ -759,6 +759,12 @@ for (const language of ["en", "zh"] as const) {
         .getByRole("listitem")
         .filter({ hasText: /75720.*34328/ });
       await expect(receipt).toBeVisible();
+      await expect(
+        panel.getByRole("button", {
+          name: text["workbench.tools.playback"],
+          exact: true,
+        }),
+      ).toHaveCount(0);
       await expect(receipt).toContainText(
         text["workbench.captureVerifyRecovery"],
       );

@@ -791,6 +791,16 @@ for (const theme of ["light", "dark"] as const)
     );
     const body = dialog.locator(".workbench-dialog-body");
     await expect(body).toBeFocused();
+    const shortcuts = [
+      en["workbench.tools.inspectGaps"],
+      en["workbench.capture"],
+    ];
+    for (const name of shortcuts) {
+      await page.keyboard.press("Tab");
+      await expect(
+        dialog.getByRole("button", { name, exact: true }),
+      ).toBeFocused();
+    }
     await page.keyboard.press("Tab");
     await expect(
       dialog.getByRole("button", {
@@ -798,6 +808,12 @@ for (const theme of ["light", "dark"] as const)
         exact: true,
       }),
     ).toBeFocused();
+    for (const name of [...shortcuts].reverse()) {
+      await page.keyboard.press("Shift+Tab");
+      await expect(
+        dialog.getByRole("button", { name, exact: true }),
+      ).toBeFocused();
+    }
     await page.keyboard.press("Shift+Tab");
     await expect(body).toBeFocused();
     expect(
@@ -824,6 +840,85 @@ for (const theme of ["light", "dark"] as const)
     await scan(page, '[role="dialog"]', info);
   });
 
+test("runtime status links missing data, recording and manual verification without starting an action", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 620 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, observations });
+  await openSession(page);
+  const trigger = page
+    .locator(".workbench-stream-totals")
+    .getByRole("button", { name: en["workbench.metrics"], exact: true });
+  const dialog = (name: string) =>
+    page.getByRole("dialog", { name, exact: true });
+  const metrics = dialog(en["workbench.metrics"]);
+  const capture = dialog(en["workbench.capture"]);
+  const guide = dialog(en["workbench.tools.diagnostics"]);
+  const click = (panel: Locator, name: string) =>
+    panel.getByRole("button", { name, exact: true }).click();
+  await trigger.press("Enter");
+  const inspect = metrics.getByRole("button", {
+    name: en["workbench.tools.inspectGaps"],
+  });
+  await expect(inspect).toBeInViewport();
+  await expect(metrics.locator(".workbench-dialog-body")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(inspect).toBeFocused();
+  await inspect.press("Enter");
+  await expect(
+    guide.getByRole("combobox", { name: en["workbench.guide.check"] }),
+  ).toContainText(en["workbench.guide.lossProblem"]);
+  await expect(
+    guide.getByRole("combobox", { name: en["workbench.guide.check"] }),
+  ).toBeFocused();
+  await click(guide, en["workbench.metrics"]);
+  await click(metrics, en["workbench.capture"]);
+  await click(capture, en["workbench.metrics"]);
+  await click(metrics, en["workbench.capture"]);
+  await page.setViewportSize({ width: 360, height: 530 });
+  await expect(
+    capture.getByRole("button", {
+      name: en["workbench.tools.playback"],
+      exact: true,
+    }),
+  ).toBeInViewport();
+  expect(
+    await capture
+      .locator(".workbench-dialog-body")
+      .evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  await page.screenshot({ path: info.outputPath("inspect-capture.png") });
+  await click(capture, en["workbench.tools.playback"]);
+  const tools = dialog(en["workbench.tools.captureTools"]);
+  await expect(
+    tools.getByRole("tab", { name: en["workbench.tools.playback"] }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    tools.getByRole("button", {
+      name: en["workbench.tools.selectCapture"],
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    tools.getByRole("button", {
+      name: en["workbench.tools.verify"],
+      exact: true,
+    }),
+  ).toBeDisabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.filePickerCalls),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter((call) =>
+        call.actionId.startsWith("capture."),
+      ),
+    ),
+  ).toEqual([]);
+  await page.screenshot({ path: info.outputPath("inspect-recovery.png") });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
 test("capture limits send exact MiB bytes and replacement requires confirmation", async ({
   page,
 }, info) => {

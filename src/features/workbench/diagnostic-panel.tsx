@@ -130,6 +130,7 @@ export type DiagnosticLabels = Record<
     };
   };
 export type DiagnosticPanelProps = {
+  initialMode?: DiagnosticMode;
   labels: DiagnosticLabels;
   items: readonly StreamItem[];
   session?: SessionSnapshot;
@@ -239,6 +240,7 @@ function connectionSteps(
 }
 
 export function DiagnosticPanel({
+  initialMode,
   labels,
   items,
   session,
@@ -260,7 +262,7 @@ export function DiagnosticPanel({
 }: DiagnosticPanelProps) {
   const id = useId();
   const [mode, setMode] = useState<DiagnosticMode>(
-    openError ? "open" : "overview",
+    initialMode ?? (openError ? "open" : "overview"),
   );
   // 目录刷新可改变当前选择，不能让诊断窗口里的打开按钮转向另一台设备。
   const [initialOpenDevice] = useState(openTarget?.device);

@@ -61,7 +61,7 @@ function focusToolContent(content: HTMLElement) {
       candidate.matches(
         ":disabled, input[type=hidden], .workbench-icon-button",
       ) ||
-      candidate.closest("[hidden], [inert]") ||
+      candidate.closest("[hidden], [inert], [data-workbench-related]") ||
       getComputedStyle(candidate).visibility !== "visible" ||
       !hasFocusBox(candidate)
     )
@@ -88,8 +88,9 @@ function ToolReady({ content }: { content: RefObject<HTMLDivElement | null> }) {
     // 加载时暂时聚焦正文。已移到关闭按钮或其他控件时，尊重用户的选择。
     if (
       dialog?.dataset.state === "open" &&
-      dialog.querySelector(".workbench-dialog-body") ===
-        dialog.ownerDocument.activeElement
+      (dialog.querySelector(".workbench-dialog-body") ===
+        dialog.ownerDocument.activeElement ||
+        dialog.ownerDocument.activeElement === dialog.ownerDocument.body)
     )
       focusToolContent(dialog);
   }, [content]);
@@ -198,7 +199,7 @@ export function WorkbenchDialog({
           <UnsavedWorkScope scope={scope}>
             <WorkbenchDialogExit.Provider value={close}>
               <Suspense fallback={<ToolLoading />}>
-                <ToolReady content={content} />
+                <ToolReady key={shown.title} content={content} />
                 {typeof shown.children === "function"
                   ? shown.children(negotiate)
                   : shown.children}

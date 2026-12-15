@@ -125,6 +125,7 @@ export type CaptureToolsDraft = {
 };
 type Action<T> = (params: T, signal?: AbortSignal) => Promise<Operation>;
 export type CaptureToolsProps = {
+  openPlayback?: boolean;
   /** Include attachment generation; selection and verification never survive an attachment change. */
   contextKey: string;
   watchActions: HostContextValue["watchActions"];
@@ -159,6 +160,7 @@ export function CaptureTools(props: CaptureToolsProps) {
   return <CaptureToolsForm key={props.contextKey} {...props} />;
 }
 function CaptureToolsForm({
+  openPlayback,
   labels,
   sessionRefs,
   disabled,
@@ -177,7 +179,7 @@ function CaptureToolsForm({
   onSaveDraft,
   watchActions,
 }: CaptureToolsProps) {
-  const [page, setPage] = useState("recording");
+  const [page, setPage] = useState(openPlayback ? "playback" : "recording");
   const [mode, setMode] = useState<CaptureMode>("raw");
   const [rules, setRules] =
     useState<readonly RedactionRuleDraft[]>(emptyRedactionRules);

@@ -334,6 +334,7 @@ type WorkbenchPanel =
   | "logs"
   | "sendHistory"
   | "previousEpoch";
+type WorkbenchEntry = WorkbenchPanel | "inspectLoss" | "inspectRecovery";
 const workbenchDialogSizes: Partial<
   Record<WorkbenchPanel, WorkbenchDialogSize>
 > = {
@@ -451,9 +452,14 @@ export type WorkbenchToolContext = {
   observeFileTransfer?: ObserveFileTransfer;
   testSuiteWorkspace?: TestSuiteWorkspace;
   onWriteWaitModeChange: (value: WriteWaitMode) => void;
+  openPlayback?: boolean;
   diagnostic?: Pick<
     DiagnosticPanelProps,
-    "openTarget" | "receiveEncoding" | "onApplyEncoding" | "platform"
+    | "openTarget"
+    | "receiveEncoding"
+    | "onApplyEncoding"
+    | "platform"
+    | "initialMode"
   >;
   onInspectMetrics: () => void;
   onReconnect?: () => void;
@@ -925,7 +931,13 @@ export function WorkspaceLayout({
         : choice,
     );
   }, [choiceScope, state.devices]);
-  const [dialog, setDialog] = useState<WorkbenchPanel | null>(null);
+  const [entry, setDialog] = useState<WorkbenchEntry | null>(null);
+  const dialog =
+    entry === "inspectLoss"
+      ? "diagnostics"
+      : entry === "inspectRecovery"
+        ? "captureTools"
+        : entry;
   const [reviewDeviceBindingId, setReviewDeviceBindingId] = useState<string>();
   const [confirmedRebind, setConfirmedRebind] = useState<{
     scope: string;
@@ -1824,7 +1836,7 @@ export function WorkspaceLayout({
   );
   const showDialog = useCallback(
     (
-      next: WorkbenchPanel,
+      next: WorkbenchEntry,
       returnPoint?: HTMLElement | null,
       revealedOperationId?: string,
       reviewBindingId?: string,
@@ -3196,6 +3208,51 @@ export function WorkspaceLayout({
           session.sessionEpoch,
         ])
       : undefined;
+  const related: [WorkbenchEntry, string][] = [];
+  if (!disabled && (dialog === "metrics" || dialog === "capture")) {
+    if (
+      renderTool &&
+      session &&
+      !isReplay &&
+      !isCapture &&
+      target &&
+      target.hostId === host.connection?.attachment.hostId &&
+      target.sessionEpoch === session.sessionEpoch &&
+      receiveScope
+    )
+      related.push(["inspectLoss", t("workbench.tools.inspectGaps")]);
+    if (dialog === "metrics") {
+      const action = lanConnection
+        ? "lan.recording.operations"
+        : "capture.start";
+      if (catalog.some(({ actionId }) => actionId === action))
+        related.push(["capture", labels.capture]);
+    } else {
+      if (
+        readMetrics &&
+        catalog.some(({ actionId }) => actionId === "host.metrics")
+      )
+        related.push(["metrics", labels.metrics]);
+      // 未封存的引用可能被追加复用。只打开选源页，不代选文件或启动校验。
+      if (
+        !lanConnection &&
+        renderTool &&
+        catalog.some(({ actionId }) => actionId === "capture.verify")
+      )
+        related.push(["inspectRecovery", t("workbench.tools.playback")]);
+    }
+  }
+  async function inspectRelated(
+    next: WorkbenchEntry,
+    beforeReplace: () => Promise<boolean>,
+  ) {
+    if (
+      !(await beforeReplace()) ||
+      (next === "inspectLoss" && activeReceiveScope.current !== receiveScope)
+    )
+      return;
+    showDialog(next);
+  }
   const panelFallback = <p role="status">{t("common.loading")}</p>;
   const panelStyle =
     panelHeight !== undefined
@@ -4083,6 +4140,23 @@ export function WorkspaceLayout({
       >
         {(beforeReplace) => (
           <>
+            {related.length > 0 && (
+              <div
+                className="workbench-toolbar mb-2 flex-wrap border-b pb-2"
+                data-workbench-related=""
+              >
+                {related.map(([next, label]) => (
+                  <Button
+                    key={next}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void inspectRelated(next, beforeReplace)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            )}
             <WorkbenchPanels
               kind={dialog}
               state={state}
@@ -4329,6 +4403,7 @@ export function WorkspaceLayout({
               ].includes(dialog) &&
               renderTool?.(dialog as WorkbenchTool, {
                 trackCapture,
+                openPlayback: entry === "inspectRecovery",
                 recentConnections,
                 reviewDeviceBindingId,
                 onDeviceRebound: selectedRebind
@@ -4494,6 +4569,8 @@ export function WorkspaceLayout({
                 diagnostic:
                   dialog === "diagnostics"
                     ? {
+                        initialMode:
+                          entry === "inspectLoss" ? "loss" : undefined,
                         platform:
                           device?.fingerprint.transport === "serial" ||
                           device?.fingerprint.transport === "pty"
@@ -4526,7 +4603,8 @@ export function WorkspaceLayout({
                             : undefined,
                       }
                     : undefined,
-                onInspectMetrics: () => showDialog("metrics"),
+                onInspectMetrics: () =>
+                  void inspectRelated("metrics", beforeReplace),
                 startupConnections:
                   dialog === "workspace"
                     ? {
