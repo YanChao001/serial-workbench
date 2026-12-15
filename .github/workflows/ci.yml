@@ -219,8 +219,8 @@ jobs:
     if: ${{ !cancelled() && !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench }}
     name: Rust 校验（${{ matrix.platform }}）
     runs-on: ${{ matrix.platform }}
-    # Windows 和 Intel Mac 的冷构建、工作区测试及后续原生验收共用作业时限。
-    timeout-minutes: ${{ (matrix.platform == 'windows-2022' || matrix.platform == 'macos-15-intel') && ((inputs.device_tls_e2e || inputs.marketplace_e2e || inputs.send_preprocess_e2e || inputs.device_files_e2e) && 105 || 90) || 60 }}
+    # 冷构建、工作区测试与原生验收共用时限。Intel Mac 单独预留尾部验收时间。
+    timeout-minutes: ${{ (inputs.device_tls_e2e || inputs.marketplace_e2e || inputs.send_preprocess_e2e || inputs.device_files_e2e) && matrix.extended_minutes || matrix.standard_minutes }}
     env:
       # 无 GUI 的契约与功能检查不需要调试符号，减小链接与缓存开销。
       # 桌面 E2E 保留其调试信息，失败时仍可读取原生线程栈。
@@ -235,12 +235,20 @@ jobs:
         include:
           - platform: windows-2022
             target: x86_64-pc-windows-msvc
+            standard_minutes: 90
+            extended_minutes: 105
           - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            standard_minutes: 60
+            extended_minutes: 60
           - platform: macos-15
             target: aarch64-apple-darwin
+            standard_minutes: 60
+            extended_minutes: 60
           - platform: macos-15-intel
             target: x86_64-apple-darwin
+            standard_minutes: 120
+            extended_minutes: 135
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
