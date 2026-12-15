@@ -120,6 +120,7 @@ export function FramingTool({
   items,
   rawSourceKey,
   onReport,
+  scriptFrame,
   connection,
   target,
   sourceName,
@@ -135,6 +136,7 @@ export function FramingTool({
 }: {
   items: readonly StreamItem[];
   rawSourceKey?: string;
+  scriptFrame?: FramingFrame;
   onReport?: (report: FramingSummary) => void;
   connection?: HostConnection;
   target: Target;
@@ -160,6 +162,7 @@ export function FramingTool({
     operationId: string;
     params: Call["params"];
     sourceKey?: string;
+    report: FramingSummary;
     page: FramingPage;
     inspection: FramingInspection;
   }>();
@@ -262,15 +265,17 @@ export function FramingTool({
         byteStart:
           typeof query.startByte === "string" ? query.startByte : undefined,
       };
-      onReport?.({
+      const report = {
         frames: page.frames.length,
         bytes: page.incompleteBytes,
         start: frameStart.eventSeq,
         end: snapshot.endEventSeq,
         byte: frameStart.byteStart,
-      });
+      };
+      onReport?.(report);
       setApplied(snapshot);
       setResult((previous) => ({
+        report,
         operationId: completed.operationId,
         params: query,
         sourceKey: rawSourceKey,
@@ -491,7 +496,25 @@ export function FramingTool({
                   ) : (
                     <code>{frame.hex}</code>
                   )}
-                  <span>{t("workbench.framing.range", { ...frame })}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span>{t("workbench.framing.range", { ...frame })}</span>
+                    {onReport && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={action.busy || dirty || scriptFrame === frame}
+                        onClick={() =>
+                          onReport({ ...result.report, scriptFrame: frame })
+                        }
+                      >
+                        {t(
+                          scriptFrame === frame
+                            ? "scriptEditor.frameSelected"
+                            : "scriptEditor.useFrame",
+                        )}
+                      </Button>
+                    )}
+                  </div>
                 </li>
               );
             })}

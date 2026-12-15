@@ -800,6 +800,7 @@ export function WorkbenchTools({
       return (
         <Suspense fallback={null}>
           <TrustedScriptTool
+            scriptFrame={context.framingSummary?.value?.scriptFrame}
             key={JSON.stringify([key, context.revealedOperationId])}
             access={
               access &&
@@ -1214,6 +1215,7 @@ export function WorkbenchTools({
       <FramingTool
         key={key}
         onReport={context.framingSummary?.publish}
+        scriptFrame={context.framingSummary?.value?.scriptFrame}
         target={target}
         sourceName={
           host.state.devices.find(

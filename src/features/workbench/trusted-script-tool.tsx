@@ -99,6 +99,7 @@ async function readResult(
 }
 
 export default function TrustedScriptTool({
+  scriptFrame,
   access,
   target,
   hostId,
@@ -110,6 +111,7 @@ export default function TrustedScriptTool({
   cancel,
   scriptDebug,
 }: {
+  scriptFrame?: import("./framing-model").FramingFrame;
   access?: Access;
   target?: Target;
   hostId?: string;
@@ -474,6 +476,7 @@ export default function TrustedScriptTool({
           </div>
           <div className="grid min-w-0 gap-1.5">
             <ScriptEditor
+              scriptFrame={access ? scriptFrame : undefined}
               id={id}
               ref={sourceField}
               language={draft.language}

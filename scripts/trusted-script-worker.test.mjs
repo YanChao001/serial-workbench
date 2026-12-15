@@ -4,7 +4,10 @@ import { on, once } from "node:events";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 
-import { frameCodecSource } from "../src/features/workbench/script-frame-codec.ts";
+import {
+  frameCodecSource,
+  sessionFrameSource,
+} from "../src/features/workbench/script-frame-codec.ts";
 
 const entry = new URL(
   "../crates/host/src/node_backend/script-worker.mjs",
@@ -206,6 +209,28 @@ for (const language of ["js", "ts"]) {
         logs: ["a5 02 d4 fe 8d"],
         value: { channel: 2, reading: -300 },
       });
+      const selected = sessionFrameSource(language, "A5 01 02 00 A6", true);
+      assert.deepEqual(await execute(selected), {
+        kind: "completed",
+        logs: ["a5 01 02 00 a6"],
+        value: { length: 5, bytes: [165, 1, 2, 0, 166] },
+      });
+      const literal = sessionFrameSource(language, "A5 01 02 00 A6", false);
+      const decoded = await execute(
+        template.replace("encode(2, -300)", literal),
+      );
+      assert.deepEqual(decoded.value, { channel: 1, reading: 2 });
+      const max = await execute(
+        sessionFrameSource(language, Array(4096).fill("FF").join(" "), true),
+      );
+      assert.deepEqual(max.value, {
+        length: 4096,
+        bytes: Array(4096).fill(255),
+      });
+      assert.throws(
+        () => sessionFrameSource(language, "AA);run()", false),
+        /Invalid frame/,
+      );
       const vectors = `
       export default function run() {
         const view = Uint8Array.of(0, 0xa5, 2, 0xd4, 0xfe, 0x8d, 0).subarray(1,6);
