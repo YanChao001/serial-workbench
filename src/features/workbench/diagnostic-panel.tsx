@@ -23,7 +23,10 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Platform } from "@/lib/platform";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchFailure } from "./workbench-failure";
-import type { reconnectStatusLabels } from "./reconnect-status";
+import {
+  reconnectBlocksOpen,
+  type reconnectStatusLabels,
+} from "./reconnect-status";
 
 function describeBytes(value: GapBytes, labels: DiagnosticLabels) {
   if (!value.known) return labels.unknownGapBytes;
@@ -71,6 +74,8 @@ export type DiagnosticLabels = Record<
   | "unixFindOwner"
   | "systemCheck"
   | "retryOpen"
+  | "reviewBinding"
+  | "reviewBindingHelp"
   | "check"
   | "overview"
   | "connectionProblem"
@@ -153,6 +158,7 @@ export type DiagnosticPanelProps = {
   onInspectBytes?: () => void;
   onInspectMetrics?: () => void;
   onReconnect?: () => void;
+  onReviewBinding?: () => void;
 };
 
 function connectionCause(
@@ -259,6 +265,7 @@ export function DiagnosticPanel({
   onInspectBytes,
   onInspectMetrics,
   onReconnect,
+  onReviewBinding,
 }: DiagnosticPanelProps) {
   const id = useId();
   const [mode, setMode] = useState<DiagnosticMode>(
@@ -373,7 +380,29 @@ export function DiagnosticPanel({
     disconnect: [reconnectCode],
   }[mode].filter((code): code is string => Boolean(code));
   const technical = [...new Set(codes)].join("\n");
-  const retry = retryingOpen && openTarget ? openTarget.retry : onReconnect;
+  const retry =
+    retryingOpen && openTarget
+      ? openTarget.retry
+      : reconnectBlocksOpen(reconnect)
+        ? undefined
+        : onReconnect;
+  const [reviewTarget] = useState({
+    sourceHostId,
+    sessionId,
+    sessionEpoch,
+    deviceId: session?.deviceId,
+  });
+  const review =
+    !retryingOpen &&
+    (overview || mode === "disconnect") &&
+    disconnected &&
+    reconnect?.state === "requires_rebind" &&
+    reviewTarget.sourceHostId === sourceHostId &&
+    reviewTarget.sessionId === sessionId &&
+    reviewTarget.sessionEpoch === sessionEpoch &&
+    reviewTarget.deviceId === session.deviceId
+      ? onReviewBinding
+      : undefined;
   const sameOpenTarget =
     initialOpenDevice?.hostId === openTarget?.device?.hostId &&
     initialOpenDevice?.deviceId === openTarget?.device?.deviceId &&
@@ -629,7 +658,9 @@ export function DiagnosticPanel({
               <h3>{labels.inspectDisconnect}</h3>
               <p>
                 {disconnected
-                  ? labels.disconnectHelp
+                  ? reconnect?.state === "requires_rebind"
+                    ? labels.reviewBindingHelp
+                    : labels.disconnectHelp
                   : session
                     ? labels.noDisconnect
                     : labels.noSession}
@@ -653,8 +684,13 @@ export function DiagnosticPanel({
           )}
         </div>
       )}
-      {((retry && showRetry) || technical) && (
+      {((retry && showRetry) || review || technical) && (
         <div className="workbench-toolbar workbench-diagnostic-actions">
+          {review && (
+            <Button type="button" size="sm" onClick={() => review()}>
+              {labels.reviewBinding}
+            </Button>
+          )}
           {retry && showRetry && (
             <Button size="sm" onClick={retry}>
               {restoreAccess

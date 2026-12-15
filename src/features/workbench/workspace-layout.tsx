@@ -416,6 +416,7 @@ export type WorkbenchToolContext = {
     | "openTarget"
     | "receiveEncoding"
     | "onApplyEncoding"
+    | "onReviewBinding"
     | "platform"
     | "initialMode"
   >;
@@ -2470,6 +2471,18 @@ export function WorkspaceLayout({
     (reconnectSession === session
       ? selectedTab?.source?.device.hostId
       : undefined);
+  function reviewReconnectBinding(trigger?: HTMLElement) {
+    const matches = savedWorkspace?.bindings.filter(
+      (item) =>
+        item.deviceId === reconnectSession?.deviceId &&
+        item.hostId === reconnectHost,
+    );
+    const binding =
+      matches?.find(
+        (item) => item.bindingId === selectedRebind?.binding.bindingId,
+      ) ?? matches?.[0];
+    showDialog("devices", trigger, undefined, binding?.bindingId);
+  }
   const reconnectCloseInput = useMemo<HostActionCheckInput | undefined>(
     () =>
       reconnectId && reconnectEpoch && reconnectHost
@@ -3544,18 +3557,7 @@ export function WorkspaceLayout({
         onOpen={() => void open(deviceId)}
         openFailed={!!selectedOpenFailure}
         onStopReconnect={() => closeSession(reconnectSession)}
-        onReviewReconnectBinding={(trigger) => {
-          const matches = savedWorkspace?.bindings.filter(
-            (item) =>
-              item.deviceId === reconnectSession?.deviceId &&
-              item.hostId === reconnectHost,
-          );
-          const binding =
-            matches?.find(
-              (item) => item.bindingId === selectedRebind?.binding.bindingId,
-            ) ?? matches?.[0];
-          showDialog("devices", trigger, undefined, binding?.bindingId);
-        }}
+        onReviewReconnectBinding={reviewReconnectBinding}
         onClose={() =>
           closeSession(
             isReplayPeer || remoteReplay ? session : connectionSession,
@@ -4670,6 +4672,17 @@ export function WorkspaceLayout({
                     ? {
                         initialMode:
                           entry === "inspectLoss" ? "loss" : undefined,
+                        onReviewBinding:
+                          !disabled &&
+                          !state.devicesStale &&
+                          opening === null &&
+                          session &&
+                          session === reconnectSession &&
+                          selectedRebind?.disconnected === session &&
+                          selectedRebind.binding.hostId === targetHostId &&
+                          selectedRebind.binding.deviceId === session.deviceId
+                            ? () => reviewReconnectBinding()
+                            : undefined,
                         platform:
                           device?.fingerprint.transport === "serial" ||
                           device?.fingerprint.transport === "pty"

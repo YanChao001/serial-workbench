@@ -4165,6 +4165,8 @@ export const en = {
   "workbench.reconnect.savedHint":
     "Applies when connecting with this saved configuration.",
   "workbench.guide.attemptingReconnect": "Reopening the port",
+  "workbench.guide.reviewBindingHelp":
+    "Confirm the device identity and save the binding before reopening the session.",
   "workbench.guide.rebindRequired": "Device identity needs confirmation",
   "workbench.guide.stoppedReconnect": "Automatic reconnect stopped",
   "workbench.guide.idleReconnect": "No retry scheduled",

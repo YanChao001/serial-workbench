@@ -3805,6 +3805,8 @@ export const zhCN = {
   "workbench.reconnect.delayOrder": "最大间隔不能小于首次间隔。",
   "workbench.reconnect.savedHint": "使用此已保存配置连接时生效。",
   "workbench.guide.attemptingReconnect": "正在重新打开端口",
+  "workbench.guide.reviewBindingHelp":
+    "先核对设备身份并保存绑定，再手动打开会话。",
   "workbench.guide.rebindRequired": "需要确认设备身份",
   "workbench.guide.stoppedReconnect": "自动重连已停止",
   "workbench.guide.idleReconnect": "未安排重试",

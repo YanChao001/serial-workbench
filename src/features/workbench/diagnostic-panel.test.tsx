@@ -707,7 +707,44 @@ it("counts distinct retained bytes by origin and direction without treating unkn
   expect(screen.queryByText("Byte count unknown")).toBeNull();
 });
 
-it("shows the exact reconnect state and waits for an explicit retry", async () => {
+it("requires binding review instead of reopening a disconnected device", async () => {
+  const retry = vi.fn();
+  const review = vi.fn();
+  const panel = (host: string, sessionEpoch = "1") => (
+    <DiagnosticPanel
+      labels={labels}
+      items={[]}
+      session={{
+        ...session(),
+        sessionEpoch,
+        state: "disconnected",
+        reconnect: { state: "requires_rebind", attempts: "2" },
+      }}
+      sourceHostId={host}
+      onReviewBinding={review}
+      onReconnect={retry}
+    />
+  );
+  const { rerender } = render(panel("host-a"));
+  const user = await chooseProblem("Disconnected");
+  expect(
+    screen.getByText("Device identity needs confirmation"),
+  ).toBeInTheDocument();
+  expect(screen.getByText("2", { exact: true })).toBeInTheDocument();
+  expect(retry).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: labels.open })).toBeNull();
+  await user.click(screen.getByRole("button", { name: labels.reviewBinding }));
+  expect(review).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled();
+  for (const current of [panel("host-b"), panel("host-a", "2")]) {
+    rerender(current);
+    expect(
+      screen.queryByRole("button", { name: labels.reviewBinding }),
+    ).toBeNull();
+  }
+});
+
+it("reopens a stopped reconnect only on explicit request", async () => {
   const retry = vi.fn();
   render(
     <DiagnosticPanel
@@ -716,16 +753,12 @@ it("shows the exact reconnect state and waits for an explicit retry", async () =
       session={{
         ...session(),
         state: "disconnected",
-        reconnect: { state: "requires_rebind", attempts: "2" },
+        reconnect: { state: "stopped", attempts: "2" },
       }}
       onReconnect={retry}
     />,
   );
   const user = await chooseProblem("Disconnected");
-  expect(
-    screen.getByText("Device identity needs confirmation"),
-  ).toBeInTheDocument();
-  expect(screen.getByText("2", { exact: true })).toBeInTheDocument();
   expect(retry).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: labels.open }));
   expect(retry).toHaveBeenCalledOnce();
