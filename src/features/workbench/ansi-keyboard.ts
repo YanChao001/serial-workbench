@@ -52,6 +52,7 @@ export function encodeAnsiKey(
 export function createAnsiKeyboardWriter(
   send: AnsiKeyboardTarget["send"],
   onStop: (reason: "overflow" | "operation") => void,
+  onSizeWritten?: (sequence: string) => void,
 ) {
   const controller = new AbortController();
   const queued = new Uint8Array(MAX_PENDING_KEYS);
@@ -60,8 +61,9 @@ export function createAnsiKeyboardWriter(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let wantedSize: string | undefined;
-  let pendingSize: string | undefined;
-  let submittedSize: string | undefined;
+  // 即使重新授权后行列相同，也不能把上一轮的回执归到新报告。
+  let pendingSize: { sequence: string } | undefined;
+  let submittedSize: typeof pendingSize;
 
   function clearWindowSize() {
     clearTimeout(resizeTimer);
@@ -100,8 +102,9 @@ export function createAnsiKeyboardWriter(
 
   async function flush() {
     if (length === 0 && !pendingSize) return;
-    const resizeBytes = pendingSize
-      ? protocolEncoder.encode(pendingSize)
+    const report = pendingSize;
+    const resizeBytes = report
+      ? protocolEncoder.encode(report.sequence)
       : undefined;
     const bytes = new Uint8Array(length + (resizeBytes?.length ?? 0));
     bytes.set(queued.subarray(0, length));
@@ -114,13 +117,14 @@ export function createAnsiKeyboardWriter(
     inFlight = true;
     try {
       const operation = await send(bytes, controller.signal);
+      if (controller.signal.aborted) return;
       if (
-        !controller.signal.aborted &&
-        (operation.state !== "succeeded" ||
-          operation.result?.kind !== "tx" ||
-          operation.result.value.outcome !== "accepted")
+        operation.state !== "succeeded" ||
+        operation.result?.kind !== "tx" ||
+        operation.result.value.outcome !== "accepted"
       )
-        stop("operation");
+        return stop("operation");
+      if (report && report === submittedSize) onSizeWritten?.(report.sequence);
     } catch {
       if (!controller.signal.aborted) stop("operation");
     } finally {
@@ -144,10 +148,10 @@ export function createAnsiKeyboardWriter(
       clearTimeout(resizeTimer);
       resizeTimer = undefined;
       pendingSize = undefined;
-      if (submittedSize === size) return;
+      if (submittedSize?.sequence === size) return;
       resizeTimer = setTimeout(() => {
         resizeTimer = undefined;
-        pendingSize = size;
+        pendingSize = { sequence: size };
         schedule();
       }, WINDOW_SIZE_SETTLE_MS);
     },

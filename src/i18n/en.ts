@@ -1011,8 +1011,10 @@ export const en = {
   "workbench.ansiLocalEchoHint": "Local input. Check Activity for delivery.",
   "workbench.ansiMouse": "Send mouse reports",
   "workbench.ansiSizeReport": "Send CSI window size",
+  "workbench.ansiSizeWaiting": "Waiting for the first size write receipt",
+  "workbench.ansiSizeWritten": "Last Host write: {sequence} · Peer unconfirmed",
   "workbench.ansiSizeReportHint":
-    "Enable for a peer that expects CSI row and column reports.",
+    "Enable only if the peer accepts CSI 8;rows;cols t on activation and resize.",
   "workbench.ansiLinks": "Terminal links",
   "workbench.ansiShell": "POSIX shell settings",
   "workbench.ansiShellHint":

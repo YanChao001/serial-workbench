@@ -286,6 +286,11 @@ test("ANSI reports local window sizes only after explicit session consent", asyn
   await expect(report).toHaveCount(0);
   await keyboard.click();
   await expect(report).not.toBeChecked();
+  await expect(report).toHaveAccessibleDescription(
+    /only if the peer accepts CSI/,
+  );
+  const receipt = ansi.viewer.getByText(/^Last Host write: CSI/);
+  await expect(receipt).toHaveCount(0);
   const originalRows = await renderedRows();
   await page.setViewportSize({ width: 950, height: 650 });
   await expect.poll(renderedRows).not.toBe(originalRows);
@@ -297,6 +302,9 @@ test("ANSI reports local window sizes only after explicit session consent", asyn
   const [initial] = await reports();
   expect(initial).toMatch(/^\d+;\d+t$/);
   expect(Number(initial!.split(";")[0])).toBe(await renderedRows());
+  await expect(receipt).toHaveText(
+    "Last Host write: CSI 8;" + initial + " · Peer unconfirmed",
+  );
 
   await page.setViewportSize({ width: 1160, height: 760 });
   await expect.poll(reports).toHaveLength(2);
@@ -304,6 +312,9 @@ test("ANSI reports local window sizes only after explicit session consent", asyn
   expect(changed).toMatch(/^\d+;\d+t$/);
   expect(Number(changed.split(";")[0])).toBe(await renderedRows());
   expect(changed.split(";")[1]).not.toBe(initial!.split(";")[1]);
+  await expect(receipt).toHaveText(
+    "Last Host write: CSI 8;" + changed + " · Peer unconfirmed",
+  );
 
   await ansi.feed("\x1b[8;99;199tDEVICE");
   await expect(ansi.rows).toContainText("DEVICE");
@@ -312,6 +323,7 @@ test("ANSI reports local window sizes only after explicit session consent", asyn
   await receive.getByRole("button", { name: "Freeze", exact: true }).click();
   await page.setViewportSize({ width: 1030, height: 705 });
   await expect(report).toHaveCount(0);
+  await expect(receipt).toHaveCount(0);
   await delay(200);
   expect(await reports()).toHaveLength(2);
   await receive.getByRole("button", { name: "Resume", exact: true }).click();

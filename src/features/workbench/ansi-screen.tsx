@@ -1,5 +1,6 @@
 import {
   useContext,
+  useId,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
@@ -288,6 +289,8 @@ export default function AnsiScreen({
   );
   const [armed, setArmed] = useState<string | null>(null);
   const [mouseArmed, setMouseArmed] = useState<string | null>(null);
+  const sizeHintId = useId();
+  const [writtenSize, setWrittenSize] = useState<string | null>(null);
   const [sizeArmed, setSizeArmed] = useState<string | null>(null);
   const [localEcho, setLocalEcho] = useState<string | null>(null);
   const [failure, setFailure] = useState<
@@ -304,6 +307,7 @@ export default function AnsiScreen({
   if (mouseArmed !== null && !mouseEnabled) setMouseArmed(null);
   const sizeReportEnabled = enabled && sizeArmed === keyboardScope;
   if (sizeArmed !== null && !sizeReportEnabled) setSizeArmed(null);
+  if (!sizeReportEnabled && writtenSize !== null) setWrittenSize(null);
   const paste = useAnsiPaste(
     enabled && keyboard?.paste ? keyboardScope : null,
     keyboard?.paste,
@@ -434,6 +438,7 @@ export default function AnsiScreen({
         setFailure(reason);
         setArmed(null);
       },
+      setWrittenSize,
     );
     writer.current = current;
     return () => {
@@ -608,6 +613,7 @@ export default function AnsiScreen({
               title={labels.ansiSizeReportHint}
             >
               <Switch
+                aria-describedby={sizeHintId}
                 checked={sizeReportEnabled}
                 disabled={pasteBlocksKeys}
                 onCheckedChange={(next) =>
@@ -659,6 +665,21 @@ export default function AnsiScreen({
               <span role="status">{snapshotStatus.message}</span>
             )}
         </div>
+        {enabled && (
+          <div className="mb-2 text-xs text-muted-foreground">
+            <p id={sizeHintId}>{labels.ansiSizeReportHint}</p>
+            {sizeReportEnabled && (
+              <output className="block overflow-x-auto whitespace-nowrap tabular-nums">
+                {writtenSize
+                  ? labels.ansiSizeWritten.replace(
+                      "{sequence}",
+                      writtenSize.replace("\x1b[", "CSI "),
+                    )
+                  : labels.ansiSizeWaiting}
+              </output>
+            )}
+          </div>
+        )}
         {enabled && localEcho !== null && (
           <section
             aria-label={labels.ansiLocalEcho}
