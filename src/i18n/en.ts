@@ -1763,6 +1763,7 @@ export const en = {
   "workbench.tools.changeImportSource": "Change input",
   "workbench.tools.importJson": "Configuration JSON",
   "workbench.tools.importFile": "Configuration file",
+  "workbench.tools.recheckDependencies": "Recheck dependencies",
   "workbench.tools.previewImport": "Preview changes",
   "workbench.tools.added": "Added",
   "workbench.tools.removed": "Removed",

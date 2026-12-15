@@ -243,7 +243,7 @@ function base(): WorkspaceDocumentResult {
   };
 }
 
-it("previews unchanged views and disambiguates scripts before applying a package", async () => {
+function packageFixture() {
   const original = base();
   const workspace = original.document.value;
   workspace.views[0]!.receiveEncoding = null;
@@ -268,6 +268,11 @@ it("previews unchanged views and disambiguates scripts before applying a package
     },
     scriptStatuses: ["matched", "missing"],
   };
+  return { original, preview };
+}
+
+it("previews unchanged views and disambiguates scripts before applying a package", async () => {
+  const { original, preview } = packageFixture();
   const apply = vi.fn();
   const save = vi.fn();
   render(
@@ -316,6 +321,62 @@ it("previews unchanged views and disambiguates scripts before applying a package
   expect(summary.queryByText(/opaque-ref/)).toBeNull();
   expect(apply).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
+});
+
+it("keeps the input but drops stale results when a dependency recheck fails", async () => {
+  const { original, preview } = packageFixture();
+  const json = JSON.stringify(preview.configuration, null, 2);
+  const apply = vi.fn();
+  let fail!: (error: Error) => void;
+  const inspect = vi
+    .fn()
+    .mockResolvedValueOnce(preview)
+    .mockImplementationOnce(
+      () =>
+        new Promise<WorkspaceConfigurationInspection>((_, reject) => {
+          fail = reject;
+        }),
+    )
+    .mockResolvedValueOnce({
+      ...preview,
+      scriptStatuses: ["matched", "matched"],
+    });
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <WorkspaceEditor
+        base={original}
+        labels={labels}
+        onPreviewImport={inspect}
+        onApplyConfiguration={apply}
+      />
+    </I18nContext.Provider>,
+  );
+  clickFileAction(labels.import);
+  fireEvent.change(configurationContent(), { target: { value: json } });
+  fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+  await screen.findByText("Install the signed package");
+  const recheck = screen.getByRole("button", { name: "Recheck dependencies" });
+  fireEvent.click(recheck);
+  expect(inspect).toHaveBeenNthCalledWith(
+    2,
+    json,
+    expect.any(AbortSignal),
+    "configuration",
+  );
+  expect(recheck).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Apply import" })).toBeDisabled();
+
+  await act(async () => fail(new Error("Host offline")));
+  expect(screen.queryByRole("button", { name: "Apply import" })).toBeNull();
+  expect(screen.queryByText("Install the signed package")).toBeNull();
+  expect(configurationContent()).toHaveValue(json);
+
+  fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+  await screen.findByRole("button", { name: "Recheck dependencies" });
+  expect(screen.getAllByText("Installed and trusted")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Apply import" })).toBeEnabled();
+  expect(inspect).toHaveBeenCalledTimes(3);
+  expect(apply).not.toHaveBeenCalled();
 });
 
 async function selectSetting(label: string, value: string) {

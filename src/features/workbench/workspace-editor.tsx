@@ -161,6 +161,7 @@ export type WorkspaceEditorLabels = {
   currentView?: string;
   importFile?: string;
   previewImport?: string;
+  recheckDependencies?: string;
   added?: string;
   removed?: string;
   changed?: string;
@@ -580,6 +581,9 @@ function WorkspaceEditorDraft({
         if (pristine) change(current.document.value);
       }
       setCandidate({ preview, version });
+    } catch (reason) {
+      if (generation === importGeneration.current) setCandidate(undefined);
+      throw reason;
     } finally {
       if (generation === importGeneration.current)
         importPending.current = false;
@@ -1373,6 +1377,17 @@ function WorkspaceEditorDraft({
               {labels.cancelImport}
             </Button>
             <div className="workbench-workspace-draft-actions">
+              {packagePreview &&
+                packagePreview.configuration.scripts.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={locked || !onPreviewImport}
+                    onClick={() => void previewImport().catch(() => {})}
+                  >
+                    {labels.recheckDependencies ?? "Recheck dependencies"}
+                  </Button>
+                )}
               <Button
                 size="sm"
                 disabled={
