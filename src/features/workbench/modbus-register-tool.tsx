@@ -12,6 +12,7 @@ import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
+  compareRegisterWords,
   decodeRegisterValue,
   initialRegisterDraft,
   registerFormats,
@@ -76,6 +77,11 @@ export default function ModbusRegisterTool({
   const watchingPeer = panel && (followOnly || (follow && access.available));
   const shared = useSharedRegisterRead(access, draft, watchingPeer);
   const [localConfirmed, setConfirmed] = useState<number[]>();
+  const [readback, setReadback] = useState<{
+    write: RegisterWrite;
+    submitted: { unit: number; address: number; value: string };
+    first?: ReturnType<typeof compareRegisterWords>;
+  }>();
   const [localLast, setLast] = useState<{
     result: ReturnType<typeof registerResult>;
     write?: { unit: number; address: number; value: string };
@@ -153,6 +159,7 @@ export default function ModbusRegisterTool({
     setMode((current) => (current === "watch" ? "stopping" : current));
     setConfirmed(undefined);
     setLast(undefined);
+    setReadback(undefined);
   }, [action.scope]);
 
   function change(patch: Partial<RegisterDraft>) {
@@ -162,6 +169,7 @@ export default function ModbusRegisterTool({
     setWriteValue("");
     setConfirmed(undefined);
     setLast(undefined);
+    setReadback(undefined);
   }
 
   function stopWatching() {
@@ -183,6 +191,7 @@ export default function ModbusRegisterTool({
     monitor.current = polling;
     setMode(watch ? "watch" : "single");
     setLast(undefined);
+    if (write) setReadback(undefined);
     void action.run(async (signal, valid) => {
       const waiting = polling
         ? AbortSignal.any([polling.signal, valid])
@@ -221,15 +230,28 @@ export default function ModbusRegisterTool({
               "Modbus register operation requires one attempt",
             );
           const result = registerResult(draft, request, attempt, !!write);
-          setLast({
-            result,
-            write: write && {
-              unit: range.unitId,
-              address: range.address + range.base + write.index * range.width,
-              value: valueText(decodeRegisterValue(write.words, draft)),
-            },
-          });
-          if (result.words) setConfirmed(result.words);
+          const submitted = write && {
+            unit: range.unitId,
+            address: range.address + range.base + write.index * range.width,
+            value: valueText(decodeRegisterValue(write.words, draft)),
+          };
+          setLast({ result, write: submitted });
+          if (write && submitted && attempt.outcome === "matched") {
+            setReadback({ write, submitted });
+          }
+          const words = result.words;
+          if (words) {
+            setConfirmed(words);
+            // Freeze the first valid local read, even when monitoring continues.
+            setReadback((pending) =>
+              pending && !pending.first
+                ? {
+                    ...pending,
+                    first: compareRegisterWords(pending.write, words),
+                  }
+                : pending,
+            );
+          }
           if (
             attempt.outcome !== "matched" ||
             !polling ||
@@ -441,6 +463,7 @@ export default function ModbusRegisterTool({
                     checked={followOnly || follow}
                     onCheckedChange={(v) => {
                       setFollow(v === true);
+                      setReadback(undefined);
                       setLast(undefined);
                       setConfirmed(undefined);
                     }}
@@ -584,7 +607,44 @@ export default function ModbusRegisterTool({
               {action.error}
             </p>
           ) : null}
-          {last?.write && (
+          {readback && !watchingPeer && (
+            <div
+              role="group"
+              aria-label={t("workbench.registers.readback")}
+              className="space-y-1 rounded-md border p-2 text-sm tabular-nums wrap-anywhere"
+            >
+              <p>{t("workbench.instrument.submitted", readback.submitted)}</p>
+              <p className="flex flex-wrap gap-x-3">
+                <span>
+                  {t("workbench.registers.expectedWords")}{" "}
+                  <code>{readback.write.words.map(wordText).join(" ")}</code>
+                </span>
+                {readback.first && (
+                  <span>
+                    {t("workbench.registers.actualWords")}{" "}
+                    <code>{readback.first.actual.map(wordText).join(" ")}</code>
+                  </span>
+                )}
+              </p>
+              <p
+                aria-live="polite"
+                className={
+                  readback.first?.matches === false
+                    ? "text-destructive"
+                    : undefined
+                }
+              >
+                {t(
+                  !readback.first
+                    ? "workbench.registers.awaitRead"
+                    : readback.first.matches
+                      ? "workbench.registers.readMatch"
+                      : "workbench.registers.readDiff",
+                )}
+              </p>
+            </div>
+          )}
+          {last?.write && !readback && (
             <p className="wrap-anywhere tabular-nums">
               {t("workbench.instrument.submitted", last.write)}
             </p>

@@ -97,6 +97,40 @@ function matched(ignoredFrames = 0): Timeline {
   };
 }
 
+it("verifies an FC06 acknowledgement on the first poll and clears it on line changes", async () => {
+  const ack = matched();
+  const bytes = encodeModbusFrame("rtu", "response", {
+    unitId: 1,
+    pdu: { functionCode: 6, address: 0, value: 42 },
+  });
+  const response = ack.attempts[0]!.response!;
+  response.bytesBase64 = bytesToBase64(bytes);
+  response.byteEnd = BigInt(bytes.length);
+  const run = vi
+    .spyOn(transaction, "runModbusTransaction")
+    .mockResolvedValueOnce(ack)
+    .mockResolvedValue(matched());
+  const reconfigure = registerPanel(access());
+  fireEvent.change(screen.getByLabelText("Value to write"), {
+    target: { value: "42" },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Write value · FC06" }));
+  });
+  const readback = () =>
+    screen.queryByRole("group", { name: en["workbench.registers.readback"] });
+  expect(readback()).toHaveTextContent("Awaiting FC03");
+  expect(run).toHaveBeenCalledOnce();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  });
+  expect(readback()).toHaveTextContent("First read matches");
+  expect(readback()).toHaveTextContent("Read (HEX) 002A");
+  reconfigure();
+  expect(readback()).toBeNull();
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
 it("stops polling and ignores a read settling after a configuration change in the same session", async () => {
   const source = access();
   const reader = vi.spyOn(transaction, "runModbusTransaction");

@@ -5,6 +5,7 @@ import {
   encodeModbusFrame,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-frame";
 import {
+  compareRegisterWords,
   decodeRegisterValue,
   encodeRegisterValue,
   initialRegisterDraft,
@@ -17,6 +18,40 @@ import {
   type RegisterDraft,
 } from "./modbus-register-model";
 import type { TimelineAttempt } from "./modbus-timeline-model";
+
+test("compares FC06 and FC16 at the written wire offset, including one-based CDAB", () => {
+  const single = { index: 1, words: [42] };
+  expect(compareRegisterWords(single, [0, 42])).toEqual({
+    actual: [42],
+    matches: true,
+  });
+  expect(compareRegisterWords(single, [42, 0]).matches).toBe(false);
+  const draft = {
+    ...initialRegisterDraft,
+    base: "1",
+    address: "101",
+    count: "2",
+    format: "u32",
+    order: "CDAB",
+  } as const;
+  const write = selectRegisterWrite(
+    draft,
+    registerRange(draft),
+    "103",
+    "305419896",
+  )!;
+  expect(write).toEqual({ index: 1, words: [0x5678, 0x1234] });
+  expect(compareRegisterWords(write, [0, 0, 0x5678, 0x1234]).matches).toBe(
+    true,
+  );
+  expect(compareRegisterWords(write, [0x5678, 0x1234, 0x5678, 0x1235])).toEqual(
+    {
+      actual: [0x5678, 0x1235],
+      matches: false,
+    },
+  );
+  expect(() => compareRegisterWords(write, [0, 0, 0x5678])).toThrow();
+});
 
 test("register word layouts round-trip known wire values", () => {
   const layouts = [
