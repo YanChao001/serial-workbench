@@ -3489,6 +3489,12 @@ export const zhCN = {
   "workbench.tools.localDateTime": "本地日期和时间",
   "workbench.tools.localTimeOnly": "仅本地时间",
   "workbench.tools.utcDateTime": "UTC 日期和时间",
+  "workbench.tools.customLocal": "自定义本地时间",
+  "workbench.tools.customUtc": "自定义 UTC",
+  "workbench.tools.timePattern": "时间格式模板",
+  "workbench.tools.timePatternHelp":
+    "可选 YYYY MM DD HH mm ss，各最多一次。用空格或 - / . : 分隔，精度作用于 ss。",
+  "workbench.tools.invalidTimePattern": "格式无效，暂用默认日期和时间。",
   "workbench.tools.timePrecision": "时间精度",
   "workbench.tools.durationUnit": "时间单位",
   "workbench.tools.timePrecisionHelp":

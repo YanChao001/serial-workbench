@@ -3823,6 +3823,13 @@ export const en = {
   "workbench.tools.localDateTime": "Local date and time",
   "workbench.tools.localTimeOnly": "Local time only",
   "workbench.tools.utcDateTime": "UTC date and time",
+  "workbench.tools.customLocal": "Custom local",
+  "workbench.tools.customUtc": "Custom UTC",
+  "workbench.tools.timePattern": "Time pattern",
+  "workbench.tools.timePatternHelp":
+    "Use YYYY MM DD HH mm ss once each at most. Separate with spaces or - / . : and adjust precision with ss.",
+  "workbench.tools.invalidTimePattern":
+    "Invalid pattern. Showing the default date and time.",
   "workbench.tools.timePrecision": "Time precision",
   "workbench.tools.durationUnit": "Time unit",
   "workbench.tools.timePrecisionHelp":

@@ -837,6 +837,21 @@ test("switches timestamp format and precision without obscuring byte counts in a
     "title",
     "2026-11-08 05:06:07.123456Z\nReceive idle gap 100 ms · Host read · 1000 ns",
   );
+  await choose(page, "Time format", "Custom UTC");
+  const pattern = page.getByRole("textbox", { name: "Time pattern" });
+  await expect(pattern).toHaveValue("YYYY-MM-DD HH:mm:ss");
+  await pattern.fill("DD/MM/YYYY HH:mm:ss");
+  await expect(times.first()).toHaveText("08/11/2026 05:06:07.123456Z");
+  await pattern.fill("HH:xx:ss");
+  await expect(pattern).toHaveAttribute("aria-invalid", "true");
+  await expect(times.first()).toHaveText("2026-11-08 05:06:07.123456Z");
+  await expect(
+    page.getByText("Invalid pattern. Showing the default date and time."),
+  ).toBeVisible();
+  await pattern.fill("DD/MM/YYYY HH:mm:ss");
+  await expect(pattern).not.toHaveAttribute("aria-invalid", "true");
+  await expect(times.first()).toHaveText("08/11/2026 05:06:07.123456Z");
+  await expect(times.first()).toHaveAttribute("datetime", stamp);
   await radio("ns").press("Escape");
   await expect(options).toBeFocused();
   const fit = await times.first().evaluate((time) => {
@@ -851,6 +866,7 @@ test("switches timestamp format and precision without obscuring byte counts in a
   expect(fit).toBe(true);
   await options.click();
   await radio("Interval").click();
+  await expect(pattern).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Time format" })).toHaveCount(
     0,
   );
@@ -858,9 +874,15 @@ test("switches timestamp format and precision without obscuring byte counts in a
   await expect(times.last()).toHaveText("200.000001 ms");
   await radio("Absolute").click();
   await expect(radio("ns")).toBeChecked();
+  await expect(pattern).toHaveValue("DD/MM/YYYY HH:mm:ss");
+  await expect(times.last()).toHaveText("08/11/2026 05:06:07.123456Z");
   await choose(page, "Time format", "Local time only");
+  await expect(pattern).toHaveCount(0);
   await expect(times.first()).toHaveText(/^\d{2}:\d{2}:\d{2}\.123456$/);
   await expect(times.last()).toHaveAttribute("datetime", stamp);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
   ).toBe(1);
@@ -1634,7 +1656,10 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   await options.click();
   await lowercase.click();
   await expect(lowercase).not.toBeChecked();
+  await choose(page, "Time format", "Custom UTC");
+  await page.getByRole("textbox", { name: "Time pattern" }).fill("HH:mm");
   await page.keyboard.press("Escape");
+  await expect(log.locator("time").first()).toHaveText("05:06Z");
 
   await selectBytes();
   await trigger.click();
