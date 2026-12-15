@@ -18,11 +18,25 @@ function canExtendTail(element: HTMLSpanElement, last: Text) {
   );
 }
 
+// 制表符密集的长续段会让浏览器重新整形旧行。只检查固定长度的开头，短包仍合并。
+function hasDenseTabs(suffix: string) {
+  if (suffix.length < RECEIVE_TEXT_NODE_MIN) return false;
+  let tabs = 0;
+  for (let i = 0; i < RECEIVE_TEXT_NODE_MIN; i++) {
+    if (suffix[i] === "\t" && ++tabs >= 16) return true;
+  }
+  return false;
+}
+
 function appendReceiveText(element: HTMLSpanElement, suffix: string) {
   const last = element.lastChild;
   const end = suffix.lastIndexOf("\n") + 1;
   if (last instanceof Text && canExtendTail(element, last)) {
-    if (!end) return last.appendData(suffix);
+    if (!end) {
+      if (hasDenseTabs(suffix)) element.append(suffix);
+      else last.appendData(suffix);
+      return;
+    }
     // 跨批的行结束时重排尾节点，避免沿用未完行的旧折行位置。
     last.data += suffix.slice(0, end);
     if (end < suffix.length) element.append(suffix.slice(end));
