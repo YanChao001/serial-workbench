@@ -33,7 +33,6 @@ import { nativeErrorText } from "@/lib/native-error";
 import { stateScopeKey } from "@/lib/host-scope";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
 import { validSerialConfiguration } from "./serial-configuration";
-import { sendWaitMs } from "./send-wait";
 import { Button } from "@/components/ui/button";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { SessionControls } from "./session-controls";
@@ -48,36 +47,7 @@ import {
 } from "./workspace-model";
 import { resolveViewDevice } from "./view-device";
 import { connectionKey } from "@/lib/client-connection-defaults";
-import { TransferOptions } from "./transfer-options";
-import {
-  asciiSend,
-  kermitReceive,
-  kermitSend,
-  verifyReadback,
-  verifyReadbackRetry,
-  type FileProtocolProps,
-  xmodemReceive,
-  xmodemSend,
-  ymodemReceive,
-  ymodemSend,
-  zmodemReceive,
-  zmodemSend,
-  zmodemArmReceive,
-} from "./file-protocol-actions";
-import { AsciiTransfer } from "./ascii-transfer";
-import { TransferReadback } from "./transfer-readback";
-import { DeviceFilesTool } from "./device-files-tool";
-import type { FirmwareTask } from "./use-firmware-task";
-import {
-  deviceFileActions,
-  deviceFilesCreate,
-  deviceFilesDelete,
-  deviceFilesList,
-  deviceFilesRead,
-} from "./device-files-model";
-import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
-import { YmodemTransfer } from "./ymodem-transfer";
-import { KermitTransfer, ZmodemTransfer } from "./zmodem-transfer";
+import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
 import { UartWaveformTool } from "./uart-waveform-tool";
 import { waveformActions } from "./uart-waveform-model";
 import type { CommandSequenceDraft } from "./command-sequence-tool";
@@ -131,9 +101,6 @@ const TestSuiteTool = lazy(async () => ({
 const RuleTriggerTool = lazy(async () => ({
   default: (await import("./rule-trigger-tool")).RuleTriggerTool,
 }));
-const FirmwareTool = lazy(async () => ({
-  default: (await import("./firmware-tool")).FirmwareTool,
-}));
 const TrustedScriptTool = lazy(() => import("./trusted-script-tool"));
 const SessionTemplateTool = lazy(() => import("./session-template-tool"));
 const ConnectionSequenceTool = lazy(() => import("./connection-sequence-tool"));
@@ -156,9 +123,8 @@ export function WorkbenchTools({
   onAcknowledged,
   onLoaded,
   onCancelOperation,
-  firmwareTask,
 }: {
-  tool: WorkbenchTool;
+  tool: Exclude<WorkbenchTool, "transfer">;
   context: WorkbenchToolContext;
   host: HostContextValue;
   base?: WorkspaceDocumentResult;
@@ -170,7 +136,6 @@ export function WorkbenchTools({
     operation: Operation,
     signal?: AbortSignal,
   ) => Promise<void>;
-  firmwareTask?: FirmwareTask;
 }) {
   const { t } = useI18n();
   const labels = useMemo(() => workbenchToolLabels(t), [t]);
@@ -222,11 +187,8 @@ export function WorkbenchTools({
       },
     ];
   }, [captureEligible, hostId, kind, id, sessionId, sessionEpoch]);
-  const attachmentKey = JSON.stringify([
-    host.connection?.attachment.hostId,
-    host.connection?.attachment.instanceEpoch,
-    host.connection?.generation,
-  ]);
+  const { attachmentKey, requireAllowed, invoke, watchActions } =
+    useWorkbenchToolAccess(host);
   const documentKey = JSON.stringify([
     attachmentKey,
     stateScopeKey(base?.scope),
@@ -270,29 +232,6 @@ export function WorkbenchTools({
     if (!sameWorkspace(current, draft ?? base.document.value))
       onChange(current);
   }, [tool, base, documentKey, context, draft, onChange]);
-  const requireAllowed = async (
-    input: HostInvocation,
-    signal?: AbortSignal,
-  ) => {
-    if (
-      !host.state.catalog.some(
-        (spec) =>
-          spec.actionId === input.actionId &&
-          spec.targetKinds.includes(input.target.kind),
-      )
-    )
-      throw new Error("ACTION_UNAVAILABLE");
-    const check = await host.checkAction(
-      { actionId: input.actionId, target: input.target, params: input.params },
-      signal,
-    );
-    signal?.throwIfAborted();
-    if (!check.allowed) throw { code: "PERMISSION_DENIED" };
-  };
-  const invoke: HostContextValue["invoke"] = async (input, signal) => {
-    await requireAllowed(input, signal);
-    return host.invoke(input, signal);
-  };
   const call = (
     actionId: string,
     target: Target,
@@ -305,7 +244,6 @@ export function WorkbenchTools({
     kind: string;
     id: string;
   }): Target => ({ hostId: ref.hostId, kind: ref.kind, id: ref.id });
-  const watchHostActions = host.watchActions;
   const catalog = host.state.catalog;
   const connection = host.connection;
   const readQueue = useCallback(
@@ -339,30 +277,6 @@ export function WorkbenchTools({
       return result.value;
     },
     [connection],
-  );
-  const watchActions = useCallback<HostContextValue["watchActions"]>(
-    (inputs, listener) =>
-      watchHostActions(inputs, (values) =>
-        listener(
-          values.map((value) =>
-            catalog.some(
-              (spec) =>
-                spec.actionId === value.input.actionId &&
-                spec.targetKinds.includes(value.input.target.kind),
-            )
-              ? value
-              : {
-                  ...value,
-                  result: {
-                    actionId: value.input.actionId,
-                    target: value.input.target,
-                    allowed: false,
-                  },
-                },
-          ),
-        ),
-      ),
-    [watchHostActions, catalog],
   );
   const hasModbusSlave = supportsModbusSlave(catalog);
   function protocolSessionAccess() {
@@ -821,235 +735,7 @@ export function WorkbenchTools({
       </div>
     );
   }
-  if (tool === "transfer") {
-    const target = context.target;
-    const session = context.session;
-    const key = `${attachmentKey}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
-    const nativeProtocol: FileProtocolProps | undefined =
-      connection && !host.browserFile
-        ? {
-            t,
-            host,
-            operations: host.state.operations,
-            target,
-            disabled:
-              !ready ||
-              !target ||
-              context.isReplay ||
-              session?.state !== "open" ||
-              session.readOnly ||
-              session.capabilities.semantics !== "stream",
-            revision: session?.revision,
-            operationText: labels.transfer.operationText,
-            readCursor: (signal) =>
-              target
-                ? readSequenceCursor(connection, target, signal)
-                : Promise.reject(new Error("SESSION_NOT_OPEN")),
-            cancel: onCancelOperation,
-          }
-        : undefined;
-    const available = (actions: readonly string[]) =>
-      actions.every((id) => catalog.some((entry) => entry.actionId === id));
-    const device =
-      session &&
-      host.state.devices.find(
-        (item) =>
-          item.deviceId === session.deviceId && item.hostId === target?.hostId,
-      );
-    const revealedDeviceFile =
-      context.revealedOperationId &&
-      [...host.state.operations, ...host.state.operationSummaries].find(
-        (entry) =>
-          entry.operationId === context.revealedOperationId &&
-          Object.values(deviceFileActions).some(
-            (action) => action === entry.actionId,
-          ),
-      );
-    const revealCreate =
-      revealedDeviceFile && revealedDeviceFile.actionId === deviceFilesCreate;
-    return (
-      <FileTransferModes
-        t={t}
-        initialMode={
-          revealedDeviceFile
-            ? "deviceFiles"
-            : firmwareTask?.job
-              ? "firmware"
-              : "raw"
-        }
-        firmware={
-          firmwareTask &&
-          connection?.generation &&
-          isTauri() &&
-          !connection.browser &&
-          !connection.lanRoute ? (
-            <Suspense
-              fallback={<p role="status">{t("workbench.firmware.loading")}</p>}
-            >
-              <FirmwareTool
-                t={t}
-                generation={connection.generation}
-                hostId={connection.attachment.hostId}
-                ready={ready}
-                target={target}
-                deviceName={device?.systemName ?? session?.deviceId ?? ""}
-                eligible={
-                  ready &&
-                  !!target &&
-                  !context.isReplay &&
-                  session?.state === "open" &&
-                  !session.readOnly &&
-                  device?.fingerprint.transport === "serial"
-                }
-                task={firmwareTask}
-              />
-            </Suspense>
-          ) : undefined
-        }
-        deviceFiles={
-          connection && available([deviceFilesList, deviceFilesRead]) ? (
-            <DeviceFilesTool
-              key={key}
-              t={t}
-              host={host}
-              operations={host.state.operations}
-              target={target}
-              disabled={
-                !ready ||
-                !target ||
-                context.isReplay ||
-                session?.state !== "open" ||
-                session.readOnly ||
-                session.capabilities.semantics !== "stream"
-              }
-              deviceName={device?.systemName ?? session?.deviceId ?? ""}
-              initialMode={revealCreate ? "create" : undefined}
-              deleteAvailable={available([deviceFilesDelete])}
-              createSource={
-                available([deviceFilesCreate])
-                  ? host.browserFile
-                    ? { kind: "browser" }
-                    : { kind: "native", readMetadata: host.fileMetadata }
-                  : undefined
-              }
-              revision={session?.revision}
-              operationText={labels.transfer.operationText}
-              readCursor={(signal) =>
-                target
-                  ? readSequenceCursor(connection, target, signal)
-                  : Promise.reject(new Error("SESSION_NOT_OPEN"))
-              }
-              cancel={onCancelOperation}
-            />
-          ) : undefined
-        }
-        protocol={
-          nativeProtocol && available([xmodemSend, xmodemReceive]) ? (
-            <XmodemTransfer key={key} {...nativeProtocol} />
-          ) : undefined
-        }
-        batch={
-          nativeProtocol && available([ymodemSend, ymodemReceive]) ? (
-            <YmodemTransfer key={key} {...nativeProtocol} />
-          ) : undefined
-        }
-        resumable={
-          nativeProtocol && available([zmodemSend, zmodemReceive]) ? (
-            <ZmodemTransfer
-              key={key}
-              {...nativeProtocol}
-              canArmReceive={available([zmodemArmReceive])}
-            />
-          ) : undefined
-        }
-        textFile={
-          nativeProtocol && available([asciiSend]) ? (
-            <AsciiTransfer key={key} {...nativeProtocol} />
-          ) : undefined
-        }
-        kermit={
-          nativeProtocol && available([kermitSend, kermitReceive]) ? (
-            <KermitTransfer key={key} {...nativeProtocol} />
-          ) : undefined
-        }
-        readback={
-          nativeProtocol && available([verifyReadback]) ? (
-            <TransferReadback
-              key={key}
-              {...nativeProtocol}
-              canRetry={
-                !nativeProtocol.disabled && available([verifyReadbackRetry])
-              }
-              disabled={
-                !ready ||
-                !target ||
-                context.isReplay ||
-                session?.state !== "open" ||
-                session.capabilities.semantics !== "stream"
-              }
-            />
-          ) : undefined
-        }
-      >
-        <TransferOptions
-          operations={host.state.operations}
-          onCancel={onCancelOperation}
-          readTransferProgress={
-            catalog.some((entry) => entry.actionId === "transfer.readProgress")
-              ? host.readTransferProgress
-              : undefined
-          }
-          watchActions={watchActions}
-          target={context.target}
-          contextKey={`${attachmentKey}:${context.session?.sessionId}:${context.session?.sessionEpoch}`}
-          labels={labels.transfer}
-          writeWaitMs={sendWaitMs(
-            context.session?.configuration ?? defaults.serialConfiguration,
-            4096,
-            context.writeWaitMode,
-          )}
-          disabled={
-            !ready ||
-            !context.target ||
-            context.isReplay ||
-            context.session?.state !== "open" ||
-            context.session.readOnly
-          }
-          browserFile={host.browserFile}
-          lanFileTransfer={host.lanFileTransfer}
-          observeTransfer={context.observeFileTransfer}
-          sessionRevision={context.session?.revision}
-          browserTransferAvailable={catalog.some(
-            (entry) =>
-              entry.actionId === "transfer.file" &&
-              entry.targetKinds.includes("session"),
-          )}
-          pickSource={
-            host.browserFile || host.lanFileTransfer
-              ? undefined
-              : (signal) => host.pickFile("source", signal)
-          }
-          pickDroppedSource={host.pickDroppedFile}
-          readSource={host.readFile}
-          onTransfer={
-            context.target && !host.browserFile && !host.lanFileTransfer
-              ? (params, signal, expectedRevision) =>
-                  invoke(
-                    {
-                      actionId: "transfer.file",
-                      target: context.target!,
-                      params,
-                      executionMode: "independent",
-                      expectedRevision,
-                    },
-                    signal,
-                  )
-              : undefined
-          }
-        />
-      </FileTransferModes>
-    );
-  }
+
   if (
     tool === "repeatSend" ||
     tool === "calendarSchedule" ||

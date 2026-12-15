@@ -79,6 +79,7 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     "code-block-",
     "highlight-rule-controls-",
     "workbench-tools-",
+    "transfer-panel-",
     "workspace-editor-",
     "command-sequence-tool-",
     "test-suite-tool-",
@@ -225,6 +226,61 @@ test("manual recording recovers from an interrupted script download", async ({
   ).toBeEnabled();
 });
 
+test("file transfer opens independently without selecting a file or sending", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  const item = page.getByRole("menuitem", {
+    name: "File transfer",
+    exact: true,
+  });
+  await item.click({ trial: true });
+  const start = await page.evaluate(() => performance.now());
+  await item.click();
+  const dialog = page.getByRole("dialog", {
+    name: "File transfer",
+    exact: true,
+  });
+  await expect(
+    dialog.getByRole("button", { name: "Select source file", exact: true }),
+  ).toBeEnabled();
+  const record = await page.evaluate(scriptSnapshot, start);
+  await writeFile(
+    info.outputPath("transfer.json"),
+    JSON.stringify(record, null, 2),
+  );
+  expect(
+    record.scripts.some(({ file }) => file?.startsWith("transfer-panel-")),
+  ).toBe(true);
+  expect(
+    record.scripts.filter(
+      ({ file }) =>
+        file?.startsWith("workbench-tools-") ||
+        file?.startsWith("manual-send-recording-") ||
+        file?.startsWith("firmware-tool-"),
+    ),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) => call.actionId === "transfer.file",
+      ),
+    ),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.filePickerCalls),
+  ).toHaveLength(0);
+});
+
 test("connection parameters load without unrelated editors and automation panels", async ({
   page,
 }, info) => {
@@ -253,6 +309,7 @@ test("connection parameters load without unrelated editors and automation panels
   expect(
     record.scripts.filter(
       ({ file }) =>
+        file?.startsWith("transfer-panel-") ||
         file?.startsWith("capture-tools-") ||
         file?.startsWith("diagnostic-panel-") ||
         file?.startsWith("framing-tool-") ||

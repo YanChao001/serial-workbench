@@ -2,7 +2,6 @@ import type { Translate } from "@/i18n/translate";
 import type { SessionControlsLabels } from "./session-controls";
 import type { DeviceLibraryLabels } from "./device-library";
 import type { WorkspaceEditorLabels } from "./workspace-editor";
-import type { TransferOptionsLabels } from "./transfer-options";
 import type { CaptureToolsLabels } from "./capture-tools";
 import { operationText } from "./operation-text";
 import { nativeErrorText } from "@/lib/native-error";
@@ -274,47 +273,6 @@ export function workbenchToolLabels(t: Translate) {
     order: t("workbench.tools.order"),
     editedWhileSaving: t("workbench.tools.editedWhileSaving"),
   };
-  const transfer: TransferOptionsLabels = {
-    cancel: t("workbench.cancel"),
-    cancelRequested: t("workbench.cancelRequested"),
-    operationText: operationText(t, (code) => nativeErrorText({ code }, t)),
-    basic: t("workbench.tools.basic"),
-    advanced: t("workbench.tools.advanced"),
-    fileSize: t("workbench.tools.fileSize"),
-    transferOptions: t("workbench.tools.transferOptions"),
-    selectSource: t("workbench.tools.selectSource"),
-    dropSource: t("workbench.tools.dropSource"),
-    source: t("workbench.tools.source"),
-    offset: t("workbench.tools.offset"),
-    length: t("workbench.tools.length"),
-    chunkBytes: t("workbench.tools.chunkBytes"),
-    bytesPerSecond: t("workbench.tools.bytesPerSecond"),
-    interChunkMs: t("workbench.tools.interChunkMs"),
-    writeWaitMs: t("workbench.tools.writeWaitMs"),
-    preview: t("workbench.tools.preview"),
-    sendFile: t("workbench.tools.sendFile"),
-    invalidRange: t("workbench.tools.invalidRange"),
-    invalidTransferOptions: t("workbench.tools.invalidTransferOptions"),
-    browserFile: {
-      unavailable: t("workbench.tools.browserFile.unavailable"),
-      invalidFile: t("workbench.tools.browserFile.invalidFile"),
-      sample: t("workbench.tools.browserFile.sample"),
-      samplePending: t("workbench.tools.browserFile.samplePending"),
-      sampleUnavailable: t("workbench.tools.browserFile.sampleUnavailable"),
-      upload: t("workbench.tools.browserFile.upload"),
-      submitting: t("workbench.tools.browserFile.submitting"),
-      cancelUpload: t("workbench.tools.browserFile.cancelUpload"),
-      uploadCancelled: t("workbench.tools.browserFile.uploadCancelled"),
-      stopSending: t("workbench.tools.browserFile.stopSending"),
-      receiptPending: t("workbench.tools.browserFile.receiptPending"),
-      checkReceipt: t("workbench.tools.browserFile.checkReceipt"),
-      noReceipt: t("workbench.tools.browserFile.noReceipt"),
-    },
-    transferEvidence: t("workbench.tools.transferEvidence"),
-    unavailable: t("workbench.tools.unavailable"),
-    draft: t("workbench.tools.draft"),
-    saveUnavailable: t("workbench.tools.saveUnavailable"),
-  };
   const captureTools: CaptureToolsLabels = {
     operationText: operationText(t, (code) => nativeErrorText({ code }, t)),
     recording: t("workbench.tools.recording"),
@@ -491,7 +449,6 @@ export function workbenchToolLabels(t: Translate) {
     parameters,
     devices,
     workspace,
-    transfer,
     captureTools,
     diagnostics,
   };
