@@ -1038,6 +1038,26 @@ test("Modbus registers watch confirmed values and write the selected register wo
     .click();
   await page
     .getByRole("option", {
+      name: en["workbench.registers.format.f32"],
+      exact: true,
+    })
+    .click();
+  const floatValue = view.getByRole("textbox", {
+    name: en["workbench.registers.writeValue"],
+  });
+  const sendFloat = view.getByRole("button", { name: "Write value · FC16" });
+  await floatValue.fill("1e-50");
+  await expect(sendFloat).toBeDisabled();
+  await expect(
+    view.getByText(en["workbench.registers.invalidWrite"]),
+  ).toBeVisible();
+  await floatValue.fill("0");
+  await expect(sendFloat).toBeEnabled();
+  await view
+    .getByRole("combobox", { name: en["workbench.registers.format"] })
+    .click();
+  await page
+    .getByRole("option", {
       name: en["workbench.registers.format.u32"],
       exact: true,
     })
@@ -1294,11 +1314,25 @@ test("Modbus registers watch confirmed values and write the selected register wo
     view.getByRole("button", { name: "Write value · FC16" }),
   ).toHaveCount(0);
   await expect(slider).toHaveCount(0);
-  await view.getByRole("button", { name: "Read once · FC04" }).click();
+  await watch.click();
   await expect(view.getByRole("status")).toContainText(/Device exception.*2/);
+  await expect(watch).toBeEnabled();
+  await page.waitForTimeout(400);
   await expect(data).toHaveCount(0);
   await expect(readback).toHaveCount(0);
   expect(await transactions()).toHaveLength(settledCount + 9);
+
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    fixtureResult("register-watch-timeout", undefined, { ignoredFrames: 0 }),
+  );
+  await watch.click();
+  await expect(view.getByRole("status")).toHaveText(
+    en["workbench.timeline.outcome.response_timeout"],
+  );
+  await expect(watch).toBeEnabled();
+  await page.waitForTimeout(400);
+  expect(await transactions()).toHaveLength(settledCount + 10);
 });
 
 test("the live Modbus slave uses its Host session and commits the settled model", async ({
