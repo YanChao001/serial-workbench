@@ -36,7 +36,7 @@ function waitForEvent(
   });
 }
 
-function socketConnection(socket: Socket): TransportConnection {
+export function socketConnection(socket: Socket): TransportConnection {
   let fault: Error | undefined;
   socket.on("error", (error) => {
     fault = error;
