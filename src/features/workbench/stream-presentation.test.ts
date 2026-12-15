@@ -7,6 +7,7 @@ import {
 } from "@/lib/receive-history";
 import {
   compactStreamTime,
+  compileTimePattern,
   presentStreamTimes,
   streamDuration,
   streamTimeTitle,
@@ -20,6 +21,52 @@ it("shows local wall time with milliseconds without a UTC suffix", () => {
   expect(compactStreamTime("2026-11-11T05:50:01.001Z", "UTC")).toBe(
     "2026-11-11 05:50:01.001",
   );
+});
+
+it("formats custom local and UTC timestamps after conversion and precision limiting", () => {
+  const stamp = "2026-11-11T01:02:03.123456789+08:00";
+  const options = {
+    format: "customUtc",
+    unit: "ns",
+    resolutionNs: "1000",
+    pattern: compileTimePattern("DD/MM/YYYY HH:mm:ss"),
+  } as const;
+  expect(compactStreamTime(stamp, undefined, options)).toBe(
+    "10/11/2026 17:02:03.123456Z",
+  );
+  expect(
+    compactStreamTime(stamp, "Asia/Shanghai", {
+      ...options,
+      format: "customLocal",
+      pattern: compileTimePattern("HHmmss YYYY.MM.DD"),
+    }),
+  ).toBe("010203.123456 2026.11.11");
+  expect(
+    compactStreamTime(stamp, undefined, {
+      ...options,
+      pattern: compileTimePattern("HH:mm"),
+    }),
+  ).toBe("17:02Z");
+  expect(
+    compactStreamTime(stamp, undefined, {
+      ...options,
+      pattern: compileTimePattern("HH:xx:ss"),
+    }),
+  ).toBe("2026-11-10 17:02:03.123456Z");
+  expect(compactStreamTime("bad", undefined, options)).toBe("bad");
+});
+it("rejects partial, repeated or unsupported timestamp fields", () => {
+  for (const pattern of [
+    "",
+    "--",
+    "YYYY-",
+    " HH:mm",
+    "HH:MM:ss HH",
+    "YYYY-M-DD",
+    "HH:mm:ss\\n",
+    "HH:xx:ss",
+  ])
+    expect(compileTimePattern(pattern)).toBeUndefined();
 });
 
 function source(ns: string, clockId = "clock"): StreamItem {

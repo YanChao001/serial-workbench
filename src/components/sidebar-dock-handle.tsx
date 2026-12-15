@@ -66,7 +66,6 @@ export function SidebarDockHandle({
         type="button"
         className="block w-full cursor-grab touch-none truncate text-start active:cursor-grabbing focus-visible:outline-1 focus-visible:-outline-offset-1"
         title={label}
-        aria-label={label}
         onPointerDown={(event) => {
           if (event.button !== 0 || !event.isPrimary) return;
           suppress.current = false;
@@ -105,6 +104,7 @@ export function SidebarDockHandle({
         }}
       >
         {children}
+        <span className="sr-only"> {label}</span>
       </button>
       {preview &&
         createPortal(

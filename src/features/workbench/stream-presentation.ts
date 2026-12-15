@@ -105,24 +105,60 @@ export const timeFormats = [
   "localDateTime",
   "localTimeOnly",
   "utcDateTime",
+  "customLocal",
+  "customUtc",
 ] as const;
 export type StreamTimeFormat = (typeof timeFormats)[number];
 export const timeUnits = ["s", "ms", "µs", "ns"] as const;
 export type StreamTimeUnit = (typeof timeUnits)[number];
 const fractionalDigits = { s: 0, ms: 3, µs: 6, ns: 9 };
 
+export const defaultTimePattern = "YYYY-MM-DD HH:mm:ss";
+export type TimePattern = (text: string) => string;
+
+// 仅在模板改变时解析。输入是已转换时区并限制精度的日期时间，秒包含可用的小数。
+export function compileTimePattern(pattern: string): TimePattern | undefined {
+  const parts = pattern.split(/(YYYY|MM|DD|HH|mm|ss)/u);
+  const fields = new Set<string>();
+  for (const [index, part] of parts.entries()) {
+    if (index % 2 === 0) {
+      if (!/^[ .:/-]*$/u.test(part)) return;
+    } else {
+      if (fields.has(part)) return;
+      fields.add(part);
+    }
+  }
+  if (!fields.size || parts[0] || parts.at(-1)) return;
+  return (text) => {
+    const start = text.indexOf(" ");
+    const values: Record<string, string> = {
+      YYYY: text.slice(0, start - 6),
+      MM: text.slice(start - 5, start - 3),
+      DD: text.slice(start - 2, start),
+      HH: text.slice(start + 1, start + 3),
+      mm: text.slice(start + 4, start + 6),
+      ss: text.slice(start + 7),
+    };
+    let result = "";
+    for (const part of parts) result += values[part] ?? part;
+    return result;
+  };
+}
+
 export function compactStreamTime(
   absolute: string,
   timeZone?: string,
   options?: {
     format: StreamTimeFormat;
+    pattern?: TimePattern;
     unit: StreamTimeUnit;
     resolutionNs: string;
   },
 ): string {
   const value = new Date(absolute);
   if (!Number.isFinite(value.getTime())) return absolute;
-  const utc = options?.format === "utcDateTime";
+  const utc =
+    options?.format === "utcDateTime" || options?.format === "customUtc";
   let text: string;
   if (utc) text = value.toISOString().slice(0, -1).replace("T", " ");
   else {
@@ -154,6 +190,11 @@ export function compactStreamTime(
       /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/iu.exec(absolute)?.[1]?.slice(0, digits);
     text = text.slice(0, -4) + (fraction ? "." + fraction : "");
   }
+  if (
+    options?.pattern &&
+    (options.format === "customUtc" || options.format === "customLocal")
+  )
+    text = options.pattern(text);
   return text + (utc ? "Z" : "");
 }
 
@@ -197,6 +238,11 @@ export type StreamPresentationLabels = {
   localDateTime: string;
   localTimeOnly: string;
   utcDateTime: string;
+  customLocal: string;
+  customUtc: string;
+  timePattern: string;
+  timePatternHelp: string;
+  invalidTimePattern: string;
   timePrecision: string;
   durationUnit: string;
   timePrecisionHelp: string;

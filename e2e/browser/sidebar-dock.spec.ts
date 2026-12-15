@@ -122,6 +122,9 @@ test("sidebar heading previews, cancels and saves docking without starting I/O",
   const handle = page
     .locator("#app-sidebar")
     .getByRole("button", { name: "Dock sidebar on the right" });
+  await expect(handle).toHaveAccessibleName(
+    "Workspace Dock sidebar on the right",
+  );
   const edge = page.locator("[data-sidebar-drop]");
   async function drag() {
     await handle.hover();

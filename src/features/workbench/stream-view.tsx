@@ -94,6 +94,9 @@ import {
   streamTimeTitle,
   terminalTypographyStyle,
   compactStreamTime,
+  compileTimePattern,
+  defaultTimePattern,
+  type TimePattern,
   timeFormats,
   timeUnits,
   workbenchStatus,
@@ -235,6 +238,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   replayLabel,
   missingTime,
   timeFormat,
+  timePattern,
   timeUnit,
   relativeTime,
   direction,
@@ -246,6 +250,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   replayLabel?: string;
   missingTime: string;
   timeFormat: StreamTimeFormat;
+  timePattern?: TimePattern;
   timeUnit: StreamTimeUnit;
   /** Undefined in wall-clock mode. Null means the selected delta is unavailable. */
   relativeTime?: string | null;
@@ -261,6 +266,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
       ? absolute && time
         ? compactStreamTime(absolute, undefined, {
             format: timeFormat,
+            pattern: timePattern,
             unit: timeUnit,
             resolutionNs: time.precision.resolutionNs,
           })
@@ -501,6 +507,14 @@ export function StreamView({
   >("absolute");
   const [timeFormat, setTimeFormat] =
     useState<StreamTimeFormat>("localDateTime");
+  const [patternText, setPatternText] = useState(defaultTimePattern);
+  const customFormat =
+    timeMode === "absolute" &&
+    (timeFormat === "customLocal" || timeFormat === "customUtc");
+  const timePattern = useMemo(
+    () => (customFormat ? compileTimePattern(patternText) : undefined),
+    [customFormat, patternText],
+  );
   const [wallUnit, setWallUnit] = useState<StreamTimeUnit>("ms");
   const [durationUnit, setDurationUnit] = useState<StreamTimeUnit>("ns");
   const timeUnit = timeMode === "absolute" ? wallUnit : durationUnit;
@@ -1843,6 +1857,7 @@ export function StreamView({
               replayLabel={replay ? presentationLabels.replay : undefined}
               missingTime={presentationLabels.missingTime}
               timeFormat={timeFormat}
+              timePattern={timePattern}
               timeUnit={timeUnit}
               relativeTime={
                 timeMode === "absolute"
@@ -1981,6 +1996,7 @@ export function StreamView({
     projected,
     timeMode,
     timeFormat,
+    timePattern,
     timeUnit,
     mode,
     typographyStyle,
@@ -2466,6 +2482,35 @@ export function StreamView({
                       </SelectContent>
                     </Select>
                   </label>
+                )}
+                {customFormat && (
+                  <div className="grid gap-1">
+                    <label htmlFor={id + "-pattern"}>
+                      {presentationLabels.timePattern}
+                    </label>
+                    <Input
+                      id={id + "-pattern"}
+                      value={patternText}
+                      maxLength={32}
+                      spellCheck={false}
+                      autoComplete="off"
+                      className="font-mono"
+                      aria-invalid={!timePattern}
+                      aria-describedby={id + "-pattern-help"}
+                      onChange={(event) => setPatternText(event.target.value)}
+                    />
+                    <p
+                      className="text-xs text-muted-foreground"
+                      id={id + "-pattern-help"}
+                    >
+                      {presentationLabels.timePatternHelp}
+                    </p>
+                    {!timePattern && (
+                      <p role="status" className="text-xs text-destructive">
+                        {presentationLabels.invalidTimePattern}
+                      </p>
+                    )}
+                  </div>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span id={id + "-time-unit"}>
