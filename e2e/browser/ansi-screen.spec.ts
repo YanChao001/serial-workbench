@@ -155,8 +155,20 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
   ).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
+  await input.evaluate((field) => {
+    if (!(field instanceof HTMLTextAreaElement))
+      throw new Error("Expected xterm input");
+    field.addEventListener(
+      "focus",
+      () => {
+        field.dataset.readonlyOnFocus = String(field.readOnly);
+      },
+      { once: true },
+    );
+  });
   await keyboard.click();
   await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("data-readonly-on-focus", "false");
 
   const source = workbenchStreamItems().find(
     (item) => item.kind === "source" && item.event.kind === "rx",
