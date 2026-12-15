@@ -2661,6 +2661,7 @@ export const en = {
   "manualRecording.description":
     "Records confirmed writes and wait times. Use Send credential to record a slot for a secret.",
   "manualRecording.referenceBytes": "Store sent bytes as input references",
+  "manualRecording.loadFailed": "Couldn’t load manual recording.",
   "manualRecording.start": "Start recording",
   "manualRecording.stop": "Stop recording",
   "manualRecording.review": "Review in command sequence",

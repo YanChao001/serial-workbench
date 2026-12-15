@@ -34,6 +34,7 @@ import {
 } from "./test-fixtures";
 import * as streamModel from "./stream-model";
 import { workbenchToolLabels } from "./tool-labels";
+import { workbenchLayoutLabels } from "./layout-labels";
 import { createTranslator } from "@/i18n/translate";
 import { en } from "@/i18n/en";
 import { zhCN } from "@/i18n/zh-CN";
@@ -1252,7 +1253,7 @@ async function namedSessionConnection(
 it("keeps the active manual recording when a file transfer temporarily owns the port", async () => {
   const adapter = host();
   adapter.connection = await namedSessionConnection();
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   const recording = toolLabels.manualRecording!;
   const layout = () => (
     <WorkspaceLayout
@@ -1267,7 +1268,9 @@ it("keeps the active manual recording when a file transfer temporarily owns the 
   await screen.findByRole("tab", { name: "Virtual serial" });
   const recorder = () => screen.getByRole("button", { name: recording.title });
   fireEvent.click(recorder());
-  fireEvent.click(await screen.findByRole("button", { name: recording.start }));
+  const start = await screen.findByRole("button", { name: recording.start });
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
   const current = session();
   adapter.state = {
     ...adapter.state,
@@ -1433,7 +1436,7 @@ it.each(["", " \t ", "  Motor controller  ", "串口 A"])(
 );
 it("requests actual enumeration only when the COM picker opens and retains the draft", async () => {
   const adapter = host();
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   render(
     <WorkspaceLayout host={adapter} labels={labels} toolLabels={toolLabels} />,
   );
@@ -1517,7 +1520,7 @@ it("warns of a possible reset only before opening a physical serial port", async
 it("keeps the parameter action compact and exposes the current serial summary on focus", async () => {
   const adapter = host();
   adapter.state.sessions = [];
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   render(
     <WorkspaceLayout host={adapter} labels={labels} toolLabels={toolLabels} />,
   );
@@ -1535,7 +1538,7 @@ it("enables the dedicated controls entry only for an open serial session", async
     adapter.state.sessions = [session()];
     return session();
   });
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   const renderTool = vi.fn((tool: string) => <div data-tool={tool} />);
   const view = render(
     <WorkspaceLayout
@@ -1680,7 +1683,7 @@ it.each(["removed", "rebound", "reconfigured", "opened read-only"])(
     const user = userEvent.setup();
     const favorite = document.bindings[1]!;
     const saved = { ...document, favoriteBindingIds: [favorite.bindingId] };
-    const layout = workbenchToolLabels(workbenchI18n.t).layout;
+    const layout = workbenchLayoutLabels(workbenchI18n.t).layout;
     const content = (workspace: WorkspaceDocument) => (
       <WorkspaceLayout
         host={adapter}
@@ -1761,7 +1764,7 @@ it("reviews the saved binding after an identity mismatch, then offers the newly 
   const tools = vi.fn(
     (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
   );
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   const content = (workspace: WorkspaceDocument) => (
     <WorkspaceLayout
       host={adapter}
@@ -1824,7 +1827,7 @@ it.each(["templateConnection", "connectionSequence"] as const)(
   async (key) => {
     const { adapter, document, first } = deviceSelectionFixture();
     adapter.connectionSequenceIntent = vi.fn();
-    const { layout } = workbenchToolLabels(workbenchI18n.t);
+    const { layout } = workbenchLayoutLabels(workbenchI18n.t);
     const tools = vi.fn(
       (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
     );
@@ -1905,7 +1908,8 @@ it.each(["templateConnection", "connectionSequence"] as const)(
 );
 
 function connectionDiagnostic(adapter: WorkbenchHost) {
-  const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+  const { layout } = workbenchLayoutLabels(workbenchI18n.t);
+  const { diagnostics } = workbenchToolLabels(workbenchI18n.t);
   const content = () => (
     <WorkspaceLayout
       host={adapter}
@@ -2137,7 +2141,8 @@ it.each(["COM5", "COM14"])(
   "blocks the unconfirmed port in diagnostics, then opens the selected %s",
   async (port) => {
     const { adapter, document, first, second } = deviceSelectionFixture();
-    const { layout, diagnostics } = workbenchToolLabels(workbenchI18n.t);
+    const { layout } = workbenchLayoutLabels(workbenchI18n.t);
+    const { diagnostics } = workbenchToolLabels(workbenchI18n.t);
     const user = userEvent.setup();
     const tools = vi.fn((tool: WorkbenchTool, context: WorkbenchToolContext) =>
       tool === "diagnostics" ? (
@@ -2238,7 +2243,7 @@ it.each(["same", "replacement"])(
   async (choice) => {
     const { adapter, document, first, secondSession } =
       deviceSelectionFixture();
-    const { layout } = workbenchToolLabels(workbenchI18n.t);
+    const { layout } = workbenchLayoutLabels(workbenchI18n.t);
     const tools = vi.fn(
       (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
     );
@@ -2367,7 +2372,7 @@ it("targets the chosen serial device for controls while another session view sta
       systemName: "Offline serial",
     },
   ];
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   render(
     <WorkspaceLayout
       host={adapter}
@@ -2393,8 +2398,8 @@ it("targets the chosen serial device for controls while another session view sta
 });
 it("keeps the workspace entry stable while loading and localizes only its unnamed presentation", async () => {
   const adapter = host();
-  const english = workbenchToolLabels(createTranslator(en)).layout;
-  const chinese = workbenchToolLabels(createTranslator(zhCN)).layout;
+  const english = workbenchLayoutLabels(createTranslator(en)).layout;
+  const chinese = workbenchLayoutLabels(createTranslator(zhCN)).layout;
   const content = (
     toolLabels: typeof english,
     initialWorkspace?: WorkspaceDocument,
@@ -2424,7 +2429,7 @@ it("keeps the workspace entry stable while loading and localizes only its unname
   expect(entry).toHaveTextContent("");
 });
 it("returns keyboard menu tools and internal tool jumps to the permanent menu trigger", async () => {
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   render(
     <WorkspaceLayout
       host={host()}
@@ -2510,7 +2515,7 @@ it("returns focus to the adjacent view after deleting the selected tab", async (
 it("saves the current window layout only on explicit save and keeps later runtime tabs when its receipt arrives", async () => {
   const adapter = host(),
     save = vi.fn().mockResolvedValue(undefined);
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   const view = render(
     <WorkspaceLayout
       host={adapter}
@@ -2548,7 +2553,7 @@ it("keeps a newer drag when the saved panel height arrives late", async () => {
   const adapter = host();
   const original = workspacePreset(adapter, "9600");
   const save = vi.fn().mockResolvedValue(undefined);
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   const content = (document: WorkspaceDocument) => (
     <WorkspaceLayout
       host={adapter}
@@ -2601,7 +2606,7 @@ it("keeps formats edited while a layout save waits for its late receipt", async 
     .fn()
     .mockReturnValueOnce(waiting)
     .mockResolvedValue(undefined);
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   const content = (document: WorkspaceDocument) => (
     <WorkspaceLayout
       host={adapter}
@@ -2663,7 +2668,7 @@ it("applies same-workspace editor formats ahead of earlier runtime overrides whe
   const adapter = host();
   const original = workspacePreset(adapter, "9600");
   const save = vi.fn().mockResolvedValue(undefined);
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   const content = (document: WorkspaceDocument) => (
     <WorkspaceLayout
       host={adapter}
@@ -2737,7 +2742,7 @@ it("keeps runtime formats when same-workspace view metadata changes without a fo
   const adapter = host();
   const original = workspacePreset(adapter, "9600");
   const save = vi.fn().mockResolvedValue(undefined);
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   const content = (document: WorkspaceDocument) => (
     <WorkspaceLayout
       host={adapter}
@@ -2805,7 +2810,7 @@ it.each(["add", "remove", "replace"] as const)(
       captures: change === "remove" ? [] : [imported],
     };
     const save = vi.fn().mockResolvedValue(undefined);
-    const tools = workbenchToolLabels(createTranslator(en)).layout;
+    const tools = workbenchLayoutLabels(createTranslator(en)).layout;
     const content = (document: WorkspaceDocument) => (
       <WorkspaceLayout
         host={adapter}
@@ -2974,7 +2979,7 @@ it("ends a frozen view when access to the current stream is revoked", async () =
 });
 it("keeps only uncleared history in a read-only dialog after reconnect and closes it on revocation", async () => {
   const adapter = host();
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   const content = () => (
     <WorkspaceLayout host={adapter} labels={labels} toolLabels={toolLabels} />
   );
@@ -3030,7 +3035,7 @@ it("keeps only uncleared history in a read-only dialog after reconnect and close
 });
 it("clears only the current view and shows new data after the bounded reader trims the cleared marker", async () => {
   const adapter = host();
-  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const toolLabels = workbenchLayoutLabels(createTranslator(en)).layout;
   adapter.state.streams = new Map([
     [
       "session",
@@ -3067,7 +3072,7 @@ it("clears only the current view and shows new data after the bounded reader tri
 });
 async function draftToolFixture() {
   const adapter = host();
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   render(
     <WorkspaceLayout
       host={adapter}
@@ -3936,7 +3941,7 @@ async function queueReplay() {
     revealTarget: { pageId: "workbench" },
   };
   const openReplay = vi.fn().mockResolvedValue(queued);
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   const layout = () => (
     <WorkspaceLayout
       host={adapter}
@@ -5029,7 +5034,7 @@ it("keeps capture draft saving directly reachable while disclosing its layout bl
     layoutSave = vi.fn();
   const blocker =
     "Connect before saving this layout; the unconnected draft can be saved separately.";
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   render(
     <WorkspaceLayout
       host={adapter}
@@ -5117,7 +5122,7 @@ it("keeps the capture draft disclosure named while using a compact icon", () => 
 
 it("keeps capture Host failures visible while retaining device-status facts in the draft disclosure", async () => {
   const adapter = host(),
-    tools = workbenchToolLabels(createTranslator(en)).layout;
+    tools = workbenchLayoutLabels(createTranslator(en)).layout;
   adapter.state = {
     ...adapter.state,
     status: "error",
@@ -5180,7 +5185,7 @@ it("compacts only the disabled capture close control after a real connection and
     adapter.state = { ...adapter.state, sessions: [connected] };
     return connected;
   });
-  const tools = workbenchToolLabels(createTranslator(en)).layout;
+  const tools = workbenchLayoutLabels(createTranslator(en)).layout;
   render(
     <WorkspaceLayout
       host={adapter}
@@ -5285,7 +5290,7 @@ it.each([
       <WorkspaceLayout
         host={adapter}
         labels={labels}
-        toolLabels={workbenchToolLabels(workbenchI18n.t).layout}
+        toolLabels={workbenchLayoutLabels(workbenchI18n.t).layout}
         initialWorkspace={document}
         savedWorkspace={document}
         workspaceId="default"
@@ -5356,7 +5361,7 @@ it("releases the same-workspace connection control when an older startup wait is
   const props: import("./workspace-layout").WorkspaceLayoutProps = {
     host: adapter,
     labels,
-    toolLabels: workbenchToolLabels(createTranslator(en)).layout,
+    toolLabels: workbenchLayoutLabels(createTranslator(en)).layout,
     initialWorkspace: document,
     savedWorkspace: document,
     workspaceKey: "startup-revision",

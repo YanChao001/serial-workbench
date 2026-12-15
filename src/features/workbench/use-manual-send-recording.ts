@@ -6,7 +6,7 @@ import type {
 } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 import { useUnsavedWork } from "@/providers/unsaved-work";
-import { ManualSendRecording } from "./manual-send-recording";
+import type { ManualSendRecording } from "./manual-send-recording";
 
 type Capture = { recording: ManualSendRecording; observer: AbortController };
 type Snapshot = ReturnType<ManualSendRecording["snapshot"]>;
@@ -50,10 +50,13 @@ export function useManualSendRecording(
     [],
   );
 
-  function start(referenceBytes = false) {
+  function start(
+    Recording: typeof ManualSendRecording,
+    referenceBytes = false,
+  ) {
     if (active.current || !scope || !target) return;
     const capture = {
-      recording: new ManualSendRecording(scope, target, referenceBytes),
+      recording: new Recording(scope, target, referenceBytes),
       observer: new AbortController(),
     };
     active.current = capture;

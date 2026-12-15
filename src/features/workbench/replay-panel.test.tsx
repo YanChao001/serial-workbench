@@ -28,7 +28,7 @@ import {
   type ReplayController,
   type ReplayReader,
 } from "./replay-panel";
-import { workbenchToolLabels } from "./tool-labels";
+import { workbenchLayoutLabels } from "./layout-labels";
 import { compactStreamTime } from "./stream-presentation";
 import { labels, operation, session, txItem } from "./test-fixtures";
 import type { ReplayProtocolLearningAccess } from "./protocol-learning-model";
@@ -416,7 +416,7 @@ it("reads only on request, renders checked referenced records, and seeks with th
         },
       }}
       presentationLabels={
-        workbenchToolLabels(createTranslator(zhCN)).presentation
+        workbenchLayoutLabels(createTranslator(zhCN)).presentation
       }
     />,
   );
@@ -544,7 +544,8 @@ function renderSteps(read: ReplayReader, control: ReplayController = vi.fn()) {
     playbackSupported: true,
     disabled: false,
     labels,
-    presentationLabels: workbenchToolLabels(createTranslator(en)).presentation,
+    presentationLabels: workbenchLayoutLabels(createTranslator(en))
+      .presentation,
   };
   return { props, ...render(<ReplayPanel {...props} />) };
 }
@@ -1377,7 +1378,7 @@ it("browses and restores exact archive ordinals without moving playback", async 
       playbackSupported
       archiveAccess={archiveAccess}
       presentationLabels={
-        workbenchToolLabels(createTranslator(en)).presentation
+        workbenchLayoutLabels(createTranslator(en)).presentation
       }
       read={read}
       readRecord={readRecord}

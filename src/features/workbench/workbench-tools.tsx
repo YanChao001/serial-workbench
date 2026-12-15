@@ -78,9 +78,6 @@ import {
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
 import { KermitTransfer, ZmodemTransfer } from "./zmodem-transfer";
-import { CaptureTools } from "./capture-tools";
-import { DiagnosticPanel } from "./diagnostic-panel";
-import { FramingTool } from "./framing-tool";
 import { UartWaveformTool } from "./uart-waveform-tool";
 import { waveformActions } from "./uart-waveform-model";
 import type { CommandSequenceDraft } from "./command-sequence-tool";
@@ -113,6 +110,15 @@ import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { CharacterRemapTool } from "./character-remap-tool";
 import type { WorkbenchTool, WorkbenchToolContext } from "./workspace-layout";
 
+const CaptureTools = lazy(async () => ({
+  default: (await import("./capture-tools")).CaptureTools,
+}));
+const DiagnosticPanel = lazy(async () => ({
+  default: (await import("./diagnostic-panel")).DiagnosticPanel,
+}));
+const FramingTool = lazy(async () => ({
+  default: (await import("./framing-tool")).FramingTool,
+}));
 const WorkspaceEditor = lazy(async () => ({
   default: (await import("./workspace-editor")).WorkspaceEditor,
 }));
