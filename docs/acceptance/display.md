@@ -58,6 +58,8 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 [浏览器](../../e2e/browser/ansi-screen.spec.ts)按住 F1 打开帮助，按 Escape 回到终端，继续按住 F1 不重开帮助、不发字节。按住方向键仍可重复发送。Shift+Tab 回到键盘开关后不再转发。另在[原生工作台](../../e2e/specs/workbench.mjs)用 Virtual Echo 从按键前的事件游标开始，核对接受的 TX、回显 RX、帮助关闭后焦点和未发送草稿。内嵌 WebDriver 派发的合成方向键必须零写入。隔离 CI 确认前台窗口属于本次工作台进程后，以系统级按键核对上键和 F2、Ctrl+A、Alt+X 的回显。无系统按键权限时记录跳过，不能计作原生收发通过。
 
+[浏览器键盘与模式](https://github.com/YanChao001/serial-workbench/pull/672)和[原生焦点与回显](https://github.com/YanChao001/serial-workbench/pull/678)已分层验证。隔离桌面 [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849488005)、[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49633558646/job/152860969495)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49633879233/job/152862130954) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49640919813/job/152887303249) 分别核对接受的 TX 和回显 RX 均为 `1B 5B 41 1B 4F 51 01 1B 78`。这些结果来自不同候选，仅用于 TERM-04 的软件验收。
+
 ## Shell 环境（TERM-12）
 
 仅在当前会话的空 POSIX shell 提示符处使用。开启键盘发送，选择真彩色，设置 `screen-256color`、37 行、112 列。预览应为 `export TERM=screen-256color COLORTERM=truecolor LINES=37 COLUMNS=112`。无效名称或越界尺寸禁用插入。在输入框按 Enter 不发送。点击插入只发送预览内容，回到终端按 Enter 才追加 CR。
