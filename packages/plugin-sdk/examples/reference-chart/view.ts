@@ -202,10 +202,11 @@ function renderStatus() {
   }
 }
 
-function renderStatistics() {
+function renderStatistics(samplesChanged = true) {
   const { count, reading, detail, percentage } = current;
   const { metrics, missingCount, expectedCount, missingRate } = summary;
   for (const row of rows) {
+    if (!samplesChanged && row.key !== "missing") continue;
     if (row.key === "valid") {
       setText(row.value, count.format(summary.validCount));
     } else if (row.key === "missing") {
@@ -267,12 +268,13 @@ const view = connectDerivedView({
   onLocale: renderLocale,
   onPage(page, gap) {
     lost ||= gap !== undefined;
-    trace.append(page, values, current.reading);
+    const changed = trace.append(page, values, current.reading);
     summary = trace.statistics();
     state = "reading";
     renderStatus();
-    renderStatistics();
-    render();
+    // 无有效电压时仍确认这一页并更新缺点，横轴与折线保持原样。
+    renderStatistics(changed);
+    if (changed) render();
   },
   onError: stopReading,
 });

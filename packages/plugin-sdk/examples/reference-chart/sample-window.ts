@@ -42,7 +42,7 @@ export class VoltageWindow {
       }
       incoming.push({ position: sample.position, voltage: sample.value });
     }
-    if (!incoming.length) return;
+    if (!incoming.length) return false;
     incoming.reverse();
 
     const document = table.ownerDocument;
@@ -71,5 +71,6 @@ export class VoltageWindow {
     this.samples.push(...incoming);
     if (removed || truncated)
       this.firstPosition = BigInt(this.samples[0]!.position);
+    return true;
   }
 }

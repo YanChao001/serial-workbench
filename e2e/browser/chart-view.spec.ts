@@ -225,6 +225,71 @@ test("derived pages advance while only the latest plot waits for a frame", async
   await probe.dispose();
 });
 
+test("chart batches a sustained feed and only updates coverage for invalid pages", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  const plot = view.locator("#plot");
+  await expect(plot).toBeVisible();
+  const probe = await holdPlot(plot);
+  const rows = view.locator("#values tr");
+  const stats = view.locator("#statistics dd");
+  let position = 0;
+  const feed = (valid: boolean, hasMore = true) => {
+    const previous = String(position);
+    const samples = Array.from({ length: 32 }, () => {
+      position++;
+      return sample(String(position), valid ? position % 10 : "invalid");
+    });
+    payloads.push(read(previous, previous, samples, hasMore));
+  };
+  for (let frame = 1; frame <= 8; frame++) {
+    for (let batch = 0; batch < 4; batch++) feed(true);
+    await expect(rows.last().locator("td").first()).toHaveText(
+      String(position),
+    );
+    await expect(rows.first().locator("td").first()).toHaveText(
+      String(position - 127),
+    );
+    await expect(rows).toHaveCount(128);
+    await expect(stats.last()).toHaveText("0 / 128 (0%)");
+    expect(await probe.evaluate((p) => p.read())).toEqual({
+      pending: 1,
+      points: (frame - 1) * 128,
+      resets: 0,
+    });
+    await probe.evaluate((p) => p.flush());
+  }
+  const last = position;
+  feed(false);
+  await expect(stats.last()).toHaveText("32 / 160 (20%)");
+  await expect(rows.last().locator("td").first()).toHaveText(String(last));
+  expect(await probe.evaluate((p) => p.read())).toEqual({
+    pending: 0,
+    points: 1024,
+    resets: 0,
+  });
+  feed(true);
+  const restored = position;
+  // 无效页不能撤掉前一页尚未执行的有效绘制。
+  feed(false, false);
+  await expect(rows.last().locator("td").first()).toHaveText(String(restored));
+  await expect(stats.last()).toHaveText("64 / 192 (33.33%)");
+  expect(await probe.evaluate((p) => p.read())).toEqual({
+    pending: 1,
+    points: 1024,
+    resets: 0,
+  });
+  await probe.evaluate((p) => p.flush());
+  expect(await probe.evaluate((p) => p.read())).toEqual({
+    pending: 0,
+    points: 1152,
+    resets: 0,
+  });
+  await probe.dispose();
+});
+
 test("one deferred draw reflects eviction, gaps and locale across three acknowledged pages", async ({
   page,
 }) => {
