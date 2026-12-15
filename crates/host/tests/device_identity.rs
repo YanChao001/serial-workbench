@@ -299,6 +299,43 @@ fn reconnect_backoff_revalidates_gate_and_obeys_cancellation() {
 }
 
 #[test]
+fn directory_matches_rows_even_when_provider_ids_collide() {
+    use serial_workbench_host::device::DeviceDirectory;
+    for reverse in [false, true] {
+        for known_b in [false, true] {
+            let mut directory = DeviceDirectory::default();
+            let a = fingerprint(Some("unit-a"), None);
+            let b = fingerprint(Some("unit-b"), None);
+            let mut previous = vec![candidate("first", "COM7", a.clone())];
+            if known_b {
+                previous.push(candidate("second", "COM3", b.clone()));
+            }
+            let old = directory.apply(Ok(previous)).unwrap();
+            let mut devices = vec![
+                candidate("shared", "COM1", b.clone()),
+                candidate("shared", "COM8", a.clone()),
+            ];
+            if reverse {
+                devices.reverse();
+            }
+            let current = directory.apply(Ok(devices.clone())).unwrap();
+            assert_eq!(current.devices.len(), 2);
+            for saved in &old.devices {
+                let found = current
+                    .devices
+                    .iter()
+                    .find(|row| row.fingerprint == saved.fingerprint)
+                    .unwrap();
+                assert_eq!(found.device_id, saved.device_id);
+            }
+            assert_ne!(current.devices[0].device_id, current.devices[1].device_id);
+            devices.reverse();
+            assert!(directory.apply(Ok(devices)).is_none());
+        }
+    }
+}
+
+#[test]
 fn directory_keeps_opaque_id_when_unique_serial_is_renumbered() {
     use serial_workbench_host::device::DeviceDirectory;
     let mut directory = DeviceDirectory::default();
