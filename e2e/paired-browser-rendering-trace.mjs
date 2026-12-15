@@ -145,7 +145,7 @@ function appendWaits(markers) {
 }
 
 // 单行接收基准中，页面送达、React 收到目标、正文写完和帧回调读回是四个不同的时刻。
-function receiveLag(report, events, groups, reads) {
+function receiveLag(report, events, groups) {
   const last = report.deliveries.at(-1).elapsedMs;
   const full = report.fullPayloadMs;
   // 页面计时有精度舍入，CDP 标记用微秒。只允许边界的亚毫秒偏差。
@@ -185,8 +185,9 @@ function receiveLag(report, events, groups, reads) {
   }
   const layoutWork = classify("layout");
   const shapeWork = classify("shapeText");
-  const followLayout = intersectSpans(reads, groups.get("layout"));
-  const followShape = intersectSpans(reads, groups.get("shapeText"));
+  const reads = groups.get("followRead");
+  const followLayout = groups.get("followLayout");
+  const followShape = groups.get("followShape");
   function work(from, until) {
     const layout = layoutWork(from, until);
     const shape = shapeWork(from, until);
@@ -461,7 +462,11 @@ export function summarizeReceiveTrace(
       )
         reads.push({ startMs: mark.atMs, durationMs: next.atMs - mark.atMs });
     }
-    report.receiveLagMs = receiveLag(report, markers, groups, reads);
+    // 末段输入可能早于最后一次交付。输入与末批统计共用同一组跟随读取区间。
+    groups.set("followRead", reads);
+    groups.set("followLayout", intersectSpans(reads, groups.get("layout")));
+    groups.set("followShape", intersectSpans(reads, groups.get("shapeText")));
+    report.receiveLagMs = receiveLag(report, markers, groups);
     const start = report.deliveries[0].elapsedMs;
     report.receiveShapeMs = Object.fromEntries(
       [

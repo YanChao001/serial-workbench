@@ -21,6 +21,19 @@ const timing = {
   frameProbe: { pageStartMs: 100, longFrames: null },
 };
 
+test("input follow reads intersect layout and shaping within each phase", () => {
+  const measure = (mainThreadMs) =>
+    inputTiming({ ...sample, mainThreadMs }, timing);
+  const queue = { followRead: 20, layout: 35, followLayout: 15 };
+  const afterDelivery = { followRead: 45, shapeText: 30, followShape: 15 };
+  measure({ queue, afterDelivery });
+  assert.throws(() => measure({ queue: { ...queue, followLayout: 14 } }));
+  assert.throws(() =>
+    measure({ afterDelivery: { ...afterDelivery, followShape: 31 } }),
+  );
+  assert.throws(() => measure({ queue: { followLayout: 1 } }));
+});
+
 test("splits queued work at the first append from the event up to delivery", () => {
   const queue = { task: 40, appendWait: 24 };
   const measure = (change = {}) =>
