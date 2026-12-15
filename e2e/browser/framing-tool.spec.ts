@@ -514,7 +514,15 @@ test("long framing results keep a summary and render only the requested preview 
   await expect(status).toBeFocused();
 
   await page.setViewportSize({ width: 420, height: 460 });
-  const guide = await openLossDiagnostics(page);
+  await status.press("Enter");
+  const loss = metrics.getByRole("button", {
+    name: en["workbench.tools.inspectGaps"],
+  });
+  await loss.click();
+  const guide = page.getByRole("dialog", {
+    name: en["workbench.tools.diagnostics"],
+    exact: true,
+  });
   const pageLabel = guide.getByText(en["workbench.guide.framingPage"], {
     exact: true,
   });
@@ -536,6 +544,7 @@ test("long framing results keep a summary and render only the requested preview 
   await expect(frames).toBeVisible();
   await expect(sessionCount).toHaveText(en["workbench.metricUnavailable"]);
   await revokeReceiveAccess(page);
+  await expect(loss).toHaveCount(0);
   await expect(frames).toHaveCount(0);
   await expect(sessionCount).toHaveText(en["workbench.metricUnavailable"]);
   await expect(

@@ -1538,6 +1538,7 @@ export function WorkbenchTools({
       <CaptureTools
         watchActions={watchActions}
         contextKey={String(attachmentKey)}
+        openPlayback={context.openPlayback}
         labels={labels.captureTools}
         catalog={catalog}
         sessionRefs={captureSessionRefs}
