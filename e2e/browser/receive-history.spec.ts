@@ -2,7 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { replaceRawReader, seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -127,6 +127,20 @@ test("shows one gap and continues when retention advances during subscription", 
   ).toBeVisible();
   await expect(dialog.getByText("11", { exact: true })).toBeVisible();
   await expect(dialog.getByText("0", { exact: true })).toHaveCount(2);
+  await replaceRawReader(page);
+  await expect(
+    dialog.getByText("reader_overflow [1, 11)", { exact: true }),
+  ).toHaveCount(0);
+  await expect(dialog.getByText("0", { exact: true })).toHaveCount(2);
+  await expect(log).toContainText("packet-0001");
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    packets(2, 1, 12, 132),
+  );
+  await expect(log).toContainText("packet-0002");
+  await expect(
+    dialog.getByText("reader_overflow [1, 11)", { exact: true }),
+  ).toHaveCount(0);
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
   ).toBe(1);

@@ -1,4 +1,13 @@
-import { lazy, Suspense, useId, useState, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { waitForHost } from "@serial-workbench/host-client";
 import {
   ContractValidationError,
   type Call,
@@ -147,19 +156,28 @@ export function FramingTool({
   );
   const [applied, setApplied] = useState(draft);
   const [learningOpened, setLearningOpened] = useState(false);
-  const [result, setResult] = useState<{
+  const [resolved, setResult] = useState<{
     operationId: string;
     params: Call["params"];
     sourceKey?: string;
     page: FramingPage;
     inspection: FramingInspection;
   }>();
+  const result = resolved?.sourceKey === rawSourceKey ? resolved : undefined;
+  const source = useRef<AbortController | null>(null);
+  // 换订阅时只结束当前页的等待并释放快照，分帧参数和字段定义仍由用户编辑。
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    source.current = controller;
+    setResult(undefined);
+    return () => controller.abort();
+  }, [rawSourceKey]);
   const action = useToolAction((reason) => nativeErrorText(reason, t));
   const params = framingParams(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
   const pageStart = result?.inspection.frameStart;
   const liveFraming =
-    !dirty && rawSourceKey !== undefined && result?.sourceKey === rawSourceKey
+    !dirty && rawSourceKey !== undefined && result
       ? fixedFramingRules(result.params)
       : undefined;
   const liveAnchor = liveFraming && result?.page.frames.at(-1);
@@ -185,7 +203,18 @@ export function FramingTool({
     snapshot: FramingDraft,
     clear: boolean,
   ) {
-    await action.run(async (signal) => {
+    const owner = source.current;
+    if (!owner || owner.signal.aborted) return;
+    await action.run(async (waiting) => {
+      const signal = AbortSignal.any([waiting, owner.signal]);
+      try {
+        await waitForHost(scan(signal), signal);
+      } catch (error) {
+        if (!signal.aborted) throw error;
+      }
+    });
+
+    async function scan(signal: AbortSignal) {
       if (clear) setResult(undefined);
       const accepted = await invoke(
         {
@@ -196,7 +225,9 @@ export function FramingTool({
         },
         signal,
       );
+      signal.throwIfAborted();
       const completed = await waitForOperation(accepted, signal);
+      signal.throwIfAborted();
       if (
         completed.actionId !== framingAction ||
         completed.operationId !== accepted.operationId ||
@@ -258,7 +289,7 @@ export function FramingTool({
               : undefined,
         },
       }));
-    });
+    }
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -490,9 +521,7 @@ export function FramingTool({
           <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
             <ProtocolLearningTool
               inspection={
-                !dirty && !action.busy && result?.sourceKey === rawSourceKey
-                  ? result?.inspection
-                  : undefined
+                !dirty && !action.busy ? result?.inspection : undefined
               }
               items={items}
               access={learningAccess}

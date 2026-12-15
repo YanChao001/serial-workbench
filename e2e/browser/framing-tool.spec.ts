@@ -9,7 +9,11 @@ import {
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { xyCaptureFixture } from "./xy-capture.fixture";
-import { observations, seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  observations,
+  replaceRawReader,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 test("structured field table follows verified frames, reports quality and drops the source after a gap", async ({
@@ -2816,4 +2820,28 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
     await expect(row(interval).getByRole("cell").nth(3)).toHaveText("—");
   }
   await expect(row("500–600").getByRole("cell").last()).toHaveText("Partial");
+  const length = dialog.getByLabel(en["workbench.framing.fixedLength"], {
+    exact: true,
+  });
+  await length.fill("2");
+  await replaceRawReader(page);
+  await expect(bus).toHaveCount(0);
+  await expect(dialog.getByText(/^Requested events /)).toHaveCount(0);
+  await expect(length).toHaveValue("2");
+  await length.fill("1");
+  await page.evaluate(
+    (data) => window.workbenchFixture.setFramingResult(data),
+    file({
+      frames: frames.slice(0, 128),
+      incompleteBytes: 0,
+      nextCursor: { eventSeq: "4", byteStart: "128" },
+    }),
+  );
+  await dialog
+    .getByRole("button", { name: en["workbench.framing.scan"] })
+    .click();
+  await expect(next).toBeEnabled();
+  await replaceRawReader(page);
+  await expect(next).toHaveCount(0);
+  await expect(dialog.getByText(/^Requested events /)).toHaveCount(0);
 });

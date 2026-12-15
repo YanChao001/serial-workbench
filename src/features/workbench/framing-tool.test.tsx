@@ -83,17 +83,29 @@ function filePage(value: unknown): FileReadResult {
   };
 }
 
+function firstPage() {
+  return filePage({
+    frames: Array.from({ length: 128 }, (_, index) => frame(index)),
+    incompleteBytes: 0,
+    nextCursor: { eventSeq: "1", byteStart: "128" },
+  });
+}
+
 function mount(options: {
   invoke?: HostContextValue["invoke"];
   waitForOperation?: HostContextValue["waitForOperation"];
   readFile?: HostContextValue["readFile"];
+  rawSourceKey?: string;
+  onReport?: () => void;
 }) {
-  const view = render(
+  const panel = (rawSourceKey?: string) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <Toaster />
       <FramingTool
         target={target}
         items={[]}
+        rawSourceKey={rawSourceKey}
+        onReport={options.onReport}
         invoke={options.invoke ?? (async () => accepted)}
         waitForOperation={options.waitForOperation ?? (async () => terminal)}
         readFile={
@@ -101,15 +113,19 @@ function mount(options: {
           (async () => filePage({ frames: [], incompleteBytes: 0 }))
         }
       />
-    </I18nContext.Provider>,
+    </I18nContext.Provider>
   );
+  const view = render(panel(options.rawSourceKey));
   fireEvent.change(screen.getByLabelText("Stop before event"), {
     target: { value: "2" },
   });
   fireEvent.change(screen.getByLabelText("Frame length (bytes)"), {
     target: { value: "1" },
   });
-  return view;
+  return {
+    ...view,
+    switchSource: (key?: string) => view.rerender(panel(key)),
+  };
 }
 
 beforeEach(() => vi.stubGlobal("crypto", webcrypto));
@@ -136,13 +152,7 @@ it("waits for the terminal receipt and uses the exact byte cursor for the next p
     .fn<
       (params: FileReadParams, signal?: AbortSignal) => Promise<FileReadResult>
     >()
-    .mockResolvedValueOnce(
-      filePage({
-        frames: Array.from({ length: 128 }, (_, index) => frame(index)),
-        incompleteBytes: 0,
-        nextCursor: { eventSeq: "1", byteStart: "128" },
-      }),
-    )
+    .mockResolvedValueOnce(firstPage())
     .mockResolvedValueOnce(
       filePage({ frames: [frame(128)], incompleteBytes: 0 }),
     );
@@ -199,6 +209,61 @@ it("waits for the terminal receipt and uses the exact byte cursor for the next p
   expect(
     results.getByText("Requested events [1, 2) · From byte 128"),
   ).toBeInTheDocument();
+});
+
+it("drops a previous reader's page and cursor without discarding edits", async () => {
+  const view = mount({ rawSourceKey: "A", readFile: async () => firstPage() });
+  fireEvent.click(screen.getByRole("button", { name: "Scan frames" }));
+  const next = await screen.findByRole("button", { name: "Next frames" });
+  const length = screen.getByLabelText("Frame length (bytes)");
+  fireEvent.change(length, { target: { value: "2" } });
+  view.switchSource("A");
+  expect(next).toBeInTheDocument();
+  view.switchSource("B");
+  expect(next).not.toBeInTheDocument();
+  expect(length).toHaveValue("2");
+  view.switchSource("A");
+  expect(screen.queryByText("Requested events [1, 2)")).toBeNull();
+});
+
+it("rejects a late scan even if the same reader key returns and a new scan finishes first", async () => {
+  let settle!: (operation: Operation) => void;
+  const waitForOperation = vi
+    .fn<HostContextValue["waitForOperation"]>()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    )
+    .mockResolvedValue(terminal);
+  const readFile = vi
+    .fn<HostContextValue["readFile"]>()
+    .mockResolvedValue(filePage({ frames: [frame(0)], incompleteBytes: 0 }));
+  const onReport = vi.fn();
+  const view = mount({
+    rawSourceKey: "A",
+    waitForOperation,
+    readFile,
+    onReport,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Scan frames" }));
+  await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+  const signal = waitForOperation.mock.calls[0]?.[1];
+  view.switchSource();
+  expect(signal?.aborted).toBe(true);
+  view.switchSource("A");
+  const scan = await screen.findByRole("button", { name: "Scan frames" });
+  fireEvent.change(screen.getByLabelText("Stop before event"), {
+    target: { value: "4" },
+  });
+  fireEvent.click(scan);
+  await screen.findByText("Requested events [1, 4)");
+  await act(async () => settle(terminal));
+  expect(readFile).toHaveBeenCalledOnce();
+  expect(onReport).toHaveBeenCalledOnce();
+  expect(onReport).toHaveBeenCalledWith(expect.objectContaining({ end: "4" }));
+  expect(screen.getByText("Requested events [1, 4)")).toBeInTheDocument();
 });
 
 it("keeps the scanned range until the new request completes, including empty pages", async () => {

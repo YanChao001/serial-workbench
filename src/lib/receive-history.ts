@@ -323,15 +323,15 @@ export class ReceiveHistoryBuffer {
   private receiveIdleMs = DEFAULT_RECEIVE_IDLE_MS;
   private activeReceive?: Extract<Entry, { kind: "rx" }>;
   readonly removed = initialPosition();
-  // 仅当前读者保留最近一次缺口，不占用正文条数，也不参与检索或导出。
-  latestReaderGap?: ReaderGap;
   trimmed = false;
   constructor(
     private limits: Readonly<ReceiveHistory> = receiveHistoryLimits(),
     private options: { preserveSource?: boolean } = {},
   ) {}
 
+  // 同代订阅可共用历史。只返回本批最后一个缺口，由订阅持有摘要。
   append(items: readonly HistoryStreamItem[]) {
+    let latestReaderGap: ReaderGap | undefined;
     for (const item of items) {
       if (item.kind === "source" && item.event.kind === "tx") {
         // 同一批中的早先记录也可能已挤掉发送意图。迟到回执不再占用两个窗口的容量。
@@ -345,7 +345,7 @@ export class ReceiveHistoryBuffer {
           continue;
       }
       if (this.options.preserveSource) {
-        if (item.kind === "reader_gap") this.latestReaderGap = item.gap;
+        if (item.kind === "reader_gap") latestReaderGap = item.gap;
         this.sources.push(item);
         this.sourceBytes += dataSize(item);
       }
@@ -393,6 +393,7 @@ export class ReceiveHistoryBuffer {
     }
     this.trim();
     this.trimSources();
+    return latestReaderGap;
   }
   setLimits(value: Readonly<ReceiveHistory>): boolean {
     this.limits = value;
