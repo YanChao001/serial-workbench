@@ -133,6 +133,58 @@ async function checkIndependentReading(reader: Page, follower: Page) {
   }
 }
 
+test("a settings window refreshes a missing local session on repeated delivery without reconnecting", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    currentPage: "settings",
+    watchSessionChanges: true,
+  });
+  const confirmations: unknown[] = [];
+  await page.exposeBinding(
+    "sessionWindowCommand",
+    (_source, command: string, args: Record<string, unknown>) => {
+      confirmations.push({ command, args });
+    },
+  );
+  await page.goto("./#/settings");
+  await expect(page.locator("#settings-language")).toBeVisible();
+  const epoch = await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    if (fixture.watchingSession) throw new Error("Session already loaded");
+    return fixture.exposeSessionScope();
+  });
+  const offer = { requestId: "47", target: { ...target, sessionEpoch: epoch } };
+  const deliver = () =>
+    page.evaluate(
+      (payload) => window.workbenchFixture.offerSessionWindow(payload),
+      offer,
+    );
+  await expect
+    .poll(
+      async () => {
+        expect(await deliver()).toBe(1);
+        return confirmations;
+      },
+      { intervals: [300] },
+    )
+    .toEqual([
+      {
+        command: "confirm_session_window",
+        args: { requestId: "47", accepted: true },
+      },
+    ]);
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await deliver();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await assertNoTransmissionOrClose(page);
+  expect(confirmations).toHaveLength(1);
+});
+
 test("session offers respect an open command palette and succeed after dismissal", async ({
   page,
 }) => {

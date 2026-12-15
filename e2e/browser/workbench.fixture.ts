@@ -142,6 +142,7 @@ type FixtureExtensionReply =
 
 export type WorkbenchFixture = {
   readonly watchingSession: boolean;
+  exposeSessionScope: () => string;
   publishSession: (snapshot: SessionSnapshot) => number;
   finishSessionClose?: () => void;
   publishDeviceDirectory: (
@@ -1382,8 +1383,13 @@ export async function seedWorkbenchFixture(
         sessionEpoch: openedSession.sessionEpoch,
       },
     };
-    if (existingSessionEpoch !== undefined)
-      hostQueryResults["state.scopes"].value.scopes.push(sessionScope);
+    function exposeSessionScope() {
+      const scopes = hostQueryResults["state.scopes"].value.scopes;
+      if (!scopes.some((scope) => scope.scopeId === sessionScope.scopeId))
+        scopes.push(sessionScope);
+      return openedSession.sessionEpoch;
+    }
+    if (existingSessionEpoch !== undefined) exposeSessionScope();
     function stateCursor(scopeId: string, position: number | string): Cursor {
       const { hostId, instanceEpoch } = hostAttachment.attachment;
       return { hostId, instanceEpoch, scopeId, position: String(position) };
@@ -1439,6 +1445,7 @@ export async function seedWorkbenchFixture(
       return delivered;
     }
     const fixture: WorkbenchFixture = {
+      exposeSessionScope,
       get watchingSession() {
         return [...stateChannels.values()].some(
           (entry) => entry.scopeId === sessionScope.scopeId,
@@ -2991,13 +2998,7 @@ export async function seedWorkbenchFixture(
                 watchSessionChanges &&
                 args.deviceId === openedSession.deviceId
               ) {
-                const scopes = hostQueryResults["state.scopes"].value.scopes;
-                if (
-                  !scopes.some(
-                    (scope) => scope.scopeId === sessionScope.scopeId,
-                  )
-                )
-                  scopes.push(sessionScope);
+                exposeSessionScope();
                 return currentSession;
               }
               return secondSession?.deviceId === args.deviceId

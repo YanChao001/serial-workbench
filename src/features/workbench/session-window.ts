@@ -43,6 +43,16 @@ export function resolveWindowTarget(
     attachment.instanceEpoch !== target.instanceEpoch
   )
     return;
+  // 本机 Host 可先就绪，再通过状态订阅填入会话。已知的旧代或关闭会话仍立即拒绝。
+  if (
+    !host.connection?.browser &&
+    !host.connection?.lanRoute &&
+    host.state.status === "ready" &&
+    !host.state.sessions.some(
+      (session) => session.sessionId === target.sessionId,
+    )
+  )
+    return "missing" as const;
   const session = localSession(host, target.sessionId);
   return session?.sessionEpoch === target.sessionEpoch ? session : undefined;
 }
@@ -61,7 +71,7 @@ export function useSessionWindow(
     if (!visit || !ready) return;
     const { request, finish } = visit;
     const session = resolveWindowTarget(host, request);
-    if (!session || blocked) return finish(false);
+    if (!session || session === "missing" || blocked) return finish(false);
     if (!selected?.captureRef && selected?.sessionId === session.sessionId)
       return finish(true);
     if (attempted.current === request.requestId) return finish(false);
