@@ -141,6 +141,7 @@ type FixtureExtensionReply =
   | { error: HostError };
 
 export type WorkbenchFixture = {
+  savedDiagnostics: string[];
   readonly watchingSession: boolean;
   exposeSessionScope: () => string;
   publishSession: (snapshot: SessionSnapshot) => number;
@@ -1446,6 +1447,7 @@ export async function seedWorkbenchFixture(
     }
     const fixture: WorkbenchFixture = {
       exposeSessionScope,
+      savedDiagnostics: [],
       get watchingSession() {
         return [...stateChannels.values()].some(
           (entry) => entry.scopeId === sessionScope.scopeId,
@@ -5709,6 +5711,9 @@ export async function seedWorkbenchFixture(
                 recentLogs: diagnosticLogs ?? "",
               } satisfies DiagnosticsReport;
             case "save_diagnostics_json":
+              if (typeof args.content !== "string")
+                throw new Error("Missing report");
+              fixture.savedDiagnostics.push(args.content);
               return false;
             case "get_desktop_status":
               return desktop;

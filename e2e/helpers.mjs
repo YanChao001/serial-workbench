@@ -156,6 +156,10 @@ export async function openDeepLink(path) {
 export async function openDiagnosticsReport(label) {
   await openDeepLink("/settings?section=recovery");
   const disclosure = await $("#settings-recovery").$(`button=${label}`);
+  return openReportDialog(disclosure);
+}
+
+export async function openReportDialog(disclosure) {
   await disclosure.waitForEnabled();
   await disclosure.click();
   const dialog = await $("[role=dialog]:has([data-testid=diagnostics-report])");
