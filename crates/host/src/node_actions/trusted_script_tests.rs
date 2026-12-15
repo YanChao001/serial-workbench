@@ -200,14 +200,28 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
         })
     };
     const SOURCE: &str = r#"
-        export default async function run({serial, delay, log}: {serial: {send(bytes: Uint8Array): Promise<unknown>; read(cursor: string): Promise<{events: Array<{kind: string; payload: {bytesBase64: string}}>}>}; delay(ms: number): Promise<void>; log(text: string): void}) {
+        import type { TrustedScriptApi } from "@serial-workbench/plugin-sdk/node";
+        export default async function run({serial, delay, log}: TrustedScriptApi) {
           const receipt = await serial.send(new Uint8Array([0, 255]));
           for (let attempt = 0; attempt < 25; attempt++) {
             const page = await serial.read("1");
-            const rx = page.events.find((event: {kind: string}) => event.kind === "rx");
+            const rx = page.events.find(event => event.kind === "rx");
             if (rx) {
               log("echo");
-              return { tx: receipt, rx: rx.payload.bytesBase64 };
+              const events: string[] = [];
+              await serial.followSession("1", {
+                onConnect(event) { log("open:" + event.sessionEpoch); },
+                onReceive(event, {stop}) {
+                  events.push("rx:" + event.payload.bytesBase64);
+                  if (events.length === 2) stop();
+                },
+                onSend(event, {stop}) {
+                  events.push("tx:" + event.payload.outcome);
+                  if (events.length === 2) stop();
+                },
+                onError(error) { throw new Error(error.kind); },
+              });
+              return { tx: receipt, rx: rx.payload.bytesBase64, events: events.sort() };
             }
             await delay(10);
           }
@@ -282,7 +296,14 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     let output: serde_json::Value =
         serde_json::from_slice(&STANDARD.decode(file.bytes_base64.as_str()).unwrap()).unwrap();
     assert_eq!(output["kind"], "completed");
-    assert_eq!(output["logs"], json!(["echo"]));
+    assert_eq!(
+        output["logs"],
+        json!([
+            "echo",
+            format!("open:{}", session.session_epoch.unwrap().get())
+        ])
+    );
+    assert_eq!(output["value"]["events"], json!(["rx:AP8=", "tx:accepted"]));
     assert_eq!(output["value"]["rx"], "AP8=");
     assert_eq!(output["value"]["tx"]["bytesBase64"], "AP8=");
     assert_eq!(output["value"]["tx"]["outcome"], "accepted");

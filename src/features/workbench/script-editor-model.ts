@@ -14,6 +14,7 @@ const sdkMembers = {
   delay: "(ms: number) → Promise<void>",
 } satisfies Record<keyof TrustedScriptApi, string>;
 const serialMembers = {
+  followSession: "(startEventSeq: string, hooks: SessionHooks) → Promise<void>",
   read: "(startEventSeq: string) → Promise<StreamReadResult>",
   send: "(bytes: Uint8Array) → Promise<TxReceipt>",
 } satisfies Record<keyof TrustedScriptApi["serial"], string>;

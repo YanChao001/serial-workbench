@@ -273,6 +273,8 @@ export interface NodeWorker {
 export interface TrustedScriptApi {
   readonly serial: {
     read(startEventSeq: string): Promise<StreamReadResult>;
+    /** Follow only the confirmed session. Await callbacks and release the reader before returning. */
+    followSession(startEventSeq: string, hooks: SessionHooks): Promise<void>;
     send(bytes: Uint8Array): Promise<TxReceipt>;
   };
   log(message: string): void;

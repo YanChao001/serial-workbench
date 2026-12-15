@@ -540,7 +540,7 @@ function checkSessionPage(page, source, start) {
   }
 }
 
-async function followSession(message, task, params, hooks) {
+async function followSession(message, task, params, hooks, lifetime) {
   checkTask(message, task);
   if (
     !params ||
@@ -605,6 +605,7 @@ async function followSession(message, task, params, hooks) {
   let connected = false;
   try {
     follow: for (;;) {
+      lifetime?.throwIfAborted();
       let page;
       try {
         page = await exchangeData(
@@ -1016,6 +1017,84 @@ function handleScriptSerial(bridge, message) {
   throw progressError("SCRIPT_PROTOCOL_ERROR", "Invalid script serial request");
 }
 
+// One acknowledged delivery at a time. Serial reads/writes inside a callback
+// keep their own request slot, so waiting for a receipt cannot block its ACK.
+function scriptEvents(task, worker) {
+  const lifetime = new AbortController();
+  let following;
+  let delivery;
+  let sequence = 0;
+
+  function hook(name) {
+    return async (value, control) => {
+      lifetime.signal.throwIfAborted();
+      const ack = Promise.withResolvers();
+      const id = ++sequence;
+      delivery = { id, ...ack };
+      try {
+        worker.postMessage({ kind: "session-event", id, name, value });
+        if (await ack.promise) control?.stop();
+      } finally {
+        delivery = undefined;
+      }
+    };
+  }
+
+  async function start({ startEventSeq, names }) {
+    try {
+      if (!Array.isArray(names) || !names.includes("onError"))
+        throw progressError("INVALID_ARGUMENT", "Invalid script hooks");
+      const hooks = { onError: hook("onError") };
+      for (const name of ["onConnect", "onReceive", "onSend", "onDisconnect"]) {
+        if (names.includes(name)) hooks[name] = hook(name);
+      }
+      await task.followScript(startEventSeq, hooks, lifetime.signal);
+      worker.postMessage({ kind: "session-end", ok: true });
+    } catch (error) {
+      if (!lifetime.signal.aborted && !task.controller.signal.aborted)
+        worker.postMessage({
+          kind: "session-end",
+          ok: false,
+          message: String(error?.message ?? "Session follow failed").slice(
+            0,
+            512,
+          ),
+        });
+    } finally {
+      following = undefined;
+    }
+  }
+
+  return {
+    receive(message) {
+      if (message?.kind === "session-follow" && !following) {
+        following = Promise.resolve().then(() => start(message));
+        return true;
+      }
+      if (
+        message?.kind !== "session-ack" ||
+        !delivery ||
+        message.id !== delivery.id
+      )
+        return false;
+      if (message.failed)
+        delivery.reject(
+          progressError(
+            "SCRIPT_EXECUTION_FAILED",
+            "Script event callback failed",
+          ),
+        );
+      else delivery.resolve(message.stop === true);
+      return true;
+    },
+    close() {
+      lifetime.abort();
+      delivery?.reject(lifetime.signal.reason);
+      return following;
+    },
+  };
+}
+
 async function runConfirmedScript(owner, task, snapshot, bridge) {
   const { language, source, sourceSha256 } = snapshot;
   const scriptUrl = new URL(
@@ -1040,6 +1119,7 @@ async function runConfirmedScript(owner, task, snapshot, bridge) {
     name,
   );
   const worker = state.worker;
+  const events = scriptEvents(task, worker);
   let finished = false;
   let pending;
   let nextId = 1;
@@ -1047,6 +1127,7 @@ async function runConfirmedScript(owner, task, snapshot, bridge) {
     return await new Promise((resolve, reject) => {
       const onMessage = (message) => {
         if (finished || task.controller.signal.aborted) return;
+        if (events.receive(message)) return;
         if (
           message?.kind === "serial-read" ||
           message?.kind === "serial-send"
@@ -1143,10 +1224,11 @@ async function runConfirmedScript(owner, task, snapshot, bridge) {
     });
   } finally {
     finished = true;
+    const reader = events.close();
     if (state.worker) beginTaskCleanup(task);
     try {
       await state.stop(task.controller.signal.aborted ? "cancel" : "explicit");
-      await pending;
+      await Promise.all([pending, reader]);
     } finally {
       state.scriptDebugger?.close();
       task.scriptDebugger = undefined;
@@ -1448,6 +1530,23 @@ function invoke(message) {
     cancelledPendingWorkers: false,
     cleanupStarted: false,
   };
+  if (task.actionId === SCRIPT_ACTION) {
+    const { sessionId, sessionEpoch } = message.call.target ?? {};
+    task.followScript = (startEventSeq, hooks, lifetime) =>
+      followSession(
+        message,
+        task,
+        {
+          sessionId,
+          sessionEpoch,
+          startEventSeq,
+          maxEvents: "32",
+          maxBytes: "65536",
+        },
+        hooks,
+        lifetime,
+      );
+  }
   invocations.set(message.requestId, task);
   owner.tasks.add(task);
   task.finished = Promise.resolve().then(async () => {

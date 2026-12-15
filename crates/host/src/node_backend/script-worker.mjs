@@ -43,7 +43,90 @@ function confirmedSource({ language, source, sourceSha256 }) {
   return language === "ts" ? stripTypeScriptTypes(source) : source;
 }
 
+function sessionCallbacks() {
+  let active;
+  parentPort.on("message", async (message) => {
+    const current = active;
+    if (!current) return;
+    if (message?.kind === "session-end") {
+      active = undefined;
+      if (current.failure) current.reject(current.failure.error);
+      else if (message.ok) current.resolve();
+      else
+        current.reject(
+          new ScriptFailure("SCRIPT_SERIAL_FAILED", message.message),
+        );
+      return;
+    }
+    if (message?.kind !== "session-event") return;
+    let stop = false;
+    try {
+      const callback = current.hooks[message.name];
+      if (message.name === "onError" || message.name === "onDisconnect")
+        await callback(message.value);
+      else
+        await callback(message.value, {
+          stop() {
+            stop = true;
+          },
+        });
+    } catch (error) {
+      current.failure = { error };
+    }
+    parentPort.postMessage({
+      kind: "session-ack",
+      id: message.id,
+      stop,
+      failed: !!current.failure,
+    });
+  });
+
+  return {
+    follow(startEventSeq, hooks) {
+      if (active)
+        throw new ScriptFailure(
+          "HOST_BUSY",
+          "A session reader is already active",
+        );
+      const callbacks = {};
+      for (const name of [
+        "onConnect",
+        "onReceive",
+        "onSend",
+        "onDisconnect",
+        "onError",
+      ]) {
+        const callback = hooks?.[name];
+        if (callback === undefined && name !== "onError") continue;
+        if (typeof callback !== "function")
+          throw new ScriptFailure(
+            "INVALID_ARGUMENT",
+            "Expected session callback " + name,
+          );
+        callbacks[name] = callback;
+      }
+      const result = Promise.withResolvers();
+      active = { ...result, hooks: callbacks };
+      result.promise.catch(() => {});
+      parentPort.postMessage({
+        kind: "session-follow",
+        startEventSeq,
+        names: Object.keys(callbacks),
+      });
+      return result.promise;
+    },
+    assertFinished() {
+      if (active)
+        throw new ScriptFailure(
+          "SCRIPT_SERIAL_UNAVAILABLE",
+          "Await serial.followSession before returning",
+        );
+    },
+  };
+}
+
 function taskSerial() {
+  const events = sessionCallbacks();
   let nextId = 1;
   let pending;
   let accepting = true;
@@ -90,18 +173,30 @@ function taskSerial() {
     return result;
   }
 
+  function checkCursor(startEventSeq) {
+    if (
+      typeof startEventSeq !== "string" ||
+      !/^[1-9][0-9]{0,19}$/.test(startEventSeq) ||
+      BigInt(startEventSeq) > 18_446_744_073_709_551_615n
+    ) {
+      throw new ScriptFailure(
+        "INVALID_SCRIPT_CURSOR",
+        "Serial reads require a positive event sequence",
+      );
+    }
+  }
   const serial = Object.freeze({
-    read(startEventSeq) {
-      if (
-        typeof startEventSeq !== "string" ||
-        !/^[1-9][0-9]{0,19}$/.test(startEventSeq) ||
-        BigInt(startEventSeq) > 18_446_744_073_709_551_615n
-      ) {
+    followSession(startEventSeq, hooks) {
+      checkCursor(startEventSeq);
+      if (!accepting)
         throw new ScriptFailure(
-          "INVALID_SCRIPT_CURSOR",
-          "Serial reads require a positive event sequence",
+          "SCRIPT_SERIAL_UNAVAILABLE",
+          "Script is finishing",
         );
-      }
+      return events.follow(startEventSeq, hooks);
+    },
+    read(startEventSeq) {
+      checkCursor(startEventSeq);
       return request({ kind: "serial-read", startEventSeq });
     },
     send(bytes) {
@@ -124,6 +219,7 @@ function taskSerial() {
 
   return {
     serial,
+    events,
     finish() {
       accepting = false;
       return pending?.result;
@@ -195,6 +291,7 @@ async function execute(logs) {
     throw error;
   }
   await task.finish();
+  task.events.assertFinished();
   const json = JSON.stringify(result === undefined ? null : result);
   if (
     json === undefined ||

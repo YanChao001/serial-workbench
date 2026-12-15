@@ -3191,7 +3191,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/58",
           "https://github.com/YanChao001/serial-workbench/pull/598"
