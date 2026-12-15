@@ -15,6 +15,17 @@ import {
 import type { SessionTab } from "./session-tabs";
 import { resolveViewDevice } from "./view-device";
 
+export function withSidebarDock(
+  document: WorkspaceDocument,
+  right: boolean,
+): WorkspaceDocument {
+  const { sidebarRight: _right, ...layout } = document.layout;
+  return {
+    ...document,
+    layout: right ? { ...layout, sidebarRight: true } : layout,
+  };
+}
+
 export function workspaceSidebarWidth(layout: WorkspaceDocument["layout"]) {
   const width = restoreSidebarWidth(
     layout.sidebarWidth,

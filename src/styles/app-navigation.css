@@ -10,6 +10,16 @@
   min-height: var(--app-toolbar-control-size);
 }
 
+.app-sidebar[data-dock="right"] .app-sidebar-top > button {
+  inset-inline: var(--app-toolbar-inset) auto;
+}
+.app-sidebar[data-dock="right"] .app-sidebar-top-heading {
+  padding-inline: 2rem 0;
+}
+.app-sidebar[data-dock="right"] .app-sidebar-link[aria-current="page"]::before {
+  left: auto;
+  right: 0;
+}
 .app-sidebar-navigation {
   padding: 0 var(--app-toolbar-inset) var(--app-toolbar-inset);
   overflow-x: hidden;
@@ -386,10 +396,16 @@
   padding-block-start: var(--app-chrome-height);
   transform: translateX(-100%);
 }
+.app-shell-immersive .app-sidebar[data-dock="right"] {
+  transform: translateX(100%);
+}
 .app-shell-immersive:has(.immersive-edge[data-edge="top"][aria-expanded="true"])
   .app-chrome,
 .app-shell-immersive:has(
-    .immersive-edge[data-edge="left"][aria-expanded="true"]
+    .immersive-edge:is(
+        [data-edge="left"],
+        [data-edge="right"]
+      )[aria-expanded="true"]
   )
   .app-sidebar {
   visibility: visible;
@@ -417,6 +433,10 @@
   inset: 10px auto 0 0;
   width: 6px;
 }
+.immersive-edge[data-edge="right"] {
+  inset: 10px 0 0 auto;
+  width: 6px;
+}
 .immersive-edge svg {
   width: 1rem;
   height: 1rem;
@@ -434,7 +454,7 @@
   inset-inline: 45% 45%;
   height: 32px;
 }
-.immersive-edge[data-edge="left"]:focus-visible {
+.immersive-edge:is([data-edge="left"], [data-edge="right"]):focus-visible {
   inset-block: 45% 45%;
   width: 32px;
 }
@@ -445,8 +465,9 @@
     height: 32px;
     margin-inline-start: -22px;
   }
-  .immersive-edge[data-edge="left"] {
-    inset: 50% auto auto 0;
+  .immersive-edge:is([data-edge="left"], [data-edge="right"]) {
+    top: 50%;
+    bottom: auto;
     width: 32px;
     height: 44px;
     margin-block-start: -22px;

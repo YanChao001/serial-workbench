@@ -90,6 +90,12 @@ export function diffWorkspaceImport(
   );
   compare(
     "layout",
+    "sidebarRight",
+    draft.layout.sidebarRight ?? false,
+    candidate.layout.sidebarRight ?? false,
+  );
+  compare(
+    "layout",
     "panelHeight",
     restorePanelHeight(draft.layout),
     restorePanelHeight(candidate.layout),

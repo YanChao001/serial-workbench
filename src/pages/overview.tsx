@@ -24,6 +24,7 @@ import { WorkspaceLayout } from "@/features/workbench/workspace-layout";
 import {
   sameWorkspace,
   workspaceSidebarWidth,
+  withSidebarDock,
 } from "@/features/workbench/workspace-model";
 import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
@@ -177,8 +178,25 @@ export default function Overview({
     scopeOf(workspaceBase),
   ]);
   const workspaceDraft = workspaceDrafts[workspaceScope];
+  // 拖动只覆盖当前窗口的停靠边，继续接收其他窗口提交的新布局。
+  const [dockEdit, setDockEdit] = useState<{
+    selection: number;
+    right: boolean;
+  }>();
+  const selection = renderIdentity.generation;
+  const localSide =
+    dockEdit?.selection === selection ? dockEdit.right : undefined;
+  const documentSource = workspaceDraft ?? workspaceBase?.document.value;
+  const activeDocument = useMemo(
+    () =>
+      localSide === undefined || !documentSource
+        ? documentSource
+        : withSidebarDock(documentSource, localSide),
+    [documentSource, localSide],
+  );
   const setWorkspaceDraft = useCallback(
-    (value: WorkspaceDocument, expected?: WorkspaceDocument) =>
+    (value: WorkspaceDocument, expected?: WorkspaceDocument) => {
+      setDockEdit((current) => (current === dockEdit ? undefined : current));
       setWorkspaceDrafts((current) => {
         if (expected && current[workspaceScope] !== expected) return current;
         if (sameWorkspace(value, workspaceBase?.document.value)) {
@@ -187,9 +205,20 @@ export default function Overview({
           return next;
         }
         return { ...current, [workspaceScope]: value };
-      }),
-    [workspaceScope, workspaceBase?.document.value],
+      });
+    },
+    [workspaceScope, workspaceBase?.document.value, dockEdit],
   );
+  const setDock = workspaceSidebar?.setDock;
+  useLayoutEffect(() => {
+    if (!setDock || !activeDocument || activeDocument.archived) return;
+    const right = activeDocument.layout.sidebarRight === true;
+    setDock({
+      right,
+      move: () => setDockEdit({ selection, right: !right }),
+    });
+    return () => setDock(undefined);
+  }, [activeDocument, setDock, selection]);
   const terminal = settings?.settings.terminal ?? defaults.settings.terminal;
   const currentHost = useRef(host);
   currentHost.current = host;
@@ -884,7 +913,7 @@ export default function Overview({
         connectionStatus={connectionStatus}
         formatError={(error) => nativeErrorText(error, t)}
         unboundDraftMessage={t("workbench.unboundDraft")}
-        initialWorkspace={workspaceDraft ?? workspaceBase?.document.value}
+        initialWorkspace={activeDocument}
         savedWorkspace={workspaceBase?.document.value}
         preserveWorkspacePresets={workspaceDraft !== undefined}
         workspaceKey={workspaceScope}
@@ -933,7 +962,11 @@ export default function Overview({
                   signal,
                 );
                 if (signal?.aborted) return;
-                if (!acknowledge(result, expected) || !workspaceDraft) return;
+                if (!acknowledge(result, expected)) return;
+                setDockEdit((current) =>
+                  current === dockEdit ? undefined : current,
+                );
+                if (!workspaceDraft) return;
                 // 只结清本次提交的草稿。已保存内容由工作区最新修订提供。
                 setWorkspaceDrafts((current) => {
                   if (current[workspaceScope] !== workspaceDraft)
@@ -956,35 +989,33 @@ export default function Overview({
               firmwareTask={firmwareTask}
             />
           ) : (
-            <FieldColumnsContext
-              value={
-                (workspaceDraft ?? workspaceBase?.document.value)?.layout
-                  .fieldColumns
-              }
-            >
+            <FieldColumnsContext value={activeDocument?.layout.fieldColumns}>
               <WorkbenchTools
                 key={context.sequenceRecording?.revision}
                 tool={tool}
                 context={context}
                 host={host}
                 base={workspaceBase}
-                draft={workspaceDraft ?? workspaceBase?.document.value}
+                draft={activeDocument}
                 onChange={setWorkspaceDraft}
                 onCancelOperation={cancelWorkbenchOperation}
                 onAcknowledged={(result) => {
-                  if (acknowledge(result))
-                    setWorkspaceDrafts((current) => {
-                      if (
-                        !sameWorkspace(
-                          current[workspaceScope],
-                          result.document.value,
-                        )
+                  if (!acknowledge(result)) return;
+                  setDockEdit((current) =>
+                    current === dockEdit ? undefined : current,
+                  );
+                  setWorkspaceDrafts((current) => {
+                    if (
+                      !sameWorkspace(
+                        current[workspaceScope],
+                        result.document.value,
                       )
-                        return current;
-                      const next = { ...current };
-                      delete next[workspaceScope];
-                      return next;
-                    });
+                    )
+                      return current;
+                    const next = { ...current };
+                    delete next[workspaceScope];
+                    return next;
+                  });
                 }}
                 onLoaded={(result) => {
                   acknowledge(

@@ -3587,6 +3587,7 @@ export type LayoutTemplate =
 export type LayoutTemplate_Deserialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
+  sidebarRight?: boolean;
   panelHeight: number;
   panelHeightCustom?: boolean;
   fieldColumns?: FieldColumns_Deserialize;
@@ -3595,6 +3596,7 @@ export type LayoutTemplate_Deserialize = {
 export type LayoutTemplate_Serialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
+  sidebarRight?: boolean;
   panelHeight: number;
   panelHeightCustom?: boolean;
   fieldColumns?: FieldColumns_Serialize;

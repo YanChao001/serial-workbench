@@ -79,6 +79,21 @@ it("compares saved column widths and visibility without reporting implicit defau
     candidate.layout.fieldColumns,
   );
 });
+it("compares sidebar docking while treating legacy layouts as left-docked", () => {
+  const left = document();
+  const right = document();
+  right.layout.sidebarRight = false;
+  expect(diffWorkspaceImport(left, right)).toEqual([]);
+  right.layout.sidebarRight = true;
+  const entry = { section: "layout", key: "sidebarRight", kind: "changed" };
+  expect(diffWorkspaceImport(left, right)).toEqual([
+    { ...entry, before: false, after: true },
+  ]);
+  expect(diffWorkspaceImport(right, left)).toEqual([
+    { ...entry, before: true, after: false },
+  ]);
+  expect(withPanelHeight(right.layout, 270).sidebarRight).toBe(true);
+});
 it("distinguishes a compact workspace from an explicit height of 240 pixels", () => {
   const compact = document();
   compact.layout = {

@@ -1785,6 +1785,9 @@ export const en = {
   "workbench.openSessionWindow": "Open in another window",
   "workbench.sessionWindowFailed":
     "Could not open this session in the other window. The original tab is unchanged.",
+  "workbench.dockRight": "Dock sidebar on the right",
+  "workbench.dockLeft": "Dock sidebar on the left",
+  "workbench.sidebarDock": "Sidebar position",
   "workbench.tools.recheckDependencies": "Recheck dependencies",
   "workbench.tools.previewImport": "Preview changes",
   "workbench.tools.added": "Added",

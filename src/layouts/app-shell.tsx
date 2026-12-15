@@ -21,7 +21,10 @@ import { cn } from "@/lib/utils";
 import { useAppChrome } from "@/hooks/use-app-chrome";
 import "@/styles/app-navigation.css";
 import { CachedOutlet } from "./cached-outlet";
-import { WorkspaceSidebarContext } from "./workspace-sidebar-context";
+import {
+  WorkspaceSidebarContext,
+  type SidebarDock,
+} from "./workspace-sidebar-context";
 
 // 420px 窗口使用默认侧栏时，工作台仍能容纳草稿、行号和发送按钮。
 const WORKBENCH_MIN_WIDTH = 276;
@@ -51,8 +54,15 @@ export function AppShell() {
     else style.setProperty("--app-sidebar-preview-width", `${width}px`);
   }, []);
   const [workspaceSidebar, setWorkspaceSidebar] = useState<number>();
+  const [dock, setDock] = useState<SidebarDock>();
+  const workspaceDock = contentLayout === "workspace" ? dock : undefined;
+  const dockRight = workspaceDock?.right ?? false;
   const sidebar = useMemo(
-    () => ({ width: workspaceSidebar, setWidth: setWorkspaceSidebar }),
+    () => ({
+      width: workspaceSidebar,
+      setWidth: setWorkspaceSidebar,
+      setDock,
+    }),
     [workspaceSidebar],
   );
   const workspaceWidth =
@@ -84,6 +94,7 @@ export function AppShell() {
   return (
     <div
       ref={shell}
+      data-sidebar-dock={dockRight ? "right" : "left"}
       className={cn(
         "app-shell text-foreground",
         !isTauri() && "app-shell-browser",
@@ -98,12 +109,14 @@ export function AppShell() {
       }
     >
       <WindowBackground>
-        {fullscreen ? <ImmersiveNavigation /> : null}
+        {fullscreen ? <ImmersiveNavigation dockRight={dockRight} /> : null}
         <div ref={chrome} id="app-chrome" className="app-chrome">
           <TitleBar />
         </div>
         <AppSidebar
           routes={routes}
+          dockRight={dockRight}
+          onDock={fullscreen ? undefined : workspaceDock?.move}
           onWidthPreview={previewSidebarWidth}
           workspaceWidth={workspaceWidth}
           maxWidth={sidebarLimit}

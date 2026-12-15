@@ -5,16 +5,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { MenuIcon, PanelLeftIcon } from "lucide-react";
+import { MenuIcon, PanelLeftIcon, PanelRightIcon } from "lucide-react";
 import { useI18n } from "@/providers/i18n";
 
-type Edge = "top" | "left";
-const panelIds = { top: "app-chrome", left: "app-sidebar" } as const;
+type Edge = "top" | "side";
+const panelIds = { top: "app-chrome", side: "app-sidebar" } as const;
 
 /** 沉浸模式的临时导航，不修改侧栏偏好，也不占据正文布局。 */
-export function ImmersiveNavigation() {
+export function ImmersiveNavigation({
+  dockRight = false,
+}: {
+  dockRight?: boolean;
+}) {
   const { t } = useI18n();
-  const [revealed, setRevealed] = useState({ top: false, left: false });
+  const [revealed, setRevealed] = useState({ top: false, side: false });
   const current = useRef(revealed);
   const timers = useRef<Partial<Record<Edge, number>>>({});
   const focusFrame = useRef<number | null>(null);
@@ -38,14 +42,14 @@ export function ImmersiveNavigation() {
   useEffect(() => {
     const panels = {
       top: document.getElementById(panelIds.top)!,
-      left: document.getElementById(panelIds.left)!,
+      side: document.getElementById(panelIds.side)!,
     };
     const edges = {
       top: document.querySelector<HTMLElement>(
         '.immersive-edge[data-edge="top"]',
       )!,
-      left: document.querySelector<HTMLElement>(
-        '.immersive-edge[data-edge="left"]',
+      side: document.querySelector<HTMLElement>(
+        '.immersive-edge[aria-controls="app-sidebar"]',
       )!,
     };
     const hovered = new Set<HTMLElement>();
@@ -54,6 +58,9 @@ export function ImmersiveNavigation() {
       // 系统顶边与 WebView 客户区交接允许 1px 舍入误差，不扩大正常唤出区。
       const outside = 1;
       const depth = boundary ? 1 : 10;
+      const distance = dockRight
+        ? window.innerWidth - 1 - event.clientX
+        : event.clientX;
       if (
         event.clientX >= 0 &&
         event.clientX < window.innerWidth &&
@@ -64,10 +71,10 @@ export function ImmersiveNavigation() {
       if (
         event.clientY > 10 &&
         event.clientY < window.innerHeight &&
-        event.clientX >= -outside &&
-        event.clientX <= depth
+        distance >= -outside &&
+        distance <= depth
       )
-        return "left";
+        return "side";
       return null;
     };
 
@@ -94,7 +101,7 @@ export function ImmersiveNavigation() {
       }, 280);
     };
     const reconcile = () => {
-      for (const edge of ["top", "left"] as const) {
+      for (const edge of ["top", "side"] as const) {
         if (retained(edge)) reveal(edge);
         else hideLater(edge);
       }
@@ -107,7 +114,7 @@ export function ImmersiveNavigation() {
     };
     const focus = () => {
       // Radix 关闭进入全屏的菜单后可能晚到地还焦点；不重新打开已收起的栏。
-      for (const edge of ["top", "left"] as const)
+      for (const edge of ["top", "side"] as const)
         if (
           !current.current[edge] &&
           panels[edge].contains(document.activeElement)
@@ -134,7 +141,7 @@ export function ImmersiveNavigation() {
     };
     const observer = new MutationObserver(reconcile);
     const unsubscribe: (() => void)[] = [];
-    for (const edge of ["top", "left"] as const) {
+    for (const edge of ["top", "side"] as const) {
       observer.observe(panels[edge], {
         subtree: true,
         attributes: true,
@@ -178,7 +185,7 @@ export function ImmersiveNavigation() {
       timers.current = {};
       if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
     };
-  }, [reveal]);
+  }, [reveal, dockRight]);
 
   const focusPanel = (edge: Edge) => {
     reveal(edge);
@@ -201,14 +208,14 @@ export function ImmersiveNavigation() {
 
   return (
     <>
-      {(["top", "left"] as const).map((edge) => (
+      {(["top", "side"] as const).map((edge) => (
         <button
           data-surface="transparent"
           data-variant="ghost"
           key={edge}
           type="button"
           className="immersive-edge"
-          data-edge={edge}
+          data-edge={edge === "top" ? "top" : dockRight ? "right" : "left"}
           aria-label={t(
             edge === "top" ? "title.showChrome" : "title.showNavigation",
           )}
@@ -220,7 +227,13 @@ export function ImmersiveNavigation() {
           onFocus={() => reveal(edge)}
           onClick={() => focusPanel(edge)}
         >
-          {edge === "top" ? <MenuIcon /> : <PanelLeftIcon />}
+          {edge === "top" ? (
+            <MenuIcon />
+          ) : dockRight ? (
+            <PanelRightIcon />
+          ) : (
+            <PanelLeftIcon />
+          )}
         </button>
       ))}
     </>
