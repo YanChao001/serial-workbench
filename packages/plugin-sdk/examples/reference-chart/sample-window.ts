@@ -6,7 +6,12 @@ const limit = 128;
 type Point = { position: string; voltage: number };
 
 export class VoltageWindow {
-  readonly samples: Point[] = [];
+  readonly #points: Point[] = [];
+  #metrics: ReturnType<typeof windowStatistics>["metrics"];
+
+  get samples(): readonly Readonly<Point>[] {
+    return this.#points;
+  }
   firstPosition = 1n;
   lastPosition = 0n;
 
@@ -15,8 +20,23 @@ export class VoltageWindow {
   }
 
   statistics() {
-    const values = this.samples.map(({ voltage }) => voltage);
-    return windowStatistics(values, this.expectedCount);
+    const expectedCount = this.expectedCount;
+    if (!this.#metrics) {
+      const values = this.samples.map(({ voltage }) => voltage);
+      const result = windowStatistics(values, expectedCount);
+      if (result.metrics) this.#metrics = Object.freeze(result.metrics);
+      return result;
+    }
+    // 无效页只推进派生序号。保留有效点的统计，逐页更新缺点数与比例。
+    const validCount = this.samples.length;
+    const missingCount = expectedCount - BigInt(validCount);
+    return {
+      expectedCount,
+      validCount,
+      missingCount,
+      missingRate: Number(missingCount) / Number(expectedCount),
+      metrics: this.#metrics,
+    };
   }
 
   append(
@@ -67,8 +87,9 @@ export class VoltageWindow {
       }
       table.append(rows);
     }
-    this.samples.splice(0, removed);
-    this.samples.push(...incoming);
+    this.#metrics = undefined;
+    this.#points.splice(0, removed);
+    this.#points.push(...incoming);
     if (removed || truncated)
       this.firstPosition = BigInt(this.samples[0]!.position);
     return true;

@@ -176,12 +176,20 @@ test("derived chart builds only the last 128 valid voltage rows of a large page"
   assert.equal(append(page).length, 128);
   assert.equal(trace.firstPosition, first + 768n);
   const values = Array.from({ length: 128 }, (_, index) => 768 + 2 * index);
-  assert.deepEqual(summary(), sampleStatistics(values, 256n));
+  const before = summary();
+  assert.deepEqual(before, sampleStatistics(values, 256n));
   const invalid = [NaN, Infinity, "10", null].map((value, index) =>
     point(first + 1024n + BigInt(index), value),
   );
   assert.equal(append(invalid).length, 0);
-  assert.deepEqual(summary(), sampleStatistics(values, 260n));
+  const after = summary();
+  assert.deepEqual(after, sampleStatistics(values, 260n));
+  assert.equal(after.metrics, before.metrics);
+  assert.equal(before.expectedCount, 256n);
+  assert.equal(append([point(first + 1028n, 1028)]).length, 1);
+  const next = summary();
+  assert.notEqual(next.metrics, after.metrics);
+  assert.deepEqual(next, sampleStatistics([...values.slice(1), 1028], 259n));
 });
 
 test("exactly 128 valid samples keep the initial gap until the next valid sample", (t) => {
