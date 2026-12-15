@@ -26,6 +26,13 @@ function nativeTaskQueue() {
   return {
     tasks,
     hasFrame: () => frame !== undefined,
+    hasWork: () => frame !== undefined || tasks.length > 0,
+    nextTask() {
+      if (frame) this.paint();
+      const task = tasks.shift();
+      if (!task) throw new Error("No queued append");
+      return task;
+    },
     paint() {
       const callback = frame;
       if (!callback) throw new Error("No pending paint");
@@ -220,11 +227,38 @@ describe("ReceiveText staged append", () => {
         act(stalled.run);
         expect(container.textContent).toBe(second);
         expect(followAfterAppend).toHaveBeenCalledTimes(2);
-        while (queue.tasks.length) act(queue.tasks.shift()!.run);
+        while (queue.hasWork()) act(queue.nextTask().run);
         expect(container.textContent).toBe(prefix + input);
         const calls = followAfterAppend.mock.calls.length;
         act(() => vi.advanceTimersByTime(2000));
         expect(followAfterAppend).toHaveBeenCalledTimes(calls);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each(["timeout", "replace"])(
+    "releases a pending background frame on %s",
+    (action) => {
+      vi.useFakeTimers();
+      try {
+        const queue = nativeTaskQueue();
+        const { container, update, followAfterAppend } = renderPayload(input);
+        queue.paint();
+        act(queue.tasks.shift()!.run);
+        expect(queue.tasks).toHaveLength(0);
+        expect(queue.hasFrame()).toBe(true);
+        const shown = container.textContent;
+        act(() => vi.advanceTimersByTime(999));
+        expect(container.textContent).toBe(shown);
+        if (action === "replace") update("OK");
+        act(() => vi.advanceTimersByTime(1001));
+        expect(queue.hasWork()).toBe(false);
+        expect(container.textContent).toBe(action === "replace" ? "OK" : input);
+        expect(followAfterAppend).toHaveBeenCalledTimes(
+          action === "replace" ? 2 : 3,
+        );
       } finally {
         vi.useRealTimers();
       }
@@ -383,9 +417,9 @@ describe("ReceiveText staged append", () => {
       queue.paint();
       expect(container.textContent).toBe(prefix + first);
       let count = 0;
-      while (queue.tasks.length) {
+      while (queue.hasWork()) {
         const before = container.textContent!.length;
-        act(queue.tasks.shift()!.run);
+        act(queue.nextTask().run);
         const added = container.textContent!.slice(before);
         expect(added.length).toBeGreaterThan(0);
         expect(added.length).toBeLessThanOrEqual(slice + 2048 + 256);
@@ -407,7 +441,7 @@ describe("ReceiveText staged append", () => {
     expect(queue.hasFrame()).toBe(true);
     queue.paint();
     expect(container.textContent).toBe(text.slice(0, 2048));
-    while (queue.tasks.length) act(queue.tasks.shift()!.run);
+    while (queue.hasWork()) act(queue.nextTask().run);
     expect(container.textContent).toBe(text);
   });
 
@@ -455,7 +489,7 @@ describe("ReceiveText staged append", () => {
     update(next);
     expect(pending.signal.aborted).toBe(false);
     expect(queue.hasFrame()).toBe(false);
-    while (queue.tasks.length) act(queue.tasks.shift()!.run);
+    while (queue.hasWork()) act(queue.nextTask().run);
     expect(container.textContent).toBe(next);
   });
 
@@ -532,8 +566,8 @@ describe("ReceiveText staged append", () => {
         followAfterAppend={nextFollow}
       />,
     );
-    while (queue.tasks.length) {
-      const task = queue.tasks.shift()!;
+    while (queue.hasWork()) {
+      const task = queue.nextTask();
       expect(task.signal.aborted).toBe(false);
       act(task.run);
     }

@@ -82,12 +82,18 @@ function scheduleReceiveAppend(
   append: () => void,
   scheduler: BrowserTaskQueue,
   priority: AppendPriority,
+  waitForFrame: boolean,
 ) {
   const controller = new AbortController();
-  // 繁忙页面仍在出帧时，低优先级任务可能长期得不到调度。计时器只接手本段。
+  let frame: number | undefined;
+  const cancel = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    controller.abort();
+  };
+  // 等帧或后台任务停滞时，计时器只接手本段。
   const timer = window.setTimeout(() => {
     if (controller.signal.aborted) return;
-    controller.abort();
+    cancel();
     if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
       performance.mark("swb-rx-timer");
     append();
@@ -96,14 +102,20 @@ function scheduleReceiveAppend(
     window.clearTimeout(timer);
     if (!controller.signal.aborted) append();
   };
-  void scheduler
-    .postTask(run, { priority, signal: controller.signal })
-    .catch((error: unknown) => {
-      if (!controller.signal.aborted) throw error;
-    });
+  const enqueue = () => {
+    frame = undefined;
+    if (controller.signal.aborted) return;
+    void scheduler
+      .postTask(run, { priority, signal: controller.signal })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) throw error;
+      });
+  };
+  if (waitForFrame) frame = requestAnimationFrame(enqueue);
+  else enqueue();
   return () => {
     window.clearTimeout(timer);
-    controller.abort();
+    cancel();
     if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
       performance.mark("swb-rx-cancel");
   };
@@ -214,6 +226,8 @@ export const ReceiveText = memo(function ReceiveText({
         );
       appendThrough(end);
       state.followAfterAppend();
+      // 后台任务可能在同一帧连续执行。首个续段之后先让浏览器排版并处理输入。
+      const waitForFrame = slice === RECEIVE_TEXT_TAIL_SLICE;
       slice =
         priority === "user-visible"
           ? RECEIVE_TEXT_STREAM_SLICE
@@ -225,7 +239,7 @@ export const ReceiveText = memo(function ReceiveText({
         performance.mark("swb-rx-schedule");
       state.cancelAppend =
         end < state.target.length
-          ? scheduleReceiveAppend(appendTask, scheduler, priority)
+          ? scheduleReceiveAppend(appendTask, scheduler, priority, waitForFrame)
           : undefined;
     };
     if (import.meta.env.VITE_SWB_TRACE_APPEND === "1")
