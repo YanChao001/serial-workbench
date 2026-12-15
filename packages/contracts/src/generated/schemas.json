@@ -26380,6 +26380,35 @@
             }
           ]
         },
+        "LineErrorReports": {
+          "additionalProperties": false,
+          "description": "当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。",
+          "properties": {
+            "breakSignal": {
+              "$ref": "#/definitions/U64"
+            },
+            "framing": {
+              "$ref": "#/definitions/U64"
+            },
+            "overrun": {
+              "$ref": "#/definitions/U64"
+            },
+            "parity": {
+              "$ref": "#/definitions/U64"
+            },
+            "rxOverflow": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": [
+            "framing",
+            "parity",
+            "overrun",
+            "rxOverflow",
+            "breakSignal"
+          ],
+          "type": "object"
+        },
         "LocalCredentialSaveRequest": {
           "additionalProperties": false,
           "properties": {
@@ -30810,7 +30839,7 @@
         },
         "SessionMetrics": {
           "additionalProperties": false,
-          "description": "当前 Host instance 的会话累计值；重连仅重启本次连接时长。",
+          "description": "当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。",
           "properties": {
             "connectionDurationMs": {
               "$ref": "#/definitions/U64"
@@ -30821,8 +30850,8 @@
             "instanceEpoch": {
               "$ref": "#/definitions/U64"
             },
-            "lineErrorsAvailable": {
-              "$ref": "#/definitions/False"
+            "lineErrorReports": {
+              "$ref": "#/definitions/LineErrorReports"
             },
             "observedAt": {
               "$ref": "#/definitions/Timestamp"
@@ -30880,7 +30909,6 @@
             "txAcceptedBytesPerSecond",
             "rateWindowMs",
             "rateResolutionMs",
-            "lineErrorsAvailable",
             "frameCountsAvailable"
           ],
           "type": "object"
@@ -57641,6 +57669,35 @@
             }
           ]
         },
+        "LineErrorReports": {
+          "additionalProperties": false,
+          "description": "当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。",
+          "properties": {
+            "breakSignal": {
+              "$ref": "#/definitions/U64"
+            },
+            "framing": {
+              "$ref": "#/definitions/U64"
+            },
+            "overrun": {
+              "$ref": "#/definitions/U64"
+            },
+            "parity": {
+              "$ref": "#/definitions/U64"
+            },
+            "rxOverflow": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": [
+            "framing",
+            "parity",
+            "overrun",
+            "rxOverflow",
+            "breakSignal"
+          ],
+          "type": "object"
+        },
         "MemoryBudget": {
           "additionalProperties": false,
           "description": "同一资源预算拥有者的当前占用和自启动以来的峰值，单位为字节。",
@@ -60159,7 +60216,7 @@
         },
         "SessionMetrics": {
           "additionalProperties": false,
-          "description": "当前 Host instance 的会话累计值；重连仅重启本次连接时长。",
+          "description": "当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。",
           "properties": {
             "connectionDurationMs": {
               "$ref": "#/definitions/U64"
@@ -60170,8 +60227,8 @@
             "instanceEpoch": {
               "$ref": "#/definitions/U64"
             },
-            "lineErrorsAvailable": {
-              "$ref": "#/definitions/False"
+            "lineErrorReports": {
+              "$ref": "#/definitions/LineErrorReports"
             },
             "observedAt": {
               "$ref": "#/definitions/Timestamp"
@@ -60229,7 +60286,6 @@
             "txAcceptedBytesPerSecond",
             "rateWindowMs",
             "rateResolutionMs",
-            "lineErrorsAvailable",
             "frameCountsAvailable"
           ],
           "type": "object"
@@ -72757,6 +72813,35 @@
             }
           ]
         },
+        "LineErrorReports": {
+          "additionalProperties": false,
+          "description": "当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。",
+          "properties": {
+            "breakSignal": {
+              "$ref": "#/definitions/U64"
+            },
+            "framing": {
+              "$ref": "#/definitions/U64"
+            },
+            "overrun": {
+              "$ref": "#/definitions/U64"
+            },
+            "parity": {
+              "$ref": "#/definitions/U64"
+            },
+            "rxOverflow": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": [
+            "framing",
+            "parity",
+            "overrun",
+            "rxOverflow",
+            "breakSignal"
+          ],
+          "type": "object"
+        },
         "LocalCredentialSaved": {
           "additionalProperties": false,
           "properties": {
@@ -76483,7 +76568,7 @@
         },
         "SessionMetrics": {
           "additionalProperties": false,
-          "description": "当前 Host instance 的会话累计值；重连仅重启本次连接时长。",
+          "description": "当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。",
           "properties": {
             "connectionDurationMs": {
               "$ref": "#/definitions/U64"
@@ -76494,8 +76579,8 @@
             "instanceEpoch": {
               "$ref": "#/definitions/U64"
             },
-            "lineErrorsAvailable": {
-              "$ref": "#/definitions/False"
+            "lineErrorReports": {
+              "$ref": "#/definitions/LineErrorReports"
             },
             "observedAt": {
               "$ref": "#/definitions/Timestamp"
@@ -76553,7 +76638,6 @@
             "txAcceptedBytesPerSecond",
             "rateWindowMs",
             "rateResolutionMs",
-            "lineErrorsAvailable",
             "frameCountsAvailable"
           ],
           "type": "object"
@@ -84731,6 +84815,35 @@
             }
           ]
         },
+        "LineErrorReports": {
+          "additionalProperties": false,
+          "description": "当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。",
+          "properties": {
+            "breakSignal": {
+              "$ref": "#/definitions/U64"
+            },
+            "framing": {
+              "$ref": "#/definitions/U64"
+            },
+            "overrun": {
+              "$ref": "#/definitions/U64"
+            },
+            "parity": {
+              "$ref": "#/definitions/U64"
+            },
+            "rxOverflow": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": [
+            "framing",
+            "parity",
+            "overrun",
+            "rxOverflow",
+            "breakSignal"
+          ],
+          "type": "object"
+        },
         "LocalCredentialSaved": {
           "additionalProperties": false,
           "properties": {
@@ -88399,7 +88512,7 @@
         },
         "SessionMetrics": {
           "additionalProperties": false,
-          "description": "当前 Host instance 的会话累计值；重连仅重启本次连接时长。",
+          "description": "当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。",
           "properties": {
             "connectionDurationMs": {
               "$ref": "#/definitions/U64"
@@ -88410,8 +88523,8 @@
             "instanceEpoch": {
               "$ref": "#/definitions/U64"
             },
-            "lineErrorsAvailable": {
-              "$ref": "#/definitions/False"
+            "lineErrorReports": {
+              "$ref": "#/definitions/LineErrorReports"
             },
             "observedAt": {
               "$ref": "#/definitions/Timestamp"
@@ -88469,7 +88582,6 @@
             "txAcceptedBytesPerSecond",
             "rateWindowMs",
             "rateResolutionMs",
-            "lineErrorsAvailable",
             "frameCountsAvailable"
           ],
           "type": "object"
@@ -90754,6 +90866,35 @@
           "pattern": "^[A-Za-z0-9._:-]{1,128}$",
           "type": "string"
         },
+        "LineErrorReports": {
+          "additionalProperties": false,
+          "description": "当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。",
+          "properties": {
+            "breakSignal": {
+              "$ref": "#/definitions/U64"
+            },
+            "framing": {
+              "$ref": "#/definitions/U64"
+            },
+            "overrun": {
+              "$ref": "#/definitions/U64"
+            },
+            "parity": {
+              "$ref": "#/definitions/U64"
+            },
+            "rxOverflow": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": [
+            "framing",
+            "parity",
+            "overrun",
+            "rxOverflow",
+            "breakSignal"
+          ],
+          "type": "object"
+        },
         "Timestamp": {
           "pattern": "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
           "type": "string"
@@ -90763,7 +90904,7 @@
           "type": "string"
         }
       },
-      "description": "当前 Host instance 的会话累计值；重连仅重启本次连接时长。",
+      "description": "当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。",
       "properties": {
         "connectionDurationMs": {
           "$ref": "#/definitions/U64"
@@ -90774,8 +90915,8 @@
         "instanceEpoch": {
           "$ref": "#/definitions/U64"
         },
-        "lineErrorsAvailable": {
-          "$ref": "#/definitions/False"
+        "lineErrorReports": {
+          "$ref": "#/definitions/LineErrorReports"
         },
         "observedAt": {
           "$ref": "#/definitions/Timestamp"
@@ -90833,7 +90974,6 @@
         "txAcceptedBytesPerSecond",
         "rateWindowMs",
         "rateResolutionMs",
-        "lineErrorsAvailable",
         "frameCountsAvailable"
       ],
       "title": "SessionMetrics",
@@ -103828,6 +103968,35 @@
             }
           ]
         },
+        "LineErrorReports": {
+          "additionalProperties": false,
+          "description": "当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。",
+          "properties": {
+            "breakSignal": {
+              "$ref": "#/definitions/U64"
+            },
+            "framing": {
+              "$ref": "#/definitions/U64"
+            },
+            "overrun": {
+              "$ref": "#/definitions/U64"
+            },
+            "parity": {
+              "$ref": "#/definitions/U64"
+            },
+            "rxOverflow": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": [
+            "framing",
+            "parity",
+            "overrun",
+            "rxOverflow",
+            "breakSignal"
+          ],
+          "type": "object"
+        },
         "LocalCredentialSaveRequest": {
           "additionalProperties": false,
           "properties": {
@@ -108258,7 +108427,7 @@
         },
         "SessionMetrics": {
           "additionalProperties": false,
-          "description": "当前 Host instance 的会话累计值；重连仅重启本次连接时长。",
+          "description": "当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。",
           "properties": {
             "connectionDurationMs": {
               "$ref": "#/definitions/U64"
@@ -108269,8 +108438,8 @@
             "instanceEpoch": {
               "$ref": "#/definitions/U64"
             },
-            "lineErrorsAvailable": {
-              "$ref": "#/definitions/False"
+            "lineErrorReports": {
+              "$ref": "#/definitions/LineErrorReports"
             },
             "observedAt": {
               "$ref": "#/definitions/Timestamp"
@@ -108328,7 +108497,6 @@
             "txAcceptedBytesPerSecond",
             "rateWindowMs",
             "rateResolutionMs",
-            "lineErrorsAvailable",
             "frameCountsAvailable"
           ],
           "type": "object"

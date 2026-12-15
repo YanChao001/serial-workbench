@@ -4425,7 +4425,6 @@ it("queries session observations with exact target epochs and rejects foreign or
     txAcceptedBytesPerSecond: "2",
     rateWindowMs: "1000",
     rateResolutionMs: "10",
-    lineErrorsAvailable: false,
     frameCountsAvailable: false,
   };
   const query = vi

@@ -85,7 +85,6 @@ function snapshot(observedMonoNs: string): SessionMetrics {
     txAcceptedBytesPerSecond: "0",
     rateWindowMs: "1000",
     rateResolutionMs: "100",
-    lineErrorsAvailable: false,
     frameCountsAvailable: false,
   };
 }

@@ -43826,7 +43826,7 @@ var schema451 = {
     connectionDurationMs: 0,
     frameCountsAvailable: 0,
     instanceEpoch: 0,
-    lineErrorsAvailable: 0,
+    lineErrorReports: 0,
     observedAt: 0,
     observedMonoNs: 0,
     rateResolutionMs: 0,
@@ -43842,6 +43842,117 @@ var schema451 = {
     txWriteErrors: 0,
   },
 };
+function validate1611(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (__swbObject(data)) {
+    if (!__swbPresent(data.framing, data, "framing")) {
+      vErrors = __swbAdd_required(vErrors, instancePath, "framing");
+      errors++;
+    }
+    if (!__swbPresent(data.parity, data, "parity")) {
+      vErrors = __swbAdd_required(vErrors, instancePath, "parity");
+      errors++;
+    }
+    if (!__swbPresent(data.overrun, data, "overrun")) {
+      vErrors = __swbAdd_required(vErrors, instancePath, "overrun");
+      errors++;
+    }
+    if (!__swbPresent(data.rxOverflow, data, "rxOverflow")) {
+      vErrors = __swbAdd_required(vErrors, instancePath, "rxOverflow");
+      errors++;
+    }
+    if (!__swbPresent(data.breakSignal, data, "breakSignal")) {
+      vErrors = __swbAdd_required(vErrors, instancePath, "breakSignal");
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!(
+        key0 === "breakSignal" ||
+        key0 === "framing" ||
+        key0 === "overrun" ||
+        key0 === "parity" ||
+        key0 === "rxOverflow"
+      )) {
+        vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
+        errors++;
+      }
+    }
+    if (__swbPresent(data.breakSignal, data, "breakSignal")) {
+      if (
+        !validate35(
+          data.breakSignal,
+          __swbChild(
+            instancePath + "/breakSignal",
+            data,
+            "breakSignal",
+            rootData,
+          ),
+        )
+      ) {
+        vErrors = __swbMerge(vErrors, validate35.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (__swbPresent(data.framing, data, "framing")) {
+      if (
+        !validate35(
+          data.framing,
+          __swbChild(instancePath + "/framing", data, "framing", rootData),
+        )
+      ) {
+        vErrors = __swbMerge(vErrors, validate35.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (__swbPresent(data.overrun, data, "overrun")) {
+      if (
+        !validate35(
+          data.overrun,
+          __swbChild(instancePath + "/overrun", data, "overrun", rootData),
+        )
+      ) {
+        vErrors = __swbMerge(vErrors, validate35.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (__swbPresent(data.parity, data, "parity")) {
+      if (
+        !validate35(
+          data.parity,
+          __swbChild(instancePath + "/parity", data, "parity", rootData),
+        )
+      ) {
+        vErrors = __swbMerge(vErrors, validate35.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (__swbPresent(data.rxOverflow, data, "rxOverflow")) {
+      if (
+        !validate35(
+          data.rxOverflow,
+          __swbChild(
+            instancePath + "/rxOverflow",
+            data,
+            "rxOverflow",
+            rootData,
+          ),
+        )
+      ) {
+        vErrors = __swbMerge(vErrors, validate35.errors);
+        errors = vErrors.length;
+      }
+    }
+  } else {
+    vErrors = __swbAdd_type(vErrors, instancePath, "object");
+    errors++;
+  }
+  validate1611.errors = vErrors;
+  return errors === 0;
+}
 function validate1607(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -43925,10 +44036,6 @@ function validate1607(
       vErrors = __swbAdd_required(vErrors, instancePath, "rateResolutionMs");
       errors++;
     }
-    if (!__swbPresent(data.lineErrorsAvailable, data, "lineErrorsAvailable")) {
-      vErrors = __swbAdd_required(vErrors, instancePath, "lineErrorsAvailable");
-      errors++;
-    }
     if (
       !__swbPresent(data.frameCountsAvailable, data, "frameCountsAvailable")
     ) {
@@ -43993,19 +44100,19 @@ function validate1607(
         errors = vErrors.length;
       }
     }
-    if (__swbPresent(data.lineErrorsAvailable, data, "lineErrorsAvailable")) {
+    if (__swbPresent(data.lineErrorReports, data, "lineErrorReports")) {
       if (
-        !validate213(
-          data.lineErrorsAvailable,
+        !validate1611(
+          data.lineErrorReports,
           __swbChild(
-            instancePath + "/lineErrorsAvailable",
+            instancePath + "/lineErrorReports",
             data,
-            "lineErrorsAvailable",
+            "lineErrorReports",
             rootData,
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate213.errors);
+        vErrors = __swbMerge(vErrors, validate1611.errors);
         errors = vErrors.length;
       }
     }
@@ -44220,7 +44327,7 @@ function validate1607(
   validate1607.errors = vErrors;
   return errors === 0;
 }
-function validate1626(
+function validate1632(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44356,10 +44463,10 @@ function validate1626(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1626.errors = vErrors;
+  validate1632.errors = vErrors;
   return errors === 0;
 }
-function validate1632(
+function validate1638(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44416,10 +44523,10 @@ function validate1632(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1632.errors = vErrors;
+  validate1638.errors = vErrors;
   return errors === 0;
 }
-function validate1637(
+function validate1643(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44451,10 +44558,10 @@ function validate1637(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1637.errors = vErrors;
+  validate1643.errors = vErrors;
   return errors === 0;
 }
-function validate1641(
+function validate1647(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44537,10 +44644,10 @@ function validate1641(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1641.errors = vErrors;
+  validate1647.errors = vErrors;
   return errors === 0;
 }
-function validate1648(
+function validate1654(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44597,11 +44704,11 @@ function validate1648(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1648.errors = vErrors;
+  validate1654.errors = vErrors;
   return errors === 0;
 }
 var pattern28 = new RegExp("=$", "u");
-function validate1654(
+function validate1660(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44806,10 +44913,10 @@ function validate1654(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1654.errors = vErrors;
+  validate1660.errors = vErrors;
   return errors === 0;
 }
-function validate1659(
+function validate1665(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44880,10 +44987,10 @@ function validate1659(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1659.errors = vErrors;
+  validate1665.errors = vErrors;
   return errors === 0;
 }
-function validate1646(
+function validate1652(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45026,7 +45133,7 @@ function validate1646(
     }
     if (__swbPresent(data.dispatchWindow, data, "dispatchWindow")) {
       if (
-        !validate1648(
+        !validate1654(
           data.dispatchWindow,
           __swbChild(
             instancePath + "/dispatchWindow",
@@ -45036,7 +45143,7 @@ function validate1646(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1648.errors);
+        vErrors = __swbMerge(vErrors, validate1654.errors);
         errors = vErrors.length;
       }
     }
@@ -45074,7 +45181,7 @@ function validate1646(
     }
     if (__swbPresent(data.sourceText, data, "sourceText")) {
       if (
-        !validate1654(
+        !validate1660(
           data.sourceText,
           __swbChild(
             instancePath + "/sourceText",
@@ -45084,7 +45191,7 @@ function validate1646(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1654.errors);
+        vErrors = __swbMerge(vErrors, validate1660.errors);
         errors = vErrors.length;
       }
     }
@@ -45094,7 +45201,7 @@ function validate1646(
         const len0 = data5.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate1659(
+            !validate1665(
               data5[i0],
               __swbChild(
                 instancePath + "/transforms/" + i0,
@@ -45104,7 +45211,7 @@ function validate1646(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate1659.errors);
+            vErrors = __swbMerge(vErrors, validate1665.errors);
             errors = vErrors.length;
           }
         }
@@ -45138,10 +45245,10 @@ function validate1646(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1646.errors = vErrors;
+  validate1652.errors = vErrors;
   return errors === 0;
 }
-function validate1667(
+function validate1673(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45356,10 +45463,10 @@ function validate1667(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1667.errors = vErrors;
+  validate1673.errors = vErrors;
   return errors === 0;
 }
-function validate1679(
+function validate1685(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45391,10 +45498,10 @@ function validate1679(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1679.errors = vErrors;
+  validate1685.errors = vErrors;
   return errors === 0;
 }
-function validate1682(
+function validate1688(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45426,10 +45533,10 @@ function validate1682(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1682.errors = vErrors;
+  validate1688.errors = vErrors;
   return errors === 0;
 }
-var schema464 = {
+var schema465 = {
   enum: [
     "sensitive_path",
     "management",
@@ -45438,7 +45545,7 @@ var schema464 = {
   ],
   type: "string",
 };
-function validate1685(
+function validate1691(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45454,14 +45561,14 @@ function validate1685(
     data === "unsupported_action" ||
     data === "invalid_stored_input"
   )) {
-    const err1 = __swbError_enum(instancePath, "#", schema464.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema465.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1685.errors = vErrors;
+  validate1691.errors = vErrors;
   return errors === 0;
 }
-function validate1640(
+function validate1646(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45475,7 +45582,7 @@ function validate1640(
           data,
           instancePath,
           rootData,
-          validate1641,
+          validate1647,
           "open",
           0,
         );
@@ -45485,7 +45592,7 @@ function validate1640(
           data,
           instancePath,
           rootData,
-          validate1646,
+          validate1652,
           "tx",
           1,
         );
@@ -45515,7 +45622,7 @@ function validate1640(
           data,
           instancePath,
           rootData,
-          validate1667,
+          validate1673,
           "paste_transfer",
           4,
         );
@@ -45575,7 +45682,7 @@ function validate1640(
           data,
           instancePath,
           rootData,
-          validate1679,
+          validate1685,
           "settings_save",
           10,
         );
@@ -45585,7 +45692,7 @@ function validate1640(
           data,
           instancePath,
           rootData,
-          validate1682,
+          validate1688,
           "workspace_save",
           11,
         );
@@ -45660,7 +45767,7 @@ function validate1640(
               }
               if (data25.reason !== void 0 && func0.call(data25, "reason")) {
                 if (
-                  !validate1685(
+                  !validate1691(
                     data25.reason,
                     __swbChild(
                       instancePath + "/value/reason",
@@ -45670,7 +45777,7 @@ function validate1640(
                     ),
                   )
                 ) {
-                  vErrors = __swbMerge(vErrors, validate1685.errors);
+                  vErrors = __swbMerge(vErrors, validate1691.errors);
                   errors = vErrors.length;
                 }
               }
@@ -45713,10 +45820,10 @@ function validate1640(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1640.errors = vErrors;
+  validate1646.errors = vErrors;
   return errors === 0;
 }
-function validate1688(
+function validate1694(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45834,10 +45941,10 @@ function validate1688(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1688.errors = vErrors;
+  validate1694.errors = vErrors;
   return errors === 0;
 }
-function validate1695(
+function validate1701(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45874,7 +45981,7 @@ function validate1695(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1695.errors = vErrors;
+  validate1701.errors = vErrors;
   return errors === 0;
 }
 function validate1312(
@@ -46470,7 +46577,7 @@ function validate1312(
           data,
           instancePath,
           rootData,
-          validate1626,
+          validate1632,
           "session_inputs",
           53,
         );
@@ -46480,7 +46587,7 @@ function validate1312(
           data,
           instancePath,
           rootData,
-          validate1632,
+          validate1638,
           "queue",
           54,
         );
@@ -46500,7 +46607,7 @@ function validate1312(
           data,
           instancePath,
           rootData,
-          validate1637,
+          validate1643,
           "operation",
           56,
         );
@@ -46510,7 +46617,7 @@ function validate1312(
           data,
           instancePath,
           rootData,
-          validate1640,
+          validate1646,
           "operation_input",
           57,
         );
@@ -46520,7 +46627,7 @@ function validate1312(
           data,
           instancePath,
           rootData,
-          validate1688,
+          validate1694,
           "snapshot",
           58,
         );
@@ -46530,7 +46637,7 @@ function validate1312(
           data,
           instancePath,
           rootData,
-          validate1695,
+          validate1701,
           "subscription",
           59,
         );
@@ -46572,7 +46679,7 @@ function validate1312(
   validate1312.errors = vErrors;
   return errors === 0;
 }
-function validate1706(
+function validate1712(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -46660,7 +46767,7 @@ function validate1706(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1706.errors = vErrors;
+  validate1712.errors = vErrors;
   return errors === 0;
 }
 function validate1249(
@@ -46833,7 +46940,7 @@ function validate1249(
                     if (!valid0) {
                       const _errs11 = errors;
                       if (
-                        !validate1637(
+                        !validate1643(
                           data,
                           __swbChild(
                             instancePath,
@@ -46843,7 +46950,7 @@ function validate1249(
                           ),
                         )
                       ) {
-                        vErrors = __swbMerge(vErrors, validate1637.errors);
+                        vErrors = __swbMerge(vErrors, validate1643.errors);
                         errors = vErrors.length;
                       }
                       var _valid0 = _errs11 === errors;
@@ -46869,7 +46976,7 @@ function validate1249(
                         if (!valid0) {
                           const _errs13 = errors;
                           if (
-                            !validate1688(
+                            !validate1694(
                               data,
                               __swbChild(
                                 instancePath,
@@ -46879,7 +46986,7 @@ function validate1249(
                               ),
                             )
                           ) {
-                            vErrors = __swbMerge(vErrors, validate1688.errors);
+                            vErrors = __swbMerge(vErrors, validate1694.errors);
                             errors = vErrors.length;
                           }
                           var _valid0 = _errs13 === errors;
@@ -46887,7 +46994,7 @@ function validate1249(
                           if (!valid0) {
                             const _errs14 = errors;
                             if (
-                              !validate1695(
+                              !validate1701(
                                 data,
                                 __swbChild(
                                   instancePath,
@@ -46899,7 +47006,7 @@ function validate1249(
                             ) {
                               vErrors = __swbMerge(
                                 vErrors,
-                                validate1695.errors,
+                                validate1701.errors,
                               );
                               errors = vErrors.length;
                             }
@@ -46929,7 +47036,7 @@ function validate1249(
                               if (!valid0) {
                                 const _errs16 = errors;
                                 if (
-                                  !validate1706(
+                                  !validate1712(
                                     data,
                                     __swbChild(
                                       instancePath,
@@ -46941,7 +47048,7 @@ function validate1249(
                                 ) {
                                   vErrors = __swbMerge(
                                     vErrors,
-                                    validate1706.errors,
+                                    validate1712.errors,
                                   );
                                   errors = vErrors.length;
                                 }
@@ -47163,7 +47270,7 @@ function validate1247(
   validate1247.errors = vErrors;
   return errors === 0;
 }
-function validate1721(
+function validate1727(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -47314,10 +47421,10 @@ function validate1721(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1721.errors = vErrors;
+  validate1727.errors = vErrors;
   return errors === 0;
 }
-function validate1719(
+function validate1725(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -47372,12 +47479,12 @@ function validate1719(
         const len0 = data1.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate1721(
+            !validate1727(
               data1[i0],
               __swbChild(instancePath + "/items/" + i0, data1, i0, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate1721.errors);
+            vErrors = __swbMerge(vErrors, validate1727.errors);
             errors = vErrors.length;
           }
         }
@@ -47422,7 +47529,7 @@ function validate1719(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1719.errors = vErrors;
+  validate1725.errors = vErrors;
   return errors === 0;
 }
 function validate1235(
@@ -48037,12 +48144,12 @@ function validate1235(
           }
           if (__swbPresent(data.batch, data, "batch")) {
             if (
-              !validate1719(
+              !validate1725(
                 data.batch,
                 __swbChild(instancePath + "/batch", data, "batch", rootData),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1719.errors);
+              vErrors = __swbMerge(vErrors, validate1725.errors);
               errors = vErrors.length;
             }
           }
@@ -48374,8 +48481,8 @@ function validate1235(
   validate1235.errors = vErrors;
   return errors === 0;
 }
-var schema470 = { enum: ["control", "raw", "state"], type: "string" };
-function validate1735(
+var schema471 = { enum: ["control", "raw", "state"], type: "string" };
+function validate1741(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -48386,11 +48493,11 @@ function validate1735(
     errors++;
   }
   if (!(data === "control" || data === "raw" || data === "state")) {
-    const err1 = __swbError_enum(instancePath, "#", schema470.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema471.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1735.errors = vErrors;
+  validate1741.errors = vErrors;
   return errors === 0;
 }
 function validate1234(
@@ -48431,12 +48538,12 @@ function validate1234(
     }
     if (__swbPresent(data.channel, data, "channel")) {
       if (
-        !validate1735(
+        !validate1741(
           data.channel,
           __swbChild(instancePath + "/channel", data, "channel", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1735.errors);
+        vErrors = __swbMerge(vErrors, validate1741.errors);
         errors = vErrors.length;
       }
     }
@@ -48458,8 +48565,8 @@ function validate1234(
   validate1234.errors = vErrors;
   return errors === 0;
 }
-var validateHttpControlEntry = validate1738;
-function validate1738(
+var validateHttpControlEntry = validate1744;
+function validate1744(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -48521,11 +48628,11 @@ function validate1738(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1738.errors = vErrors;
+  validate1744.errors = vErrors;
   return errors === 0;
 }
-var validateHttpControlRequest = validate1741;
-function validate1743(
+var validateHttpControlRequest = validate1747;
+function validate1749(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -48721,10 +48828,10 @@ function validate1743(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1743.errors = vErrors;
+  validate1749.errors = vErrors;
   return errors === 0;
 }
-function validate1746(
+function validate1752(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -49226,10 +49333,10 @@ function validate1746(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1746.errors = vErrors;
+  validate1752.errors = vErrors;
   return errors === 0;
 }
-function validate1759(
+function validate1765(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -49425,10 +49532,10 @@ function validate1759(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1759.errors = vErrors;
+  validate1765.errors = vErrors;
   return errors === 0;
 }
-function validate1764(
+function validate1770(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -49762,10 +49869,10 @@ function validate1764(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1764.errors = vErrors;
+  validate1770.errors = vErrors;
   return errors === 0;
 }
-function validate1769(
+function validate1775(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -50048,10 +50155,10 @@ function validate1769(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1769.errors = vErrors;
+  validate1775.errors = vErrors;
   return errors === 0;
 }
-var schema479 = {
+var schema480 = {
   properties: {
     actionId: 0,
     actorId: 0,
@@ -50064,7 +50171,7 @@ var schema479 = {
     target: 0,
   },
 };
-function validate1777(
+function validate1783(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -50108,7 +50215,7 @@ function validate1777(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema479.properties, key0)) {
+      if (!func0.call(schema480.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -50251,10 +50358,10 @@ function validate1777(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1777.errors = vErrors;
+  validate1783.errors = vErrors;
   return errors === 0;
 }
-function validate1791(
+function validate1797(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -50301,10 +50408,10 @@ function validate1791(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1791.errors = vErrors;
+  validate1797.errors = vErrors;
   return errors === 0;
 }
-function validate1795(
+function validate1801(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -50351,10 +50458,10 @@ function validate1795(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1795.errors = vErrors;
+  validate1801.errors = vErrors;
   return errors === 0;
 }
-function validate1799(
+function validate1805(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -50452,10 +50559,10 @@ function validate1799(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1799.errors = vErrors;
+  validate1805.errors = vErrors;
   return errors === 0;
 }
-function validate1805(
+function validate1811(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -50569,10 +50676,10 @@ function validate1805(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1805.errors = vErrors;
+  validate1811.errors = vErrors;
   return errors === 0;
 }
-function validate1815(
+function validate1821(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -50988,10 +51095,10 @@ function validate1815(
       }
     }
   }
-  validate1815.errors = vErrors;
+  validate1821.errors = vErrors;
   return errors === 0;
 }
-function validate1814(
+function validate1820(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -51067,7 +51174,7 @@ function validate1814(
           }
           if (__swbPresent(data.command, data, "command")) {
             if (
-              !validate1815(
+              !validate1821(
                 data.command,
                 __swbChild(
                   instancePath + "/command",
@@ -51077,7 +51184,7 @@ function validate1814(
                 ),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1815.errors);
+              vErrors = __swbMerge(vErrors, validate1821.errors);
               errors = vErrors.length;
             }
           }
@@ -51132,10 +51239,10 @@ function validate1814(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1814.errors = vErrors;
+  validate1820.errors = vErrors;
   return errors === 0;
 }
-function validate1811(
+function validate1817(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -51198,12 +51305,12 @@ function validate1811(
     }
     if (__swbPresent(data.intent, data, "intent")) {
       if (
-        !validate1814(
+        !validate1820(
           data.intent,
           __swbChild(instancePath + "/intent", data, "intent", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1814.errors);
+        vErrors = __swbMerge(vErrors, validate1820.errors);
         errors = vErrors.length;
       }
     }
@@ -51238,10 +51345,10 @@ function validate1811(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1811.errors = vErrors;
+  validate1817.errors = vErrors;
   return errors === 0;
 }
-function validate1742(
+function validate1748(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -51291,12 +51398,12 @@ function validate1742(
     }
     if (__swbPresent(data.params, data, "params")) {
       if (
-        !validate1743(
+        !validate1749(
           data.params,
           __swbChild(instancePath + "/params", data, "params", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1743.errors);
+        vErrors = __swbMerge(vErrors, validate1749.errors);
         errors = vErrors.length;
       }
     }
@@ -51350,12 +51457,12 @@ function validate1742(
     }
     if (__swbPresent(data.params, data, "params")) {
       if (
-        !validate1746(
+        !validate1752(
           data.params,
           __swbChild(instancePath + "/params", data, "params", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1746.errors);
+        vErrors = __swbMerge(vErrors, validate1752.errors);
         errors = vErrors.length;
       }
     }
@@ -51418,12 +51525,12 @@ function validate1742(
       }
       if (__swbPresent(data.params, data, "params")) {
         if (
-          !validate1759(
+          !validate1765(
             data.params,
             __swbChild(instancePath + "/params", data, "params", rootData),
           )
         ) {
-          vErrors = __swbMerge(vErrors, validate1759.errors);
+          vErrors = __swbMerge(vErrors, validate1765.errors);
           errors = vErrors.length;
         }
       }
@@ -51486,12 +51593,12 @@ function validate1742(
         }
         if (__swbPresent(data.params, data, "params")) {
           if (
-            !validate1764(
+            !validate1770(
               data.params,
               __swbChild(instancePath + "/params", data, "params", rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate1764.errors);
+            vErrors = __swbMerge(vErrors, validate1770.errors);
             errors = vErrors.length;
           }
         }
@@ -51554,12 +51661,12 @@ function validate1742(
           }
           if (__swbPresent(data.params, data, "params")) {
             if (
-              !validate1769(
+              !validate1775(
                 data.params,
                 __swbChild(instancePath + "/params", data, "params", rootData),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1769.errors);
+              vErrors = __swbMerge(vErrors, validate1775.errors);
               errors = vErrors.length;
             }
           }
@@ -51861,7 +51968,7 @@ function validate1742(
                   }
                   if (__swbPresent(data.params, data, "params")) {
                     if (
-                      !validate1777(
+                      !validate1783(
                         data.params,
                         __swbChild(
                           instancePath + "/params",
@@ -51871,7 +51978,7 @@ function validate1742(
                         ),
                       )
                     ) {
-                      vErrors = __swbMerge(vErrors, validate1777.errors);
+                      vErrors = __swbMerge(vErrors, validate1783.errors);
                       errors = vErrors.length;
                     }
                   }
@@ -52027,7 +52134,7 @@ function validate1742(
                       }
                       if (__swbPresent(data.params, data, "params")) {
                         if (
-                          !validate1777(
+                          !validate1783(
                             data.params,
                             __swbChild(
                               instancePath + "/params",
@@ -52037,7 +52144,7 @@ function validate1742(
                             ),
                           )
                         ) {
-                          vErrors = __swbMerge(vErrors, validate1777.errors);
+                          vErrors = __swbMerge(vErrors, validate1783.errors);
                           errors = vErrors.length;
                         }
                       }
@@ -52203,7 +52310,7 @@ function validate1742(
                           }
                           if (__swbPresent(data.params, data, "params")) {
                             if (
-                              !validate1791(
+                              !validate1797(
                                 data.params,
                                 __swbChild(
                                   instancePath + "/params",
@@ -52215,7 +52322,7 @@ function validate1742(
                             ) {
                               vErrors = __swbMerge(
                                 vErrors,
-                                validate1791.errors,
+                                validate1797.errors,
                               );
                               errors = vErrors.length;
                             }
@@ -52294,7 +52401,7 @@ function validate1742(
                             }
                             if (__swbPresent(data.params, data, "params")) {
                               if (
-                                !validate1795(
+                                !validate1801(
                                   data.params,
                                   __swbChild(
                                     instancePath + "/params",
@@ -52306,7 +52413,7 @@ function validate1742(
                               ) {
                                 vErrors = __swbMerge(
                                   vErrors,
-                                  validate1795.errors,
+                                  validate1801.errors,
                                 );
                                 errors = vErrors.length;
                               }
@@ -52387,7 +52494,7 @@ function validate1742(
                               }
                               if (__swbPresent(data.params, data, "params")) {
                                 if (
-                                  !validate1799(
+                                  !validate1805(
                                     data.params,
                                     __swbChild(
                                       instancePath + "/params",
@@ -52399,7 +52506,7 @@ function validate1742(
                                 ) {
                                   vErrors = __swbMerge(
                                     vErrors,
-                                    validate1799.errors,
+                                    validate1805.errors,
                                   );
                                   errors = vErrors.length;
                                 }
@@ -52486,7 +52593,7 @@ function validate1742(
                                 }
                                 if (__swbPresent(data.params, data, "params")) {
                                   if (
-                                    !validate1805(
+                                    !validate1811(
                                       data.params,
                                       __swbChild(
                                         instancePath + "/params",
@@ -52498,7 +52605,7 @@ function validate1742(
                                   ) {
                                     vErrors = __swbMerge(
                                       vErrors,
-                                      validate1805.errors,
+                                      validate1811.errors,
                                     );
                                     errors = vErrors.length;
                                   }
@@ -52587,7 +52694,7 @@ function validate1742(
                                     __swbPresent(data.params, data, "params")
                                   ) {
                                     if (
-                                      !validate1811(
+                                      !validate1817(
                                         data.params,
                                         __swbChild(
                                           instancePath + "/params",
@@ -52599,7 +52706,7 @@ function validate1742(
                                     ) {
                                       vErrors = __swbMerge(
                                         vErrors,
-                                        validate1811.errors,
+                                        validate1817.errors,
                                       );
                                       errors = vErrors.length;
                                     }
@@ -52807,7 +52914,7 @@ function validate1742(
                                         )
                                       ) {
                                         if (
-                                          !validate1777(
+                                          !validate1783(
                                             data.params,
                                             __swbChild(
                                               instancePath + "/params",
@@ -52819,7 +52926,7 @@ function validate1742(
                                         ) {
                                           vErrors = __swbMerge(
                                             vErrors,
-                                            validate1777.errors,
+                                            validate1783.errors,
                                           );
                                           errors = vErrors.length;
                                         }
@@ -53047,7 +53154,7 @@ function validate1742(
                                             )
                                           ) {
                                             if (
-                                              !validate1777(
+                                              !validate1783(
                                                 data.params,
                                                 __swbChild(
                                                   instancePath + "/params",
@@ -53059,7 +53166,7 @@ function validate1742(
                                             ) {
                                               vErrors = __swbMerge(
                                                 vErrors,
-                                                validate1777.errors,
+                                                validate1783.errors,
                                               );
                                               errors = vErrors.length;
                                             }
@@ -53170,7 +53277,7 @@ function validate1742(
                                               )
                                             ) {
                                               if (
-                                                !validate1777(
+                                                !validate1783(
                                                   data.params,
                                                   __swbChild(
                                                     instancePath + "/params",
@@ -53182,7 +53289,7 @@ function validate1742(
                                               ) {
                                                 vErrors = __swbMerge(
                                                   vErrors,
-                                                  validate1777.errors,
+                                                  validate1783.errors,
                                                 );
                                                 errors = vErrors.length;
                                               }
@@ -53296,7 +53403,7 @@ function validate1742(
                                                 )
                                               ) {
                                                 if (
-                                                  !validate1777(
+                                                  !validate1783(
                                                     data.params,
                                                     __swbChild(
                                                       instancePath + "/params",
@@ -53308,7 +53415,7 @@ function validate1742(
                                                 ) {
                                                   vErrors = __swbMerge(
                                                     vErrors,
-                                                    validate1777.errors,
+                                                    validate1783.errors,
                                                   );
                                                   errors = vErrors.length;
                                                 }
@@ -53423,7 +53530,7 @@ function validate1742(
                                                   )
                                                 ) {
                                                   if (
-                                                    !validate1777(
+                                                    !validate1783(
                                                       data.params,
                                                       __swbChild(
                                                         instancePath +
@@ -53436,7 +53543,7 @@ function validate1742(
                                                   ) {
                                                     vErrors = __swbMerge(
                                                       vErrors,
-                                                      validate1777.errors,
+                                                      validate1783.errors,
                                                     );
                                                     errors = vErrors.length;
                                                   }
@@ -53551,7 +53658,7 @@ function validate1742(
                                                     )
                                                   ) {
                                                     if (
-                                                      !validate1777(
+                                                      !validate1783(
                                                         data.params,
                                                         __swbChild(
                                                           instancePath +
@@ -53564,7 +53671,7 @@ function validate1742(
                                                     ) {
                                                       vErrors = __swbMerge(
                                                         vErrors,
-                                                        validate1777.errors,
+                                                        validate1783.errors,
                                                       );
                                                       errors = vErrors.length;
                                                     }
@@ -53684,7 +53791,7 @@ function validate1742(
                                                       )
                                                     ) {
                                                       if (
-                                                        !validate1777(
+                                                        !validate1783(
                                                           data.params,
                                                           __swbChild(
                                                             instancePath +
@@ -53697,7 +53804,7 @@ function validate1742(
                                                       ) {
                                                         vErrors = __swbMerge(
                                                           vErrors,
-                                                          validate1777.errors,
+                                                          validate1783.errors,
                                                         );
                                                         errors = vErrors.length;
                                                       }
@@ -53818,7 +53925,7 @@ function validate1742(
                                                         )
                                                       ) {
                                                         if (
-                                                          !validate1777(
+                                                          !validate1783(
                                                             data.params,
                                                             __swbChild(
                                                               instancePath +
@@ -53831,7 +53938,7 @@ function validate1742(
                                                         ) {
                                                           vErrors = __swbMerge(
                                                             vErrors,
-                                                            validate1777.errors,
+                                                            validate1783.errors,
                                                           );
                                                           errors =
                                                             vErrors.length;
@@ -53901,10 +54008,10 @@ function validate1742(
       }
     }
   }
-  validate1742.errors = vErrors;
+  validate1748.errors = vErrors;
   return errors === 0;
 }
-function validate1741(
+function validate1747(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -53927,12 +54034,12 @@ function validate1741(
     }
     if (__swbPresent(data.request, data, "request")) {
       if (
-        !validate1742(
+        !validate1748(
           data.request,
           __swbChild(instancePath + "/request", data, "request", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1742.errors);
+        vErrors = __swbMerge(vErrors, validate1748.errors);
         errors = vErrors.length;
       }
     }
@@ -53951,11 +54058,11 @@ function validate1741(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1741.errors = vErrors;
+  validate1747.errors = vErrors;
   return errors === 0;
 }
-var validateId = validate1838;
-function validate1838(
+var validateId = validate1844;
+function validate1844(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -53974,11 +54081,11 @@ function validate1838(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate1838.errors = vErrors;
+  validate1844.errors = vErrors;
   return errors === 0;
 }
-var validateIpcChannel = validate1839;
-function validate1839(
+var validateIpcChannel = validate1845;
+function validate1845(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -53989,15 +54096,15 @@ function validate1839(
     errors++;
   }
   if (!(data === "control" || data === "raw" || data === "state")) {
-    const err1 = __swbError_enum(instancePath, "#", schema470.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema471.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1839.errors = vErrors;
+  validate1845.errors = vErrors;
   return errors === 0;
 }
-var validateIpcMessage = validate1840;
-function validate1856(
+var validateIpcMessage = validate1846;
+function validate1862(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -54044,10 +54151,10 @@ function validate1856(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1856.errors = vErrors;
+  validate1862.errors = vErrors;
   return errors === 0;
 }
-function validate1840(
+function validate1846(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -54670,12 +54777,12 @@ function validate1840(
           }
           if (__swbPresent(data.route, data, "route")) {
             if (
-              !validate1856(
+              !validate1862(
                 data.route,
                 __swbChild(instancePath + "/route", data, "route", rootData),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1856.errors);
+              vErrors = __swbMerge(vErrors, validate1862.errors);
               errors = vErrors.length;
             }
           }
@@ -55153,7 +55260,7 @@ function validate1840(
           }
           if (__swbPresent(data.request, data, "request")) {
             if (
-              !validate1742(
+              !validate1748(
                 data.request,
                 __swbChild(
                   instancePath + "/request",
@@ -55163,7 +55270,7 @@ function validate1840(
                 ),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1742.errors);
+              vErrors = __swbMerge(vErrors, validate1748.errors);
               errors = vErrors.length;
             }
           }
@@ -55335,12 +55442,12 @@ function validate1840(
           }
           if (__swbPresent(data.batch, data, "batch")) {
             if (
-              !validate1719(
+              !validate1725(
                 data.batch,
                 __swbChild(instancePath + "/batch", data, "batch", rootData),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1719.errors);
+              vErrors = __swbMerge(vErrors, validate1725.errors);
               errors = vErrors.length;
             }
           }
@@ -55669,11 +55776,11 @@ function validate1840(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1840.errors = vErrors;
+  validate1846.errors = vErrors;
   return errors === 0;
 }
-var validateJsonValue = validate1878;
-var schema491 = {
+var validateJsonValue = validate1884;
+var schema492 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "JsonValue",
   type: ["null", "boolean", "integer", "string", "array", "object"],
@@ -55682,8 +55789,8 @@ var schema491 = {
   items: { $ref: "#/definitions/roots/definitions/JsonValue" },
   additionalProperties: { $ref: "#/definitions/roots/definitions/JsonValue" },
 };
-var wrapper6 = { validate: validate1878 };
-function validate1878(
+var wrapper6 = { validate: validate1884 };
+function validate1884(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -55700,7 +55807,7 @@ function validate1878(
     ) &&
     typeof data !== "string"
   ) {
-    const err0 = __swbError_type(instancePath, "#", schema491.type);
+    const err0 = __swbError_type(instancePath, "#", schema492.type);
     vErrors = __swbAppend(vErrors, err0);
     errors++;
   }
@@ -55764,11 +55871,11 @@ function validate1878(
       }
     }
   }
-  validate1878.errors = vErrors;
+  validate1884.errors = vErrors;
   return errors === 0;
 }
-var validateKermitReceiveParams = validate1879;
-function validate1879(
+var validateKermitReceiveParams = validate1885;
+function validate1885(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -55820,11 +55927,11 @@ function validate1879(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1879.errors = vErrors;
+  validate1885.errors = vErrors;
   return errors === 0;
 }
-var validateKermitSendParams = validate1882;
-function validate1882(
+var validateKermitSendParams = validate1888;
+function validate1888(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -55890,11 +55997,11 @@ function validate1882(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1882.errors = vErrors;
+  validate1888.errors = vErrors;
   return errors === 0;
 }
-var validateLanAccessParams = validate1885;
-function validate1885(
+var validateLanAccessParams = validate1891;
+function validate1891(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56228,11 +56335,11 @@ function validate1885(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1885.errors = vErrors;
+  validate1891.errors = vErrors;
   return errors === 0;
 }
-var validateLanAccessResult = validate1889;
-function validate1889(
+var validateLanAccessResult = validate1895;
+function validate1895(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56303,11 +56410,11 @@ function validate1889(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1889.errors = vErrors;
+  validate1895.errors = vErrors;
   return errors === 0;
 }
-var validateLanRecordingStartParams = validate1893;
-function validate1893(
+var validateLanRecordingStartParams = validate1899;
+function validate1899(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56365,11 +56472,11 @@ function validate1893(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1893.errors = vErrors;
+  validate1899.errors = vErrors;
   return errors === 0;
 }
-var validateLanguage = validate1896;
-function validate1896(
+var validateLanguage = validate1902;
+function validate1902(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56384,11 +56491,11 @@ function validate1896(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1896.errors = vErrors;
+  validate1902.errors = vErrors;
   return errors === 0;
 }
-var validateLayoutTemplate = validate1897;
-function validate1897(
+var validateLayoutTemplate = validate1903;
+function validate1903(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56576,11 +56683,11 @@ function validate1897(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1897.errors = vErrors;
+  validate1903.errors = vErrors;
   return errors === 0;
 }
-var validateLease = validate1901;
-function validate1901(
+var validateLease = validate1907;
+function validate1907(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56752,11 +56859,11 @@ function validate1901(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1901.errors = vErrors;
+  validate1907.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseAcquireParams = validate1911;
-function validate1911(
+var validateLeaseAcquireParams = validate1917;
+function validate1917(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56803,11 +56910,11 @@ function validate1911(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1911.errors = vErrors;
+  validate1917.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseKind = validate1914;
-function validate1914(
+var validateLeaseKind = validate1920;
+function validate1920(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56827,11 +56934,11 @@ function validate1914(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1914.errors = vErrors;
+  validate1920.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseReleaseParams = validate1915;
-function validate1915(
+var validateLeaseReleaseParams = validate1921;
+function validate1921(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56863,11 +56970,11 @@ function validate1915(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1915.errors = vErrors;
+  validate1921.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseRenewParams = validate1917;
-function validate1917(
+var validateLeaseRenewParams = validate1923;
+function validate1923(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56914,11 +57021,11 @@ function validate1917(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1917.errors = vErrors;
+  validate1923.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseState = validate1920;
-function validate1920(
+var validateLeaseState = validate1926;
+function validate1926(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56938,11 +57045,11 @@ function validate1920(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1920.errors = vErrors;
+  validate1926.errors = vErrors;
   return errors === 0;
 }
-var validateLimits = validate1921;
-function validate1921(
+var validateLimits = validate1927;
+function validate1927(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57086,11 +57193,11 @@ function validate1921(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1921.errors = vErrors;
+  validate1927.errors = vErrors;
   return errors === 0;
 }
-var validateLineEnding = validate1928;
-function validate1928(
+var validateLineEnding = validate1934;
+function validate1934(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57368,11 +57475,11 @@ function validate1928(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1928.errors = vErrors;
+  validate1934.errors = vErrors;
   return errors === 0;
 }
-var validateMemoryBudget = validate1930;
-function validate1930(
+var validateMemoryBudget = validate1936;
+function validate1936(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57443,11 +57550,11 @@ function validate1930(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1930.errors = vErrors;
+  validate1936.errors = vErrors;
   return errors === 0;
 }
-var validateMessageFragment = validate1934;
-function validate1934(
+var validateMessageFragment = validate1940;
+function validate1940(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57539,11 +57646,11 @@ function validate1934(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1934.errors = vErrors;
+  validate1940.errors = vErrors;
   return errors === 0;
 }
-var validateMotion = validate1938;
-function validate1938(
+var validateMotion = validate1944;
+function validate1944(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57558,11 +57665,11 @@ function validate1938(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1938.errors = vErrors;
+  validate1944.errors = vErrors;
   return errors === 0;
 }
-var validateNetworkMode = validate1939;
-function validate1939(
+var validateNetworkMode = validate1945;
+function validate1945(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57577,11 +57684,11 @@ function validate1939(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate1939.errors = vErrors;
+  validate1945.errors = vErrors;
   return errors === 0;
 }
-var validateNodeCaptureExportParams = validate1940;
-function validate1940(
+var validateNodeCaptureExportParams = validate1946;
+function validate1946(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57633,11 +57740,11 @@ function validate1940(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1940.errors = vErrors;
+  validate1946.errors = vErrors;
   return errors === 0;
 }
-var validateNodeCaptureExportRecord = validate1943;
-function validate1943(
+var validateNodeCaptureExportRecord = validate1949;
+function validate1949(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57740,11 +57847,11 @@ function validate1943(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1943.errors = vErrors;
+  validate1949.errors = vErrors;
   return errors === 0;
 }
-var validateNodeCaptureExportRequest = validate1949;
-function validate1949(
+var validateNodeCaptureExportRequest = validate1955;
+function validate1955(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -57885,11 +57992,11 @@ function validate1949(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1949.errors = vErrors;
+  validate1955.errors = vErrors;
   return errors === 0;
 }
-var validateNodeCaptureExportResult = validate1951;
-function validate1952(
+var validateNodeCaptureExportResult = validate1957;
+function validate1958(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58018,10 +58125,10 @@ function validate1952(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1952.errors = vErrors;
+  validate1958.errors = vErrors;
   return errors === 0;
 }
-function validate1951(
+function validate1957(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58089,12 +58196,12 @@ function validate1951(
           }
           if (__swbPresent(data.source, data, "source")) {
             if (
-              !validate1952(
+              !validate1958(
                 data.source,
                 __swbChild(instancePath + "/source", data, "source", rootData),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1952.errors);
+              vErrors = __swbMerge(vErrors, validate1958.errors);
               errors = vErrors.length;
             }
           }
@@ -58271,11 +58378,11 @@ function validate1951(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1951.errors = vErrors;
+  validate1957.errors = vErrors;
   return errors === 0;
 }
-var validateNodeCaptureExportSource = validate1959;
-function validate1959(
+var validateNodeCaptureExportSource = validate1965;
+function validate1965(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58404,11 +58511,11 @@ function validate1959(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1959.errors = vErrors;
+  validate1965.errors = vErrors;
   return errors === 0;
 }
-var validateNodeExecutionTrust = validate1964;
-function validate1968(
+var validateNodeExecutionTrust = validate1970;
+function validate1974(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58488,10 +58595,10 @@ function validate1968(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1968.errors = vErrors;
+  validate1974.errors = vErrors;
   return errors === 0;
 }
-function validate1966(
+function validate1972(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58581,12 +58688,12 @@ function validate1966(
         const len2 = data4.length;
         for (let i2 = 0; i2 < len2; i2++) {
           if (
-            !validate1968(
+            !validate1974(
               data4[i2],
               __swbChild(instancePath + "/hostApi/" + i2, data4, i2, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate1968.errors);
+            vErrors = __swbMerge(vErrors, validate1974.errors);
             errors = vErrors.length;
           }
         }
@@ -58604,10 +58711,10 @@ function validate1966(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1966.errors = vErrors;
+  validate1972.errors = vErrors;
   return errors === 0;
 }
-function validate1964(
+function validate1970(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58650,7 +58757,7 @@ function validate1964(
     }
     if (__swbPresent(data.permissions, data, "permissions")) {
       if (
-        !validate1966(
+        !validate1972(
           data.permissions,
           __swbChild(
             instancePath + "/permissions",
@@ -58660,7 +58767,7 @@ function validate1964(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1966.errors);
+        vErrors = __swbMerge(vErrors, validate1972.errors);
         errors = vErrors.length;
       }
     }
@@ -58723,11 +58830,11 @@ function validate1964(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1964.errors = vErrors;
+  validate1970.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketInstallParams = validate1973;
-function validate1973(
+var validateNodeMarketInstallParams = validate1979;
+function validate1979(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58819,11 +58926,11 @@ function validate1973(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1973.errors = vErrors;
+  validate1979.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketPackage = validate1978;
-function validate1978(
+var validateNodeMarketPackage = validate1984;
+function validate1984(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -58967,11 +59074,11 @@ function validate1978(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1978.errors = vErrors;
+  validate1984.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketRating = validate1982;
-function validate1982(
+var validateNodeMarketRating = validate1988;
+function validate1988(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59075,11 +59182,11 @@ function validate1982(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1982.errors = vErrors;
+  validate1988.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketRelease = validate1985;
-function validate1985(
+var validateNodeMarketRelease = validate1991;
+function validate1991(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59192,11 +59299,11 @@ function validate1985(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1985.errors = vErrors;
+  validate1991.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketSearchParams = validate1991;
-function validate1991(
+var validateNodeMarketSearchParams = validate1997;
+function validate1997(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59261,11 +59368,11 @@ function validate1991(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1991.errors = vErrors;
+  validate1997.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketSearchResult = validate1994;
-function validate1994(
+var validateNodeMarketSearchResult = validate2000;
+function validate2000(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59346,11 +59453,11 @@ function validate1994(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1994.errors = vErrors;
+  validate2000.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMetrics = validate1998;
-function validate1998(
+var validateNodeMetrics = validate2004;
+function validate2004(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59459,11 +59566,11 @@ function validate1998(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate1998.errors = vErrors;
+  validate2004.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageChangeResult = validate2004;
-function validate2004(
+var validateNodePackageChangeResult = validate2010;
+function validate2010(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59510,11 +59617,11 @@ function validate2004(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2004.errors = vErrors;
+  validate2010.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageDetailsReadParams = validate2007;
-function validate2007(
+var validateNodePackageDetailsReadParams = validate2013;
+function validate2013(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59622,11 +59729,11 @@ function validate2007(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2007.errors = vErrors;
+  validate2013.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageDetailsReadResult = validate2013;
-function validate2013(
+var validateNodePackageDetailsReadResult = validate2019;
+function validate2019(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59776,17 +59883,17 @@ function validate2013(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2013.errors = vErrors;
+  validate2019.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageHostProtocolVersion = validate2021;
-var schema530 = {
+var validateNodePackageHostProtocolVersion = validate2027;
+var schema531 = {
   description:
     "\u6E05\u5355\u4FDD\u7559\u65E2\u6709 SDK \u517C\u5BB9\u6807\u8BB0\uFF0C\u7B7E\u540D\u5305\u7684\u683C\u5F0F\u4E0E\u5916\u90E8 IPC \u63E1\u624B\u5206\u522B\u6F14\u8FDB\u3002",
   enum: ["0.1", "0.2", "0.3", "0.4"],
   type: "string",
 };
-function validate2021(
+function validate2027(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59797,15 +59904,15 @@ function validate2021(
     errors++;
   }
   if (!(data === "0.1" || data === "0.2" || data === "0.3" || data === "0.4")) {
-    const err1 = __swbError_enum(instancePath, "#", schema530.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema531.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2021.errors = vErrors;
+  validate2027.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageId = validate2022;
-function validate2022(
+var validateNodePackageId = validate2028;
+function validate2028(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59828,11 +59935,11 @@ function validate2022(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2022.errors = vErrors;
+  validate2028.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageIdentityParams = validate2023;
-function validate2023(
+var validateNodePackageIdentityParams = validate2029;
+function validate2029(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59884,11 +59991,11 @@ function validate2023(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2023.errors = vErrors;
+  validate2029.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageInstallParams = validate2026;
-function validate2028(
+var validateNodePackageInstallParams = validate2032;
+function validate2034(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60039,10 +60146,10 @@ function validate2028(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2028.errors = vErrors;
+  validate2034.errors = vErrors;
   return errors === 0;
 }
-function validate2026(
+function validate2032(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60081,12 +60188,12 @@ function validate2026(
     }
     if (__swbPresent(data.source, data, "source")) {
       if (
-        !validate2028(
+        !validate2034(
           data.source,
           __swbChild(instancePath + "/source", data, "source", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2028.errors);
+        vErrors = __swbMerge(vErrors, validate2034.errors);
         errors = vErrors.length;
       }
     }
@@ -60094,11 +60201,11 @@ function validate2026(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2026.errors = vErrors;
+  validate2032.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageInstallSource = validate2032;
-function validate2032(
+var validateNodePackageInstallSource = validate2038;
+function validate2038(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60249,11 +60356,11 @@ function validate2032(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2032.errors = vErrors;
+  validate2038.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageInstallation = validate2035;
-var schema537 = {
+var validateNodePackageInstallation = validate2041;
+var schema538 = {
   properties: {
     activation: 0,
     contributes: 0,
@@ -60274,7 +60381,7 @@ var schema537 = {
     webUi: 0,
   },
 };
-var schema538 = {
+var schema539 = {
   properties: {
     actions: 0,
     configuration: 0,
@@ -60288,7 +60395,7 @@ var schema538 = {
     views: 0,
   },
 };
-function validate2043(
+function validate2049(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60443,10 +60550,10 @@ function validate2043(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2043.errors = vErrors;
+  validate2049.errors = vErrors;
   return errors === 0;
 }
-function validate2050(
+function validate2056(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60561,10 +60668,10 @@ function validate2050(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2050.errors = vErrors;
+  validate2056.errors = vErrors;
   return errors === 0;
 }
-var schema541 = {
+var schema542 = {
   properties: {
     addressLimit: 0,
     configuration: 0,
@@ -60583,7 +60690,7 @@ var schema541 = {
     writeArguments: 0,
   },
 };
-function validate2057(
+function validate2063(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60630,10 +60737,10 @@ function validate2057(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2057.errors = vErrors;
+  validate2063.errors = vErrors;
   return errors === 0;
 }
-function validate2061(
+function validate2067(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60970,10 +61077,10 @@ function validate2061(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2061.errors = vErrors;
+  validate2067.errors = vErrors;
   return errors === 0;
 }
-function validate2064(
+function validate2070(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61066,10 +61173,10 @@ function validate2064(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2064.errors = vErrors;
+  validate2070.errors = vErrors;
   return errors === 0;
 }
-function validate2066(
+function validate2072(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61135,10 +61242,10 @@ function validate2066(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2066.errors = vErrors;
+  validate2072.errors = vErrors;
   return errors === 0;
 }
-function validate2068(
+function validate2074(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61483,10 +61590,10 @@ function validate2068(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2068.errors = vErrors;
+  validate2074.errors = vErrors;
   return errors === 0;
 }
-function validate2056(
+function validate2062(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61526,7 +61633,7 @@ function validate2056(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema541.properties, key0)) {
+      if (!func0.call(schema542.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -61572,7 +61679,7 @@ function validate2056(
     }
     if (__swbPresent(data.configuration, data, "configuration")) {
       if (
-        !validate2057(
+        !validate2063(
           data.configuration,
           __swbChild(
             instancePath + "/configuration",
@@ -61582,7 +61689,7 @@ function validate2056(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2057.errors);
+        vErrors = __swbMerge(vErrors, validate2063.errors);
         errors = vErrors.length;
       }
     }
@@ -61698,12 +61805,12 @@ function validate2056(
     }
     if (__swbPresent(data.progress, data, "progress")) {
       if (
-        !validate2061(
+        !validate2067(
           data.progress,
           __swbChild(instancePath + "/progress", data, "progress", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2061.errors);
+        vErrors = __swbMerge(vErrors, validate2067.errors);
         errors = vErrors.length;
       }
     }
@@ -61808,12 +61915,12 @@ function validate2056(
         const len1 = data12.length;
         for (let i1 = 0; i1 < len1; i1++) {
           if (
-            !validate2064(
+            !validate2070(
               data12[i1],
               __swbChild(instancePath + "/usbIds/" + i1, data12, i1, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2064.errors);
+            vErrors = __swbMerge(vErrors, validate2070.errors);
             errors = vErrors.length;
           }
         }
@@ -61824,7 +61931,7 @@ function validate2056(
     }
     if (__swbPresent(data.verifiedOutputBytes, data, "verifiedOutputBytes")) {
       if (
-        !validate2066(
+        !validate2072(
           data.verifiedOutputBytes,
           __swbChild(
             instancePath + "/verifiedOutputBytes",
@@ -61834,7 +61941,7 @@ function validate2056(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2066.errors);
+        vErrors = __swbMerge(vErrors, validate2072.errors);
         errors = vErrors.length;
       }
     }
@@ -61855,7 +61962,7 @@ function validate2056(
         const len2 = data16.length;
         for (let i2 = 0; i2 < len2; i2++) {
           if (
-            !validate2068(
+            !validate2074(
               data16[i2],
               __swbChild(
                 instancePath + "/writeArguments/" + i2,
@@ -61865,7 +61972,7 @@ function validate2056(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2068.errors);
+            vErrors = __swbMerge(vErrors, validate2074.errors);
             errors = vErrors.length;
           }
         }
@@ -61883,10 +61990,10 @@ function validate2056(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2056.errors = vErrors;
+  validate2062.errors = vErrors;
   return errors === 0;
 }
-function validate2072(
+function validate2078(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62036,10 +62143,10 @@ function validate2072(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2072.errors = vErrors;
+  validate2078.errors = vErrors;
   return errors === 0;
 }
-function validate2040(
+function validate2046(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62075,7 +62182,7 @@ function validate2040(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema538.properties, key0)) {
+      if (!func0.call(schema539.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -62141,7 +62248,7 @@ function validate2040(
         const len2 = data4.length;
         for (let i2 = 0; i2 < len2; i2++) {
           if (
-            !validate2043(
+            !validate2049(
               data4[i2],
               __swbChild(
                 instancePath + "/openOcdProbes/" + i2,
@@ -62151,7 +62258,7 @@ function validate2040(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2043.errors);
+            vErrors = __swbMerge(vErrors, validate2049.errors);
             errors = vErrors.length;
           }
         }
@@ -62221,12 +62328,12 @@ function validate2040(
         const len5 = data10.length;
         for (let i5 = 0; i5 < len5; i5++) {
           if (
-            !validate2050(
+            !validate2056(
               data10[i5],
               __swbChild(instancePath + "/themes/" + i5, data10, i5, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2050.errors);
+            vErrors = __swbMerge(vErrors, validate2056.errors);
             errors = vErrors.length;
           }
         }
@@ -62241,7 +62348,7 @@ function validate2040(
         const len6 = data12.length;
         for (let i6 = 0; i6 < len6; i6++) {
           if (
-            !validate2056(
+            !validate2062(
               data12[i6],
               __swbChild(
                 instancePath + "/toolRecipes/" + i6,
@@ -62251,7 +62358,7 @@ function validate2040(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2056.errors);
+            vErrors = __swbMerge(vErrors, validate2062.errors);
             errors = vErrors.length;
           }
         }
@@ -62301,7 +62408,7 @@ function validate2040(
         const len8 = data16.length;
         for (let i8 = 0; i8 < len8; i8++) {
           if (
-            !validate2072(
+            !validate2078(
               data16[i8],
               __swbChild(
                 instancePath + "/usbDfuProbes/" + i8,
@@ -62311,7 +62418,7 @@ function validate2040(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2072.errors);
+            vErrors = __swbMerge(vErrors, validate2078.errors);
             errors = vErrors.length;
           }
         }
@@ -62349,10 +62456,10 @@ function validate2040(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2040.errors = vErrors;
+  validate2046.errors = vErrors;
   return errors === 0;
 }
-function validate2079(
+function validate2085(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62429,11 +62536,11 @@ function validate2079(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2079.errors = vErrors;
+  validate2085.errors = vErrors;
   return errors === 0;
 }
-var schema550 = { enum: ["nativeAddon", "tool", "data"], type: "string" };
-function validate2090(
+var schema551 = { enum: ["nativeAddon", "tool", "data"], type: "string" };
+function validate2096(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62444,20 +62551,20 @@ function validate2090(
     errors++;
   }
   if (!(data === "nativeAddon" || data === "tool" || data === "data")) {
-    const err1 = __swbError_enum(instancePath, "#", schema550.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema551.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2090.errors = vErrors;
+  validate2096.errors = vErrors;
   return errors === 0;
 }
-var schema551 = {
+var schema552 = {
   description:
     "Linux \u5DE5\u5177\u6620\u50CF\u7684\u53D7\u76D1\u62A4\u542F\u52A8\u65B9\u5F0F\u3002",
   enum: ["namedImage"],
   type: "string",
 };
-function validate2092(
+function validate2098(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62468,14 +62575,14 @@ function validate2092(
     errors++;
   }
   if (!(data === "namedImage")) {
-    const err1 = __swbError_enum(instancePath, "#", schema551.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema552.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2092.errors = vErrors;
+  validate2098.errors = vErrors;
   return errors === 0;
 }
-var schema552 = {
+var schema553 = {
   enum: [
     "x86_64-pc-windows-msvc",
     "aarch64-apple-darwin",
@@ -62484,7 +62591,7 @@ var schema552 = {
   ],
   type: "string",
 };
-function validate2096(
+function validate2102(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62500,14 +62607,14 @@ function validate2096(
     data === "x86_64-apple-darwin" ||
     data === "x86_64-unknown-linux-gnu"
   )) {
-    const err1 = __swbError_enum(instancePath, "#", schema552.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema553.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2096.errors = vErrors;
+  validate2102.errors = vErrors;
   return errors === 0;
 }
-function validate2088(
+function validate2094(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62561,18 +62668,18 @@ function validate2088(
     }
     if (__swbPresent(data.kind, data, "kind")) {
       if (
-        !validate2090(
+        !validate2096(
           data.kind,
           __swbChild(instancePath + "/kind", data, "kind", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2090.errors);
+        vErrors = __swbMerge(vErrors, validate2096.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.linuxLaunch, data, "linuxLaunch")) {
       if (
-        !validate2092(
+        !validate2098(
           data.linuxLaunch,
           __swbChild(
             instancePath + "/linuxLaunch",
@@ -62582,7 +62689,7 @@ function validate2088(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2092.errors);
+        vErrors = __swbMerge(vErrors, validate2098.errors);
         errors = vErrors.length;
       }
     }
@@ -62615,12 +62722,12 @@ function validate2088(
     }
     if (__swbPresent(data.target, data, "target")) {
       if (
-        !validate2096(
+        !validate2102(
           data.target,
           __swbChild(instancePath + "/target", data, "target", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2096.errors);
+        vErrors = __swbMerge(vErrors, validate2102.errors);
         errors = vErrors.length;
       }
     }
@@ -62639,11 +62746,11 @@ function validate2088(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2088.errors = vErrors;
+  validate2094.errors = vErrors;
   return errors === 0;
 }
-var schema553 = { enum: ["0.1"], type: "string" };
-function validate2100(
+var schema554 = { enum: ["0.1"], type: "string" };
+function validate2106(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62654,14 +62761,14 @@ function validate2100(
     errors++;
   }
   if (!(data === "0.1")) {
-    const err1 = __swbError_enum(instancePath, "#", schema553.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema554.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2100.errors = vErrors;
+  validate2106.errors = vErrors;
   return errors === 0;
 }
-function validate2103(
+function validate2109(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62693,10 +62800,10 @@ function validate2103(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2103.errors = vErrors;
+  validate2109.errors = vErrors;
   return errors === 0;
 }
-function validate2038(
+function validate2044(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62768,7 +62875,7 @@ function validate2038(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema537.properties, key0)) {
+      if (!func0.call(schema538.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -62805,7 +62912,7 @@ function validate2038(
     }
     if (__swbPresent(data.contributes, data, "contributes")) {
       if (
-        !validate2040(
+        !validate2046(
           data.contributes,
           __swbChild(
             instancePath + "/contributes",
@@ -62815,7 +62922,7 @@ function validate2038(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2040.errors);
+        vErrors = __swbMerge(vErrors, validate2046.errors);
         errors = vErrors.length;
       }
     }
@@ -62836,7 +62943,7 @@ function validate2038(
         const len1 = data4.length;
         for (let i1 = 0; i1 < len1; i1++) {
           if (
-            !validate2079(
+            !validate2085(
               data4[i1],
               __swbChild(
                 instancePath + "/dependencies/" + i1,
@@ -62846,7 +62953,7 @@ function validate2038(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2079.errors);
+            vErrors = __swbMerge(vErrors, validate2085.errors);
             errors = vErrors.length;
           }
         }
@@ -62884,7 +62991,7 @@ function validate2038(
     }
     if (__swbPresent(data.hostProtocolVersion, data, "hostProtocolVersion")) {
       if (
-        !validate2021(
+        !validate2027(
           data.hostProtocolVersion,
           __swbChild(
             instancePath + "/hostProtocolVersion",
@@ -62894,7 +63001,7 @@ function validate2038(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2021.errors);
+        vErrors = __swbMerge(vErrors, validate2027.errors);
         errors = vErrors.length;
       }
     }
@@ -62958,7 +63065,7 @@ function validate2038(
     }
     if (__swbPresent(data.permissions, data, "permissions")) {
       if (
-        !validate1966(
+        !validate1972(
           data.permissions,
           __swbChild(
             instancePath + "/permissions",
@@ -62968,7 +63075,7 @@ function validate2038(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1966.errors);
+        vErrors = __swbMerge(vErrors, validate1972.errors);
         errors = vErrors.length;
       }
     }
@@ -62978,7 +63085,7 @@ function validate2038(
         const len3 = data15.length;
         for (let i3 = 0; i3 < len3; i3++) {
           if (
-            !validate2088(
+            !validate2094(
               data15[i3],
               __swbChild(
                 instancePath + "/platformResources/" + i3,
@@ -62988,7 +63095,7 @@ function validate2038(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2088.errors);
+            vErrors = __swbMerge(vErrors, validate2094.errors);
             errors = vErrors.length;
           }
         }
@@ -63020,7 +63127,7 @@ function validate2038(
     }
     if (__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       if (
-        !validate2100(
+        !validate2106(
           data.schemaVersion,
           __swbChild(
             instancePath + "/schemaVersion",
@@ -63030,7 +63137,7 @@ function validate2038(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2100.errors);
+        vErrors = __swbMerge(vErrors, validate2106.errors);
         errors = vErrors.length;
       }
     }
@@ -63047,12 +63154,12 @@ function validate2038(
     }
     if (__swbPresent(data.webUi, data, "webUi")) {
       if (
-        !validate2103(
+        !validate2109(
           data.webUi,
           __swbChild(instancePath + "/webUi", data, "webUi", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2103.errors);
+        vErrors = __swbMerge(vErrors, validate2109.errors);
         errors = vErrors.length;
       }
     }
@@ -63060,10 +63167,10 @@ function validate2038(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2038.errors = vErrors;
+  validate2044.errors = vErrors;
   return errors === 0;
 }
-function validate2035(
+function validate2041(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63127,7 +63234,7 @@ function validate2035(
       let valid1 = false;
       const _errs7 = errors;
       if (
-        !validate1964(
+        !validate1970(
           data2,
           __swbChild(
             instancePath + "/executionTrust",
@@ -63137,7 +63244,7 @@ function validate2035(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1964.errors);
+        vErrors = __swbMerge(vErrors, validate1970.errors);
         errors = vErrors.length;
       }
       var _valid0 = _errs7 === errors;
@@ -63178,12 +63285,12 @@ function validate2035(
     }
     if (__swbPresent(data.manifest, data, "manifest")) {
       if (
-        !validate2038(
+        !validate2044(
           data.manifest,
           __swbChild(instancePath + "/manifest", data, "manifest", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2038.errors);
+        vErrors = __swbMerge(vErrors, validate2044.errors);
         errors = vErrors.length;
       }
     }
@@ -63246,11 +63353,11 @@ function validate2035(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2035.errors = vErrors;
+  validate2041.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageIntegrity = validate2108;
-function validate2109(
+var validateNodePackageIntegrity = validate2114;
+function validate2115(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63312,10 +63419,10 @@ function validate2109(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2109.errors = vErrors;
+  validate2115.errors = vErrors;
   return errors === 0;
 }
-function validate2108(
+function validate2114(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63365,12 +63472,12 @@ function validate2108(
         const len0 = data0.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate2109(
+            !validate2115(
               data0[i0],
               __swbChild(instancePath + "/files/" + i0, data0, i0, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2109.errors);
+            vErrors = __swbMerge(vErrors, validate2115.errors);
             errors = vErrors.length;
           }
         }
@@ -63403,7 +63510,7 @@ function validate2108(
     }
     if (__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       if (
-        !validate2100(
+        !validate2106(
           data.schemaVersion,
           __swbChild(
             instancePath + "/schemaVersion",
@@ -63413,7 +63520,7 @@ function validate2108(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2100.errors);
+        vErrors = __swbMerge(vErrors, validate2106.errors);
         errors = vErrors.length;
       }
     }
@@ -63443,11 +63550,11 @@ function validate2108(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2108.errors = vErrors;
+  validate2114.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageListParams = validate2119;
-function validate2119(
+var validateNodePackageListParams = validate2125;
+function validate2125(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63518,11 +63625,11 @@ function validate2119(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2119.errors = vErrors;
+  validate2125.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageListResult = validate2123;
-function validate2123(
+var validateNodePackageListResult = validate2129;
+function validate2129(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63598,11 +63705,11 @@ function validate2123(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2123.errors = vErrors;
+  validate2129.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageManifest = validate2127;
-function validate2127(
+var validateNodePackageManifest = validate2133;
+function validate2133(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63674,7 +63781,7 @@ function validate2127(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema537.properties, key0)) {
+      if (!func0.call(schema538.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -63711,7 +63818,7 @@ function validate2127(
     }
     if (__swbPresent(data.contributes, data, "contributes")) {
       if (
-        !validate2040(
+        !validate2046(
           data.contributes,
           __swbChild(
             instancePath + "/contributes",
@@ -63721,7 +63828,7 @@ function validate2127(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2040.errors);
+        vErrors = __swbMerge(vErrors, validate2046.errors);
         errors = vErrors.length;
       }
     }
@@ -63742,7 +63849,7 @@ function validate2127(
         const len1 = data4.length;
         for (let i1 = 0; i1 < len1; i1++) {
           if (
-            !validate2079(
+            !validate2085(
               data4[i1],
               __swbChild(
                 instancePath + "/dependencies/" + i1,
@@ -63752,7 +63859,7 @@ function validate2127(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2079.errors);
+            vErrors = __swbMerge(vErrors, validate2085.errors);
             errors = vErrors.length;
           }
         }
@@ -63790,7 +63897,7 @@ function validate2127(
     }
     if (__swbPresent(data.hostProtocolVersion, data, "hostProtocolVersion")) {
       if (
-        !validate2021(
+        !validate2027(
           data.hostProtocolVersion,
           __swbChild(
             instancePath + "/hostProtocolVersion",
@@ -63800,7 +63907,7 @@ function validate2127(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2021.errors);
+        vErrors = __swbMerge(vErrors, validate2027.errors);
         errors = vErrors.length;
       }
     }
@@ -63864,7 +63971,7 @@ function validate2127(
     }
     if (__swbPresent(data.permissions, data, "permissions")) {
       if (
-        !validate1966(
+        !validate1972(
           data.permissions,
           __swbChild(
             instancePath + "/permissions",
@@ -63874,7 +63981,7 @@ function validate2127(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1966.errors);
+        vErrors = __swbMerge(vErrors, validate1972.errors);
         errors = vErrors.length;
       }
     }
@@ -63884,7 +63991,7 @@ function validate2127(
         const len3 = data15.length;
         for (let i3 = 0; i3 < len3; i3++) {
           if (
-            !validate2088(
+            !validate2094(
               data15[i3],
               __swbChild(
                 instancePath + "/platformResources/" + i3,
@@ -63894,7 +64001,7 @@ function validate2127(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2088.errors);
+            vErrors = __swbMerge(vErrors, validate2094.errors);
             errors = vErrors.length;
           }
         }
@@ -63926,7 +64033,7 @@ function validate2127(
     }
     if (__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       if (
-        !validate2100(
+        !validate2106(
           data.schemaVersion,
           __swbChild(
             instancePath + "/schemaVersion",
@@ -63936,7 +64043,7 @@ function validate2127(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2100.errors);
+        vErrors = __swbMerge(vErrors, validate2106.errors);
         errors = vErrors.length;
       }
     }
@@ -63953,12 +64060,12 @@ function validate2127(
     }
     if (__swbPresent(data.webUi, data, "webUi")) {
       if (
-        !validate2103(
+        !validate2109(
           data.webUi,
           __swbChild(instancePath + "/webUi", data, "webUi", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2103.errors);
+        vErrors = __swbMerge(vErrors, validate2109.errors);
         errors = vErrors.length;
       }
     }
@@ -63966,11 +64073,11 @@ function validate2127(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2127.errors = vErrors;
+  validate2133.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackagePath = validate2141;
-function validate2141(
+var validateNodePackagePath = validate2147;
+function validate2147(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63989,11 +64096,11 @@ function validate2141(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2141.errors = vErrors;
+  validate2147.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageRegistration = validate2142;
-function validate2143(
+var validateNodePackageRegistration = validate2148;
+function validate2149(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64221,10 +64328,10 @@ function validate2143(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2143.errors = vErrors;
+  validate2149.errors = vErrors;
   return errors === 0;
 }
-function validate2142(
+function validate2148(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64251,7 +64358,7 @@ function validate2142(
     }
     if (__swbPresent(data.contributes, data, "contributes")) {
       if (
-        !validate2143(
+        !validate2149(
           data.contributes,
           __swbChild(
             instancePath + "/contributes",
@@ -64261,7 +64368,7 @@ function validate2142(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2143.errors);
+        vErrors = __swbMerge(vErrors, validate2149.errors);
         errors = vErrors.length;
       }
     }
@@ -64291,11 +64398,11 @@ function validate2142(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2142.errors = vErrors;
+  validate2148.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageRuntimeParams = validate2154;
-function validate2154(
+var validateNodePackageRuntimeParams = validate2160;
+function validate2160(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64327,11 +64434,11 @@ function validate2154(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2154.errors = vErrors;
+  validate2160.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageRuntimePhase = validate2156;
-function validate2156(
+var validateNodePackageRuntimePhase = validate2162;
+function validate2162(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64352,11 +64459,11 @@ function validate2156(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2156.errors = vErrors;
+  validate2162.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageRuntimeStatus = validate2157;
-function validate2157(
+var validateNodePackageRuntimeStatus = validate2163;
+function validate2163(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64456,11 +64563,11 @@ function validate2157(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2157.errors = vErrors;
+  validate2163.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageSetEnabledParams = validate2163;
-function validate2163(
+var validateNodePackageSetEnabledParams = validate2169;
+function validate2169(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64527,12 +64634,12 @@ function validate2163(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2163.errors = vErrors;
+  validate2169.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageSignature = validate2166;
-var schema568 = { enum: ["Ed25519"], type: "string" };
-function validate2167(
+var validateNodePackageSignature = validate2172;
+var schema569 = { enum: ["Ed25519"], type: "string" };
+function validate2173(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64543,15 +64650,15 @@ function validate2167(
     errors++;
   }
   if (!(data === "Ed25519")) {
-    const err1 = __swbError_enum(instancePath, "#", schema568.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema569.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2167.errors = vErrors;
+  validate2173.errors = vErrors;
   return errors === 0;
 }
 var pattern34 = new RegExp("^[A-Za-z0-9+/]{85}[AQgw]==$", "u");
-function validate2170(
+function validate2176(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64570,10 +64677,10 @@ function validate2170(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2170.errors = vErrors;
+  validate2176.errors = vErrors;
   return errors === 0;
 }
-function validate2166(
+function validate2172(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64604,12 +64711,12 @@ function validate2166(
     }
     if (__swbPresent(data.algorithm, data, "algorithm")) {
       if (
-        !validate2167(
+        !validate2173(
           data.algorithm,
           __swbChild(instancePath + "/algorithm", data, "algorithm", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2167.errors);
+        vErrors = __swbMerge(vErrors, validate2173.errors);
         errors = vErrors.length;
       }
     }
@@ -64626,7 +64733,7 @@ function validate2166(
     }
     if (__swbPresent(data.signatureBase64, data, "signatureBase64")) {
       if (
-        !validate2170(
+        !validate2176(
           data.signatureBase64,
           __swbChild(
             instancePath + "/signatureBase64",
@@ -64636,7 +64743,7 @@ function validate2166(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2170.errors);
+        vErrors = __swbMerge(vErrors, validate2176.errors);
         errors = vErrors.length;
       }
     }
@@ -64644,11 +64751,11 @@ function validate2166(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2166.errors = vErrors;
+  validate2172.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageSourceKey = validate2172;
-function validate2172(
+var validateNodePackageSourceKey = validate2178;
+function validate2178(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64811,11 +64918,11 @@ function validate2172(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2172.errors = vErrors;
+  validate2178.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageSummary = validate2176;
-function validate2176(
+var validateNodePackageSummary = validate2182;
+function validate2182(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64942,11 +65049,11 @@ function validate2176(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2176.errors = vErrors;
+  validate2182.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageUninstallResult = validate2179;
-function validate2179(
+var validateNodePackageUninstallResult = validate2185;
+function validate2185(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65013,11 +65120,11 @@ function validate2179(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2179.errors = vErrors;
+  validate2185.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageVersion = validate2183;
-function validate2183(
+var validateNodePackageVersion = validate2189;
+function validate2189(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65036,11 +65143,11 @@ function validate2183(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2183.errors = vErrors;
+  validate2189.errors = vErrors;
   return errors === 0;
 }
-var validateNodeProtocolFileRequest = validate2184;
-function validate2184(
+var validateNodeProtocolFileRequest = validate2190;
+function validate2190(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65795,11 +65902,11 @@ function validate2184(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2184.errors = vErrors;
+  validate2190.errors = vErrors;
   return errors === 0;
 }
-var validateNodeProtocolFileResult = validate2196;
-function validate2196(
+var validateNodeProtocolFileResult = validate2202;
+function validate2202(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66486,11 +66593,11 @@ function validate2196(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2196.errors = vErrors;
+  validate2202.errors = vErrors;
   return errors === 0;
 }
-var validateNodeRuntimeLibraryRelease = validate2210;
-var schema576 = {
+var validateNodeRuntimeLibraryRelease = validate2216;
+var schema577 = {
   properties: {
     architecture: 0,
     artifacts: 0,
@@ -66509,8 +66616,8 @@ var schema576 = {
     version: 0,
   },
 };
-var schema578 = { enum: ["binary", "correspondingSource"], type: "string" };
-function validate2213(
+var schema579 = { enum: ["binary", "correspondingSource"], type: "string" };
+function validate2219(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66521,14 +66628,14 @@ function validate2213(
     errors++;
   }
   if (!(data === "binary" || data === "correspondingSource")) {
-    const err1 = __swbError_enum(instancePath, "#", schema578.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema579.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2213.errors = vErrors;
+  validate2219.errors = vErrors;
   return errors === 0;
 }
-function validate2211(
+function validate2217(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66585,12 +66692,12 @@ function validate2211(
     }
     if (__swbPresent(data.kind, data, "kind")) {
       if (
-        !validate2213(
+        !validate2219(
           data.kind,
           __swbChild(instancePath + "/kind", data, "kind", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2213.errors);
+        vErrors = __swbMerge(vErrors, validate2219.errors);
         errors = vErrors.length;
       }
     }
@@ -66642,10 +66749,10 @@ function validate2211(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2211.errors = vErrors;
+  validate2217.errors = vErrors;
   return errors === 0;
 }
-function validate2219(
+function validate2225(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66737,10 +66844,10 @@ function validate2219(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2219.errors = vErrors;
+  validate2225.errors = vErrors;
   return errors === 0;
 }
-function validate2231(
+function validate2237(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66792,10 +66899,10 @@ function validate2231(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2231.errors = vErrors;
+  validate2237.errors = vErrors;
   return errors === 0;
 }
-function validate2237(
+function validate2243(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66887,10 +66994,10 @@ function validate2237(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2237.errors = vErrors;
+  validate2243.errors = vErrors;
   return errors === 0;
 }
-function validate2236(
+function validate2242(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66947,29 +67054,29 @@ function validate2236(
     }
     if (__swbPresent(data.inRelease, data, "inRelease")) {
       if (
-        !validate2237(
+        !validate2243(
           data.inRelease,
           __swbChild(instancePath + "/inRelease", data, "inRelease", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2237.errors);
+        vErrors = __swbMerge(vErrors, validate2243.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.keyring, data, "keyring")) {
       if (
-        !validate2237(
+        !validate2243(
           data.keyring,
           __swbChild(instancePath + "/keyring", data, "keyring", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2237.errors);
+        vErrors = __swbMerge(vErrors, validate2243.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.packageIndex, data, "packageIndex")) {
       if (
-        !validate2237(
+        !validate2243(
           data.packageIndex,
           __swbChild(
             instancePath + "/packageIndex",
@@ -66979,7 +67086,7 @@ function validate2236(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2237.errors);
+        vErrors = __swbMerge(vErrors, validate2243.errors);
         errors = vErrors.length;
       }
     }
@@ -66996,7 +67103,7 @@ function validate2236(
     }
     if (__swbPresent(data.sourceIndex, data, "sourceIndex")) {
       if (
-        !validate2237(
+        !validate2243(
           data.sourceIndex,
           __swbChild(
             instancePath + "/sourceIndex",
@@ -67006,7 +67113,7 @@ function validate2236(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2237.errors);
+        vErrors = __swbMerge(vErrors, validate2243.errors);
         errors = vErrors.length;
       }
     }
@@ -67014,10 +67121,10 @@ function validate2236(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2236.errors = vErrors;
+  validate2242.errors = vErrors;
   return errors === 0;
 }
-function validate2210(
+function validate2216(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67085,7 +67192,7 @@ function validate2210(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema576.properties, key0)) {
+      if (!func0.call(schema577.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -67107,7 +67214,7 @@ function validate2210(
         const len0 = data1.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate2211(
+            !validate2217(
               data1[i0],
               __swbChild(
                 instancePath + "/artifacts/" + i0,
@@ -67117,7 +67224,7 @@ function validate2210(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2211.errors);
+            vErrors = __swbMerge(vErrors, validate2217.errors);
             errors = vErrors.length;
           }
         }
@@ -67133,12 +67240,12 @@ function validate2210(
     }
     if (__swbPresent(data.copyright, data, "copyright")) {
       if (
-        !validate2219(
+        !validate2225(
           data.copyright,
           __swbChild(instancePath + "/copyright", data, "copyright", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2219.errors);
+        vErrors = __swbMerge(vErrors, validate2225.errors);
         errors = vErrors.length;
       }
     }
@@ -67160,7 +67267,7 @@ function validate2210(
     }
     if (__swbPresent(data.gplLicense, data, "gplLicense")) {
       if (
-        !validate2219(
+        !validate2225(
           data.gplLicense,
           __swbChild(
             instancePath + "/gplLicense",
@@ -67170,7 +67277,7 @@ function validate2210(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2219.errors);
+        vErrors = __swbMerge(vErrors, validate2225.errors);
         errors = vErrors.length;
       }
     }
@@ -67203,12 +67310,12 @@ function validate2210(
     }
     if (__swbPresent(data.library, data, "library")) {
       if (
-        !validate2219(
+        !validate2225(
           data.library,
           __swbChild(instancePath + "/library", data, "library", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2219.errors);
+        vErrors = __swbMerge(vErrors, validate2225.errors);
         errors = vErrors.length;
       }
     }
@@ -67236,7 +67343,7 @@ function validate2210(
     }
     if (__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       if (
-        !validate2100(
+        !validate2106(
           data.schemaVersion,
           __swbChild(
             instancePath + "/schemaVersion",
@@ -67246,13 +67353,13 @@ function validate2210(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2100.errors);
+        vErrors = __swbMerge(vErrors, validate2106.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.sonameLink, data, "sonameLink")) {
       if (
-        !validate2231(
+        !validate2237(
           data.sonameLink,
           __swbChild(
             instancePath + "/sonameLink",
@@ -67262,29 +67369,29 @@ function validate2210(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2231.errors);
+        vErrors = __swbMerge(vErrors, validate2237.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.target, data, "target")) {
       if (
-        !validate2096(
+        !validate2102(
           data.target,
           __swbChild(instancePath + "/target", data, "target", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2096.errors);
+        vErrors = __swbMerge(vErrors, validate2102.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.upstream, data, "upstream")) {
       if (
-        !validate2236(
+        !validate2242(
           data.upstream,
           __swbChild(instancePath + "/upstream", data, "upstream", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2236.errors);
+        vErrors = __swbMerge(vErrors, validate2242.errors);
         errors = vErrors.length;
       }
     }
@@ -67303,12 +67410,12 @@ function validate2210(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2210.errors = vErrors;
+  validate2216.errors = vErrors;
   return errors === 0;
 }
-var validateNodeRuntimeRelease = validate2247;
-var schema585 = { enum: ["x64", "arm64"], type: "string" };
-function validate2253(
+var validateNodeRuntimeRelease = validate2253;
+var schema586 = { enum: ["x64", "arm64"], type: "string" };
+function validate2259(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67319,15 +67426,15 @@ function validate2253(
     errors++;
   }
   if (!(data === "x64" || data === "arm64")) {
-    const err1 = __swbError_enum(instancePath, "#", schema585.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema586.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2253.errors = vErrors;
+  validate2259.errors = vErrors;
   return errors === 0;
 }
-var schema587 = { enum: ["zip", "tarGz", "tarXz"], type: "string" };
-function validate2256(
+var schema588 = { enum: ["zip", "tarGz", "tarXz"], type: "string" };
+function validate2262(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67338,14 +67445,14 @@ function validate2256(
     errors++;
   }
   if (!(data === "zip" || data === "tarGz" || data === "tarXz")) {
-    const err1 = __swbError_enum(instancePath, "#", schema587.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema588.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2256.errors = vErrors;
+  validate2262.errors = vErrors;
   return errors === 0;
 }
-function validate2255(
+function validate2261(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67386,12 +67493,12 @@ function validate2255(
     }
     if (__swbPresent(data.format, data, "format")) {
       if (
-        !validate2256(
+        !validate2262(
           data.format,
           __swbChild(instancePath + "/format", data, "format", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2256.errors);
+        vErrors = __swbMerge(vErrors, validate2262.errors);
         errors = vErrors.length;
       }
     }
@@ -67438,11 +67545,11 @@ function validate2255(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2255.errors = vErrors;
+  validate2261.errors = vErrors;
   return errors === 0;
 }
-var schema588 = { enum: ["win32", "darwin", "linux"], type: "string" };
-function validate2264(
+var schema589 = { enum: ["win32", "darwin", "linux"], type: "string" };
+function validate2270(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67453,14 +67560,14 @@ function validate2264(
     errors++;
   }
   if (!(data === "win32" || data === "darwin" || data === "linux")) {
-    const err1 = __swbError_enum(instancePath, "#", schema588.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema589.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2264.errors = vErrors;
+  validate2270.errors = vErrors;
   return errors === 0;
 }
-function validate2252(
+function validate2258(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67521,29 +67628,29 @@ function validate2252(
     }
     if (__swbPresent(data.arch, data, "arch")) {
       if (
-        !validate2253(
+        !validate2259(
           data.arch,
           __swbChild(instancePath + "/arch", data, "arch", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2253.errors);
+        vErrors = __swbMerge(vErrors, validate2259.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.archive, data, "archive")) {
       if (
-        !validate2255(
+        !validate2261(
           data.archive,
           __swbChild(instancePath + "/archive", data, "archive", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2255.errors);
+        vErrors = __swbMerge(vErrors, validate2261.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.executable, data, "executable")) {
       if (
-        !validate2219(
+        !validate2225(
           data.executable,
           __swbChild(
             instancePath + "/executable",
@@ -67553,29 +67660,29 @@ function validate2252(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2219.errors);
+        vErrors = __swbMerge(vErrors, validate2225.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.license, data, "license")) {
       if (
-        !validate2219(
+        !validate2225(
           data.license,
           __swbChild(instancePath + "/license", data, "license", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2219.errors);
+        vErrors = __swbMerge(vErrors, validate2225.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.platform, data, "platform")) {
       if (
-        !validate2264(
+        !validate2270(
           data.platform,
           __swbChild(instancePath + "/platform", data, "platform", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2264.errors);
+        vErrors = __swbMerge(vErrors, validate2270.errors);
         errors = vErrors.length;
       }
     }
@@ -67617,12 +67724,12 @@ function validate2252(
     }
     if (__swbPresent(data.target, data, "target")) {
       if (
-        !validate2096(
+        !validate2102(
           data.target,
           __swbChild(instancePath + "/target", data, "target", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2096.errors);
+        vErrors = __swbMerge(vErrors, validate2102.errors);
         errors = vErrors.length;
       }
     }
@@ -67630,10 +67737,10 @@ function validate2252(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2252.errors = vErrors;
+  validate2258.errors = vErrors;
   return errors === 0;
 }
-function validate2269(
+function validate2275(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67804,10 +67911,10 @@ function validate2269(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2269.errors = vErrors;
+  validate2275.errors = vErrors;
   return errors === 0;
 }
-function validate2247(
+function validate2253(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67901,7 +68008,7 @@ function validate2247(
     }
     if (__swbPresent(data.schemaVersion, data, "schemaVersion")) {
       if (
-        !validate2100(
+        !validate2106(
           data.schemaVersion,
           __swbChild(
             instancePath + "/schemaVersion",
@@ -67911,7 +68018,7 @@ function validate2247(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2100.errors);
+        vErrors = __swbMerge(vErrors, validate2106.errors);
         errors = vErrors.length;
       }
     }
@@ -67921,12 +68028,12 @@ function validate2247(
         const len0 = data4.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate2252(
+            !validate2258(
               data4[i0],
               __swbChild(instancePath + "/targets/" + i0, data4, i0, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2252.errors);
+            vErrors = __swbMerge(vErrors, validate2258.errors);
             errors = vErrors.length;
           }
         }
@@ -67942,12 +68049,12 @@ function validate2247(
     }
     if (__swbPresent(data.upstream, data, "upstream")) {
       if (
-        !validate2269(
+        !validate2275(
           data.upstream,
           __swbChild(instancePath + "/upstream", data, "upstream", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2269.errors);
+        vErrors = __swbMerge(vErrors, validate2275.errors);
         errors = vErrors.length;
       }
     }
@@ -67966,11 +68073,11 @@ function validate2247(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2247.errors = vErrors;
+  validate2253.errors = vErrors;
   return errors === 0;
 }
-var validateNodeRuntimeSelfTest = validate2277;
-function validate2277(
+var validateNodeRuntimeSelfTest = validate2283;
+function validate2283(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68016,12 +68123,12 @@ function validate2277(
     }
     if (__swbPresent(data.arch, data, "arch")) {
       if (
-        !validate2253(
+        !validate2259(
           data.arch,
           __swbChild(instancePath + "/arch", data, "arch", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2253.errors);
+        vErrors = __swbMerge(vErrors, validate2259.errors);
         errors = vErrors.length;
       }
     }
@@ -68070,12 +68177,12 @@ function validate2277(
     }
     if (__swbPresent(data.platform, data, "platform")) {
       if (
-        !validate2264(
+        !validate2270(
           data.platform,
           __swbChild(instancePath + "/platform", data, "platform", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2264.errors);
+        vErrors = __swbMerge(vErrors, validate2270.errors);
         errors = vErrors.length;
       }
     }
@@ -68094,11 +68201,11 @@ function validate2277(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2277.errors = vErrors;
+  validate2283.errors = vErrors;
   return errors === 0;
 }
-var validateNodeSourceApproveParams = validate2283;
-function validate2283(
+var validateNodeSourceApproveParams = validate2289;
+function validate2289(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68245,11 +68352,11 @@ function validate2283(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2283.errors = vErrors;
+  validate2289.errors = vErrors;
   return errors === 0;
 }
-var validateNodeSourceChangeResult = validate2287;
-function validate2287(
+var validateNodeSourceChangeResult = validate2293;
+function validate2293(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68296,11 +68403,11 @@ function validate2287(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2287.errors = vErrors;
+  validate2293.errors = vErrors;
   return errors === 0;
 }
-var validateNodeSourceListParams = validate2290;
-function validate2290(
+var validateNodeSourceListParams = validate2296;
+function validate2296(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68359,11 +68466,11 @@ function validate2290(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2290.errors = vErrors;
+  validate2296.errors = vErrors;
   return errors === 0;
 }
-var validateNodeSourceListResult = validate2294;
-function validate2294(
+var validateNodeSourceListResult = validate2300;
+function validate2300(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68435,11 +68542,11 @@ function validate2294(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2294.errors = vErrors;
+  validate2300.errors = vErrors;
   return errors === 0;
 }
-var validateNodeSourceRevokeParams = validate2298;
-function validate2298(
+var validateNodeSourceRevokeParams = validate2304;
+function validate2304(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68510,11 +68617,11 @@ function validate2298(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2298.errors = vErrors;
+  validate2304.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemeEntry = validate2302;
-function validate2302(
+var validateNodeThemeEntry = validate2308;
+function validate2308(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68628,11 +68735,11 @@ function validate2302(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2302.errors = vErrors;
+  validate2308.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemeReference = validate2306;
-function validate2306(
+var validateNodeThemeReference = validate2312;
+function validate2312(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68703,11 +68810,11 @@ function validate2306(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2306.errors = vErrors;
+  validate2312.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemeTokens = validate2310;
-function validate2310(
+var validateNodeThemeTokens = validate2316;
+function validate2316(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68750,11 +68857,11 @@ function validate2310(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2310.errors = vErrors;
+  validate2316.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemesResult = validate2311;
-function validate2311(
+var validateNodeThemesResult = validate2317;
+function validate2317(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68795,11 +68902,11 @@ function validate2311(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2311.errors = vErrors;
+  validate2317.errors = vErrors;
   return errors === 0;
 }
-var validateNodeViewAssetReadParams = validate2313;
-function validate2313(
+var validateNodeViewAssetReadParams = validate2319;
+function validate2319(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68857,11 +68964,11 @@ function validate2313(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2313.errors = vErrors;
+  validate2319.errors = vErrors;
   return errors === 0;
 }
-var validateNodeViewAssetReadResult = validate2317;
-function validate2317(
+var validateNodeViewAssetReadResult = validate2323;
+function validate2323(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69078,11 +69185,11 @@ function validate2317(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2317.errors = vErrors;
+  validate2323.errors = vErrors;
   return errors === 0;
 }
-var validateObjectReadResult = validate2330;
-function validate2330(
+var validateObjectReadResult = validate2336;
+function validate2336(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69170,11 +69277,11 @@ function validate2330(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2330.errors = vErrors;
+  validate2336.errors = vErrors;
   return errors === 0;
 }
-var validateObjectRef = validate2335;
-function validate2335(
+var validateObjectRef = validate2341;
+function validate2341(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69252,11 +69359,11 @@ function validate2335(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2335.errors = vErrors;
+  validate2341.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdAdaptersParams = validate2340;
-function validate2340(
+var validateOpenOcdAdaptersParams = validate2346;
+function validate2346(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69380,11 +69487,11 @@ function validate2340(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2340.errors = vErrors;
+  validate2346.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdAdaptersResult = validate2346;
-function validate2346(
+var validateOpenOcdAdaptersResult = validate2352;
+function validate2352(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69469,11 +69576,11 @@ function validate2346(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2346.errors = vErrors;
+  validate2352.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdFlashParams = validate2349;
-function validate2349(
+var validateOpenOcdFlashParams = validate2355;
+function validate2355(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69520,11 +69627,11 @@ function validate2349(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2349.errors = vErrors;
+  validate2355.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdFlashResult = validate2352;
-function validate2352(
+var validateOpenOcdFlashResult = validate2358;
+function validate2358(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69766,11 +69873,11 @@ function validate2352(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2352.errors = vErrors;
+  validate2358.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdFlashSelection = validate2357;
-function validate2357(
+var validateOpenOcdFlashSelection = validate2363;
+function validate2363(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70012,11 +70119,11 @@ function validate2357(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2357.errors = vErrors;
+  validate2363.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdProfileList = validate2360;
-function validate2360(
+var validateOpenOcdProfileList = validate2366;
+function validate2366(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70062,11 +70169,11 @@ function validate2360(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2360.errors = vErrors;
+  validate2366.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdProfileSummary = validate2362;
-function validate2362(
+var validateOpenOcdProfileSummary = validate2368;
+function validate2368(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70194,11 +70301,11 @@ function validate2362(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2362.errors = vErrors;
+  validate2368.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdTargetParams = validate2366;
-function validate2366(
+var validateOpenOcdTargetParams = validate2372;
+function validate2372(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70245,11 +70352,11 @@ function validate2366(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2366.errors = vErrors;
+  validate2372.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdTargetResult = validate2369;
-function validate2369(
+var validateOpenOcdTargetResult = validate2375;
+function validate2375(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70494,11 +70601,11 @@ function validate2369(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2369.errors = vErrors;
+  validate2375.errors = vErrors;
   return errors === 0;
 }
-var validateOpenParams = validate2373;
-function validate2373(
+var validateOpenParams = validate2379;
+function validate2379(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70581,11 +70688,11 @@ function validate2373(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2373.errors = vErrors;
+  validate2379.errors = vErrors;
   return errors === 0;
 }
-var validateOpenResult = validate2377;
-function validate2377(
+var validateOpenResult = validate2383;
+function validate2383(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70689,11 +70796,11 @@ function validate2377(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2377.errors = vErrors;
+  validate2383.errors = vErrors;
   return errors === 0;
 }
-var validateOperation = validate2382;
-function validate2382(
+var validateOperation = validate2388;
+function validate2388(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71103,11 +71210,11 @@ function validate2382(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2382.errors = vErrors;
+  validate2388.errors = vErrors;
   return errors === 0;
 }
-var validateOperationCancelParams = validate2407;
-function validate2407(
+var validateOperationCancelParams = validate2413;
+function validate2413(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71139,11 +71246,11 @@ function validate2407(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2407.errors = vErrors;
+  validate2413.errors = vErrors;
   return errors === 0;
 }
-var validateOperationGetParams = validate2409;
-function validate2409(
+var validateOperationGetParams = validate2415;
+function validate2415(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71396,11 +71503,11 @@ function validate2409(
       }
     }
   }
-  validate2409.errors = vErrors;
+  validate2415.errors = vErrors;
   return errors === 0;
 }
-var validateOperationInput = validate2417;
-function validate2417(
+var validateOperationInput = validate2423;
+function validate2423(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71414,7 +71521,7 @@ function validate2417(
           data,
           instancePath,
           rootData,
-          validate1641,
+          validate1647,
           "open",
           0,
         );
@@ -71424,7 +71531,7 @@ function validate2417(
           data,
           instancePath,
           rootData,
-          validate1646,
+          validate1652,
           "tx",
           1,
         );
@@ -71454,7 +71561,7 @@ function validate2417(
           data,
           instancePath,
           rootData,
-          validate1667,
+          validate1673,
           "paste_transfer",
           4,
         );
@@ -71514,7 +71621,7 @@ function validate2417(
           data,
           instancePath,
           rootData,
-          validate1679,
+          validate1685,
           "settings_save",
           10,
         );
@@ -71524,7 +71631,7 @@ function validate2417(
           data,
           instancePath,
           rootData,
-          validate1682,
+          validate1688,
           "workspace_save",
           11,
         );
@@ -71599,7 +71706,7 @@ function validate2417(
               }
               if (data25.reason !== void 0 && func0.call(data25, "reason")) {
                 if (
-                  !validate1685(
+                  !validate1691(
                     data25.reason,
                     __swbChild(
                       instancePath + "/value/reason",
@@ -71609,7 +71716,7 @@ function validate2417(
                     ),
                   )
                 ) {
-                  vErrors = __swbMerge(vErrors, validate1685.errors);
+                  vErrors = __swbMerge(vErrors, validate1691.errors);
                   errors = vErrors.length;
                 }
               }
@@ -71652,11 +71759,11 @@ function validate2417(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2417.errors = vErrors;
+  validate2423.errors = vErrors;
   return errors === 0;
 }
-var validateOperationInputParams = validate2431;
-function validate2431(
+var validateOperationInputParams = validate2437;
+function validate2437(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71693,11 +71800,11 @@ function validate2431(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2431.errors = vErrors;
+  validate2437.errors = vErrors;
   return errors === 0;
 }
-var validateOperationInputRedaction = validate2433;
-function validate2433(
+var validateOperationInputRedaction = validate2439;
+function validate2439(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71713,15 +71820,15 @@ function validate2433(
     data === "unsupported_action" ||
     data === "invalid_stored_input"
   )) {
-    const err1 = __swbError_enum(instancePath, "#", schema464.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema465.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2433.errors = vErrors;
+  validate2439.errors = vErrors;
   return errors === 0;
 }
-var validateOperationResult = validate2434;
-function validate2434(
+var validateOperationResult = validate2440;
+function validate2440(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71753,11 +71860,11 @@ function validate2434(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2434.errors = vErrors;
+  validate2440.errors = vErrors;
   return errors === 0;
 }
-var validateOperationState = validate2436;
-function validate2436(
+var validateOperationState = validate2442;
+function validate2442(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71781,11 +71888,11 @@ function validate2436(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2436.errors = vErrors;
+  validate2442.errors = vErrors;
   return errors === 0;
 }
-var validateOperationSummary = validate2437;
-var schema623 = {
+var validateOperationSummary = validate2443;
+var schema624 = {
   properties: {
     acceptedAt: 0,
     actionId: 0,
@@ -71803,7 +71910,7 @@ var schema623 = {
     target: 0,
   },
 };
-function validate2437(
+function validate2443(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71851,7 +71958,7 @@ function validate2437(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema623.properties, key0)) {
+      if (!func0.call(schema624.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -72039,11 +72146,11 @@ function validate2437(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2437.errors = vErrors;
+  validate2443.errors = vErrors;
   return errors === 0;
 }
-var validateOperationsSnapshot = validate2451;
-function validate2451(
+var validateOperationsSnapshot = validate2457;
+function validate2457(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72066,12 +72173,12 @@ function validate2451(
         const len0 = data0.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate2437(
+            !validate2443(
               data0[i0],
               __swbChild(instancePath + "/items/" + i0, data0, i0, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate2437.errors);
+            vErrors = __swbMerge(vErrors, validate2443.errors);
             errors = vErrors.length;
           }
         }
@@ -72084,11 +72191,11 @@ function validate2451(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2451.errors = vErrors;
+  validate2457.errors = vErrors;
   return errors === 0;
 }
-var validateOverflowPolicy = validate2453;
-function validate2453(
+var validateOverflowPolicy = validate2459;
+function validate2459(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72107,11 +72214,11 @@ function validate2453(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2453.errors = vErrors;
+  validate2459.errors = vErrors;
   return errors === 0;
 }
-var validateOwner = validate2454;
-function validate2454(
+var validateOwner = validate2460;
+function validate2460(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72169,11 +72276,11 @@ function validate2454(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2454.errors = vErrors;
+  validate2460.errors = vErrors;
   return errors === 0;
 }
-var validateOwnerKind = validate2457;
-function validate2457(
+var validateOwnerKind = validate2463;
+function validate2463(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72188,11 +72295,11 @@ function validate2457(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2457.errors = vErrors;
+  validate2463.errors = vErrors;
   return errors === 0;
 }
-var validateParity = validate2458;
-function validate2458(
+var validateParity = validate2464;
+function validate2464(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72213,11 +72320,11 @@ function validate2458(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2458.errors = vErrors;
+  validate2464.errors = vErrors;
   return errors === 0;
 }
-var validatePasteTransferParams = validate2459;
-function validate2459(
+var validatePasteTransferParams = validate2465;
+function validate2465(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72432,11 +72539,11 @@ function validate2459(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2459.errors = vErrors;
+  validate2465.errors = vErrors;
   return errors === 0;
 }
-var validatePositiveU64 = validate2465;
-function validate2465(
+var validatePositiveU64 = validate2471;
+function validate2471(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72484,11 +72591,11 @@ function validate2465(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2465.errors = vErrors;
+  validate2471.errors = vErrors;
   return errors === 0;
 }
-var validateProgress = validate2466;
-function validate2466(
+var validateProgress = validate2472;
+function validate2472(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72541,11 +72648,11 @@ function validate2466(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2466.errors = vErrors;
+  validate2472.errors = vErrors;
   return errors === 0;
 }
-var validateProtocolBatchFiles = validate2469;
-function validate2469(
+var validateProtocolBatchFiles = validate2475;
+function validate2475(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72606,11 +72713,11 @@ function validate2469(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2469.errors = vErrors;
+  validate2475.errors = vErrors;
   return errors === 0;
 }
-var validateProtocolVersion = validate2472;
-function validate2472(
+var validateProtocolVersion = validate2478;
+function validate2478(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72625,11 +72732,11 @@ function validate2472(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2472.errors = vErrors;
+  validate2478.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeDirection = validate2473;
-function validate2473(
+var validatePurgeDirection = validate2479;
+function validate2479(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72644,11 +72751,11 @@ function validate2473(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2473.errors = vErrors;
+  validate2479.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeOutcome = validate2474;
-function validate2474(
+var validatePurgeOutcome = validate2480;
+function validate2480(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72663,11 +72770,11 @@ function validate2474(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2474.errors = vErrors;
+  validate2480.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeParams = validate2475;
-function validate2475(
+var validatePurgeParams = validate2481;
+function validate2481(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72714,11 +72821,11 @@ function validate2475(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2475.errors = vErrors;
+  validate2481.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeReceipt = validate2478;
-function validate2478(
+var validatePurgeReceipt = validate2484;
+function validate2484(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72866,11 +72973,11 @@ function validate2478(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2478.errors = vErrors;
+  validate2484.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeScope = validate2484;
-function validate2484(
+var validatePurgeScope = validate2490;
+function validate2490(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72885,11 +72992,11 @@ function validate2484(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2484.errors = vErrors;
+  validate2490.errors = vErrors;
   return errors === 0;
 }
-var validateQuery = validate2485;
-function validate2485(
+var validateQuery = validate2491;
+function validate2491(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72933,7 +73040,7 @@ function validate2485(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema479.properties, key0)) {
+      if (!func0.call(schema480.properties, key0)) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
         errors++;
       }
@@ -73076,11 +73183,11 @@ function validate2485(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2485.errors = vErrors;
+  validate2491.errors = vErrors;
   return errors === 0;
 }
-var validateQueryResult = validate2495;
-function validate2495(
+var validateQueryResult = validate2501;
+function validate2501(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73673,7 +73780,7 @@ function validate2495(
           data,
           instancePath,
           rootData,
-          validate1626,
+          validate1632,
           "session_inputs",
           53,
         );
@@ -73683,7 +73790,7 @@ function validate2495(
           data,
           instancePath,
           rootData,
-          validate1632,
+          validate1638,
           "queue",
           54,
         );
@@ -73703,7 +73810,7 @@ function validate2495(
           data,
           instancePath,
           rootData,
-          validate1637,
+          validate1643,
           "operation",
           56,
         );
@@ -73713,7 +73820,7 @@ function validate2495(
           data,
           instancePath,
           rootData,
-          validate1640,
+          validate1646,
           "operation_input",
           57,
         );
@@ -73723,7 +73830,7 @@ function validate2495(
           data,
           instancePath,
           rootData,
-          validate1688,
+          validate1694,
           "snapshot",
           58,
         );
@@ -73733,7 +73840,7 @@ function validate2495(
           data,
           instancePath,
           rootData,
-          validate1695,
+          validate1701,
           "subscription",
           59,
         );
@@ -73772,12 +73879,12 @@ function validate2495(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2495.errors = vErrors;
+  validate2501.errors = vErrors;
   return errors === 0;
 }
-var validateQueryValue = validate2557;
-var wrapper8 = { validate: validate2557 };
-function validate2557(
+var validateQueryValue = validate2563;
+var wrapper8 = { validate: validate2563 };
+function validate2563(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73904,11 +74011,11 @@ function validate2557(
       }
     }
   }
-  validate2557.errors = vErrors;
+  validate2563.errors = vErrors;
   return errors === 0;
 }
-var validateQueueStatus = validate2558;
-function validate2558(
+var validateQueueStatus = validate2564;
+function validate2564(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73965,11 +74072,11 @@ function validate2558(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2558.errors = vErrors;
+  validate2564.errors = vErrors;
   return errors === 0;
 }
-var validateRadius = validate2561;
-function validate2561(
+var validateRadius = validate2567;
+function validate2567(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73984,11 +74091,11 @@ function validate2561(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2561.errors = vErrors;
+  validate2567.errors = vErrors;
   return errors === 0;
 }
-var validateRawBatch = validate2562;
-function validate2562(
+var validateRawBatch = validate2568;
+function validate2568(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74043,12 +74150,12 @@ function validate2562(
         const len0 = data1.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate1721(
+            !validate1727(
               data1[i0],
               __swbChild(instancePath + "/items/" + i0, data1, i0, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate1721.errors);
+            vErrors = __swbMerge(vErrors, validate1727.errors);
             errors = vErrors.length;
           }
         }
@@ -74093,11 +74200,11 @@ function validate2562(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2562.errors = vErrors;
+  validate2568.errors = vErrors;
   return errors === 0;
 }
-var validateRawEvent = validate2567;
-function validate2567(
+var validateRawEvent = validate2573;
+function validate2573(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74667,11 +74774,11 @@ function validate2567(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2567.errors = vErrors;
+  validate2573.errors = vErrors;
   return errors === 0;
 }
-var validateRawPayload = validate2582;
-function validate2582(
+var validateRawPayload = validate2588;
+function validate2588(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75184,11 +75291,11 @@ function validate2582(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2582.errors = vErrors;
+  validate2588.errors = vErrors;
   return errors === 0;
 }
-var validateReaderGap = validate2590;
-function validate2590(
+var validateReaderGap = validate2596;
+function validate2596(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75348,11 +75455,11 @@ function validate2590(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2590.errors = vErrors;
+  validate2596.errors = vErrors;
   return errors === 0;
 }
-var validateReaderGapReason = validate2598;
-function validate2598(
+var validateReaderGapReason = validate2604;
+function validate2604(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75372,11 +75479,11 @@ function validate2598(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2598.errors = vErrors;
+  validate2604.errors = vErrors;
   return errors === 0;
 }
-var validateRebindDeviceIdentity = validate2599;
-function validate2599(
+var validateRebindDeviceIdentity = validate2605;
+function validate2605(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75428,11 +75535,11 @@ function validate2599(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2599.errors = vErrors;
+  validate2605.errors = vErrors;
   return errors === 0;
 }
-var validateRebindParams = validate2601;
-function validate2601(
+var validateRebindParams = validate2607;
+function validate2607(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75481,7 +75588,7 @@ function validate2601(
     }
     if (__swbPresent(data.expectedDevice, data, "expectedDevice")) {
       if (
-        !validate2599(
+        !validate2605(
           data.expectedDevice,
           __swbChild(
             instancePath + "/expectedDevice",
@@ -75491,7 +75598,7 @@ function validate2601(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2599.errors);
+        vErrors = __swbMerge(vErrors, validate2605.errors);
         errors = vErrors.length;
       }
     }
@@ -75499,11 +75606,11 @@ function validate2601(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2601.errors = vErrors;
+  validate2607.errors = vErrors;
   return errors === 0;
 }
-var validateRecentList = validate2605;
-function validate2605(
+var validateRecentList = validate2611;
+function validate2611(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75564,11 +75671,11 @@ function validate2605(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2605.errors = vErrors;
+  validate2611.errors = vErrors;
   return errors === 0;
 }
-var validateReconnectState = validate2608;
-function validate2608(
+var validateReconnectState = validate2614;
+function validate2614(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75589,11 +75696,11 @@ function validate2608(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2608.errors = vErrors;
+  validate2614.errors = vErrors;
   return errors === 0;
 }
-var validateReconnectStatus = validate2609;
-function validate2609(
+var validateReconnectStatus = validate2615;
+function validate2615(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75651,11 +75758,11 @@ function validate2609(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2609.errors = vErrors;
+  validate2615.errors = vErrors;
   return errors === 0;
 }
-var validateRecoverPrefixParams = validate2613;
-function validate2613(
+var validateRecoverPrefixParams = validate2619;
+function validate2619(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75731,11 +75838,11 @@ function validate2613(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2613.errors = vErrors;
+  validate2619.errors = vErrors;
   return errors === 0;
 }
-var validateRegisterFileParams = validate2617;
-function validate2617(
+var validateRegisterFileParams = validate2623;
+function validate2623(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75777,11 +75884,11 @@ function validate2617(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2617.errors = vErrors;
+  validate2623.errors = vErrors;
   return errors === 0;
 }
-var validateReplayArchiveRange = validate2619;
-function validate2619(
+var validateReplayArchiveRange = validate2625;
+function validate2625(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75932,11 +76039,11 @@ function validate2619(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2619.errors = vErrors;
+  validate2625.errors = vErrors;
   return errors === 0;
 }
-var validateReplayControlParams = validate2622;
-function validate2623(
+var validateReplayControlParams = validate2628;
+function validate2629(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76083,10 +76190,10 @@ function validate2623(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2623.errors = vErrors;
+  validate2629.errors = vErrors;
   return errors === 0;
 }
-function validate2622(
+function validate2628(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76130,12 +76237,12 @@ function validate2622(
     }
     if (__swbPresent(data.playback, data, "playback")) {
       if (
-        !validate2623(
+        !validate2629(
           data.playback,
           __swbChild(instancePath + "/playback", data, "playback", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2623.errors);
+        vErrors = __swbMerge(vErrors, validate2629.errors);
         errors = vErrors.length;
       }
     }
@@ -76186,12 +76293,12 @@ function validate2622(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2622.errors = vErrors;
+  validate2628.errors = vErrors;
   return errors === 0;
 }
-var validateReplayOpenParams = validate2630;
-var schema660 = { enum: ["original_timing", "fastest"], type: "string" };
-function validate2632(
+var validateReplayOpenParams = validate2636;
+var schema661 = { enum: ["original_timing", "fastest"], type: "string" };
+function validate2638(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76202,14 +76309,14 @@ function validate2632(
     errors++;
   }
   if (!(data === "original_timing" || data === "fastest")) {
-    const err1 = __swbError_enum(instancePath, "#", schema660.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema661.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2632.errors = vErrors;
+  validate2638.errors = vErrors;
   return errors === 0;
 }
-function validate2630(
+function validate2636(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76244,12 +76351,12 @@ function validate2630(
     }
     if (__swbPresent(data.mode, data, "mode")) {
       if (
-        !validate2632(
+        !validate2638(
           data.mode,
           __swbChild(instancePath + "/mode", data, "mode", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2632.errors);
+        vErrors = __swbMerge(vErrors, validate2638.errors);
         errors = vErrors.length;
       }
     }
@@ -76257,11 +76364,11 @@ function validate2630(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2630.errors = vErrors;
+  validate2636.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerClosed = validate2634;
-function validate2634(
+var validateReplayPeerClosed = validate2640;
+function validate2640(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76332,11 +76439,11 @@ function validate2634(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2634.errors = vErrors;
+  validate2640.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerOpenParams = validate2638;
-function validate2638(
+var validateReplayPeerOpenParams = validate2644;
+function validate2644(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76373,11 +76480,11 @@ function validate2638(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2638.errors = vErrors;
+  validate2644.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerProgress = validate2640;
-function validate2640(
+var validateReplayPeerProgress = validate2646;
+function validate2646(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76519,11 +76626,11 @@ function validate2640(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2640.errors = vErrors;
+  validate2646.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerResponse = validate2646;
-function validate2646(
+var validateReplayPeerResponse = validate2652;
+function validate2652(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76580,11 +76687,11 @@ function validate2646(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2646.errors = vErrors;
+  validate2652.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerState = validate2649;
-function validate2649(
+var validateReplayPeerState = validate2655;
+function validate2655(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76690,11 +76797,11 @@ function validate2649(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2649.errors = vErrors;
+  validate2655.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerSubmitParams = validate2654;
-function validate2654(
+var validateReplayPeerSubmitParams = validate2660;
+function validate2660(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76731,11 +76838,11 @@ function validate2654(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2654.errors = vErrors;
+  validate2660.errors = vErrors;
   return errors === 0;
 }
-var validateReplayReadParams = validate2656;
-function validate2656(
+var validateReplayReadParams = validate2662;
+function validate2662(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76775,12 +76882,12 @@ function validate2656(
     }
     if (__swbPresent(data.archive, data, "archive")) {
       if (
-        !validate2619(
+        !validate2625(
           data.archive,
           __swbChild(instancePath + "/archive", data, "archive", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2619.errors);
+        vErrors = __swbMerge(vErrors, validate2625.errors);
         errors = vErrors.length;
       }
     }
@@ -76875,11 +76982,11 @@ function validate2656(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2656.errors = vErrors;
+  validate2662.errors = vErrors;
   return errors === 0;
 }
-var validateReplayReadResult = validate2662;
-function validate2662(
+var validateReplayReadResult = validate2668;
+function validate2668(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77026,11 +77133,11 @@ function validate2662(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2662.errors = vErrors;
+  validate2668.errors = vErrors;
   return errors === 0;
 }
-var validateReplayRecord = validate2669;
-function validate2669(
+var validateReplayRecord = validate2675;
+function validate2675(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77294,12 +77401,12 @@ function validate2669(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2669.errors = vErrors;
+  validate2675.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchCommand = validate2677;
+var validateReplaySearchCommand = validate2683;
 var pattern41 = new RegExp("==$", "u");
-function validate2677(
+function validate2683(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77665,11 +77772,11 @@ function validate2677(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2677.errors = vErrors;
+  validate2683.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchHit = validate2684;
-function validate2684(
+var validateReplaySearchHit = validate2690;
+function validate2690(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77777,11 +77884,11 @@ function validate2684(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2684.errors = vErrors;
+  validate2690.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchPage = validate2690;
-function validate2690(
+var validateReplaySearchPage = validate2696;
+function validate2696(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77882,11 +77989,11 @@ function validate2690(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2690.errors = vErrors;
+  validate2696.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchParams = validate2694;
-function validate2694(
+var validateReplaySearchParams = validate2700;
+function validate2700(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77917,12 +78024,12 @@ function validate2694(
     }
     if (__swbPresent(data.command, data, "command")) {
       if (
-        !validate2677(
+        !validate2683(
           data.command,
           __swbChild(instancePath + "/command", data, "command", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2677.errors);
+        vErrors = __swbMerge(vErrors, validate2683.errors);
         errors = vErrors.length;
       }
     }
@@ -77957,11 +78064,11 @@ function validate2694(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2694.errors = vErrors;
+  validate2700.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchResult = validate2698;
-function validate2698(
+var validateReplaySearchResult = validate2704;
+function validate2704(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78177,11 +78284,11 @@ function validate2698(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2698.errors = vErrors;
+  validate2704.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitParams = validate2703;
-function validate2705(
+var validateReplayTransmitParams = validate2709;
+function validate2711(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78274,10 +78381,10 @@ function validate2705(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2705.errors = vErrors;
+  validate2711.errors = vErrors;
   return errors === 0;
 }
-function validate2703(
+function validate2709(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78316,12 +78423,12 @@ function validate2703(
     }
     if (__swbPresent(data.selection, data, "selection")) {
       if (
-        !validate2705(
+        !validate2711(
           data.selection,
           __swbChild(instancePath + "/selection", data, "selection", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2705.errors);
+        vErrors = __swbMerge(vErrors, validate2711.errors);
         errors = vErrors.length;
       }
     }
@@ -78329,11 +78436,11 @@ function validate2703(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2703.errors = vErrors;
+  validate2709.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitPreview = validate2711;
-function validate2711(
+var validateReplayTransmitPreview = validate2717;
+function validate2717(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78524,11 +78631,11 @@ function validate2711(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2711.errors = vErrors;
+  validate2717.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitSelection = validate2721;
-function validate2721(
+var validateReplayTransmitSelection = validate2727;
+function validate2727(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78621,11 +78728,11 @@ function validate2721(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2721.errors = vErrors;
+  validate2727.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitSpan = validate2726;
-function validate2726(
+var validateReplayTransmitSpan = validate2732;
+function validate2732(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78701,11 +78808,11 @@ function validate2726(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2726.errors = vErrors;
+  validate2732.errors = vErrors;
   return errors === 0;
 }
-var validateRequestId = validate2730;
-function validate2730(
+var validateRequestId = validate2736;
+function validate2736(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78724,11 +78831,11 @@ function validate2730(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2730.errors = vErrors;
+  validate2736.errors = vErrors;
   return errors === 0;
 }
-var validateResourceKind = validate2731;
-function validate2731(
+var validateResourceKind = validate2737;
+function validate2737(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78747,11 +78854,11 @@ function validate2731(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2731.errors = vErrors;
+  validate2737.errors = vErrors;
   return errors === 0;
 }
-var validateResultReference = validate2732;
-function validate2732(
+var validateResultReference = validate2738;
+function validate2738(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78783,11 +78890,11 @@ function validate2732(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2732.errors = vErrors;
+  validate2738.errors = vErrors;
   return errors === 0;
 }
-var validateRetentionMs = validate2734;
-function validate2734(
+var validateRetentionMs = validate2740;
+function validate2740(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78835,11 +78942,11 @@ function validate2734(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2734.errors = vErrors;
+  validate2740.errors = vErrors;
   return errors === 0;
 }
-var validateRevealTarget = validate2735;
-function validate2735(
+var validateRevealTarget = validate2741;
+function validate2741(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -78926,11 +79033,11 @@ function validate2735(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2735.errors = vErrors;
+  validate2741.errors = vErrors;
   return errors === 0;
 }
-var validateRevokeParams = validate2741;
-function validate2741(
+var validateRevokeParams = validate2747;
+function validate2747(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -79024,11 +79131,11 @@ function validate2741(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2741.errors = vErrors;
+  validate2747.errors = vErrors;
   return errors === 0;
 }
-var validateRpcReply = validate2744;
-function validate2744(
+var validateRpcReply = validate2750;
+function validate2750(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -79160,11 +79267,11 @@ function validate2744(
       }
     }
   }
-  validate2744.errors = vErrors;
+  validate2750.errors = vErrors;
   return errors === 0;
 }
-var validateRpcRequest = validate2749;
-function validate2749(
+var validateRpcRequest = validate2755;
+function validate2755(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -79214,12 +79321,12 @@ function validate2749(
     }
     if (__swbPresent(data.params, data, "params")) {
       if (
-        !validate1743(
+        !validate1749(
           data.params,
           __swbChild(instancePath + "/params", data, "params", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1743.errors);
+        vErrors = __swbMerge(vErrors, validate1749.errors);
         errors = vErrors.length;
       }
     }
@@ -79273,12 +79380,12 @@ function validate2749(
     }
     if (__swbPresent(data.params, data, "params")) {
       if (
-        !validate1746(
+        !validate1752(
           data.params,
           __swbChild(instancePath + "/params", data, "params", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1746.errors);
+        vErrors = __swbMerge(vErrors, validate1752.errors);
         errors = vErrors.length;
       }
     }
@@ -79341,12 +79448,12 @@ function validate2749(
       }
       if (__swbPresent(data.params, data, "params")) {
         if (
-          !validate1759(
+          !validate1765(
             data.params,
             __swbChild(instancePath + "/params", data, "params", rootData),
           )
         ) {
-          vErrors = __swbMerge(vErrors, validate1759.errors);
+          vErrors = __swbMerge(vErrors, validate1765.errors);
           errors = vErrors.length;
         }
       }
@@ -79409,12 +79516,12 @@ function validate2749(
         }
         if (__swbPresent(data.params, data, "params")) {
           if (
-            !validate1764(
+            !validate1770(
               data.params,
               __swbChild(instancePath + "/params", data, "params", rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate1764.errors);
+            vErrors = __swbMerge(vErrors, validate1770.errors);
             errors = vErrors.length;
           }
         }
@@ -79477,12 +79584,12 @@ function validate2749(
           }
           if (__swbPresent(data.params, data, "params")) {
             if (
-              !validate1769(
+              !validate1775(
                 data.params,
                 __swbChild(instancePath + "/params", data, "params", rootData),
               )
             ) {
-              vErrors = __swbMerge(vErrors, validate1769.errors);
+              vErrors = __swbMerge(vErrors, validate1775.errors);
               errors = vErrors.length;
             }
           }
@@ -79784,7 +79891,7 @@ function validate2749(
                   }
                   if (__swbPresent(data.params, data, "params")) {
                     if (
-                      !validate1777(
+                      !validate1783(
                         data.params,
                         __swbChild(
                           instancePath + "/params",
@@ -79794,7 +79901,7 @@ function validate2749(
                         ),
                       )
                     ) {
-                      vErrors = __swbMerge(vErrors, validate1777.errors);
+                      vErrors = __swbMerge(vErrors, validate1783.errors);
                       errors = vErrors.length;
                     }
                   }
@@ -79950,7 +80057,7 @@ function validate2749(
                       }
                       if (__swbPresent(data.params, data, "params")) {
                         if (
-                          !validate1777(
+                          !validate1783(
                             data.params,
                             __swbChild(
                               instancePath + "/params",
@@ -79960,7 +80067,7 @@ function validate2749(
                             ),
                           )
                         ) {
-                          vErrors = __swbMerge(vErrors, validate1777.errors);
+                          vErrors = __swbMerge(vErrors, validate1783.errors);
                           errors = vErrors.length;
                         }
                       }
@@ -80126,7 +80233,7 @@ function validate2749(
                           }
                           if (__swbPresent(data.params, data, "params")) {
                             if (
-                              !validate1791(
+                              !validate1797(
                                 data.params,
                                 __swbChild(
                                   instancePath + "/params",
@@ -80138,7 +80245,7 @@ function validate2749(
                             ) {
                               vErrors = __swbMerge(
                                 vErrors,
-                                validate1791.errors,
+                                validate1797.errors,
                               );
                               errors = vErrors.length;
                             }
@@ -80217,7 +80324,7 @@ function validate2749(
                             }
                             if (__swbPresent(data.params, data, "params")) {
                               if (
-                                !validate1795(
+                                !validate1801(
                                   data.params,
                                   __swbChild(
                                     instancePath + "/params",
@@ -80229,7 +80336,7 @@ function validate2749(
                               ) {
                                 vErrors = __swbMerge(
                                   vErrors,
-                                  validate1795.errors,
+                                  validate1801.errors,
                                 );
                                 errors = vErrors.length;
                               }
@@ -80310,7 +80417,7 @@ function validate2749(
                               }
                               if (__swbPresent(data.params, data, "params")) {
                                 if (
-                                  !validate1799(
+                                  !validate1805(
                                     data.params,
                                     __swbChild(
                                       instancePath + "/params",
@@ -80322,7 +80429,7 @@ function validate2749(
                                 ) {
                                   vErrors = __swbMerge(
                                     vErrors,
-                                    validate1799.errors,
+                                    validate1805.errors,
                                   );
                                   errors = vErrors.length;
                                 }
@@ -80409,7 +80516,7 @@ function validate2749(
                                 }
                                 if (__swbPresent(data.params, data, "params")) {
                                   if (
-                                    !validate1805(
+                                    !validate1811(
                                       data.params,
                                       __swbChild(
                                         instancePath + "/params",
@@ -80421,7 +80528,7 @@ function validate2749(
                                   ) {
                                     vErrors = __swbMerge(
                                       vErrors,
-                                      validate1805.errors,
+                                      validate1811.errors,
                                     );
                                     errors = vErrors.length;
                                   }
@@ -80510,7 +80617,7 @@ function validate2749(
                                     __swbPresent(data.params, data, "params")
                                   ) {
                                     if (
-                                      !validate1811(
+                                      !validate1817(
                                         data.params,
                                         __swbChild(
                                           instancePath + "/params",
@@ -80522,7 +80629,7 @@ function validate2749(
                                     ) {
                                       vErrors = __swbMerge(
                                         vErrors,
-                                        validate1811.errors,
+                                        validate1817.errors,
                                       );
                                       errors = vErrors.length;
                                     }
@@ -80730,7 +80837,7 @@ function validate2749(
                                         )
                                       ) {
                                         if (
-                                          !validate1777(
+                                          !validate1783(
                                             data.params,
                                             __swbChild(
                                               instancePath + "/params",
@@ -80742,7 +80849,7 @@ function validate2749(
                                         ) {
                                           vErrors = __swbMerge(
                                             vErrors,
-                                            validate1777.errors,
+                                            validate1783.errors,
                                           );
                                           errors = vErrors.length;
                                         }
@@ -80970,7 +81077,7 @@ function validate2749(
                                             )
                                           ) {
                                             if (
-                                              !validate1777(
+                                              !validate1783(
                                                 data.params,
                                                 __swbChild(
                                                   instancePath + "/params",
@@ -80982,7 +81089,7 @@ function validate2749(
                                             ) {
                                               vErrors = __swbMerge(
                                                 vErrors,
-                                                validate1777.errors,
+                                                validate1783.errors,
                                               );
                                               errors = vErrors.length;
                                             }
@@ -81093,7 +81200,7 @@ function validate2749(
                                               )
                                             ) {
                                               if (
-                                                !validate1777(
+                                                !validate1783(
                                                   data.params,
                                                   __swbChild(
                                                     instancePath + "/params",
@@ -81105,7 +81212,7 @@ function validate2749(
                                               ) {
                                                 vErrors = __swbMerge(
                                                   vErrors,
-                                                  validate1777.errors,
+                                                  validate1783.errors,
                                                 );
                                                 errors = vErrors.length;
                                               }
@@ -81219,7 +81326,7 @@ function validate2749(
                                                 )
                                               ) {
                                                 if (
-                                                  !validate1777(
+                                                  !validate1783(
                                                     data.params,
                                                     __swbChild(
                                                       instancePath + "/params",
@@ -81231,7 +81338,7 @@ function validate2749(
                                                 ) {
                                                   vErrors = __swbMerge(
                                                     vErrors,
-                                                    validate1777.errors,
+                                                    validate1783.errors,
                                                   );
                                                   errors = vErrors.length;
                                                 }
@@ -81346,7 +81453,7 @@ function validate2749(
                                                   )
                                                 ) {
                                                   if (
-                                                    !validate1777(
+                                                    !validate1783(
                                                       data.params,
                                                       __swbChild(
                                                         instancePath +
@@ -81359,7 +81466,7 @@ function validate2749(
                                                   ) {
                                                     vErrors = __swbMerge(
                                                       vErrors,
-                                                      validate1777.errors,
+                                                      validate1783.errors,
                                                     );
                                                     errors = vErrors.length;
                                                   }
@@ -81474,7 +81581,7 @@ function validate2749(
                                                     )
                                                   ) {
                                                     if (
-                                                      !validate1777(
+                                                      !validate1783(
                                                         data.params,
                                                         __swbChild(
                                                           instancePath +
@@ -81487,7 +81594,7 @@ function validate2749(
                                                     ) {
                                                       vErrors = __swbMerge(
                                                         vErrors,
-                                                        validate1777.errors,
+                                                        validate1783.errors,
                                                       );
                                                       errors = vErrors.length;
                                                     }
@@ -81607,7 +81714,7 @@ function validate2749(
                                                       )
                                                     ) {
                                                       if (
-                                                        !validate1777(
+                                                        !validate1783(
                                                           data.params,
                                                           __swbChild(
                                                             instancePath +
@@ -81620,7 +81727,7 @@ function validate2749(
                                                       ) {
                                                         vErrors = __swbMerge(
                                                           vErrors,
-                                                          validate1777.errors,
+                                                          validate1783.errors,
                                                         );
                                                         errors = vErrors.length;
                                                       }
@@ -81741,7 +81848,7 @@ function validate2749(
                                                         )
                                                       ) {
                                                         if (
-                                                          !validate1777(
+                                                          !validate1783(
                                                             data.params,
                                                             __swbChild(
                                                               instancePath +
@@ -81754,7 +81861,7 @@ function validate2749(
                                                         ) {
                                                           vErrors = __swbMerge(
                                                             vErrors,
-                                                            validate1777.errors,
+                                                            validate1783.errors,
                                                           );
                                                           errors =
                                                             vErrors.length;
@@ -81824,11 +81931,11 @@ function validate2749(
       }
     }
   }
-  validate2749.errors = vErrors;
+  validate2755.errors = vErrors;
   return errors === 0;
 }
-var validateRpcResult = validate2777;
-function validate2777(
+var validateRpcResult = validate2783;
+function validate2783(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -81998,7 +82105,7 @@ function validate2777(
                     if (!valid0) {
                       const _errs11 = errors;
                       if (
-                        !validate1637(
+                        !validate1643(
                           data,
                           __swbChild(
                             instancePath,
@@ -82008,7 +82115,7 @@ function validate2777(
                           ),
                         )
                       ) {
-                        vErrors = __swbMerge(vErrors, validate1637.errors);
+                        vErrors = __swbMerge(vErrors, validate1643.errors);
                         errors = vErrors.length;
                       }
                       var _valid0 = _errs11 === errors;
@@ -82034,7 +82141,7 @@ function validate2777(
                         if (!valid0) {
                           const _errs13 = errors;
                           if (
-                            !validate1688(
+                            !validate1694(
                               data,
                               __swbChild(
                                 instancePath,
@@ -82044,7 +82151,7 @@ function validate2777(
                               ),
                             )
                           ) {
-                            vErrors = __swbMerge(vErrors, validate1688.errors);
+                            vErrors = __swbMerge(vErrors, validate1694.errors);
                             errors = vErrors.length;
                           }
                           var _valid0 = _errs13 === errors;
@@ -82052,7 +82159,7 @@ function validate2777(
                           if (!valid0) {
                             const _errs14 = errors;
                             if (
-                              !validate1695(
+                              !validate1701(
                                 data,
                                 __swbChild(
                                   instancePath,
@@ -82064,7 +82171,7 @@ function validate2777(
                             ) {
                               vErrors = __swbMerge(
                                 vErrors,
-                                validate1695.errors,
+                                validate1701.errors,
                               );
                               errors = vErrors.length;
                             }
@@ -82094,7 +82201,7 @@ function validate2777(
                               if (!valid0) {
                                 const _errs16 = errors;
                                 if (
-                                  !validate1706(
+                                  !validate1712(
                                     data,
                                     __swbChild(
                                       instancePath,
@@ -82106,7 +82213,7 @@ function validate2777(
                                 ) {
                                   vErrors = __swbMerge(
                                     vErrors,
-                                    validate1706.errors,
+                                    validate1712.errors,
                                   );
                                   errors = vErrors.length;
                                 }
@@ -82190,11 +82297,11 @@ function validate2777(
       }
     }
   }
-  validate2777.errors = vErrors;
+  validate2783.errors = vErrors;
   return errors === 0;
 }
-var validateRxPayload = validate2796;
-function validate2796(
+var validateRxPayload = validate2802;
+function validate2802(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82277,11 +82384,11 @@ function validate2796(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2796.errors = vErrors;
+  validate2802.errors = vErrors;
   return errors === 0;
 }
-var validateSafeInteger = validate2801;
-function validate2801(
+var validateSafeInteger = validate2807;
+function validate2807(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82318,11 +82425,11 @@ function validate2801(
       errors++;
     }
   }
-  validate2801.errors = vErrors;
+  validate2807.errors = vErrors;
   return errors === 0;
 }
-var validateSerialBridgeParams = validate2802;
-function validate2802(
+var validateSerialBridgeParams = validate2808;
+function validate2808(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82605,11 +82712,11 @@ function validate2802(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2802.errors = vErrors;
+  validate2808.errors = vErrors;
   return errors === 0;
 }
-var validateSerialBridgeStatus = validate2806;
-function validate2806(
+var validateSerialBridgeStatus = validate2812;
+function validate2812(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82661,11 +82768,11 @@ function validate2806(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2806.errors = vErrors;
+  validate2812.errors = vErrors;
   return errors === 0;
 }
-var validateSerialConfiguration = validate2809;
-function validate2809(
+var validateSerialConfiguration = validate2815;
+function validate2815(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82831,11 +82938,11 @@ function validate2809(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2809.errors = vErrors;
+  validate2815.errors = vErrors;
   return errors === 0;
 }
-var validateSerialToolRecipeList = validate2818;
-function validate2818(
+var validateSerialToolRecipeList = validate2824;
+function validate2824(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82901,11 +83008,11 @@ function validate2818(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2818.errors = vErrors;
+  validate2824.errors = vErrors;
   return errors === 0;
 }
-var validateSessionInputs = validate2821;
-function validate2821(
+var validateSessionInputs = validate2827;
+function validate2827(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83041,11 +83148,11 @@ function validate2821(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2821.errors = vErrors;
+  validate2827.errors = vErrors;
   return errors === 0;
 }
-var validateSessionMetrics = validate2826;
-function validate2826(
+var validateSessionMetrics = validate2832;
+function validate2832(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83128,10 +83235,6 @@ function validate2826(
       vErrors = __swbAdd_required(vErrors, instancePath, "rateResolutionMs");
       errors++;
     }
-    if (!__swbPresent(data.lineErrorsAvailable, data, "lineErrorsAvailable")) {
-      vErrors = __swbAdd_required(vErrors, instancePath, "lineErrorsAvailable");
-      errors++;
-    }
     if (
       !__swbPresent(data.frameCountsAvailable, data, "frameCountsAvailable")
     ) {
@@ -83196,19 +83299,19 @@ function validate2826(
         errors = vErrors.length;
       }
     }
-    if (__swbPresent(data.lineErrorsAvailable, data, "lineErrorsAvailable")) {
+    if (__swbPresent(data.lineErrorReports, data, "lineErrorReports")) {
       if (
-        !validate213(
-          data.lineErrorsAvailable,
+        !validate1611(
+          data.lineErrorReports,
           __swbChild(
-            instancePath + "/lineErrorsAvailable",
+            instancePath + "/lineErrorReports",
             data,
-            "lineErrorsAvailable",
+            "lineErrorReports",
             rootData,
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate213.errors);
+        vErrors = __swbMerge(vErrors, validate1611.errors);
         errors = vErrors.length;
       }
     }
@@ -83420,11 +83523,11 @@ function validate2826(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2826.errors = vErrors;
+  validate2832.errors = vErrors;
   return errors === 0;
 }
-var validateSessionSnapshot = validate2844;
-function validate2844(
+var validateSessionSnapshot = validate2850;
+function validate2850(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83661,11 +83764,11 @@ function validate2844(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2844.errors = vErrors;
+  validate2850.errors = vErrors;
   return errors === 0;
 }
-var validateSessionState = validate2857;
-function validate2857(
+var validateSessionState = validate2863;
+function validate2863(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83686,11 +83789,11 @@ function validate2857(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2857.errors = vErrors;
+  validate2863.errors = vErrors;
   return errors === 0;
 }
-var validateSetReadOnlyParams = validate2858;
-function validate2858(
+var validateSetReadOnlyParams = validate2864;
+function validate2864(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83722,11 +83825,11 @@ function validate2858(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2858.errors = vErrors;
+  validate2864.errors = vErrors;
   return errors === 0;
 }
-var validateSettingsDocumentResult = validate2859;
-function validate2859(
+var validateSettingsDocumentResult = validate2865;
+function validate2865(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83773,11 +83876,11 @@ function validate2859(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2859.errors = vErrors;
+  validate2865.errors = vErrors;
   return errors === 0;
 }
-var validateSettingsSaveParams = validate2862;
-function validate2862(
+var validateSettingsSaveParams = validate2868;
+function validate2868(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83809,11 +83912,11 @@ function validate2862(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2862.errors = vErrors;
+  validate2868.errors = vErrors;
   return errors === 0;
 }
-var validateSettingsSnapshot = validate2864;
-function validate2864(
+var validateSettingsSnapshot = validate2870;
+function validate2870(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83860,11 +83963,11 @@ function validate2864(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2864.errors = vErrors;
+  validate2870.errors = vErrors;
   return errors === 0;
 }
-var validateSharedSettings = validate2867;
-function validate2867(
+var validateSharedSettings = validate2873;
+function validate2873(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84151,12 +84254,12 @@ function validate2867(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2867.errors = vErrors;
+  validate2873.errors = vErrors;
   return errors === 0;
 }
-var validateShutdownMode = validate2879;
-var schema704 = { enum: ["settle", "cancel_and_settle"], type: "string" };
-function validate2879(
+var validateShutdownMode = validate2885;
+var schema705 = { enum: ["settle", "cancel_and_settle"], type: "string" };
+function validate2885(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84167,15 +84270,15 @@ function validate2879(
     errors++;
   }
   if (!(data === "settle" || data === "cancel_and_settle")) {
-    const err1 = __swbError_enum(instancePath, "#", schema704.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema705.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2879.errors = vErrors;
+  validate2885.errors = vErrors;
   return errors === 0;
 }
-var validateShutdownReport = validate2880;
-function validate2880(
+var validateShutdownReport = validate2886;
+function validate2886(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84310,12 +84413,12 @@ function validate2880(
     }
     if (__swbPresent(data.mode, data, "mode")) {
       if (
-        !validate2879(
+        !validate2885(
           data.mode,
           __swbChild(instancePath + "/mode", data, "mode", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2879.errors);
+        vErrors = __swbMerge(vErrors, validate2885.errors);
         errors = vErrors.length;
       }
     }
@@ -84385,11 +84488,11 @@ function validate2880(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2880.errors = vErrors;
+  validate2886.errors = vErrors;
   return errors === 0;
 }
-var validateShutdownRequested = validate2887;
-function validate2887(
+var validateShutdownRequested = validate2893;
+function validate2893(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84426,11 +84529,11 @@ function validate2887(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2887.errors = vErrors;
+  validate2893.errors = vErrors;
   return errors === 0;
 }
-var validateSignedDecimal = validate2889;
-function validate2889(
+var validateSignedDecimal = validate2895;
+function validate2895(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84449,11 +84552,11 @@ function validate2889(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate2889.errors = vErrors;
+  validate2895.errors = vErrors;
   return errors === 0;
 }
-var validateSnapshot = validate2890;
-function validate2890(
+var validateSnapshot = validate2896;
+function validate2896(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84571,11 +84674,11 @@ function validate2890(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2890.errors = vErrors;
+  validate2896.errors = vErrors;
   return errors === 0;
 }
-var validateSourceGap = validate2896;
-function validate2896(
+var validateSourceGap = validate2902;
+function validate2902(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84671,11 +84774,11 @@ function validate2896(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2896.errors = vErrors;
+  validate2902.errors = vErrors;
   return errors === 0;
 }
-var validateSourceGapReason = validate2901;
-function validate2901(
+var validateSourceGapReason = validate2907;
+function validate2907(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84696,11 +84799,11 @@ function validate2901(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2901.errors = vErrors;
+  validate2907.errors = vErrors;
   return errors === 0;
 }
-var validateSourceRange = validate2902;
-function validate2902(
+var validateSourceRange = validate2908;
+function validate2908(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84844,11 +84947,11 @@ function validate2902(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2902.errors = vErrors;
+  validate2908.errors = vErrors;
   return errors === 0;
 }
-var validateStartupConfigSnapshot = validate2911;
-function validate2911(
+var validateStartupConfigSnapshot = validate2917;
+function validate2917(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84945,11 +85048,11 @@ function validate2911(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2911.errors = vErrors;
+  validate2917.errors = vErrors;
   return errors === 0;
 }
-var validateStartupConfigSource = validate2916;
-function validate2916(
+var validateStartupConfigSource = validate2922;
+function validate2922(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84964,11 +85067,11 @@ function validate2916(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2916.errors = vErrors;
+  validate2922.errors = vErrors;
   return errors === 0;
 }
-var validateStartupLogLevel = validate2917;
-function validate2917(
+var validateStartupLogLevel = validate2923;
+function validate2923(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -84990,11 +85093,11 @@ function validate2917(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2917.errors = vErrors;
+  validate2923.errors = vErrors;
   return errors === 0;
 }
-var validateStartupProfileReference = validate2918;
-function validate2918(
+var validateStartupProfileReference = validate2924;
+function validate2924(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85009,11 +85112,11 @@ function validate2918(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2918.errors = vErrors;
+  validate2924.errors = vErrors;
   return errors === 0;
 }
-var validateStateScopeRef = validate2919;
-function validate2919(
+var validateStateScopeRef = validate2925;
+function validate2925(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85060,11 +85163,11 @@ function validate2919(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2919.errors = vErrors;
+  validate2925.errors = vErrors;
   return errors === 0;
 }
-var validateStateScopesResult = validate2922;
-function validate2922(
+var validateStateScopesResult = validate2928;
+function validate2928(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85105,11 +85208,11 @@ function validate2922(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2922.errors = vErrors;
+  validate2928.errors = vErrors;
   return errors === 0;
 }
-var validateStateSnapshotParams = validate2924;
-function validate2924(
+var validateStateSnapshotParams = validate2930;
+function validate2930(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85141,11 +85244,11 @@ function validate2924(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2924.errors = vErrors;
+  validate2930.errors = vErrors;
   return errors === 0;
 }
-var validateStateSubscribeParams = validate2926;
-function validate2926(
+var validateStateSubscribeParams = validate2932;
+function validate2932(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85192,11 +85295,11 @@ function validate2926(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2926.errors = vErrors;
+  validate2932.errors = vErrors;
   return errors === 0;
 }
-var validateStopBits = validate2929;
-function validate2929(
+var validateStopBits = validate2935;
+function validate2935(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85211,11 +85314,11 @@ function validate2929(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2929.errors = vErrors;
+  validate2935.errors = vErrors;
   return errors === 0;
 }
-var validateStreamCreditParams = validate2930;
-function validate2930(
+var validateStreamCreditParams = validate2936;
+function validate2936(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85291,11 +85394,11 @@ function validate2930(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2930.errors = vErrors;
+  validate2936.errors = vErrors;
   return errors === 0;
 }
-var validateStreamCreditResult = validate2934;
-function validate2934(
+var validateStreamCreditResult = validate2940;
+function validate2940(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85400,11 +85503,11 @@ function validate2934(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2934.errors = vErrors;
+  validate2940.errors = vErrors;
   return errors === 0;
 }
-var validateStreamCursorResult = validate2939;
-function validate2939(
+var validateStreamCursorResult = validate2945;
+function validate2945(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85451,11 +85554,11 @@ function validate2939(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2939.errors = vErrors;
+  validate2945.errors = vErrors;
   return errors === 0;
 }
-var validateStreamItem = validate2942;
-function validate2942(
+var validateStreamItem = validate2948;
+function validate2948(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85606,11 +85709,11 @@ function validate2942(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2942.errors = vErrors;
+  validate2948.errors = vErrors;
   return errors === 0;
 }
-var validateStreamReadParams = validate2945;
-function validate2945(
+var validateStreamReadParams = validate2951;
+function validate2951(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85718,11 +85821,11 @@ function validate2945(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2945.errors = vErrors;
+  validate2951.errors = vErrors;
   return errors === 0;
 }
-var validateStreamReadResult = validate2951;
-function validate2951(
+var validateStreamReadResult = validate2957;
+function validate2957(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85802,11 +85905,11 @@ function validate2951(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2951.errors = vErrors;
+  validate2957.errors = vErrors;
   return errors === 0;
 }
-var validateStreamSubscribeParams = validate2954;
-function validate2954(
+var validateStreamSubscribeParams = validate2960;
+function validate2960(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85919,52 +86022,11 @@ function validate2954(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2954.errors = vErrors;
-  return errors === 0;
-}
-var validateStreamSubscribeResult = validate2960;
-function validate2960(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (__swbObject(data)) {
-    if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
-      vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
-      errors++;
-    }
-    for (const key0 of Object.keys(data)) {
-      if (!(key0 === "subscriptionId")) {
-        vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
-        errors++;
-      }
-    }
-    if (__swbPresent(data.subscriptionId, data, "subscriptionId")) {
-      if (
-        !validate24(
-          data.subscriptionId,
-          __swbChild(
-            instancePath + "/subscriptionId",
-            data,
-            "subscriptionId",
-            rootData,
-          ),
-        )
-      ) {
-        vErrors = __swbMerge(vErrors, validate24.errors);
-        errors = vErrors.length;
-      }
-    }
-  } else {
-    vErrors = __swbAdd_type(vErrors, instancePath, "object");
-    errors++;
-  }
   validate2960.errors = vErrors;
   return errors === 0;
 }
-var validateSubscriptionCloseParams = validate2962;
-function validate2962(
+var validateStreamSubscribeResult = validate2966;
+function validate2966(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86001,53 +86063,94 @@ function validate2962(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2962.errors = vErrors;
+  validate2966.errors = vErrors;
   return errors === 0;
 }
-var validateSubscriptionResult = validate2964;
-function validate2964(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (__swbObject(data)) {
-    if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
-      vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
-      errors++;
-    }
-    for (const key0 of Object.keys(data)) {
-      if (!(key0 === "subscriptionId")) {
-        vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
-        errors++;
-      }
-    }
-    if (__swbPresent(data.subscriptionId, data, "subscriptionId")) {
-      if (
-        !validate24(
-          data.subscriptionId,
-          __swbChild(
-            instancePath + "/subscriptionId",
-            data,
-            "subscriptionId",
-            rootData,
-          ),
-        )
-      ) {
-        vErrors = __swbMerge(vErrors, validate24.errors);
-        errors = vErrors.length;
-      }
-    }
-  } else {
-    vErrors = __swbAdd_type(vErrors, instancePath, "object");
-    errors++;
-  }
-  validate2964.errors = vErrors;
-  return errors === 0;
-}
-var validateTakeoverParams = validate2966;
-var schema732 = { enum: ["user"], type: "string" };
+var validateSubscriptionCloseParams = validate2968;
 function validate2968(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (__swbObject(data)) {
+    if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
+      vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!(key0 === "subscriptionId")) {
+        vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
+        errors++;
+      }
+    }
+    if (__swbPresent(data.subscriptionId, data, "subscriptionId")) {
+      if (
+        !validate24(
+          data.subscriptionId,
+          __swbChild(
+            instancePath + "/subscriptionId",
+            data,
+            "subscriptionId",
+            rootData,
+          ),
+        )
+      ) {
+        vErrors = __swbMerge(vErrors, validate24.errors);
+        errors = vErrors.length;
+      }
+    }
+  } else {
+    vErrors = __swbAdd_type(vErrors, instancePath, "object");
+    errors++;
+  }
+  validate2968.errors = vErrors;
+  return errors === 0;
+}
+var validateSubscriptionResult = validate2970;
+function validate2970(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (__swbObject(data)) {
+    if (!__swbPresent(data.subscriptionId, data, "subscriptionId")) {
+      vErrors = __swbAdd_required(vErrors, instancePath, "subscriptionId");
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!(key0 === "subscriptionId")) {
+        vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
+        errors++;
+      }
+    }
+    if (__swbPresent(data.subscriptionId, data, "subscriptionId")) {
+      if (
+        !validate24(
+          data.subscriptionId,
+          __swbChild(
+            instancePath + "/subscriptionId",
+            data,
+            "subscriptionId",
+            rootData,
+          ),
+        )
+      ) {
+        vErrors = __swbMerge(vErrors, validate24.errors);
+        errors = vErrors.length;
+      }
+    }
+  } else {
+    vErrors = __swbAdd_type(vErrors, instancePath, "object");
+    errors++;
+  }
+  validate2970.errors = vErrors;
+  return errors === 0;
+}
+var validateTakeoverParams = validate2972;
+var schema733 = { enum: ["user"], type: "string" };
+function validate2974(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86058,14 +86161,14 @@ function validate2968(
     errors++;
   }
   if (!(data === "user")) {
-    const err1 = __swbError_enum(instancePath, "#", schema732.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema733.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2968.errors = vErrors;
+  validate2974.errors = vErrors;
   return errors === 0;
 }
-function validate2966(
+function validate2972(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86099,12 +86202,12 @@ function validate2966(
     }
     if (__swbPresent(data.reason, data, "reason")) {
       if (
-        !validate2968(
+        !validate2974(
           data.reason,
           __swbChild(instancePath + "/reason", data, "reason", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2968.errors);
+        vErrors = __swbMerge(vErrors, validate2974.errors);
         errors = vErrors.length;
       }
     }
@@ -86112,11 +86215,11 @@ function validate2966(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2966.errors = vErrors;
+  validate2972.errors = vErrors;
   return errors === 0;
 }
-var validateTakeoverReason = validate2970;
-function validate2970(
+var validateTakeoverReason = validate2976;
+function validate2976(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86127,15 +86230,15 @@ function validate2970(
     errors++;
   }
   if (!(data === "user")) {
-    const err1 = __swbError_enum(instancePath, "#", schema732.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema733.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2970.errors = vErrors;
+  validate2976.errors = vErrors;
   return errors === 0;
 }
-var validateTakeoverReceipt = validate2971;
-function validate2971(
+var validateTakeoverReceipt = validate2977;
+function validate2977(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86192,11 +86295,11 @@ function validate2971(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2971.errors = vErrors;
+  validate2977.errors = vErrors;
   return errors === 0;
 }
-var validateTarget = validate2973;
-function validate2973(
+var validateTarget = validate2979;
+function validate2979(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86391,11 +86494,11 @@ function validate2973(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2973.errors = vErrors;
+  validate2979.errors = vErrors;
   return errors === 0;
 }
-var validateTerminalMode = validate2979;
-function validate2979(
+var validateTerminalMode = validate2985;
+function validate2985(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86410,11 +86513,11 @@ function validate2979(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2979.errors = vErrors;
+  validate2985.errors = vErrors;
   return errors === 0;
 }
-var validateTerminalSettings = validate2980;
-function validate2980(
+var validateTerminalSettings = validate2986;
+function validate2986(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86580,11 +86683,11 @@ function validate2980(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2980.errors = vErrors;
+  validate2986.errors = vErrors;
   return errors === 0;
 }
-var validateTerminalTypography = validate2987;
-function validate2987(
+var validateTerminalTypography = validate2993;
+function validate2993(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86751,12 +86854,12 @@ function validate2987(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2987.errors = vErrors;
+  validate2993.errors = vErrors;
   return errors === 0;
 }
-var validateTextExportParams = validate2988;
-var schema740 = { enum: ["jsonl", "csv", "text"], type: "string" };
-function validate2990(
+var validateTextExportParams = validate2994;
+var schema741 = { enum: ["jsonl", "csv", "text"], type: "string" };
+function validate2996(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86767,15 +86870,15 @@ function validate2990(
     errors++;
   }
   if (!(data === "jsonl" || data === "csv" || data === "text")) {
-    const err1 = __swbError_enum(instancePath, "#", schema740.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema741.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2990.errors = vErrors;
+  validate2996.errors = vErrors;
   return errors === 0;
 }
-var schema742 = { enum: ["utf-8", "ascii", "iso-8859-1"], type: "string" };
-function validate2995(
+var schema743 = { enum: ["utf-8", "ascii", "iso-8859-1"], type: "string" };
+function validate3001(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86786,15 +86889,15 @@ function validate2995(
     errors++;
   }
   if (!(data === "utf-8" || data === "ascii" || data === "iso-8859-1")) {
-    const err1 = __swbError_enum(instancePath, "#", schema742.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema743.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2995.errors = vErrors;
+  validate3001.errors = vErrors;
   return errors === 0;
 }
-var schema743 = { enum: ["received", "source"], type: "string" };
-function validate2997(
+var schema744 = { enum: ["received", "source"], type: "string" };
+function validate3003(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86805,14 +86908,14 @@ function validate2997(
     errors++;
   }
   if (!(data === "received" || data === "source")) {
-    const err1 = __swbError_enum(instancePath, "#", schema743.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema744.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate2997.errors = vErrors;
+  validate3003.errors = vErrors;
   return errors === 0;
 }
-function validate2993(
+function validate2999(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86850,23 +86953,23 @@ function validate2993(
     }
     if (__swbPresent(data.encoding, data, "encoding")) {
       if (
-        !validate2995(
+        !validate3001(
           data.encoding,
           __swbChild(instancePath + "/encoding", data, "encoding", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2995.errors);
+        vErrors = __swbMerge(vErrors, validate3001.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.timestamp, data, "timestamp")) {
       if (
-        !validate2997(
+        !validate3003(
           data.timestamp,
           __swbChild(instancePath + "/timestamp", data, "timestamp", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2997.errors);
+        vErrors = __swbMerge(vErrors, validate3003.errors);
         errors = vErrors.length;
       }
     }
@@ -86874,10 +86977,10 @@ function validate2993(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2993.errors = vErrors;
+  validate2999.errors = vErrors;
   return errors === 0;
 }
-function validate2988(
+function validate2994(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86921,12 +87024,12 @@ function validate2988(
     }
     if (__swbPresent(data.format, data, "format")) {
       if (
-        !validate2990(
+        !validate2996(
           data.format,
           __swbChild(instancePath + "/format", data, "format", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2990.errors);
+        vErrors = __swbMerge(vErrors, validate2996.errors);
         errors = vErrors.length;
       }
     }
@@ -86943,7 +87046,7 @@ function validate2988(
     }
     if (__swbPresent(data.textOptions, data, "textOptions")) {
       if (
-        !validate2993(
+        !validate2999(
           data.textOptions,
           __swbChild(
             instancePath + "/textOptions",
@@ -86953,7 +87056,7 @@ function validate2988(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate2993.errors);
+        vErrors = __swbMerge(vErrors, validate2999.errors);
         errors = vErrors.length;
       }
     }
@@ -86961,11 +87064,11 @@ function validate2988(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate2988.errors = vErrors;
+  validate2994.errors = vErrors;
   return errors === 0;
 }
-var validateTheme = validate3000;
-function validate3000(
+var validateTheme = validate3006;
+function validate3006(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -86980,11 +87083,11 @@ function validate3000(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3000.errors = vErrors;
+  validate3006.errors = vErrors;
   return errors === 0;
 }
-var validateTimePrecision = validate3001;
-function validate3001(
+var validateTimePrecision = validate3007;
+function validate3007(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87101,11 +87204,11 @@ function validate3001(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3001.errors = vErrors;
+  validate3007.errors = vErrors;
   return errors === 0;
 }
-var validateTimeSource = validate3007;
-function validate3007(
+var validateTimeSource = validate3013;
+function validate3013(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87125,11 +87228,11 @@ function validate3007(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3007.errors = vErrors;
+  validate3013.errors = vErrors;
   return errors === 0;
 }
-var validateTimestamp = validate3008;
-function validate3008(
+var validateTimestamp = validate3014;
+function validate3014(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87148,11 +87251,11 @@ function validate3008(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate3008.errors = vErrors;
+  validate3014.errors = vErrors;
   return errors === 0;
 }
-var validateToolHandoffParams = validate3009;
-function validate3014(
+var validateToolHandoffParams = validate3015;
+function validate3020(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87334,10 +87437,10 @@ function validate3014(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3014.errors = vErrors;
+  validate3020.errors = vErrors;
   return errors === 0;
 }
-function validate3009(
+function validate3015(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87450,12 +87553,12 @@ function validate3009(
     }
     if (__swbPresent(data.recipe, data, "recipe")) {
       if (
-        !validate3014(
+        !validate3020(
           data.recipe,
           __swbChild(instancePath + "/recipe", data, "recipe", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3014.errors);
+        vErrors = __swbMerge(vErrors, validate3020.errors);
         errors = vErrors.length;
       }
     }
@@ -87485,11 +87588,11 @@ function validate3009(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3009.errors = vErrors;
+  validate3015.errors = vErrors;
   return errors === 0;
 }
-var validateToolHandoffResult = validate3020;
-function validate3020(
+var validateToolHandoffResult = validate3026;
+function validate3026(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87605,12 +87708,12 @@ function validate3020(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3020.errors = vErrors;
+  validate3026.errors = vErrors;
   return errors === 0;
 }
-var validateTransferDigestAlgorithm = validate3024;
-var schema751 = { enum: ["md5", "sha256", "crc32"], type: "string" };
-function validate3024(
+var validateTransferDigestAlgorithm = validate3030;
+var schema752 = { enum: ["md5", "sha256", "crc32"], type: "string" };
+function validate3030(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87621,15 +87724,15 @@ function validate3024(
     errors++;
   }
   if (!(data === "md5" || data === "sha256" || data === "crc32")) {
-    const err1 = __swbError_enum(instancePath, "#", schema751.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema752.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3024.errors = vErrors;
+  validate3030.errors = vErrors;
   return errors === 0;
 }
-var validateTransferDigestSummary = validate3025;
-function validate3025(
+var validateTransferDigestSummary = validate3031;
+function validate3031(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87676,12 +87779,12 @@ function validate3025(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3025.errors = vErrors;
+  validate3031.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackOutcome = validate3027;
-var schema753 = { enum: ["matched", "mismatch"], type: "string" };
-function validate3027(
+var validateTransferReadbackOutcome = validate3033;
+var schema754 = { enum: ["matched", "mismatch"], type: "string" };
+function validate3033(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87692,15 +87795,15 @@ function validate3027(
     errors++;
   }
   if (!(data === "matched" || data === "mismatch")) {
-    const err1 = __swbError_enum(instancePath, "#", schema753.enum);
+    const err1 = __swbError_enum(instancePath, "#", schema754.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3027.errors = vErrors;
+  validate3033.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackParams = validate3028;
-function validate3028(
+var validateTransferReadbackParams = validate3034;
+function validate3034(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87731,12 +87834,12 @@ function validate3028(
     }
     if (__swbPresent(data.algorithm, data, "algorithm")) {
       if (
-        !validate3024(
+        !validate3030(
           data.algorithm,
           __swbChild(instancePath + "/algorithm", data, "algorithm", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3024.errors);
+        vErrors = __swbMerge(vErrors, validate3030.errors);
         errors = vErrors.length;
       }
     }
@@ -87776,11 +87879,11 @@ function validate3028(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3028.errors = vErrors;
+  validate3034.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackResult = validate3032;
-function validate3032(
+var validateTransferReadbackResult = validate3038;
+function validate3038(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87831,12 +87934,12 @@ function validate3032(
     }
     if (__swbPresent(data.algorithm, data, "algorithm")) {
       if (
-        !validate3024(
+        !validate3030(
           data.algorithm,
           __swbChild(instancePath + "/algorithm", data, "algorithm", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3024.errors);
+        vErrors = __swbMerge(vErrors, validate3030.errors);
         errors = vErrors.length;
       }
     }
@@ -87853,34 +87956,34 @@ function validate3032(
     }
     if (__swbPresent(data.original, data, "original")) {
       if (
-        !validate3025(
+        !validate3031(
           data.original,
           __swbChild(instancePath + "/original", data, "original", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3025.errors);
+        vErrors = __swbMerge(vErrors, validate3031.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.outcome, data, "outcome")) {
       if (
-        !validate3027(
+        !validate3033(
           data.outcome,
           __swbChild(instancePath + "/outcome", data, "outcome", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3027.errors);
+        vErrors = __swbMerge(vErrors, validate3033.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.readback, data, "readback")) {
       if (
-        !validate3025(
+        !validate3031(
           data.readback,
           __swbChild(instancePath + "/readback", data, "readback", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3025.errors);
+        vErrors = __swbMerge(vErrors, validate3031.errors);
         errors = vErrors.length;
       }
     }
@@ -87920,11 +88023,11 @@ function validate3032(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3032.errors = vErrors;
+  validate3038.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackRetryOutcome = validate3040;
-function validate3040(
+var validateTransferReadbackRetryOutcome = validate3046;
+function validate3046(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88164,11 +88267,11 @@ function validate3040(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3040.errors = vErrors;
+  validate3046.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackRetryParams = validate3042;
-function validate3042(
+var validateTransferReadbackRetryParams = validate3048;
+function validate3048(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88191,7 +88294,7 @@ function validate3042(
     }
     if (__swbPresent(data.comparison, data, "comparison")) {
       if (
-        !validate3028(
+        !validate3034(
           data.comparison,
           __swbChild(
             instancePath + "/comparison",
@@ -88201,7 +88304,7 @@ function validate3042(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3028.errors);
+        vErrors = __swbMerge(vErrors, validate3034.errors);
         errors = vErrors.length;
       }
     }
@@ -88220,11 +88323,11 @@ function validate3042(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3042.errors = vErrors;
+  validate3048.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackRetryResult = validate3044;
-function validate3044(
+var validateTransferReadbackRetryResult = validate3050;
+function validate3050(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88247,7 +88350,7 @@ function validate3044(
     }
     if (__swbPresent(data.comparison, data, "comparison")) {
       if (
-        !validate3032(
+        !validate3038(
           data.comparison,
           __swbChild(
             instancePath + "/comparison",
@@ -88257,18 +88360,18 @@ function validate3044(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3032.errors);
+        vErrors = __swbMerge(vErrors, validate3038.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.retry, data, "retry")) {
       if (
-        !validate3040(
+        !validate3046(
           data.retry,
           __swbChild(instancePath + "/retry", data, "retry", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate3040.errors);
+        vErrors = __swbMerge(vErrors, validate3046.errors);
         errors = vErrors.length;
       }
     }
@@ -88276,11 +88379,11 @@ function validate3044(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3044.errors = vErrors;
+  validate3050.errors = vErrors;
   return errors === 0;
 }
-var validateTransformReference = validate3047;
-function validate3047(
+var validateTransformReference = validate3053;
+function validate3053(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88351,11 +88454,11 @@ function validate3047(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3047.errors = vErrors;
+  validate3053.errors = vErrors;
   return errors === 0;
 }
-var validateTransportCapabilities = validate3050;
-function validate3050(
+var validateTransportCapabilities = validate3056;
+function validate3056(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88497,11 +88600,11 @@ function validate3050(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3050.errors = vErrors;
+  validate3056.errors = vErrors;
   return errors === 0;
 }
-var validateTransportSemantics = validate3052;
-function validate3052(
+var validateTransportSemantics = validate3058;
+function validate3058(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88516,11 +88619,11 @@ function validate3052(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3052.errors = vErrors;
+  validate3058.errors = vErrors;
   return errors === 0;
 }
-var validateTxDispatchWindow = validate3053;
-function validate3053(
+var validateTxDispatchWindow = validate3059;
+function validate3059(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88577,11 +88680,11 @@ function validate3053(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3053.errors = vErrors;
+  validate3059.errors = vErrors;
   return errors === 0;
 }
-var validateTxGate = validate3056;
-function validate3056(
+var validateTxGate = validate3062;
+function validate3062(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88602,11 +88705,11 @@ function validate3056(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3056.errors = vErrors;
+  validate3062.errors = vErrors;
   return errors === 0;
 }
-var validateTxIntent = validate3057;
-function validate3057(
+var validateTxIntent = validate3063;
+function validate3063(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88698,11 +88801,11 @@ function validate3057(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3057.errors = vErrors;
+  validate3063.errors = vErrors;
   return errors === 0;
 }
-var validateTxOutcome = validate3062;
-function validate3062(
+var validateTxOutcome = validate3068;
+function validate3068(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88722,11 +88825,11 @@ function validate3062(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3062.errors = vErrors;
+  validate3068.errors = vErrors;
   return errors === 0;
 }
-var validateTxParams = validate3063;
-function validate3063(
+var validateTxParams = validate3069;
+function validate3069(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88869,7 +88972,7 @@ function validate3063(
     }
     if (__swbPresent(data.dispatchWindow, data, "dispatchWindow")) {
       if (
-        !validate1648(
+        !validate1654(
           data.dispatchWindow,
           __swbChild(
             instancePath + "/dispatchWindow",
@@ -88879,7 +88982,7 @@ function validate3063(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1648.errors);
+        vErrors = __swbMerge(vErrors, validate1654.errors);
         errors = vErrors.length;
       }
     }
@@ -88917,7 +89020,7 @@ function validate3063(
     }
     if (__swbPresent(data.sourceText, data, "sourceText")) {
       if (
-        !validate1654(
+        !validate1660(
           data.sourceText,
           __swbChild(
             instancePath + "/sourceText",
@@ -88927,7 +89030,7 @@ function validate3063(
           ),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1654.errors);
+        vErrors = __swbMerge(vErrors, validate1660.errors);
         errors = vErrors.length;
       }
     }
@@ -88937,7 +89040,7 @@ function validate3063(
         const len0 = data5.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate1659(
+            !validate1665(
               data5[i0],
               __swbChild(
                 instancePath + "/transforms/" + i0,
@@ -88947,7 +89050,7 @@ function validate3063(
               ),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate1659.errors);
+            vErrors = __swbMerge(vErrors, validate1665.errors);
             errors = vErrors.length;
           }
         }
@@ -88981,11 +89084,11 @@ function validate3063(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3063.errors = vErrors;
+  validate3069.errors = vErrors;
   return errors === 0;
 }
-var validateTxReceipt = validate3071;
-function validate3071(
+var validateTxReceipt = validate3077;
+function validate3077(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89226,11 +89329,11 @@ function validate3071(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3071.errors = vErrors;
+  validate3077.errors = vErrors;
   return errors === 0;
 }
-var validateTxSourceText = validate3083;
-function validate3083(
+var validateTxSourceText = validate3089;
+function validate3089(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89435,11 +89538,11 @@ function validate3083(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3083.errors = vErrors;
+  validate3089.errors = vErrors;
   return errors === 0;
 }
-var validateU64 = validate3087;
-function validate3087(
+var validateU64 = validate3093;
+function validate3093(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89458,11 +89561,11 @@ function validate3087(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  validate3087.errors = vErrors;
+  validate3093.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuFlashParams = validate3088;
-function validate3088(
+var validateUsbDfuFlashParams = validate3094;
+function validate3094(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89509,11 +89612,11 @@ function validate3088(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3088.errors = vErrors;
+  validate3094.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuFlashResult = validate3091;
-function validate3091(
+var validateUsbDfuFlashResult = validate3097;
+function validate3097(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89740,11 +89843,11 @@ function validate3091(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3091.errors = vErrors;
+  validate3097.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuFlashSelection = validate3096;
-function validate3096(
+var validateUsbDfuFlashSelection = validate3102;
+function validate3102(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89942,11 +90045,11 @@ function validate3096(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3096.errors = vErrors;
+  validate3102.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuProfileList = validate3100;
-function validate3100(
+var validateUsbDfuProfileList = validate3106;
+function validate3106(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89992,11 +90095,11 @@ function validate3100(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3100.errors = vErrors;
+  validate3106.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuProfileSummary = validate3102;
-function validate3102(
+var validateUsbDfuProfileSummary = validate3108;
+function validate3108(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90124,11 +90227,11 @@ function validate3102(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3102.errors = vErrors;
+  validate3108.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuTarget = validate3106;
-function validate3106(
+var validateUsbDfuTarget = validate3112;
+function validate3112(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90486,11 +90589,11 @@ function validate3106(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3106.errors = vErrors;
+  validate3112.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuTargetsParams = validate3107;
-function validate3107(
+var validateUsbDfuTargetsParams = validate3113;
+function validate3113(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90614,11 +90717,11 @@ function validate3107(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3107.errors = vErrors;
+  validate3113.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuTargetsResult = validate3113;
-function validate3113(
+var validateUsbDfuTargetsResult = validate3119;
+function validate3119(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90703,11 +90806,11 @@ function validate3113(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3113.errors = vErrors;
+  validate3119.errors = vErrors;
   return errors === 0;
 }
-var validateVerificationReport = validate3116;
-function validate3116(
+var validateVerificationReport = validate3122;
+function validate3122(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90908,11 +91011,11 @@ function validate3116(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3116.errors = vErrors;
+  validate3122.errors = vErrors;
   return errors === 0;
 }
-var validateVerifiedNodePackageSource = validate3123;
-function validate3123(
+var validateVerifiedNodePackageSource = validate3129;
+function validate3129(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90983,11 +91086,11 @@ function validate3123(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3123.errors = vErrors;
+  validate3129.errors = vErrors;
   return errors === 0;
 }
-var validateVirtualSerialPair = validate3127;
-function validate3127(
+var validateVirtualSerialPair = validate3133;
+function validate3133(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91081,11 +91184,11 @@ function validate3127(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3127.errors = vErrors;
+  validate3133.errors = vErrors;
   return errors === 0;
 }
-var validateVirtualSerialPairRelease = validate3129;
-function validate3129(
+var validateVirtualSerialPairRelease = validate3135;
+function validate3135(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91117,11 +91220,11 @@ function validate3129(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3129.errors = vErrors;
+  validate3135.errors = vErrors;
   return errors === 0;
 }
-var validateVirtualSerialPairs = validate3131;
-function validate3131(
+var validateVirtualSerialPairs = validate3137;
+function validate3137(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91177,11 +91280,11 @@ function validate3131(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3131.errors = vErrors;
+  validate3137.errors = vErrors;
   return errors === 0;
 }
-var validateWaitBoundaryParams = validate3133;
-function validate3133(
+var validateWaitBoundaryParams = validate3139;
+function validate3139(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91238,11 +91341,11 @@ function validate3133(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3133.errors = vErrors;
+  validate3139.errors = vErrors;
   return errors === 0;
 }
-var validateWaitBoundaryReceipt = validate3136;
-function validate3136(
+var validateWaitBoundaryReceipt = validate3142;
+function validate3142(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91279,11 +91382,11 @@ function validate3136(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3136.errors = vErrors;
+  validate3142.errors = vErrors;
   return errors === 0;
 }
-var validateWireFrame = validate3138;
-function validate3138(
+var validateWireFrame = validate3144;
+function validate3144(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91310,23 +91413,23 @@ function validate3138(
     }
     if (__swbPresent(data.body, data, "body")) {
       if (
-        !validate1840(
+        !validate1846(
           data.body,
           __swbChild(instancePath + "/body", data, "body", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1840.errors);
+        vErrors = __swbMerge(vErrors, validate1846.errors);
         errors = vErrors.length;
       }
     }
     if (__swbPresent(data.channel, data, "channel")) {
       if (
-        !validate1735(
+        !validate1741(
           data.channel,
           __swbChild(instancePath + "/channel", data, "channel", rootData),
         )
       ) {
-        vErrors = __swbMerge(vErrors, validate1735.errors);
+        vErrors = __swbMerge(vErrors, validate1741.errors);
         errors = vErrors.length;
       }
     }
@@ -91345,11 +91448,11 @@ function validate3138(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3138.errors = vErrors;
+  validate3144.errors = vErrors;
   return errors === 0;
 }
-var validateWorkerMemorySample = validate3142;
-function validate3142(
+var validateWorkerMemorySample = validate3148;
+function validate3148(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91425,11 +91528,11 @@ function validate3142(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3142.errors = vErrors;
+  validate3148.errors = vErrors;
   return errors === 0;
 }
-var validateWorkerObservation = validate3146;
-function validate3146(
+var validateWorkerObservation = validate3152;
+function validate3152(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91506,11 +91609,11 @@ function validate3146(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3146.errors = vErrors;
+  validate3152.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceChartBinding = validate3150;
-function validate3150(
+var validateWorkspaceChartBinding = validate3156;
+function validate3156(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91610,11 +91713,11 @@ function validate3150(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3150.errors = vErrors;
+  validate3156.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceChartFormat = validate3153;
-function validate3153(
+var validateWorkspaceChartFormat = validate3159;
+function validate3159(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91629,11 +91732,11 @@ function validate3153(
     vErrors = __swbAppend(vErrors, err1);
     errors++;
   }
-  validate3153.errors = vErrors;
+  validate3159.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationExportParams = validate3154;
-function validate3154(
+var validateWorkspaceConfigurationExportParams = validate3160;
+function validate3160(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91746,11 +91849,11 @@ function validate3154(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3154.errors = vErrors;
+  validate3160.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationImportParams = validate3159;
-function validate3159(
+var validateWorkspaceConfigurationImportParams = validate3165;
+function validate3165(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91793,11 +91896,11 @@ function validate3159(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3159.errors = vErrors;
+  validate3165.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationImportResult = validate3161;
-function validate3161(
+var validateWorkspaceConfigurationImportResult = validate3167;
+function validate3167(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91845,11 +91948,11 @@ function validate3161(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3161.errors = vErrors;
+  validate3167.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationInspection = validate3164;
-function validate3164(
+var validateWorkspaceConfigurationInspection = validate3170;
+function validate3170(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -91961,11 +92064,11 @@ function validate3164(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3164.errors = vErrors;
+  validate3170.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceDocument = validate3169;
-function validate3169(
+var validateWorkspaceDocument = validate3175;
+function validate3175(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92142,11 +92245,11 @@ function validate3169(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3169.errors = vErrors;
+  validate3175.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceDocumentResult = validate3175;
-function validate3175(
+var validateWorkspaceDocumentResult = validate3181;
+function validate3181(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92193,11 +92296,11 @@ function validate3175(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3175.errors = vErrors;
+  validate3181.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceListParams = validate3178;
-function validate3178(
+var validateWorkspaceListParams = validate3184;
+function validate3184(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92264,11 +92367,11 @@ function validate3178(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3178.errors = vErrors;
+  validate3184.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceListResult = validate3180;
-function validate3180(
+var validateWorkspaceListResult = validate3186;
+function validate3186(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92374,11 +92477,11 @@ function validate3180(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3180.errors = vErrors;
+  validate3186.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceSaveParams = validate3183;
-function validate3183(
+var validateWorkspaceSaveParams = validate3189;
+function validate3189(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92410,11 +92513,11 @@ function validate3183(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3183.errors = vErrors;
+  validate3189.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceSnapshot = validate3185;
-function validate3185(
+var validateWorkspaceSnapshot = validate3191;
+function validate3191(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92461,11 +92564,11 @@ function validate3185(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3185.errors = vErrors;
+  validate3191.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceStartupPlan = validate3188;
-function validate3188(
+var validateWorkspaceStartupPlan = validate3194;
+function validate3194(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92550,11 +92653,11 @@ function validate3188(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3188.errors = vErrors;
+  validate3194.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceStartupPlanParams = validate3192;
-function validate3192(
+var validateWorkspaceStartupPlanParams = validate3198;
+function validate3198(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92591,11 +92694,11 @@ function validate3192(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3192.errors = vErrors;
+  validate3198.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceSummary = validate3194;
-function validate3194(
+var validateWorkspaceSummary = validate3200;
+function validate3200(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92652,11 +92755,11 @@ function validate3194(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3194.errors = vErrors;
+  validate3200.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceView = validate3197;
-function validate3197(
+var validateWorkspaceView = validate3203;
+function validate3203(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92865,11 +92968,11 @@ function validate3197(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3197.errors = vErrors;
+  validate3203.errors = vErrors;
   return errors === 0;
 }
-var validateXmodemReceiveParams = validate3205;
-function validate3205(
+var validateXmodemReceiveParams = validate3211;
+function validate3211(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -92962,11 +93065,11 @@ function validate3205(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3205.errors = vErrors;
+  validate3211.errors = vErrors;
   return errors === 0;
 }
-var validateXmodemSendParams = validate3210;
-function validate3210(
+var validateXmodemSendParams = validate3216;
+function validate3216(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -93042,11 +93145,11 @@ function validate3210(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3210.errors = vErrors;
+  validate3216.errors = vErrors;
   return errors === 0;
 }
-var validateYmodemReceiveParams = validate3214;
-function validate3214(
+var validateYmodemReceiveParams = validate3220;
+function validate3220(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -93103,11 +93206,11 @@ function validate3214(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3214.errors = vErrors;
+  validate3220.errors = vErrors;
   return errors === 0;
 }
-var validateYmodemSendParams = validate3217;
-function validate3219(
+var validateYmodemSendParams = validate3223;
+function validate3225(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -93149,10 +93252,10 @@ function validate3219(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3219.errors = vErrors;
+  validate3225.errors = vErrors;
   return errors === 0;
 }
-function validate3217(
+function validate3223(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -93203,12 +93306,12 @@ function validate3217(
         const len0 = data1.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate3219(
+            !validate3225(
               data1[i0],
               __swbChild(instancePath + "/sources/" + i0, data1, i0, rootData),
             )
           ) {
-            vErrors = __swbMerge(vErrors, validate3219.errors);
+            vErrors = __swbMerge(vErrors, validate3225.errors);
             errors = vErrors.length;
           }
         }
@@ -93242,11 +93345,11 @@ function validate3217(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3217.errors = vErrors;
+  validate3223.errors = vErrors;
   return errors === 0;
 }
-var validateYmodemSourceFile = validate3223;
-function validate3223(
+var validateYmodemSourceFile = validate3229;
+function validate3229(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -93288,11 +93391,11 @@ function validate3223(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3223.errors = vErrors;
+  validate3229.errors = vErrors;
   return errors === 0;
 }
-var validateZmodemReceiveParams = validate3225;
-function validate3225(
+var validateZmodemReceiveParams = validate3231;
+function validate3231(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -93359,11 +93462,11 @@ function validate3225(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3225.errors = vErrors;
+  validate3231.errors = vErrors;
   return errors === 0;
 }
-var validateZmodemSendParams = validate3229;
-function validate3229(
+var validateZmodemSendParams = validate3235;
+function validate3235(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -93429,7 +93532,7 @@ function validate3229(
     vErrors = __swbAdd_type(vErrors, instancePath, "object");
     errors++;
   }
-  validate3229.errors = vErrors;
+  validate3235.errors = vErrors;
   return errors === 0;
 }
 export {

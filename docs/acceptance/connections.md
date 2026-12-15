@@ -176,6 +176,13 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 本机证据位于 `.cache/conn-07-reconnect-20261209-0440/`。`host-reconnect.log` 的 SHA-256 为 `261d7e53374cc3ca376a1921ecac7b8a8b7ea06407db9a5a952fd6b86d64f7d3`，`units-delivery.log` 为 `720caf03eba44405a8e3abc77f873b1353692950010b14c0e56a1e5b90b6e341`，`browser-final.log` 为 `1fb38ec45442156b1e1ba47c8b1a08ec0d7192e67b83fe7097d7b77a389b6843`，使用的 `web-final/index.html` 为 `cdb2d1ee545ec504362c25ca19f65a28f3ed1a3854bf7eb7cd03a96cd96a48c6`。
 
+## 线路错误统计（LINE-14）
+
+从底栏打开「运行状态」，查看当前连接的驱动线路错误报告。Windows 原生串口分别显示帧格式、奇偶校验、硬件接收溢出、接收缓冲区溢出和 BREAK。驱动一次可合并多个同类错误，因此数字代表报告次数。零次表示本代尚未观察到该标志。无报告源显示不可用。读写错误、协议 CRC、仪器测量分别记录。
+
+- 用 `cargo test --locked -p serial-workbench-host --lib driver_reports` 检查模拟标志、饱和、重新打开清零及溢出错误。用 `--test session_observability` 检查查询不采样、不清零，不影响会话累计量。
+- `m1b-observability.spec.ts` 验证窄窗、零值、不可用及大整数。Windows 实机待核对各驱动返回的标志与仪器记录。Linux、macOS 待核对驱动能提供的计数及来源。
+
 ## 连接类型与能力（CONN-15）
 
 在工作台选择受控 TCP、UDP、WebSocket 和 RFC 2217 对端，检查连接入口和参数面板。打开前按插件与提供方识别类型，普通网络连接隐藏串口参数，RFC 2217 保留初始串口配置。打开后以当前设备的会话能力为准。切换设备时不能沿用上一个会话的能力。

@@ -7,6 +7,15 @@ import { formatSerialLine } from "./serial-configuration";
 import { useMetricsReader } from "./use-metrics-reader";
 import { WorkbenchNotice } from "./workbench-notice";
 
+const counts = new Intl.NumberFormat();
+const lineReportLabels = [
+  ["framing", "lineFraming"],
+  ["parity", "lineParity"],
+  ["overrun", "lineOverrun"],
+  ["rxOverflow", "lineRxOverflow"],
+  ["breakSignal", "lineBreakSignal"],
+] as const;
+
 export function SessionMetricsView({
   read,
   target,
@@ -46,6 +55,7 @@ export function SessionMetricsView({
     value?.sessionId === sessionId && value?.sessionEpoch === sessionEpoch
       ? value
       : undefined;
+  const reports = current?.lineErrorReports;
   const lineSession =
     session?.state === "open" &&
     session.sessionId === sessionId &&
@@ -135,7 +145,7 @@ export function SessionMetricsView({
                         field === "txAcceptedBytes" ||
                         field === "txUnknownBytes"
                       ? formatByteSize(raw)
-                      : new Intl.NumberFormat().format(BigInt(raw));
+                      : counts.format(BigInt(raw));
             return (
               <div key={field}>
                 <dt>{labels[field]}</dt>
@@ -145,7 +155,21 @@ export function SessionMetricsView({
           })}
           <div>
             <dt>{labels.lineErrors}</dt>
-            <dd>{labels.metricUnavailable}</dd>
+            <dd>
+              {reports
+                ? lineReportLabels.map(([field, label]) => (
+                    <span
+                      key={field}
+                      className="flex flex-wrap justify-between gap-x-2"
+                    >
+                      <span>{labels[label]}</span>
+                      <span title={reports[field]}>
+                        {counts.format(BigInt(reports[field]))}
+                      </span>
+                    </span>
+                  ))
+                : labels.metricUnavailable}
+            </dd>
           </div>
           <div>
             <dt>{labels.frameCounts}</dt>

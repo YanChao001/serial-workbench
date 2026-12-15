@@ -61,6 +61,7 @@ impl Drop for PortResource {
 }
 struct WindowsPort {
     port: Option<Arc<PortResource>>,
+    line_errors: LineErrorSource,
     configuration: SerialConfiguration,
     pending_read_error: Option<BackendError>,
 }
@@ -266,6 +267,7 @@ pub(super) fn open(
             unsafe { OwnedHandle::from_raw_handle(handle) },
             claim,
         ))),
+        line_errors: Arc::default(),
         configuration: config.clone(),
         pending_read_error: None,
     };
@@ -283,6 +285,32 @@ pub(super) fn open(
     let application = super::NativePort::configure(&mut port, config)?;
     super::require_applied(&application)?;
     Ok(Box::new(port))
+}
+
+// 驱动在一次查询中可能合并同类事件，各位只累计报告次数。
+fn record_line_errors(source: &LineErrorSource, errors: u32) -> BackendResult<()> {
+    if errors == 0 {
+        return Ok(());
+    }
+    let mut reports = source.lock().unwrap_or_else(|error| error.into_inner());
+    let count = |bit: u32, value: &mut U64| {
+        if errors & bit != 0 {
+            *value = value.get().saturating_add(1).into();
+        }
+    };
+    count(CE_FRAME, &mut reports.framing);
+    count(CE_RXPARITY, &mut reports.parity);
+    count(CE_OVERRUN, &mut reports.overrun);
+    count(CE_RXOVER, &mut reports.rx_overflow);
+    count(CE_BREAK, &mut reports.break_signal);
+    if errors & (CE_RXOVER | CE_OVERRUN) != 0 {
+        return Err(HostError::new(
+            "BACKEND_RX_OVERFLOW",
+            "Serial driver reported receive data loss",
+        )
+        .into());
+    }
+    Ok(())
 }
 
 impl WindowsPort {
@@ -304,13 +332,7 @@ impl WindowsPort {
         if unsafe { ClearCommError(self.resource()?.raw(), &mut errors, &mut status) } == 0 {
             return Err(last_error());
         }
-        if errors & (CE_RXOVER | CE_OVERRUN) != 0 {
-            return Err(HostError::new(
-                "BACKEND_RX_OVERFLOW",
-                "Serial driver reported receive data loss",
-            )
-            .into());
-        }
+        record_line_errors(&self.line_errors, errors)?;
         Ok(status)
     }
     fn io(
@@ -325,6 +347,9 @@ impl WindowsPort {
 }
 
 impl super::NativePort for WindowsPort {
+    fn line_error_reports(&self) -> Option<LineErrorSource> {
+        Some(self.line_errors.clone())
+    }
     fn capabilities(&self) -> TransportCapabilities {
         super::serial_capabilities()
     }
@@ -1117,6 +1142,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn driver_reports_count_each_flag_before_returning_overflow() {
+        let source: LineErrorSource = Arc::default();
+        record_line_errors(&source, 0).unwrap();
+        record_line_errors(&source, CE_FRAME | CE_RXPARITY | CE_BREAK).unwrap();
+        for flags in [CE_OVERRUN | CE_FRAME, CE_RXOVER | CE_OVERRUN] {
+            let failure = record_line_errors(&source, flags).unwrap_err();
+            assert_eq!(failure.error.code, "BACKEND_RX_OVERFLOW");
+        }
+        assert_eq!(
+            *source.lock().unwrap(),
+            LineErrorReports {
+                framing: 2.into(),
+                parity: 1.into(),
+                overrun: 2.into(),
+                rx_overflow: 1.into(),
+                break_signal: 1.into(),
+            }
+        );
+    }
+
+    #[test]
+    fn driver_reports_saturate_and_are_local_to_one_open_port() {
+        use super::super::NativePort;
+        let (port, _claims) = event_port(false);
+        let source = port.line_error_reports().unwrap();
+        source.lock().unwrap().parity = u64::MAX.into();
+        record_line_errors(&port.line_errors, CE_RXPARITY | CE_BREAK).unwrap();
+        drop(port);
+        assert_eq!(source.lock().unwrap().parity.get(), u64::MAX);
+        assert_eq!(source.lock().unwrap().break_signal.get(), 1);
+        let (port, _claims) = event_port(false);
+        let next = port.line_error_reports().unwrap();
+        assert_eq!(*next.lock().unwrap(), LineErrorReports::default());
+    }
+
+    #[test]
     fn serial_open_keeps_sharing_denial_and_blocked_driver_distinct() {
         for (os_code, stable_code) in [
             (ERROR_SHARING_VIOLATION, "DEVICE_BUSY"),
@@ -1445,6 +1506,7 @@ mod tests {
         (
             WindowsPort {
                 port: Some(resource),
+                line_errors: Arc::default(),
                 configuration: SerialConfiguration::default(),
                 pending_read_error: None,
             },
