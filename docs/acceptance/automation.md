@@ -273,6 +273,14 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 运行 `pnpm test src/features/workbench/test-suite.test.ts` 核对报告可解析、显示转义、取消和不确定结果。用 `pnpm test:ui e2e/browser/test-suite.spec.ts --workers 1` 核对工作台接线、二次运行趋势和实际保存请求。桌面原生选择器与真实串口对端继续结合正式候选验收。
 
+## 离线应答错误注入（PROTO-13）
+
+打开「测试套件」，载入示例或已有套件，点「离线应答错误注入」。可在未连接设备时操作。选择已展开的轮次和含预期应答的发送步骤，跳过的用例不参与。模拟期间禁用「运行套件」。导出 `response-fault.json` 保留来源、原应答、变异参数、相对到达时间、输出帧及模拟结果。关闭模拟后原套件可照常使用，导出样本不计入实测报告。
+
+- 字节偏移从 0 开始，位号 0 指最低位。选择「反转校验字节」时默认末字节，也可指定其他位置，将该字节与 FF 异或。校验字段位置由用户确认。
+- 丢失应答产生零帧，重复应答产生两份独立帧。延迟用相对写入时间表示，等于超时值仍在时限内，超过才标记迟到。
+- 用 `node --test scripts/response-fault.test.mjs scripts/command-sequence.test.mjs` 验证实际应答匹配器和新会话恢复。用 `pnpm test:ui e2e/browser/test-suite.spec.ts --workers=1` 核对中文 CSV 行、窄窗、原稿不变及零发送。受控对端回放、真实设备恢复和仪器线级故障分别验收。
+
 ## 参数化与数据驱动（AUTO-09）
 
 在「测试套件」载入「载入数据驱动示例」，再从「CSV 输入」替换用例的 CSV。首行使用唯一的列名。用 `"data":{"csv":"Byte\\n83\\n84\\n","bindings":{"payload":{"column":"Byte","type":"u8"}}}` 为 `${payload}` 提供两轮输入。也可用 `"table":{"columns":["Byte"],"rows":[[83],[84]]}` 替换 `csv` 字段。绑定类型支持十六进制字节 `hex`、十进制字节 `u8`、编码成十六进制的 UTF-8 字节 `utf8` 和字面文本 `text`。每轮按序列中的模板位置验证转换结果。

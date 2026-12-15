@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
+import { simulateResponseFault } from "../packages/plugin-sdk/examples/reference-automation/response-fault.ts";
 import { register } from "../packages/plugin-sdk/examples/reference-automation/main.ts";
 import { register as registerBuiltin } from "../packages/plugin-sdk/examples/reference-automation/builtin.ts";
 import manifest from "../packages/plugin-sdk/examples/reference-automation/manifest.json" with { type: "json" };
@@ -48,13 +49,13 @@ function operator({
     time += milliseconds;
   }
   const run = handler ?? createCommandSequence(wait);
-  function event(kind, payload) {
+  function event(kind, payload, atMs = events.length + 1) {
     const eventSeq = events.length + 1;
     events.push({
       ...target,
       eventSeq: String(eventSeq),
       kind,
-      time: { clockId: "clock", sourceMonoNs: String(eventSeq * 1000000) },
+      time: { clockId: "clock", sourceMonoNs: String(atMs * 1000000) },
       payload,
     });
   }
@@ -182,14 +183,23 @@ function operator({
         const availableReplies = retryReplies[requestHex];
         if (bytesBase64 === "AQ==" || availableReplies) {
           const reply = (availableReplies ?? replies).shift();
+          // 既有桩按事件序号每毫秒一条；注入样本的时间相对当前 TX。
+          const writtenAt = events.length;
           for (const block of Array.isArray(reply) ? reply : [reply]) {
             if (!block) continue;
-            const bytes = Buffer.from(block.replaceAll(" ", ""), "hex");
-            event("rx", {
-              bytesBase64: bytes.toString("base64"),
-              byteStart: String(byteOffset),
-              byteEnd: String(byteOffset + bytes.length),
-            });
+            const timed = typeof block !== "string";
+            const bytes = timed
+              ? Buffer.from(block.bytes)
+              : Buffer.from(block.replaceAll(" ", ""), "hex");
+            event(
+              "rx",
+              {
+                bytesBase64: bytes.toString("base64"),
+                byteStart: String(byteOffset),
+                byteEnd: String(byteOffset + bytes.length),
+              },
+              timed ? writtenAt + block.atMs : undefined,
+            );
             byteOffset += bytes.length;
           }
         }
@@ -455,6 +465,46 @@ test("an unexpected reply cannot enter the timeout branch or the next step", asy
     device.sent.map(({ hex }) => hex),
     ["01"],
   );
+});
+
+test("offline response faults reach the sequence matcher and a fresh session still matches", async () => {
+  const hex = "A5 01 02 00 A6";
+  const bytes = Buffer.from(hex.replaceAll(" ", ""), "hex");
+  const timeoutMs = 50;
+  const exchange = { ...send("01"), expect: { hex, timeoutMs } };
+  const document = { version: 1, steps: [exchange] };
+  for (const [fault, outcome] of [
+    [{ kind: "flip", byte: 1, bit: 7 }, "unexpected_response"],
+    [{ kind: "checksum", byte: 4 }, "unexpected_response"],
+    [{ kind: "drop" }, "response_timeout"],
+    [{ kind: "delay", milliseconds: timeoutMs }, "completed"],
+    [{ kind: "delay", milliseconds: timeoutMs + 1 }, "response_timeout"],
+  ]) {
+    const { frames } = simulateResponseFault(bytes, timeoutMs, fault);
+    const device = operator({ replies: [frames] });
+    const result = await device.run(document);
+    assert.equal(result.outcome, outcome, JSON.stringify(fault));
+    assert.equal(device.sent.length, 1);
+  }
+
+  // 第一帧已满足当前断言，重复的帧不能被下一次写入认领。
+  const duplicate = simulateResponseFault(bytes, timeoutMs, {
+    kind: "duplicate",
+  });
+  assert.equal(duplicate.frames.length, 2);
+  const repeated = operator({ replies: [duplicate.frames], pageSize: 1 });
+  const result = await repeated.run({
+    version: 1,
+    steps: [exchange, exchange],
+  });
+  assert.deepEqual(
+    result.attempts.map((attempt) => attempt.outcome),
+    ["matched", "response_timeout"],
+  );
+  assert.equal(result.attempts[0].source.eventEnd, "4");
+
+  const fresh = operator({ replies: [hex] });
+  assert.equal((await fresh.run(document)).outcome, "completed");
 });
 
 test("a partial write and a cancelled delay both prevent later writes", async () => {
