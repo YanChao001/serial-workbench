@@ -7,7 +7,10 @@ import type {
   TerminalTypography,
 } from "@serial-workbench/contracts";
 import { defaults } from "./json-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 async function openAnsi(
@@ -267,6 +270,51 @@ test("ANSI local echo keeps typed input separate from the device and screen expo
     .click();
   await expect(transcript).toHaveCount(0);
   await expect(localEcho).toHaveCount(0);
+});
+
+test("ANSI local echo clears when keyboard sending stops or the TX gate closes", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "en",
+    watchSessionChanges: true,
+  });
+  await page.goto("./#/");
+  const ansi = await showAnsi(page);
+  const keyboard = ansi.viewer.getByRole("switch", {
+    name: "Send keyboard input",
+  });
+  const echo = ansi.viewer.getByRole("switch", { name: "Local keyboard echo" });
+  const transcript = ansi.viewer
+    .getByRole("region", { name: "Local keyboard echo" })
+    .locator("pre");
+  const enable = async () => {
+    await expect(keyboard).not.toBeChecked();
+    await keyboard.click();
+    await expect(echo).not.toBeChecked();
+    await echo.click();
+    await expect(transcript).toBeEmpty();
+  };
+  await enable();
+  await ansi.input.press("a");
+  await expect(transcript).toHaveText("a");
+  await keyboard.click();
+  await expect(transcript).toHaveCount(0);
+  await enable();
+  await ansi.input.press("b");
+  await expect(transcript).toHaveText("b");
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+  await expect(transcript).toHaveCount(0);
+  await expect(keyboard).toBeDisabled();
+  await publishSessionChange(page, 3);
+  await enable();
+  await ansi.input.press("c");
+  await expect(transcript).toHaveText("c");
+  await publishSessionChange(page, 4, { configurationRevision: "2" });
+  await expect(transcript).toHaveCount(0);
+  await enable();
+  await expect(ansi.rows).toHaveText("");
 });
 
 test("ANSI inserts session shell settings and leaves execution to the terminal Enter key", async ({
@@ -670,47 +718,65 @@ test("ANSI screen search highlights rendered results and leaves overwritten byte
   ).toBeVisible();
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`ANSI ${theme} screen and export agree on basic, indexed and RGB colors`, async ({
+for (const initial of ["light", "dark"] as const) {
+  test(`ANSI ${initial} screen and export agree on basic, indexed and RGB colors across theme changes`, async ({
     page,
   }) => {
-    const ansi = await openAnsi(page, theme);
+    const ansi = await openAnsi(page, initial);
     await ansi.feed(
       "\x1b[31mBASIC\x1b[0m \x1b[38;5;196;48;5;21mINDEX\x1b[0m " +
         "\x1b[38;2;18;52;86;48;2;28;66;100mTRUE\x1b[0m " +
         "\x1b]8;;https://example.invalid/private\x07LINK\x1b]8;;\x07",
     );
     await expect(ansi.rows).toContainText("LINK");
-    const basic = theme === "light" ? [159, 32, 43] : [250, 120, 124];
-    const background = theme === "light" ? [255, 255, 255] : [23, 30, 44];
-    await expect(ansi.rows.getByText("BASIC", { exact: true })).toHaveCSS(
-      "color",
-      `rgb(${basic.join(", ")})`,
-    );
-    const indexed = ansi.rows.getByText("INDEX", { exact: true });
-    await expect(indexed).toHaveCSS("color", "rgb(255, 0, 0)");
-    await expect(indexed).toHaveCSS("background-color", "rgb(0, 0, 255)");
-    const trueColor = ansi.rows.getByText("TRUE", { exact: true });
-    await expect(trueColor).toHaveCSS("color", "rgb(18, 52, 86)");
-    await expect(trueColor).toHaveCSS("background-color", "rgb(28, 66, 100)");
+    for (const theme of [initial, initial === "light" ? "dark" : "light"]) {
+      if (theme !== initial)
+        await page
+          .getByRole("button", { name: "Toggle theme", exact: true })
+          .click();
+      const basic = theme === "light" ? [159, 32, 43] : [250, 120, 124];
+      const background = theme === "light" ? [255, 255, 255] : [23, 30, 44];
+      await expect(ansi.rows.getByText("BASIC", { exact: true })).toHaveCSS(
+        "color",
+        `rgb(${basic.join(", ")})`,
+      );
+      const indexed = ansi.rows.getByText("INDEX", { exact: true });
+      await expect(indexed).toHaveCSS("color", "rgb(255, 0, 0)");
+      await expect(indexed).toHaveCSS("background-color", "rgb(0, 0, 255)");
+      const trueColor = ansi.rows.getByText("TRUE", { exact: true });
+      await expect(trueColor).toHaveCSS("color", "rgb(18, 52, 86)");
+      await expect(trueColor).toHaveCSS("background-color", "rgb(28, 66, 100)");
 
-    await ansi.viewer
-      .getByRole("button", { name: "Export ANSI screen with colors" })
-      .click();
-    const saved = () =>
-      page.evaluate(() => window.workbenchFixture.savedTextExports.at(-1));
-    await expect
-      .poll(async () => (await saved())?.name)
-      .toBe("serial-workbench-ansi-screen.txt");
-    const content = (await saved())?.content ?? "";
-    expect(content).toContain(
-      `\x1b[0;38;2;${basic.join(";")};48;2;${background.join(";")}mBASIC`,
-    );
-    expect(content).toContain("\x1b[0;38;2;255;0;0;48;2;0;0;255mINDEX");
-    expect(content).toContain("\x1b[0;38;2;18;52;86;48;2;28;66;100mTRUE");
-    expect(content).toContain("LINK");
-    expect(content).not.toContain("https://example.invalid/private");
-    expect(content.endsWith("\x1b[0m")).toBe(true);
+      await ansi.viewer
+        .getByRole("button", { name: "Export ANSI screen with colors" })
+        .click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+        )
+        .toBe(theme === initial ? 1 : 2);
+      const saved = await page.evaluate(() =>
+        window.workbenchFixture.savedTextExports.at(-1),
+      );
+      expect(saved?.name).toBe("serial-workbench-ansi-screen.txt");
+      const content = saved?.content ?? "";
+      expect(content).toContain(
+        `\x1b[0;38;2;${basic.join(";")};48;2;${background.join(";")}mBASIC`,
+      );
+      expect(content).toContain("\x1b[0;38;2;255;0;0;48;2;0;0;255mINDEX");
+      expect(content).toContain("\x1b[0;38;2;18;52;86;48;2;28;66;100mTRUE");
+      expect(content).toContain("LINK");
+      expect(content).not.toContain("https://example.invalid/private");
+      expect(content.endsWith("\x1b[0m")).toBe(true);
+    }
+    expect(
+      await page.evaluate(
+        () => window.workbenchFixture.rawSubscriptions.length,
+      ),
+    ).toBe(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
   });
 }
 

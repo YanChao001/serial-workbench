@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [ANSI 历史与搜索](#ansi-历史与搜索term-15term-16) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [本地回显与彩色导出](#本地回显与彩色导出term-09term-13) · [ANSI 历史与搜索](#ansi-历史与搜索term-15term-16) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
 
 [长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
 
@@ -25,6 +25,13 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts --workers=1` 核对明暗主题的基本色、索引色、真彩色、光标移动、备用屏幕和缺口重置。
 
 [跨视图接收](https://github.com/YanChao001/serial-workbench/pull/654)先在 ANSI 下开启键盘发送，接收 `ESC[31mA CR B ESC[`，屏幕显示红色 B。切到 HEX，焦点留在 HEX，偏移 0 的 10 字节仍含被覆盖的 A。继续接收 `32mC ESC[0mD`，核对合并行完整的 19 字节。切回 ANSI 后应显示红色 B、绿色 C 和默认色 D。整个过程只订阅一次，键盘发送恢复关闭，按键不产生写入。此处空格仅用于分隔示意，ESC、CR 各占一个字节。
+
+## 本地回显与彩色导出（TERM-09、TERM-13）
+
+[同会话验收](https://github.com/YanChao001/serial-workbench/pull/658)用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI local echo|across theme changes"`，编辑和长度边界用 `pnpm exec vitest run ansi-local-echo ansi-keyboard`。
+
+- **本地回显。** 开启键盘后手动启用回显，在标明本机来源的区域核对键入、退格和换行。对端返回相同文字时，设备输出仍可见。彩色导出包含设备返回的内容，排除仅在本地输入的尾部。停用键盘、冻结、暂停发送或更换串口配置后，本地文本应清空。恢复发送后重新开启回显，初始内容应为空。
+- **颜色。** 同一会话只输入一次色样。从浅色切换到深色，再从深色起始独立复验反向切换。基础红色随主题变化，索引色 196 和 21 分别保持红色前景和蓝色背景，真彩色前景和背景分别为 `#123456` 和 `#1C4264`。核对两次独立导出的 SGR 颜色、可见文本和末尾复位，链接地址不进入文件。全程保持一次接收订阅且没有写入。
 
 ## ANSI 历史与搜索（TERM-15、TERM-16）
 
