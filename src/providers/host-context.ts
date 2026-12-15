@@ -429,6 +429,7 @@ export type HostContextValue = {
   ): void;
 };
 export type LocalTimelineSource = Pick<HostContextValue, "watchSession"> & {
+  sessionMetrics?: HostContextValue["sessionMetrics"];
   state: HostState;
   attachment: { hostId: string; instanceEpoch: string };
   generation: string;

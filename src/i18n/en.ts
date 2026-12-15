@@ -2443,6 +2443,15 @@ export const en = {
   "workbench.tools.liveComparison": "Compare live sessions",
   "liveCompare.timeline": "Device timeline",
   "timeline.local": "Local · {name}",
+  "timeline.calibrate": "Calibrate clocks",
+  "timeline.measuring": "Measuring…",
+  "timeline.clear": "Clear calibration",
+  "timeline.result":
+    "Local − remote {offset} ns · estimated error ±{error} ns · {seconds} s window. Axis and Δ use local time. RX times remain original.",
+  "timeline.adjusted": "Local axis · bracket estimate",
+  "timeline.failure":
+    "Calibration unavailable or too uncertain. Clocks remain separate.",
+  "timeline.timeout": "Calibration expired. Calibrate again to link clocks.",
   "timeline.follow": "Follow latest",
   "timeline.cursor": "RX cursor",
   "timeline.noMatch": "No matching RX",

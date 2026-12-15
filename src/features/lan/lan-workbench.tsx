@@ -63,6 +63,11 @@ function PreserveLocalHost({
       ? {
           state: local.state,
           watchSession: local.watchSession,
+          sessionMetrics: local.state.catalog.some(
+            (spec) => spec.actionId === "session.metrics",
+          )
+            ? local.sessionMetrics
+            : undefined,
           generation: connection.generation,
           attachment: {
             hostId: connection.attachment.hostId,

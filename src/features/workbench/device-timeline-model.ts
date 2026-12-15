@@ -1,3 +1,8 @@
+import {
+  projectRows,
+  type ClockAlignment,
+  type MetricsReader,
+} from "./timeline-clock";
 import type { HostState } from "@/providers/host-context";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { breaksReceiveTiming } from "@/lib/stream-source";
@@ -30,6 +35,7 @@ export function timelineSegment(rows: ReceiveComparisonRow[]) {
 
 export type TimelineLane = {
   local?: boolean;
+  metrics?: MetricsReader;
   identity: string;
   label: string;
   source: Parameters<typeof liveReceiveRows>[1] | undefined;
@@ -39,14 +45,19 @@ export type TimelineLane = {
 };
 
 const windowSize = 2048;
-export function timelineTracks(lanes: TimelineLane[]) {
+export function timelineTracks(
+  lanes: TimelineLane[],
+  alignment?: ClockAlignment,
+) {
   const axes = new Map<string, Axis>();
   const tracks = lanes.map((lane) => {
-    const segment = timelineSegment(
+    const original = timelineSegment(
       lane.source
         ? liveReceiveRows(lane.items.slice(-windowSize), lane.source)
         : [],
     );
+    const projected = alignment && projectRows(original.rows, alignment);
+    const segment = projected ? timelineSegment(projected) : original;
     const first = segment.samples[0];
     const last = segment.samples.at(-1);
     const axis =
@@ -61,9 +72,13 @@ export function timelineTracks(lanes: TimelineLane[]) {
     return {
       ...lane,
       ...segment,
+      calibrated: Boolean(projected),
       axis,
       trimmed:
-        lane.trimmed || lane.items.length > windowSize || segment.restarted,
+        lane.trimmed ||
+        lane.items.length > windowSize ||
+        original.restarted ||
+        segment.samples.length < original.samples.length,
     };
   });
   return tracks.map((track) => ({

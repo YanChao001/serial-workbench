@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { HostState } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { LocalTimelineContext } from "@/providers/host-context";
+import type { MetricsReader } from "./timeline-clock";
 import { LocalTimeline } from "./local-timeline";
 import { sessionSource } from "./device-timeline-model";
 import { distinctWorkspaceLabels } from "./workspace-model";
@@ -38,11 +39,13 @@ type ComparisonSource = Parameters<typeof liveReceiveRows>[1];
 export default function LiveSessionComparison({
   state,
   watchIds,
+  remoteMetrics,
   selectedSession,
   attachment,
 }: {
   state: HostState;
   watchIds: string;
+  remoteMetrics?: MetricsReader;
   selectedSession?: string;
   attachment?: Pick<ComparisonSource, "hostId" | "instanceEpoch">;
 }) {
@@ -118,6 +121,7 @@ export default function LiveSessionComparison({
       </Button>
       {timeline ? (
         <LocalTimeline
+          remoteMetrics={remoteMetrics}
           local={attachment ? local : undefined}
           key={JSON.stringify(lanes.map((lane) => lane.identity))}
           lanes={lanes}
