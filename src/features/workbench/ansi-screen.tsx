@@ -574,6 +574,10 @@ export default function AnsiScreen({
     status,
     typography,
   ]);
+  // Focus only on activation, after xterm has made its textarea writable.
+  useLayoutEffect(() => {
+    if (enabled) active.current?.terminal.focus();
+  }, [enabled]);
 
   return (
     <div
@@ -592,7 +596,6 @@ export default function AnsiScreen({
               onCheckedChange={(next) => {
                 setFailure(null);
                 setArmed(next ? keyboardScope : null);
-                if (next) active.current?.terminal.focus();
               }}
             />
             {labels.ansiKeyboard}

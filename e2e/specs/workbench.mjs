@@ -36,6 +36,44 @@ const execute = promisify(execFile);
 
 export const tcpConnectionName = "TCP connection";
 
+async function sendAnsiKeys(action) {
+  const pid = Number(process.env.STARTER_E2E_APP_PID);
+  assert.ok(Number.isSafeInteger(pid) && pid > 0);
+  assert.equal(process.env.STARTER_E2E_PHASE, "fresh");
+  assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  if (process.platform === "linux") {
+    assert.equal(process.env.SWB_E2E_X11_GLOBAL_SEND, "1");
+    const xdo = async (...args) =>
+      (await execute("xdotool", args, { timeout: 5000 })).stdout.trim();
+    const window = await xdo("getactivewindow");
+    assert.equal(Number(await xdo("getwindowpid", window)), pid);
+    const keys = action === "AnsiUp" ? ["Up"] : ["F2", "ctrl+a", "alt+x"];
+    for (const key of keys) {
+      assert.equal(await xdo("getactivewindow"), window);
+      await xdo("key", key);
+    }
+    return true;
+  }
+  const helper = process.env.SWB_E2E_GLOBAL_SEND_HELPER;
+  assert.ok(helper, "Expected the isolated desktop keyboard helper");
+  const { stdout } = await execute(helper, [String(pid), action], {
+    windowsHide: true,
+    timeout: 15000,
+  });
+  const receipt = JSON.parse(stdout);
+  assert.equal(receipt.owner, pid);
+  assert.equal(receipt.action, action);
+  if (process.platform === "darwin") {
+    if (receipt.canPost === false || receipt.secureInput === true) {
+      console.warn("ANSI native keyboard unavailable", receipt);
+      return false;
+    }
+    assert.equal(receipt.returnedFocus, true);
+  }
+  return true;
+}
+
 export async function connectTcp(port) {
   const dialog = "//*[@role='dialog']";
   await click($(".workbench-device-select"));
@@ -192,33 +230,20 @@ async function selectVirtual() {
         ),
       };
     }, list);
-  // Popper takes over focus after positioning. Navigate from its actual state.
+  // Discovery may insert options while the list is open. Never confirm a cached index.
   await browser.waitUntil(
     async () => {
       const { focused, target } = await selection();
-      return focused >= 0 && target >= 0;
+      if (focused < 0 || target < 0) return false;
+      if (focused === target) return true;
+      await browser.keys(focused < target ? Key.ArrowDown : Key.ArrowUp);
+      return false;
     },
     {
-      timeoutMsg:
-        "The device list did not open with a focused option and virtual:echo",
+      interval: 100,
+      timeoutMsg: "The virtual:echo option did not receive keyboard focus",
     },
   );
-  const { focused, target } = await selection();
-  const direction = focused < target ? Key.ArrowDown : Key.ArrowUp;
-  const step = focused < target ? 1 : -1;
-  for (let index = focused; index !== target; index += step) {
-    await browser.keys(direction);
-    await browser.waitUntil(
-      async () => (await selection()).focused === index + step,
-      { timeoutMsg: "The device option did not receive keyboard focus" },
-    );
-  }
-  const option = await $(
-    "//*[@role='option'][normalize-space()='virtual:echo']",
-  );
-  await browser.waitUntil(() => option.isFocused(), {
-    timeoutMsg: "The virtual:echo option did not receive keyboard focus",
-  });
   await browser.keys(Key.Enter);
   const value = choose.$("[data-slot='select-value']");
   await browser.waitUntil(
@@ -760,55 +785,156 @@ export function workbenchChecks() {
     await saveDrafts();
   });
 
-  it("routes focused ANSI keys to Virtual Echo and keeps F1 in the workbench", async () => {
+  it("routes focused ANSI keys to Virtual Echo and keeps F1 in the workbench", async function () {
     await browser.waitUntil(
       async () => (await streamPayloadState("M1B-NATIVE-TX")).rxRows > 0,
     );
     const toolbar = ".workbench-receive-toolbar";
     const original = await $(toolbar + " [role=radio][aria-checked=true]");
-    await clickEnabled(toolbar + " button[aria-label='Display options']");
+    const display = toolbar + " button[aria-label='Display options']";
+    await clickEnabled(display);
     await click(dialogButton("ANSI terminal"));
     await browser.keys(Key.Escape);
     await $(".workbench-display-options").waitForExist({ reverse: true });
+    await browser.waitUntil(() => $(display).isFocused(), {
+      timeoutMsg: "Display options did not return focus to its trigger",
+    });
     const keyboard = byText("label", "Send keyboard input").$("[role=switch]");
     await keyboard.waitForEnabled();
     assert.equal(await keyboard.getAttribute("aria-checked"), "false");
-    const input = $(".workbench-ansi-view .xterm-helper-textarea");
-    try {
-      await keyboard.click();
-      await browser.waitUntil(() => input.isFocused());
-      const { read } = await virtualEchoRawProbe();
-      await browser.keys(Key.ArrowUp);
-      await browser.keys(Key.F1);
-      await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
-      await closeShortcutHelp();
-      await browser.waitUntil(() => input.isFocused());
-      await browser.keys(Key.F2);
-      await browser.keys([Key.Control, "a"]);
-      await browser.keys([Key.Alt, "x"]);
-
-      const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
-      await browser.waitUntil(
-        async () => rawRxBytes(await read()).length >= expected.length,
-        { timeoutMsg: "Virtual Echo did not return the ANSI key sequence" },
-      );
-      const page = await read();
-      const tx = page.events.filter(({ kind }) => kind === "tx");
-      assert.deepEqual(
-        Buffer.concat(
-          tx.map(({ payload }) => {
-            assert.equal(payload.outcome, "accepted");
-            return Buffer.from(payload.bytesBase64, "base64");
-          }),
-        ),
-        expected,
-      );
-      assert.deepEqual(rawRxBytes(page), expected);
-    } finally {
+    const input = ".workbench-ansi-view .xterm-helper-textarea";
+    const waitForInput = async (step) => {
+      // Updating the stream may replace xterm's textarea. Observe the current node.
+      const readFocus = () =>
+        browser.execute((selector) => {
+          const field = document.querySelector(selector);
+          const active = document.activeElement;
+          return {
+            attached: !!field,
+            readonly: field?.getAttribute("aria-readonly"),
+            focused: !!field && active === field && document.hasFocus(),
+            tag: active?.tagName,
+            className: active?.className,
+          };
+        }, input);
+      try {
+        await browser.waitUntil(async () => {
+          const state = await readFocus();
+          return state.focused && state.readonly === "false";
+        });
+      } catch (cause) {
+        const checked = await keyboard.getAttribute("aria-checked");
+        throw new Error(
+          `ANSI focus after ${step}: checked=${checked} ${JSON.stringify(await readFocus())}`,
+          { cause },
+        );
+      }
+    };
+    await $(input).waitForExist();
+    await keyboard.click();
+    await waitForInput("enabling keyboard input");
+    const { read } = await virtualEchoRawProbe();
+    // The embedded WebDriver dispatches synthetic DOM keys. They must not reach TX.
+    await browser.keys(Key.ArrowUp);
+    await browser.keys(Key.F1);
+    await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
+    await closeShortcutHelp();
+    await waitForInput("closing shortcut help");
+    const restore = async () => {
       await click(original);
-      await input.waitForExist({ reverse: true });
+      await $(input).waitForExist({ reverse: true });
+      assert.equal(await sendDraft().getValue(), "UNSENT AFTER RESTART");
+    };
+    assert.deepEqual((await read()).events, []);
+    if (
+      process.env.GITHUB_ACTIONS !== "true" ||
+      !(await sendAnsiKeys("AnsiUp"))
+    ) {
+      await restore();
+      return this.skip();
     }
-    assert.equal(await sendDraft().getValue(), "UNSENT AFTER RESTART");
+    await browser.waitUntil(async () => rawRxBytes(await read()).length >= 3, {
+      timeoutMsg: "Virtual Echo did not receive native ArrowUp",
+    });
+    assert.deepEqual(rawRxBytes(await read()), Buffer.from("\x1b[A", "ascii"));
+    const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
+    const mac = process.platform === "darwin";
+    const steps = mac
+      ? [
+          ["AnsiF2", 6],
+          ["AnsiCtrlA", 7],
+          ["AnsiOptionX", 9],
+        ]
+      : [["AnsiSequence", expected.length]];
+    for (const [action, length] of steps) {
+      await waitForInput("before " + action);
+      if (mac) {
+        await browser.execute(
+          (selector, code) => {
+            // Observe only this fixed probe, even if xterm recreates its input.
+            const root = document.documentElement;
+            delete root.dataset.ansiProbe;
+            const observe = (event) => {
+              if (!event.isTrusted || event.code !== code) return;
+              document.removeEventListener("keydown", observe, true);
+              root.dataset.ansiProbe = JSON.stringify({
+                terminal: event.target === document.querySelector(selector),
+                focused: document.hasFocus(),
+                alt: event.altKey,
+                ctrl: event.ctrlKey,
+                keyCode: event.keyCode,
+                composing: event.isComposing,
+                prevented: event.defaultPrevented,
+              });
+            };
+            document.addEventListener("keydown", observe, true);
+            setTimeout(
+              () => document.removeEventListener("keydown", observe, true),
+              15000,
+            );
+          },
+          input,
+          { AnsiF2: "F2", AnsiCtrlA: "KeyA", AnsiOptionX: "KeyX" }[action],
+        );
+      }
+      assert.ok(await sendAnsiKeys(action));
+      const prefix = expected.subarray(0, length);
+      try {
+        await browser.waitUntil(
+          async () => rawRxBytes(await read()).length >= length,
+        );
+      } catch (cause) {
+        const received = rawRxBytes(await read()).toString("hex");
+        const route = await browser.execute(
+          () => document.documentElement.dataset.ansiProbe ?? null,
+        );
+        throw new Error(
+          "Virtual Echo ANSI RX after " +
+            action +
+            ": " +
+            received +
+            ", expected " +
+            prefix.toString("hex") +
+            ", route: " +
+            route,
+          { cause },
+        );
+      }
+      assert.deepEqual(rawRxBytes(await read()), prefix);
+    }
+    const page = await read();
+    const tx = page.events.filter(({ kind }) => kind === "tx");
+    assert.deepEqual(
+      Buffer.concat(
+        tx.map(({ payload }) => {
+          assert.equal(payload.outcome, "accepted");
+          return Buffer.from(payload.bytesBase64, "base64");
+        }),
+      ),
+      expected,
+    );
+    assert.deepEqual(rawRxBytes(page), expected);
+    await restore();
   });
 
   fileDropChecks(openTool);
