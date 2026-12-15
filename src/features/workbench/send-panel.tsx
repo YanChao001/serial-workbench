@@ -123,7 +123,8 @@ type SendPreview = {
   prepared?: TextSendPreview;
   ending?: Uint8Array;
   invalid: boolean;
-  reason?: "unrepresentable" | "loading" | "hex" | "limit" | "checksum";
+  reason?:
+    "lineBreak" | "unrepresentable" | "loading" | "hex" | "limit" | "checksum";
   checksumHex?: string;
   source?: TxSourceText;
   hexIssue?: { field: "draft" | "ending"; start: number; end: number };
@@ -336,7 +337,17 @@ export function SendPanel({
   const sessionScope = session
     ? JSON.stringify([session.sessionId, session.sessionEpoch])
     : null;
+  // 行输入只改变本编辑器的提交手势，不持久化到收发共用的 TerminalMode。
   const checksumOwner = JSON.stringify([draftOwnerKey, sessionScope]);
+  const [lineScope, setLineScope] = useState<{
+    owner: string;
+    application: symbol | undefined;
+  }>();
+  const lineInput =
+    mode === "text" &&
+    lineScope?.owner === checksumOwner &&
+    lineScope.application === commandApplication;
+  if (lineScope && !lineInput) setLineScope(undefined);
   const [checksumState, setChecksumState] = useState({
     owner: checksumOwner,
     value: DEFAULT_SEND_CHECKSUM,
@@ -423,6 +434,10 @@ export function SendPanel({
   }, [tracker, viewSend]);
   const endingKind = ending.kind;
   const basePreview = useMemo<SendPreview>(() => {
+    if (lineInput) {
+      if (!draft) return { invalid: false };
+      if (/[\r\n]/.test(draft)) return { invalid: true, reason: "lineBreak" };
+    }
     let field: "draft" | "ending" = "ending";
     try {
       if (mode !== "hex" && encodingStatus !== "ready")
@@ -446,6 +461,8 @@ export function SendPanel({
         const mapped = remapCharacters(draft, sendRemap, TX_MAX_BYTES);
         if (!mapped.ok) return { invalid: true, reason: "limit" };
         text = mapped.text;
+        if (lineInput && /[\r\n]/.test(text))
+          return { invalid: true, reason: "lineBreak" };
         source = {
           utf8Base64: bytesToBase64(original),
           encoding,
@@ -468,7 +485,16 @@ export function SendPanel({
             : undefined,
       };
     }
-  }, [draft, mode, endingKind, suffixHex, encoding, encodingStatus, sendRemap]);
+  }, [
+    draft,
+    mode,
+    lineInput,
+    endingKind,
+    suffixHex,
+    encoding,
+    encodingStatus,
+    sendRemap,
+  ]);
   const preprocessInput = useMemo(() => {
     const { prepared, ending } = basePreview;
     return prepared && ending ? { prepared, ending } : undefined;
@@ -534,25 +560,27 @@ export function SendPanel({
       ).length + 1
     : undefined;
   const previewError =
-    preview.reason === "limit"
-      ? labels.sendLimit.replace(
-          "{limit}",
-          formatByteSize(String(TX_MAX_BYTES)),
-        )
-      : preview.reason === "checksum"
-        ? labels.checksumInvalidRange
-        : preview.reason === "loading"
-          ? encodingStatus === "error"
-            ? labels.encodingLoadFailed
-            : labels.encodingLoading
-          : preview.reason === "unrepresentable"
-            ? labels.unrepresentableEncoding
-            : hexPosition === undefined
-              ? labels.invalidHex
-              : (hexIssue?.field === "ending"
-                  ? labels.invalidHexEndingAt
-                  : labels.invalidHexDraftAt
-                ).replace("{position}", String(hexPosition));
+    preview.reason === "lineBreak"
+      ? labels.lineBreak
+      : preview.reason === "limit"
+        ? labels.sendLimit.replace(
+            "{limit}",
+            formatByteSize(String(TX_MAX_BYTES)),
+          )
+        : preview.reason === "checksum"
+          ? labels.checksumInvalidRange
+          : preview.reason === "loading"
+            ? encodingStatus === "error"
+              ? labels.encodingLoadFailed
+              : labels.encodingLoading
+            : preview.reason === "unrepresentable"
+              ? labels.unrepresentableEncoding
+              : hexPosition === undefined
+                ? labels.invalidHex
+                : (hexIssue?.field === "ending"
+                    ? labels.invalidHexEndingAt
+                    : labels.invalidHexDraftAt
+                  ).replace("{position}", String(hexPosition));
   const escapeMessage =
     escapeError?.kind === "limit"
       ? labels.escapedDraftTooLong
@@ -586,7 +614,7 @@ export function SendPanel({
   const admissionVersion = useRef(0);
   useLayoutEffect(() => {
     admissionVersion.current++;
-  }, [sessionScope, session?.revision, disabled]);
+  }, [sessionScope, session?.revision, disabled, lineInput]);
   const disabledReason = closing
     ? labels.closing
     : draftReadOnly
@@ -615,7 +643,9 @@ export function SendPanel({
           ? labels.sending
           : !preview.prepared?.byteLength
             ? labels.emptyDraft
-            : `${formatShortcut(SEND_EDITOR_SHORTCUT)} ${labels.send}`);
+            : lineInput
+              ? labels.lineHint
+              : `${formatShortcut(SEND_EDITOR_SHORTCUT)} ${labels.send}`);
   async function send(scopeSignal?: AbortSignal) {
     const prepared = preview.prepared;
     if (
@@ -767,11 +797,25 @@ export function SendPanel({
         <ToggleGroup
           disabled={draftReadOnly}
           type="single"
-          value={mode}
+          value={lineInput ? "line" : mode}
           aria-label={labels.sendMode}
-          onValueChange={(value) => {
-            if (value !== "text" && value !== "hex") return;
-            if (value === mode) return;
+          onValueChange={(selection) => {
+            if (
+              selection !== "text" &&
+              selection !== "hex" &&
+              selection !== "line"
+            )
+              return;
+            const value = selection === "line" ? "text" : selection;
+            const nextLine =
+              selection === "line"
+                ? { owner: checksumOwner, application: commandApplication }
+                : undefined;
+            if (value === mode) {
+              setLineScope(nextLine);
+              setConversionError(undefined);
+              return;
+            }
             const converted = convertSendDraft(
               currentDraft.current,
               mode,
@@ -784,20 +828,21 @@ export function SendPanel({
             }
             setConversionError(undefined);
             setEscapeError(undefined);
+            setLineScope(nextLine);
             onDraftChange(converted.draft);
             setMode(value);
             onSendModeChange?.(value);
           }}
         >
-          {(["text", "hex"] as const).map((value) => (
+          {(["text", "hex", "line"] as const).map((value) => (
             <ToggleGroupItem
               key={value}
               value={value}
               disabled={
-                mode === "text" && value !== mode && encodingStatus !== "ready"
+                mode === "text" && value === "hex" && encodingStatus !== "ready"
               }
             >
-              {labels[value]}
+              {value === "line" ? labels.lineInput : labels[value]}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -1036,6 +1081,8 @@ export function SendPanel({
     [
       id,
       mode,
+      lineInput,
+      commandApplication,
       encodingStatus,
       encoding,
       onDraftChange,
@@ -1132,6 +1179,8 @@ export function SendPanel({
             ref={draftInput}
             id={`${id}-draft`}
             spellCheck={false}
+            aria-keyshortcuts={lineInput ? "Enter" : undefined}
+            placeholder={lineInput ? labels.lineHint : undefined}
             data-surface="transparent"
             onValueChange={(value) => {
               if (draftReadOnly) return;
@@ -1162,7 +1211,23 @@ export function SendPanel({
             style={terminalTypographyStyle(terminalSettings?.typography)}
             rows={3}
             onKeyDown={(event) => {
-              if (matchesShortcut(event.nativeEvent, SEND_EDITOR_SHORTCUT)) {
+              const key = event.nativeEvent;
+              if (
+                lineInput &&
+                key.key === "Enter" &&
+                !key.isComposing &&
+                key.keyCode !== 229
+              ) {
+                const submit =
+                  matchesShortcut(key, {
+                    key: "Enter",
+                    allowInEditable: true,
+                  }) || matchesShortcut(key, SEND_EDITOR_SHORTCUT);
+                event.preventDefault();
+                if (submit) sendOnce();
+                return;
+              }
+              if (matchesShortcut(key, SEND_EDITOR_SHORTCUT)) {
                 event.preventDefault();
                 if (hexIssue?.field === "draft") {
                   event.currentTarget.setSelectionRange(
@@ -1237,6 +1302,7 @@ export function SendPanel({
       >
         {invalidChecksum ||
         preview.reason === "limit" ||
+        preview.reason === "lineBreak" ||
         preview.reason === "unrepresentable" ||
         (preview.reason === "loading" && encodingStatus === "error") ? (
           <p role="alert">{previewError}</p>

@@ -502,6 +502,10 @@ export const labels: WorkbenchLabels = {
   accepted: "Accepted by backend",
   partial: "Partially accepted",
   rejected: "Rejected",
+  lineInput: "Line",
+  lineHint: "Press Enter to send one line.",
+  lineBreak:
+    "The draft contains line breaks. Remove them or switch to Text to send multiple lines.",
   emptyDraft: "Enter text or HEX bytes to send",
   sendLimit:
     "Send up to {limit} at once, including the line ending. Use Send file for larger content.",

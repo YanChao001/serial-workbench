@@ -1092,6 +1092,10 @@ export const en = {
   "workbench.accepted": "Accepted by backend",
   "workbench.partial": "Partially accepted",
   "workbench.rejected": "Rejected",
+  "workbench.lineInput": "Line",
+  "workbench.lineHint": "Press Enter to send one line.",
+  "workbench.lineBreak":
+    "The draft contains line breaks. Remove them or switch to Text to send multiple lines.",
   "workbench.emptyDraft": "Enter text or HEX bytes to send",
   "workbench.sendLimit":
     "Send up to {limit} at once, including the line ending. Use Send file for larger content.",
