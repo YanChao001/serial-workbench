@@ -188,8 +188,7 @@ export default function ModbusTimelineTool({
       routing?: "gateway" | "direct";
       timeout: number;
       late: number;
-      jitter?: bigint;
-      samples: number;
+      latency?: { min: bigint; max: bigint; count: number };
     }
   >();
   const previousSamples = useRef<{ key: string; values: bigint[] }>(undefined);
@@ -206,6 +205,10 @@ export default function ModbusTimelineTool({
       return {
         requestBase64: bytesToBase64(bytes),
         requestHex: formatHex(bytes),
+        // The TCP transaction ID pairs a single exchange, not a latency series.
+        sampleRequest: bytesToBase64(
+          transport === "tcp" ? bytes.subarray(2) : bytes,
+        ),
         canRetry: !broadcast && code >= 1 && code <= 4,
       };
     } catch {
@@ -225,6 +228,7 @@ export default function ModbusTimelineTool({
     discard: () => {
       action.invalidate();
       setRequest("");
+      previousSamples.current = undefined;
       setReport(undefined);
     },
   });
@@ -270,8 +274,7 @@ export default function ModbusTimelineTool({
       );
       if (!timeline || valid.aborted) return;
       const first = timeline.attempts[0];
-      let jitter: bigint | undefined;
-      let samples = 0;
+      let latency;
       if (
         timeline.attempts.length === 1 &&
         first?.tx &&
@@ -280,8 +283,8 @@ export default function ModbusTimelineTool({
       ) {
         const key = JSON.stringify([
           transport,
-          routing,
-          requestBase64,
+          transport === "tcp" ? routing : undefined,
+          frame.sampleRequest,
           timeoutMs,
           lateMs,
           first.tx.clockId,
@@ -296,11 +299,11 @@ export default function ModbusTimelineTool({
           first.response.last.ns - first.tx.ns,
         ];
         previousSamples.current = { key, values };
-        samples = values.length;
-        const ordered = [...values].sort((a, b) =>
-          a < b ? -1 : a > b ? 1 : 0,
-        );
-        if (samples > 1) jitter = ordered[samples - 1]! - ordered[0]!;
+        latency = {
+          count: values.length,
+          min: values.reduce((a, b) => (a < b ? a : b)),
+          max: values.reduce((a, b) => (a > b ? a : b)),
+        };
       }
       setReport({
         ...timeline,
@@ -309,8 +312,7 @@ export default function ModbusTimelineTool({
         ...(transport === "tcp" && { routing }),
         timeout: timeoutMs,
         late: lateMs,
-        jitter,
-        samples,
+        latency,
       });
     });
   }
@@ -521,12 +523,44 @@ export default function ModbusTimelineTool({
               ))}
             </ol>
           )}
-          {report.jitter !== undefined ? (
-            <p className="text-xs">
-              {t("workbench.timeline.jitter")}{" "}
-              <code>{timingMilliseconds(report.jitter)} ms</code> (
-              {report.samples})
-            </p>
+          {report.latency ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span>
+                {t("workbench.timeline.samples", {
+                  count: report.latency.count,
+                })}
+              </span>
+              {report.latency.count > 1 ? (
+                <>
+                  <code>
+                    {timingMilliseconds(report.latency.min)}–
+                    {timingMilliseconds(report.latency.max)} ms
+                  </code>
+                  <span>
+                    {t("workbench.timeline.jitter")}{" "}
+                    <code>
+                      {timingMilliseconds(
+                        report.latency.max - report.latency.min,
+                      )}{" "}
+                      ms
+                    </code>
+                  </span>
+                </>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={action.busy}
+                onClick={() => {
+                  previousSamples.current = undefined;
+                  setReport({ ...report, latency: undefined });
+                  input.current?.focus();
+                }}
+              >
+                {t("workbench.timeline.clearSamples")}
+              </Button>
+            </div>
           ) : null}
         </section>
       ) : null}
