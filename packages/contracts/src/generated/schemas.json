@@ -26120,8 +26120,20 @@
         "LanPeerSettings": {
           "additionalProperties": false,
           "properties": {
+            "connectedActors": {
+              "items": {
+                "$ref": "#/definitions/Id"
+              },
+              "type": "array"
+            },
             "peer": {
               "$ref": "#/definitions/LanPeer"
+            },
+            "sessionClients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClients"
+              },
+              "type": "array"
             },
             "shares": {
               "items": {
@@ -26170,6 +26182,29 @@
             }
           },
           "required": ["hostId", "address"],
+          "type": "object"
+        },
+        "LanSessionClients": {
+          "additionalProperties": false,
+          "properties": {
+            "operate": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readOnly": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sessionEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "sessionId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["sessionId", "sessionEpoch", "readOnly", "operate"],
           "type": "object"
         },
         "LanShare": {
@@ -33350,8 +33385,20 @@
         "LanPeerSettings": {
           "additionalProperties": false,
           "properties": {
+            "connectedActors": {
+              "items": {
+                "$ref": "#/definitions/Id"
+              },
+              "type": "array"
+            },
             "peer": {
               "$ref": "#/definitions/LanPeer"
+            },
+            "sessionClients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClients"
+              },
+              "type": "array"
             },
             "shares": {
               "items": {
@@ -33361,6 +33408,29 @@
             }
           },
           "required": ["peer", "shares"],
+          "type": "object"
+        },
+        "LanSessionClients": {
+          "additionalProperties": false,
+          "properties": {
+            "operate": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readOnly": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sessionEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "sessionId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["sessionId", "sessionEpoch", "readOnly", "operate"],
           "type": "object"
         },
         "LanShare": {
@@ -72614,8 +72684,20 @@
         "LanPeerSettings": {
           "additionalProperties": false,
           "properties": {
+            "connectedActors": {
+              "items": {
+                "$ref": "#/definitions/Id"
+              },
+              "type": "array"
+            },
             "peer": {
               "$ref": "#/definitions/LanPeer"
+            },
+            "sessionClients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClients"
+              },
+              "type": "array"
             },
             "shares": {
               "items": {
@@ -72651,6 +72733,29 @@
             }
           },
           "required": ["operations"],
+          "type": "object"
+        },
+        "LanSessionClients": {
+          "additionalProperties": false,
+          "properties": {
+            "operate": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readOnly": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sessionEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "sessionId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["sessionId", "sessionEpoch", "readOnly", "operate"],
           "type": "object"
         },
         "LanShare": {
@@ -84628,8 +84733,20 @@
         "LanPeerSettings": {
           "additionalProperties": false,
           "properties": {
+            "connectedActors": {
+              "items": {
+                "$ref": "#/definitions/Id"
+              },
+              "type": "array"
+            },
             "peer": {
               "$ref": "#/definitions/LanPeer"
+            },
+            "sessionClients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClients"
+              },
+              "type": "array"
             },
             "shares": {
               "items": {
@@ -84665,6 +84782,29 @@
             }
           },
           "required": ["operations"],
+          "type": "object"
+        },
+        "LanSessionClients": {
+          "additionalProperties": false,
+          "properties": {
+            "operate": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readOnly": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sessionEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "sessionId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["sessionId", "sessionEpoch", "readOnly", "operate"],
           "type": "object"
         },
         "LanShare": {
@@ -103780,8 +103920,20 @@
         "LanPeerSettings": {
           "additionalProperties": false,
           "properties": {
+            "connectedActors": {
+              "items": {
+                "$ref": "#/definitions/Id"
+              },
+              "type": "array"
+            },
             "peer": {
               "$ref": "#/definitions/LanPeer"
+            },
+            "sessionClients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClients"
+              },
+              "type": "array"
             },
             "shares": {
               "items": {
@@ -103830,6 +103982,29 @@
             }
           },
           "required": ["hostId", "address"],
+          "type": "object"
+        },
+        "LanSessionClients": {
+          "additionalProperties": false,
+          "properties": {
+            "operate": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readOnly": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sessionEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "sessionId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["sessionId", "sessionEpoch", "readOnly", "operate"],
           "type": "object"
         },
         "LanShare": {

@@ -417,6 +417,21 @@ async fn verify_independent_readers_and_exclusive_lease<'a>(
     paused
 }
 
+async fn assert_live_access(admin: &HostClient, session: &Target, read_only: u32, operate: u32) {
+    let status = manage(admin, LanAccessParams::Status {}).await;
+    let peer = &status.peers[0];
+    assert_eq!(peer.connected_actors.len(), 2);
+    assert_eq!(
+        peer.session_clients,
+        vec![LanSessionClients {
+            session_id: session.id.clone(),
+            session_epoch: session.session_epoch.unwrap(),
+            read_only,
+            operate,
+        }]
+    );
+}
+
 async fn verify_takeover(
     owner: &Host,
     auth: &crate::auth::AuthService,
@@ -427,6 +442,7 @@ async fn verify_takeover(
 ) {
     let selected = existing_reader.client;
     let session = existing_reader.session;
+    assert_live_access(admin, session, 0, 2).await;
     assert_ne!(
         selected.attachment().actor_id,
         sibling.attachment().actor_id
@@ -525,6 +541,7 @@ async fn verify_takeover(
         selected.attachment().actor_id
     );
     expect_write_denied(&reattached, session).await;
+    assert_live_access(admin, session, 1, 1).await;
     let host_target = Target {
         host_id: session.host_id.clone(),
         kind: ResourceKind::try_from("host").unwrap(),
@@ -547,6 +564,7 @@ async fn verify_takeover(
     .await;
     let grant = settled(admin, &grant).await;
     assert_eq!(grant.state, OperationState::Succeeded, "{grant:?}");
+    assert_live_access(admin, session, 0, 2).await;
     assert_eq!(submit(&reattached, stale_call).await, original);
     let fresh = submit(
         &reattached,

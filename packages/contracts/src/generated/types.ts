@@ -3530,11 +3530,15 @@ export type LanPeerSettings =
 export type LanPeerSettings_Deserialize = {
   peer: LanPeer;
   shares: LanShare_Deserialize[];
+  connectedActors?: Id[];
+  sessionClients?: LanSessionClients[];
 };
 
 export type LanPeerSettings_Serialize = {
   peer: LanPeer;
   shares: LanShare_Serialize[];
+  connectedActors?: Id[];
+  sessionClients?: LanSessionClients[];
 };
 
 export type LanRecordingList =
@@ -3575,6 +3579,13 @@ export type LanRecordingStartParams_Serialize = {
 export type LanRoute = {
   hostId: Id;
   address: string;
+};
+
+export type LanSessionClients = {
+  sessionId: Id;
+  sessionEpoch: U64;
+  readOnly: number;
+  operate: number;
 };
 
 export type LanShare = LanShare_Serialize | LanShare_Deserialize;

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type {
   LanAccessResult,
+  SessionSnapshot,
   LanPeer,
   LanShare,
   LanShareAccess,
@@ -36,7 +37,12 @@ import { HostContext } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { readLanInvitation } from "./lan-pairing";
 
-type SharedSession = { key: string; label: string; target: Target };
+type SharedSession = {
+  key: string;
+  label: string;
+  target: Target;
+  lease?: SessionSnapshot["lease"];
+};
 type ShareChoice = LanShareAccess | "none";
 
 function includeFixedRecording(
@@ -71,22 +77,27 @@ function shareKey(target: Target) {
 function SessionCollaborators({
   sessions,
   peers,
+  stale,
   onSelect,
   disabled,
 }: {
   sessions: SharedSession[];
   peers: LanAccessResult["peers"];
+  stale: boolean;
   onSelect: (peer: LanPeer) => void;
   disabled: boolean;
 }) {
   const { t } = useI18n();
-  const grants = new Map<string, { peer: LanPeer; share: LanShare }[]>();
-  for (const { peer, shares } of peers) {
-    for (const share of shares) {
+  const grants = new Map<
+    string,
+    { settings: LanAccessResult["peers"][number]; share: LanShare }[]
+  >();
+  for (const settings of peers) {
+    for (const share of settings.shares) {
       if (share.target.kind !== "session") continue;
       const key = shareKey(share.target);
       const entries = grants.get(key) ?? [];
-      entries.push({ peer, share });
+      entries.push({ settings, share });
       grants.set(key, entries);
     }
   }
@@ -101,36 +112,72 @@ function SessionCollaborators({
       <p className="text-xs text-muted-foreground">
         {t("lanAccess.grantsHint")}
       </p>
-      {shared.map(({ key, label }) => (
+      {stale && (
+        <p role="status" className="text-xs">
+          {t("lanAccess.presenceUnavailable")}
+        </p>
+      )}
+      {shared.map(({ key, label, lease }) => (
         <div key={key} className="min-w-0 space-y-1">
           <h4 className="text-sm font-medium [overflow-wrap:anywhere]">
             {label}
           </h4>
           <ul>
-            {grants.get(key)?.map(({ peer, share }) => (
-              <li
-                className="flex flex-wrap items-center gap-2 py-1 text-xs"
-                key={peer.hostId}
-              >
-                <bdi className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]">
-                  {peer.hostId}
-                </bdi>
-                <span>
-                  {t(`lanAccess.${share.access}`)}
-                  {share.recording && <> · {t("lanAccess.recording")}</>}
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={disabled}
-                  aria-label={t("lanAccess.managePeer", { name: peer.hostId })}
-                  onClick={() => onSelect(peer)}
+            {grants.get(key)?.map(({ settings, share }) => {
+              const { peer, sessionClients, connectedActors } = settings;
+              const counts = sessionClients?.find(
+                (item) =>
+                  item.sessionId === share.target.id &&
+                  item.sessionEpoch === share.target.sessionEpoch,
+              );
+              const ownsLease =
+                lease &&
+                lease.sessionId === share.target.id &&
+                lease.sessionEpoch === share.target.sessionEpoch &&
+                connectedActors?.includes(lease.actorId);
+              return (
+                <li
+                  className="flex flex-wrap items-center gap-2 py-1 text-xs"
+                  key={peer.hostId}
                 >
-                  {t("lanAccess.editPeer")}
-                </Button>
-              </li>
-            ))}
+                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <bdi className="font-mono">{peer.hostId}</bdi>
+                    {!stale && (
+                      <div className="text-muted-foreground">
+                        {counts
+                          ? t("lanAccess.presence", {
+                              readOnly: counts.readOnly,
+                              operate: counts.operate,
+                            })
+                          : t("lanAccess.noClients")}
+                        {ownsLease && lease.state === "active" && (
+                          <> · {t("lanAccess.leaseActive")}</>
+                        )}
+                        {ownsLease && lease.state === "revoking" && (
+                          <> · {t("lanAccess.leaseRevoking")}</>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <span>
+                    {t(`lanAccess.${share.access}`)}
+                    {share.recording && <> · {t("lanAccess.recording")}</>}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={disabled}
+                    aria-label={t("lanAccess.managePeer", {
+                      name: peer.hostId,
+                    })}
+                    onClick={() => onSelect(peer)}
+                  >
+                    {t("lanAccess.editPeer")}
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}
@@ -164,6 +211,7 @@ export function LanAccessSettings() {
             devices?.find((device) => device.deviceId === session.deviceId)
               ?.systemName ?? session.deviceId,
           key: shareKey(target),
+          lease: session.lease,
         };
       });
   }, [connection?.lanRoute, devices, hostId, sessions]);
@@ -221,6 +269,7 @@ function LanAccessRow({
   >();
   const busy = useRef(false);
   const mounted = useRef(false);
+  const [presenceStale, setPresenceStale] = useState(false);
   const nextFocus = useRef<"peer" | "change" | null>(null);
   const peerInput = useRef<HTMLInputElement>(null);
   const changePeer = useRef<HTMLButtonElement>(null);
@@ -270,6 +319,43 @@ function LanAccessRow({
     }
   }, [open, pending, pairing]);
 
+  const showPresence =
+    open &&
+    !pending &&
+    !peerText &&
+    !!listening &&
+    access?.peers.some(({ shares }) =>
+      shares.some(
+        ({ target }) =>
+          target.kind === "session" &&
+          sessions.some(({ key }) => key === shareKey(target)),
+      ),
+    );
+  useEffect(() => {
+    if (!showPresence || !generation) return;
+    let disposed = false;
+    let timer: number;
+    async function refresh(instance: string) {
+      try {
+        if (document.hidden || busy.current) return;
+        const next = await hostLanAccess(instance, { kind: "status" });
+        if (!disposed && !busy.current) {
+          setAccess(next);
+          setPresenceStale(false);
+        }
+      } catch {
+        if (!disposed) setPresenceStale(true);
+      } finally {
+        if (!disposed) timer = window.setTimeout(refresh, 3000, instance);
+      }
+    }
+    timer = window.setTimeout(refresh, 3000, generation);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+    };
+  }, [generation, showPresence]);
+
   async function apply(
     work: (instance: string) => Promise<LanAccessResult>,
     saved?: "shares" | "unpair",
@@ -283,6 +369,7 @@ function LanAccessRow({
       const next = await work(generation);
       if (!mounted.current) return;
       setAccess(next);
+      setPresenceStale(false);
       if (
         saved === "shares" &&
         pairing &&
@@ -311,6 +398,7 @@ function LanAccessRow({
     if (next)
       void apply((instance) => hostLanAccess(instance, { kind: "status" }));
     else {
+      setAccess(undefined);
       setPeerText("");
       setChoices(new Map());
       setSessionRecording(new Map());
@@ -506,6 +594,7 @@ function LanAccessRow({
                 <SessionCollaborators
                   sessions={sessions}
                   peers={access.peers}
+                  stale={presenceStale}
                   disabled={pending}
                   onSelect={(selected) => selectPeer(JSON.stringify(selected))}
                 />

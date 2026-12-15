@@ -1,4 +1,5 @@
 use super::{
+    connection::{Sessions, connected_lan_actors},
     lan_route::LanEndpoints,
     protocol::{blocking, busy, unauthenticated},
 };
@@ -59,12 +60,14 @@ impl Drop for Listener {
 pub(super) struct LanAccess {
     endpoints: LanEndpoints,
     listener: Option<Listener>,
+    sessions: Sessions,
 }
 
 impl LanAccess {
-    pub(super) fn new(endpoints: LanEndpoints) -> Self {
+    pub(super) fn new(endpoints: LanEndpoints, sessions: Sessions) -> Self {
         Self {
             endpoints,
+            sessions,
             listener: None,
         }
     }
@@ -133,7 +136,12 @@ impl LanAccess {
             }
         }
         let auth = self.endpoints.auth.clone();
-        let peers = blocking(move || auth.lan_settings()).await?;
+        let actors = if self.listener.is_some() {
+            connected_lan_actors(&self.sessions)?
+        } else {
+            Vec::new()
+        };
+        let peers = blocking(move || auth.lan_settings(&actors)).await?;
         let listener = self
             .listener
             .as_ref()
