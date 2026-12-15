@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
 
 [长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
 
@@ -19,6 +19,12 @@
 ## HEX 格式与数值解释（DISP-02、DISP-03）
 
 Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核对跨行正选与反选仍指向原始字节。按不同端序解释整数与浮点，保留真实地址。2026-12-13 两项[工作台回归](../../e2e/browser/receive-history.spec.ts)通过。[格式模型](../../src/features/workbench/stream-hex.test.ts)覆盖 1、2、4、8 字节分组、尾部不足一组和长偏移。[数值模型](../../src/features/workbench/stream-number.test.ts)覆盖有符号与无符号、四种进制、跨块缺口、负零、无穷大与 NaN。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
+
+## ANSI 与原始字节（DISP-06）
+
+用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts --workers=1` 核对明暗主题的基本色、索引色、真彩色、光标移动、备用屏幕和缺口重置。
+
+[跨视图接收](https://github.com/YanChao001/serial-workbench/pull/654)先在 ANSI 下开启键盘发送，接收 `ESC[31mA CR B ESC[`，屏幕显示红色 B。切到 HEX，焦点留在 HEX，偏移 0 的 10 字节仍含被覆盖的 A。继续接收 `32mC ESC[0mD`，核对合并行完整的 19 字节。切回 ANSI 后应显示红色 B、绿色 C 和默认色 D。整个过程只订阅一次，键盘发送恢复关闭，按键不产生写入。此处空格仅用于分隔示意，ESC、CR 各占一个字节。
 
 ## 不可信终端序列（SEC-08）
 
