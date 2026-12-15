@@ -240,11 +240,14 @@ test("session offers respect an open command palette and succeed after dismissal
   await assertNoTransmissionOrClose(page);
 });
 
-for (const stale of [false, true]) {
+for (const mode of ["menu", "stale", "left", "right"] as const) {
+  const stale = mode === "stale";
   test(
     stale
       ? "a replaced session rejects the offer and leaves the original draft intact"
-      : "the other window reveals the session from settings and keeps reading positions and drafts independent",
+      : mode === "menu"
+        ? "the other window reveals the session from settings and keeps reading positions and drafts independent"
+        : `dragging outside the ${mode} edge offers the exact session once after cancelling the first drag`,
     async ({ page, context }) => {
       const other = await context.newPage();
       await seedWorkbenchFixture(page, {});
@@ -293,8 +296,30 @@ for (const stale of [false, true]) {
         name: "Virtual serial",
         exact: true,
       });
-      await tab.click({ button: "right" });
-      await page.getByText("Open in another window", { exact: true }).click();
+      if (mode === "left" || mode === "right") {
+        const box = await tab.boundingBox();
+        if (!box) throw new Error("Missing source tab");
+        const width = await page.evaluate(() => window.innerWidth);
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        const outside = mode === "left" ? -20 : width + 20;
+        for (const cancel of [true, false]) {
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(outside, y, { steps: 5 });
+          if (cancel) await page.keyboard.press("Escape");
+          await page.mouse.up();
+          if (cancel) {
+            await expect(tab).toHaveAttribute("aria-selected", "true");
+            await expect(draft).toHaveValue("unsent sample");
+            await expect(other.locator("#settings-language")).toBeVisible();
+            expect(requests).toEqual([]);
+          }
+        }
+      } else {
+        await tab.click({ button: "right" });
+        await page.getByText("Open in another window", { exact: true }).click();
+      }
 
       await expect
         .poll(() => requests)
@@ -339,6 +364,8 @@ for (const stale of [false, true]) {
       ).toEqual([]);
       await assertNoTransmissionOrClose(page);
       await assertNoTransmissionOrClose(other);
+      expect(requests).toHaveLength(1);
+      expect(confirmations).toHaveLength(1);
     },
   );
 }
