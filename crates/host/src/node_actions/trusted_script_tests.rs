@@ -11,7 +11,7 @@ use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 
 #[tokio::test]
 #[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
-async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
+async fn native_node_signed_user_script_is_bound_to_operator_source_and_session() {
     let root = std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap();
     let runtime = verify_node_runtime(
         Path::new(&root),
