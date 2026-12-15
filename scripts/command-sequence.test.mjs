@@ -3,6 +3,7 @@ import test from "node:test";
 import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import { register } from "../packages/plugin-sdk/examples/reference-automation/main.ts";
+import { register as registerBuiltin } from "../packages/plugin-sdk/examples/reference-automation/builtin.ts";
 import manifest from "../packages/plugin-sdk/examples/reference-automation/manifest.json" with { type: "json" };
 import {
   commandSequenceAction,
@@ -19,6 +20,7 @@ const target = {
 };
 
 function operator({
+  handler,
   writeOutcome = "accepted",
   beforeWait = () => {},
   replies = [],
@@ -45,7 +47,7 @@ function operator({
     signal.throwIfAborted();
     time += milliseconds;
   }
-  const run = createCommandSequence(wait);
+  const run = handler ?? createCommandSequence(wait);
   function event(kind, payload) {
     const eventSeq = events.length + 1;
     events.push({
@@ -314,6 +316,27 @@ test("a command sequence expands variables, repeats the ordered steps and choose
     result.attempts.map(({ operationId }) => operationId),
     ["write-1", "write-2", "write-3"],
   );
+});
+
+test("the registered built-in sequence replays one recorded PING line including its single CRLF", async () => {
+  const actions = new Map();
+  registerBuiltin({
+    actions: { register: (id, handler) => actions.set(id, handler) },
+  });
+  const handler = actions.get(builtinCommandSequenceAction);
+  assert.equal(typeof handler, "function");
+  const device = operator({ handler });
+  const result = await device.run(
+    {
+      version: 1,
+      steps: [{ ...send("50 49 4E 47 0D 0A"), writeWaitMs: 1001 }],
+    },
+    builtinCommandSequenceAction,
+  );
+  assert.equal(result.outcome, "completed");
+  assert.equal(result.completedSteps, 1);
+  assert.deepEqual(device.sent, [{ hex: "50494e470d0a", time: 0 }]);
+  assert.deepEqual(device.writeWaits, ["1001"]);
 });
 
 test("a recorded write keeps its explicit deadline while existing definitions keep the default", async () => {
