@@ -2081,6 +2081,7 @@ export const zhCN = {
   "scriptEditor.selectionDeleted": "已删除选区",
   "scriptEditor.snippets": "片段",
   "scriptEditor.insert": "插入片段",
+  "scriptEditor.codec": "帧编解码",
   "scriptEditor.echo": "Virtual Echo 示例",
   "scriptEditor.log": "日志",
   "scriptEditor.delay": "延时",

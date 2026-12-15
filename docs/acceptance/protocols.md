@@ -332,3 +332,11 @@ Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fix
 在「协议分帧」展开「AT 响应」，载入示例并核对 `AT+CREG?` 回显、`+CREG: 5` 主动上报、`+CREG: 2,5` 查询响应和 `OK` 结果。可留空命令独立浏览接收记录。在 ATV0 下用数字 `2` 与 `0` 核对来电和结束结果。另核对输入提示、`+CME ERROR`、`+CMS ERROR`、`CONNECT` 后数据和原始行号。只分析一条在途命令，使用 CR、LF 或 CRLF 分行，留空不将结果归给特定命令。
 
 收到 SMS PDU 头时按声明长度验证后续十六进制行。文本短信或损坏 PDU 的正文边界无法确定时保留后续原文，并避免把其中的 `OK` 当成终态。粘贴的发送短信样本若混有输入提示之后的正文回显，先按采集边界选取设备响应。随包动作 `swb.reference.fields.at` 接收 `text` 及可选 `command`、`format`，`format` 缺省为 `verbose`。运行 `node --test scripts/at-response.test.mjs` 验证交错结果、PDU 边界和输入上限。实际调制解调器、不同厂商的专有上报与离线发行实装继续按设备及包件验收。 [ITU-T V.250](https://www.itu.int/rec/T-REC-V.250-200307-I) · [3GPP TS 27.007](https://www.etsi.org/deliver/etsi_ts/127000_127099/127007/18.07.00_60/ts_127007v180700p.pdf) · [3GPP TS 27.005](https://www.etsi.org/deliver/etsi_ts/127000_127099/127005/18.00.00_60/ts_127005v180000p.pdf)
+
+## 脚本帧编解码（PROTO-06）
+
+在已授权的会话打开「工作区菜单 → 运行脚本」，选择 JS 或 TS，在空白源码中插入「帧编解码」。修改 `encode(2, -300)` 的通道和读数，或把采集的一帧作为 `Uint8Array` 传给 `decode`。核对源码后确认运行。模板只记录十六进制并返回解码字段，未调用串口收发。非空源码不能再插入整个模板，插入后可一次撤销。
+
+默认样本为 `a5 02 d4 fe 8d`，依次为帧头、通道、16 位小端有符号读数、前四字节异或值。固定 Node 下运行 `node --test scripts/trusted-script-worker.test.mjs`，用实际模板和受管脚本 Worker 核对两种语言的字节、视图偏移、边界值以及长度、帧头、校验错误。脚本停止按[自动化验收](./automation.md)单独验证。
+
+此入口一次处理一帧。待接入会话分帧结果与公开 SDK 的端到端验证，再验多解析器隔离。Lua 和 Python 按市场插件单列。

@@ -4,6 +4,8 @@ import { on, once } from "node:events";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 
+import { frameCodecSource } from "../src/features/workbench/script-frame-codec.ts";
+
 const entry = new URL(
   "../crates/host/src/node_backend/script-worker.mjs",
   import.meta.url,
@@ -177,3 +179,63 @@ test(
     assert.deepEqual(await exited, [0]);
   },
 );
+
+for (const language of ["js", "ts"]) {
+  test(
+    `confirmed ${language} frame codec returns signed readings without serial I/O`,
+    { timeout: 5000 },
+    async (t) => {
+      const template = frameCodecSource(language);
+      async function execute(source) {
+        const worker = new Worker(entry, {
+          workerData: {
+            language,
+            source,
+            sourceSha256: approve(language, source),
+          },
+        });
+        t.after(() => worker.terminate());
+        const exited = once(worker, "exit");
+        const [result] = await once(worker, "message");
+        assert.equal(result.kind, "completed", JSON.stringify(result));
+        assert.deepEqual(await exited, [0]);
+        return result;
+      }
+      assert.deepEqual(await execute(template), {
+        kind: "completed",
+        logs: ["a5 02 d4 fe 8d"],
+        value: { channel: 2, reading: -300 },
+      });
+      const vectors = `
+      export default function run() {
+        const view = Uint8Array.of(0, 0xa5, 2, 0xd4, 0xfe, 0x8d, 0).subarray(1,6);
+        const failures = [
+          () => encode(-1, 0), () => encode(256, 0), () => encode(1, 32768),
+          () => encode(1, -32769), () => encode(1, 1.5),
+          () => decode(view.slice(1)), () => decode(new Uint8Array(5)),
+          () => decode(Uint8Array.of(0xa5, 2, 0xd4, 0xfe, 0))
+        ].map(check => {try { check(); return false; } catch (error) {return error.message;}});
+        return [decode(view), decode(encode(0,-32768)), decode(encode(255,32767)), failures];
+      }
+    `;
+      const result = await execute(
+        template.slice(0, template.indexOf("export default")) + vectors,
+      );
+      assert.deepEqual(result.value, [
+        { channel: 2, reading: -300 },
+        { channel: 0, reading: -32768 },
+        { channel: 255, reading: 32767 },
+        [
+          "Invalid channel",
+          "Invalid channel",
+          "Invalid reading",
+          "Invalid reading",
+          "Invalid reading",
+          "Invalid frame",
+          "Invalid frame",
+          "Checksum mismatch",
+        ],
+      ]);
+    },
+  );
+}

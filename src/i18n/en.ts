@@ -2262,6 +2262,7 @@ export const en = {
   "scriptEditor.selectionDeleted": "Selection deleted",
   "scriptEditor.snippets": "Snippets",
   "scriptEditor.insert": "Insert snippet",
+  "scriptEditor.codec": "Frame codec",
   "scriptEditor.echo": "Virtual Echo example",
   "scriptEditor.log": "Log",
   "scriptEditor.delay": "Delay",

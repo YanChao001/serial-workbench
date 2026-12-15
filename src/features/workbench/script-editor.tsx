@@ -279,6 +279,10 @@ export function ScriptEditor({
     });
   }, [breakpoints, activeLine]);
 
+  function disabled(snippet: (typeof scriptSnippets)[number]) {
+    return readOnly || ("wholeFile" in snippet && Boolean(source.trim()));
+  }
+
   function insert(snippet: (typeof scriptSnippets)[number]) {
     const view = editor.current;
     if (!view || readOnly) return;
@@ -311,9 +315,7 @@ export function ScriptEditor({
               size="sm"
               variant="ghost"
               className="justify-start"
-              disabled={
-                readOnly || (snippet.id === "example" && Boolean(source.trim()))
-              }
+              disabled={disabled(snippet)}
               onClick={() => insert(snippet)}
             >
               {t(snippet.label)}
@@ -339,10 +341,7 @@ export function ScriptEditor({
               {scriptSnippets.map((snippet) => (
                 <DropdownMenuItem
                   key={snippet.id}
-                  disabled={
-                    readOnly ||
-                    (snippet.id === "example" && Boolean(source.trim()))
-                  }
+                  disabled={disabled(snippet)}
                   onSelect={() => {
                     insertedFromMenu.current = true;
                     insert(snippet);
