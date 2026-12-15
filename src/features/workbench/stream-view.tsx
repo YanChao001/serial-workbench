@@ -158,7 +158,11 @@ import {
 import { StreamHighlightEditor } from "./stream-highlight-editor";
 import { renderStreamHighlights } from "./stream-highlight-text";
 import { useStreamHighlights } from "./use-stream-highlights";
-import { useStreamRowWindow } from "./use-stream-row-window";
+import {
+  readingPosition,
+  type ReadingPosition,
+  useStreamRowWindow,
+} from "./use-stream-row-window";
 import {
   filterStreamRows,
   streamMatchRanges,
@@ -299,7 +303,16 @@ type ReceiveSnapshot = {
   source: readonly StreamItem[];
 };
 
+export type StreamReadings = Map<
+  string,
+  {
+    sessionId: string;
+    position: ReadingPosition;
+    boundary: StreamReviewBoundary;
+  }
+>;
 export type StreamViewProps = {
+  reading?: { positions: StreamReadings; scope: string; sessionId: string };
   keyboard?: AnsiKeyboardTarget;
   historyLimits?: Readonly<ReceiveHistory>;
   onHistoryLimitsChange?: (value: ReceiveHistory) => void;
@@ -372,6 +385,7 @@ export function StreamView({
   replay = false,
   playbackCursor,
   fixedPageKey,
+  reading,
   allowTerminalLinks = false,
   mappedReceive,
   onOpenCapture,
@@ -492,7 +506,14 @@ export function StreamView({
   const freeze = readDenied ? null : heldSnapshot;
   const frozen = freeze?.display ?? null;
   const rawItems = chartSourceItems ?? items;
-  const [reviewed, setReviewed] = useState<StreamReviewBoundary | null>(null);
+  const [initialReading] = useState(() =>
+    !readDenied && !showAnsi && !showMapped && reading
+      ? reading.positions.get(reading.scope)
+      : undefined,
+  );
+  const [reviewed, setReviewed] = useState<StreamReviewBoundary | null>(
+    initialReading?.boundary ?? null,
+  );
   const [query, setQuery] = useState("");
   const [queryMode, setQueryMode] = useState<"text" | "hex">("text");
   const [searchDirection, setSearchDirection] =
@@ -535,6 +556,32 @@ export function StreamView({
     | undefined
   >(undefined);
   const content = useRef<HTMLDivElement>(null);
+  // 只在视图离开时记录行标识、偏移和未读分界，不保留 DOM、接收正文或冻结快照。
+  const rememberReading = useEffectEvent(() => {
+    if (!reading) return;
+    const { positions, scope } = reading;
+    positions.delete(scope);
+    if (
+      !reviewed ||
+      frozen ||
+      readDenied ||
+      showMapped ||
+      showAnsi ||
+      !viewport.current ||
+      !content.current
+    )
+      return;
+    const position = readingPosition(viewport.current, content.current);
+    if (!position) return;
+    positions.set(scope, {
+      sessionId: reading.sessionId,
+      position,
+      boundary: reviewed,
+    });
+    const oldest = positions.keys().next().value;
+    if (positions.size > 8 && oldest !== undefined) positions.delete(oldest);
+  });
+  useLayoutEffect(() => () => rememberReading(), []);
   const followInset = useRef(0);
   const scrollIntent = useRef<ScrollIntent | null>(null);
   const followingActive = useRef(true);
@@ -1438,6 +1485,7 @@ export function StreamView({
     count: showAnsi || mappedProjection ? 0 : visibleRows.length,
     sourceKey: firstVisibleRow && rowKey(firstVisibleRow),
     scrollResetKey: fixedPageKey,
+    initialReading: initialReading?.position,
     layoutKey: JSON.stringify({
       receiveCodec,
       sendCodec,

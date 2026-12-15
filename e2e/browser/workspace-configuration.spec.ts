@@ -124,6 +124,107 @@ test("a saved workspace chart can be loaded before connecting without starting I
     [],
   );
 });
+test("a restored view keeps its chart and columns when the framing plugin is missing", async ({
+  page,
+}) => {
+  const workspace = configuration.workspace;
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace,
+    drafts: { "meter-view": "01 03" },
+  });
+  await page.goto("./#/");
+  const tab = page.getByRole("tab", { name: "Meter", exact: true });
+  const draft = page.getByRole("textbox", {
+    name: en["workbench.draft"],
+    exact: true,
+  });
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(draft).toHaveValue("01 03");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const name = en["workbench.tools.framing"];
+  const dialog = page.getByRole("dialog", { name });
+  const openChart = async () => {
+    await page
+      .getByRole("button", { name: en["workbench.tools.more"] })
+      .click();
+    await page.getByRole("menuitem", { name }).click();
+    await dialog.getByRole("button", { name: "Load workspace chart" }).click();
+    await expect(
+      dialog.getByRole("textbox", {
+        name: en["workbench.fields.definition"],
+        exact: true,
+      }),
+    ).toHaveValue(definition);
+  };
+  await openChart();
+  await expect(
+    dialog.getByText(en["workbench.framing.unavailable"]),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: en["workbench.framing.openPlugins"] }),
+  ).toHaveAttribute("href", "#/plugins");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue("01 03");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  const save = page.getByRole("button", {
+    name: en["workbench.tools.saveCurrentLayout"],
+    exact: true,
+  });
+  await save.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.workspaceWrites))
+    .toMatchObject([
+      {
+        views: [{ id: "meter-view", chart: workspace.views[0]!.chart }],
+        layout: { fieldColumns: workspace.layout.fieldColumns },
+      },
+    ]);
+  await expect(save).toBeEnabled();
+  const actions = () =>
+    page.evaluate(() => {
+      const { connectCalls, sentBytes, pluginIntents } =
+        window.workbenchFixture;
+      return { connections: connectCalls.length, sentBytes, pluginIntents };
+    });
+  expect(await actions()).toEqual({
+    connections: 1,
+    sentBytes: [],
+    pluginIntents: [],
+  });
+  await page.reload();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await openChart();
+  await expect(
+    dialog.getByText(en["workbench.framing.selectSession"]),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole("button", { name: en["workbench.tools.workspace"], exact: true })
+    .click();
+  const editor = page.getByRole("dialog", {
+    name: en["workbench.tools.workspace"],
+    exact: true,
+  });
+  await editor.getByText("Field table columns", { exact: true }).click();
+  await expect(
+    editor.getByRole("textbox", { name: "Field width (px)" }),
+  ).toHaveValue("168");
+  await expect(
+    editor.getByRole("checkbox", { name: "Show details" }),
+  ).not.toBeChecked();
+  expect(await actions()).toEqual({
+    connections: 0,
+    sentBytes: [],
+    pluginIntents: [],
+  });
+});
 test("exports a selected command and previews a configuration package before applying it", async ({
   page,
 }, info) => {

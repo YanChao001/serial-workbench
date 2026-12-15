@@ -18,6 +18,17 @@ const STREAM_ROW = "[data-stream-row-index]";
 type BlockRange = { start: number; end: number };
 type Interaction = { focused?: string; anchor?: string; focus?: string };
 type RowMeasurement = { rows: number; height: number };
+export type ReadingPosition = { key: string; inset: number; left: number };
+export function readingPosition(
+  log: HTMLDivElement,
+  body: HTMLDivElement,
+): ReadingPosition | undefined {
+  const visible = visibleAnchor(log, body);
+  const key = visible?.row.dataset.streamRowKey;
+  if (visible && key !== undefined)
+    return { key, inset: visible.inset, left: log.scrollLeft };
+}
+
 type ViewportAnchor = {
   row: HTMLElement;
   key: string;
@@ -112,6 +123,7 @@ export function useStreamRowWindow({
   layoutKey,
   sourceKey,
   scrollResetKey,
+  initialReading,
   following,
   viewport,
   body,
@@ -121,6 +133,7 @@ export function useStreamRowWindow({
   layoutKey: string;
   sourceKey?: string;
   scrollResetKey?: number;
+  initialReading?: ReadingPosition;
   following: boolean;
   viewport: RefObject<HTMLDivElement | null>;
   body: RefObject<HTMLDivElement | null>;
@@ -133,9 +146,38 @@ export function useStreamRowWindow({
   }>();
   const [height, setHeight] = useState(0);
   const [width, setWidth] = useState(0);
-  const [position, setPosition] = useState<BlockRange>();
+  // 初次挂载直接渲染原记录所在的行组，避免先渲染尾部再按旧像素猜测位置。
+  const [position, setPosition] = useState<BlockRange | undefined>(() => {
+    if (!initialReading || !enabled) return;
+    const block = Math.floor(
+      Math.max(0, findRow(initialReading.key)) / ROWS_PER_BLOCK,
+    );
+    return {
+      start: Math.max(0, block - OVERSCAN_BLOCKS),
+      end: block + 1 + OVERSCAN_BLOCKS,
+    };
+  });
   const [interaction, setInteraction] = useState<Interaction>({});
   const anchor = useRef<ViewportAnchor | undefined>(undefined);
+  useLayoutEffect(() => {
+    const log = viewport.current;
+    const root = body.current;
+    if (!initialReading || !log || !root) return;
+    const row = Array.from(root.querySelectorAll<HTMLElement>(STREAM_ROW)).find(
+      (candidate) => candidate.dataset.streamRowKey === initialReading.key,
+    );
+    // 被裁掉的历史不能再定位，保留阅读模式并从当前最早一条开始。
+    if (!row) return;
+    log.scrollLeft = initialReading.left;
+    anchor.current = {
+      row,
+      key: initialReading.key,
+      inset: initialReading.inset,
+      scrollTop: log.scrollTop,
+      measurementKey: "",
+      viewportHeight: log.clientHeight,
+    };
+  }, [initialReading, viewport, body]);
   const scrollScope = useRef(scrollResetKey);
   const syncObservedRows = useRef<(() => void) | undefined>(undefined);
   const indexOfRow = useEffectEvent(findRow);

@@ -144,7 +144,11 @@ import {
 } from "./workspace-model";
 import { canWriteSession } from "./session-write";
 import { CONFIG_FIELDS, sameSerialConfiguration } from "./serial-configuration";
-import { StreamView, type StreamViewProps } from "./stream-view";
+import {
+  StreamView,
+  type StreamReadings,
+  type StreamViewProps,
+} from "./stream-view";
 import type { StreamBookmark } from "./stream-location";
 import type {
   ChartSourceReveal,
@@ -3176,22 +3180,47 @@ export function WorkspaceLayout({
     watchActions: watchAvailableActions,
   });
   // 空视图在 Host 就绪前后保持挂载。切换接收来源后再创建新的视图。
-  const receiveViewKey = JSON.stringify(
-    sessionId
-      ? [
-          nativeOwnershipKey,
-          workspaceKey,
-          workspaceSelection,
-          selected,
-          sessionId,
-          session?.sessionEpoch,
-        ]
-      : [selected ?? "unconnected"],
+  const readingKey = useCallback(
+    (tab: string | undefined, id: string, epoch?: string) =>
+      JSON.stringify([
+        nativeOwnershipKey,
+        workspaceKey,
+        workspaceSelection,
+        tab,
+        id,
+        epoch,
+      ]),
+    [nativeOwnershipKey, workspaceKey, workspaceSelection],
   );
+  const receiveViewKey = sessionId
+    ? readingKey(selected, sessionId, session?.sessionEpoch)
+    : JSON.stringify([selected ?? "unconnected"]);
   const receiveScope =
     nativeErrorCode(stream?.error) === "PERMISSION_DENIED"
       ? undefined
       : receiveViewKey;
+  const [readingPositions] = useState<StreamReadings>(() => new Map());
+  // 关闭视图、切换工作区或会话换代时释放旧分界。流追加不重建标签索引。
+  useLayoutEffect(() => {
+    if (!readingPositions.size) return;
+    const live = new Set<string>();
+    for (const tab of tabs) {
+      const source = state.sessions.find((s) => s.sessionId === tab.sessionId);
+      if (source?.state === "open")
+        live.add(readingKey(tab.id, source.sessionId, source.sessionEpoch));
+    }
+    for (const scope of readingPositions.keys())
+      if (!live.has(scope)) readingPositions.delete(scope);
+  }, [tabs, state.sessions, readingKey, readingPositions]);
+  useLayoutEffect(() => {
+    for (const [scope, entry] of readingPositions) {
+      if (
+        nativeErrorCode(state.streams.get(entry.sessionId)?.error) ===
+        "PERMISSION_DENIED"
+      )
+        readingPositions.delete(scope);
+    }
+  }, [state.streams, readingPositions]);
   const activeReceiveScope = useRef(receiveScope);
   activeReceiveScope.current = receiveScope;
   const currentChartLink =
@@ -3738,6 +3767,15 @@ export function WorkspaceLayout({
                 : undefined
             }
             key={receiveViewKey}
+            reading={
+              session?.state === "open" && !isCapture && !isReplay
+                ? {
+                    positions: readingPositions,
+                    scope: receiveViewKey,
+                    sessionId: session.sessionId,
+                  }
+                : undefined
+            }
             items={items}
             chartSourceItems={sourceItems}
             chartReveal={currentChartLink?.reveal}

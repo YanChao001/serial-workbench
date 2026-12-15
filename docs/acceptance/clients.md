@@ -96,7 +96,10 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 - 比较旧工作区的 184 和 224 px 默认侧栏，预览应忽略两者之间的差异。手动设为同一数字时，预览须显示从当前默认宽度到手动宽度的变化，反向导入同理。
 - 配置摘要显示恢复后的宽度，按工作台的上下限计算。仅预览不写回。见 `workspace-import.test.ts` 和 `workspace-configuration.spec.ts`。
 - 在「工作区 → 字段表列设置」把值列设为 192 px，隐藏单位，保存并重载。用受控帧核对实时字段表的实际列宽、隐藏状态与质量提示。清空宽度恢复自动分配，「重置列设置」恢复全部默认值。错误宽度不得写入。见 `framing-tool.spec.ts`、`structured-field-table.test.tsx` 和 `workspace-editor.test.tsx`。
-- 通过 `shared_documents_host` 核对列设置的读写、导出、非法宽度拒绝和过期修订冲突。配置包预览应展示自定义宽度与隐藏列。待验跨窗独立阅读位置和缺插件恢复。
+- 通过 `shared_documents_host` 核对列设置的读写、导出、非法宽度拒绝和过期修订冲突。配置包预览应展示自定义宽度与隐藏列。
+- `session-window.spec.ts` 用两窗接收同一批受控帧。一窗上滚并切换设置页和标签，另一窗继续跟尾且草稿焦点不变。回到第一窗核对阅读位置和未发送草稿，选择「返回最新」后再切换仍跟尾。`receive-history.spec.ts` 另验虚拟化长历史在窗口变宽和切换标签后仍显示原记录。
+- `workspace-configuration.spec.ts` 验证缺少分帧插件时仍可加载已保存的图表，显示插件入口，显式保存并重开后保留视图、图表及列设置。恢复不自动发送、安装或连接。
+- 待与 UX-05 联验面板停靠位置的保存、切换和恢复。
 
 ## 跨窗查看会话（SESS-01）
 
