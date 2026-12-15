@@ -1152,6 +1152,34 @@ async fn final_fix_finished_capacity_failure_preserves_evidence_and_allows_host_
 }
 
 #[tokio::test]
+async fn published_capture_reference_immediately_exposes_the_live_summary() {
+    let f = Fixture::new(CaptureLimits::default()).await;
+    for append in [false, true] {
+        let mut gate =
+            f.h.host
+                .inner
+                .capture_api
+                .capture_start_evidence_gate()
+                .arm();
+        let (owner, live) = f.start(append).await;
+        gate.entered().await;
+        let status = f.capture_status(&live).await;
+        assert_eq!(
+            status.owner_operation_id.as_ref(),
+            Some(&owner.operation_id)
+        );
+        assert_eq!(status.summary.state, CaptureState::Recording);
+        gate.release();
+        f.tx("AQ==").await;
+        f.written(&live, status.summary.watermarks.written.get() + 3)
+            .await;
+        let (stopped, finished) = f.stop(&owner, &live).await;
+        assert_eq!(stopped.state, OperationState::Succeeded);
+        assert_eq!(finished.state, OperationState::Succeeded);
+    }
+}
+
+#[tokio::test]
 async fn final_fix_host_append_records_real_pause_gap_without_damaging_old_segment() {
     let f = Fixture::new(CaptureLimits::default()).await;
     let (owner, live) = f.start(false).await;
