@@ -5233,10 +5233,12 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/55",
-          "https://github.com/YanChao001/serial-workbench/pull/123"
+          "https://github.com/YanChao001/serial-workbench/pull/123",
+          "https://github.com/YanChao001/serial-workbench/pull/681",
+          "https://github.com/YanChao001/serial-workbench/pull/684"
         ]
       },
       "hardware": {
