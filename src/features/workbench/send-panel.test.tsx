@@ -1150,6 +1150,48 @@ it("requires opting into Enter again after loading another command", () => {
   expect(send).not.toHaveBeenCalled();
 });
 
+it("blocks a bare CRLF when line remapping removes the entire body", () => {
+  const observed = vi.fn();
+  const send = vi.fn().mockResolvedValue(operation());
+  const panel = (draft: string) => (
+    <SendPanel
+      session={session()}
+      draft={draft}
+      onDraftChange={() => {}}
+      labels={labels}
+      onSend={send}
+      onPreviewChange={readPreview(observed)}
+      terminalSettings={{
+        ...defaults.settings.terminal,
+        lineEnding: { kind: "crlf" },
+      }}
+      sendRemap={{
+        newline: "keep",
+        backspace: "apply",
+        letterCase: "keep",
+        replacements: [{ source: "X", replacement: "" }],
+      }}
+    />
+  );
+  const { rerender } = render(panel("PING"));
+  fireEvent.click(screen.getByRole("radio", { name: labels.lineInput }));
+  for (const draft of ["X", "A\b"]) {
+    rerender(panel(draft));
+    const input = screen.getByRole("textbox", { name: labels.draft });
+    const button = screen.getByRole("button", { name: labels.send });
+    expect(input).toHaveValue(draft);
+    expect(button).toBeDisabled();
+    expect(observed).toHaveBeenLastCalledWith(null);
+    fireEvent.click(button);
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  }
+  expect(send).not.toHaveBeenCalled();
+  rerender(panel("PX"));
+  expect(observed).toHaveBeenLastCalledWith(Uint8Array.of(80, 13, 10));
+  expect(screen.getByRole("button", { name: labels.send })).toBeEnabled();
+});
+
 it("blocks pasted rows and empty line previews without losing the text or sending a bare suffix", () => {
   const observed = vi.fn();
   const send = vi.fn();

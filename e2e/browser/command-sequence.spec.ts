@@ -531,6 +531,135 @@ test("a cursor for another Raw scope cannot start a sequence", async ({
   ).toBe(0);
 });
 
+test("line input records one CRLF and replays exact bytes independently of RX width", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    automation: { action, state: "ready" },
+    manualSendReceipts: true,
+  });
+  await selectSerial(page);
+  const send = page.getByRole("region", { name: "Send", exact: true });
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const draft = send.getByRole("textbox", { name: "Send draft" });
+  const recorder = send.getByRole("button", { name: "Record manual sends" });
+  const hex = receive.getByRole("radio", { name: "HEX", exact: true });
+  await hex.click();
+  const options = receive.getByRole("button", { name: "Display options" });
+  await options.click();
+  const width = page.getByRole("combobox", { name: "HEX bytes per line" });
+  await width.click();
+  await page.getByRole("option", { name: "8", exact: true }).click();
+  await width.press("Escape");
+  const sample = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (sample?.kind !== "source") throw Error("Missing RX sample");
+  const events: unknown[] = [
+    {
+      kind: "source",
+      event: {
+        ...sample.event,
+        payload: { bytesBase64: "QUJDREVGR0hJ", byteStart: "0", byteEnd: "9" },
+      },
+    },
+  ];
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    events,
+  );
+  const rx = receive.locator("[data-direction=rx] [data-hex-source]");
+  const rows = "41 42 43 44 45 46 47 48\n49";
+  await expect(rx).toHaveText(rows, { useInnerText: true });
+  const line = send.getByRole("radio", { name: "Line", exact: true });
+  await line.click();
+  const ending = send.getByRole("combobox", { name: "Line ending" });
+  await ending.click();
+  await page.getByRole("option", { name: "CRLF", exact: true }).click();
+  await draft.fill("XPING");
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Character remapping", exact: true })
+    .click();
+  const mapping = page.getByRole("dialog", { name: "Character remapping" });
+  await mapping.getByRole("radio", { name: "Send preview" }).click();
+  await mapping.getByRole("button", { name: "Add replacement" }).click();
+  await mapping.getByRole("textbox", { name: "Source character" }).fill("X");
+  await mapping.getByRole("textbox", { name: "Replacement text" }).clear();
+  await mapping.getByRole("button", { name: "Apply to send" }).click();
+  await expect(mapping.getByRole("status")).toHaveText("Send mapping active");
+  await page.keyboard.press("Escape");
+  await expect(mapping).toBeHidden();
+  await recorder.click();
+  await page
+    .getByRole("button", { name: "Start recording", exact: true })
+    .click();
+  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  for (const invalid of ["A\nB", "", "X"]) {
+    await draft.fill(invalid);
+    await expect(
+      send.getByRole("button", { name: "Send", exact: true }),
+    ).toBeDisabled();
+    await draft.press("Enter");
+    await expect(draft).toHaveValue(invalid);
+  }
+  await draft.fill("XPING");
+  await draft.press("Shift+Enter");
+  await draft.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await draft.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await expect(draft).toHaveValue("XPING");
+  expect(await writes()).toEqual([]);
+  await draft.press("Enter");
+  await expect.poll(writes).toEqual(["UElORw0K"]);
+  await recorder.click();
+  await expect(page.getByText("Confirmed sends: 1.")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Stop recording", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Review in command sequence" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Command sequence",
+    exact: true,
+  });
+  const definition = await dialog
+    .getByRole("textbox", { name: "Sequence definition (JSON)" })
+    .inputValue();
+  expect(JSON.parse(definition)).toMatchObject({
+    version: 1,
+    steps: [{ kind: "send", hex: "50 49 4E 47 0D 0A", writeWaitMs: 1001 }],
+  });
+  const runs = () =>
+    page.evaluate(
+      (actionId) =>
+        window.workbenchFixture.invocations
+          .filter((call) => call.actionId === actionId)
+          .map((call) => call.params.definition),
+      builtinCommandSequenceAction,
+    );
+  expect(await runs()).toEqual([]);
+  await dialog.getByRole("button", { name: "Run sequence" }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Command sequence completed.",
+  );
+  expect(await runs()).toEqual([definition]);
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("dialog", { name: "Save unfinished work" })
+    .getByRole("button", { name: "Discard and continue" })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(line).toBeChecked();
+  await expect(ending).toHaveText("CRLF");
+  await expect(hex).toBeChecked();
+  await expect.poll(() => rx.allTextContents()).toEqual([rows]);
+  expect(await writes()).toEqual(["UElORw0K"]);
+});
+
 test("records composer bytes and confirmed receive selections, then replays only when asked", async ({
   page,
 }) => {

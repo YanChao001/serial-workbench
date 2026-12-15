@@ -461,6 +461,7 @@ export function SendPanel({
         const mapped = remapCharacters(draft, sendRemap, TX_MAX_BYTES);
         if (!mapped.ok) return { invalid: true, reason: "limit" };
         text = mapped.text;
+        if (lineInput && !text) return { invalid: false };
         if (lineInput && /[\r\n]/.test(text))
           return { invalid: true, reason: "lineBreak" };
         source = {
