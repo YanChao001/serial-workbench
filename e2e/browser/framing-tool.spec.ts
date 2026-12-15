@@ -1631,6 +1631,7 @@ test("the Modbus master timeline uses the selected Host session and shows split 
     .getByRole("combobox", { name: en["workbench.timeline.retry"] })
     .click();
   await page.getByRole("option", { name: "1", exact: true }).click();
+  const submitted = await request.inputValue();
   await send.click();
   const result = timeline.getByRole("region", {
     name: en["workbench.timeline.result"],
@@ -1650,6 +1651,23 @@ test("the Modbus master timeline uses the selected Host session and shows split 
     result.getByText("1199.000 ms · #6", { exact: true }),
   ).toBeVisible();
   await expect(result.getByText("6.500 ms", { exact: true })).toBeVisible();
+  await request.fill("00");
+  await timeline
+    .getByRole("spinbutton", { name: en["workbench.timeline.lateWindow"] })
+    .fill("500");
+  await expect(result.getByText(submitted, { exact: true })).toBeVisible();
+  await expect(result).toContainText("Initial request · TCP · Gateway");
+  await expect(result).toContainText(
+    "Late window (ms) 100 · Timeouts / attempts 1/2 · Of which late 0",
+  );
+  expect(
+    await page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          (item) => item.actionId === "swb.reference.modbus.transaction",
+        ).length,
+    ),
+  ).toBe(1);
   await expect(
     result.getByText("#7–#8 · [11, 22)", { exact: true }),
   ).toBeVisible();
