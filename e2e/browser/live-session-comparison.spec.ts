@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { StreamItem } from "../../packages/contracts/src/index";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -61,9 +61,22 @@ async function scrollTo(log: Locator, row: number) {
   );
 }
 
-test("live comparison links two authorized scroll positions and keeps the other position when evidence is missing", async ({
-  page,
-}, info) => {
+async function appendRecords(page: Page, start: number, count: number) {
+  expect(
+    await page.evaluate(
+      ([leftItems, rightItems]) => [
+        window.workbenchFixture.emitRaw(leftItems, "second-session"),
+        window.workbenchFixture.emitRaw(rightItems, "session"),
+      ],
+      [
+        records("second-session", true, start, count),
+        records("session", false, start, count),
+      ] as [unknown[], unknown[]],
+    ),
+  ).toEqual([1, 1]);
+}
+
+async function openComparison(page: Page) {
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
     secondDevice: {
@@ -91,18 +104,7 @@ test("live comparison links two authorized scroll positions and keeps the other 
     )
     .toBe(2);
 
-  expect(
-    await page.evaluate(
-      ([a, b]) => [
-        window.workbenchFixture.emitRaw(a, "second-session"),
-        window.workbenchFixture.emitRaw(b, "session"),
-      ],
-      [records("second-session", true), records("session", false)] as [
-        unknown[],
-        unknown[],
-      ],
-    ),
-  ).toEqual([1, 1]);
+  await appendRecords(page, 0, 76);
 
   const menu = page.getByRole("button", {
     name: "Workspace menu",
@@ -113,6 +115,13 @@ test("live comparison links two authorized scroll positions and keeps the other 
     .getByRole("menuitem", { name: "Compare live sessions", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "Compare live sessions" });
+  return { menu, dialog };
+}
+
+test("live comparison links two authorized scroll positions and keeps the other position when evidence is missing", async ({
+  page,
+}, info) => {
+  const { menu, dialog } = await openComparison(page);
   const left = dialog.getByRole("region", {
     name: "Session A receive records",
   });
@@ -207,18 +216,7 @@ test("live comparison links two authorized scroll positions and keeps the other 
       log.evaluate((el) => ({ top: el.scrollTop, height: el.scrollHeight })),
     ),
   );
-  expect(
-    await page.evaluate(
-      ([leftItems, rightItems]) => [
-        window.workbenchFixture.emitRaw(leftItems, "second-session"),
-        window.workbenchFixture.emitRaw(rightItems, "session"),
-      ],
-      [
-        records("second-session", true, 76, 3),
-        records("session", false, 76, 3),
-      ] as [unknown[], unknown[]],
-    ),
-  ).toEqual([1, 1]);
+  await appendRecords(page, 76, 3);
   for (const [index, log] of [left, right].entries()) {
     const previous = positions[index]!;
     await expect
@@ -264,6 +262,73 @@ test("live comparison links two authorized scroll positions and keeps the other 
   await dialog.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(menu).toBeFocused();
+});
+
+test("device timeline links RX cursors, holds a selection during incoming data and resumes live updates", async ({
+  page,
+}, info) => {
+  const { dialog } = await openComparison(page);
+  await dialog.getByRole("button", { name: "Device timeline" }).click();
+  const timeline = dialog.getByRole("region", { name: "Device timeline" });
+  const follow = timeline.getByRole("button", { name: "Follow latest" });
+  const cursor = (name: string) =>
+    timeline
+      .getByRole("group", { name, exact: true })
+      .getByRole("slider", { name: "RX cursor" });
+  const peer = cursor("Peer serial");
+  const local = cursor("Virtual serial");
+  async function expectPositions(a: number, b: number) {
+    await expect(peer).toHaveAttribute("aria-valuenow", String(a));
+    await expect(local).toHaveAttribute("aria-valuenow", String(b));
+  }
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  // Reader gaps are boundaries, not RX samples on the second track.
+  await expectPositions(75, 74);
+  await local.press("Home");
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await expectPositions(0, 0);
+  await local.press("ArrowRight");
+  await expectPositions(1, 1);
+  await appendRecords(page, 76, 3);
+  await expect(peer).toHaveAttribute("aria-valuemax", "78");
+  await expect(local).toHaveAttribute("aria-valuemax", "77");
+  await expectPositions(1, 1);
+  // Peer 400 ms lies between 391 and 411 ms across the missing RX event.
+  await peer.press("Home");
+  for (let pageIndex = 0; pageIndex < 4; pageIndex++)
+    await peer.press("PageUp");
+  await expect(peer).toHaveAttribute("aria-valuenow", "40");
+  const unmatched = timeline
+    .getByRole("group", { name: "Virtual serial", exact: true })
+    .getByText("No matching RX");
+  await expect(unmatched).toBeVisible();
+  await follow.click();
+  await expect(unmatched).toBeHidden();
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  await expectPositions(78, 77);
+  await appendRecords(page, 79, 2);
+  await expectPositions(80, 79);
+  const toggle = timeline.getByRole("button", {
+    name: "Peer serial",
+    exact: true,
+  });
+  await toggle.click();
+  await expect(peer).toHaveCount(0);
+  await expect(local).toHaveAttribute("aria-valuenow", "79");
+  await toggle.click();
+  await expectPositions(80, 79);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+  ).toBe(2);
+  for (const width of [1240, 420]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect
+      .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    await dialog.screenshot({
+      path: info.outputPath("device-timeline-" + width + ".png"),
+    });
+  }
 });
 
 test("Chinese narrow workbench explains how to choose two live sessions", async ({

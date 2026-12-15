@@ -1,3 +1,4 @@
+import { column, timelineTracks } from "./device-timeline-model";
 import { expect, it } from "vitest";
 import type { StreamItem } from "@serial-workbench/contracts";
 import {
@@ -143,4 +144,31 @@ it("rejects out-of-tolerance records but accepts exact observed time at a bounda
     key: "41:0",
     timeDeltaNs: 0n,
   });
+});
+
+it("shares exact nanosecond bounds only within one Host instance and discards a regressed segment", () => {
+  const base = 9007199254740999n;
+  const lane = (source: typeof first, delta: number[]) => ({
+    source,
+    identity: JSON.stringify(source),
+    label: source.sessionId,
+    trimmed: false,
+    unavailable: false,
+    items: delta.map((n, i) =>
+      rx(source, String(i), "0", "1", String(base + BigInt(n))),
+    ),
+  });
+  const [a, b, c, d] = timelineTracks([
+    lane(first, [20, 0, 1]),
+    lane(second, [2]),
+    lane({ ...first, hostId: "other" }, [5]),
+    lane({ ...first, instanceEpoch: "2" }, [6]),
+  ]);
+  expect(a!.trimmed).toBe(true);
+  expect(a!.samples).toHaveLength(2);
+  expect(a!.axis).toEqual({ start: base, end: base + 2n });
+  expect(b!.axis).toEqual(a!.axis);
+  expect(column(base + 1n, a!.axis!)).toBe(127);
+  expect(c!.axis?.start).toBe(base + 5n);
+  expect(d!.axis?.start).toBe(base + 6n);
 });

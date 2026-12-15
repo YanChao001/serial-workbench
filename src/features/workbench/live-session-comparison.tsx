@@ -11,6 +11,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import type { HostState } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
+import { DeviceTimeline } from "./device-timeline";
 import { distinctWorkspaceLabels } from "./workspace-model";
 import { sliceRawBytes } from "./stream-model";
 import {
@@ -81,10 +82,8 @@ export default function LiveSessionComparison({
           ?.systemName ?? session.deviceId,
     })),
   );
-  const sources = sides.map((side) => {
-    const session = sessions.find(
-      (candidate) => candidate.sessionId === selection[side],
-    );
+  const [timeline, setTimeline] = useState(false);
+  function sourceFor(session: HostState["sessions"][number] | undefined) {
     const view = session && state.streams.get(session.sessionId);
     const subscriptionId = view?.error ? undefined : view?.sourceSubscriptionId;
     const source =
@@ -97,93 +96,124 @@ export default function LiveSessionComparison({
           }
         : undefined;
     return {
-      side,
       identity: JSON.stringify([source, subscriptionId]),
       source,
       items: subscriptionId ? (view?.sourceItems ?? emptyStream) : emptyStream,
       unavailable: !subscriptionId,
       trimmed: Boolean(subscriptionId && view?.trimmed),
     };
-  });
+  }
+  const sources = sides.map((side) => ({
+    side,
+    ...sourceFor(
+      sessions.find((candidate) => candidate.sessionId === selection[side]),
+    ),
+  }));
+  const lanes = timeline
+    ? sessions.map((session, index) => ({
+        ...sourceFor(session),
+        label: choices[index]!.label,
+      }))
+    : [];
   const rules = receiveComparisonModes.map((value) => ({
     value,
     label: t(`liveCompare.mode.${value}`),
   }));
   return (
     <div className="workbench-live-compare">
-      <div className="workbench-live-compare-actions">
-        <OptionsSelect
-          label={t("liveCompare.rule")}
-          triggerRef={alignmentTrigger}
-          options={rules}
-          value={mode}
-          onValueChange={(value) => {
-            const next = receiveComparisonModes.find(
-              (entry) => entry === value,
-            );
-            if (next)
-              setPolicy((current) => ({
-                ...current,
-                mode: next,
-                revision: current.revision + 1,
-              }));
-          }}
+      <Button
+        size="sm"
+        variant={timeline ? "secondary" : "outline"}
+        className="justify-self-start"
+        aria-pressed={timeline}
+        onClick={() => setTimeline(!timeline)}
+      >
+        {t("liveCompare.timeline")}
+      </Button>
+      {timeline ? (
+        <DeviceTimeline
+          key={JSON.stringify(lanes.map((lane) => lane.identity))}
+          lanes={lanes}
         />
-        <Button
-          size="sm"
-          variant={linked ? "secondary" : "outline"}
-          aria-pressed={linked}
-          onClick={() =>
-            setPolicy((current) => ({
-              ...current,
-              linked: !current.linked,
-              revision: current.revision + 1,
-            }))
-          }
-        >
-          {t("liveCompare.link")}
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {t(`liveCompare.rule.${mode}`, { ms: receiveComparisonToleranceMs })}
-      </p>
-      {sessions.length < 2 && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("liveCompare.needSessions")}
-        </p>
+      ) : (
+        <>
+          <div className="workbench-live-compare-actions">
+            <OptionsSelect
+              label={t("liveCompare.rule")}
+              triggerRef={alignmentTrigger}
+              options={rules}
+              value={mode}
+              onValueChange={(value) => {
+                const next = receiveComparisonModes.find(
+                  (entry) => entry === value,
+                );
+                if (next)
+                  setPolicy((current) => ({
+                    ...current,
+                    mode: next,
+                    revision: current.revision + 1,
+                  }));
+              }}
+            />
+            <Button
+              size="sm"
+              variant={linked ? "secondary" : "outline"}
+              aria-pressed={linked}
+              onClick={() =>
+                setPolicy((current) => ({
+                  ...current,
+                  linked: !current.linked,
+                  revision: current.revision + 1,
+                }))
+              }
+            >
+              {t("liveCompare.link")}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t(`liveCompare.rule.${mode}`, {
+              ms: receiveComparisonToleranceMs,
+            })}
+          </p>
+          {sessions.length < 2 && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("liveCompare.needSessions")}
+            </p>
+          )}
+          <LinkedPanes
+            policy={policy}
+            panes={sources.map((pane) => {
+              const side = pane.side;
+              const other = side === "left" ? "right" : "left";
+              const label = t(`liveCompare.${side}`);
+              return {
+                ...pane,
+                label,
+                picker: (
+                  <OptionsSelect
+                    label={label}
+                    placeholder={t("liveCompare.choose")}
+                    disabled={choices.every(
+                      (choice) => choice.value === selection[other],
+                    )}
+                    options={choices.filter(
+                      (choice) => choice.value !== selection[other],
+                    )}
+                    value={
+                      choices.some((choice) => choice.value === selection[side])
+                        ? (selection[side] ?? "")
+                        : ""
+                    }
+                    onValueChange={(id) =>
+                      setSelection((current) => ({ ...current, [side]: id }))
+                    }
+                  />
+                ),
+              };
+            })}
+          />
+        </>
       )}
-      <LinkedPanes
-        policy={policy}
-        panes={sources.map((pane) => {
-          const side = pane.side;
-          const other = side === "left" ? "right" : "left";
-          const label = t(`liveCompare.${side}`);
-          return {
-            ...pane,
-            label,
-            picker: (
-              <OptionsSelect
-                label={label}
-                placeholder={t("liveCompare.choose")}
-                disabled={choices.every(
-                  (choice) => choice.value === selection[other],
-                )}
-                options={choices.filter(
-                  (choice) => choice.value !== selection[other],
-                )}
-                value={
-                  choices.some((choice) => choice.value === selection[side])
-                    ? (selection[side] ?? "")
-                    : ""
-                }
-                onValueChange={(id) =>
-                  setSelection((current) => ({ ...current, [side]: id }))
-                }
-              />
-            ),
-          };
-        })}
-      />
     </div>
   );
 }
