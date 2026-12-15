@@ -1244,7 +1244,11 @@ for (const {
   });
 }
 
-async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
+async function openSteppedReplay(
+  page: Page,
+  payloads: readonly Buffer[],
+  theme?: "light" | "dark",
+) {
   const hostId = "workbench-gui-host";
   let byteEnd = 0;
   const records: ReplayRecord[] = payloads.map((body, index) => {
@@ -1286,10 +1290,14 @@ async function openSteppedReplay(page: Page, payloads: readonly Buffer[]) {
       },
     };
   });
-  return openReplayRecords(page, records);
+  return openReplayRecords(page, records, theme);
 }
 
-async function openReplayRecords(page: Page, records: ReplayRecord[]) {
+async function openReplayRecords(
+  page: Page,
+  records: ReplayRecord[],
+  theme?: "light" | "dark",
+) {
   const hostId = "workbench-gui-host";
   const replaySession = {
     ...session("fixture-playback"),
@@ -1304,6 +1312,7 @@ async function openReplayRecords(page: Page, records: ReplayRecord[]) {
   await seedWorkbenchFixture(page, {
     language: "en",
     hostStart: "pending",
+    theme,
     replay: {
       session: replaySession,
       files: {},
@@ -1334,6 +1343,107 @@ async function openReplayRecords(page: Page, records: ReplayRecord[]) {
 
   const panel = page.getByRole("region", { name: "Replay", exact: true });
   return { panel, scope, target };
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`replay protocol colors and field details follow frame changes in ${theme} mode`, async ({
+    page,
+  }) => {
+    const { panel } = await openSteppedReplay(
+      page,
+      [Buffer.from("a501010708a502010809", "hex")],
+      theme,
+    );
+    await expect
+      .poll(() =>
+        page
+          .locator("html")
+          .evaluate((root) => root.classList.contains("dark")),
+      )
+      .toBe(theme === "dark");
+    await panel
+      .getByRole("button", { name: "Read replay", exact: true })
+      .click();
+    await panel
+      .getByRole("button", { name: "Replay field chart", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Replay field chart" });
+    await dialog
+      .getByRole("textbox", { name: "First frame byte offset" })
+      .fill("0");
+    await dialog
+      .getByRole("textbox", { name: en["workbench.framing.fixedLength"] })
+      .fill("5");
+    await dialog
+      .getByRole("button", { name: en["workbench.framing.scan"] })
+      .click();
+    const definition = dialog.getByRole("textbox", {
+      name: en["workbench.fields.definition"],
+    });
+    const fields = ["header", "address", "length", "payload", "checksum"].map(
+      (id, byteOffset) => ({
+        id,
+        kind: "integer",
+        byteOffset,
+        width: 1,
+        order: "big",
+      }),
+    );
+    const document = { version: "1", byteLength: 5, fields };
+    await definition.fill(JSON.stringify(document));
+    const decode = dialog.getByRole("button", {
+      name: en["workbench.fields.decode"],
+    });
+    await decode.click();
+    const map = dialog.getByRole("region", {
+      name: en["workbench.fields.byteMap"],
+    });
+    const source = map.getByRole("region", {
+      name: en["workbench.fields.source"],
+    });
+    const roleButtons = map.getByRole("group").getByRole("button");
+    await expect(roleButtons).toHaveCount(5);
+    const colors = await roleButtons.evaluateAll((nodes) =>
+      nodes.map((node) => getComputedStyle(node).backgroundColor),
+    );
+    expect(new Set(colors).size).toBe(5);
+    expect(
+      await source
+        .getByRole("button")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => getComputedStyle(node).backgroundColor),
+        ),
+    ).toEqual(colors);
+    const payload = map.getByRole("button", { name: "payload", exact: true });
+    for (const width of [1240, 420]) {
+      await page.setViewportSize({ width, height: 760 });
+      await payload.press("Enter");
+      await expect(payload).toHaveAccessibleDescription(
+        /7.*Bytes \[3, 4\).*07/,
+      );
+      await expect
+        .poll(() => map.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+    }
+    await map.getByRole("combobox", { name: "Display role" }).click();
+    await page.getByRole("option", { name: "Address", exact: true }).click();
+    await dialog.getByRole("combobox", { name: "Source bytes" }).click();
+    await page
+      .getByRole("option", { name: "Bytes [5, 10)", exact: true })
+      .click();
+    await expect(source).toHaveText("A5 02 01 08 09");
+    await expect(map.getByText("Bytes [3, 4)")).toHaveCount(0);
+    await decode.click();
+    await expect(payload).toHaveAttribute("data-field-role", "address");
+    await expect(payload).toHaveAccessibleDescription(/8.*Bytes \[8, 9\).*08/);
+    await definition.fill(
+      JSON.stringify({ ...document, fields: fields.slice(0, 4) }),
+    );
+    await decode.click();
+    await expect(payload).toHaveAttribute("data-field-role", "payload");
+    await expect(payload).toHaveAttribute("aria-pressed", "false");
+    await expect(source.locator("[data-unclassified-bytes]")).toHaveText("09");
+  });
 }
 
 for (const paired of [true, false]) {

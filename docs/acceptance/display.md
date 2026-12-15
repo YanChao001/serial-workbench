@@ -90,7 +90,9 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 在分帧或只读回放的字段预览选择一帧。先显示完整 HEX，再显示可选字段及其说明。窄窗让十六进制段和字段按钮自然换行，详情置于字段之后。宽窄版均可用键盘选择字段，详情显示值、原始字节、绝对半开区间和适用的位范围。
 
-定义中的校验类型与名称为 `header`、`address`、`length`、`payload`、`checksum` 的字段提供初始颜色。用户可为当前定义选定展示角色。任意名称的字段默认保留普通字节颜色。共享同一字节的字段可分别用字段按钮检查。解析失败后保留可读的完整原始 HEX。复验未覆盖字节、多个字段共用字节、明暗、错误定义、选择其他帧和只读回放。
+定义中的校验类型与名称为 `header`、`address`、`length`、`payload`、`checksum` 的字段提供初始颜色。用户可为当前定义选定展示角色。任意名称的字段默认保留普通字节颜色。共享同一字节的字段可分别用字段按钮检查。解析失败后保留可读的完整原始 HEX。选中字段按钮后，辅助技术可读取对应详情。切换帧后清除旧详情，重新解码时保留当前定义的角色设置。修改定义会重置角色与选择。
+
+[软件验收](https://github.com/YanChao001/serial-workbench/pull/655)用 `pnpm exec vitest run protocol-byte-map` 核对共享字节 `12` 的高四位 [4, 8) 为 1、低四位 [0, 4) 为 2。位范围相对字段，字节范围相对数据源。用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --workers=1 -g "replay protocol colors|the workbench scans only visible"` 核对明暗主题下五类字节与字段同色、420 和 1240 像素宽度的键盘操作、只读切帧、未覆盖字节及错误定义回退。
 
 ## 静默分帧（DISP-09）
 
