@@ -78,14 +78,44 @@ describe("Crash recovery on the real desktop", () => {
         { timeoutMsg: "The interrupted recording tab was not selected" },
       );
       // Narrow toolbars can ellipsize the summary. Verify the full visible state in its details.
-      await byText("*[@role='status']", incomplete, panelPath).waitForExist();
-      await click(
-        $(
-          panelSelector +
-            ' [data-slot="toolbar-status"] button[aria-description=' +
-            JSON.stringify(incomplete) +
-            "]",
-        ),
+      await byText("*[@role='status']", incomplete, panelPath).waitForExist({
+        timeoutMsg:
+          "The read-only recording did not report its incomplete state",
+      });
+      const triggerSelector =
+        panelSelector +
+        ' [data-slot="toolbar-status"] button[aria-description=' +
+        JSON.stringify(incomplete) +
+        "]";
+      // The restored panes can resize after the recording toolbar first appears.
+      let previous;
+      await browser.waitUntil(
+        async () => {
+          const bounds = await browser.execute((selector) => {
+            const button = document.querySelector(selector);
+            if (!button) return null;
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              x + width / 2,
+              y + height / 2,
+            );
+            return button.contains(hit)
+              ? [x, y, width, height].join(",")
+              : null;
+          }, triggerSelector);
+          const stable = bounds !== null && bounds === previous;
+          previous = bounds;
+          return stable;
+        },
+        { timeoutMsg: "Recording details button did not settle in view" },
+      );
+      await click($(triggerSelector));
+      await browser.waitUntil(
+        async () =>
+          (await $(triggerSelector).getAttribute("aria-expanded")) === "true",
+        {
+          timeoutMsg: "Recording details button did not expand after clicking",
+        },
       );
       const detail = byText(
         "dd",
@@ -94,7 +124,7 @@ describe("Crash recovery on the real desktop", () => {
       );
       await detail.waitForDisplayed({
         timeoutMsg:
-          "The recording did not reach the incomplete read-only state",
+          "Expanded recording details did not show the incomplete state",
       });
       await browser.keys(Key.Escape);
       await detail.waitForExist({ reverse: true });
@@ -151,6 +181,16 @@ describe("Crash recovery on the real desktop", () => {
             (tab) => tab.textContent?.trim(),
           ),
           panelPresent: Boolean(panel),
+          detailsExpanded:
+            panel
+              ?.querySelector(
+                '[data-slot="toolbar-status"] button[aria-description]',
+              )
+              ?.getAttribute("aria-expanded") ?? null,
+          detailsVisible: !!document.querySelector(
+            '[role="dialog"].desktop-toolbar-details[data-state="open"]',
+          ),
+          focusedTag: document.activeElement?.tagName,
           panelHeight: panel?.getBoundingClientRect().height,
           modes: Array.from(
             panel?.querySelectorAll(

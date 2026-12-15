@@ -947,11 +947,14 @@ test("delayed Chinese crash recovery enables HEX on the recording before inspect
     exact: true,
   });
   await expect(trigger).toHaveAccessibleDescription("录制未完成");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await expect(trigger).toBeInViewport();
   await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
   const details = page.getByRole("dialog", { name: "录制", exact: true });
   await expect(details.getByText("录制未完成", { exact: true })).toBeVisible();
   await details.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await expect(trigger).toBeFocused();
   const hex = view
     .locator('[data-panel-id="terminal"]')
