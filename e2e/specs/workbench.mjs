@@ -17,6 +17,7 @@ import {
 } from "../helpers.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
 import { fileDropChecks } from "./file-drop.mjs";
+import { checkSessionDrag } from "./session-drag.mjs";
 import {
   checkGlobalSendRaw,
   globalSendRawReader,
@@ -33,6 +34,8 @@ import {
 } from "../settings.mjs";
 
 const execute = promisify(execFile);
+const xdo = async (...args) =>
+  (await execute("xdotool", args, { timeout: 5000 })).stdout.trim();
 
 export const tcpConnectionName = "TCP connection";
 
@@ -44,8 +47,7 @@ async function sendAnsiKeys(action) {
   assert.equal(process.env.GITHUB_ACTIONS, "true");
   if (process.platform === "linux") {
     assert.equal(process.env.SWB_E2E_X11_GLOBAL_SEND, "1");
-    const xdo = async (...args) =>
-      (await execute("xdotool", args, { timeout: 5000 })).stdout.trim();
+
     const window = await xdo("getactivewindow");
     assert.equal(Number(await xdo("getwindowpid", window)), pid);
     const keys = action === "AnsiUp" ? ["Up"] : ["F2", "ctrl+a", "alt+x"];
@@ -723,6 +725,15 @@ export function workbenchChecks() {
     );
   });
 
+  if (
+    process.platform === "linux" &&
+    process.env.SWB_E2E_X11_GLOBAL_SEND === "1"
+  ) {
+    it("drags the live tab out on both sides and restores the secondary window position without TX", async () => {
+      await checkSessionDrag(xdo, focusMainWindow, sendDraft);
+    });
+  }
+
   it("waits for actual configuration completion and renders one TX block with its receipt", async () => {
     await openTool("Connection parameters");
     await (await field("Baud rate")).setValue("250000");
@@ -960,8 +971,7 @@ export function workbenchChecks() {
         osRelease: osRelease(),
         candidate: process.env.GITHUB_SHA,
       };
-      const xdo = async (...args) =>
-        (await execute("xdotool", args, { timeout: 5000 })).stdout.trim();
+
       let registered = false;
       let other;
       try {
