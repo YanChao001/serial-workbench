@@ -2,6 +2,7 @@
 import type { RawEvent } from "@serial-workbench/contracts";
 import {
   createLiveChart,
+  type AlarmSnapshot,
   type LiveChartInput,
   type LiveChartPreview,
   type LiveChartPreviewWork,
@@ -10,7 +11,12 @@ import {
 
 export type LiveChartWorkerRequest =
   | { kind: "start"; input: LiveChartInput; measureWork?: boolean }
-  | { kind: "page"; events: RawEvent[]; view?: LiveChartView }
+  | {
+      kind: "page";
+      events: RawEvent[];
+      watermark?: bigint;
+      view?: LiveChartView;
+    }
   | { kind: "preview"; view: LiveChartView };
 
 type LiveChartWork = LiveChartPreviewWork & {
@@ -24,6 +30,7 @@ export type LiveChartWorkerReply = (
       kind: "progress";
       total: number;
       stopped: boolean;
+      alarm?: AlarmSnapshot;
       preview?: LiveChartPreview;
     }
   | { kind: "preview"; value: LiveChartPreview }
@@ -61,7 +68,7 @@ scope.onmessage = ({ data }: MessageEvent<LiveChartWorkerRequest>) => {
       throw new Error("Live chart worker is not initialized");
     } else if (data.kind === "page") {
       const started = work ? performance.now() : 0;
-      reply = { kind: "progress", ...chart.push(data.events) };
+      reply = { kind: "progress", ...chart.push(data.events, data.watermark) };
       if (work) work.pageMs = performance.now() - started;
       if (data.view) reply.preview = preparePreview(chart, data.view, work);
     } else {

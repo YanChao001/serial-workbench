@@ -62,6 +62,80 @@ function rx(eventSeq: string, offset: number, bytes: number[]): RawEvent {
   };
 }
 
+const alarm = { field: "voltage", high: 10, hysteresis: 2, consecutive: 2 };
+const voltages = (...values: number[]) =>
+  values.flatMap((value) => [0, value, 0, 0]);
+
+it("arms after the historical cursor and attributes a split crossing to its exact Raw interval", () => {
+  const chart = createLiveChart({ ...input, alarm });
+  // 帧首位于历史事件 7，即使末字节随后抵达，也不能用于报警。
+  const history = rx("7", 0, [...voltages(12, 12), 0, 11, 0]);
+  expect(chart.push([history], 7n).alarm).toBeUndefined();
+  const first = rx("8", 11, [0, ...voltages(10), 0, 13]);
+  expect(chart.push([first], 7n).alarm).toBeUndefined();
+  const raised = chart.push([rx("9", 18, [0, 0])], 7n).alarm;
+  expect(raised).toMatchObject({
+    active: true,
+    total: 1,
+    events: [
+      {
+        active: true,
+        value: 13,
+        index: 4,
+        byteStart: String(origin + 16n),
+        byteEnd: String(origin + 20n),
+        eventStart: "8",
+        eventEnd: "10",
+      },
+    ],
+  });
+  // 落在滞回区间内的点打断连续恢复。
+  expect(
+    chart.push([rx("10", 20, voltages(12, 8, 9, 8))], 7n).alarm,
+  ).toBeUndefined();
+  const cleared = chart.push([rx("11", 36, voltages(8))], 7n).alarm;
+  expect(cleared).toMatchObject({
+    active: false,
+    total: 2,
+    events: [
+      { active: false, value: 8, index: 9 },
+      { active: true, index: 4 },
+    ],
+  });
+});
+
+it("starts fresh streaks after gaps without silently clearing a raised alarm", () => {
+  const chart = createLiveChart({ ...input, alarm });
+  expect(chart.push([rx("7", 0, voltages(12))], 6n).alarm).toBeUndefined();
+  // 先跳过事件但字节连续，再跳过字节但事件连续。
+  expect(chart.push([rx("9", 4, voltages(11))], 6n).alarm).toBeUndefined();
+  expect(chart.push([rx("10", 8, voltages(10, 7))], 6n).alarm).toMatchObject({
+    active: true,
+    total: 1,
+  });
+  expect(chart.push([rx("11", 20, voltages(7))], 6n).alarm).toBeUndefined();
+  expect(chart.push([rx("12", 24, voltages(7))], 6n).alarm).toMatchObject({
+    active: false,
+    total: 2,
+  });
+});
+
+it("keeps the newest 32 transitions in order even when they occur within one batch", () => {
+  const chart = createLiveChart({
+    ...input,
+    alarm: { ...alarm, field: "current", consecutive: 1, hysteresis: 0 },
+  });
+  // 零滞回时恰好等于上限仍不能解除报警。
+  const bytes = Array.from({ length: 20 }, () => [
+    0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 9,
+  ]).flat();
+  const state = chart.push([rx("7", 0, bytes)], 6n).alarm;
+  expect(state).toMatchObject({ total: 40, active: false });
+  expect(state?.events).toHaveLength(32);
+  expect(state?.events[0]).toMatchObject({ active: false, index: 59 });
+  expect(state?.events.at(-1)).toMatchObject({ active: true, index: 12 });
+});
+
 it("assembles split Raw frames and retains exact shared provenance across channels", () => {
   const chart = createLiveChart(input);
   expect(chart.push([rx("7", 0, [1, 2, 3])]).total).toBe(0);
@@ -110,35 +184,37 @@ it("keeps selected field order, signed 48-bit values and unsigned 24-bit values"
   ]);
 });
 
+const scaledInput: LiveChartInput = {
+  ...input,
+  width: 2,
+  fields: ["scaled"],
+  definition: JSON.stringify({
+    version: "1",
+    byteLength: 2,
+    fields: [
+      {
+        id: "scaled",
+        kind: "integer",
+        byteOffset: 0,
+        width: 1,
+        order: "big",
+        scale: "0.5",
+      },
+      {
+        id: "check",
+        kind: "checksum",
+        byteOffset: 1,
+        algorithm: "sum",
+        coverageStart: 0,
+        coverageEnd: 1,
+        order: "big",
+      },
+    ],
+  }),
+};
+
 it("retains calibration and suppresses readings for invalid checksums", () => {
-  const chart = createLiveChart({
-    ...input,
-    width: 2,
-    fields: ["scaled"],
-    definition: JSON.stringify({
-      version: "1",
-      byteLength: 2,
-      fields: [
-        {
-          id: "scaled",
-          kind: "integer",
-          byteOffset: 0,
-          width: 1,
-          order: "big",
-          scale: "0.5",
-        },
-        {
-          id: "check",
-          kind: "checksum",
-          byteOffset: 1,
-          algorithm: "sum",
-          coverageStart: 0,
-          coverageEnd: 1,
-          order: "big",
-        },
-      ],
-    }),
-  });
+  const chart = createLiveChart(scaledInput);
   chart.push([rx("7", 0, [6, 6, 8, 7])]);
   expect(chart.preview({ version: 0, cursor: 0 }).sample?.values).toEqual([3]);
   const invalid = chart.preview({ version: 1, cursor: 1 });
@@ -146,6 +222,19 @@ it("retains calibration and suppresses readings for invalid checksums", () => {
   expect(invalid.missingFrameSlots).toBe(0n);
   expect(invalid).toMatchObject({ checksumFailures: 1, decodeFailures: 0 });
   expect(invalid.traces[0]).toMatchObject({ validCount: 1, selectedCount: 1 });
+});
+
+it("compares calibrated values and resets debounce when a checksum fails", () => {
+  const chart = createLiveChart({
+    ...scaledInput,
+    alarm: { ...alarm, field: "scaled" },
+  });
+  const frames = rx("7", 0, [20, 20, 24, 23, 22, 22]);
+  expect(chart.push([frames], 6n).alarm).toBeUndefined();
+  expect(chart.push([rx("8", 6, [20, 20])], 6n).alarm).toMatchObject({
+    active: true,
+    events: [{ index: 3, value: 10 }],
+  });
 });
 
 it("counts a decode failure once across channels and only while visible", () => {

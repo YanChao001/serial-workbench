@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
-import { fieldChartNumbers } from "./field-chart-scale";
+import { fieldChartNumbers, fieldAxis } from "./field-chart-scale";
 import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
@@ -28,6 +28,7 @@ import {
   type LiveChartPreview,
   type LiveChartView,
 } from "./live-field-chart-model";
+import { useLiveFieldAlarm } from "./live-field-alarm";
 import { readLiveChart } from "./live-field-chart-reader";
 import type { ChartSourceReveal } from "./stream-chart-selection";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -65,6 +66,7 @@ export function LiveFieldChart({
     channels.slice(0, 2).map(({ id }) => id),
   );
   const [running, setRunning] = useState(false);
+  const alarm = useLiveFieldAlarm(fields, running, channels);
   const [following, setFollowing] = useState(true);
   const [snapshot, setSnapshot] = useState<{
     preview: LiveChartPreview;
@@ -106,6 +108,7 @@ export function LiveFieldChart({
   }
 
   function stop() {
+    alarm.clear();
     const run = owner.current;
     if (run) {
       run.ended = true;
@@ -143,7 +146,8 @@ export function LiveFieldChart({
   }
 
   async function start() {
-    if (owner.current || !rawAnchor || !fields.length) return;
+    if (owner.current || !rawAnchor || !fields.length || alarm.invalid) return;
+    alarm.clear();
     const verified = verifyLiveFieldAnchor(
       source.items,
       source.target,
@@ -174,6 +178,7 @@ export function LiveFieldChart({
           anchor: rawAnchor.byteStart,
           width: verified.width,
           fields,
+          alarm: alarm.rule,
           definition,
           format,
         },
@@ -195,6 +200,7 @@ export function LiveFieldChart({
             });
           });
         },
+        alarm.observe(signal),
       );
       if (!signal.aborted) {
         run.ended = true;
@@ -203,12 +209,14 @@ export function LiveFieldChart({
     } catch (error) {
       if (!signal.aborted) {
         run.ended = true;
+        alarm.clear();
         const code = nativeErrorCode(error);
         if (code === "PERMISSION_DENIED" || code === "EPOCH_MISMATCH")
           setSnapshot(undefined);
         setNotice(code === "CURSOR_EXPIRED" ? "source" : "error");
       }
     } finally {
+      controller.abort();
       if (owner.current === run) {
         owner.current = null;
         setRunning(false);
@@ -260,12 +268,13 @@ export function LiveFieldChart({
           ))}
         </div>
       </fieldset>
+      {alarm.controls}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={!running && !fields.length}
+          disabled={!running && (!fields.length || alarm.invalid)}
           onClick={() => (running ? stop() : void start())}
         >
           {t(
@@ -305,6 +314,16 @@ export function LiveFieldChart({
                 : null}
         </span>
       </div>
+      {alarm.log(preview?.oldest ?? 0, preview?.total ?? 0, (index) => {
+        if (preview)
+          show(
+            Math.max(
+              preview.oldest,
+              Math.min(latest, index - Math.floor(liveChartWindow / 2)),
+            ),
+            index,
+          );
+      })}
       {preview && frame && (
         <div className="mt-3 grid gap-2 text-sm">
           <div className="flex flex-wrap items-center gap-1">
@@ -378,10 +397,27 @@ export function LiveFieldChart({
           </div>
           <div className="grid min-w-0 gap-2 @[540px]:grid-cols-2">
             {preview.traces.map((trace, index) => {
-              const cursorX =
+              const x = (position: number) =>
                 16 +
-                ((frame.index - preview.start) * 608) /
+                ((position - preview.start) * 608) /
                   Math.max(preview.end - preview.start - 1, 1);
+              const cursorX = x(frame.index);
+              const marks =
+                alarm.history?.field === trace.id &&
+                trace.minimum !== undefined &&
+                trace.maximum !== undefined
+                  ? alarm.history.alarm.events.filter(
+                      (event) =>
+                        event.index >= preview.start &&
+                        event.index < preview.end,
+                    )
+                  : [];
+              const y = fieldAxis(
+                trace.minimum ?? 0,
+                trace.maximum ?? 0,
+                88,
+                8,
+              );
               const value = frame.values[index]!;
               const invalid =
                 preview.end -
@@ -408,7 +444,11 @@ export function LiveFieldChart({
                     })}
                     viewBox="0 0 640 96"
                     data-surface="artwork"
-                    className="h-24 w-full rounded border text-primary"
+                    className={
+                      alarm.activeField === trace.id
+                        ? "h-24 w-full rounded border border-destructive text-destructive"
+                        : "h-24 w-full rounded border text-primary"
+                    }
                     preserveAspectRatio="none"
                   >
                     <line
@@ -428,6 +468,28 @@ export function LiveFieldChart({
                       strokeLinecap="round"
                       vectorEffect="non-scaling-stroke"
                     />
+                    {marks.map((event) => (
+                      <circle
+                        key={event.index}
+                        cx={x(event.index)}
+                        cy={y(event.value)}
+                        r="4"
+                        className={
+                          event.active ? "fill-destructive" : "fill-primary"
+                        }
+                        stroke="var(--background)"
+                        strokeWidth="1.5"
+                      >
+                        <title>
+                          {t(
+                            event.active
+                              ? "workbench.alarm.active"
+                              : "workbench.alarm.recovered",
+                          )}{" "}
+                          · {event.value}
+                        </title>
+                      </circle>
+                    ))}
                   </svg>
                   <div className="flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground tabular-nums">
                     {trace.minimum !== undefined &&

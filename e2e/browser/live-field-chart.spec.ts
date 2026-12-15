@@ -139,6 +139,16 @@ test("live field chart rolls two million-point channels under an independent Raw
           throw new Error("Chart Raw batch lost its reader");
       };
       Reflect.set(window, "liveChartRaw", {
+        prepareAlarm(pages: typeof events) {
+          events.splice(2, events.length - 2, ...pages);
+          chartId = undefined;
+          sent = 2;
+          available = sent;
+          acknowledged = 4;
+          bytesSent = 0n;
+          waitingForCredit = false;
+          wireBytesByCursor.clear();
+        },
         release(count: number) {
           available = count;
           deliver();
@@ -508,7 +518,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(dialog).toBeVisible();
   await expect(selected).toHaveCount(0);
   // 后续启动只读回最初两块。等前一次的独立读者释放再重启。
-  async function restartFromHistory() {
+  async function restartFromHistory(alarm = false) {
     await expect
       .poll(() =>
         page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
@@ -516,6 +526,41 @@ test("live field chart rolls two million-point channels under an independent Raw
       .toBe(1);
     await definitionInput.fill(definition);
     await chart.getByText("Live field chart", { exact: true }).click();
+    if (alarm) {
+      // 历史末尾已有半帧（电压 6001），补齐时不能算作第一个新样本。
+      let offset = Number(events[1]!.payload.byteEnd);
+      const pages = [[11], [12, 9, 8], [7, 6]].map((values, index) => {
+        const start = offset;
+        const prefix = (width - (start % width)) % width;
+        const bytes = Buffer.alloc(prefix + values.length * width);
+        values.forEach((value, i) =>
+          bytes.writeUInt16BE(value, prefix + i * width),
+        );
+        offset += bytes.length;
+        const sequence = String(5 + index);
+        return {
+          ...anchorEvent,
+          eventSeq: sequence,
+          time: { ...anchorEvent.time, sourceMonoNs: sequence },
+          payload: {
+            bytesBase64: bytes.toString("base64"),
+            byteStart: String(start),
+            byteEnd: String(offset),
+          },
+        };
+      });
+      await page.evaluate((pages) => {
+        Reflect.get(window, "liveChartRaw").prepareAlarm(pages);
+      }, pages);
+      await chart.getByRole("checkbox", { name: "Threshold alarm" }).check();
+      await chart
+        .getByRole("spinbutton", { name: "High threshold" })
+        .fill("10");
+      await chart.getByRole("spinbutton", { name: "Hysteresis" }).fill("3");
+      await chart
+        .getByRole("spinbutton", { name: "Consecutive samples" })
+        .fill("2");
+    }
     await chart
       .getByRole("button", { name: "Start sampling", exact: true })
       .click();
@@ -528,8 +573,45 @@ test("live field chart rolls two million-point channels under an independent Raw
     await cursor.press("Home");
     await expect(cursor).toHaveValue("0");
   }
-  await restartFromHistory();
+  await restartFromHistory(true);
   await expect(expired).toHaveCount(0);
+  const alarms = chart
+    .getByRole("region", { name: "Alarm events" })
+    .getByRole("listitem");
+  const releaseAlarm = (available: number) =>
+    page.evaluate((count) => {
+      Reflect.get(window, "liveChartRaw").release(count);
+    }, available);
+  await expect(alarms).toHaveCount(0);
+  await releaseAlarm(3);
+  await expect(countText).toHaveText("6,003 retained / 6,003 sampled");
+  await expect(alarms).toHaveCount(0);
+  // 暂停跟随时仍跨页判定连续超限。9、8 均在滞回区，不应提前恢复。
+  await releaseAlarm(4);
+  await expect(countText).toHaveText("6,006 retained / 6,006 sampled");
+  await expect(alarms).toHaveCount(1);
+  await expect(alarms.first()).toContainText(/Alarm.*voltage.*\b12\b/);
+  const voltage = chart.getByRole("img", { name: "Live trace for voltage" });
+  await expect(voltage).toHaveClass(/text-destructive/);
+  await expect(alarms.first()).toContainText("RX [24012, 24016) B");
+  await releaseAlarm(5);
+  await expect(alarms).toHaveCount(2);
+  await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b6\b/);
+  await expect(alarms.last()).toContainText(/Alarm.*voltage.*\b12\b/);
+  await expect(cursor).toHaveValue("0");
+  await alarms.last().getByRole("button").click();
+  await expect(cursor).toHaveValue("6003");
+  await expect(voltage).not.toHaveClass(/text-destructive/);
+  await expect(voltage.locator("circle")).toHaveCount(2);
+  await expect(voltage.locator("circle title")).toHaveText([
+    "Recovered · 6",
+    "Alarm · 12",
+  ]);
+  await chart.screenshot({ path: info.outputPath("alarm-history.png") });
+  await windowStart.fill("1");
+  await expect(cursor).toHaveAttribute("min", "0");
+  await cursor.press("Home");
+  await expect(cursor).toHaveValue("0");
   await reveal.click();
   await expect(discard).toBeVisible();
   await page.evaluate(() => {
@@ -539,6 +621,7 @@ test("live field chart rolls two million-point channels under an independent Raw
     "Live sampling stopped. Check source access.",
   );
   await expect(chart.locator('svg[role="img"]')).toHaveCount(0);
+  await expect(alarms).toHaveCount(0);
   await expect(
     chart.getByText(en["workbench.fieldChart.showReceiveBytes"], {
       exact: true,
