@@ -268,6 +268,10 @@ jobs:
         if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only
         run: pnpm test:e2e --interactive --skip-build
 
+      - name: 会话帧脚本编解码（Windows / macOS）
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only
+        run: pnpm test:e2e --interactive --skip-build --script-codec
+
       - name: 桌面配对与浏览器接管（Windows）
         if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
         run: |
@@ -334,7 +338,7 @@ jobs:
               export GDK_SCALE=2 SWB_E2E_FILE_DRAG_SCALE=2
               xvfb=(-s '-screen 0 2560x2048x24')
             fi
-            dbus-run-session -- xvfb-run -a "${xvfb[@]}" sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & pnpm test:e2e --interactive --skip-build && pnpm test:e2e --interactive --skip-build --terminal-automated'
+            dbus-run-session -- xvfb-run -a "${xvfb[@]}" sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & pnpm test:e2e --interactive --skip-build && pnpm test:e2e --interactive --skip-build --terminal-automated && pnpm test:e2e --interactive --skip-build --script-codec'
           fi
 
       - name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）

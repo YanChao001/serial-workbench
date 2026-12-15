@@ -132,6 +132,7 @@ try {
   const replayTransmit = phases.includes("replay-transmit");
   const replayReadonly = phases.includes("replay-readonly");
   const sessionCrash = phases.includes("session-crash");
+  const scriptCodec = phases.includes("script-codec");
   const fileTransfer = phases.includes("file-transfer");
   const deviceTls = phases.includes("device-tls");
   const protocolLearning = phases.includes("protocol-learning");
@@ -449,7 +450,7 @@ try {
       else suiteEnv.SWB_FIRMWARE_E2E = "1";
     }
   }
-  if (recordingAcceptance || fileTransfer)
+  if (recordingAcceptance || fileTransfer || scriptCodec)
     artifacts = mkdtempSync(join(artifacts, `${phases[0]}-`));
   if (gtkPickers) {
     // Only this owned desktop has bookmarks for the two acceptance directories.
@@ -702,6 +703,7 @@ try {
     if (replayTransmit) env.STARTER_E2E_REPLAY_TRANSMIT_DIR = artifacts;
     if (replayReadonly) env.STARTER_E2E_REPLAY_READONLY_DIR = artifacts;
     if (sessionCrash) env.STARTER_E2E_SESSION_CRASH_DIR = artifacts;
+    if (scriptCodec) env.STARTER_E2E_SCRIPT_CODEC_DIR = artifacts;
     if (fileTransfer) env.STARTER_E2E_FILE_TRANSFER_DIR = artifacts;
     if (deviceTls) env.STARTER_E2E_DEVICE_TLS_DIR = artifacts;
     if (marketplace) env.STARTER_E2E_MARKETPLACE_DIR = artifacts;

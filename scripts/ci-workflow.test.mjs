@@ -587,6 +587,14 @@ test("preflight shares the full native runner and retains successful source rece
     preflight,
     /chart_only: \$\{\{ inputs\.native_preflight_chart && inputs\.native_preflight_target != 'linux-desktop' && inputs\.native_preflight_target != 'file-drop' \}\}/,
   );
+  assert.match(
+    native,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build --script-codec$/m,
+  );
+  assert.match(
+    native,
+    /dbus-run-session -- xvfb-run [^\n]*--terminal-automated && pnpm test:e2e --interactive --skip-build --script-codec'/,
+  );
   const chart = native
     .split("签名图表实际窗口与系统保存（VIZ-13）")[1]
     ?.split(/\n {6}- name: /)[0];
