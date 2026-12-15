@@ -812,7 +812,7 @@ export function workbenchChecks() {
           return {
             attached: !!field,
             readonly: field?.getAttribute("aria-readonly"),
-            focused: !!field && active === field,
+            focused: !!field && active === field && document.hasFocus(),
             tag: active?.tagName,
             className: active?.className,
           };
@@ -857,42 +857,70 @@ export function workbenchChecks() {
       timeoutMsg: "Virtual Echo did not receive native ArrowUp",
     });
     assert.deepEqual(rawRxBytes(await read()), Buffer.from("\x1b[A", "ascii"));
-    await waitForInput("native ArrowUp");
-    if (process.platform === "darwin") {
-      // Only record routing metadata for the fixed Option+X probe in the isolated runner.
-      await browser.execute((selector) => {
-        const field = document.querySelector(selector);
-        const observe = (event) => {
-          if (event.code !== "KeyX" || !event.isTrusted) return;
-          field.removeEventListener("keydown", observe, true);
-          field.dataset.optionX = JSON.stringify({
-            alt: event.altKey,
-            ctrl: event.ctrlKey,
-            keyCode: event.keyCode,
-            composing: event.isComposing,
-            prevented: event.defaultPrevented,
-          });
-        };
-        field.addEventListener("keydown", observe, true);
-        setTimeout(
-          () => field.removeEventListener("keydown", observe, true),
-          15000,
-        );
-      }, input);
-    }
-    assert.ok(await sendAnsiKeys("AnsiSequence"));
-
     const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
-    try {
-      await browser.waitUntil(
-        async () => rawRxBytes(await read()).length >= expected.length,
-      );
-    } catch (cause) {
-      const received = rawRxBytes(await read()).toString("hex");
-      throw new Error(
-        `Virtual Echo ANSI RX: ${received}, expected ${expected.toString("hex")}, Option+X: ${await $(input).getAttribute("data-option-x")}`,
-        { cause },
-      );
+    const mac = process.platform === "darwin";
+    const steps = mac
+      ? [
+          ["AnsiF2", 6],
+          ["AnsiCtrlA", 7],
+          ["AnsiOptionX", 9],
+        ]
+      : [["AnsiSequence", expected.length]];
+    for (const [action, length] of steps) {
+      await waitForInput("before " + action);
+      if (mac) {
+        await browser.execute(
+          (selector, code) => {
+            // Observe only this fixed probe, even if xterm recreates its input.
+            const root = document.documentElement;
+            delete root.dataset.ansiProbe;
+            const observe = (event) => {
+              if (!event.isTrusted || event.code !== code) return;
+              document.removeEventListener("keydown", observe, true);
+              root.dataset.ansiProbe = JSON.stringify({
+                terminal: event.target === document.querySelector(selector),
+                focused: document.hasFocus(),
+                alt: event.altKey,
+                ctrl: event.ctrlKey,
+                keyCode: event.keyCode,
+                composing: event.isComposing,
+                prevented: event.defaultPrevented,
+              });
+            };
+            document.addEventListener("keydown", observe, true);
+            setTimeout(
+              () => document.removeEventListener("keydown", observe, true),
+              15000,
+            );
+          },
+          input,
+          { AnsiF2: "F2", AnsiCtrlA: "KeyA", AnsiOptionX: "KeyX" }[action],
+        );
+      }
+      assert.ok(await sendAnsiKeys(action));
+      const prefix = expected.subarray(0, length);
+      try {
+        await browser.waitUntil(
+          async () => rawRxBytes(await read()).length >= length,
+        );
+      } catch (cause) {
+        const received = rawRxBytes(await read()).toString("hex");
+        const route = await browser.execute(
+          () => document.documentElement.dataset.ansiProbe ?? null,
+        );
+        throw new Error(
+          "Virtual Echo ANSI RX after " +
+            action +
+            ": " +
+            received +
+            ", expected " +
+            prefix.toString("hex") +
+            ", route: " +
+            route,
+          { cause },
+        );
+      }
+      assert.deepEqual(rawRxBytes(await read()), prefix);
     }
     const page = await read();
     const tx = page.events.filter(({ kind }) => kind === "tx");
