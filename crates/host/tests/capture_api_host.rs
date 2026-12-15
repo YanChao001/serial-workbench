@@ -33,8 +33,8 @@ mod protocol_learning_browser;
 #[path = "support/pty_capture.rs"]
 mod pty_capture;
 #[cfg(unix)]
-#[path = "support/pty_endpoint.rs"]
-mod pty_endpoint;
+#[path = "support/pty_exchange.rs"]
+mod pty_exchange;
 #[path = "support/replay_search_host.rs"]
 mod replay_search_host;
 #[cfg(windows)]
