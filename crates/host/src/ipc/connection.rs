@@ -43,6 +43,19 @@ pub(super) struct ControlSession {
 }
 pub(super) type Sessions = Arc<Mutex<HashMap<ContextToken, Weak<ControlSession>>>>;
 
+pub(super) fn connected_lan_actors(sessions: &Sessions) -> HostResult<Vec<AuthenticatedActor>> {
+    let sessions = sessions.lock().map_err(|_| storage())?;
+    let mut actors = std::collections::BTreeMap::new();
+    for session in sessions.values().filter_map(Weak::upgrade) {
+        if session.client_kind.get() == Some(&ClientKind::Peer) && *session.alive.borrow() {
+            actors
+                .entry(session.actor.id().clone())
+                .or_insert_with(|| session.actor.clone());
+        }
+    }
+    Ok(actors.into_values().collect())
+}
+
 pub(super) enum FileHandoffTransport {
     Browser(watch::Receiver<bool>),
     Lan(watch::Receiver<bool>),
@@ -463,10 +476,10 @@ impl ConnectionState {
                             });
                             match attach(&store, &identity, &context.actor, params).await {
                                 Ok(result) => {
-                                    if channel == IpcChannel::Control
-                                        && let Some(kind) = kind
-                                    {
-                                        let _ = session.client_kind.set(kind);
+                                    if channel == IpcChannel::Control {
+                                        let _ = session
+                                            .client_kind
+                                            .set(kind.unwrap_or(ClientKind::Peer));
                                     }
                                     RpcReply::Success {
                                         ok: True,

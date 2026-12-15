@@ -1074,7 +1074,12 @@ export const zhCN = {
     "确认信息来自对端电脑后配对。可同时选择共享权限。",
   "lanAccess.collaborators": "会话共享权限",
   "lanAccess.grantsHint":
-    "显示已打开会话的授权。对端可能离线或仍在等待控制权。",
+    "按电脑保存共享权限。在线数包含已连接且有权访问该会话的客户端，包括未订阅数据的客户端。",
+  "lanAccess.presence": "在线 · 只读 {readOnly} · 可操作 {operate}",
+  "lanAccess.noClients": "暂无有权访问的在线客户端",
+  "lanAccess.leaseActive": "持有租约",
+  "lanAccess.leaseRevoking": "正在收回租约",
+  "lanAccess.presenceUnavailable": "实时状态暂不可用，仅显示已保存权限。",
   "lanAccess.managePeer": "编辑 {name} 的权限",
   "lanAccess.editPeer": "编辑",
   "lanAccess.pairingChanged": "配对已变更，请核对对端后重新配对。",

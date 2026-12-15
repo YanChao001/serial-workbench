@@ -139,6 +139,21 @@ pub enum LanListenerState {
 pub struct LanPeerSettings {
     pub peer: LanPeer,
     pub shares: Vec<LanShare>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub connected_actors: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub session_clients: Vec<LanSessionClients>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LanSessionClients {
+    pub session_id: Id,
+    pub session_epoch: U64,
+    pub read_only: u32,
+    pub operate: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

@@ -167,6 +167,7 @@ export type WorkbenchFixture = {
   ) => number;
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
   lanCommands: LanAccessParams[];
+  setLanStatus: (status?: LanAccessResult) => void;
   removeLanPeer: (hostId: string) => void;
   setLanRecordingAllowed: (allowed: boolean) => void;
   failLanRecording: (reason?: "queue" | "manifest") => void;
@@ -1288,6 +1289,7 @@ export async function seedWorkbenchFixture(
     const catalogListeners = new Set<number>();
     let themes = nodeThemes;
     let browserAccess: BrowserAccessState = { kind: "disabled" };
+    let lanStatusFailed = false;
     let lanAccess: LanAccessResult = {
       localPeer: { hostId: "workbench-gui-host", fingerprint: "a".repeat(64) },
       listener: { kind: "disabled" },
@@ -1557,6 +1559,10 @@ export async function seedWorkbenchFixture(
       },
       browserTakeoverDecisions: [],
       lanCommands: [],
+      setLanStatus(status) {
+        lanStatusFailed = !status;
+        if (status) lanAccess = status;
+      },
       removeLanPeer(hostId) {
         lanAccess = {
           ...lanAccess,
@@ -2600,6 +2606,8 @@ export async function seedWorkbenchFixture(
                 };
               const action = args.params as LanAccessParams;
               fixture.lanCommands.push(action);
+              if (action.kind === "status" && lanStatusFailed)
+                throw new Error("LAN status unavailable");
               if (action.kind === "enable")
                 lanAccess = {
                   ...lanAccess,

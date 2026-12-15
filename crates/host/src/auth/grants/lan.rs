@@ -303,34 +303,84 @@ impl AuthService {
         Ok(committed)
     }
 
-    pub(crate) fn lan_settings(&self) -> HostResult<Vec<LanPeerSettings>> {
-        let (_, document) = self.load()?;
-        Ok(document
-            .clients
-            .values()
-            .filter_map(|record| {
-                let peer = record.lan_peer.clone()?;
-                let shares = record
-                    .rules
-                    .iter()
-                    .filter(|rule| rule.permission == "metadata.read" && rule.allowed)
-                    .map(|rule| LanShare {
-                        target: rule.target.clone(),
-                        capture_revision: rule.capture_revision,
-                        recording: matching_rule(record, LAN_RECORD_PERMISSION, &rule.target)
-                            .is_some_and(|rule| rule.allowed),
-                        access: if super::matching_rule(record, "device.modify", &rule.target)
-                            .is_some_and(|write| write.allowed)
-                        {
-                            LanShareAccess::Operate
+    pub(crate) fn lan_settings(
+        &self,
+        actors: &[AuthenticatedActor],
+    ) -> HostResult<Vec<LanPeerSettings>> {
+        let (identity, (_, document)) = self.load_using(|id, revision| {
+            self.store
+                .identity_and_read_document_if_changed(id, revision)
+        })?;
+        let mut results = Vec::new();
+        for (client_id, record) in &document.clients {
+            let Some(peer) = record.lan_peer.clone() else {
+                continue;
+            };
+            let mut online = Vec::new();
+            for actor in actors {
+                if actor.grant_owner() == (client_id, &record.actor_id) {
+                    online.push(self.snapshot_with_identity(
+                        actor,
+                        identity.clone(),
+                        Some(document.clone()),
+                    )?);
+                }
+            }
+            let shares: Vec<_> = record
+                .rules
+                .iter()
+                .filter(|rule| rule.permission == "metadata.read" && rule.allowed)
+                .map(|rule| LanShare {
+                    target: rule.target.clone(),
+                    capture_revision: rule.capture_revision,
+                    recording: matching_rule(record, LAN_RECORD_PERMISSION, &rule.target)
+                        .is_some_and(|rule| rule.allowed),
+                    access: if super::matching_rule(record, "device.modify", &rule.target)
+                        .is_some_and(|write| write.allowed)
+                    {
+                        LanShareAccess::Operate
+                    } else {
+                        LanShareAccess::ReadOnly
+                    },
+                })
+                .collect();
+            let session_clients = online
+                .first()
+                .and_then(|snapshot| snapshot.lan_sessions.as_ref())
+                .into_iter()
+                .flat_map(|bindings| bindings.values())
+                .filter_map(|binding| {
+                    let target = &binding.session;
+                    let mut counts = serial_workbench_core::LanSessionClients {
+                        session_id: target.id.clone(),
+                        session_epoch: target.session_epoch?,
+                        read_only: 0,
+                        operate: 0,
+                    };
+                    for snapshot in &online {
+                        if snapshot.require("content.read", target).is_err() {
+                            continue;
+                        }
+                        if snapshot.require("device.modify", target).is_ok() {
+                            counts.operate += 1;
                         } else {
-                            LanShareAccess::ReadOnly
-                        },
-                    })
-                    .collect();
-                Some(LanPeerSettings { peer, shares })
-            })
-            .collect())
+                            counts.read_only += 1;
+                        }
+                    }
+                    (counts.operate + counts.read_only > 0).then_some(counts)
+                })
+                .collect();
+            results.push(LanPeerSettings {
+                peer,
+                shares,
+                connected_actors: online
+                    .iter()
+                    .map(|snapshot| snapshot.actor.id().clone())
+                    .collect(),
+                session_clients,
+            });
+        }
+        Ok(results)
     }
 
     pub(crate) fn lan_peers(&self) -> HostResult<Vec<LanPeer>> {

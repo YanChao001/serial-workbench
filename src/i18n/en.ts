@@ -1166,7 +1166,14 @@ export const en = {
     "Confirm this information came from the other computer before pairing. You can also choose what to share.",
   "lanAccess.collaborators": "Session permissions",
   "lanAccess.grantsHint":
-    "Saved permissions for open sessions. A listed peer may be offline or waiting for control.",
+    "Permissions are saved per computer. Counts show connected clients with access, including those without a data subscription.",
+  "lanAccess.presence":
+    "Connected · View only {readOnly} · Can operate {operate}",
+  "lanAccess.noClients": "No connected clients with access",
+  "lanAccess.leaseActive": "Holds lease",
+  "lanAccess.leaseRevoking": "Lease being revoked",
+  "lanAccess.presenceUnavailable":
+    "Live status unavailable. Showing saved permissions.",
   "lanAccess.managePeer": "Edit permissions for {name}",
   "lanAccess.editPeer": "Edit",
   "lanAccess.pairingChanged":

@@ -558,7 +558,7 @@ impl HostServer {
             lan: lan_commands,
             endpoints: endpoints.clone(),
         };
-        let mut lan = LanAccess::new(endpoints);
+        let mut lan = LanAccess::new(endpoints, lan_state.sessions.clone());
         let mut tasks = JoinSet::new();
         let mut failure = None;
         let mut stopping = false;

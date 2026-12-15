@@ -139,7 +139,9 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
         shared.peers,
         vec![LanPeerSettings {
             peer: peer_id.clone(),
-            shares: shares.clone()
+            shares: shares.clone(),
+            connected_actors: vec![],
+            session_clients: vec![],
         }]
     );
 
@@ -219,6 +221,20 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
         .await
         .unwrap();
     let second_attached = second.control().attachment();
+    let status = manage(&admin, LanAccessParams::Status {}).await;
+    let paired = &status.peers[0];
+    assert_eq!(paired.connected_actors.len(), 2);
+    assert!(paired.connected_actors.contains(&attached.actor_id));
+    assert!(paired.connected_actors.contains(&second_attached.actor_id));
+    assert_eq!(
+        paired.session_clients,
+        vec![LanSessionClients {
+            session_id: session.id.clone(),
+            session_epoch: session.session_epoch.unwrap(),
+            read_only: 0,
+            operate: 2,
+        }]
+    );
     let global = query(
         second_attached,
         "state.snapshot",

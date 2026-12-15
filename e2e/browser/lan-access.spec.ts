@@ -10,8 +10,100 @@ import { defaults } from "./json-fixtures";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
+
+test("LAN session permissions track effective access and lease by epoch", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    existingSessionEpoch: "1",
+  });
+  await page.goto("./#/");
+  await publishSessionChange(page, 2, {
+    lease: {
+      kind: "file_protocol",
+      state: "active",
+      leaseId: "transfer",
+      actorId: "member-b",
+      sessionId: "session",
+      sessionEpoch: "1",
+      ownerOperationId: "operation",
+      executionMode: "independent",
+      expiresAtMonoNs: "5000",
+    },
+  });
+  const setStatus = (epoch?: string) =>
+    page.evaluate((sessionEpoch) => {
+      const hostId = "workbench-gui-host";
+      window.workbenchFixture.setLanStatus(
+        sessionEpoch
+          ? {
+              localPeer: { hostId, fingerprint: "a".repeat(64) },
+              listener: { kind: "listening", address: "127.0.0.1:9000" },
+              peers: [
+                {
+                  peer: { hostId: "peer-live", fingerprint: "c".repeat(64) },
+                  shares: [
+                    {
+                      target: {
+                        hostId,
+                        kind: "session",
+                        id: "session",
+                        sessionId: "session",
+                        sessionEpoch: "1",
+                      },
+                      access: "operate",
+                    },
+                  ],
+                  connectedActors:
+                    sessionEpoch === "1" ? ["member-a", "member-b"] : [],
+                  sessionClients: [
+                    {
+                      sessionId: "session",
+                      sessionEpoch,
+                      readOnly: 1,
+                      operate: 1,
+                    },
+                  ],
+                },
+              ],
+            }
+          : undefined,
+      );
+    }, epoch);
+  await setStatus("1");
+  await page.goto("./#/settings?focus=lanAccess");
+  await page.getByRole("button", { name: "Manage sharing" }).click();
+  const list = page.getByRole("region", { name: "Session permissions" });
+  const counts = "Connected · View only 1 · Can operate 1";
+  await expect(list).toContainText(counts);
+  await expect(list).toContainText("Holds lease");
+  await expect(list).not.toContainText("member-b");
+  await setStatus();
+  await expect(list).toContainText("Live status unavailable", {
+    timeout: 8000,
+  });
+  await expect(list).not.toContainText(counts);
+  await expect(list).toContainText("View and operate");
+  await setStatus("2");
+  await expect(list).toContainText("No connected clients with access", {
+    timeout: 8000,
+  });
+  await expect(list).not.toContainText("Holds lease");
+  await expect(list).not.toContainText(counts);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.lanCommands.every(
+        (action) => action.kind === "status",
+      ),
+    ),
+  ).toBe(true);
+});
 
 test("LAN session permissions separate observers and operators and respect unpairing in another window", async ({
   page,
