@@ -256,6 +256,7 @@ export function workbenchToolLabels(t: Translate) {
     changeImportSource: t("workbench.tools.changeImportSource"),
     importJson: t("workbench.tools.importJson"),
     importFile: t("workbench.tools.importFile"),
+    chartBinding: t("workbench.chartEditor.binding"),
     recheckDependencies: t("workbench.tools.recheckDependencies"),
     previewImport: t("workbench.tools.previewImport"),
     added: t("workbench.tools.added"),

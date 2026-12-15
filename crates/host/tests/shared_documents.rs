@@ -137,11 +137,20 @@ fn workspace_json_round_trip_preserves_template() {
     for custom in [false, true, false] {
         let mut current = workspace.read().unwrap();
         current.value.layout.panel_height_custom = custom;
+        current.value.bindings = vec![binding()];
+        let mut tab = view();
+        tab.chart = custom.then(|| serial_workbench_core::WorkspaceChartBinding {
+            format: serial_workbench_core::WorkspaceChartFormat::Yaml,
+            definition: "version: '1'\nbyteLength: 1\nfields:\n  - {id: x, kind: integer, byteOffset: 0, width: 1, order: big}".into(),
+            fields: vec!["x".into()],
+        });
+        current.value.views = vec![tab];
         let saved = workspace.save(current.revision, current.value).unwrap();
         let json = workspace.export_json().unwrap();
         assert_eq!(json.contains("\"panelHeightCustom\""), custom);
         let imported = workspace.import_json(saved.revision, &json).unwrap();
-        assert_eq!(imported.value.layout.panel_height_custom, custom);
+        assert_eq!(json.contains("\"chart\""), custom);
+        assert_eq!(imported.value, saved.value);
         assert_eq!(workspace.export_json().unwrap(), json);
         assert_eq!(workspace.read().unwrap(), imported);
     }
@@ -179,6 +188,7 @@ fn view() -> serial_workbench_core::WorkspaceView {
         receive_encoding: Some(TextEncoding::Utf8),
         send_encoding: TextEncoding::Utf8,
         binding_id: Id::try_from("binding").unwrap(),
+        chart: None,
     }
 }
 #[test]
@@ -195,6 +205,13 @@ fn workspace_rejects_invalid_references_and_reconnect_policy_without_writing() {
         .push(Id::try_from("binding").unwrap());
     let saved = workspace.save(initial.revision, valid.clone()).unwrap();
     let mut invalid = Vec::new();
+    let mut invalid_chart = valid.clone();
+    invalid_chart.views[0].chart = Some(serial_workbench_core::WorkspaceChartBinding {
+        format: serial_workbench_core::WorkspaceChartFormat::Json,
+        definition: "{}".into(),
+        fields: vec!["value".into(), "value".into()],
+    });
+    invalid.push(invalid_chart);
     let mut dangling_view = valid.clone();
     dangling_view.views[0].binding_id = Id::try_from("missing").unwrap();
     invalid.push(dangling_view);

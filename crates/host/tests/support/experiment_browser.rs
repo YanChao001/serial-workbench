@@ -160,6 +160,7 @@ async fn paired_browsers_exchange_experiment_between_two_hosts() {
                     receive_encoding: None,
                     send_encoding: TextEncoding::Utf8,
                     binding_id,
+                    chart: None,
                 }],
                 captures: vec![recording.clone()],
                 ..WorkspaceDocument::default()

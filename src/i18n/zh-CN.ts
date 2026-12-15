@@ -1633,6 +1633,19 @@ export const zhCN = {
   "workbench.tools.changeImportSource": "修改输入",
   "workbench.tools.importJson": "配置 JSON",
   "workbench.tools.importFile": "配置文件",
+  "workbench.chartEditor.summary": "图表绑定",
+  "workbench.chartEditor.restore": "加载工作区图表",
+  "workbench.chartEditor.unavailable":
+    "图表定义或通道无效，请在工作区中更新视图。",
+  "workbench.chartEditor.binding": "实时图表绑定",
+  "workbench.chartEditor.paste":
+    "在此粘贴完整的 JSON 或 YAML 字段定义来替换绑定。",
+  "workbench.chartEditor.invalid":
+    "请使用至少含一个数值字段的有效定义。已保留原绑定。",
+  "workbench.chartEditor.stale":
+    "已保存的通道与定义不匹配。请粘贴新定义或移除绑定。",
+  "workbench.chartEditor.channels": "选择 1 至 {count} 个图表通道",
+  "workbench.chartEditor.remove": "移除图表绑定",
   "workbench.tools.recheckDependencies": "重新检查依赖",
   "workbench.tools.previewImport": "预览变更",
   "workbench.tools.added": "新增",

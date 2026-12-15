@@ -418,6 +418,7 @@ export type WorkbenchToolContext = {
   reviewDeviceBindingId?: string;
   onDeviceRebound?: (selection: RebindParams) => void;
   selectedViewId?: string;
+  workspaceChart?: WorkspaceDocument["views"][number]["chart"];
   session?: SessionSnapshot;
   configuration: SerialConfiguration;
   configurationKey: string;
@@ -4439,6 +4440,12 @@ export function WorkspaceLayout({
                     }
                   : undefined,
                 selectedViewId: isCapture ? undefined : selectedTab?.id,
+                workspaceChart:
+                  dialog === "framing" && !isCapture && selectedTab
+                    ? savedWorkspace?.views.find(
+                        (view) => view.id === selectedTab.id,
+                      )?.chart
+                    : undefined,
                 session: isCapture
                   ? undefined
                   : dialog === "parameters" ||

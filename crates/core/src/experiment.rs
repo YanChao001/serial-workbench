@@ -245,6 +245,7 @@ pub fn portable_experiment_workspace(
             view.color = "#64748b".into();
         }
         view.icon = "terminal".into();
+        view.chart = None;
     }
     for favorite in &mut workspace.favorite_binding_ids {
         *favorite = bindings.get(favorite).ok_or_else(invalid)?.clone();

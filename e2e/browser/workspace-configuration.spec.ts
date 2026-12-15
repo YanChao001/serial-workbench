@@ -5,7 +5,8 @@ import type {
   Operation,
   WorkspaceConfiguration,
 } from "@serial-workbench/contracts";
-import { operation } from "../../src/features/workbench/test-fixtures";
+import { operation, session } from "../../src/features/workbench/test-fixtures";
+import { en } from "../../src/i18n/en";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { xyCaptureFixture } from "./xy-capture.fixture";
@@ -20,10 +21,48 @@ declare global {
   }
 }
 
+const definition = JSON.stringify({
+  version: "1",
+  byteLength: 2,
+  fields: ["voltage", "current"].map((id, byteOffset) => ({
+    id,
+    kind: "integer",
+    byteOffset,
+    width: 1,
+    order: "big",
+  })),
+});
+
 const configuration: WorkspaceConfiguration = {
   format: "serial-workbench-configuration",
   version: 1,
-  workspace: { ...defaults.workspace, name: "Imported bench" },
+  workspace: {
+    ...defaults.workspace,
+    name: "Imported bench",
+    bindings: [
+      {
+        bindingId: "meter",
+        hostId: "workbench-gui-host",
+        deviceId: "device",
+        fingerprint: { transport: "virtual", evidence: "unreliable" },
+        configuration: session().configuration,
+        reconnect: { enabled: false, maxDelayMs: "1000", maxAttempts: "3" },
+      },
+    ],
+    views: [
+      {
+        id: "meter-view",
+        bindingId: "meter",
+        name: "Meter",
+        color: "#2266AA",
+        icon: "terminal",
+        pinned: false,
+        receiveMode: "hex",
+        sendMode: "hex",
+        chart: { format: "json", definition, fields: ["current", "voltage"] },
+      },
+    ],
+  },
   groups: [{ id: "register", name: "Registers" }],
   commands: [
     {
@@ -51,6 +90,35 @@ const configuration: WorkspaceConfiguration = {
   ],
 };
 
+test("a saved workspace chart can be loaded before connecting without starting I/O", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace: configuration.workspace,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  const name = en["workbench.tools.framing"];
+  await page.getByRole("menuitem", { name }).click();
+  const dialog = page.getByRole("dialog", { name });
+  const input = dialog.getByRole("textbox", {
+    name: en["workbench.fields.definition"],
+    exact: true,
+  });
+  await expect(input).toHaveValue("");
+  await dialog.getByRole("button", { name: "Load workspace chart" }).click();
+  await expect(input).toHaveValue(definition);
+  await expect(
+    dialog.getByText(/Chart binding · current, voltage/),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 test("exports a selected command and previews a configuration package before applying it", async ({
   page,
 }, info) => {
@@ -60,7 +128,16 @@ test("exports a selected command and previews a configuration package before app
   const otherPackageId = "swb.reference.statistics.other";
   const exported = {
     ...configuration,
-    workspace: { ...configuration.workspace, name: "Existing bench" },
+    workspace: {
+      ...configuration.workspace,
+      name: "Existing bench",
+      views: [
+        {
+          ...configuration.workspace.views[0]!,
+          chart: { format: "json", definition, fields: ["voltage"] },
+        },
+      ],
+    },
     scripts: [
       {
         actionId: action.actionId,
@@ -299,6 +376,22 @@ test("exports a selected command and previews a configuration package before app
   const contents = workspace.getByRole("region", {
     name: "Configuration package contents",
   });
+  const checkChart = async (channels: string) => {
+    const view = contents.getByRole("listitem").filter({ hasText: "Meter" });
+    const summary = view.getByText(`Chart binding · ${channels} · JSON`, {
+      exact: true,
+    });
+    const source = view.locator("pre");
+    await expect(source).toBeHidden();
+    await summary.click();
+    await expect(source).toBeVisible();
+    expect(await source.textContent()).toBe(definition);
+    expect(
+      await source.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+    await summary.click();
+  };
+  await checkChart("voltage");
   const digest = contents.getByText(archiveSha256, { exact: true });
   await expect(digest).toBeHidden();
   await contents
@@ -406,6 +499,7 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     workspace.getByText("Bind a credential on the current host"),
   ).toBeVisible();
+  await checkChart("current, voltage");
   const dependency = configuration.scripts[0]!;
   await contents
     .getByText(
@@ -461,6 +555,41 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     workspace.getByRole("textbox", { name: "Workspace name" }),
   ).toHaveValue("Imported bench");
+  const binding = workspace.getByText("Live chart binding · current, voltage", {
+    exact: true,
+  });
+  await binding.click();
+  const chartInput = workspace.getByRole("textbox", {
+    name: /Paste a complete JSON/,
+  });
+  await expect(chartInput).toHaveValue(definition);
+  const voltage = workspace.getByRole("checkbox", {
+    name: "voltage",
+    exact: true,
+  });
+  const current = workspace.getByRole("checkbox", {
+    name: "current",
+    exact: true,
+  });
+  await expect(voltage).toBeChecked();
+  await current.click();
+  await expect(voltage).toBeDisabled();
+  await expect(
+    workspace.getByText("Live chart binding · voltage", { exact: true }),
+  ).toBeVisible();
+  await chartInput.fill("invalid");
+  await expect(chartInput).toHaveValue(definition);
+  await expect(
+    workspace.getByText(/The binding was left unchanged/),
+  ).toBeVisible();
+  await chartInput.fill(definition.replace("voltage", "temperature"));
+  await expect(
+    workspace.getByRole("checkbox", { name: "temperature", exact: true }),
+  ).toBeChecked();
+  await chartInput.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("chart-editor.png") });
+  await workspace.getByRole("button", { name: "Remove chart binding" }).click();
+  await expect(chartInput).toHaveValue("");
   expect(await page.evaluate(() => window.configurationFixture.apply)).toEqual([
     {
       kind: "workspaceConfigurationImport",

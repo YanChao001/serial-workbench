@@ -1,3 +1,4 @@
+import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import {
   lazy,
   Suspense,
@@ -127,6 +128,7 @@ export function FramingTool({
   invoke,
   readFile,
   waitForOperation,
+  workspaceChart,
   definitionFileAccess,
   modbusTimeline,
   modbusSlave,
@@ -144,6 +146,7 @@ export function FramingTool({
   invoke: HostContextValue["invoke"];
   readFile: HostContextValue["readFile"];
   waitForOperation: HostContextValue["waitForOperation"];
+  workspaceChart?: WorkspaceChartBinding;
   definitionFileAccess?: ProtocolDefinitionFileAccess;
   modbusTimeline?: ModbusTransactionAccess;
   modbusSlave?: ModbusSlaveAccess;
@@ -566,6 +569,7 @@ export function FramingTool({
               ? { frame: liveAnchor, framing: liveFraming }
               : undefined,
         }}
+        workspaceChart={workspaceChart}
         fileAccess={definitionFileAccess}
         modbusTimeline={modbusTimeline}
         modbusSlave={modbusSlave}

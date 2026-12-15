@@ -3734,6 +3734,29 @@
           "required": ["throughOperationId"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfigurationImportResult": {
           "additionalProperties": false,
           "properties": {
@@ -3825,6 +3848,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -16812,6 +16838,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceDocument": {
           "additionalProperties": false,
           "properties": {
@@ -16864,6 +16913,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -17261,6 +17313,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceDocument": {
           "additionalProperties": false,
           "properties": {
@@ -17313,6 +17388,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -31727,6 +31805,29 @@
           "required": ["liveWorkers", "peakWorkers"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfiguration": {
           "additionalProperties": false,
           "properties": {
@@ -32032,6 +32133,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -45003,6 +45107,29 @@
           "required": ["liveWorkers", "peakWorkers"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfigurationImportResult": {
           "additionalProperties": false,
           "properties": {
@@ -45094,6 +45221,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -46835,6 +46965,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceCredentialReference": {
           "additionalProperties": false,
           "properties": {
@@ -46913,6 +47066,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -51592,6 +51748,29 @@
           "required": ["liveWorkers", "peakWorkers"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfigurationImportResult": {
           "additionalProperties": false,
           "properties": {
@@ -51683,6 +51862,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -60457,6 +60639,29 @@
           "required": ["liveWorkers", "peakWorkers"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfiguration": {
           "additionalProperties": false,
           "properties": {
@@ -60746,6 +60951,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -76649,6 +76857,29 @@
           "required": ["liveWorkers", "peakWorkers"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfiguration": {
           "additionalProperties": false,
           "properties": {
@@ -76938,6 +77169,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -88433,6 +88667,29 @@
           "required": ["liveWorkers", "peakWorkers"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfiguration": {
           "additionalProperties": false,
           "properties": {
@@ -88722,6 +88979,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -108192,6 +108452,29 @@
           "required": ["liveWorkers", "peakWorkers"],
           "type": "object"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfiguration": {
           "additionalProperties": false,
           "properties": {
@@ -108498,6 +108781,9 @@
             "bindingId": {
               "$ref": "#/definitions/Id"
             },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
+            },
             "color": {
               "type": "string"
             },
@@ -108651,6 +108937,39 @@
       "required": ["liveWorkers", "peakWorkers"],
       "title": "WorkerObservation",
       "type": "object"
+    },
+    "WorkspaceChartBinding": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        }
+      },
+      "properties": {
+        "definition": {
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "format": {
+          "$ref": "#/definitions/WorkspaceChartFormat"
+        }
+      },
+      "required": ["format", "definition", "fields"],
+      "title": "WorkspaceChartBinding",
+      "type": "object"
+    },
+    "WorkspaceChartFormat": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "enum": ["json", "yaml"],
+      "title": "WorkspaceChartFormat",
+      "type": "string"
     },
     "WorkspaceConfigurationExportParams": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -109036,6 +109355,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceDocument": {
           "additionalProperties": false,
           "properties": {
@@ -109114,6 +109456,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -109555,6 +109900,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceConfiguration": {
           "additionalProperties": false,
           "properties": {
@@ -109696,6 +110064,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -110006,11 +110377,37 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceView": {
           "additionalProperties": false,
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -110406,6 +110803,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceDocument": {
           "additionalProperties": false,
           "properties": {
@@ -110471,6 +110891,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -110911,6 +111334,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceDocument": {
           "additionalProperties": false,
           "properties": {
@@ -110963,6 +111409,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -111261,6 +111710,29 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
+        },
         "WorkspaceDocument": {
           "additionalProperties": false,
           "properties": {
@@ -111313,6 +111785,9 @@
           "properties": {
             "bindingId": {
               "$ref": "#/definitions/Id"
+            },
+            "chart": {
+              "$ref": "#/definitions/WorkspaceChartBinding"
             },
             "color": {
               "type": "string"
@@ -111665,11 +112140,37 @@
             "utf-16be"
           ],
           "type": "string"
+        },
+        "WorkspaceChartBinding": {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "format": {
+              "$ref": "#/definitions/WorkspaceChartFormat"
+            }
+          },
+          "required": ["format", "definition", "fields"],
+          "type": "object"
+        },
+        "WorkspaceChartFormat": {
+          "enum": ["json", "yaml"],
+          "type": "string"
         }
       },
       "properties": {
         "bindingId": {
           "$ref": "#/definitions/Id"
+        },
+        "chart": {
+          "$ref": "#/definitions/WorkspaceChartBinding"
         },
         "color": {
           "type": "string"

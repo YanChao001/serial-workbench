@@ -1149,7 +1149,11 @@ export function WorkbenchTools({
       return (
         <div className="space-y-3">
           <p>{t("workbench.framing.selectSession")}</p>
-          <ProtocolFieldsTool frames={[]} fileAccess={definitionFileAccess} />
+          <ProtocolFieldsTool
+            frames={[]}
+            workspaceChart={context.workspaceChart}
+            fileAccess={definitionFileAccess}
+          />
         </div>
       );
     const key = JSON.stringify([
@@ -1212,6 +1216,7 @@ export function WorkbenchTools({
           <ProtocolFieldsTool
             key={key}
             frames={[]}
+            workspaceChart={context.workspaceChart}
             fileAccess={definitionFileAccess}
             modbusTimeline={modbusTimeline}
             modbusSlave={modbusSlave}
@@ -1241,6 +1246,7 @@ export function WorkbenchTools({
         invoke={invoke}
         waitForOperation={host.waitForOperation}
         readFile={host.readFile}
+        workspaceChart={context.workspaceChart}
         definitionFileAccess={definitionFileAccess}
         modbusTimeline={modbusTimeline}
         modbusSlave={modbusSlave}

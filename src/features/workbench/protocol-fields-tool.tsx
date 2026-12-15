@@ -1,3 +1,4 @@
+import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { lazy, Suspense } from "react";
 import { useI18n } from "@/providers/i18n";
 import type { FramingFrame } from "./framing-model";
@@ -25,6 +26,7 @@ export function ProtocolFieldsTool({
   frames,
   inspection,
   liveFields,
+  workspaceChart,
   fileAccess,
   modbusTimeline,
   modbusSlave,
@@ -34,6 +36,7 @@ export function ProtocolFieldsTool({
   frames: readonly FramingFrame[];
   inspection?: FramingInspection;
   liveFields?: LiveFieldInput;
+  workspaceChart?: WorkspaceChartBinding;
   fileAccess?: ProtocolDefinitionFileAccess;
   modbusTimeline?: ModbusTransactionAccess;
   modbusSlave?: ModbusSlaveAccess;
@@ -45,6 +48,7 @@ export function ProtocolFieldsTool({
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
       <ProtocolFieldPreview
         frames={frames}
+        workspaceChart={workspaceChart}
         fileAccess={fileAccess}
         inspection={inspection}
         liveFields={liveFields}

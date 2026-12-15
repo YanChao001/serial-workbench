@@ -84,6 +84,18 @@ export function WorkspaceConfigurationSummary({
                   {t("workbench.tools.tx")}{" "}
                   {viewFormat(view.sendMode, view.sendEncoding)}
                 </p>
+                {view.chart && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer">
+                      {t("workbench.chartEditor.summary")} ·{" "}
+                      {view.chart.fields.join(", ")} ·{" "}
+                      {view.chart.format.toUpperCase()}
+                    </summary>
+                    <pre className="select-text whitespace-pre-wrap wrap-anywhere">
+                      {view.chart.definition}
+                    </pre>
+                  </details>
+                )}
               </li>
             ))}
           </ul>
