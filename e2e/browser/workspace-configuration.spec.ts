@@ -12,7 +12,11 @@ import { xyCaptureFixture } from "./xy-capture.fixture";
 
 declare global {
   interface Window {
-    configurationFixture: { apply: unknown[]; exports: unknown[] };
+    configurationFixture: {
+      status?: string;
+      apply: unknown[];
+      exports: unknown[];
+    };
   }
 }
 
@@ -208,7 +212,9 @@ test("exports a selected command and previews a configuration package before app
                       workspaceRevision: "1",
                       commandRevision,
                       scriptStatuses: [
-                        query.params.json === packed ? "matched" : "missing",
+                        query.params.json === packed
+                          ? "matched"
+                          : (window.configurationFixture.status ?? "missing"),
                       ],
                     },
                   },
@@ -418,6 +424,29 @@ test("exports a selected command and previews a configuration package before app
   await page.screenshot({
     path: info.outputPath("wide-configuration-preview.png"),
   });
+  const recheck = workspace.getByRole("button", {
+    name: "Recheck dependencies",
+  });
+  for (const [status, message] of [
+    ["changed", "Check the package version or action"],
+    ["unavailable", "Check access and execution trust"],
+    ["matched", "Installed and trusted"],
+  ] as const) {
+    await page.evaluate((value) => {
+      window.configurationFixture.status = value;
+    }, status);
+    await recheck.click();
+    await expect(workspace.getByText(message, { exact: true })).toBeVisible();
+    await expect(workspace.getByText("Install the signed package")).toHaveCount(
+      0,
+    );
+  }
+  expect(await page.evaluate(() => window.configurationFixture.apply)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
 
   await workspace.getByRole("button", { name: "Import", exact: true }).click();
   await expect(

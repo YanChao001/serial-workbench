@@ -1633,6 +1633,7 @@ export const zhCN = {
   "workbench.tools.changeImportSource": "修改输入",
   "workbench.tools.importJson": "配置 JSON",
   "workbench.tools.importFile": "配置文件",
+  "workbench.tools.recheckDependencies": "重新检查依赖",
   "workbench.tools.previewImport": "预览变更",
   "workbench.tools.added": "新增",
   "workbench.tools.removed": "移除",
