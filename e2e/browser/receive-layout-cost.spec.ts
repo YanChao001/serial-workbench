@@ -621,6 +621,7 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
         throw new Error("Expected one live Raw subscriber");
       let previous = started;
       let firstPayloadMs: number | undefined;
+      const growth: { frameMs: number; codeUnits: number }[] = [];
       let priorLength = 0;
       while (true) {
         const now = await nextFrame();
@@ -635,6 +636,8 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
           // Queue both trusted inputs before the paint following DOM insertion.
           console.info("receive-payload-in-dom");
         }
+        if (shown.length > priorLength)
+          growth.push({ frameMs: now - started, codeUnits: shown.length });
         priorLength = shown.length;
         if (shown === expected) {
           const after = await nextFrame();
@@ -642,6 +645,7 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
           const [key, pointer] = await inputs;
           return {
             firstPayloadMs,
+            growth,
             fullPayloadMs: now - started,
             fullPayloadNextFrameMs: after - started,
             frameIntervals,
