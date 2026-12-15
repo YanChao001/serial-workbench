@@ -531,6 +531,8 @@ export default function Overview({
       requestTakeoverPort: (port) =>
         t("workbench.requestTakeoverPort", { port }),
       takeoverDone: t("workbench.takeoverDone"),
+      takeoverDetail: (client, port, count) =>
+        t("workbench.takeoverDetail", { client, port, count }),
       terminal: t("workbench.terminal"),
       text: t("workbench.text"),
       binary: t("websocketConnection.binary"),

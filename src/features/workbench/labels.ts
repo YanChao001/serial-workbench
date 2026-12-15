@@ -476,6 +476,7 @@ export type WorkbenchLabels = {
   string
 > & {
     operationText: OperationText;
+    takeoverDetail: (client: string, port: string, count: number) => string;
     takeoverPort: (port: string) => string;
     requestTakeoverPort: (port: string) => string;
     captureStates: Record<CaptureState, string>;

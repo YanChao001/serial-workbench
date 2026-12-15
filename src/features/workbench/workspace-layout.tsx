@@ -852,10 +852,16 @@ export function WorkspaceLayout({
     mcpSelection?.lanScope !== undefined &&
     (!host.connection || mcpSelection.lanScope === lanFollowScope);
   const [lastFollowedActivity, setLastFollowedActivity] = useState<string>();
-  const [takeoverReceipt, setTakeoverReceipt] = useState<{
-    scope: string;
-    state: "pending" | "done";
-  }>();
+  const [takeoverReceipt, setTakeoverReceipt] = useState<
+    | { scope: string; state: "pending" }
+    | {
+        scope: string;
+        state: "done";
+        client: string;
+        port?: string;
+        affected: number;
+      }
+  >();
   const takeoverInProgress = useRef(false);
   const [pendingReplay, setPendingReplay] = useState<{
     operationId: string;
@@ -3068,10 +3074,9 @@ export function WorkspaceLayout({
   ]);
   const activeTakeoverScope = useRef(takeoverScope);
   activeTakeoverScope.current = takeoverScope;
-  const takeoverState =
-    takeoverReceipt?.scope === takeoverScope
-      ? takeoverReceipt.state
-      : undefined;
+  const receipt =
+    takeoverReceipt?.scope === takeoverScope ? takeoverReceipt : undefined;
+  const takeoverState = receipt?.state;
   const takeoverPort = state.devices.find(
     (device) => device.deviceId === session?.deviceId,
   )?.systemName;
@@ -3102,9 +3107,20 @@ export function WorkspaceLayout({
     void act(
       async (signal) => {
         try {
-          await takeControl(target, actorId, signal);
+          const settled = await takeControl(target, actorId, signal);
+          if (
+            settled.state !== "succeeded" ||
+            settled.result?.kind !== "takeover"
+          )
+            throw settled.error ?? new Error("Missing takeover receipt");
           if (!signal.aborted)
-            setTakeoverReceipt({ scope: takeoverScope, state: "done" });
+            setTakeoverReceipt({
+              scope: takeoverScope,
+              state: "done",
+              client: mcpClient.name,
+              port: takeoverPort,
+              affected: settled.result.value.affectedOperationIds.length,
+            });
         } catch (error) {
           if (!signal.aborted) setTakeoverReceipt(undefined);
           throw error;
@@ -4400,6 +4416,14 @@ export function WorkspaceLayout({
                           : labels.takeoverPending,
                         start: takeover,
                         state: takeoverState,
+                        detail:
+                          receipt?.state === "done"
+                            ? labels.takeoverDetail(
+                                receipt.client,
+                                receipt.port ?? labels.sessionLabel,
+                                receipt.affected,
+                              )
+                            : undefined,
                       }
                     : undefined
                 }

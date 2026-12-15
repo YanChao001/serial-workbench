@@ -620,6 +620,8 @@ export const en = {
     "The takeover request expired. Make a new request if needed.",
   "browserTakeover.pending":
     "Another takeover request is waiting for desktop confirmation.",
+  "workbench.takeoverDetail":
+    "{client} · {port} · Affected operations: {count}",
   "workbench.takeoverDone": "AI write access to this port was revoked.",
   "workbench.terminal": "Receive",
   "workbench.text": "Text",
