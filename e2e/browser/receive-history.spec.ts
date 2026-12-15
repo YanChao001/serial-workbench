@@ -401,6 +401,18 @@ test("keeps a measured mid-history record when widening would clamp the scroll o
     (row) => row.getBoundingClientRect().height,
   );
   expect(-narrowInset).toBeGreaterThan(wideHeight);
+
+  // 历史行已虚拟化，重挂载后应按记录找回位置，不能依赖之前测得的总高度。
+  const beforeSwitch = await firstVisibleOffset(log);
+  expect(beforeSwitch).toBe(offset);
+  await page.getByRole("button", { name: "New view", exact: true }).click();
+  await expect(log).toHaveAttribute("data-following", "true");
+  await page
+    .getByRole("tab", { name: "Virtual serial (1)", exact: true })
+    .click();
+  await expect(log).toHaveAttribute("data-following", "false");
+  await expect.poll(() => firstVisibleOffset(log)).toBe(beforeSwitch);
+  await expect(record).toBeInViewport();
 });
 
 test("restores the selected page of a long record after returning to its row", async ({

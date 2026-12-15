@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectReceiveFollowing } from "./receive-view";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const target = {
@@ -24,11 +26,118 @@ async function assertNoTransmissionOrClose(page: Page) {
   ).toEqual({ sent: [], mutations: [] });
 }
 
+async function checkIndependentReading(reader: Page, follower: Page) {
+  const source = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (source?.kind !== "source") throw new Error("Missing RX fixture");
+  const event = source.event;
+  let offset = 0;
+  async function broadcast(sequence: number, text: string) {
+    const bytes = Buffer.from(text);
+    const item = {
+      kind: "source",
+      event: {
+        ...event,
+        eventSeq: String(sequence),
+        time: { ...event.time, sourceMonoNs: String(sequence * 200_000_000) },
+        payload: {
+          bytesBase64: bytes.toString("base64"),
+          byteStart: String(offset),
+          byteEnd: String(offset + bytes.length),
+        },
+      },
+    };
+    offset += bytes.length;
+    for (const view of [reader, follower]) {
+      expect(
+        await view.evaluate(
+          (frame) => window.workbenchFixture.emitRaw([frame]),
+          item,
+        ),
+      ).toBe(1);
+    }
+  }
+  const log = reader.getByRole("log");
+  const tail = follower.getByRole("log");
+  const otherDraft = follower.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+  });
+  await otherDraft.fill("other unsent draft");
+  for (const view of [reader, follower]) {
+    await expect
+      .poll(() =>
+        view.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+  }
+  await broadcast(3, "reading line\n".repeat(160) + "initial-end\n");
+  for (const view of [reader, follower]) {
+    await expect(view.getByRole("log")).toContainText("initial-end");
+    await expectReceiveFollowing(view);
+  }
+  const end = await log.evaluate((element) => element.scrollTop);
+  await log.hover();
+  await reader.mouse.wheel(0, -240);
+  await expect(log).toHaveAttribute("data-following", "false");
+  await expect
+    .poll(() => log.evaluate((element) => element.scrollTop))
+    .toBeLessThan(end);
+  // 固定在非零的历史位置，避免把回到顶部误判为恢复成功。
+  const top = await log.evaluate((element) => {
+    element.scrollTop = element.clientHeight;
+    return element.scrollTop;
+  });
+  expect(top).toBeGreaterThan(0);
+  async function expectReadingPosition() {
+    await expect(log).toHaveAttribute("data-following", "false");
+    await expect
+      .poll(() => log.evaluate((element) => element.scrollTop))
+      .toBe(top);
+    await expectReceiveFollowing(follower);
+    await expect(otherDraft).toHaveValue("other unsent draft");
+    await expect(otherDraft).toBeFocused();
+  }
+  await reader.evaluate(() => {
+    location.hash = "#/settings";
+  });
+  await expect(reader.locator("#settings-language")).toBeVisible();
+  await broadcast(4, "while-away\n".repeat(24));
+  await expect(tail).toContainText("while-away");
+  await expectReceiveFollowing(follower);
+  await reader.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(log).toContainText("while-away");
+  await expectReadingPosition();
+
+  await reader.getByRole("button", { name: "New view", exact: true }).click();
+  await expect(reader.getByRole("tab")).toHaveCount(2);
+  await expect(log).toHaveAttribute("data-following", "true");
+  await reader
+    .getByRole("tab", { name: "Virtual serial (1)", exact: true })
+    .click();
+  await expect(log).toContainText("while-away");
+  await expectReadingPosition();
+
+  await broadcast(5, "after-return\n".repeat(24));
+  await expect(log).toContainText("after-return");
+  await expect(tail).toContainText("after-return");
+  await expectReadingPosition();
+  await reader.getByRole("button", { name: "Return to latest" }).click();
+  await expectReceiveFollowing(reader);
+  for (const name of ["Virtual serial (2)", "Virtual serial (1)"]) {
+    await reader.getByRole("tab", { name, exact: true }).click();
+    await expectReceiveFollowing(reader);
+  }
+}
+
 for (const stale of [false, true]) {
   test(
     stale
       ? "a replaced session rejects the offer and leaves the original draft intact"
-      : "the other window reveals the specified session from settings without moving the draft",
+      : "the other window reveals the session from settings and keeps reading positions and drafts independent",
     async ({ page, context }) => {
       const other = await context.newPage();
       await seedWorkbenchFixture(page, {});
@@ -107,8 +216,13 @@ for (const stale of [false, true]) {
           other.getByRole("textbox", { name: "Send draft", exact: true }),
         ).toHaveValue("");
         await expect(failure).toHaveCount(0);
+        await checkIndependentReading(page, other);
       }
-      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(
+        stale
+          ? tab
+          : page.getByRole("tab", { name: "Virtual serial (1)", exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
       await expect(draft).toHaveValue("unsent sample");
       expect(
         await other.evaluate(() => window.workbenchFixture.connectRequests),
