@@ -87,6 +87,8 @@ impl Drop for PortResource {
     }
 }
 struct UnixPort {
+    #[cfg(target_os = "linux")]
+    line_errors: Option<super::linux_line_errors::Monitor>,
     port: Option<Arc<PortResource>>,
     configuration: SerialConfiguration,
     capabilities: TransportCapabilities,
@@ -140,12 +142,19 @@ pub(super) fn open(
         return Err(last_error());
     }
     let mut port = UnixPort {
+        #[cfg(target_os = "linux")]
+        line_errors: None,
         port: Some(Arc::new(PortResource::new(owned, claim, clear_exclusive))),
         configuration: config.clone(),
         capabilities,
     };
     let application = super::NativePort::configure(&mut port, config)?;
     super::require_applied(&application)?;
+    #[cfg(target_os = "linux")]
+    if !clear_exclusive {
+        port.line_errors = super::linux_line_errors::read(fd)
+            .map(|initial| super::linux_line_errors::Monitor::new(initial, Instant::now()));
+    }
     Ok(Box::new(port))
 }
 impl UnixPort {
@@ -193,11 +202,21 @@ fn ready(fd: i32, event: i16, wait: Duration) -> BackendResult<bool> {
     }
 }
 impl super::NativePort for UnixPort {
+    #[cfg(target_os = "linux")]
+    fn line_error_reports(&self) -> Option<LineErrorSource> {
+        self.line_errors
+            .as_ref()
+            .map(|monitor| monitor.reports.clone())
+    }
     fn capabilities(&self) -> TransportCapabilities {
         self.capabilities.clone()
     }
     fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {
         let fd = self.fd()?;
+        #[cfg(target_os = "linux")]
+        if let Some(monitor) = &mut self.line_errors {
+            monitor.sample(Instant::now(), || super::linux_line_errors::read(fd));
+        }
         if limit == 0 || !ready(fd, libc::POLLIN, wait)? {
             return Ok(ReadBlock {
                 bytes: Arc::from([]),
@@ -371,6 +390,10 @@ impl super::NativePort for UnixPort {
         let Some(resource) = self.port.take() else {
             return Ok(());
         };
+        #[cfg(target_os = "linux")]
+        if let Some(mut monitor) = self.line_errors.take() {
+            monitor.update(super::linux_line_errors::read(resource.raw()));
+        }
         let closed = resource.closed.clone();
         resource
             .claim
@@ -522,6 +545,8 @@ mod tests {
         ));
         (
             UnixPort {
+                #[cfg(target_os = "linux")]
+                line_errors: None,
                 port: Some(resource),
                 configuration: SerialConfiguration::default(),
                 capabilities: super::super::serial_capabilities(),

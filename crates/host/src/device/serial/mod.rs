@@ -3,6 +3,8 @@
 mod boot_session;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(target_os = "linux", test))]
+mod linux_line_errors;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]

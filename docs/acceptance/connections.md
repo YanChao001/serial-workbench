@@ -178,10 +178,11 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 线路错误统计（LINE-14）
 
-从底栏打开「运行状态」，查看当前连接的驱动线路错误报告。Windows 原生串口分别显示帧格式、奇偶校验、硬件接收溢出、接收缓冲区溢出和 BREAK。驱动一次可合并多个同类错误，因此数字代表报告次数。零次表示本代尚未观察到该标志。无报告源显示不可用。读写错误、协议 CRC、仪器测量分别记录。
+从底栏打开「运行状态」，查看当前连接的驱动线路错误报告。支持该能力的原生串口分别显示帧格式、奇偶校验、硬件接收溢出、接收缓冲区溢出和 BREAK。Windows 显示各标志的报告次数，驱动可能合并同类错误。Linux 显示连接以来驱动计数的增量。零次表示尚未观察到该类错误。无报告源显示不可用。读写错误、协议 CRC、仪器测量分别记录。
 
 - 用 `cargo test --locked -p serial-workbench-host --lib driver_reports` 检查模拟标志、饱和、重新打开清零及溢出错误。用 `--test session_observability` 检查查询不采样、不清零，不影响会话累计量。
-- `m1b-observability.spec.ts` 验证窄窗、零值、不可用及大整数。Windows 实机待核对各驱动返回的标志与仪器记录。Linux、macOS 待核对驱动能提供的计数及来源。
+- 用 `cargo test --locked -p serial-workbench-host --lib linux_line_reports` 核对历史基线、各字段增量、采样失败、回绕和计数重置。Linux 另测不支持查询的描述符。托管 PTY 和当前 macOS 后端不提供线路计数。
+- `m1b-observability.spec.ts` 验证窄窗、零值、不可用及大整数。Windows 和 Linux 实机待核对驱动与仪器记录。Linux 还需在错误发生后重新连接，确认上次累计量未带入新会话。
 
 ## 连接类型与能力（CONN-15）
 
