@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
+import definition from "../../../resources/examples/workbench/modbus-server.json";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import {
   ContractValidationError,
@@ -110,16 +111,7 @@ export default function ModbusServerTool({
   }
 
   function example() {
-    const unitId = 1;
-    const definition = {
-      unitId,
-      tables: {
-        coils: [{ start: 0, values: [true, false, true, false] }],
-        discreteInputs: [{ start: 0, values: [false, true] }],
-        holdingRegisters: [{ start: 0, values: [4660, 0, 22136] }],
-        inputRegisters: [{ start: 100, values: [25, 50] }],
-      },
-    };
+    const { unitId } = definition;
     const packet = {
       unitId,
       ...(draft.transport === "tcp" ? { transactionId: 1 } : {}),
