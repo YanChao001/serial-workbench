@@ -256,6 +256,9 @@ export default function CommandLibraryPanel({
   }
 
   async function reload(signal: AbortSignal, keepGroup?: CommandGroup) {
+    // 翻页沿用同一版本。重新读取目录时不能把旧的移动意图带入新版本。
+    setPicked(undefined);
+    dragging.current = undefined;
     const result = await access.read(
       workspaceId,
       { selection: { view: "groups" } },
@@ -342,7 +345,6 @@ export default function CommandLibraryPanel({
       signal.throwIfAborted();
       accepted = true;
       discard();
-      setPicked(undefined);
       setRevision(undefined);
       setGroups(undefined);
       setCommands(undefined);
@@ -368,7 +370,6 @@ export default function CommandLibraryPanel({
       }
       setCompleted("imported");
       setRevision(undefined);
-      setPicked(undefined);
       setGroups(undefined);
       setCommands(undefined);
       await reload(signal, group);
@@ -392,6 +393,17 @@ export default function CommandLibraryPanel({
     before?: string,
   ) {
     if (!command || !revision || command.id === before || editor) return;
+    if (commands && group?.id === destination.id) {
+      const index = commands.items.findIndex((item) => item.id === command.id);
+      const next = commands.items[index + 1];
+      if (
+        index >= 0 &&
+        (next ? next.id === before : !commands.next && !before)
+      ) {
+        setPicked(undefined);
+        return;
+      }
+    }
     void commit(
       { kind: "moveCommand", id: command.id, groupId: destination.id, before },
       revision,

@@ -130,6 +130,10 @@ async function mockLibrary(
         }),
       );
       let revision = 0;
+      window.addEventListener("change-command-elsewhere", () => {
+        commands[0]!.summary.name = "Renamed externally";
+        revision++;
+      });
       let allowedToSettle = false;
       let failNextSave = false;
       window.commandLibraryFixture = {
@@ -541,6 +545,104 @@ test("closing while the command panel loads keeps the draft and opens a fresh se
   expect(
     await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
   ).toBe(0);
+});
+
+test("reloading a newer library revision clears a pending command move", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Move Command 0").click();
+  await expect(button("Place before Command 1")).toBeVisible();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("change-command-elsewhere")),
+  );
+  await button("Place before Command 2").click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await button("Reload").click();
+  await expect(button("Renamed externally")).toBeVisible();
+  await expect(button("Place before Command 1")).toHaveCount(0);
+  await expect(button("Place at end of group")).toHaveCount(0);
+  await expect(button("Move Renamed externally")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+});
+
+test("placing a command in its current position leaves the library revision intact", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Move Command 0").click();
+  await button("Place before Command 1").click();
+  await expect(button("Place at end of group")).toHaveCount(0);
+  await button("Next page").click();
+  await button("Move Command 32").click();
+  await button("Place at end of group").click();
+  await expect(button("Place at end of group")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+});
+
+test("the last command of a non-final page can still move to the group end", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Move Command 31").click();
+  await button("Place at end of group").click();
+  await letSaveFinish(page, 1);
+  await expect(button("Command 32")).toBeVisible();
+  await expect(button("Command 31")).toHaveCount(0);
+  await button("Next page").click();
+  await expect(button("Command 31")).toBeVisible();
+});
+
+test("dragging a command reorders it or moves it to a group only after a receipt", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  const commands = dialog.getByRole("region", { name: "Modem", exact: true });
+  const first = commands.getByRole("listitem").first();
+  const source = commands.getByRole("listitem").filter({
+    has: page.getByRole("button", { name: "Command 2", exact: true }),
+  });
+  await source.dragTo(button("Command 0"));
+  await expect(first).toContainText("Command 0");
+  await letSaveFinish(page, 1);
+  await expect(first).toContainText("Command 2");
+  await source.dragTo(button("Controller"));
+  await expect(first).toContainText("Command 2");
+  await letSaveFinish(page, 2);
+  await expect(button("Command 2")).toHaveCount(0);
+  await button("Controller").click();
+  await expect(
+    dialog
+      .getByRole("region", { name: "Controller", exact: true })
+      .getByRole("listitem"),
+  ).toHaveCount(1);
+  await expect(button("Command 2")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(2);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("command library reads one page at a time, moves across pages and waits for the save receipt", async ({
