@@ -105,8 +105,9 @@ test("the selected frame reaches the managed worker and returns its decoded resu
   await expect(tool.getByRole("status")).toHaveText("Completed");
   const output = page.locator(codecLocators.output);
   await expect(output).toContainText("Session session · Epoch 1");
+  await expect(output.getByRole("listitem")).toHaveText("a5 01 02 00 a6");
   await expect(output.locator("pre")).toHaveText(
-    'a5 01 02 00 a6\n{\n  "channel": 1,\n  "reading": 2\n}',
+    '{\n  "channel": 1,\n  "reading": 2\n}',
   );
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],

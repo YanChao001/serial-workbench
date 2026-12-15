@@ -2999,8 +2999,11 @@
       "scope": "included",
       "scopeNote": "编辑器的源码、补全和任务回执使用 Virtual Echo 即可验收，实机收发归 AUTO-01。",
       "software": {
-        "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/115"]
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/115",
+          "https://github.com/YanChao001/serial-workbench/pull/676"
+        ]
       },
       "hardware": {
         "status": "not-applicable",

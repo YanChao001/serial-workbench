@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { $, browser } from "@wdio/globals";
+import { $, $$, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 import {
   checkGlobalSendRaw,
@@ -87,11 +87,16 @@ describe("native session frame decoding", () => {
     ).waitForDisplayed();
     const output = $(codecLocators.output + "//pre");
     await output.waitForDisplayed();
-    const [hex, ...json] = (await output.getProperty("textContent")).split(
-      "\n",
+    const logs = await $$(codecLocators.output + "//ol/li");
+    assert.equal(logs.length, 1);
+    assert.equal(
+      await logs[0].getProperty("textContent"),
+      frameHex.toLowerCase(),
     );
-    assert.equal(hex, frameHex.toLowerCase());
-    assert.deepEqual(JSON.parse(json.join("\n")), { channel: 1, reading: 2 });
+    assert.deepEqual(JSON.parse(await output.getProperty("textContent")), {
+      channel: 1,
+      reading: 2,
+    });
     assert.ok(
       (await $(codecLocators.output).getText()).includes(
         `Session ${session.sessionId} · Epoch ${session.sessionEpoch}`,

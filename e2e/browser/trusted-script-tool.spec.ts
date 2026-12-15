@@ -117,6 +117,66 @@ test("protocol ownership retires script confirmation without running the draft",
   await expect(confirmation).toBeVisible();
 });
 
+test("script failures keep earlier log messages separate from the error code and message", async ({
+  page,
+}) => {
+  await page.exposeFunction("confirmedFrameCodec", () => ({
+    kind: "failed",
+    logs: ["before read"],
+    code: "SCRIPT_SERIAL_FAILED",
+    message: "Session epoch changed",
+  }));
+  const dialog = await openScript(page, "ready");
+  await dialog
+    .getByRole("textbox", { name: "Source code" })
+    .fill(
+      "export default ({ serial, log }) => { log('before read'); return serial.read('19'); };",
+    );
+  await dialog.getByRole("button", { name: "Review and run…" }).click();
+  await page
+    .getByRole("dialog", { name: "Confirm script execution" })
+    .getByRole("button", { name: "Run script", exact: true })
+    .click();
+  const output = dialog.getByRole("region", { name: "Script output" });
+  await expect(dialog.getByRole("status")).toHaveText("Failed");
+  await expect(output.getByRole("listitem")).toHaveText("before read");
+  await expect(output.getByLabel("Script error")).toHaveText(
+    "SCRIPT_SERIAL_FAILED\nSession epoch changed",
+  );
+  await expect(output.getByLabel("Return value")).toHaveCount(0);
+});
+
+test("reading script output again never runs the script a second time", async ({
+  page,
+}) => {
+  const dialog = await openScript(page, "ready");
+  await page.evaluate(() => {
+    window.workbenchFixture.automationReadFailures = 1;
+  });
+  await dialog
+    .getByRole("textbox", { name: "Source code" })
+    .fill(
+      'export default async ({log})=>{log("echo");return {bytes:"00 FF"};}',
+    );
+  await dialog.getByRole("button", { name: "Review and run…" }).click();
+  await page
+    .getByRole("dialog", { name: "Confirm script execution" })
+    .getByRole("button", { name: "Run script", exact: true })
+    .click();
+  const output = dialog.getByRole("region", { name: "Script output" });
+  await expect(output.getByRole("alert")).toContainText("could not be read");
+  await expect(dialog.getByRole("status")).toHaveText("Completed");
+  await output.getByRole("button", { name: "Read output again" }).click();
+  await expect(output.getByRole("list", { name: "Log" })).toHaveText("echo");
+  await expect(output.getByLabel("Return value")).toContainText(
+    '"bytes": "00 FF"',
+  );
+  await expect(output.getByRole("alert")).toHaveCount(0);
+  const calls = await submitted(page);
+  expect(calls.native).toHaveLength(1);
+  expect(calls.generic).toHaveLength(0);
+});
+
 test("explicit native intent binds exact source and renders the verified result", async ({
   page,
 }, info) => {
