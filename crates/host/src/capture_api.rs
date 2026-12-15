@@ -44,6 +44,11 @@ pub(crate) fn with_storage_for_test(
 }
 impl CaptureApi {
     #[cfg(test)]
+    pub(crate) fn capture_start_evidence_gate(&self) -> &crate::node_test_gates::GateSlot {
+        &self.captures.after_start_evidence
+    }
+
+    #[cfg(test)]
     pub(crate) fn capture_queue_gate(&self) -> &crate::node_test_gates::GateSlot {
         &self.captures.before_queue
     }

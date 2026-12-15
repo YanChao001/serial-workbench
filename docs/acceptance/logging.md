@@ -52,6 +52,8 @@ Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 �
 
 ## 异步写盘（LOG-06）
 
+**启动回执与状态查询。** [Host 回归](../../crates/host/src/capture/final_fix_tests.rs) `published_capture_reference_immediately_exposes_the_live_summary` 在新建和追加的回执可读后暂停启动流程。此时按引用查询必须匹配本次操作并返回 `Recording`，放行后验证写入和停止。回执写入失败时关闭订阅、撤销活动登记并保留原错误，未封存的前缀按恢复流程另存，禁止直接追加。
+
 **录制队列诊断（PERF-10）。** [操作查询](../../crates/host/src/operation_inspection.rs)按[队列错误约定](../contracts/stream-and-operations-v0.md)筛选失败详情，不修改持久记录。[录制面板](../../src/features/workbench/capture-panel.tsx)仅在执行 Host、操作、操作者、动作、修订与失败状态一致时显示队列原因。缺少授权详情时沿用通用错误。中英文[局域网录制](../../e2e/browser/lan-access.spec.ts)重复打开两次，核对申请 75,720 字节、拒绝后采样可用 34,328 字节，同步 3 条、验证 0 条，不显示内部错误原文、不重复弹出通知。
 
 多条录制按执行 Host、操作者、动作和操作编号归组，摘要迟到时保留正在等待的停止请求。状态中的录制编号必须与引用一致，已知归属操作必须匹配。追加换主后若轮询冲突，保留上次可信水位并禁用停止，重试读到匹配状态后再恢复操作。

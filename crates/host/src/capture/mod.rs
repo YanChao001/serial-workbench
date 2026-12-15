@@ -47,6 +47,8 @@ pub struct CaptureService {
     tail_budget: Arc<Semaphore>,
     #[cfg(test)]
     pub(crate) before_queue: crate::node_test_gates::GateSlot,
+    #[cfg(test)]
+    pub(crate) after_start_evidence: crate::node_test_gates::GateSlot,
 }
 struct ActiveCapture {
     location_id: Id,
@@ -65,13 +67,20 @@ pub struct CaptureMemory {
     pub queue_limit: usize,
     pub peak_queued_bytes: usize,
 }
-struct StartReservation {
+struct StartReservation<'a> {
     id: Id,
-    starts: Arc<Mutex<HashSet<Id>>>,
+    service: &'a CaptureService,
+    pending: Option<Id>,
 }
-impl Drop for StartReservation {
+impl Drop for StartReservation<'_> {
     fn drop(&mut self) {
-        if let Ok(mut starts) = self.starts.lock() {
+        // Publishing the owner receipt can fail or be cancelled before the writer takes over.
+        if let Some(id) = self.pending.take()
+            && let Ok(mut active) = self.service.active.lock()
+        {
+            active.remove(&id);
+        }
+        if let Ok(mut starts) = self.service.starts.lock() {
             starts.remove(&self.id);
         }
     }
@@ -127,6 +136,8 @@ impl CaptureService {
             tail_budget: Arc::new(Semaphore::new(1)),
             #[cfg(test)]
             before_queue: crate::node_test_gates::GateSlot::default(),
+            #[cfg(test)]
+            after_start_evidence: crate::node_test_gates::GateSlot::default(),
         }
     }
     pub fn memory_usage(&self) -> CaptureMemory {
@@ -168,7 +179,7 @@ impl CaptureService {
             }
             None => 0,
         };
-        let _start = {
+        let mut start = {
             let mut starts = self.starts.lock().map_err(|_| busy())?;
             if !starts.insert(params.target_ref.id.clone()) {
                 return Err(HostError::new(
@@ -178,7 +189,8 @@ impl CaptureService {
             }
             StartReservation {
                 id: params.target_ref.id.clone(),
-                starts: self.starts.clone(),
+                service: self,
+                pending: None,
             }
         };
         {
@@ -399,12 +411,8 @@ impl CaptureService {
         let evidence = ActionResult::Reference(ResultReference {
             result_ref: capture_ref.clone(),
         });
-        if let Err(error) =
-            blocking(move || stored.record_result_evidence(&operation_id, &evidence)).await
-        {
-            close_readers(&subscriptions);
-            return Err(error);
-        }
+        // Clients can query or stop as soon as the owner receipt is visible.
+        // Install the live summary first, without holding the registry lock across storage I/O.
         self.active.lock().map_err(|_| busy())?.insert(
             capture_ref.id.clone(),
             ActiveCapture {
@@ -414,6 +422,26 @@ impl CaptureService {
                 done: done_rx.clone(),
             },
         );
+        start.pending = Some(capture_ref.id.clone());
+        #[cfg(test)]
+        let after_start_evidence = self.after_start_evidence.clone();
+        if let Err(error) = blocking(move || {
+            stored.record_result_evidence(&operation_id, &evidence)?;
+            #[cfg(test)]
+            after_start_evidence.arrive();
+            Ok(())
+        })
+        .await
+        {
+            close_readers(&subscriptions);
+            // Keep the original storage error. An unsealed prefix requires recovery to a new path.
+            if let Ok(failed) = blocking(move || Ok(writer.fail())).await {
+                summary_tx.send_replace(failed);
+            }
+            done_tx.send_replace(Some(Err(error.clone())));
+            return Err(error);
+        }
+        start.pending = None;
         for (source_index, reader) in subscriptions.into_iter().enumerate() {
             let runtime = self.runtime.clone();
             let actor = actor.clone();
