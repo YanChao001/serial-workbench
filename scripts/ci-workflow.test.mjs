@@ -589,11 +589,11 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build --script-codec$/m,
+    /if: \$\{\{ !cancelled\(\) && steps\.desktop-build\.outcome == 'success' && runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only \}\}\n\s+run: pnpm test:e2e --interactive --skip-build --script-codec$/m,
   );
   assert.match(
     native,
-    /dbus-run-session -- xvfb-run [^\n]*--terminal-automated && pnpm test:e2e --interactive --skip-build --script-codec'/,
+    /dbus-run-session -- xvfb-run [^\n]*sh -c '\s+openbox [^\n]*\s+status=0\s+pnpm test:e2e --interactive --skip-build && pnpm test:e2e --interactive --skip-build --terminal-automated \|\| status=\$\?\s+pnpm test:e2e --interactive --skip-build --script-codec \|\| status=\$\?\s+exit "\$status"\s+'/,
   );
   const chart = native
     .split("签名图表实际窗口与系统保存（VIZ-13）")[1]

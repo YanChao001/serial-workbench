@@ -982,6 +982,7 @@ for (const { platform, userAgent, label } of [
     await url.fill("wss://gateway.example/device");
     await identity.press("Tab");
     const chooseCa = dialog.getByRole("button", { name: "Choose CA file" });
+    await expect(chooseCa).toHaveAttribute("aria-label", "Choose CA file");
     await expect(chooseCa).toBeFocused();
     await chooseCa.press("Tab");
     await expect(connect).toBeFocused();

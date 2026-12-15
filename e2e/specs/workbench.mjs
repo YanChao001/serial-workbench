@@ -431,12 +431,17 @@ export async function disableGlobalSend() {
   await closeShortcutHelp();
 }
 
-async function checkWorkbenchForegroundSend(receipt, press, bytes) {
+const documentFocused = () => browser.execute(() => document.hasFocus());
+
+async function focusMainWindow() {
   await nativeValue("plugin:window|set_focus", { label: "main" });
-  const focused = () => browser.execute(() => document.hasFocus());
-  await browser.waitUntil(focused, {
+  await browser.waitUntil(documentFocused, {
     timeoutMsg: "The workbench did not take foreground focus",
   });
+}
+
+async function checkWorkbenchForegroundSend(receipt, press, bytes) {
+  await focusMainWindow();
   const read = await globalSendRawReader();
   receipt.workbenchFocus = await press();
   await browser.waitUntil(
@@ -452,7 +457,7 @@ async function checkWorkbenchForegroundSend(receipt, press, bytes) {
   await delay(300);
   receipt.workbenchFocusedRaw = await read();
   checkGlobalSendRaw(receipt.workbenchFocusedRaw, bytes);
-  receipt.workbenchKeptFocus = await focused();
+  receipt.workbenchKeptFocus = await documentFocused();
   assert.equal(receipt.workbenchKeptFocus, true);
 }
 
@@ -622,6 +627,7 @@ export function workbenchChecks() {
       await openDeepLink("/settings");
       await $("#settings-language").waitForDisplayed();
       await browser.switchToWindow(main);
+      await focusMainWindow();
       const tab = await sourceTab();
       assert.equal(await tab.getAttribute("aria-selected"), "true");
       // 通过真实 WebView 的标签键盘入口触发菜单，保留原生窗口路由和确认。
@@ -638,9 +644,35 @@ export function workbenchChecks() {
       }, tab);
       await click(byText("*[@role='menuitem']", "Open in another window"));
       await browser.switchToWindow(secondary);
-      await $(
-        ".workbench-tablist [role='tab'][aria-selected='true'] [data-session-state='connected']",
-      ).waitForDisplayed();
+      await ready("secondary");
+      const activeTab = ".workbench-tablist [role='tab'][aria-selected='true']";
+      try {
+        await browser.waitUntil(
+          () => browser.execute(() => location.hash === "#/"),
+          {
+            timeoutMsg:
+              "Secondary window did not leave settings for the workbench",
+          },
+        );
+        await $(
+          activeTab + " [data-session-state='connected']",
+        ).waitForDisplayed();
+      } catch (error) {
+        const state = await browser.execute((selector) => {
+          const tab = document.querySelector(selector);
+          return {
+            route: location.hash.split("?")[0],
+            focused: document.hasFocus(),
+            selected: !!tab,
+            connection: tab
+              ?.querySelector("[data-session-state]")
+              ?.getAttribute("data-session-state"),
+          };
+        }, activeTab);
+        throw new Error("Secondary window: " + JSON.stringify(state), {
+          cause: error,
+        });
+      }
       await assertOriginalSession();
       assert.deepEqual(
         (await browser.getWindowHandles()).sort(),

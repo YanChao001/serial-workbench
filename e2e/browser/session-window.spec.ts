@@ -268,6 +268,9 @@ for (const stale of [false, true]) {
       } else {
         await expect(destination).toHaveAttribute("aria-selected", "true");
         await expect(
+          destination.locator('[data-session-state="connected"]'),
+        ).toBeVisible();
+        await expect(
           other.getByRole("textbox", { name: "Send draft", exact: true }),
         ).toHaveValue("");
         await expect(failure).toHaveCount(0);
