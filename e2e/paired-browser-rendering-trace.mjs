@@ -327,6 +327,18 @@ function recordWriteFrames(report, events, groups, partial) {
     }
   }
   if (entries.length) report.receiveWriteFrames = entries;
+  // 帧回调之间可能又写入一段。以相邻写入标记分隔，单独统计两笔之间的排版。
+  if (!partial && entries.length) {
+    const writes = entries.flatMap((entry) => entry.writes);
+    for (const [i, write] of writes.entries()) {
+      const untilMs = writes[i + 1]?.startMs ?? frames.at(-1);
+      write.afterWrite = {
+        untilMs,
+        layoutMs: overlapMs(groups.get("layout") ?? [], write.atMs, untilMs),
+        shapeMs: overlapMs(groups.get("shapeText") ?? [], write.atMs, untilMs),
+      };
+    }
+  }
   if (partial && scheduledMs !== undefined)
     report.pendingReceiveScheduleMs = scheduledMs;
 }

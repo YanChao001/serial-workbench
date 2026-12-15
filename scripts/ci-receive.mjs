@@ -279,6 +279,45 @@ function checkAppendWaits({ waits, queued, elapsed, ...work }, attributed) {
   checkFollow(remaining);
 }
 
+// 用已有帧区间限制写后交集。未记录帧的时间只计入上界，不能假定没有布局。
+function checkAfterWrites(entries, framesMs) {
+  const writes = entries.flatMap((entry) => entry.writes);
+  if (!writes.some((write) => write.afterWrite !== undefined)) return;
+  let first = 0;
+  for (const [i, { atMs, afterWrite }] of writes.entries()) {
+    while (
+      first < entries.length &&
+      framesMs[entries[first].frameIndex + 1] <= atMs
+    )
+      first++;
+    const end = writes[i + 1]?.startMs ?? framesMs.at(-1);
+    assert.equal(afterWrite?.untilMs, end);
+    for (const key of ["layoutMs", "shapeMs"]) {
+      let lower = 0;
+      let upper = Math.max(0, end - atMs);
+      for (let j = first; j < entries.length; j++) {
+        const frame = entries[j];
+        const start = framesMs[frame.frameIndex];
+        const stop = framesMs[frame.frameIndex + 1];
+        if (start >= end) break;
+        const shared = Math.min(stop, end) - Math.max(start, atMs);
+        if (shared <= 0) continue;
+        const work = frame[key];
+        lower += Math.max(0, work - (stop - start - shared));
+        upper -= Math.max(0, shared - work);
+      }
+      const ms = afterWrite[key];
+      assert(
+        Number.isFinite(ms) &&
+          ms >= 0 &&
+          ms >= lower - 1e-6 &&
+          ms <= upper + 1e-6,
+        "Invalid post-write " + key,
+      );
+    }
+  }
+}
+
 function checkWriteFrames(browser, source) {
   const { framesMs, receiveWriteFrames, expectedCodeUnits, fullPayloadMs } =
     browser;
@@ -334,6 +373,7 @@ function checkWriteFrames(browser, source) {
       }
     }
   }
+  checkAfterWrites(receiveWriteFrames, framesMs);
   // 中途允许清空、替换或接续，只有末笔必须覆盖全部预期正文。
   const last = receiveWriteFrames.at(-1).writes.at(-1);
   assert.equal(last.end, expectedCodeUnits);
