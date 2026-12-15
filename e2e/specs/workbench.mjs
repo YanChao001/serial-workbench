@@ -760,6 +760,57 @@ export function workbenchChecks() {
     await saveDrafts();
   });
 
+  it("routes focused ANSI keys to Virtual Echo and keeps F1 in the workbench", async () => {
+    await browser.waitUntil(
+      async () => (await streamPayloadState("M1B-NATIVE-TX")).rxRows > 0,
+    );
+    const toolbar = ".workbench-receive-toolbar";
+    const original = await $(toolbar + " [role=radio][aria-checked=true]");
+    await clickEnabled(toolbar + " button[aria-label='Display options']");
+    await click(dialogButton("ANSI terminal"));
+    await browser.keys(Key.Escape);
+    await $(".workbench-display-options").waitForExist({ reverse: true });
+    const keyboard = byText("label", "Send keyboard input").$("[role=switch]");
+    await keyboard.waitForEnabled();
+    assert.equal(await keyboard.getAttribute("aria-checked"), "false");
+    const input = $(".workbench-ansi-view .xterm-helper-textarea");
+    try {
+      await keyboard.click();
+      await browser.waitUntil(() => input.isFocused());
+      const { read } = await virtualEchoRawProbe();
+      await browser.keys(Key.ArrowUp);
+      await browser.keys(Key.F1);
+      await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
+      await closeShortcutHelp();
+      await browser.waitUntil(() => input.isFocused());
+      await browser.keys(Key.F2);
+      await browser.keys([Key.Control, "a"]);
+      await browser.keys([Key.Alt, "x"]);
+
+      const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
+      await browser.waitUntil(
+        async () => rawRxBytes(await read()).length >= expected.length,
+        { timeoutMsg: "Virtual Echo did not return the ANSI key sequence" },
+      );
+      const page = await read();
+      const tx = page.events.filter(({ kind }) => kind === "tx");
+      assert.deepEqual(
+        Buffer.concat(
+          tx.map(({ payload }) => {
+            assert.equal(payload.outcome, "accepted");
+            return Buffer.from(payload.bytesBase64, "base64");
+          }),
+        ),
+        expected,
+      );
+      assert.deepEqual(rawRxBytes(page), expected);
+    } finally {
+      await click(original);
+      await input.waitForExist({ reverse: true });
+    }
+    assert.equal(await sendDraft().getValue(), "UNSENT AFTER RESTART");
+  });
+
   fileDropChecks(openTool);
 
   if (

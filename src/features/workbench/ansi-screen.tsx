@@ -19,10 +19,11 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
-import { matchesShortcut } from "@/commands/shortcuts";
+import { shortcutClaimsKey } from "@/commands/shortcuts";
 import { commandAvailable } from "@/commands/types";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
+import { AnsiKeyHelp } from "./ansi-key-help";
 import { ExternalLink } from "@/components/external-link";
 import { Switch } from "@/components/ui/switch";
 import { useOpenExternal } from "@/hooks/use-external-links";
@@ -367,13 +368,15 @@ export default function AnsiScreen({
           event.key.toLowerCase() === "v")
       )
         return false;
-      return !commands?.commands.some(
+      const reserved = commands?.commands.some(
         (command) =>
           commandAvailable(command) &&
           command.shortcuts?.some((shortcut) =>
-            matchesShortcut(event, shortcut),
+            shortcutClaimsKey(event, shortcut),
           ),
       );
+      if (reserved && event.repeat) event.preventDefault();
+      return !reserved;
     },
   );
   const receiveKey = useEffectEvent((value: string, event: KeyboardEvent) => {
@@ -635,6 +638,7 @@ export default function AnsiScreen({
               {labels.ansiLocalEcho}
             </label>
           )}
+          {keyboardScope && <AnsiKeyHelp label={labels.ansiKeyHelp} />}
           {enabled && <span>{labels.ansiKeyboardExit}</span>}
           {failure && (
             <span role="status">

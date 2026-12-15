@@ -1006,6 +1006,10 @@ export const en = {
     "More terminal output is available in the display",
   "workbench.ansiConvertLf": "Return to column one on LF",
   "workbench.ansiKeyboard": "Send keyboard input",
+  "workbench.ansiKeyHelp": "Terminal keys",
+  "workbench.ansiKeyMapping":
+    "With keyboard sending on, focus the terminal to send arrows and function keys. Cursor mode changes the arrow sequences. Ctrl+A sends 01 (hex) and Alt+X sends ESC followed by x. Shift+Tab leaves the terminal.",
+  "workbench.ansiReservedKeys": "App shortcuts while the terminal has focus",
   "workbench.ansiKeyboardExit": "Shift+Tab moves focus out of the terminal",
   "workbench.ansiLocalEcho": "Local keyboard echo",
   "workbench.ansiLocalEchoHint": "Local input. Check Activity for delivery.",

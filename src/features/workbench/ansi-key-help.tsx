@@ -1,0 +1,58 @@
+import { useContext } from "react";
+import { formatShortcut } from "@/commands/shortcuts";
+import { commandAvailable } from "@/commands/types";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { CommandsContext } from "@/providers/commands-context";
+import { useI18n } from "@/providers/i18n";
+
+export function AnsiKeyHelp({ label }: { label: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" size="sm" variant="outline">
+          {label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent aria-label={label} className="desktop-toolbar-details">
+        <PopoverTitle>{label}</PopoverTitle>
+        <KeyMappings />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function KeyMappings() {
+  const { t } = useI18n();
+  const context = useContext(CommandsContext);
+  const reserved = context?.commands.filter(commandAvailable).flatMap(
+    (command) =>
+      command.shortcuts
+        ?.filter((key) => key.allowInEditable)
+        .map((key) => (
+          <li
+            key={command.id + formatShortcut(key)}
+            className="flex justify-between gap-3"
+          >
+            <kbd>{formatShortcut(key)}</kbd>
+            <span>{command.label ?? t(command.labelKey)}</span>
+          </li>
+        )) ?? [],
+  );
+  return (
+    <div className="grid gap-2 px-3 text-xs">
+      <p>{t("workbench.ansiKeyMapping")}</p>
+      {!!reserved?.length && (
+        <>
+          <p className="font-medium">{t("workbench.ansiReservedKeys")}</p>
+          <ul>{reserved}</ul>
+        </>
+      )}
+    </div>
+  );
+}

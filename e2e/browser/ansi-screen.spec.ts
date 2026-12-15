@@ -113,7 +113,18 @@ test("ANSI screen interprets split controls and starts a fresh screen after a re
 test("ANSI keyboard sends focused keys while shortcuts and device queries stay local", async ({
   page,
 }) => {
-  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "en",
+    shortcutOverrides: {
+      "command-palette": {
+        key: "F3",
+        primary: false,
+        alt: false,
+        shift: false,
+      },
+    },
+  });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   await expect
@@ -130,6 +141,20 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
   const keyboard = screen.getByRole("switch", { name: "Send keyboard input" });
   await expect(keyboard).not.toBeChecked();
   await input.press("X");
+  await screen.getByRole("button", { name: "Terminal keys" }).click();
+  const help = page.getByRole("dialog", { name: "Terminal keys" });
+  await expect(help).toContainText("Shift+Tab");
+  await expect(
+    help.getByRole("listitem").filter({ hasText: "Quick actions" }),
+  ).toContainText("F3");
+  await expect(
+    help
+      .getByRole("listitem")
+      .filter({ hasText: "F1" })
+      .filter({ hasText: "Keyboard shortcuts" }),
+  ).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
   await keyboard.click();
   await expect(input).toBeFocused();
 
@@ -137,6 +162,7 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
     (item) => item.kind === "source" && item.event.kind === "rx",
   );
   if (source?.kind !== "source") throw new Error("Missing RX fixture");
+  await input.press("ArrowUp");
   const reply = "\x1b[?1h\x1b[5nREADY";
   await page.evaluate((item) => window.workbenchFixture.emitRaw([item]), {
     kind: "source",
@@ -154,6 +180,7 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
   await input.press("ArrowUp");
   await input.press("F2");
   await input.press("Control+a");
+  await input.press("Control+k");
   await input.press("Alt+x");
   await input.press("Tab");
 
@@ -163,18 +190,27 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
         (chunk) => Buffer.from(chunk, "base64"),
       ),
     );
-  const expected = Buffer.from("\x1bOA\x1bOQ\x01\x1bx\t", "ascii");
+  const expected = Buffer.from("\x1b[A\x1bOA\x1bOQ\x01\x0b\x1bx\t", "ascii");
   await expect.poll(sent).toEqual(expected);
-  await input.press("F1");
+  await page.keyboard.down("F1");
   const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(shortcuts).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(shortcuts).toBeHidden();
   await expect(input).toBeFocused();
+  // The key is still held when the shortcut dialog returns focus.
+  await page.keyboard.down("F1");
+  await page.keyboard.up("F1");
+  await expect(shortcuts).toBeHidden();
+  await page.keyboard.down("ArrowDown");
+  await page.keyboard.down("ArrowDown");
+  await page.keyboard.up("ArrowDown");
+  const afterRepeat = Buffer.concat([expected, Buffer.from("\x1bOB\x1bOB")]);
+  await expect.poll(sent).toEqual(afterRepeat);
   await page.keyboard.press("Shift+Tab");
   await expect(keyboard).toBeFocused();
   await page.keyboard.press("X");
-  expect(await sent()).toEqual(expected);
+  expect(await sent()).toEqual(afterRepeat);
 });
 
 test("ANSI clipboard waits for confirmation and submits one paced paste", async ({

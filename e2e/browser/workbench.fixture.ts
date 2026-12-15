@@ -416,6 +416,7 @@ export async function seedWorkbenchFixture(
   page: Page,
   {
     sidebarCollapsed = false,
+    shortcutOverrides,
     backgroundIntensity = 90,
     motion = "reduced",
     currentPage = "workbench",
@@ -471,6 +472,7 @@ export async function seedWorkbenchFixture(
     deviceFilesReports = {},
   }: {
     sidebarCollapsed?: boolean;
+    shortcutOverrides?: ClientWindowState["preferences"]["shortcutOverrides"];
     backgroundIntensity?: number;
     diagnosticLogs?: string;
     experiment?: ExperimentInspection;
@@ -870,6 +872,7 @@ export async function seedWorkbenchFixture(
       preferences: {
         ...(clientDefaults as ClientWindowState).preferences,
         sidebarCollapsed,
+        ...(shortcutOverrides ? { shortcutOverrides } : {}),
       },
     },
   } satisfies ClientStateSnapshot;
