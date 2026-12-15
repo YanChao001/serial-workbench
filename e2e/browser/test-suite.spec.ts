@@ -72,6 +72,19 @@ test("Chinese offline simulation uses the expanded CSV row without opening a por
     expectedHex: "54",
     frames: [{ atMs: 0, hex: "55" }],
   });
+  await panel.getByRole("combobox", { name: "应答样本" }).click();
+  await page.getByRole("option", { name: /第 1 轮/ }).click();
+  await expect(panel).toContainText("+0 ms · 52");
+  const chooser = page.waitForEvent("filechooser");
+  await panel.getByRole("button", { name: "载入异常样本" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "response-fault.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(file!.content),
+  });
+  await expect(panel).toContainText("+0 ms · 55");
   await expect(dialog.getByRole("button", { name: "运行套件" })).toBeDisabled();
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
@@ -165,6 +178,23 @@ test("offline response faults preview the selected case without dispatching the 
     frames: [{ atMs: 50, hex: "A5 01 02 00 A6" }],
     outcome: "matched",
   });
+  async function restore(content: string) {
+    await preview.locator("input[type=file]").setInputFiles({
+      name: "response-fault.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(content),
+    });
+  }
+  await choose("Duplicate reply");
+  await restore(file!.content.replace('"Bench"', '"Other"'));
+  await expect(preview.getByRole("alert")).toContainText("original suite");
+  await expect(preview.getByRole("listitem")).toHaveCount(2);
+  await restore(file!.content.replace('"matched"', '"late"'));
+  await expect(preview.getByRole("alert")).toContainText("Cannot verify");
+  await expect(preview.getByRole("listitem")).toHaveCount(2);
+  await restore(file!.content);
+  await expect(preview).toContainText("+50 ms · A5 01 02 00 A6");
+  await expect(preview.getByRole("alert")).toHaveCount(0);
   await expect(suite).toHaveValue(definition);
   await expect(run).toBeDisabled();
   await toggle.click();

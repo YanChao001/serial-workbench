@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,9 +13,13 @@ import { useI18n } from "@/providers/i18n";
 import { compileCommandSequence } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import {
   responseFaultMaxDelayMs,
-  simulateResponseFault,
   type ResponseFault,
 } from "../../../packages/plugin-sdk/examples/reference-automation/response-fault";
+import {
+  createResponseFaultFile,
+  parseResponseFaultFile,
+  responseFaultFileMaxBytes,
+} from "../../../packages/plugin-sdk/examples/reference-automation/response-fault-file";
 import type { compileTestSuite } from "./test-suite";
 
 type Suite = ReturnType<typeof compileTestSuite>;
@@ -65,6 +69,9 @@ export function SuiteResponseFault({
   const [byte, setByte] = useState("0");
   const [bit, setBit] = useState("0");
   const [delay, setDelay] = useState("0");
+  const picker = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [issue, setIssue] = useState<"invalidFile" | "differentSample">();
   const sample = samples[Number(choice)];
   if (!sample) return <p role="status">{t("responseFault.empty")}</p>;
   const { expected, timeoutMs } = sample;
@@ -86,11 +93,61 @@ export function SuiteResponseFault({
     }
   }
   const change = fault();
-  const result = change && simulateResponseFault(expected, timeoutMs, change);
-  const frames = result?.frames.map(({ atMs, bytes }) => ({
-    atMs,
-    hex: formatHex(bytes),
-  }));
+  const result =
+    change &&
+    createResponseFaultFile({
+      suite: suite.name,
+      case: sample.name,
+      round: sample.round,
+      step: sample.step,
+      source: sample.source,
+      expectedHex: formatHex(expected),
+      timeoutMs,
+      fault: change,
+    });
+  async function restore(file: File) {
+    if (reading || disabled) return;
+    setIssue(undefined);
+    if (file.size > responseFaultFileMaxBytes) {
+      setIssue("invalidFile");
+      return;
+    }
+    setReading(true);
+    try {
+      const bytes = await file.arrayBuffer();
+      // 面板按套件和会话重新挂载，旧读取不能覆盖新选区。
+      if (!picker.current) return;
+      const saved = parseResponseFaultFile(
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      );
+      const index = samples.findIndex(
+        (row) => row.round === saved.round && row.step === saved.step,
+      );
+      const row = samples[index];
+      if (
+        !row ||
+        saved.suite !== suite.name ||
+        saved.case !== row.name ||
+        saved.source?.kind !== row.source?.kind ||
+        saved.source?.row !== row.source?.row ||
+        saved.expectedHex !== formatHex(row.expected) ||
+        saved.timeoutMs !== row.timeoutMs
+      ) {
+        setIssue("differentSample");
+        return;
+      }
+      const { fault } = saved;
+      setChoice(String(index));
+      setKind(fault.kind);
+      setByte("byte" in fault ? String(fault.byte) : "0");
+      setBit(fault.kind === "flip" ? String(fault.bit) : "0");
+      setDelay(fault.kind === "delay" ? String(fault.milliseconds) : "0");
+    } catch {
+      if (picker.current) setIssue("invalidFile");
+    } finally {
+      if (picker.current) setReading(false);
+    }
+  }
   function input(
     key: "byte" | "bit" | "delay",
     value: string,
@@ -115,13 +172,33 @@ export function SuiteResponseFault({
   return (
     <fieldset
       className="grid min-w-0 gap-2 rounded-md border p-2 text-sm"
-      disabled={disabled}
+      disabled={disabled || reading}
     >
       <legend>{t("responseFault.title")}</legend>
       <p className="text-muted-foreground">{t("responseFault.hint")}</p>
+      <input
+        type="file"
+        hidden
+        ref={picker}
+        accept=".json,application/json"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void restore(file);
+        }}
+      />
+      <Button
+        size="sm"
+        variant="outline"
+        className="justify-self-start"
+        onClick={() => picker.current?.click()}
+      >
+        {t("responseFault.open")}
+      </Button>
+      {issue && <p role="alert">{t(`responseFault.${issue}`)}</p>}
       <label htmlFor={id}>{t("responseFault.sample")}</label>
       <Select
-        disabled={disabled}
+        disabled={disabled || reading}
         value={choice}
         onValueChange={(next) => {
           if (next) {
@@ -153,7 +230,7 @@ export function SuiteResponseFault({
         <div className="grid min-w-0 gap-1">
           <label htmlFor={id + "-kind"}>{t("responseFault.kind")}</label>
           <Select
-            disabled={disabled}
+            disabled={disabled || reading}
             value={kind}
             onValueChange={(next) => {
               const value = faults.find((v) => v === next);
@@ -184,11 +261,11 @@ export function SuiteResponseFault({
       </div>
       <p>{t("responseFault.expected", { ms: timeoutMs })}</p>
       <code className="wrap-anywhere">{formatHex(expected)}</code>
-      {result && frames ? (
+      {result ? (
         <>
           <p role="status">{t(`responseFault.result.${result.outcome}`)}</p>
           <ol className="grid gap-1">
-            {frames.map(({ atMs, hex }, index) => (
+            {result.frames.map(({ atMs, hex }, index) => (
               <li key={index} className="wrap-anywhere">
                 <code>
                   +{atMs} ms · {hex}
@@ -200,28 +277,7 @@ export function SuiteResponseFault({
             className="justify-self-start"
             size="sm"
             variant="outline"
-            onClick={() =>
-              onSave(
-                JSON.stringify(
-                  {
-                    version: 1,
-                    kind: "offline-response-fault",
-                    suite: suite.name,
-                    case: sample.name,
-                    round: sample.round,
-                    step: sample.step,
-                    source: sample.source,
-                    expectedHex: formatHex(expected),
-                    timeoutMs,
-                    fault: change,
-                    frames,
-                    outcome: result.outcome,
-                  },
-                  null,
-                  2,
-                ),
-              )
-            }
+            onClick={() => onSave(JSON.stringify(result, null, 2))}
           >
             {t("responseFault.export")}
           </Button>
