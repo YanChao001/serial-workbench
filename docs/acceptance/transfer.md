@@ -229,6 +229,8 @@ ARM64 运行时定向复验确认首方插件首次启动与重启后的登记�
 
 ## 文件传输进度（XFER-04）
 
+[启动与首用](../../e2e/browser/workbench-startup.spec.ts)分别从新页面打开连接参数和文件传输，核对两个入口不下载对方的面板，单独打开文件传输也不加载固件编辑器或手工录制引擎。用 [传输进度测试](../../e2e/browser/transfer-progress.spec.ts) 暂停面板脚本下载，按 Esc 后继续修改发送草稿。下载完成后焦点仍在草稿，重开只加载一次，拖入监听随打开和关闭从 0 到 1 再回到 0。全程不选文件、不发送。用 [命令序列](../../e2e/browser/command-sequence.spec.ts) 验证已接纳的传输关窗后仍按最终回执录入文件范围。
+
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。
 
 显式取消发送，检查取消请求先沿用原操作 ID，再按实际终态保留已接纳和未知字节数。用 `pnpm exec vitest run src/features/workbench/transfer-progress.test.tsx src/features/workbench/transfer-options.test.tsx src/features/workbench/operation-panel.test.tsx src/features/workbench/operation-actions.test.tsx` 检查百分比、单调速率、估算失效及权限。用 `pnpm test:ui e2e/browser/transfer-progress.spec.ts --workers=1` 确认工作台通过操作订阅读到累计值和终态。在第二块写入未结算时观察已读量先于已接纳量，取消后再查询同一操作的封存回执。用 `cargo test --locked -p serial-workbench-host --test file_transfer --test file_api_host --test transfer_evidence_storage` 核对分块读取、取消、旧回执未知、撤权、过期回收和原子回滚。用真实对端记录实际接收量和确认，与 Host 写入回执分别对照。正式发行包沿用同一场景复验。

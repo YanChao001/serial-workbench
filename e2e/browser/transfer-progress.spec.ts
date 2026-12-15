@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-async function openFileTransfer(page: Page) {
+async function openSerial(page: Page) {
   await seedWorkbenchFixture(page, {
     transferSource: {
       reference: {
@@ -22,6 +23,9 @@ async function openFileTransfer(page: Page) {
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toBeVisible();
+}
+
+async function openFileTransfer(page: Page) {
   await page
     .getByRole("button", { name: "Workspace menu", exact: true })
     .press("ArrowDown");
@@ -34,9 +38,72 @@ async function openFileTransfer(page: Page) {
   });
 }
 
+test("closing a loading transfer panel keeps the draft and only attaches drop handling on reopen", async ({
+  page,
+}) => {
+  const { pattern, requests, release } = await holdWorkbenchChunk(
+    page,
+    "transfer-panel",
+  );
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const menu = page.getByRole("button", {
+    name: "Workspace menu",
+    exact: true,
+  });
+  const listeners = () =>
+    page.evaluate(() => window.workbenchFixture.dropTransferFile(-10, -10));
+  try {
+    await openSerial(page);
+    await draft.fill("keep draft");
+    expect(requests()).toBe(0);
+    const dialog = await openFileTransfer(page);
+    await expect.poll(requests).toBe(1);
+    await expect(dialog.getByRole("status")).toHaveText("Loading…");
+    expect(await listeners()).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(menu).toBeFocused();
+    await draft.fill("keep editing");
+    const completed = page.waitForResponse(pattern);
+    release();
+    await completed;
+    await expect(dialog).toBeHidden();
+    await expect(draft).toBeFocused();
+    expect(await listeners()).toBe(0);
+  } finally {
+    release();
+  }
+  const reopened = await openFileTransfer(page);
+  await expect(
+    reopened.getByRole("button", { name: "Select source file" }),
+  ).toBeEnabled();
+  await expect.poll(listeners).toBe(1);
+  expect(requests()).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect.poll(listeners).toBe(0);
+  await expect(draft).toHaveValue("keep editing");
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+  expect(
+    await page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      return {
+        claims: fixture.transferDropClaims,
+        picks: fixture.filePickerCalls,
+        sends: fixture.invocations.filter(
+          ({ actionId }) => actionId === "transfer.file",
+        ),
+      };
+    }),
+  ).toEqual({ claims: [], picks: [], sends: [] });
+});
+
 test("file transfer follows Host byte evidence and explicitly cancels the same operation", async ({
   page,
 }) => {
+  await openSerial(page);
   const dialog = await openFileTransfer(page);
   await dialog.getByRole("button", { name: "Select source file" }).click();
   await expect(dialog.getByText("payload.bin", { exact: true })).toBeVisible();
@@ -91,6 +158,7 @@ test("file transfer follows Host byte evidence and explicitly cancels the same o
 test("a native drop previews one file at the source field and never submits until confirmed", async ({
   page,
 }) => {
+  await openSerial(page);
   const dialog = await openFileTransfer(page);
   const source = dialog.getByLabel("Source file", { exact: true });
   await expect(source).toHaveAttribute("placeholder", "Drop one file here");

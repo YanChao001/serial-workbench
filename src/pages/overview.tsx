@@ -46,6 +46,7 @@ import { HostRequestError } from "@serial-workbench/host-client";
 import { useFirmwareTask } from "@/features/workbench/use-firmware-task";
 
 // 串口基本收发不依赖工具面板。首次打开面板时加载，保留工作台和已连接会话。
+const TransferPanel = lazy(() => import("@/features/workbench/transfer-panel"));
 const WorkbenchTools = lazy(async () => ({
   default: (await import("@/features/workbench/workbench-tools"))
     .WorkbenchTools,
@@ -950,44 +951,52 @@ export default function Overview({
         }
         presentationLabels={toolLabels.presentation}
         toolLabels={toolLabels.layout}
-        renderTool={(tool, context) => (
-          <WorkbenchTools
-            key={context.sequenceRecording?.revision}
-            tool={tool}
-            context={context}
-            host={host}
-            base={workspaceBase}
-            draft={workspaceDraft ?? workspaceBase?.document.value}
-            onChange={setWorkspaceDraft}
-            onCancelOperation={cancelWorkbenchOperation}
-            firmwareTask={firmwareTask}
-            onAcknowledged={(result) => {
-              if (acknowledge(result))
-                setWorkspaceDrafts((current) => {
-                  if (
-                    !sameWorkspace(
-                      current[workspaceScope],
-                      result.document.value,
+        renderTool={(tool, context) =>
+          tool === "transfer" ? (
+            <TransferPanel
+              host={host}
+              context={context}
+              onCancelOperation={cancelWorkbenchOperation}
+              firmwareTask={firmwareTask}
+            />
+          ) : (
+            <WorkbenchTools
+              key={context.sequenceRecording?.revision}
+              tool={tool}
+              context={context}
+              host={host}
+              base={workspaceBase}
+              draft={workspaceDraft ?? workspaceBase?.document.value}
+              onChange={setWorkspaceDraft}
+              onCancelOperation={cancelWorkbenchOperation}
+              onAcknowledged={(result) => {
+                if (acknowledge(result))
+                  setWorkspaceDrafts((current) => {
+                    if (
+                      !sameWorkspace(
+                        current[workspaceScope],
+                        result.document.value,
+                      )
                     )
-                  )
-                    return current;
-                  const next = { ...current };
-                  delete next[workspaceScope];
-                  return next;
-                });
-            }}
-            onLoaded={(result) => {
-              acknowledge(
-                result,
-                {
-                  key: renderIdentity.key,
-                  generation: renderIdentity.generation,
-                },
-                true,
-              );
-            }}
-          />
-        )}
+                      return current;
+                    const next = { ...current };
+                    delete next[workspaceScope];
+                    return next;
+                  });
+              }}
+              onLoaded={(result) => {
+                acknowledge(
+                  result,
+                  {
+                    key: renderIdentity.key,
+                    generation: renderIdentity.generation,
+                  },
+                  true,
+                );
+              }}
+            />
+          )
+        }
         onCloseSession={async (sessionId, sessionEpoch, signal) => {
           const session = host.state.sessions.find(
             (value) =>
