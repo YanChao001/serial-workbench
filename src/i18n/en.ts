@@ -2266,6 +2266,19 @@ export const en = {
   "scriptEditor.frameSelected": "Selected for script",
   "scriptEditor.insertFrame": "Insert session frame",
   "scriptEditor.codec": "Frame codec",
+  "scriptEditor.events": "Session events",
+  "scriptEditor.onConnect": "Connect",
+  "scriptEditor.onReceive": "Receive",
+  "scriptEditor.onSend": "Send",
+  "scriptEditor.onDisconnect": "Disconnect",
+  "scriptEditor.onError": "Error",
+  "scriptEditor.eventStart": "Start event sequence",
+  "scriptEditor.insertEvents": "Insert event handlers",
+  "scriptEditor.eventInvalid":
+    "Enter an integer from 1 to 18446744073709551615 without leading zeros.",
+  "scriptEditor.eventHint":
+    "No data is sent. The template logs up to 32 entries and stops after 32 selected connect, receive or send events, or when the stream ends. Errors are always handled.",
+  "scriptEditor.eventEmpty": "Insert handlers into an empty, editable script.",
   "scriptEditor.echo": "Virtual Echo example",
   "scriptEditor.log": "Log",
   "scriptEditor.delay": "Delay",
@@ -2318,6 +2331,8 @@ export const en = {
   "trustedScript.run": "Run script",
   "trustedScript.staging": "Preparing the script…",
   "trustedScript.submitting": "Waiting for Host acceptance…",
+  "trustedScript.eventSource":
+    "Host {host} · Session {session} · Epoch {epoch}",
   "trustedScript.output": "Script output",
   "trustedScript.stop": "Stop",
   "trustedScript.readError": "The script result could not be read.",

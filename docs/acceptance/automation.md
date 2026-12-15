@@ -305,4 +305,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 有序会话钩子
 
+在已授权会话打开「运行脚本 → 会话事件」，输入正整数起始事件序号，选择连接、接收、发送或断开，错误处理必选。插入仅限空稿，可以一次撤销。核对源码并确认运行后，模板只观察事件，最多记录 32 条详情。所选连接、接收和发送累计 32 次或事件流结束时返回统计。若只选错误和断开，可手动停止任务。日志随最终结果展示，按原操作标注主机、会话和代次。
+
+用 `pnpm test:browser e2e/browser/trusted-script-tool.spec.ts` 核对中英文、无效序号、非空禁用、撤销与显式确认。`node --test scripts/node-backend-cancellation.test.mjs` 将两种编辑器模板送入受管 worker，核对打开、RX、TX 结算、缺口、后端故障和终态。另验回调内读取后停止、异常释放和取消。固定 Node 下运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture`，经已确认脚本核对 Virtual Echo 的打开代次、`00 FF` 回显和已接纳回执。
+
 按[签名运行时](./extensions.md#签名运行时与-sdk)准备资源后，运行 `cargo test --locked -p serial-workbench-host --lib native_node_task_session_hooks_ -- --ignored --nocapture`。签名任务通过 Virtual Echo 核对原代次的打开、实际 RX、最终 TX 回执与关闭。首次收到 17 字节回显后主动停止，同一任务再次从序号 1 跟随，仅真实关闭触发一次断开。回调失败时单独核对任务仍运行且读取器名额已释放。运行 `cargo test --locked -p serial-workbench-host --test session_lifecycle --test stream_budget` 覆盖底层故障、未结算 TX、撤权重授与旧代次的收尾。 `node --test scripts/node-backend-cancellation.test.mjs` 复验迟到页、租约释放及缺口续读。另核对混合代次页整页拒绝、嵌套跟随返回 `HOST_BUSY`、旧回调停止请求失效、同页停止后不再交付以及缺口两侧的半帧不会拼接。

@@ -565,6 +565,15 @@ export default function TrustedScriptTool({
           <h3 id={id + "-output"} className="text-sm font-medium">
             {t("trustedScript.output")}
           </h3>
+          {operation.target.sessionId && operation.target.sessionEpoch && (
+            <p className="text-xs wrap-anywhere text-muted-foreground">
+              {t("trustedScript.eventSource", {
+                host: operation.target.hostId,
+                session: operation.target.sessionId,
+                epoch: operation.target.sessionEpoch,
+              })}
+            </p>
+          )}
           {stopError?.id === operation.operationId && active && (
             <p role="alert" className="wrap-anywhere text-sm text-destructive">
               {nativeErrorText(stopError.failure, t)}

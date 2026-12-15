@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import test from "node:test";
+import { sessionHooksSource } from "../src/features/workbench/script-session-hooks.ts";
 import { removeProjectPath } from "./fs-utils.mjs";
 
 const project = resolve(import.meta.dirname, "..");
@@ -104,36 +105,111 @@ test("a script runs in a managed worker and reads via the parent task lane", (t)
 test("cancelling a script with a pending Raw read waits for worker exit", (t) =>
   runManagedScript(t, true));
 
-async function runManagedScript(t, cancel) {
+test("script session hooks deliver ordered events and errors through session end", (t) =>
+  runManagedScript(t, false, "end"));
+
+test("script session hooks stop after the callback's serial read and skip the page tail", (t) =>
+  runManagedScript(t, false, "stop"));
+
+test("script session hooks close the reader before surfacing a callback failure", (t) =>
+  runManagedScript(t, false, "fail"));
+
+test("cancelling an active script event callback reaps the worker without another page", (t) =>
+  runManagedScript(t, true, "cancel"));
+
+for (const language of ["js", "ts"]) {
+  test(`editor ${language} event template reports the session and gaps without sending`, (t) =>
+    runManagedScript(t, false, "template", language));
+}
+async function runManagedScript(t, cancel, follow, language = "js") {
   const id = "swb.builtin.automation";
   const actionId = id + ".script";
-  const source =
-    'export default async ({ serial, log }) => { const page = await serial.read("17"); log(page.nextEventSeq); return page.events.length; };';
+  const { source: session, events, end } = sessionHookFixture();
+  const template = follow === "template";
+  const source = template
+    ? sessionHooksSource(language, "1")
+    : follow
+      ? `export default async ({ serial, log }) => {
+        await serial.followSession("1", {
+          onConnect(event) { log("open:" + event.eventSeq); },
+          async onReceive(event, { stop }) {
+            log("rx:" + event.payload.bytesBase64);
+            const page = await serial.read("17");
+            log("next:" + page.nextEventSeq);
+            if (${follow === "fail"}) throw new Error("receive failed");
+            if (${follow === "stop"}) stop();
+          },
+          onSend(event) { log("tx:" + event.payload.outcome); },
+          onError(issue) { log("error:" + issue.kind); },
+          onDisconnect(end) { log("end:" + end.after.position); },
+        });
+        return "finished";
+      }`
+      : 'export default async ({ serial, log }) => { const page = await serial.read("17"); log(page.nextEventSeq); return page.events.length; };';
   const sourceSha256 = createHash("sha256")
-    .update("serial-workbench-script-v1\0js\0")
+    .update("serial-workbench-script-v1\0" + language + "\0")
     .update(source)
     .digest("hex");
   await withBackend(
     t,
-    'export function register(context) { context.actions.register("' +
-      actionId +
-      '", (call, task) => context.workers.runConfirmedScript(call.params, { read: (startEventSeq) => task.streams.read({ sessionId: "device-1", sessionEpoch: "7", startEventSeq, maxEvents: "32", maxBytes: "65536" }) })); return () => {}; }',
+    `export function register(context) {
+      context.actions.register("${actionId}", (call, task) =>
+        context.workers.runConfirmedScript(call.params, {
+          read: (startEventSeq) => task.streams.read({
+            sessionId: call.target.sessionId, sessionEpoch: call.target.sessionEpoch,
+            startEventSeq, maxEvents: "32", maxBytes: "65536",
+          }),
+        }));
+      return () => {};
+    }`,
     async ({ root, entry, send, output }) => {
+      let opened = false;
       let read = false;
+      let closed = false;
       for await (const { raw, frame } of output) {
         if (raw) {
-          assert.equal(read, false);
-          read = true;
           assert.equal(frame.parentRequestId, "2");
           assert.equal(frame.parentOperationId, "parent");
           assert.equal(frame.taskContext, "owned");
-          assert.deepEqual(frame.params, {
-            sessionId: "device-1",
-            sessionEpoch: "7",
-            startEventSeq: "17",
+          const limits = {
+            sessionId: session.sessionId,
+            sessionEpoch: session.sessionEpoch,
             maxEvents: "32",
             maxBytes: "65536",
-          });
+          };
+          if (follow && !opened) {
+            assert.deepEqual(frame.params, {
+              kind: "session_events",
+              params: { ...limits, startEventSeq: "1" },
+            });
+            opened = true;
+            const result = {
+              kind: "session_events",
+              events,
+              nextEventSeq: "6",
+              hasMore: false,
+              end,
+            };
+            send(
+              { requestId: frame.requestId, reply: { ok: true, result } },
+              rawFlag,
+            );
+            continue;
+          }
+          if (follow && (read || template) && !cancel) {
+            assert.equal(closed, false);
+            assert.deepEqual(frame.params, { kind: "close_session_events" });
+            closed = true;
+            const result = { kind: "session_events_closed" };
+            send(
+              { requestId: frame.requestId, reply: { ok: true, result } },
+              rawFlag,
+            );
+            continue;
+          }
+          assert.equal(read, false);
+          read = true;
+          assert.deepEqual(frame.params, { ...limits, startEventSeq: "17" });
           if (cancel) send({ kind: "cancel_action", requestId: "2" });
           const reply = cancel
             ? {
@@ -160,7 +236,16 @@ async function runManagedScript(t, cancel) {
             id,
             call: {
               actionId,
-              params: { language: "js", source, sourceSha256 },
+              hostId: session.hostId,
+              instanceEpoch: session.instanceEpoch,
+              target: {
+                hostId: session.hostId,
+                kind: "session",
+                id: session.sessionId,
+                sessionId: session.sessionId,
+                sessionEpoch: session.sessionEpoch,
+              },
+              params: { language, source, sourceSha256 },
             },
             taskContext: "owned",
             parentOperationId: "parent",
@@ -173,8 +258,43 @@ async function runManagedScript(t, cancel) {
             frame.kind,
             cancel ? "action_cancelled" : "action_completed",
           );
-          assert.equal(read, true);
-          if (!cancel) {
+          assert.equal(read, !template);
+          assert.equal(opened, Boolean(follow));
+          assert.equal(closed, Boolean(follow) && !cancel);
+          if (template) {
+            assert.deepEqual(frame.value, {
+              kind: "completed",
+              logs: [
+                "OPEN #1 epoch 7",
+                "RX #2 bytes [0, 1)",
+                "TX #4 accepted",
+                "ERROR source_gap #5",
+                "ERROR backend_fault #5",
+                "END #5 backend_fault",
+              ],
+              value: { events: 3, errors: 2, omitted: 0 },
+            });
+          } else if (follow && !cancel) {
+            const logs = ["open:1", "rx:AQ==", "next:18"];
+            if (follow === "end")
+              logs.push(
+                "tx:accepted",
+                "error:source_gap",
+                "error:backend_fault",
+                "end:5",
+              );
+            assert.deepEqual(
+              frame.value,
+              follow === "fail"
+                ? {
+                    kind: "failed",
+                    code: "SCRIPT_EXECUTION_FAILED",
+                    message: "receive failed",
+                    logs,
+                  }
+                : { kind: "completed", logs, value: "finished" },
+            );
+          } else if (!cancel) {
             assert.deepEqual(frame.value, {
               kind: "completed",
               logs: ["18"],
@@ -570,33 +690,13 @@ test("session hooks close without delivering a retention cursor from another ses
 test("session hooks drop late replies after an active receive callback is cancelled", (t) =>
   runSessionHooks(t, { cancelPending: true }));
 
-async function runSessionHooks(
-  t,
-  {
-    callbackFails = false,
-    cancelPending = false,
-    stopOnMatch = false,
-    mixedEpoch = false,
-    expiredScope,
-  } = {},
-) {
-  const id = "example.hooks";
-  const actionId = id + ".follow";
-  const inspectId = id + ".inspect";
+function sessionHookFixture() {
   const source = {
     hostId: "host",
     instanceEpoch: "3",
     sessionId: "session",
     sessionEpoch: "7",
   };
-  const params = {
-    sessionId: source.sessionId,
-    sessionEpoch: source.sessionEpoch,
-    startEventSeq: "1",
-    maxEvents: "32",
-    maxBytes: "262144",
-  };
-  const next = { ...params, startEventSeq: "6" };
   const tx = {
     operationId: "write",
     bytesBase64: "Ag==",
@@ -642,7 +742,6 @@ async function runSessionHooks(
       ...event,
     };
   });
-  if (mixedEpoch) events[4].sessionEpoch = "8";
   const end = {
     after: {
       hostId: source.hostId,
@@ -653,6 +752,32 @@ async function runSessionHooks(
     reason: { kind: "backend_fault", code: "DEVICE_DISCONNECTED" },
     txEvidenceGap: false,
   };
+  return { source, events, end };
+}
+
+async function runSessionHooks(
+  t,
+  {
+    callbackFails = false,
+    cancelPending = false,
+    stopOnMatch = false,
+    mixedEpoch = false,
+    expiredScope,
+  } = {},
+) {
+  const id = "example.hooks";
+  const actionId = id + ".follow";
+  const inspectId = id + ".inspect";
+  const { source, events, end } = sessionHookFixture();
+  if (mixedEpoch) events[4].sessionEpoch = "8";
+  const params = {
+    sessionId: source.sessionId,
+    sessionEpoch: source.sessionEpoch,
+    startEventSeq: "1",
+    maxEvents: "32",
+    maxBytes: "262144",
+  };
+  const next = { ...params, startEventSeq: "6" };
   // 第二页只含帧尾，不能与缺口前收到的帧头拼成完整消息。
   const tail = {
     ...events[1],

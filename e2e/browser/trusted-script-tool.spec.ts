@@ -172,10 +172,63 @@ test("explicit native intent binds exact source and renders the verified result"
       }),
     ],
   });
+  await expect(
+    dialog.getByText("Host workbench-gui-host · Session session · Epoch 1"),
+  ).toBeVisible();
   await dialog.screenshot({ path: info.outputPath("trusted-script-wide.png") });
 });
 
 for (const narrow of [false, true]) {
+  test(`session hooks insert a selected, bounded handler in ${narrow ? "Chinese" : "English"}`, async ({
+    page,
+  }, info) => {
+    const dialog = await openScript(page, "ready", narrow);
+    const toggle = dialog.getByRole("button", {
+      name: narrow ? "会话事件" : "Session events",
+      exact: true,
+    });
+    await toggle.click();
+    const start = dialog.getByRole("textbox", {
+      name: narrow ? "起始事件序号" : "Start event sequence",
+    });
+    const insert = dialog.getByRole("button", {
+      name: narrow ? "插入事件处理" : "Insert event handlers",
+    });
+    const error = dialog.getByRole("checkbox", {
+      name: narrow ? "错误" : "Error",
+      exact: true,
+    });
+    await expect(error).toBeChecked();
+    await expect(error).toBeDisabled();
+    await start.fill("18446744073709551616");
+    await expect(insert).toBeDisabled();
+    await start.fill("37");
+    await dialog
+      .getByRole("checkbox", { name: narrow ? "发送" : "Send", exact: true })
+      .uncheck();
+    await expect(insert).toBeEnabled();
+    await expect
+      .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    await dialog.screenshot({ path: info.outputPath("session-hooks.png") });
+    await insert.click();
+    const editor = dialog.getByRole("textbox", {
+      name: narrow ? "源码" : "Source code",
+    });
+    await expect(editor).toBeFocused();
+    await editor.press("Control+Home");
+    await expect(editor).toContainText('serial.followSession("37"');
+    await expect(editor).toContainText("onReceive(");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(start).toHaveValue("37");
+    await expect(insert).toBeDisabled();
+    await editor.press("Control+z");
+    await expect(editor).toHaveText("");
+    await expect(insert).toBeEnabled();
+    expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  });
+
   test(`frame codec inserts once and undoes in the ${narrow ? "narrow Chinese" : "wide English"} editor`, async ({
     page,
   }) => {

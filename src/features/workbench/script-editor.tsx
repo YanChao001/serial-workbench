@@ -36,6 +36,9 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { allSessionHooks, sessionHooksSource } from "./script-session-hooks";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -82,6 +85,105 @@ export type ScriptEditorHandle = {
   locate(line: number, column: number): void;
 };
 type Report = { from: number; line: number; column: number };
+
+function SessionHookControls({
+  language,
+  disabled,
+  onInsert,
+  id,
+}: {
+  language: ScriptLanguage;
+  disabled: boolean;
+  onInsert: (text: string) => void;
+  id: string;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [start, setStart] = useState("1");
+  const [selected, setSelected] = useState(allSessionHooks);
+  const source = open
+    ? sessionHooksSource(language, start, selected)
+    : undefined;
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {t("scriptEditor.events")}
+      </Button>
+      {open && (
+        <fieldset
+          id={id}
+          disabled={disabled}
+          className="order-last grid min-w-0 basis-full gap-2 rounded-md border p-2 text-sm"
+        >
+          <legend className="sr-only">{t("scriptEditor.events")}</legend>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {(
+              [
+                "onConnect",
+                "onReceive",
+                "onSend",
+                "onDisconnect",
+                "onError",
+              ] as const
+            ).map((key) => (
+              <label key={key} className="flex items-center gap-1.5">
+                <Checkbox
+                  disabled={disabled || key === "onError"}
+                  checked={key === "onError" || selected[key]}
+                  onCheckedChange={(value) =>
+                    setSelected({ ...selected, [key]: value === true })
+                  }
+                />
+                {t(`scriptEditor.${key}`)}
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-0 flex-wrap items-center gap-2">
+              {t("scriptEditor.eventStart")}
+              <Input
+                inputMode="numeric"
+                className="w-48 max-w-full"
+                value={start}
+                aria-invalid={!source}
+                onChange={(event) => setStart(event.target.value)}
+              />
+            </label>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disabled || !source}
+              onClick={() => {
+                if (source) {
+                  setOpen(false);
+                  onInsert(source);
+                }
+              }}
+            >
+              {t("scriptEditor.insertEvents")}
+            </Button>
+          </div>
+          {!source && (
+            <p role="alert" className="text-destructive">
+              {t("scriptEditor.eventInvalid")}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {t(disabled ? "scriptEditor.eventEmpty" : "scriptEditor.eventHint")}
+          </p>
+        </fieldset>
+      )}
+    </>
+  );
+}
 
 export function ScriptEditor({
   ref,
@@ -402,6 +504,12 @@ export function ScriptEditor({
                 {t("scriptDebug.toggle")}
               </Button>
             )}
+            <SessionHookControls
+              id={id + "-events"}
+              language={language}
+              disabled={readOnly || Boolean(source.trim())}
+              onInsert={insert}
+            />
           </div>
           <div
             ref={container}

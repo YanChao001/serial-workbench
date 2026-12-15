@@ -29,6 +29,8 @@ export default async function run({ serial, delay, log }: TrustedScriptApi) {
 
 示例记录的是从序号 `1` 读到的事件数，其中可能有更早的收发。`delay(30)` 只延后读取，确认响应时还要核对 RX 方向和实际字节。
 
+用 `await serial.followSession("1", hooks)` 跟随确认时的会话代次。`hooks` 与后台的 `SessionHooks` 相同，必须提供 `onError`。每个脚本同时只跟随一次。回调可以等待串口读写，连接、接收或发送回调可调用 `stop()`，本次回调返回后释放读取器。跟随结束后可以再次跟随。只消费真实事件，从中途开始不会补造连接。在工作台「运行脚本 → 会话事件」选择事件即可生成可编辑的 JS/TS 示例。
+
 `serial.read` 从显式事件序号读取已授权会话的留存页。续页使用 `nextEventSeq`，并按真实缺口处理过期或换代。每次等待当前串口请求结束后再发起下一项。写入返回真实 TX 回执，任务不会自动重试。日志用 `log` 收集纯文本，函数返回可序列化 JSON。运行前核对目标会话和脚本 SHA-256，仅从明确的本机控制确认启动。 [脚本运行架构](../../docs/architecture.md#用户脚本运行auto-01)
 
 ## 插件后台
