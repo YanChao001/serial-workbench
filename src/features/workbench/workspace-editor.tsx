@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useRef,
@@ -98,6 +100,8 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { TextEncodingSelect } from "./text-encoding-select";
 
+const WorkspaceChartEditor = lazy(() => import("./workspace-chart-editor"));
+
 export type WorkspaceEditorLabels = {
   configurationLabels: SerialConfigurationLabels;
   reconnect: WorkspaceReconnectLabels;
@@ -177,6 +181,7 @@ export type WorkspaceEditorLabels = {
   captures?: string;
   order?: string;
   editedWhileSaving?: string;
+  chartBinding?: string;
   viewSettings?: string;
   chooseColor?: string;
   customIcon?: string;
@@ -398,6 +403,7 @@ function WorkspaceEditorDraft({
     }
   }
   const id = useId();
+  const [chartOpen, setChartOpen] = useState(false);
   const view =
     draft.views.find(
       (item) => item.id === (selectedViewId ?? localSelection),
@@ -1149,6 +1155,26 @@ function WorkspaceEditorDraft({
                       </span>
                     </div>
                   )}
+                  <details
+                    className="min-w-0 text-sm"
+                    open={chartOpen}
+                    onToggle={(event) => setChartOpen(event.currentTarget.open)}
+                  >
+                    <summary className="cursor-pointer wrap-anywhere">
+                      {labels.chartBinding ?? "Live chart binding"}
+                      {view.chart && " · " + view.chart.fields.join(", ")}
+                    </summary>
+                    {chartOpen && (
+                      <Suspense fallback={<span aria-busy="true">…</span>}>
+                        <WorkspaceChartEditor
+                          key={view.id}
+                          chart={view.chart}
+                          disabled={locked}
+                          onChange={(chart) => editView({ chart })}
+                        />
+                      </Suspense>
+                    )}
+                  </details>
                 </>
               )}
             </fieldset>

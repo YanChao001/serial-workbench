@@ -1270,13 +1270,7 @@ async fn legacy_workspace_preview_requires_a_fresh_revision_after_a_layout_edit(
     f.finish().await;
 }
 
-// Catches bypassed version checks and references that deserialize but violate workspace invariants.
-#[tokio::test]
-async fn workspace_import_preview_rejects_future_or_invalid_references() {
-    let f = Fixture::new(0).await;
-    let target = f.target("workspace", "invalid-preview");
-    let revision = f.auth.current_revision().unwrap();
-    let original = read(&f.first, &target, "workspace.read", json!({})).await;
+fn preview_binding_and_view(target: &Target) -> (DeviceBinding, WorkspaceView) {
     let binding = DeviceBinding {
         binding_id: id("binding"),
         host_id: target.host_id.clone(),
@@ -1304,7 +1298,19 @@ async fn workspace_import_preview_rejects_future_or_invalid_references() {
         receive_encoding: Some(TextEncoding::Utf8),
         send_encoding: TextEncoding::Utf8,
         binding_id: id("binding"),
+        chart: None,
     };
+    (binding, view)
+}
+
+// Catches bypassed version checks and references that deserialize but violate workspace invariants.
+#[tokio::test]
+async fn workspace_import_preview_rejects_future_or_invalid_references() {
+    let f = Fixture::new(0).await;
+    let target = f.target("workspace", "invalid-preview");
+    let revision = f.auth.current_revision().unwrap();
+    let original = read(&f.first, &target, "workspace.read", json!({})).await;
+    let (binding, view) = preview_binding_and_view(&target);
     let mut dangling = preview_document("Dangling");
     dangling.views.push(view.clone());
     let mut duplicate = preview_document("Duplicate views");
@@ -1648,7 +1654,21 @@ async fn configuration_import_checks_both_revisions_and_preserves_command_collis
     let groups = json!({"selection":{"view":"groups"}});
     let workspace_before = read(&f.first, &bench, "workspace.read", json!({})).await;
     let commands_before = read(&f.first, &bench, "workspace.commands.read", groups.clone()).await;
-    let workspace = preview_document("Imported configuration");
+    let (binding, mut view) = preview_binding_and_view(&bench);
+    view.chart = Some(WorkspaceChartBinding {
+        format: WorkspaceChartFormat::Json,
+        definition: json!({
+            "version":"1", "byteLength":1,
+            "fields":[{"id":"value", "kind":"integer", "byteOffset":0, "width":1, "order":"big"}]
+        })
+        .to_string(),
+        fields: vec!["value".into()],
+    });
+    let workspace = WorkspaceDocument {
+        bindings: vec![binding],
+        views: vec![view],
+        ..preview_document("Imported configuration")
+    };
     let json = json!({
         "format":"serial-workbench-configuration",
         "version":1,

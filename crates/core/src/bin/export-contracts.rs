@@ -2054,6 +2054,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         SettingsSnapshot,
         SettingsSaveParams,
         LayoutTemplate,
+        WorkspaceChartFormat,
+        WorkspaceChartBinding,
         WorkspaceView,
         WorkspaceDocument,
         WorkspaceSnapshot,

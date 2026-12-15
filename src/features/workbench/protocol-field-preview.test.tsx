@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
+import type { HostConnection } from "@/lib/host-client";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
@@ -44,6 +45,62 @@ const frames = [
     hex: "00 2B",
   },
 ];
+
+it("restores only selected workspace fields on request, without starting acquisition", () => {
+  const source = JSON.stringify({
+    version: "1",
+    byteLength: 2,
+    fields: ["voltage", "current"].map((id, byteOffset) => ({
+      id,
+      byteOffset,
+      kind: "integer",
+      width: 1,
+      order: "big",
+    })),
+  });
+  const view = (field: string) => (
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <ProtocolFieldPreview
+        frames={frames}
+        workspaceChart={{ definition: source, format: "json", fields: [field] }}
+        liveFields={{
+          subscription: "stream",
+          connection: {} as HostConnection,
+          anchor: { frame: frames[0]!, framing: { width: 2 } },
+          items: [],
+          target: {
+            kind: "session",
+            hostId: "host",
+            id: "serial",
+            sessionId: "serial",
+            sessionEpoch: "1",
+          },
+        }}
+      />
+    </I18nContext.Provider>
+  );
+  const { rerender } = render(view("missing"));
+  const input = screen.getByLabelText(en["workbench.fields.definition"]);
+  const load = screen.getByRole("button", {
+    name: en["workbench.chartEditor.restore"],
+  });
+  expect(input).toHaveValue("");
+  fireEvent.click(load);
+  expect(
+    screen.getByText(en["workbench.chartEditor.unavailable"]),
+  ).toBeVisible();
+  expect(input).toHaveValue("");
+  rerender(view("current"));
+  fireEvent.click(load);
+  expect(input).toHaveValue(source);
+  fireEvent.click(screen.getByText(en["workbench.fieldChart.liveTitle"]));
+  expect(screen.getByRole("checkbox", { name: "current" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "voltage" })).not.toBeChecked();
+  expect(screen.getByText(en["workbench.fieldChart.liveStart"])).toBeEnabled();
+  fireEvent.change(input, { target: { value: definition } });
+  expect(load).toBeDisabled();
+  expect(input).toHaveValue(definition);
+});
 
 it.each([1, 2])(
   "protects edited field values when switching source with %i captured frames",

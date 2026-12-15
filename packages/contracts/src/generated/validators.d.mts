@@ -394,6 +394,8 @@ import type {
   WireFrame,
   WorkerMemorySample,
   WorkerObservation,
+  WorkspaceChartBinding,
+  WorkspaceChartFormat,
   WorkspaceConfigurationExportParams,
   WorkspaceConfigurationImportParams,
   WorkspaceConfigurationImportResult,
@@ -1480,6 +1482,12 @@ export declare function validateWorkerMemorySample(
 export declare function validateWorkerObservation(
   value: unknown,
 ): value is WorkerObservation;
+export declare function validateWorkspaceChartBinding(
+  value: unknown,
+): value is WorkspaceChartBinding;
+export declare function validateWorkspaceChartFormat(
+  value: unknown,
+): value is WorkspaceChartFormat;
 export declare function validateWorkspaceConfigurationExportParams(
   value: unknown,
 ): value is WorkspaceConfigurationExportParams;

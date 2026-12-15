@@ -7678,6 +7678,14 @@ export type WorkerObservation_Serialize = {
   lastMemory?: WorkerMemorySample;
 };
 
+export type WorkspaceChartBinding = {
+  format: WorkspaceChartFormat;
+  definition: string;
+  fields: string[];
+};
+
+export type WorkspaceChartFormat = "json" | "yaml";
+
 export type WorkspaceConfiguration =
   WorkspaceConfiguration_Serialize | WorkspaceConfiguration_Deserialize;
 
@@ -7790,7 +7798,7 @@ export type WorkspaceDocumentResult_Serialize = {
 export type WorkspaceDocument_Deserialize = {
   name: string;
   archived?: boolean;
-  views: WorkspaceView[];
+  views: WorkspaceView_Deserialize[];
   bindings: DeviceBinding_Deserialize[];
   favoriteBindingIds: Id[];
   layout: LayoutTemplate_Deserialize;
@@ -7800,7 +7808,7 @@ export type WorkspaceDocument_Deserialize = {
 export type WorkspaceDocument_Serialize = {
   name: string;
   archived?: boolean;
-  views: WorkspaceView[];
+  views: WorkspaceView_Serialize[];
   bindings: DeviceBinding_Serialize[];
   favoriteBindingIds: Id[];
   layout: LayoutTemplate_Serialize;
@@ -7911,7 +7919,9 @@ export type WorkspaceSummary_Serialize = {
   revision: U64;
 };
 
-export type WorkspaceView = {
+export type WorkspaceView = WorkspaceView_Serialize | WorkspaceView_Deserialize;
+
+export type WorkspaceView_Deserialize = {
   id: Id;
   name: string;
   color: string;
@@ -7922,6 +7932,21 @@ export type WorkspaceView = {
   receiveEncoding?: TextEncoding | null;
   sendEncoding?: TextEncoding;
   bindingId: Id;
+  chart?: WorkspaceChartBinding;
+};
+
+export type WorkspaceView_Serialize = {
+  id: Id;
+  name: string;
+  color: string;
+  icon: string;
+  pinned: boolean;
+  receiveMode: TerminalMode;
+  sendMode: TerminalMode;
+  receiveEncoding?: TextEncoding | null;
+  sendEncoding?: TextEncoding;
+  bindingId: Id;
+  chart?: WorkspaceChartBinding;
 };
 
 export type XmodemReceiveParams =

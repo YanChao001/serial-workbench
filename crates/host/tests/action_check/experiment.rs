@@ -153,6 +153,11 @@ async fn experiment_package_exports_only_portable_data_and_checks_dependencies_w
             receive_encoding: None,
             send_encoding: TextEncoding::Utf8,
             binding_id: binding.binding_id.clone(),
+            chart: Some(serial_workbench_core::WorkspaceChartBinding {
+                format: serial_workbench_core::WorkspaceChartFormat::Yaml,
+                definition: "private-chart-definition".into(),
+                fields: vec!["private-channel".into()],
+            }),
         }],
         favorite_binding_ids: vec![binding.binding_id.clone()],
         bindings: vec![binding],

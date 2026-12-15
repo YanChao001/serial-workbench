@@ -20,6 +20,45 @@ pub struct LayoutTemplate {
     #[specta(optional)]
     pub panel_height_custom: bool,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkspaceChartFormat {
+    Json,
+    Yaml,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceChartBinding {
+    pub format: WorkspaceChartFormat,
+    pub definition: String,
+    pub fields: Vec<String>,
+}
+
+impl WorkspaceChartBinding {
+    fn validate(&self) -> crate::HostResult<()> {
+        // 与字段定义编辑器的 UTF-16 长度和实时图表通道上限一致。
+        if self.definition.trim().is_empty()
+            || self.definition.encode_utf16().count() > 16_384
+            || !(1..=4).contains(&self.fields.len())
+            || self.fields.iter().enumerate().any(|(index, id)| {
+                !(1..=64).contains(&id.len())
+                    || !matches!(id.as_bytes()[0], b'a'..=b'z' | b'A'..=b'Z' | b'_')
+                    || !id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+                    || self.fields[..index].contains(id)
+            })
+        {
+            return Err(crate::HostError::new(
+                "INVALID_ARGUMENT",
+                "Invalid workspace chart binding",
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkspaceView {
@@ -37,6 +76,14 @@ pub struct WorkspaceView {
     #[specta(optional)]
     pub send_encoding: TextEncoding,
     pub binding_id: Id,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "WorkspaceChartBinding")]
+    #[specta(type = WorkspaceChartBinding, optional)]
+    pub chart: Option<WorkspaceChartBinding>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -82,6 +129,9 @@ impl WorkspaceDocument {
         }
         let mut views = HashSet::new();
         for view in &self.views {
+            if let Some(chart) = &view.chart {
+                chart.validate()?;
+            }
             if !views.insert(&view.id) || !bindings.contains(&view.binding_id) {
                 return Err(invalid());
             }
@@ -110,6 +160,34 @@ pub struct WorkspaceSaveParams {
 #[cfg(test)]
 mod tests {
     use super::{LayoutTemplate, WorkspaceDocument};
+
+    #[test]
+    fn workspace_chart_bounds_match_field_ids_and_editor_limits() {
+        let mut chart = super::WorkspaceChartBinding {
+            format: super::WorkspaceChartFormat::Yaml,
+            definition: "😀".repeat(8192),
+            fields: vec!["_a.b-1".into(), "v".repeat(64), "V".into(), "v".into()],
+        };
+        chart.validate().unwrap();
+        chart.definition.push('x');
+        assert!(chart.validate().is_err());
+        chart.definition = " \n".into();
+        assert!(chart.validate().is_err());
+        chart.definition = "fields: []".into();
+        for fields in [
+            vec![],
+            vec!["a".into(), "a".into()],
+            vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into()],
+            vec!["".into()],
+            vec!["a".repeat(65)],
+            vec!["1a".into()],
+            vec!["a b".into()],
+            vec!["a/1".into()],
+        ] {
+            chart.fields = fields;
+            assert!(chart.validate().is_err());
+        }
+    }
 
     #[test]
     fn panel_height_distinguishes_legacy_default_from_explicit_240() {

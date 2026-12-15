@@ -1,3 +1,4 @@
+import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
@@ -40,6 +41,7 @@ import {
 import { useToolAction } from "./transfer-capture-actions";
 import { ProtocolByteMap } from "./protocol-byte-map";
 import { LiveFieldTable, type LiveFieldInput } from "./live-field-table";
+import { workspaceChartFields } from "./workspace-chart-model";
 import { LiveFieldChart } from "./live-field-chart";
 
 type FieldCodec = ReturnType<typeof compileProtocolFieldDocument>["codec"];
@@ -81,6 +83,7 @@ function frameId(frame: FramingFrame) {
 
 export default function ProtocolFieldPreview({
   frames,
+  workspaceChart,
   fileAccess,
   inspection,
   liveFields,
@@ -91,6 +94,7 @@ export default function ProtocolFieldPreview({
   onRevealSource,
 }: {
   frames: readonly FramingFrame[];
+  workspaceChart?: WorkspaceChartBinding;
   fileAccess?: ProtocolDefinitionFileAccess;
   inspection?: FramingInspection;
   liveFields?: LiveFieldInput;
@@ -111,6 +115,7 @@ export default function ProtocolFieldPreview({
   const [format, setFormat] = useState<FieldDefinitionFormat>("json");
   const [openedFile, setOpenedFile] = useState<{
     name: string;
+    fields?: string[];
     text: string;
     format: FieldDefinitionFormat;
   }>();
@@ -158,14 +163,38 @@ export default function ProtocolFieldPreview({
         ([field, value]) => construction.values[field] !== value,
       )
     : false;
+  const [invalidChart, setInvalidChart] = useState<WorkspaceChartBinding>();
+  const loadedFields =
+    openedFile?.text === definition && openedFile.format === format
+      ? openedFile.fields
+      : undefined;
+  const definitionDirty = openedFile
+    ? definition !== openedFile.text || format !== openedFile.format
+    : definition.trim() !== "";
+  function loadChart(chart: WorkspaceChartBinding) {
+    const channels = workspaceChartFields(chart.definition, chart.format);
+    if (
+      !chart.fields.length ||
+      !chart.fields.every((field) => channels.includes(field))
+    ) {
+      setInvalidChart(chart);
+      return;
+    }
+    setInvalidChart(undefined);
+    changeDefinition(chart.definition);
+    setFormat(chart.format);
+    setOpenedFile({
+      name:
+        t("workbench.chartEditor.summary") + " · " + chart.fields.join(", "),
+      text: chart.definition,
+      format: chart.format,
+      fields: chart.fields,
+    });
+  }
   useUnsavedWork({
     id,
     label: t("workbench.fields.definition"),
-    dirty:
-      valuesDirty ||
-      (openedFile
-        ? definition !== openedFile.text || format !== openedFile.format
-        : definition.trim() !== ""),
+    dirty: valuesDirty || definitionDirty,
     retainAfterUnmount: false,
     discard: () => {
       changeDefinition(openedFile?.text ?? "");
@@ -421,6 +450,11 @@ export default function ProtocolFieldPreview({
             {t("workbench.fields.openedFile", { name: openedFile.name })}
           </p>
         ) : null}
+        {workspaceChart && invalidChart === workspaceChart && (
+          <p role="alert" className="text-sm text-destructive">
+            {t("workbench.chartEditor.unavailable")}
+          </p>
+        )}
         {opening.error ? (
           <p role="alert" className="text-sm text-destructive">
             {opening.error}
@@ -443,6 +477,20 @@ export default function ProtocolFieldPreview({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
+          {workspaceChart && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                opening.busy ||
+                valuesDirty ||
+                (definitionDirty && definition.trim() !== "")
+              }
+              onClick={() => loadChart(workspaceChart)}
+            >
+              {t("workbench.chartEditor.restore")}
+            </Button>
+          )}
           {fileAccess ? (
             <Button
               type="button"
@@ -508,7 +556,9 @@ export default function ProtocolFieldPreview({
         !liveFields.anchor.framing.footer &&
         liveFields.anchor.framing.idleMs === undefined && (
           <LiveFieldChart
+            initialFields={loadedFields}
             key={JSON.stringify([
+              loadedFields,
               definition,
               format,
               liveFields.subscription,

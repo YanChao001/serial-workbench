@@ -37,12 +37,14 @@ export function LiveFieldChart({
   source,
   connection,
   definition,
+  initialFields,
   format,
   onRevealSource,
 }: {
   source: LiveFieldInput;
   connection: HostConnection;
   definition: string;
+  initialFields?: string[];
   format: FieldDefinitionFormat;
   onRevealSource?: ChartSourceReveal;
 }) {
@@ -62,8 +64,8 @@ export function LiveFieldChart({
       throw error;
     }
   }, [rawAnchor, definition, format]);
-  const [fields, setFields] = useState(() =>
-    channels.slice(0, 2).map(({ id }) => id),
+  const [fields, setFields] = useState(
+    () => initialFields ?? channels.slice(0, 2).map(({ id }) => id),
   );
   const [running, setRunning] = useState(false);
   const alarm = useLiveFieldAlarm(fields, running, channels);

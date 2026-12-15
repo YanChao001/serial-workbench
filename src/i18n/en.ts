@@ -1763,6 +1763,19 @@ export const en = {
   "workbench.tools.changeImportSource": "Change input",
   "workbench.tools.importJson": "Configuration JSON",
   "workbench.tools.importFile": "Configuration file",
+  "workbench.chartEditor.summary": "Chart binding",
+  "workbench.chartEditor.restore": "Load workspace chart",
+  "workbench.chartEditor.unavailable":
+    "The chart definition or its channels are invalid. Update the view in Workspace.",
+  "workbench.chartEditor.binding": "Live chart binding",
+  "workbench.chartEditor.paste":
+    "Paste a complete JSON or YAML field definition here to replace the binding.",
+  "workbench.chartEditor.invalid":
+    "Use a valid field definition with at least one numeric field. The binding was left unchanged.",
+  "workbench.chartEditor.stale":
+    "The saved channels do not match this definition. Paste a replacement or remove the binding.",
+  "workbench.chartEditor.channels": "Choose 1–{count} chart channels",
+  "workbench.chartEditor.remove": "Remove chart binding",
   "workbench.tools.recheckDependencies": "Recheck dependencies",
   "workbench.tools.previewImport": "Preview changes",
   "workbench.tools.added": "Added",

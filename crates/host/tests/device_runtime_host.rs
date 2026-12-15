@@ -426,6 +426,7 @@ async fn host_favorites_and_rebind_share_document_cas_and_preserve_binding_prefe
         receive_encoding: None,
         send_encoding: TextEncoding::Utf8,
         binding_id: workspace.bindings[0].binding_id.clone(),
+        chart: None,
     };
     let mut copy = DeviceBinding {
         binding_id: id("binding-copy"),
