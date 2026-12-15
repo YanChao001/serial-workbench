@@ -394,10 +394,18 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
     preflight,
     /device_tls_only: \$\{\{ inputs\.native_preflight_target == 'device-tls' \}\}/,
   );
-  assert.match(
-    preflight,
-    /session_crash: \$\{\{ inputs\.desktop_e2e && \(inputs\.native_preflight_target == 'x86_64-unknown-linux-gnu' \|\| \(inputs\.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs\.device_tls_e2e\)\) \}\}/,
+  const recovery = preflight.match(
+    /session_crash: \$\{\{ inputs\.desktop_e2e && \(inputs\.native_preflight_target == 'x86_64-unknown-linux-gnu' \|\| \(!inputs\.native_preflight_chart && contains\(fromJSON\('([^']+)'\), inputs\.native_preflight_target\)\) \|\| \(inputs\.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs\.device_tls_e2e\)\) \}\}/,
   );
+  assert.ok(
+    recovery,
+    "The desktop preflight must route crash recovery by target",
+  );
+  assert.deepEqual(JSON.parse(recovery[1]), [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "macos",
+  ]);
   assert.match(
     native,
     /^ {6}device_tls_only:\n {8}type: boolean\n {8}default: false$/m,
