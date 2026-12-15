@@ -9,6 +9,8 @@ import {
   encodeRegisterValue,
   initialRegisterDraft,
   registerRange,
+  registerIndex,
+  registerScale,
   registerRequest,
   registerResult,
   selectRegisterWrite,
@@ -138,4 +140,42 @@ test("register results recheck the raw Modbus reply and keep late data out of th
   const late = result(read, { outcome: "response_timeout" });
   late.response!.late = true;
   expect(registerResult(draft, request, late, false).words).toBeUndefined();
+});
+
+test("scales follow signed wire bounds and reject collapsed float endpoints", () => {
+  const draft = {
+    ...initialRegisterDraft,
+    format: "i16" as const,
+    order: "BA" as const,
+  };
+  expect(registerScale(draft, undefined)).toEqual([-32768, 32767]);
+  expect(registerScale(draft, ["-50", "100"])).toEqual([-50, 100]);
+  for (const pair of [
+    ["", "1"],
+    ["0", "0"],
+    ["2", "1"],
+    ["-32769", "0"],
+    ["1", "32768"],
+  ] as const)
+    expect(registerScale(draft, pair)).toBeUndefined();
+  const float = { ...draft, format: "f32" as const, order: "CDAB" as const };
+  expect(registerScale(float, undefined)).toBeUndefined();
+  expect(registerScale(float, ["1", "1.000000001"])).toBeUndefined();
+  expect(registerScale(float, ["-12.5", "12.5"])).toEqual([-12.5, 12.5]);
+});
+test("meter and write selection share aligned one-based addresses", () => {
+  const draft = {
+    ...initialRegisterDraft,
+    format: "i32" as const,
+    order: "BADC" as const,
+    address: "65533",
+    base: "1" as const,
+    count: "2",
+  };
+  const range = registerRange(draft)!;
+  expect(registerIndex(range, "65535")).toBe(1);
+  for (const address of ["65532", "65534", "65536", "65537", "1e2", ""]) {
+    expect(registerIndex(range, address)).toBeUndefined();
+    expect(selectRegisterWrite(draft, range, address, "1")).toBeUndefined();
+  }
 });

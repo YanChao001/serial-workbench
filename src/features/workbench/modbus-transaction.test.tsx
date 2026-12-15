@@ -18,7 +18,8 @@ import * as transaction from "./modbus-transaction";
 import * as timelineModel from "./modbus-timeline-model";
 import ModbusRegisterTool from "./modbus-register-tool";
 import ModbusTimelineTool from "./modbus-timeline-tool";
-import { operation } from "./test-fixtures";
+import { operation, txItem } from "./test-fixtures";
+import type { RegisterFeed } from "./shared-register-read";
 
 afterEach(() => {
   cleanup();
@@ -351,3 +352,200 @@ it.each([1, 0])(
     expect(retry).toHaveTextContent("0");
   },
 );
+
+it("never transfers a pending write to another address or session epoch", () => {
+  const source = access();
+  const refresh = registerPanel(source);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Instrument panel" }));
+  const slider = screen.getByRole("slider", { name: "Adjust pending value" });
+  const draft = screen.getByLabelText(en["workbench.registers.writeValue"]);
+  const target = screen.getByLabelText(en["workbench.registers.writeAddress"]);
+  fireEvent.change(slider, { target: { value: "42" } });
+  expect(draft).toHaveValue("42");
+  fireEvent.change(target, { target: { value: "2" } });
+  expect(draft).toHaveValue("");
+  expect(screen.queryByRole("slider")).toBeNull();
+  fireEvent.change(target, { target: { value: "0" } });
+  fireEvent.change(draft, { target: { value: "17" } });
+  source.target = { ...source.target, sessionEpoch: "2" };
+  refresh();
+  expect(draft).toHaveValue("");
+  expect(
+    screen.getByRole("button", { name: "Write value · FC06" }),
+  ).toBeDisabled();
+  expect(source.invoke).not.toHaveBeenCalled();
+});
+
+function sessionRead(
+  source: ReturnType<typeof access>,
+  seq: number,
+  address = 0,
+): RegisterFeed {
+  const parentId = "peer-" + seq;
+  const operationId = parentId + "-tx";
+  const item = txItem("tx");
+  if (item.kind !== "source" || item.event.kind !== "tx")
+    throw new Error("Missing receipt");
+  const bytes = encodeModbusFrame("rtu", "request", {
+    unitId: 1,
+    pdu: { functionCode: 3, address, quantity: 1 },
+  });
+  const event = {
+    ...item.event,
+    eventSeq: String(seq),
+    payload: {
+      ...item.event.payload,
+      operationId,
+      bytesBase64: bytesToBase64(bytes),
+      byteEnd: String(bytes.length),
+      acceptedRanges: [{ start: "0", end: String(bytes.length) }],
+    },
+  };
+  return {
+    instanceEpoch: "1",
+    items: [{ kind: "source", event }],
+    operations: [
+      {
+        ...operation(operationId),
+        actionId: "session.tx",
+        target: source.target,
+        rootOperationId: parentId,
+        admission: {
+          kind: "child",
+          childKey: "1",
+          parentOperationId: parentId,
+          taskContextDigest: "0".repeat(64),
+        },
+      },
+      {
+        ...operation(parentId),
+        actionId: timelineModel.modbusTimelineAction,
+        target: source.target,
+        result: {
+          kind: "reference",
+          value: {
+            resultRef: {
+              hostId: "host",
+              kind: "plugin_result",
+              id: parentId,
+              revision: "1",
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
+function peerReport(seq: number, value: number) {
+  const bytes = encodeModbusFrame("rtu", "response", {
+    unitId: 1,
+    pdu: { functionCode: 3, values: [value] },
+  });
+  const point = (n: number) => ({
+    eventSeq: String(n),
+    monoNs: String(n),
+    clockId: "clock",
+    source: "host_read",
+    resolutionNs: "1",
+  });
+  const attempt = {
+    operationId: "peer-" + seq + "-tx",
+    outcome: "matched",
+    ignoredFrames: 0,
+    trace: { tx: point(seq), rxFirst: point(seq + 1), rxLast: point(seq + 1) },
+    response: {
+      bytesBase64: bytesToBase64(bytes),
+      source: {
+        hostId: "host",
+        sessionId: "session",
+        sessionEpoch: "1",
+        direction: "rx",
+        eventStart: String(seq + 1),
+        eventEnd: String(seq + 2),
+        byteStart: "0",
+        byteEnd: String(bytes.length),
+      },
+      timing: {
+        clockId: "clock",
+        txMonoNs: String(seq),
+        rxMonoNs: String(seq + 1),
+        elapsedNs: "1",
+      },
+    },
+  };
+  return new TextEncoder().encode(
+    JSON.stringify({ ...attempt, attempts: [attempt] }),
+  );
+}
+
+it("follows verified peer reads without transmitting or applying stale, foreign or revoked evidence", async () => {
+  const source = access();
+  let release!: (value: Uint8Array<ArrayBuffer>) => void;
+  const read = vi
+    .spyOn(hostReader, "readVerifiedFile")
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    )
+    .mockResolvedValueOnce(peerReport(8, 75))
+    .mockResolvedValueOnce(peerReport(10, 96));
+  const tool = (feed: RegisterFeed) => (
+    <I18nContext.Provider value={language}>
+      <ModbusRegisterTool access={{ ...source, feed }} />
+    </I18nContext.Provider>
+  );
+  const panel = render(tool(sessionRead(source, 4, 3)));
+  fireEvent.click(screen.getByText(en["workbench.registers.title"]));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Instrument panel" }));
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Follow session reads · read only" }),
+  );
+  expect(screen.getByRole("button", { name: "Start watching" })).toBeDisabled();
+  expect(screen.queryByRole("slider")).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  panel.rerender(tool(sessionRead(source, 6)));
+  expect(read).toHaveBeenCalledOnce();
+  panel.rerender(tool(sessionRead(source, 8)));
+  expect(await screen.findByRole("meter")).toHaveAttribute(
+    "aria-valuenow",
+    "75",
+  );
+  await act(async () => {
+    release(peerReport(6, 10));
+  });
+  expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "75");
+  const latest = sessionRead(source, 10);
+  panel.rerender(tool(latest));
+  await waitFor(() =>
+    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "96"),
+  );
+  panel.rerender(
+    tool({
+      ...latest,
+      items: [
+        ...latest.items,
+        {
+          kind: "reader_gap",
+          gap: {
+            hostId: "host",
+            instanceEpoch: "1",
+            sessionId: "session",
+            sessionEpoch: "1",
+            reason: "reader_overflow",
+            missingEventRange: { start: "11", end: "12" },
+          },
+        },
+      ],
+    }),
+  );
+  expect(screen.queryByRole("meter")).toBeNull();
+  panel.rerender(tool({ ...latest, operations: [] }));
+  expect(screen.queryByRole("meter")).toBeNull();
+  panel.rerender(tool({ ...latest, instanceEpoch: "2" }));
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(source.invoke).not.toHaveBeenCalled();
+  expect(source.requireAllowed).not.toHaveBeenCalled();
+});

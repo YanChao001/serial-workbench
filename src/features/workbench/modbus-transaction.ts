@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ContractValidationError,
+  type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import type { RegisterFeed } from "./shared-register-read";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { nativeErrorText } from "@/lib/native-error";
@@ -25,6 +27,7 @@ export type ModbusTransactionAccess = Pick<
 > & {
   target: Target;
   configurationRevision: string;
+  feed?: RegisterFeed;
   startEventSeq: string;
   available: boolean;
   requireAllowed: (input: HostInvocation, signal: AbortSignal) => Promise<void>;
@@ -109,13 +112,24 @@ export async function runModbusTransaction(
   const accepted = await access.invoke(input, signal);
   const completed = await access.waitForOperation(accepted, signal);
   current.throwIfAborted();
+  if (completed.operationId !== accepted.operationId)
+    throw new ContractValidationError("Modbus operation changed");
+  return readModbusResult(completed, target, access.readFile, current);
+}
+
+export async function readModbusResult(
+  completed: Operation,
+  target: Target,
+  readFile: ModbusTransactionAccess["readFile"],
+  current: AbortSignal,
+) {
   const ref =
     completed.result?.kind === "reference"
       ? completed.result.value.resultRef
       : undefined;
   if (
     completed.actionId !== modbusTimelineAction ||
-    completed.operationId !== accepted.operationId ||
+    completed.state !== "succeeded" ||
     !matchesSessionOperation(completed, target) ||
     ref?.hostId !== target.hostId ||
     ref.kind !== "plugin_result" ||
@@ -124,7 +138,7 @@ export async function runModbusTransaction(
     throw new ContractValidationError(
       "Modbus result belongs to another operation",
     );
-  const bytes = await readVerifiedFile(ref, access.readFile, current);
+  const bytes = await readVerifiedFile(ref, readFile, current);
   const content: unknown = JSON.parse(
     new TextDecoder("utf-8", { fatal: true }).decode(bytes),
   );

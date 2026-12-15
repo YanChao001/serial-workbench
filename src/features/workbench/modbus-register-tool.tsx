@@ -2,6 +2,11 @@ import { useLayoutEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  RegisterInstrument,
+  type InstrumentLimits,
+} from "./register-instrument";
 import { Input } from "@/components/ui/input";
 import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
@@ -10,6 +15,8 @@ import {
   decodeRegisterValue,
   initialRegisterDraft,
   registerFormats,
+  registerIndex,
+  registerScale,
   registerOrders,
   registerRange,
   registerRequest,
@@ -23,6 +30,7 @@ import {
   useModbusAction,
   type ModbusTransactionAccess,
 } from "./modbus-transaction";
+import { useSharedRegisterRead } from "./shared-register-read";
 import { StructuredFieldTable } from "./structured-field-table";
 
 const transports = ["rtu", "ascii", "tcp"] as const;
@@ -61,11 +69,23 @@ export default function ModbusRegisterTool({
   const [writeAddress, setWriteAddress] = useState<string>();
   const [writeValue, setWriteValue] = useState("");
   const writeValueInput = useRef<HTMLInputElement>(null);
-  const [confirmed, setConfirmed] = useState<number[]>();
-  const [last, setLast] = useState<{
+  const [panel, setPanel] = useState(false);
+  const [limits, setLimits] = useState<InstrumentLimits>();
+  const [follow, setFollow] = useState(false);
+  const watchingPeer = panel && follow && access.available;
+  const shared = useSharedRegisterRead(access, draft, watchingPeer);
+  const [localConfirmed, setConfirmed] = useState<number[]>();
+  const [localLast, setLast] = useState<{
     result: ReturnType<typeof registerResult>;
-    write: boolean;
+    write?: { unit: number; address: number; value: string };
   }>();
+  const last = watchingPeer
+    ? shared
+      ? { result: shared, write: undefined }
+      : undefined
+    : localLast;
+  const confirmed = watchingPeer ? shared?.words : localConfirmed;
+  const canWrite = draft.table === "holding" && !watchingPeer;
   const [mode, setMode] = useState<"single" | "watch" | "stopping">();
   const monitor = useRef<AbortController>(undefined);
   const nextTransaction = useRef<number>(undefined);
@@ -77,10 +97,48 @@ export default function ModbusRegisterTool({
   const range = registerRange(draft);
   const targetAddress = writeAddress ?? draft.address;
   const write = selectRegisterWrite(draft, range, targetAddress, writeValue);
+  const index = range && registerIndex(range, targetAddress);
+  const offset = range && index !== undefined ? index * range.width : undefined;
+  const reading =
+    range && confirmed && offset !== undefined
+      ? decodeRegisterValue(
+          confirmed.slice(offset, offset + range.width),
+          draft,
+        )
+      : undefined;
+  const scale =
+    panel && index !== undefined ? registerScale(draft, limits) : undefined;
+  const pending = write && decodeRegisterValue(write.words, draft);
+  const outsideDraft =
+    scale &&
+    pending !== undefined &&
+    (pending < scale[0] || pending > scale[1]);
+  const current =
+    !!last?.result.words && !last.write && (watchingPeer || !action.error);
+  const identity = JSON.stringify([
+    access.target.hostId,
+    access.target.sessionId,
+    access.target.sessionEpoch,
+  ]);
+  useLayoutEffect(() => {
+    setWriteAddress(undefined);
+    setWriteValue("");
+    setLimits(undefined);
+  }, [identity]);
+
+  function selectAddress(address: string) {
+    if (address !== targetAddress) {
+      setWriteValue("");
+      setLimits(undefined);
+    }
+    setWriteAddress(address);
+  }
+
   useUnsavedWork({
     id,
     label: t("workbench.registers.title"),
     dirty:
+      limits !== undefined ||
       writeAddress !== undefined ||
       writeValue !== "" ||
       JSON.stringify(draft) !== JSON.stringify(initialRegisterDraft),
@@ -98,6 +156,7 @@ export default function ModbusRegisterTool({
 
   function change(patch: Partial<RegisterDraft>) {
     setDraft((previous) => ({ ...previous, ...patch }));
+    setLimits(undefined);
     setWriteAddress(undefined);
     setWriteValue("");
     setConfirmed(undefined);
@@ -113,6 +172,7 @@ export default function ModbusRegisterTool({
   function run(watch: boolean, write?: RegisterWrite) {
     if (
       !range ||
+      watchingPeer ||
       action.busy ||
       !access.available ||
       (watch && range.interval === undefined)
@@ -160,7 +220,14 @@ export default function ModbusRegisterTool({
               "Modbus register operation requires one attempt",
             );
           const result = registerResult(draft, request, attempt, !!write);
-          setLast({ result, write: !!write });
+          setLast({
+            result,
+            write: write && {
+              unit: range.unitId,
+              address: range.address + range.base + write.index * range.width,
+              value: valueText(decodeRegisterValue(write.words, draft)),
+            },
+          });
           if (result.words) setConfirmed(result.words);
           if (
             attempt.outcome !== "matched" ||
@@ -189,7 +256,10 @@ export default function ModbusRegisterTool({
     <details
       className="rounded-md border border-border bg-card px-3 py-2"
       onToggle={(event) => {
-        if (!event.currentTarget.open) stopWatching();
+        if (!event.currentTarget.open) {
+          stopWatching();
+          setFollow(false);
+        }
       }}
     >
       <summary
@@ -316,7 +386,7 @@ export default function ModbusRegisterTool({
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              disabled={!range || action.busy}
+              disabled={!range || action.busy || watchingPeer}
               onClick={() => run(false)}
             >
               {t("workbench.registers.read", {
@@ -326,7 +396,12 @@ export default function ModbusRegisterTool({
             <Button
               type="button"
               variant="outline"
-              disabled={!range || range.interval === undefined || action.busy}
+              disabled={
+                !range ||
+                range.interval === undefined ||
+                action.busy ||
+                watchingPeer
+              }
               onClick={() => run(true)}
             >
               {t("workbench.registers.watch")}
@@ -342,7 +417,71 @@ export default function ModbusRegisterTool({
               </Button>
             ) : null}
           </div>
-          {draft.table === "holding" ? (
+          <label className="flex w-fit items-center gap-2">
+            <Checkbox
+              checked={panel}
+              onCheckedChange={(v) => {
+                setPanel(v === true);
+                setFollow(false);
+              }}
+            />
+            {t("workbench.instrument.enable")}
+          </label>
+          {panel && range && (
+            <>
+              {access.feed && (
+                <label className="flex w-fit items-center gap-2">
+                  <Checkbox
+                    disabled={action.busy}
+                    checked={follow}
+                    onCheckedChange={(v) => {
+                      setFollow(v === true);
+                      setLast(undefined);
+                      setConfirmed(undefined);
+                    }}
+                  />
+                  {t("workbench.instrument.follow")}
+                </label>
+              )}
+              {watchingPeer && (
+                <p className="text-muted-foreground">
+                  {t(
+                    shared
+                      ? "workbench.instrument.shared"
+                      : "workbench.instrument.wait",
+                  )}
+                </p>
+              )}
+              {!canWrite && (
+                <label className="grid gap-1">
+                  {t("workbench.instrument.address")}
+                  <Input
+                    type="number"
+                    min={range.address + range.base}
+                    max={
+                      range.address + range.base + range.quantity - range.width
+                    }
+                    step={range.width}
+                    value={targetAddress}
+                    onChange={(e) => selectAddress(e.currentTarget.value)}
+                  />
+                </label>
+              )}
+              {index !== undefined ? (
+                <RegisterInstrument
+                  draft={draft}
+                  address={targetAddress}
+                  reading={reading}
+                  current={current}
+                  limits={limits}
+                  onLimitsChange={setLimits}
+                />
+              ) : (
+                <p>{t("workbench.registers.invalid")}</p>
+              )}
+            </>
+          )}
+          {canWrite ? (
             <fieldset
               disabled={action.busy}
               className="space-y-2 border-t pt-2"
@@ -356,7 +495,7 @@ export default function ModbusRegisterTool({
                     min={0}
                     value={targetAddress}
                     onChange={(event) =>
-                      setWriteAddress(event.currentTarget.value)
+                      selectAddress(event.currentTarget.value)
                     }
                   />
                 </label>
@@ -371,6 +510,40 @@ export default function ModbusRegisterTool({
                   />
                 </label>
               </div>
+              {scale && (
+                <div className="grid gap-1">
+                  <label className="grid gap-1">
+                    {t("workbench.instrument.adjust")}
+                    <input
+                      type="range"
+                      className="w-full accent-primary"
+                      min={scale[0]}
+                      max={scale[1]}
+                      step={draft.format === "f32" ? "any" : 1}
+                      value={
+                        pending ??
+                        (reading !== undefined && Number.isFinite(reading)
+                          ? reading
+                          : scale[0])
+                      }
+                      onChange={(e) => setWriteValue(e.currentTarget.value)}
+                    />
+                  </label>
+                  <p
+                    className={
+                      outsideDraft
+                        ? "text-destructive"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {t(
+                      outsideDraft
+                        ? "workbench.instrument.outsideDraft"
+                        : "workbench.instrument.hint",
+                    )}
+                  </p>
+                </div>
+              )}
               {write && range ? (
                 <p className="text-muted-foreground">
                   {t("workbench.registers.writeWords", {
@@ -401,11 +574,16 @@ export default function ModbusRegisterTool({
           {mode === "stopping" ? (
             <p role="status">{t("workbench.registers.stopping")}</p>
           ) : null}
-          {action.error ? (
+          {action.error && !watchingPeer ? (
             <p role="alert" className="text-destructive">
               {action.error}
             </p>
           ) : null}
+          {last?.write && (
+            <p className="wrap-anywhere tabular-nums">
+              {t("workbench.instrument.submitted", last.write)}
+            </p>
+          )}
           {last ? (
             <p
               role={
@@ -455,7 +633,7 @@ export default function ModbusRegisterTool({
                 caption={t("workbench.registers.lastRead")}
                 nameLabel={t("workbench.registers.address")}
                 detailsLabel={t("workbench.registers.words")}
-                actions={draft.table === "holding"}
+                actions={canWrite}
                 rows={Array.from({ length: range.count }, (_, index) => {
                   const offset = index * range.width;
                   const words = confirmed.slice(offset, offset + range.width);
@@ -465,27 +643,25 @@ export default function ModbusRegisterTool({
                     name: address,
                     value: valueText(decodeRegisterValue(words, draft)),
                     quality: t(
-                      last?.result.words && !last.write && !action.error
+                      current
                         ? "workbench.fieldTable.confirmed"
                         : "workbench.fieldTable.previous",
                     ),
                     details: words.map(wordText).join(" "),
-                    action:
-                      draft.table === "holding" ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={action.busy}
-                          onClick={() => {
-                            if (address !== targetAddress) setWriteValue("");
-                            setWriteAddress(address);
-                            writeValueInput.current?.focus();
-                          }}
-                        >
-                          {t("workbench.fieldTable.writeRegister", { address })}
-                        </Button>
-                      ) : undefined,
+                    action: canWrite ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={action.busy}
+                        onClick={() => {
+                          selectAddress(address);
+                          writeValueInput.current?.focus();
+                        }}
+                      >
+                        {t("workbench.fieldTable.writeRegister", { address })}
+                      </Button>
+                    ) : undefined,
                   };
                 })}
               />
