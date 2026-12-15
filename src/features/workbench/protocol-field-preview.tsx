@@ -115,7 +115,7 @@ export default function ProtocolFieldPreview({
   const [format, setFormat] = useState<FieldDefinitionFormat>("json");
   const [openedFile, setOpenedFile] = useState<{
     name: string;
-    fields?: string[];
+    chart?: WorkspaceChartBinding;
     text: string;
     format: FieldDefinitionFormat;
   }>();
@@ -164,9 +164,9 @@ export default function ProtocolFieldPreview({
       )
     : false;
   const [invalidChart, setInvalidChart] = useState<WorkspaceChartBinding>();
-  const loadedFields =
+  const loadedChart =
     openedFile?.text === definition && openedFile.format === format
-      ? openedFile.fields
+      ? openedFile.chart
       : undefined;
   const definitionDirty = openedFile
     ? definition !== openedFile.text || format !== openedFile.format
@@ -188,7 +188,7 @@ export default function ProtocolFieldPreview({
         t("workbench.chartEditor.summary") + " · " + chart.fields.join(", "),
       text: chart.definition,
       format: chart.format,
-      fields: chart.fields,
+      chart,
     });
   }
   useUnsavedWork({
@@ -556,9 +556,10 @@ export default function ProtocolFieldPreview({
         !liveFields.anchor.framing.footer &&
         liveFields.anchor.framing.idleMs === undefined && (
           <LiveFieldChart
-            initialFields={loadedFields}
+            initialFields={loadedChart?.fields}
+            pages={loadedChart?.pages}
             key={JSON.stringify([
-              loadedFields,
+              loadedChart?.fields,
               definition,
               format,
               liveFields.subscription,

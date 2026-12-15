@@ -143,6 +143,14 @@ fn workspace_json_round_trip_preserves_template() {
             format: serial_workbench_core::WorkspaceChartFormat::Yaml,
             definition: "version: '1'\nbyteLength: 1\nfields:\n  - {id: x, kind: integer, byteOffset: 0, width: 1, order: big}".into(),
             fields: vec!["x".into()],
+            pages: vec![serial_workbench_core::DashboardPage {
+                name: "Scope".into(),
+                widgets: vec![serial_workbench_core::DashboardWidget {
+                    field: "x".into(),
+                    kind: serial_workbench_core::DashboardWidgetKind::Trend,
+                    slot: 15,
+                }],
+            }],
         });
         current.value.views = vec![tab];
         let saved = workspace.save(current.revision, current.value).unwrap();
@@ -210,6 +218,7 @@ fn workspace_rejects_invalid_references_and_reconnect_policy_without_writing() {
         format: serial_workbench_core::WorkspaceChartFormat::Json,
         definition: "{}".into(),
         fields: vec!["value".into(), "value".into()],
+        pages: vec![],
     });
     invalid.push(invalid_chart);
     let mut dangling_view = valid.clone();

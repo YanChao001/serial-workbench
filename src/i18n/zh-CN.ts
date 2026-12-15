@@ -1640,6 +1640,9 @@ export const zhCN = {
   "workbench.tools.changeImportSource": "修改输入",
   "workbench.tools.importJson": "配置 JSON",
   "workbench.tools.importFile": "配置文件",
+  "workbench.dashboard.liveTitle": "仪表板",
+  "workbench.dashboard.liveTrend": "{field} 趋势",
+  "workbench.dashboard.liveEmpty": "此页尚无控件",
   "workbench.chartEditor.summary": "图表绑定",
   "workbench.chartEditor.restore": "加载工作区图表",
   "workbench.chartEditor.unavailable":
@@ -1652,6 +1655,27 @@ export const zhCN = {
   "workbench.chartEditor.stale":
     "已保存的通道与定义不匹配。请粘贴新定义或移除绑定。",
   "workbench.chartEditor.channels": "选择 1 至 {count} 个图表通道",
+  "workbench.dashboardEditor.pages": "仪表页",
+  "workbench.dashboardEditor.addPage": "添加仪表页",
+  "workbench.dashboardEditor.page": "第 {n} 页",
+  "workbench.dashboardEditor.name": "页面名称",
+  "workbench.dashboardEditor.rename": "重命名页面",
+  "workbench.dashboardEditor.deletePage": "删除页面",
+  "workbench.dashboardEditor.channel": "通道",
+  "workbench.dashboardEditor.type": "控件类型",
+  "workbench.dashboardEditor.value": "数值",
+  "workbench.dashboardEditor.trend": "趋势",
+  "workbench.dashboardEditor.add": "添加控件",
+  "workbench.dashboardEditor.apply": "应用修改",
+  "workbench.dashboardEditor.remove": "删除控件",
+  "workbench.dashboardEditor.cell": "格位 {n}",
+  "workbench.dashboardEditor.help":
+    "选择格位添加或编辑控件。拖动控件或用方向键移动，已占用的格位会互换。",
+  "workbench.dashboardEditor.blocked":
+    "取消通道前请改绑或删除引用它的控件。移除图表绑定前请删除全部仪表页。",
+  "workbench.dashboardEditor.mismatch":
+    "新定义缺少仪表控件使用的通道，请先改绑或删除这些控件。",
+  "workbench.dashboardEditor.invalidName": "请输入不含控制字符的页面名称。",
   "workbench.chartEditor.remove": "移除图表绑定",
   "workbench.openSessionWindow": "在另一窗口打开",
   "workbench.sessionWindowFailed": "无法在另一窗口打开此会话。原标签保持不变。",

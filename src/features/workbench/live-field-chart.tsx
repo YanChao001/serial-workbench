@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { DashboardPage } from "@serial-workbench/contracts";
+import { DashboardView } from "./dashboard-view";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
@@ -38,6 +40,7 @@ export function LiveFieldChart({
   connection,
   definition,
   initialFields,
+  pages,
   format,
   onRevealSource,
 }: {
@@ -45,6 +48,7 @@ export function LiveFieldChart({
   connection: HostConnection;
   definition: string;
   initialFields?: string[];
+  pages?: readonly DashboardPage[];
   format: FieldDefinitionFormat;
   onRevealSource?: ChartSourceReveal;
 }) {
@@ -326,6 +330,14 @@ export function LiveFieldChart({
             index,
           );
       })}
+      {pages && pages.length > 0 && (
+        <DashboardView
+          pages={pages}
+          preview={preview}
+          channels={channels}
+          reading={reading}
+        />
+      )}
       {preview && frame && (
         <div className="mt-3 grid gap-2 text-sm">
           <div className="flex flex-wrap items-center gap-1">

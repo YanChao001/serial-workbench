@@ -157,6 +157,14 @@ async fn experiment_package_exports_only_portable_data_and_checks_dependencies_w
                 format: serial_workbench_core::WorkspaceChartFormat::Yaml,
                 definition: "private-chart-definition".into(),
                 fields: vec!["private-channel".into()],
+                pages: vec![serial_workbench_core::DashboardPage {
+                    name: "private-dashboard".into(),
+                    widgets: vec![serial_workbench_core::DashboardWidget {
+                        field: "private-channel".into(),
+                        kind: serial_workbench_core::DashboardWidgetKind::Value,
+                        slot: 0,
+                    }],
+                }],
             }),
         }],
         favorite_binding_ids: vec![binding.binding_id.clone()],

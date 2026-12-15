@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import type {
   CommandLibraryReadResult,
+  DashboardPage,
   Operation,
   WorkspaceConfiguration,
 } from "@serial-workbench/contracts";
@@ -9,6 +10,7 @@ import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { openVerifiedFrame } from "./verified-frame.fixture";
 import { xyCaptureFixture } from "./xy-capture.fixture";
 
 declare global {
@@ -94,6 +96,150 @@ const configuration: WorkspaceConfiguration = {
     { slot: "gateway", hostId: "other-host", referenceId: "opaque-reference" },
   ],
 };
+
+const pages = [
+  { name: "Supply", widgets: [{ kind: "value", field: "voltage", slot: 6 }] },
+  { name: "Page 2", widgets: [{ kind: "trend", field: "current", slot: 0 }] },
+] satisfies DashboardPage[];
+
+test("dashboard pages retain bindings after dragging, keyboard movement and reloading", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace: configuration.workspace,
+  });
+  await page.goto("./#/");
+  const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
+  const button = (name: string) =>
+    editor.getByRole("button", { name, exact: true });
+  async function openEditor() {
+    await page.getByRole("button", { name: "Workspace", exact: true }).click();
+    await editor
+      .getByText("Live chart binding · current, voltage", { exact: true })
+      .click();
+  }
+  async function select(name: string, value: string) {
+    await editor.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: value, exact: true }).click();
+  }
+  await openEditor();
+  await button("Add dashboard page").click();
+  await editor.getByRole("textbox", { name: "Page name" }).fill("Supply");
+  await button("Rename page").click();
+  await select("Channel", "voltage");
+  await button("Add widget").click();
+  await button("Cell 1 · voltage · Value").dragTo(button("Cell 6"));
+  await button("Cell 6 · voltage · Value").press("ArrowRight");
+  await expect(button("Cell 7 · voltage · Value")).toBeFocused();
+  await expect(
+    editor.getByRole("checkbox", { name: "voltage", exact: true }),
+  ).toBeDisabled();
+  await button("Add dashboard page").click();
+  await select("Widget type", "Trend");
+  await button("Add widget").click();
+  await expect(button("Cell 1 · current · Trend")).toBeVisible();
+  await expect(button("Remove chart binding")).toBeDisabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  await button("Save").click();
+  await expect(
+    editor.getByText("Workspace saved", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        window.workbenchFixture.workspaceWrites.at(-1)?.views[0]?.chart?.pages,
+    ),
+  ).toEqual(pages);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page.reload();
+  await openEditor();
+  await button("1 · Supply").click();
+  await expect(button("Cell 7 · voltage · Value")).toBeVisible();
+  await button("Cell 7 · voltage · Value").scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: test.info().outputPath("dashboard-editor.png"),
+  });
+  await button("2 · Page 2").click();
+  await expect(button("Cell 1 · current · Trend")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("dashboard pages follow a single explicitly started chart reader by field ID", async ({
+  page,
+}) => {
+  const view = configuration.workspace.views[0]!;
+  const { dialog, rx } = await openVerifiedFrame(page, [24, 5], {
+    workspace: {
+      ...configuration.workspace,
+      views: [{ ...view, chart: { ...view.chart!, pages } }],
+    },
+    fixedOnly: true,
+  });
+  const dashboard = dialog.getByRole("region", {
+    name: "Dashboard",
+    exact: true,
+  });
+  await expect(dashboard).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Load workspace chart" }).click();
+  await dialog.getByText("Live field chart", { exact: true }).click();
+  const value = dashboard.locator('[data-dashboard-slot="6"] output');
+  await expect(value).toHaveText("—");
+  const readers = () =>
+    page.evaluate(() => window.workbenchFixture.rawSubscriptions);
+  const initial = await readers();
+  expect(initial).toHaveLength(1);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorPosition = "3";
+  });
+  await dialog
+    .getByRole("button", { name: "Start sampling", exact: true })
+    .click();
+  await expect.poll(readers).toHaveLength(2);
+  const active = await readers();
+  const events: unknown[] = [rx(3, 0, [24, 5]), rx(4, 2, [26, 9])];
+  expect(
+    await page.evaluate(
+      ({ items, id }) => window.workbenchFixture.emitRaw(items, undefined, id),
+      { items: events, id: active[1]! },
+    ),
+  ).toBe(1);
+  await expect(value).toHaveText("26");
+  await dashboard.getByRole("button", { name: "Page 2" }).click();
+  await expect(
+    dashboard.locator('[data-dashboard-slot="0"] output'),
+  ).toHaveText("9");
+  await expect(
+    dashboard.getByRole("img", { name: "Trend for current" }),
+  ).toBeVisible();
+  expect(
+    await dashboard
+      .locator('[data-dashboard-slot="0"]')
+      .locator("..")
+      .evaluate((grid) => grid.scrollWidth <= grid.clientWidth),
+  ).toBe(true);
+  await dashboard.screenshot({
+    path: test.info().outputPath("dashboard-runtime.png"),
+  });
+  await dashboard.getByRole("button", { name: "Supply" }).click();
+  await expect(value).toHaveText("26");
+  expect(await readers()).toEqual(active);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("a saved workspace chart can be loaded before connecting without starting I/O", async ({
   page,
@@ -240,7 +386,12 @@ test("exports a selected command and previews a configuration package before app
       views: [
         {
           ...configuration.workspace.views[0]!,
-          chart: { format: "json", definition, fields: ["voltage"] },
+          chart: {
+            format: "json",
+            definition,
+            fields: ["voltage"],
+            pages: [pages[0]!],
+          },
         },
       ],
     },
@@ -552,6 +703,15 @@ test("exports a selected command and previews a configuration package before app
     await expect(source).toBeHidden();
     await summary.click();
     await expect(source).toBeVisible();
+    if (channels === "voltage") {
+      await view.getByText("Dashboard · 1", { exact: true }).click();
+      await expect(
+        view.getByText("Dashboard · 1 · Supply", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        view.getByText("Cell 7 · Value · voltage", { exact: true }),
+      ).toBeVisible();
+    }
     expect(await source.textContent()).toBe(definition);
     expect(
       await source.evaluate((node) => node.scrollWidth <= node.clientWidth),

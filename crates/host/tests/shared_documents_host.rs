@@ -1583,6 +1583,14 @@ async fn configuration_import_checks_both_revisions_and_preserves_command_collis
         })
         .to_string(),
         fields: vec!["value".into()],
+        pages: vec![DashboardPage {
+            name: "Reading".into(),
+            widgets: vec![DashboardWidget {
+                field: "value".into(),
+                kind: DashboardWidgetKind::Value,
+                slot: 0,
+            }],
+        }],
     });
     let workspace = WorkspaceDocument {
         bindings: vec![binding],

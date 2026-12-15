@@ -62,7 +62,14 @@ it("restores only selected workspace fields on request, without starting acquisi
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <ProtocolFieldPreview
         frames={frames}
-        workspaceChart={{ definition: source, format: "json", fields: [field] }}
+        workspaceChart={{
+          definition: source,
+          format: "json",
+          fields: [field],
+          pages: [
+            { name: "Bench", widgets: [{ field, kind: "value", slot: 0 }] },
+          ],
+        }}
         liveFields={{
           subscription: "stream",
           connection: {} as HostConnection,
@@ -91,13 +98,22 @@ it("restores only selected workspace fields on request, without starting acquisi
   ).toBeVisible();
   expect(input).toHaveValue("");
   rerender(view("current"));
+  expect(screen.queryByText("Bench")).not.toBeInTheDocument();
   fireEvent.click(load);
   expect(input).toHaveValue(source);
   fireEvent.click(screen.getByText(en["workbench.fieldChart.liveTitle"]));
   expect(screen.getByRole("checkbox", { name: "current" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "voltage" })).not.toBeChecked();
   expect(screen.getByText(en["workbench.fieldChart.liveStart"])).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Bench" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(
+    screen.getByLabelText("current", { selector: "output" }),
+  ).toHaveTextContent("—");
   fireEvent.change(input, { target: { value: definition } });
+  expect(screen.queryByText("Bench")).not.toBeInTheDocument();
   expect(load).toBeDisabled();
   expect(input).toHaveValue(definition);
 });

@@ -61,6 +61,16 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
         items: [{ kind: "source", event }],
       }}
       onRevealSource={reveal}
+      pages={[
+        {
+          name: "Values",
+          widgets: [{ field: "value", kind: "value", slot: 1 }],
+        },
+        {
+          name: "History",
+          widgets: [{ field: "value", kind: "trend", slot: 11 }],
+        },
+      ]}
       format="json"
       definition={JSON.stringify({
         version: "1",
@@ -96,8 +106,20 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
     act(() => publish({ ...next, oldest, start: oldest }, current.version));
   }
   preview(0);
+  const reading = () => screen.getByLabelText("value", { selector: "output" });
+  expect(reading()).toHaveTextContent("2");
   fireEvent.change(screen.getByRole("slider"), { target: { value: "0" } });
   preview(0);
+  expect(reading()).toHaveTextContent("1");
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
+  expect(reading()).toHaveTextContent("1");
+  expect(
+    screen
+      .getByRole("img", { name: "Trend for value" })
+      .querySelector("path")
+      ?.getAttribute("d"),
+  ).toBe(chart.preview(view()).traces[0]?.path);
+  expect(readLiveChart).toHaveBeenCalledOnce();
   fireEvent.click(
     screen.getByText(en["workbench.fieldChart.showReceiveBytes"]),
   );
