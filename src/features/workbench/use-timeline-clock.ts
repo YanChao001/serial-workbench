@@ -46,6 +46,9 @@ export function useTimelineClock(lanes: TimelineLane[]) {
     status,
     alignment: typeof status === "object" && available ? status : undefined,
     measure,
-    clear: () => setStatus("idle"),
+    clear: () => {
+      request.current?.abort();
+      setStatus("idle");
+    },
   };
 }

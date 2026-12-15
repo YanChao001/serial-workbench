@@ -17,15 +17,15 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
   const { t } = useI18n();
   const [pin, setPin] = useState<Cursor>();
   const [hidden, setHidden] = useState<string[]>([]);
+  const visibleLanes = useMemo(
+    () => lanes.filter((lane) => !hidden.includes(lane.identity)),
+    [lanes, hidden],
+  );
   const { available, alignment, status, measure, clear } =
-    useTimelineClock(lanes);
+    useTimelineClock(visibleLanes);
   const tracks = useMemo(
-    () =>
-      timelineTracks(
-        lanes.filter((lane) => !hidden.includes(lane.identity)),
-        alignment,
-      ),
-    [lanes, hidden, alignment],
+    () => timelineTracks(visibleLanes, alignment),
+    [visibleLanes, alignment],
   );
   const anchor =
     pin &&
@@ -76,6 +76,7 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                 disabled={visible && tracks.length === 1}
                 onClick={() => {
                   if (pin?.identity === identity) setPin(undefined);
+                  clear();
                   setHidden(
                     visible
                       ? [...hidden, identity]

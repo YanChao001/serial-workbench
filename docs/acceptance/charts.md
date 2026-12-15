@@ -810,4 +810,7 @@ Windows 无头 Chromium 156 按这次 Intel Mac 完整组的写入边界重建 3
 - 用两路相差 1 ms 的受控数据核对游标。固定后追加记录不移动，恢复跟随后各面板回到最新。对侧缺少精确时间时，须有同一连续段前后记录夹住目标，最近一条相差不超过 100 ms。缺口和配置变化处不跨段匹配。
 - 核对 [浏览器用例](../../e2e/browser/live-session-comparison.spec.ts) 的宽窄屏、独立选择和订阅数，以及 [模型测试](../../src/features/workbench/live-session-comparison-model.test.ts) 的跨实例隔离和大整数时间差。
 - [本机面板](../../src/features/workbench/local-timeline.test.tsx)使用同名设备、同名会话和同名时钟验证两台 Host 独立显示。取消选择、离开面板、断开或换代后释放订阅。[读取器测试](../../src/lib/host-reader.test.ts)核对旧代监听者不会打开新代 Raw。
-- [双 Host 受控测试](../../crates/host/tests/session_observability.rs)用两个独立 Host 和相同墙钟核对 10 ms 偏移、原始接收时间和零写入。组件覆盖正负偏移、误差超限、旧代迟到、清除及 30 秒过期。桌面 LAN 全链路待验，需用两个独立订阅核对同名会话、重连和校准失效。外部仪器的实际同步精度单独验收。
+- [双 Host 受控测试](../../crates/host/tests/session_observability.rs)用两个独立 Host 和相同墙钟核对 10 ms 偏移、原始接收时间和零写入。组件覆盖正负偏移、误差超限、旧代迟到、清除及 30 秒过期。
+- [只读 LAN 回环](../../crates/host/tests/device_runtime_host.rs)用两个独立 Host 经本机回环网络读取会话指标和 RX。核对源时钟、1 ms 量化和读取前后边界。撤回共享后，指标与游标均拒绝读取，设备写入次数为零。
+- [工作台联动](../../e2e/browser/lan-timeline.spec.ts)在无头浏览器通过受控桌面接口切换 LAN，加入本机轨道。远端快 2 秒，接收墙钟逆序，源序号保持递增。校准后第 1、3 条接收记录分别对齐，源时间保留，偏移为 −2 秒，估计误差为 ±1 ms。隐藏轨道清除校准并取消测时，断线释放两侧读取器。
+- 以上分层验证通过软件验收。原生双机窗口、实际网络抖动与外部仪器精度留待实机核对。
