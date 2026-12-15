@@ -941,7 +941,9 @@ test("delayed Chinese crash recovery enables HEX on the recording before inspect
     release();
   }
   await expect(view.getByText("录制未完成", { exact: true })).toBeVisible();
-  const hex = view.getByRole("radio", { name: "HEX", exact: true });
+  const hex = view
+    .locator('[data-panel-id="terminal"]')
+    .getByRole("radio", { name: "HEX", exact: true });
   await expect(hex).toBeEnabled();
   await hex.click();
   await expect(hex).toBeChecked();

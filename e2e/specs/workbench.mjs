@@ -60,24 +60,29 @@ export async function openWorkspaceMenuItem(name) {
   return openMenuItem("button[aria-label='Workspace menu']", name);
 }
 
-async function openMenuItem(selector, name) {
+export async function openMenuItem(selector, name, triggerText = "") {
   // 路由切换和弹窗回焦可能发生在首轮聚焦之后。每轮使用当前可见按钮。
   await browser.waitUntil(
     async () => {
-      const state = await browser.execute((selector) => {
-        const trigger = [...document.querySelectorAll(selector)].find(
-          (button) =>
-            button instanceof HTMLButtonElement &&
-            !button.disabled &&
-            button.getAttribute("aria-disabled") !== "true" &&
-            button.getClientRects().length > 0 &&
-            getComputedStyle(button).visibility === "visible",
-        );
-        if (!trigger) return null;
-        if (trigger.getAttribute("aria-expanded") === "true") return "open";
-        trigger.focus({ preventScroll: true });
-        return document.activeElement === trigger ? "focused" : null;
-      }, selector);
+      const state = await browser.execute(
+        (selector, triggerText) => {
+          const trigger = [...document.querySelectorAll(selector)].find(
+            (button) =>
+              button instanceof HTMLButtonElement &&
+              (!triggerText || button.textContent?.trim() === triggerText) &&
+              !button.disabled &&
+              button.getAttribute("aria-disabled") !== "true" &&
+              button.getClientRects().length > 0 &&
+              getComputedStyle(button).visibility === "visible",
+          );
+          if (!trigger) return null;
+          if (trigger.getAttribute("aria-expanded") === "true") return "open";
+          trigger.focus({ preventScroll: true });
+          return document.activeElement === trigger ? "focused" : null;
+        },
+        selector,
+        triggerText,
+      );
       if (state === "open") return true;
       if (state === "focused") await browser.keys(Key.ArrowDown);
       return false;

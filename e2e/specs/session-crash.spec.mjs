@@ -63,7 +63,13 @@ describe("Crash recovery on the real desktop", () => {
     const panelSelector = "section[aria-label=" + recordingName + "]";
     const panelPath = "//section[@aria-label=" + recordingName + "]";
     // 录制视图延迟挂载，等只读状态出现后再定位控件。
-    const hex = () => byText("button[@role='radio']", "HEX", panelPath);
+    let rxHex;
+    const hex = () =>
+      byText(
+        "button[@role='radio']",
+        "HEX",
+        panelPath + "//*[@data-panel-id='terminal']",
+      );
     try {
       await browser.waitUntil(
         async () =>
@@ -76,13 +82,49 @@ describe("Crash recovery on the real desktop", () => {
             "The recording did not reach the incomplete read-only state",
         },
       );
-      await hex().waitForDisplayed({
-        timeoutMsg: "The recovered recording did not display its HEX control",
-      });
-      await hex().waitForEnabled({
-        timeoutMsg:
-          "The incomplete read-only recording did not enable its HEX control",
-      });
+      await browser.waitUntil(
+        async () => {
+          const button = hex();
+          return (await button.isDisplayed()) && (await button.isEnabled());
+        },
+        {
+          timeoutMsg:
+            "The recovered recording did not enable its receive HEX control",
+        },
+      );
+      if ((await hex().getAttribute("aria-checked")) !== "true")
+        await hex().click();
+      await browser.waitUntil(
+        async () => (await hex().getAttribute("aria-checked")) === "true",
+        {
+          timeoutMsg: "Receive HEX was not selected on the recovered recording",
+        },
+      );
+      const expected = Buffer.from(seed.capture.rxBase64, "base64")
+        .toString("hex")
+        .toUpperCase();
+
+      await browser.waitUntil(
+        async () => {
+          rxHex = await browser.execute(
+            (label) =>
+              Array.from(
+                document.querySelectorAll(
+                  `section[aria-label="${label}"] [data-direction="rx"] [data-hex-source]`,
+                ),
+                (cell) => cell.textContent,
+              )
+                .join("")
+                .replace(/\s+/g, ""),
+            recording,
+          );
+          return rxHex === expected;
+        },
+        {
+          timeoutMsg:
+            "The workbench did not display the verified original RX bytes",
+        },
+      );
     } catch (error) {
       const ui = await browser.execute((selector) => {
         const panel = document.querySelector(selector);
@@ -135,33 +177,7 @@ describe("Crash recovery on the real desktop", () => {
       );
       throw error;
     }
-    if ((await hex().getAttribute("aria-checked")) !== "true")
-      await click(hex());
-    const expected = Buffer.from(seed.capture.rxBase64, "base64")
-      .toString("hex")
-      .toUpperCase();
-    let rxHex;
-    await browser.waitUntil(
-      async () => {
-        rxHex = await browser.execute(
-          (label) =>
-            Array.from(
-              document.querySelectorAll(
-                `section[aria-label="${label}"] [data-direction="rx"] [data-hex-source]`,
-              ),
-              (cell) => cell.textContent,
-            )
-              .join("")
-              .replace(/\s+/g, ""),
-          recording,
-        );
-        return rxHex === expected;
-      },
-      {
-        timeoutMsg:
-          "The workbench did not display the verified original RX bytes",
-      },
-    );
+
     const send = $(`button[aria-label="${zh ? "发送" : "Send"}"]`);
     await send.waitForDisplayed();
     assert.equal(await send.isEnabled(), false);

@@ -13,7 +13,12 @@ import {
   frameHex,
 } from "../script-codec-scenario.ts";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
-import { openTool, openVirtual, sendDraft } from "./workbench.mjs";
+import {
+  openMenuItem,
+  openTool,
+  openVirtual,
+  sendDraft,
+} from "./workbench.mjs";
 
 describe("native session frame decoding", () => {
   it("confirms the exact selected frame and returns the decoded reading without another send", async () => {
@@ -55,8 +60,12 @@ describe("native session frame decoding", () => {
     await byText("span", range, "//*[@role='dialog']").waitForDisplayed();
     const menu = dialogButton("Insert snippet");
     if (await menu.isDisplayed()) {
-      await click(menu);
-      await click(byText("*[@role='menuitem']", "Frame codec"));
+      const item = await openMenuItem(
+        "[role=dialog] button[aria-haspopup=menu]",
+        "Frame codec",
+        "Insert snippet",
+      );
+      await click(item);
     } else {
       await click(dialogButton("Frame codec"));
     }
