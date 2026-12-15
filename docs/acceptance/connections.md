@@ -182,7 +182,9 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 无串口配置能力时隐藏串口字段并停用应用操作。单独核对读取等待、发送回执等仍可用的操作。用 `e2e/browser/plugin-transport.spec.ts` 对照 TCP 打开前后的摘要、参数与收发，用组件测试覆盖只读、PTY 和切换设备。
 
-待验项包括命名管道对端，以及串口、网络、管道、文件和 PTY 共用收发、日志与脚本的端到端行为。
+[本机管道参考包](../../packages/plugin-sdk/examples/reference-pipe/)通过 SDK 传输接口返回字节流，不声明串口控制。用 `node --test scripts/reference-pipe.test.mjs` 在 Windows 创建随机命名管道，在 Linux 和 macOS 创建临时 Unix 域套接字。核对含零字节的回显、短读后 EOF、取消读取后续读、停用时关闭和无效端点拒绝。
+
+Windows 已通过受控对端验证。Unix 两平台、签名安装、工作台打开与关闭，以及各传输共用录制和脚本的端到端行为待验。
 
 ## 在线配置恢复（CONN-16）
 
