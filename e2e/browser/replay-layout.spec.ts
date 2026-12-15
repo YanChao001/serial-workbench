@@ -1803,8 +1803,9 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
     [
       [1, 8, 11],
       [2, 7, 13],
+      [3, 7, 10],
     ],
-    [0, 21],
+    [0, 21, 33],
   );
   const candidate = profile(
     "candidate",
@@ -1814,8 +1815,9 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
     [
       [1, 8, 77],
       [2, 7, 13],
+      [3, 8, 10],
     ],
-    [0, 15],
+    [0, 15, 28],
   );
   await seedWorkbenchFixture(page, {
     language: "en",
@@ -1895,6 +1897,51 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
   await expect(
     dialog.getByText("recorded-candidate @ 2", { exact: true }),
   ).toBeVisible();
+  const compare = dialog.getByRole("button", { name: "Compare frames" });
+  const report = dialog.getByRole("region", { name: "Comparison results" });
+  const decodeError = report.getByText("Field decode failed at frame", {
+    exact: true,
+  });
+  await compare.click();
+  await expect(report.getByText("[2, 3)", { exact: true })).toBeVisible();
+  await expect(decodeError).toHaveCount(0);
+
+  await dialog.getByText("Protocol field definition", { exact: true }).click();
+  const definition = dialog.getByRole("textbox", {
+    name: "Protocol field definition",
+    exact: true,
+  });
+  const sum = {
+    id: "sum",
+    kind: "checksum",
+    algorithm: "sum",
+    byteOffset: 2,
+    coverageStart: 0,
+    coverageEnd: 2,
+    order: "big",
+  };
+  await definition.fill(
+    JSON.stringify({ version: "1", byteLength: 4, fields: [sum] }),
+  );
+  await compare.click();
+  await expect(decodeError).toHaveCount(2);
+  await expect(report.getByText("01 08 0B", { exact: true })).toBeVisible();
+  await expect(report.getByText("01 08 4D", { exact: true })).toBeVisible();
+  await expect(report.getByText("[2, 3)", { exact: true })).toBeVisible();
+
+  await definition.fill(
+    JSON.stringify({ version: "1", byteLength: 3, fields: [sum] }),
+  );
+  await compare.click();
+  await expect(decodeError).toHaveCount(0);
+  await report.getByRole("button", { name: "Inspect frames 3 and 3" }).click();
+  await expect(
+    report.getByText(
+      "sum · 0A (Checksum matches) → 0A (Expected checksum 0B)",
+      { exact: true },
+    ),
+  ).toBeVisible();
+
   await dialog.getByRole("combobox", { name: "Frame alignment" }).click();
   await page
     .getByRole("option", { name: "Protocol fields", exact: true })
@@ -1902,23 +1949,20 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
   await dialog
     .getByRole("textbox", { name: /Field IDs/ })
     .fill("unit,register");
-  await dialog
-    .getByRole("textbox", { name: "Protocol field definition", exact: true })
-    .fill(
-      JSON.stringify({
-        version: "1",
-        byteLength: 3,
-        fields: ["unit", "register", "value"].map((id, byteOffset) => ({
-          id,
-          kind: "integer",
-          width: 1,
-          order: "big",
-          byteOffset,
-        })),
-      }),
-    );
-  await dialog.getByRole("button", { name: "Compare frames" }).click();
-  const report = dialog.getByRole("region", { name: "Comparison results" });
+  await definition.fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 3,
+      fields: ["unit", "register", "value"].map((id, byteOffset) => ({
+        id,
+        kind: "integer",
+        width: 1,
+        order: "big",
+        byteOffset,
+      })),
+    }),
+  );
+  await compare.click();
   await expect(report.getByText("01 08 0B", { exact: true })).toBeVisible();
   await expect(report.getByText("01 08 4D", { exact: true })).toBeVisible();
   await expect(
