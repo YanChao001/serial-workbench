@@ -2657,7 +2657,7 @@ export function createHostWorkspace(
       : readableCommandLibrary;
   }
   const browserFile: HostContextValue["browserFile"] = connection.browser && {
-    hasPending: () => hasPendingBrowserFile(connection),
+    hasPending: (target) => hasPendingBrowserFile(connection, target),
     async send(target, file, draft, report, signal, expectedRevision) {
       try {
         const operation = await sendBrowserFile(
@@ -2680,9 +2680,9 @@ export function createHostWorkspace(
         throw error;
       }
     },
-    async recover(signal) {
+    async recover(target, signal) {
       signal.throwIfAborted();
-      const operation = await recoverBrowserFile(connection);
+      const operation = await recoverBrowserFile(connection, target, "submit");
       if (operation && !lifetime.signal.aborted) updateOperation(operation);
       signal.throwIfAborted();
       return operation;
@@ -2713,8 +2713,11 @@ export function createHostWorkspace(
       },
       async recover(target, signal) {
         signal.throwIfAborted();
-        if (!hasPendingBrowserSequence(connection, target)) return null;
-        const operation = await recoverBrowserFile(connection, target);
+        const operation = await recoverBrowserFile(
+          connection,
+          target,
+          "submitSequence",
+        );
         if (operation && !lifetime.signal.aborted) updateOperation(operation);
         signal.throwIfAborted();
         return operation;

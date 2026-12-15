@@ -245,7 +245,7 @@ function TransferOptionsForm({
     desktopSample === undefined,
   );
   const locked = Boolean(disabled || action.busy || active);
-  const needsReceipt = browserFile?.hasPending() ?? false;
+  const needsReceipt = target && browserFile?.hasPending(target);
   const handoffInputs = useMemo<HostActionCheckInput[]>(
     () =>
       target && canCheckHandoff
@@ -334,7 +334,10 @@ function TransferOptionsForm({
   );
   function showOperation(operation: Operation | null, signal: AbortSignal) {
     if (signal.aborted) return;
-    if (operation && matchesSessionOperation(operation, target)) {
+    if (
+      operation?.actionId === "transfer.file" &&
+      matchesSessionOperation(operation, target)
+    ) {
       setSubmitted(operation);
     }
   }
@@ -648,7 +651,7 @@ function TransferOptionsForm({
               ? labels.cancelRequested
               : browserLabels.cancelUpload}
           </Button>
-        ) : needsReceipt && browserFile ? (
+        ) : needsReceipt && browserFile && target ? (
           <Button
             type="button"
             size="sm"
@@ -656,7 +659,7 @@ function TransferOptionsForm({
             onClick={() =>
               void action.run(async (wait) => {
                 setFeedback(undefined);
-                const operation = await browserFile.recover(wait);
+                const operation = await browserFile.recover(target, wait);
                 showOperation(operation, wait);
                 if (!operation && !wait.aborted)
                   setFeedback(browserLabels.noReceipt);

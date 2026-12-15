@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import type { FileReadResult } from "@serial-workbench/contracts";
+import type { FileReadResult, Target } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 import { TransferOptions } from "./transfer-options";
 import { operation } from "./test-fixtures";
@@ -453,12 +453,22 @@ it("allows Native source selection while transfer rights are unknown and invalid
   act(() => observer.publish(edited, () => true));
   expect(button()).toBeEnabled();
   view.rerender(
-    <TransferOptions {...props} target={{ ...target, sessionEpoch: "2" }} />,
+    <TransferOptions
+      {...props}
+      contextKey="session:2"
+      target={{ ...target, sessionEpoch: "2" }}
+    />,
   );
   expect(button()).toBeDisabled();
   act(() => observer.publish(edited, () => true));
   expect(button()).toBeDisabled();
-  const switched = await observeTransfer("2", "2000");
+  expect(edited.stopped).toBe(true);
+  expect(screen.queryByText("payload.bin")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Select source" }));
+  const switched = await observeTransfer("2", "1048576");
+  expect(button()).toBeDisabled();
+  act(() => observer.publish(switched, () => true));
+  expect(button()).toBeEnabled();
   view.unmount();
   expect(switched.stopped).toBe(true);
 });
@@ -530,6 +540,63 @@ it("resumes a monitored transfer for this session, cancels the exact operation, 
   expect(
     screen.queryByRole("button", { name: toolLabels.cancel }),
   ).not.toBeInTheDocument();
+});
+
+it("keeps a late browser receipt and cancellation bound to the original session epoch", async () => {
+  let resolve!: (value: ReturnType<typeof operation>) => void;
+  const recover = vi.fn(
+    (_target: Target, _signal: AbortSignal) =>
+      new Promise<ReturnType<typeof operation>>((done) => {
+        resolve = done;
+      }),
+  );
+  const props = {
+    labels: toolLabels,
+    watchActions: allowControlActions,
+    browserTransferAvailable: true,
+    writeWaitMs: "1000",
+    onCancel: vi.fn(),
+    browserFile: {
+      hasPending: (value: Target) => value.sessionEpoch === target.sessionEpoch,
+      recover,
+      send: vi.fn(),
+    },
+  };
+  const view = render(
+    <TransferOptions {...props} contextKey="browser:1" target={target} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Check send receipt" }));
+  expect(recover).toHaveBeenCalledExactlyOnceWith(
+    target,
+    expect.any(AbortSignal),
+  );
+  view.rerender(
+    <TransferOptions
+      {...props}
+      contextKey="browser:2"
+      target={{ ...target, sessionEpoch: "2" }}
+    />,
+  );
+  expect(recover.mock.calls[0]![1].aborted).toBe(true);
+  await act(async () =>
+    resolve({
+      ...operation(),
+      actionId: "transfer.file",
+      target,
+      state: "running",
+    }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Check send receipt" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: toolLabels.cancel }),
+  ).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Select source" })).toBeEnabled(),
+  );
+  expect(props.onCancel).not.toHaveBeenCalled();
+  expect(props.browserFile.send).not.toHaveBeenCalled();
 });
 
 it("shows browser local byte preview without uploading and lets the user cancel the handoff", async () => {
