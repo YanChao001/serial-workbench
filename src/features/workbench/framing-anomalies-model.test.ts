@@ -181,3 +181,43 @@ test("a trailing timeout requires a later event in the configured observation wi
     unavailableTransitions: 1,
   });
 });
+
+test("replay breaks and changed source bytes cannot prove a sequence or a timeout", () => {
+  const input = fixture([normal(1, 0), normal(4, 20)]);
+  expect(
+    inspectFraming({ ...input, breaks: new Set(["3"]) }, codec, rules),
+  ).toMatchObject({
+    frames: 2,
+    unavailableTransitions: 1,
+    findings: [],
+  });
+  const changed = { ...input.frames[1]!, hex: "04 01 00" };
+  const report = inspectFraming(
+    { ...input, frames: [input.frames[0]!, changed] },
+    codec,
+    rules,
+  );
+  expect(report).toMatchObject({
+    frames: 1,
+    unverifiedFrames: 1,
+    unavailableTransitions: 1,
+    findings: [],
+  });
+  expect(report.sourceFor(changed)).toBeUndefined();
+});
+
+test("raw repetition remains visible for invalid checksums without doubling sequence findings", () => {
+  const invalid = { bytes: [3, 1, 0], ms: 2 };
+  const input = fixture([normal(1, 0), normal(1, 1), invalid, invalid]);
+  const report = inspectFraming(input, codec, { ...rules, repeatBytes: true });
+  expect(report.findings).toMatchObject([
+    { kind: "duplicate", sequence: "1" },
+    { kind: "checksum" },
+    { kind: "checksum" },
+    { kind: "duplicate", frame: input.frames[3] },
+  ]);
+  expect(report.sourceFor(input.frames[3]!)).toMatchObject({
+    hex: "03 01 00",
+    range: { start: { offset: 9n }, end: { offset: 12n } },
+  });
+});

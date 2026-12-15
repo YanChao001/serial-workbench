@@ -6,6 +6,7 @@ import {
   ProtocolFieldError,
   type compileProtocolFields,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
+import { fieldChartSelection, retainedSource } from "./field-chart-model";
 import type { FramingFrame } from "./framing-model";
 
 type Codec = ReturnType<typeof compileProtocolFields>;
@@ -135,20 +136,27 @@ export function inspectFraming(
     }
   }
   const findings: FramingFinding[] = [];
+  function sourceFor(frame: FramingFrame) {
+    const bytes = parseHex(frame.hex);
+    return fieldChartSelection(
+      { frame, source: retainedSource(frame, bytes, events) },
+      { bytes: { start: 0, end: bytes.length }, rawHex: frame.hex },
+    );
+  }
+  let unverifiedFrames = 0;
   let unavailableTransitions = 0;
   function inspect(frame: FramingFrame, report: boolean): Evidence {
     const first = BigInt(frame.eventStart);
     const last = BigInt(frame.eventEnd) - 1n;
-    const firstEvent = events.get(first);
-    const lastEvent = events.get(last);
-    const time =
-      firstEvent?.kind === "rx" &&
-      lastEvent?.kind === "rx" &&
-      eventRun(events, first, last)
-        ? eventPoint(lastEvent)
-        : undefined;
     const bytes = parseHex(frame.hex);
-    const evidence: Evidence = { frame, first, last, time, valid: false };
+    const source = retainedSource(frame, bytes, events);
+    const evidence: Evidence = { frame, first, last, valid: false };
+    if (!source) {
+      if (report) unverifiedFrames++;
+      return evidence;
+    }
+    if (eventRun(events, first, last))
+      evidence.time = eventPoint(events.get(last));
     if (!codec) return { ...evidence, valid: true };
     if (bytes.length !== codec.byteLength) {
       if (report)
@@ -223,6 +231,7 @@ export function inspectFraming(
     if (
       !before.time ||
       !current.time ||
+      inspection.breaks?.has(frame.byteStart) ||
       before.frame.byteEnd !== frame.byteStart ||
       !eventRun(events, before.last, current.first)
     ) {
@@ -230,9 +239,8 @@ export function inspectFraming(
       return;
     }
     checkTimeout(before, current.time, current.last, frame);
-    if (!before.valid || !current.valid) return;
-    const prior = before.sequence;
-    const next = current.sequence;
+    const prior = before.valid && before.sequence;
+    const next = current.valid && current.sequence;
     if (prior && next && prior.modulus === next.modulus) {
       const { modulus } = prior;
       const distance = (next.value - prior.value + modulus) % modulus;
@@ -276,5 +284,11 @@ export function inspectFraming(
       checkTimeout(prior, event, lastEvent, prior.frame, true);
     else unavailableTransitions++;
   }
-  return { findings, frames: frames.length, unavailableTransitions };
+  return {
+    findings,
+    frames: frames.length - unverifiedFrames,
+    unverifiedFrames,
+    unavailableTransitions,
+    sourceFor,
+  };
 }

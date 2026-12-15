@@ -171,7 +171,11 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 在「协议分帧」扫描有权读取的会话范围，再在「协议字段」下打开「帧异常」。字段定义提供期望长度、校验字段和可选整数或位序号。填入序号字段、允许推断的最大缺帧数及帧间时限。相邻序号按字段位宽回绕。有限的向前缺失显示实收序号和预期序号，越过界限显示跳变。也可显式开启相邻完整字节重复检查。
 
-用独立对端发送回绕、跳号、重复、错误校验和长度不符的帧，核对每条异常的原字节与事件区间。断开源事件或换时钟再比较，检查证据不足提示。最后一帧以后需有同源原始事件才能确认超时。运行 `pnpm exec vitest run src/features/workbench/framing-anomalies-model.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "scans only visible"`。真实对端和发行实装按同一候选验证。
+点击异常行的「查看原始字节」定位到原文。来源缺失或字节不符时跳过该帧。断档、回放断点和时钟变化两侧不比较。坏帧只按显式开启的字节检查报告相同内容，不推断序号。末尾超时需要后续同源事件作证。
+
+- `pnpm exec vitest run framing-anomalies-model` 核对跨页、回放断点、字节不符、重复坏帧及末尾超时。
+- `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "TCP peer anomalies|scans only visible" --workers=1` 使用独立回环 TCP 服务端、随包 TCP 客户端和分帧解析器。浏览器夹具以受控 Raw 时间和读取边界重放 23 字节。八帧中 255→0 正常回绕，0→3 缺两帧，随后重复 3、跳至 249、校验错、短帧。20 ms 间隔超过 5 ms 时限，共六条异常。核对跨块的 `FA 00 0A` 定位到字节 `[18, 21)`，取消未保存提示保留结果。
+- 实际设备时序、原生 Host 全链路和发行实装在对应环境另验。
 
 ## 协议学习模式（PROTO-12、FUT-05）
 

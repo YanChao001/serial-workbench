@@ -868,6 +868,7 @@ export default function ProtocolFieldPreview({
       ) : null}
       {inspection && (inspection.frames.length || inspection.previous) ? (
         <FramingAnomaliesTool
+          onRevealSource={onRevealSource}
           inspection={inspection}
           definition={definition}
           format={format}

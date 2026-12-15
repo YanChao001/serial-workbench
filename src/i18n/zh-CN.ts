@@ -2856,6 +2856,8 @@ export const zhCN = {
   "workbench.anomalies.inspect": "检查当前页帧",
   "workbench.anomalies.invalidSequence": "请选择字段定义中的整数或位字段。",
   "workbench.anomalies.summary": "已检查 {frames} 帧 · {findings} 条异常",
+  "workbench.anomalies.unverified":
+    "已跳过 {count} 帧，原始字节缺失或与分帧结果不符。",
   "workbench.anomalies.gaps": "{count} 个区间的来源证据不连续。",
   "workbench.anomalies.limited": "当前显示前 128 条异常。",
   "workbench.anomalies.length": "实收 {length} 字节 · 期望 {expected} 字节",

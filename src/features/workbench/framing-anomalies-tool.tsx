@@ -15,6 +15,7 @@ import {
   type FramingFinding,
   type FramingInspection,
 } from "./framing-anomalies-model";
+import type { ChartSourceReveal } from "./stream-chart-selection";
 import { timingMilliseconds } from "./modbus-timeline-model";
 
 function describe(finding: FramingFinding, t: Translate) {
@@ -63,6 +64,9 @@ function describe(finding: FramingFinding, t: Translate) {
   }
 }
 
+// 32 个字节，每字节两位 HEX，字节之间留一个空格。
+const previewLength = 32 * 3 - 1;
+
 type Result = {
   source: FramingInspection;
   definition: string;
@@ -81,7 +85,9 @@ export function FramingAnomaliesTool({
   inspection,
   definition,
   format,
+  onRevealSource,
 }: {
+  onRevealSource?: ChartSourceReveal;
   inspection: FramingInspection;
   definition: string;
   format: FieldDefinitionFormat;
@@ -224,6 +230,13 @@ export function FramingAnomaliesTool({
               findings: current.report.findings.length,
             })}
           </p>
+          {current.report.unverifiedFrames ? (
+            <p>
+              {t("workbench.anomalies.unverified", {
+                count: current.report.unverifiedFrames,
+              })}
+            </p>
+          ) : null}
           {current.report.unavailableTransitions ? (
             <p>
               {t("workbench.anomalies.gaps", {
@@ -239,6 +252,26 @@ export function FramingAnomaliesTool({
                   <code className="block">
                     {t("workbench.framing.range", { ...finding.frame })}
                   </code>
+                  <code className="block break-all">
+                    {finding.frame.hex.length > previewLength
+                      ? finding.frame.hex.slice(0, previewLength) + "…"
+                      : finding.frame.hex}
+                  </code>
+                  {onRevealSource ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const selection = current.report?.sourceFor(
+                          finding.frame,
+                        );
+                        if (selection) onRevealSource(selection);
+                      }}
+                    >
+                      {t("workbench.learning.reveal")}
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ol>
