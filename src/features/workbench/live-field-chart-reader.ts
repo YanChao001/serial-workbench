@@ -12,6 +12,7 @@ import { createRawCredit } from "@/lib/host-raw-credit";
 import { sameCursorScope, streamSourceKey } from "@/lib/stream-source";
 import { parseU64 } from "@/lib/u64";
 import type {
+  AlarmSnapshot,
   LiveChartInput,
   LiveChartPreview,
   LiveChartView,
@@ -33,6 +34,7 @@ export async function readLiveChart(
   view: () => LiveChartView,
   viewChanges: EventTarget,
   onPreview: (value: LiveChartPreview, version: number) => void,
+  onAlarm?: (alarm: AlarmSnapshot) => void,
 ) {
   owner.throwIfAborted();
   const first = parseU64(firstEvent);
@@ -91,6 +93,7 @@ export async function readLiveChart(
     requestChartWorker<LiveChartWorkerReply>(worker, message, signal);
   let total = 0;
   let stopped = false;
+  let watermark: bigint | undefined;
   let lastTotal = 0;
   let lastView = -1;
   let lastPaint = -Infinity;
@@ -108,12 +111,18 @@ export async function readLiveChart(
   }
   async function consume(events: RawEvent[], selectedView?: LiveChartView) {
     if (selectedView) lastPaint = performance.now();
-    const reply = await request({ kind: "page", events, view: selectedView });
+    const reply = await request({
+      kind: "page",
+      events,
+      watermark,
+      view: selectedView,
+    });
     signal.throwIfAborted();
     if (reply.kind !== "progress")
       throw new Error("Live chart decoding failed");
     total = reply.total;
     stopped = reply.stopped;
+    if (reply.alarm && !stopped) onAlarm?.(reply.alarm);
     if (!selectedView) return;
     if (!reply.preview) throw new Error("Live chart window is unavailable");
     if (needsPreview(selectedView)) publishPreview(reply.preview, selectedView);
@@ -165,6 +174,8 @@ export async function readLiveChart(
     )
       throw new ContractValidationError("Live chart Raw source changed");
 
+    // 补页可能读到启动后的新事件。以已核验的订阅水位区分历史和实时帧。
+    if (input.alarm) watermark = head;
     let nextEvent = first;
     if (first < head) {
       const maxBytes = String(

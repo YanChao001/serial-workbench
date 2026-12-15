@@ -3404,6 +3404,21 @@ export const en = {
     "This scan needs retained events from one monotonic clock.",
   "workbench.fieldChart.title": "Field chart",
   "workbench.fieldChart.replayTitle": "Replay field chart",
+  "workbench.alarm.enable": "Threshold alarm",
+  "workbench.alarm.field": "Monitored field",
+  "workbench.alarm.high": "High threshold",
+  "workbench.alarm.hysteresis": "Hysteresis",
+  "workbench.alarm.consecutive": "Consecutive samples",
+  "workbench.alarm.hint":
+    "Only new frames count, even when the chart is paused. Trigger at or above the limit. Recover below the limit at or below the limit minus hysteresis. Both require consecutive valid samples.",
+  "workbench.alarm.invalid":
+    "Select a field and enter a limit, nonnegative hysteresis and 1–10,000 consecutive samples.",
+  "workbench.alarm.tray":
+    "Tray notification and sound while hidden (once per 5 seconds)",
+  "workbench.alarm.events": "Alarm events",
+  "workbench.alarm.active": "Alarm",
+  "workbench.alarm.recovered": "Recovered",
+  "workbench.alarm.source": "Events",
   "workbench.fieldChart.liveTitle": "Live field chart",
   "workbench.fieldChart.liveChannels": "Chart channels",
   "workbench.fieldChart.liveStart": "Start sampling",

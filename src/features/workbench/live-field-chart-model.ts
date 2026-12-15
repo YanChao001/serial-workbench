@@ -5,6 +5,10 @@ import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
+import {
+  createThresholdMonitor,
+  type ThresholdRule,
+} from "../../../packages/plugin-sdk/examples/reference-automation/threshold-rule";
 import { compileChartSampler } from "./field-chart-model";
 import { fieldAxis } from "./field-chart-scale";
 import { collectColumnTrace, sampleFieldTrace } from "./field-chart-trace";
@@ -14,7 +18,23 @@ export const liveChartCapacity = 1_000_000;
 export const liveChartChannelLimit = 4;
 export const liveChartWindow = 4096;
 
+export type AlarmEvent = {
+  active: boolean;
+  value: number;
+  index: number;
+  eventStart: string;
+  eventEnd: string;
+  byteStart: string;
+  byteEnd: string;
+};
+export type AlarmSnapshot = {
+  active: boolean;
+  total: number;
+  events: readonly AlarmEvent[];
+};
+
 export type LiveChartInput = {
+  alarm?: ThresholdRule;
   sourceKey: string;
   configurationRevision: string;
   clockId: string;
@@ -77,6 +97,12 @@ export function createLiveChart(input: LiveChartInput) {
   )
     throw new Error("Invalid live chart source");
 
+  const monitor = input.alarm && createThresholdMonitor(input.alarm);
+  const channelIndex = input.alarm ? fields.indexOf(input.alarm.field) : -1;
+  if (monitor && channelIndex < 0) throw new Error("Unknown alarm field");
+  let head: bigint | undefined;
+  let transitions = 0;
+  const recent: AlarmEvent[] = [];
   const columns = fields.map(() => new Float64Array(liveChartCapacity));
   const values = new Float64Array(fields.length);
   const sample = compileChartSampler(document, fields);
@@ -100,6 +126,23 @@ export function createLiveChart(input: LiveChartInput) {
       lastEvents[slot] = eventEnd;
       const failure = sample(bytes, values);
       if (failure) lastRejected = total;
+      if (monitor && head !== undefined && firstEvents[slot]! > head) {
+        const value = failure ? NaN : values[channelIndex]!;
+        const active = monitor(value, breakBefore);
+        if (active !== undefined) {
+          transitions++;
+          recent.unshift({
+            active,
+            value,
+            index: total,
+            byteStart: String(byteStart),
+            byteEnd: String(byteStart + BigInt(width)),
+            eventStart,
+            eventEnd: String(eventEnd),
+          });
+          if (recent.length > 32) recent.pop();
+        }
+      }
       breaks[slot] =
         failure === "checksum"
           ? checksumBreak
@@ -113,7 +156,12 @@ export function createLiveChart(input: LiveChartInput) {
     },
   );
 
-  function push(events: readonly RawEvent[]) {
+  function push(
+    events: readonly RawEvent[],
+    watermark?: bigint,
+  ): { total: number; stopped: boolean; alarm?: AlarmSnapshot } {
+    head ??= watermark;
+    const previous = transitions;
     if (stopped) return { total, stopped };
     for (const event of events) {
       if (
@@ -130,6 +178,16 @@ export function createLiveChart(input: LiveChartInput) {
         break;
       }
     }
+    if (transitions !== previous)
+      return {
+        total,
+        stopped,
+        alarm: {
+          active: recent[0]!.active,
+          total: transitions,
+          events: recent.slice(),
+        },
+      };
     return { total, stopped };
   }
 

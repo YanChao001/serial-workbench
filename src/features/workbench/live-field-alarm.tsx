@@ -1,0 +1,251 @@
+import { useContext, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { isTauri, presentBackgroundRuleAlert } from "@/lib/tauri";
+import { SettingsContext } from "@/providers/settings-context";
+import { useI18n } from "@/providers/i18n";
+import { validThreshold } from "../../../packages/plugin-sdk/examples/reference-automation/threshold-rule";
+import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
+
+type AlertStatus = "requesting" | "submitted" | "skipped" | "unavailable";
+
+export function useLiveFieldAlarm(
+  fields: readonly string[],
+  running: boolean,
+  channels: readonly { id: string; unit?: string }[],
+) {
+  const { t } = useI18n();
+  const id = useId();
+  const [enabled, setEnabled] = useState(false);
+  const [field, setField] = useState("");
+  const [draft, setDraft] = useState({
+    high: "",
+    hysteresis: "0",
+    consecutive: "2",
+  });
+  const [tray, setTray] = useState(false);
+  const background = useContext(SettingsContext)?.settings.runInBackground;
+  const [history, setHistory] = useState<{
+    field: string;
+    alarm: AlarmSnapshot;
+  }>();
+  const [alert, setAlert] = useState<{ index: number; status: AlertStatus }>();
+  const rule = enabled
+    ? {
+        field: fields.includes(field) ? field : (fields[0] ?? ""),
+        high: Number(draft.high),
+        hysteresis: Number(draft.hysteresis),
+        consecutive: Number(draft.consecutive),
+      }
+    : undefined;
+  const invalid =
+    !!rule &&
+    (!validThreshold(rule) ||
+      Object.values(draft).some((value) => !value.trim()));
+  const title = (active: boolean) =>
+    t(active ? "workbench.alarm.active" : "workbench.alarm.recovered");
+  function label(name: string, event: AlarmEvent) {
+    const unit = channels.find((c) => c.id === name)?.unit;
+    return (
+      title(event.active) +
+      " · " +
+      name +
+      " " +
+      String(event.value) +
+      (unit ? " " + unit : "")
+    );
+  }
+  function clear() {
+    setHistory(undefined);
+    setAlert(undefined);
+  }
+
+  // 通知与图表共用同一次状态变化。后台只合并提醒，不合并事件计数。
+  function observe(signal: AbortSignal) {
+    if (!rule) return;
+    let nextNotice = 0;
+    let pending = false;
+    let last = 0;
+    return (alarm: AlarmSnapshot) => {
+      if (signal.aborted || alarm.total <= last) return;
+      const count = alarm.total - last;
+      last = alarm.total;
+      setHistory({ field: rule.field, alarm });
+      if (!tray || !background || pending || performance.now() < nextNotice)
+        return;
+      const raised = alarm.events.slice(0, count).find((event) => event.active);
+      if (!raised) return;
+      pending = true;
+      nextNotice = performance.now() + 5000;
+      const update = (status: AlertStatus) => {
+        if (!signal.aborted) setAlert({ index: raised.index, status });
+      };
+      update("requesting");
+      void presentBackgroundRuleAlert(label(rule.field, raised))
+        .then(
+          (submitted) => {
+            update(submitted ? "submitted" : "skipped");
+          },
+          () => {
+            update("unavailable");
+          },
+        )
+        .finally(() => {
+          pending = false;
+        });
+    };
+  }
+
+  const controls = (
+    <fieldset disabled={running} className="mt-2 grid min-w-0 gap-2 text-sm">
+      <label className="flex w-fit items-center gap-2">
+        <Checkbox
+          checked={enabled}
+          disabled={running}
+          onCheckedChange={(checked) => {
+            setEnabled(checked === true);
+            clear();
+          }}
+        />
+        {t("workbench.alarm.enable")}
+      </label>
+      {rule && (
+        <>
+          <div className="grid min-w-0 gap-2 @sm:grid-cols-2 @2xl:grid-cols-4">
+            <div className="grid min-w-0 gap-1">
+              <label htmlFor={id}>{t("workbench.alarm.field")}</label>
+              <Select
+                value={rule.field}
+                onValueChange={(value) => {
+                  if (value) setField(value);
+                }}
+                disabled={running || !fields.length}
+              >
+                <SelectTrigger id={id} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {fields.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {(["high", "hysteresis", "consecutive"] as const).map((key) => (
+              <label className="grid min-w-0 gap-1" key={key}>
+                {t(`workbench.alarm.${key}`)}
+                <Input
+                  type="number"
+                  step={key === "consecutive" ? 1 : "any"}
+                  min={
+                    key === "high" ? undefined : key === "hysteresis" ? 0 : 1
+                  }
+                  max={key === "consecutive" ? 10000 : undefined}
+                  value={draft[key]}
+                  onChange={(event) =>
+                    setDraft({ ...draft, [key]: event.currentTarget.value })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <p className="text-muted-foreground">{t("workbench.alarm.hint")}</p>
+          {invalid && (
+            <p role="alert" className="text-destructive">
+              {t("workbench.alarm.invalid")}
+            </p>
+          )}
+          {isTauri() && (
+            <label className="flex items-center gap-2">
+              <Checkbox
+                disabled={running || !background}
+                checked={!!background && tray}
+                onCheckedChange={(value) => setTray(value === true)}
+              />
+              {t(
+                background
+                  ? "workbench.alarm.tray"
+                  : "ruleTrigger.backgroundAlertEnable",
+              )}
+            </label>
+          )}
+        </>
+      )}
+    </fieldset>
+  );
+
+  const log = (
+    oldest: number,
+    total: number,
+    locate: (index: number) => void,
+  ) =>
+    history && (
+      <section
+        aria-label={t("workbench.alarm.events")}
+        className="mt-2 grid gap-1 text-sm tabular-nums"
+      >
+        <div
+          aria-live="polite"
+          className={
+            history.alarm.active
+              ? "font-medium text-destructive"
+              : "font-medium"
+          }
+        >
+          {label(history.field, history.alarm.events[0]!)}
+        </div>
+        <div>
+          <p>
+            {t("workbench.alarm.events")} · {history.alarm.events.length} /{" "}
+            {history.alarm.total}
+          </p>
+          <ol className="max-h-40 overflow-auto wrap-anywhere" tabIndex={0}>
+            {history.alarm.events.map((event) => (
+              <li key={event.index}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="link"
+                  className="h-auto max-w-full px-0 text-left whitespace-normal"
+                  disabled={
+                    !running || event.index < oldest || event.index >= total
+                  }
+                  onClick={() => locate(event.index)}
+                >
+                  {label(history.field, event)} ·{" "}
+                  {t("workbench.fieldChart.frame", { value: event.index + 1 })}
+                </Button>{" "}
+                · RX [{event.byteStart}, {event.byteEnd}) B ·{" "}
+                {t("workbench.alarm.source")} [{event.eventStart},{" "}
+                {event.eventEnd})
+                {alert?.index === event.index &&
+                  (running || alert.status !== "requesting") && (
+                    <p>{t(`ruleTrigger.backgroundAlert.${alert.status}`)}</p>
+                  )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+    );
+  return {
+    rule,
+    invalid,
+    controls,
+    log,
+    observe,
+    clear,
+    history,
+    activeField: history?.alarm.active ? history.field : undefined,
+  };
+}
