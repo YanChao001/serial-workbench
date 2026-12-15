@@ -4353,6 +4353,11 @@ export function WorkspaceLayout({
             {dialog === "liveComparison" && (
               <Suspense fallback={null}>
                 <LiveSessionComparison
+                  remoteMetrics={
+                    catalog.some((spec) => spec.actionId === "session.metrics")
+                      ? readSessionMetrics
+                      : undefined
+                  }
                   state={state}
                   watchIds={uniqueSessionIds}
                   selectedSession={sessionId}

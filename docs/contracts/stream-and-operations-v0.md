@@ -68,6 +68,8 @@ Node 消息连接的入站类型为 `binary`、`text`、`datagram`。单条消�
 
 `time={clockId,sourceMonoNs,sourceWallTime?,receivedWallTime,precision}`；clockId 为源 Host 的 instanceEpoch 时钟域 Id，sourceMonoNs 为 U64，sourceWallTime/receivedWallTime 为 Timestamp。precision 含 `source: host_read|device|line_capture|sample_clock,resolutionNs: U64,syncMethod: string`；可选 `offsetEstimateNs` 为有符号十进制字符串、`offsetErrorNs,rttNs` 为 U64。源/接收墙钟仅用于展示，顺序由源 eventSeq 决定；A 转发 B 事件不替换其源时间，可在副本元数据追加本机接收时间。离线波形另带 `sampleClockId,sampleStart,sampleEnd,sampleRateHz`，sampleRateHz 为 schema 校验的正十进制字符串，不伪装成主机读块精度。
 
+设备时间轴使用两端已授权的 `session.metrics.observedMonoNs`。两次本机读取 A、B 夹住远端读取 R，偏移取 A + ⌊(B − A) / 2⌋ − R，远端源时间加偏移得到本机时间。估计误差为 ⌈(B − A) / 2⌉ 加 1 ms 读块量化误差，不含后续时钟漂移。仅适用于对应 Host 实例的 `clock-{instanceEpoch}`、`host_read`、`host_suspend_inclusive_quantized` 和 1 ms 分辨率。校准仅在当前视图生效 30 秒，投影范围为本机中点前后各 30 秒。时钟回退、估计误差达到 100 ms 或查询失败时拒绝校准，跨机游标的绝对时差加估计误差不得超过 100 ms。`offsetEstimateNs` 未标参照时仅作展示。
+
 RX payload 为 `{bytesBase64,byteStart,byteEnd,message?}`，区间是当前 sessionEpoch、RX 方向的逻辑字节流位置，按完整后端接收长度推进。采集块拆为至多 16 KiB 的 RX 记录，完整保留尾部和 message 分片位置。
 
 TX 意图 `tx_intent` 的 payload 为 `{operationId,bytesBase64,byteStart,byteEnd}`。Host 在持久接纳 New 前预留发送队列、最终字节及结算元数据容量，预留不占 eventSeq 或 TX offset；仅 New 后立即提交最终意图。合法预留遇到源终止仍保存不可变意图与最终审计回执，但不能恢复源、旧 epoch 或 I/O 权限；失败或重复请求释放预留。只有意图按完整字节长度推进 TX 方向 offset。最终 `tx` 的 payload 为 [发送回执](#发送回执)，按 operationId 关联意图，保留同一最终字节和区间并取得自己的后续 eventSeq；它不再次推进 offset 或重复计入发送字节。接受范围可以是意图的子集，未知范围不伪装成已发送。意图和回执均为不可变源事件，晚到回执不覆盖原序号，未结算意图不阻塞后续 RX。方向各自计数，不跨 RX/TX 混用 offset。

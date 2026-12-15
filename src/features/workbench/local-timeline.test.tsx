@@ -1,18 +1,21 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { StreamItem } from "@serial-workbench/contracts";
+import type { SessionMetrics, StreamItem } from "@serial-workbench/contracts";
 import { LOCALES } from "@/i18n/registry";
 import { createTranslator } from "@/i18n/translate";
 import type { HostContextValue, HostState } from "@/providers/host-context";
 import { I18nContext } from "@/providers/i18n-context";
 import { device } from "./device-library.test-fixtures";
-import type { TimelineLane } from "./device-timeline-model";
+import { calibrate, withinClockBudget } from "./timeline-clock";
+import { timelineTracks, type TimelineLane } from "./device-timeline-model";
 import { LocalTimeline } from "./local-timeline";
 import { session } from "./test-fixtures";
 
@@ -46,13 +49,13 @@ function lane(hostId: string): TimelineLane {
         eventSeq: String(index + 1),
         configurationRevision: "1",
         time: {
-          clockId: "clock",
-          sourceMonoNs: String(index * 1000),
+          clockId: "clock-1",
+          sourceMonoNs: String(index * 10_000_000),
           receivedWallTime: "2026-11-10T11:22:33Z",
           precision: {
             source: "host_read",
-            resolutionNs: "1000",
-            syncMethod: "none",
+            resolutionNs: "1000000",
+            syncMethod: "host_suspend_inclusive_quantized",
           },
         },
         payload: {
@@ -65,7 +68,36 @@ function lane(hostId: string): TimelineLane {
   };
 }
 
+function snapshot(observedMonoNs: string): SessionMetrics {
+  return {
+    sessionId: port.sessionId,
+    sessionEpoch: port.sessionEpoch,
+    instanceEpoch: "1",
+    observedAt: "2026-11-10T11:22:33Z",
+    observedMonoNs,
+    connectionDurationMs: "10",
+    rxBytes: "2",
+    txAcceptedBytes: "0",
+    txUnknownBytes: "0",
+    rxReadErrors: "0",
+    txWriteErrors: "0",
+    rxBytesPerSecond: "2",
+    txAcceptedBytesPerSecond: "0",
+    rateWindowMs: "1000",
+    rateResolutionMs: "100",
+    lineErrorsAvailable: false,
+    frameCountsAvailable: false,
+  };
+}
+
 function setup() {
+  const sessionMetrics = vi
+    .fn<HostContextValue["sessionMetrics"]>()
+    .mockResolvedValueOnce(snapshot("11000000"))
+    .mockResolvedValueOnce(snapshot("13000000"));
+  const remoteMetrics = vi
+    .fn<HostContextValue["sessionMetrics"]>()
+    .mockResolvedValue(snapshot("12000000"));
   const release = vi.fn();
   const watchSession = vi.fn<HostContextValue["watchSession"]>(() => release);
   const attachment = { hostId: descriptor.hostId, instanceEpoch: "1" };
@@ -93,13 +125,30 @@ function setup() {
       ],
     ]),
   };
-  const local = { attachment, state, watchSession, generation: "1" };
+  const local = {
+    attachment,
+    state,
+    watchSession,
+    sessionMetrics,
+    generation: "1",
+  };
   const panel = (current?: typeof local) => (
     <I18nContext.Provider value={{ language: "en", t }}>
-      <LocalTimeline local={current} lanes={lanes} />
+      <LocalTimeline
+        local={current}
+        lanes={lanes}
+        remoteMetrics={remoteMetrics}
+      />
     </I18nContext.Provider>
   );
-  return { ...render(panel(local)), panel, local, watchSession, release };
+  return {
+    ...render(panel(local)),
+    panel,
+    local,
+    watchSession,
+    release,
+    remoteMetrics,
+  };
 }
 
 it("watches local RX only by request and keeps identical device, session and clock names separate", () => {
@@ -154,5 +203,149 @@ it.each(["session", "connection", "disconnect"])(
     expect(localGroup()).toBeNull();
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
     expect(watchSession).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("brackets a remote clock sample with local reads and links RX only until calibration is cleared", async () => {
+  const { local, remoteMetrics } = setup();
+  fireEvent.click(toggle());
+  expect(local.sessionMetrics).not.toHaveBeenCalled();
+  expect(remoteMetrics).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Calibrate clocks" }));
+  const clear = await screen.findByRole("button", {
+    name: "Clear calibration",
+  });
+  expect(
+    local.sessionMetrics.mock.calls.map(([target]) => target.hostId),
+  ).toEqual([descriptor.hostId, descriptor.hostId]);
+  expect(remoteMetrics.mock.calls.map(([target]) => target.hostId)).toEqual([
+    "remote",
+  ]);
+  const [before, after] = local.sessionMetrics.mock.invocationCallOrder;
+  expect(remoteMetrics.mock.invocationCallOrder[0]).toBeGreaterThan(before!);
+  expect(remoteMetrics.mock.invocationCallOrder[0]).toBeLessThan(after!);
+  const remote = screen.getByRole("group", { name: descriptor.systemName });
+  fireEvent.keyDown(within(remote).getByRole("slider"), { key: "Home" });
+  const localPane = within(screen.getByRole("group", { name }));
+  expect(localPane.getByRole("slider")).toHaveAttribute("aria-valuenow", "0");
+  expect(localPane.queryByText("No matching RX")).toBeNull();
+  fireEvent.click(clear);
+  expect(
+    within(screen.getByRole("group", { name })).getByText("No matching RX"),
+  ).toBeVisible();
+});
+
+it("ignores a pending clock reply after the local Host disconnects and reattaches", async () => {
+  const { local, remoteMetrics, panel, rerender } = setup();
+  let finish!: (result: SessionMetrics) => void;
+  remoteMetrics.mockImplementationOnce(
+    () =>
+      new Promise<SessionMetrics>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  fireEvent.click(toggle());
+  fireEvent.click(screen.getByRole("button", { name: "Calibrate clocks" }));
+  await waitFor(() => expect(remoteMetrics).toHaveBeenCalledTimes(1));
+  rerender(panel());
+  rerender(panel({ ...local, generation: "2" }));
+  fireEvent.click(toggle());
+  await act(async () => {
+    finish(snapshot("12000000"));
+  });
+  expect(
+    screen.queryByRole("button", { name: "Clear calibration" }),
+  ).toBeNull();
+  const remote = screen.getByRole("group", { name: descriptor.systemName });
+  fireEvent.keyDown(within(remote).getByRole("slider"), { key: "Home" });
+  expect(
+    within(screen.getByRole("group", { name })).getByText("No matching RX"),
+  ).toBeVisible();
+});
+
+it.each([10000000n, -10000000n])(
+  "projects signed local minus remote offset %s without mutating source timestamps",
+  async (offset) => {
+    const base = 9007199254740999n;
+    const { local, remoteMetrics } = setup();
+    const a = { ...lane("here"), metrics: local.sessionMetrics };
+    const b = { ...lane("there"), metrics: remoteMetrics };
+    local.sessionMetrics
+      .mockReset()
+      .mockResolvedValueOnce(snapshot(String(base)))
+      .mockResolvedValueOnce(snapshot(String(base + 3n)));
+    remoteMetrics.mockResolvedValue(snapshot(String(base + 1n - offset)));
+    const alignment = await calibrate(a, b, new AbortController().signal);
+    expect(alignment.offset).toBe(offset);
+    expect(alignment.error).toBe(1000002n);
+    const [left, right] = timelineTracks([a, b], {
+      ...alignment,
+      center: 12000000n,
+    });
+    expect(left!.axis).toEqual(right!.axis);
+    expect(right!.samples[0]?.time).toBe(offset);
+    expect(right!.samples[0]?.event.time.sourceMonoNs).toBe("0");
+    const [stale] = timelineTracks([a], alignment);
+    expect(stale!.calibrated).toBe(false);
+    expect(stale!.samples).toHaveLength(2);
+    expect(withinClockBudget(-99000000n, alignment.error)).toBe(false);
+    expect(withinClockBudget(98000000n, alignment.error)).toBe(true);
+  },
+);
+
+it("expires the estimate without jumping the pinned cursor", async () => {
+  vi.useFakeTimers();
+  try {
+    setup();
+    fireEvent.click(toggle());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Calibrate clocks" }));
+    });
+    expect(
+      screen.getByRole("button", { name: "Clear calibration" }),
+    ).toBeVisible();
+    const remote = screen.getByRole("group", { name: descriptor.systemName });
+    fireEvent.keyDown(within(remote).getByRole("slider"), { key: "Home" });
+    act(() => vi.advanceTimersByTime(30000));
+    expect(within(remote).getByRole("slider")).toHaveAttribute(
+      "aria-valuenow",
+      "0",
+    );
+    expect(
+      within(screen.getByRole("group", { name })).getByText("No matching RX"),
+    ).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["uncertain", "regression", "stale"])(
+  "rejects %s observations",
+  async (reason) => {
+    const { local, remoteMetrics } = setup();
+    local.sessionMetrics
+      .mockReset()
+      .mockResolvedValueOnce(snapshot("11000000"))
+      .mockResolvedValueOnce(
+        snapshot(
+          reason === "uncertain"
+            ? "209000000"
+            : reason === "regression"
+              ? "10000000"
+              : "13000000",
+        ),
+      );
+    if (reason === "stale")
+      remoteMetrics.mockResolvedValue({
+        ...snapshot("12000000"),
+        sessionEpoch: "99",
+      });
+    await expect(
+      calibrate(
+        { ...lane("here"), metrics: local.sessionMetrics },
+        { ...lane("there"), metrics: remoteMetrics },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow();
   },
 );

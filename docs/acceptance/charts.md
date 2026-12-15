@@ -810,4 +810,4 @@ Windows 无头 Chromium 156 按这次 Intel Mac 完整组的写入边界重建 3
 - 用两路相差 1 ms 的受控数据核对游标。固定后追加记录不移动，恢复跟随后各面板回到最新。对侧缺少精确时间时，须有同一连续段前后记录夹住目标，最近一条相差不超过 100 ms。缺口和配置变化处不跨段匹配。
 - 核对 [浏览器用例](../../e2e/browser/live-session-comparison.spec.ts) 的宽窄屏、独立选择和订阅数，以及 [模型测试](../../src/features/workbench/live-session-comparison-model.test.ts) 的跨实例隔离和大整数时间差。
 - [本机面板](../../src/features/workbench/local-timeline.test.tsx)使用同名设备、同名会话和同名时钟验证两台 Host 独立显示。取消选择、离开面板、断开或换代后释放订阅。[读取器测试](../../src/lib/host-reader.test.ts)核对旧代监听者不会打开新代 Raw。
-- 双 Host 原生联测和校准后联动待验。先约定偏移参考时钟、符号、有效期和误差，再以两台 Host 的独立订阅验证同名会话、重连及校准失效。墙钟和未注明参照的偏移不能用于对齐。
+- [双 Host 受控测试](../../crates/host/tests/session_observability.rs)用两个独立 Host 和相同墙钟核对 10 ms 偏移、原始接收时间和零写入。组件覆盖正负偏移、误差超限、旧代迟到、清除及 30 秒过期。桌面 LAN 全链路待验，需用两个独立订阅核对同名会话、重连和校准失效。外部仪器的实际同步精度单独验收。

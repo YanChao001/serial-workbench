@@ -2,16 +2,19 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import type { LocalTimelineSource } from "@/providers/host-context";
+import type { MetricsReader } from "./timeline-clock";
 import { DeviceTimeline } from "./device-timeline";
 import { sessionSource, type TimelineLane } from "./device-timeline-model";
 import { distinctWorkspaceLabels } from "./workspace-model";
 
 export function LocalTimeline({
+  remoteMetrics,
   lanes,
   local,
 }: {
   lanes: TimelineLane[];
   local?: LocalTimelineSource;
+  remoteMetrics?: MetricsReader;
 }) {
   if (!local || local.state.status !== "ready")
     return <DeviceTimeline lanes={lanes} />;
@@ -26,7 +29,7 @@ export function LocalTimeline({
   return (
     <LocalSelection
       key={owner}
-      lanes={lanes}
+      lanes={lanes.map((lane) => ({ ...lane, metrics: remoteMetrics }))}
       local={local}
       sessions={sessions}
     />
@@ -69,6 +72,7 @@ function LocalSelection({
       ...sessionSource(state, attachment, session),
       label: choice.label,
       local: true,
+      metrics: local.sessionMetrics,
     })),
   ];
   return (
@@ -107,7 +111,9 @@ function LocalSelection({
         />
       ))}
       <DeviceTimeline
-        key={JSON.stringify(combined.map((lane) => lane.identity))}
+        key={JSON.stringify(
+          combined.map((lane) => [lane.identity, Boolean(lane.metrics)]),
+        )}
         lanes={combined}
       />
     </>

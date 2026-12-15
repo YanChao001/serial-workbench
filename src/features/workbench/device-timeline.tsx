@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { useTimelineClock } from "./use-timeline-clock";
+import { withinClockBudget, validityMs } from "./timeline-clock";
 import { useI18n } from "@/providers/i18n";
 import { matchLiveReceiveRow } from "./live-session-comparison-model";
 import {
@@ -15,10 +17,15 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
   const { t } = useI18n();
   const [pin, setPin] = useState<Cursor>();
   const [hidden, setHidden] = useState<string[]>([]);
+  const { available, alignment, status, measure, clear } =
+    useTimelineClock(lanes);
   const tracks = useMemo(
     () =>
-      timelineTracks(lanes.filter((lane) => !hidden.includes(lane.identity))),
-    [lanes, hidden],
+      timelineTracks(
+        lanes.filter((lane) => !hidden.includes(lane.identity)),
+        alignment,
+      ),
+    [lanes, hidden, alignment],
   );
   const anchor =
     pin &&
@@ -39,6 +46,22 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
         >
           {t("timeline.follow")}
         </Button>
+        {available && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={status === "loading"}
+            onClick={alignment ? clear : measure}
+          >
+            {t(
+              alignment
+                ? "timeline.clear"
+                : status === "loading"
+                  ? "timeline.measuring"
+                  : "timeline.calibrate",
+            )}
+          </Button>
+        )}
         {lanes
           .filter((lane) => !lane.local)
           .map(({ identity, label }) => {
@@ -68,6 +91,20 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
       <p className="text-muted-foreground">
         {lanes.length ? t("timeline.help") : t("liveCompare.needSessions")}
       </p>
+      {available &&
+        (alignment || status === "failed" || status === "expired") && (
+          <p role="status" className="text-muted-foreground">
+            {alignment
+              ? t("timeline.result", {
+                  offset: String(alignment.offset),
+                  error: String(alignment.error),
+                  seconds: validityMs / 1000,
+                })
+              : t(
+                  status === "failed" ? "timeline.failure" : "timeline.timeout",
+                )}
+          </p>
+        )}
       {pin && !anchor && <p role="status">{t("timeline.expired")}</p>}
       {tracks.map(
         ({
@@ -79,6 +116,7 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
           axis,
           plot,
           independent,
+          calibrated,
           trimmed,
           unavailable,
         }) => {
@@ -92,7 +130,15 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
             key === last?.key
               ? samples.length - 1
               : samples.findIndex((sample) => sample.key === key);
-          const sample = samples[index];
+          const candidate = samples[index];
+          const sample =
+            alignment &&
+            anchor &&
+            candidate &&
+            anchor.event.hostId !== candidate.event.hostId &&
+            !withinClockBudget(candidate.time - anchor.time, alignment.error)
+              ? undefined
+              : candidate;
           const time = (sample ?? last)?.event.time;
           const precision = time?.precision;
           const mark = sample && axis ? column(sample.time, axis) : undefined;
@@ -124,19 +170,23 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                   <div className="flex flex-wrap justify-between gap-1 text-muted-foreground">
                     <span>
                       {independent && t("timeline.separate") + " · "}
-                      {time.clockId} · {precision.syncMethod}
+                      {time.clockId} ·{" "}
+                      {calibrated
+                        ? t("timeline.adjusted")
+                        : precision.syncMethod}
                     </span>
                     <span>
-                      {t("timeline.offset", {
-                        estimate:
-                          precision.offsetEstimateNs === undefined
-                            ? t("timeline.unknown")
-                            : precision.offsetEstimateNs + " ns",
-                        error:
-                          precision.offsetErrorNs === undefined
-                            ? t("timeline.unknown")
-                            : precision.offsetErrorNs + " ns",
-                      })}
+                      {!calibrated &&
+                        t("timeline.offset", {
+                          estimate:
+                            precision.offsetEstimateNs === undefined
+                              ? t("timeline.unknown")
+                              : precision.offsetEstimateNs + " ns",
+                          error:
+                            precision.offsetErrorNs === undefined
+                              ? t("timeline.unknown")
+                              : precision.offsetErrorNs + " ns",
+                        })}
                     </span>
                   </div>
                   <svg
@@ -195,7 +245,7 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                         })}
                       </span>
                       <span>
-                        {String(sample.time)} ns{" "}
+                        {sample.event.time.sourceMonoNs} ns{" "}
                         {anchor &&
                           " · Δ " + String(sample.time - anchor.time) + " ns"}
                       </span>

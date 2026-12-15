@@ -48,6 +48,97 @@ async fn metrics(h: &Harness, actor: &AuthenticatedActor, target: &Target) -> se
     wire["value"].clone()
 }
 
+#[tokio::test]
+async fn two_hosts_bracket_rx_on_independent_monotonic_clocks_without_writes() {
+    async fn endpoint() -> (Harness, Target, Arc<AtomicBool>) {
+        let pending = Arc::new(AtomicBool::new(false));
+        let trigger = pending.clone();
+        let h = Harness::with_probe(support::Probe {
+            read_source: Some(Box::new(move |_, wait| {
+                let bytes: Arc<[u8]> = if trigger.swap(false, Ordering::SeqCst) {
+                    Arc::from([7])
+                } else {
+                    std::thread::sleep(wait);
+                    Arc::from([])
+                };
+                Ok(ReadBlock {
+                    bytes,
+                    message: None,
+                })
+            })),
+            ..Default::default()
+        })
+        .await;
+        let target = h.open("clock-reference").await;
+        (h, target, pending)
+    }
+    async fn observe(h: &Harness, target: &Target) -> u64 {
+        metrics(h, &h.actor, target).await["observedMonoNs"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+    async fn receive(h: &Harness, target: &Target, trigger: &AtomicBool) -> u64 {
+        trigger.store(true, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let (page, _lease) = h
+                    .host
+                    .streams()
+                    .read_prepared(
+                        &h.actor,
+                        StreamReadParams {
+                            session_id: target.id.clone(),
+                            session_epoch: target.session_epoch.unwrap(),
+                            start_event_seq: 1.into(),
+                            max_events: 20.into(),
+                            max_bytes: 65536.into(),
+                        },
+                    )
+                    .await
+                    .unwrap()
+                    .into_parts();
+                for event in page.events {
+                    if matches!(event.payload, RawPayload::Rx(_)) {
+                        assert_eq!(event.host_id, target.host_id);
+                        assert_eq!(
+                            event.time.clock_id,
+                            id(&format!("clock-{}", event.instance_epoch.get()))
+                        );
+                        assert_eq!(event.time.precision.source, TimeSource::HostRead);
+                        assert_eq!(event.time.precision.resolution_ns.get(), 1_000_000);
+                        assert_eq!(
+                            event.time.precision.sync_method,
+                            "host_suspend_inclusive_quantized"
+                        );
+                        return event.time.source_mono_ns.get();
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+    let (local, a, first) = endpoint().await;
+    let (remote, b, second) = endpoint().await;
+    assert_ne!(a.host_id, b.host_id);
+    local.clock.advance_ms(9);
+    let before = observe(&local, &a).await;
+    local.clock.advance_ms(1);
+    let other = observe(&remote, &b).await;
+    let rx_local = receive(&local, &a, &first).await;
+    let rx_remote = receive(&remote, &b, &second).await;
+    local.clock.advance_ms(1);
+    let after = observe(&local, &a).await;
+    assert_eq!(after - before, 2_000_000);
+    let offset = i128::from(before + (after - before) / 2) - i128::from(other);
+    assert_eq!(offset, 10_000_000);
+    assert_eq!(i128::from(rx_local), i128::from(rx_remote) + offset);
+    assert_eq!((local.write_count(), remote.write_count()), (0, 0));
+}
+
 // Break caught: query replay or another observer counts intent bytes again.
 #[tokio::test]
 async fn metrics_are_shared_and_count_only_unique_final_accepted_and_unknown_ranges() {
