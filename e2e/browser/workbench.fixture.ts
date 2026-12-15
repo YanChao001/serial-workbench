@@ -489,7 +489,7 @@ export async function seedWorkbenchFixture(
     watchDeviceDirectory?: boolean;
     watchSessionChanges?: boolean;
     pendingTakeover?: BrowserTakeoverRequest;
-    lanOwner?: { hostId: string; address: string };
+    lanOwner?: { hostId: string; address: string; observedMonoNs?: string };
     nodeThemes?: FixtureNodeThemes;
     framing?: {
       peerOperations?: boolean;
@@ -2978,6 +2978,28 @@ export async function seedWorkbenchFixture(
                         value: { devices: [sharedDevice], stale: false },
                       },
                     };
+                  case "session.metrics":
+                    if (
+                      observationProfile &&
+                      lanOwner?.observedMonoNs &&
+                      query.target.hostId === sharedDevice.hostId &&
+                      query.target.sessionEpoch ===
+                        sharedSession.sessionEpoch &&
+                      query.target.id === sharedSession.sessionId
+                    )
+                      return {
+                        ok: true,
+                        result: {
+                          kind: "session_metrics",
+                          value: {
+                            ...observationProfile.metrics,
+                            sessionId: sharedSession.sessionId,
+                            sessionEpoch: sharedSession.sessionEpoch,
+                            observedMonoNs: lanOwner.observedMonoNs,
+                          },
+                        },
+                      };
+                    throw new Error("Unexpected remote metrics target");
                   case "lan.recording.operations":
                     return {
                       ok: true,

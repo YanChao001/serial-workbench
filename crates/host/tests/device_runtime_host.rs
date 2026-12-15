@@ -1037,28 +1037,30 @@ async fn receive_from_peer(
     peer: &PeerInput,
     bytes: &'static [u8],
 ) -> (Id, Cursor) {
-    receive_after_subscribe(f, raw, target, bytes, || {
+    let (subscription, cursor, _) = receive_after_subscribe(&f.client, raw, target, bytes, || {
         peer.try_send(Some(bytes)).unwrap()
     })
-    .await
+    .await;
+    (subscription, cursor)
 }
 
 async fn receive_after_subscribe(
-    f: &Fixture,
+    client: &HostClient,
     raw: &RawConnection,
     target: &Target,
     bytes: &[u8],
     deliver: impl FnOnce(),
-) -> (Id, Cursor) {
+) -> (Id, Cursor, EventTime) {
     // 每次按当前会话目标取 cursor，订阅使用 Host 返回的 scope 和起点。
-    let query = f.query(target, "stream.cursor", json!({}));
+    let query = Fixture::query_as(client, target, "stream.cursor", json!({}));
     let RpcResult::Query(QueryResult::StreamCursor(source)) =
         success(raw.request(RpcRequest::Query(query)).await.unwrap())
     else {
         panic!("missing Raw cursor")
     };
     assert_eq!(&source.target, target);
-    let query = f.query(
+    let query = Fixture::query_as(
+        client,
         target,
         "stream.subscribe",
         json!({
@@ -1088,7 +1090,13 @@ async fn receive_after_subscribe(
         panic!("expected peer RX: {:?}", event.payload)
     };
     assert_eq!(STANDARD.decode(rx.bytes_base64.as_str()).unwrap(), bytes);
-    (subscription.subscription_id, batch.cursor)
+    assert_eq!(event.host_id, target.host_id);
+    assert_eq!(event.instance_epoch, client.attachment().instance_epoch);
+    (
+        subscription.subscription_id,
+        batch.cursor,
+        event.time.clone(),
+    )
 }
 
 fn assert_ended(message: IpcMessage, expected: &Id, code: &str) {
@@ -1507,6 +1515,85 @@ async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replayi
 }
 
 #[tokio::test]
+async fn lan_read_only_metrics_bracket_owner_rx_until_session_share_is_revoked() {
+    use lan_route::{manage, operator, paired_mcp, stop};
+    async fn observed(remote: &HostClient, target: &Target) -> u64 {
+        let QueryResult::SessionMetrics(metrics) =
+            Fixture::read_as(remote, target, "session.metrics").await
+        else {
+            panic!("expected session metrics")
+        };
+        assert_eq!(metrics.instance_epoch, remote.attachment().instance_epoch);
+        assert_eq!(metrics.session_id, target.id);
+        assert_eq!(Some(metrics.session_epoch), target.session_epoch);
+        metrics.observed_mono_ns.get()
+    }
+    let (f, peer, probe, _gate) = reconnect_fixture().await;
+    let target = open_bound_serial(&f).await;
+    let owner = operator(f._dir.path()).await;
+    let caller = support::Profile::isolated("lan-clock-caller-");
+    let (remote, caller_task, _) =
+        paired_mcp(&owner, caller.path(), &target, LanShareAccess::ReadOnly).await;
+    let raw = remote.connect_raw().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(12), async {
+        let before = observed(&remote, &target).await;
+        let (_, _, time) = receive_after_subscribe(&remote, &raw, &target, b"sync", || {
+            peer.try_send(Some(b"sync")).unwrap()
+        })
+        .await;
+        let after = observed(&remote, &target).await;
+        assert_eq!(
+            time.clock_id,
+            id(&format!(
+                "clock-{}",
+                remote.attachment().instance_epoch.get()
+            ))
+        );
+        assert_eq!(time.precision.source, TimeSource::HostRead);
+        assert_eq!(
+            time.precision.sync_method,
+            "host_suspend_inclusive_quantized"
+        );
+        let resolution = time.precision.resolution_ns.get();
+        assert_eq!(resolution, 1_000_000);
+        let rx = time.source_mono_ns.get();
+        assert_eq!(rx % resolution, 0);
+        assert!((before / resolution * resolution..=after).contains(&rx));
+
+        let paired = manage(&owner, LanAccessParams::Status {})
+            .await
+            .peers
+            .remove(0);
+        manage(
+            &owner,
+            LanAccessParams::SetShares {
+                peer: paired.peer,
+                shares: vec![],
+            },
+        )
+        .await;
+        let read = Fixture::query_as(&remote, &target, "session.metrics", json!({}));
+        let denied = remote.request(RpcRequest::Query(read)).await.unwrap();
+        assert!(
+            matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED")
+        );
+        let cursor = Fixture::query_as(&remote, &target, "stream.cursor", json!({}));
+        let denied = raw.request(RpcRequest::Query(cursor)).await.unwrap();
+        assert!(
+            matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED")
+        );
+    })
+    .await
+    .expect("LAN clock and Raw observation timed out");
+    drop(raw);
+    drop(remote);
+    drop(owner);
+    stop(caller_task).await;
+    f.finish().await;
+    assert!(probe.writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn lan_reconnect_requires_a_new_session_share_after_device_reopen() {
     use lan_route::{enable, manage, operator, paired_mcp, stop};
     use tokio::time::timeout;
@@ -1687,8 +1774,11 @@ async fn native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx() {
     let raw = f.client.connect_raw().await.unwrap();
     tokio::time::timeout(Duration::from_secs(12), async {
         send(&f, &old, &mut first, b'A').await;
-        let (subscription, before) =
-            receive_after_subscribe(&f, &raw, &old, b"1", || first.write_all(b"1").unwrap()).await;
+        let (subscription, before, _) =
+            receive_after_subscribe(&f.client, &raw, &old, b"1", || {
+                first.write_all(b"1").unwrap()
+            })
+            .await;
         drop(first);
         assert_ended(
             raw.next_event().await.unwrap().unwrap().body,
@@ -1717,9 +1807,10 @@ async fn native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx() {
         assert_eq!(error.code, "EPOCH_MISMATCH");
         assert!(error.operation_id.is_none());
         send(&f, &current, &mut second, b'B').await;
-        let (_, after) =
-            receive_after_subscribe(&f, &raw, &current, b"2", || second.write_all(b"2").unwrap())
-                .await;
+        let (_, after, _) = receive_after_subscribe(&f.client, &raw, &current, b"2", || {
+            second.write_all(b"2").unwrap()
+        })
+        .await;
         assert_ne!(before.scope_id, after.scope_id);
         assert_eq!(f.provider.opens.load(Ordering::SeqCst), 2);
     })

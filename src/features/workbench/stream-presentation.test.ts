@@ -109,6 +109,30 @@ it("keeps the ordinary receive title compact and distinguishes the source clock 
   );
 });
 
+it.each([
+  ["device", "Device"],
+  ["sample_clock", "Sample clock"],
+  ["line_capture", "Line capture"],
+] as const)(
+  "keeps %s timing separate from Host read resolution",
+  (kind, label) => {
+    const item = source("987654321", "instrument");
+    if (item.kind !== "source") throw Error("Expected source");
+    item.event.time.precision = {
+      source: kind,
+      resolutionNs: "20",
+      syncMethod: "external",
+      rttNs: "103",
+    };
+    const title = streamTimeTitle(item, labels);
+    expect(title).toContain(label + " · 20 ns");
+    expect(title).toContain("Clock ID · instrument");
+    expect(title).toContain("Synchronization · external");
+    expect(title).toContain("Round trip · 103 ns");
+    expect(title).not.toContain("Estimated offset");
+  },
+);
+
 it("reports the displayed TX clock, signed offset and uncertainty without rounding", () => {
   const item = txItem("tx");
   if (item.kind !== "source") throw new Error("Expected a source event");
