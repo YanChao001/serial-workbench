@@ -183,7 +183,7 @@ cargo test --offline --locked -p serial-workbench-host --test startup_main calen
 
 ### 隔离原生桌面恢复
 
-[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849487991)、[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849488005) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849488047) 的 SESS-06 步骤通过。Apple Silicon 原生作业取消，[定向预检](https://github.com/YanChao001/serial-workbench/actions/runs/49633879233/job/152862130954) 跳过崩溃恢复，按[整合主线 `a2b4c04b`](https://github.com/YanChao001/serial-workbench/actions/runs/49644541983)补验。
+[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849487991)、[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849488005)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49655596361/job/152939981617) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49659861594/job/152955225762) 已分平台通过 SESS-06。两份 Mac 原生收据分别对应 `18ce090f` 和 `51ce2b63`，均读回 `00FF52580D0A`，旧任务为 `unknown`、子任务数为 0，新增设备操作列表为空。
 
 仅在隔离原生环境或安排好的前台时段运行 `pnpm e2e:build --with-node-runtime` 和 `pnpm test:e2e --interactive --skip-build --session-crash`。该阶段先保存包含录制引用的默认工作区，等待六字节收发进入同步前缀，武装定时发送并终止本次启动的 Host。使用同一 profile 启动 Host 和桌面，由工作台首次加载默认工作区。核对新 Host 代次、原修订和只读标签。未完成录制的详情按钮应显示警示图标。窄窗下摘要可截断，打开详情应能读到“录制未完成”。按 Escape 收起后核对 HEX 原字节和发送禁用。
 
