@@ -557,32 +557,35 @@ for (const width of [1240, 760]) {
       await measureBurstInput(page, browser, info, bytes, items);
     },
   );
-  receiveTimingTest(
-    `dense binary continuation preserves input and the rendered prefix at ${width}px`,
-    async ({ browser, page }, info) => {
-      await openReceiveFixture(page, width);
-      // Intel Mac 慢接收记录中的相邻行尾。按原始字节切分，核对解码后的区间。
-      const bytes = binaryBytes().subarray(0, 44472);
-      const offset = 38828;
-      const prefix = bytes.subarray(0, offset);
-      const text = new TextDecoder().decode(prefix, { stream: true });
-      expect(text.length).toBe(37959);
-      expect(
-        new TextDecoder().decode(bytes.subarray(offset), { stream: true })
-          .length,
-      ).toBe(5024);
-      await displayBurst(page, prefix, 0, text);
-      await expectReceiveFollowing(page);
-      await measureBurstInput(
-        page,
-        browser,
-        info,
-        bytes,
-        [receiveBurstItem(bytes.subarray(offset), offset, 1)],
-        text.length,
-      );
-    },
-  );
+  // 取自 Intel Mac 和 Windows 受控录制，按字节截取并核对流式解码后的前缀及续段。
+  for (const [offset, end, prefixUnits, units] of [
+    [38828, 44472, 37959, 5024],
+    [28160, 32000, 27731, 3623],
+  ] as const)
+    receiveTimingTest(
+      `dense binary continuation of ${units} preserves input and the rendered prefix at ${width}px`,
+      async ({ browser, page }, info) => {
+        await openReceiveFixture(page, width);
+        const bytes = binaryBytes().subarray(0, end);
+        const prefix = bytes.subarray(0, offset);
+        const decoder = new TextDecoder();
+        const text = decoder.decode(prefix, { stream: true });
+        expect(text.length).toBe(prefixUnits);
+        expect(
+          decoder.decode(bytes.subarray(offset), { stream: true }).length,
+        ).toBe(units);
+        await displayBurst(page, prefix, 0, text);
+        await expectReceiveFollowing(page);
+        await measureBurstInput(
+          page,
+          browser,
+          info,
+          bytes,
+          [receiveBurstItem(bytes.subarray(offset), offset, 1)],
+          text.length,
+        );
+      },
+    );
 }
 
 async function measureBurstInput(

@@ -332,21 +332,23 @@ describe("ReceiveText staged append", () => {
     const dense = "\x0e\x1f".repeat(64).padEnd(4096, "x");
     const { container, update } = renderPayload(dense);
     expect(container.textContent).toBe(dense);
-    const prefix = dense + "\x0e".repeat(127).padEnd(4096, "x");
+    const sparse = "\x0e".repeat(127).padEnd(1024, "x");
+    const prefix = dense + sparse.repeat(3);
     update(prefix);
     expect(container.textContent).toBe(prefix);
-    const next = prefix + dense.slice(0, -1);
+    const next = prefix + dense.slice(0, 3071);
     update(next);
     expect(container.textContent).toBe(next);
     expect(queue.hasWork()).toBe(false);
-    update(next + dense);
+    const second = "x".repeat(1024) + dense.slice(0, 2048);
+    update(next + second);
     expect(container.textContent).toBe(next);
     queue.paint();
-    expect(container.textContent).toBe(next + dense.slice(0, 2048));
+    expect(container.textContent).toBe(next + second.slice(0, 2048));
     const task = queue.nextTask();
     expect(task.priority).toBe("user-visible");
     act(task.run);
-    expect(container.textContent).toBe(next + dense);
+    expect(container.textContent).toBe(next + second);
     expect(queue.hasWork()).toBe(false);
   });
 
