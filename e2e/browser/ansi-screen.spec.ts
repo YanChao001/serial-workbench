@@ -303,9 +303,11 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   });
 
   const interval = group.getByRole("combobox", { name: /Character interval/ });
+  const lineInterval = group.getByRole("combobox", { name: /Line interval/ });
   await paste("A中😀");
   await expect(interval).toBeHidden();
   await brackets.click();
+  await expect(lineInterval).toBeHidden();
   await expect(interval).toHaveText("Auto chunking");
   await interval.click();
   await page.getByRole("option", { name: "50 ms", exact: true }).click();
@@ -326,6 +328,30 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
     },
   });
 
+  await paste("A中\r\n😀");
+  await expect(lineInterval).toBeHidden();
+  await brackets.click();
+  await expect(interval).toHaveText("Auto chunking");
+  await lineInterval.click();
+  await page.getByRole("option", { name: "250 ms", exact: true }).click();
+  await interval.click();
+  await page.getByRole("option", { name: "10 ms", exact: true }).click();
+  await expect(lineInterval).toHaveText("250 ms");
+  expect(await pasteCalls()).toHaveLength(3);
+  await group.getByRole("button", { name: "Send paste" }).click();
+  await expect(screen.getByRole("status")).toHaveText(
+    "Paste sent. Bytes written 9",
+  );
+  expect((await pasteCalls())[3]).toMatchObject({
+    actionId: "transfer.paste",
+    params: {
+      bytesBase64: Buffer.from("A中\r😀").toString("base64"),
+      interChunkMs: "10",
+      interLineMs: "250",
+      utf8Characters: true,
+    },
+  });
+
   await page.evaluate(() => {
     window.workbenchFixture.pasteOutcome = {
       state: "cancelled",
@@ -338,7 +364,7 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   await expect(screen.getByRole("status")).toHaveText(
     "Paste cancelled. Bytes written 12",
   );
-  expect(await pasteCalls()).toHaveLength(4);
+  expect(await pasteCalls()).toHaveLength(5);
 
   await page.evaluate(() => {
     window.workbenchFixture.pasteOutcome = {
@@ -352,5 +378,5 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   await expect(screen.getByRole("status")).toHaveText(
     "Paste stopped. See Activity for details. Bytes written 12 · Bytes with unknown outcome 3",
   );
-  expect(await pasteCalls()).toHaveLength(5);
+  expect(await pasteCalls()).toHaveLength(6);
 });

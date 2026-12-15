@@ -7,7 +7,8 @@ import {
 import {
   encodeAnsiPaste,
   type AnsiPasteTarget,
-  type PasteCharacterInterval,
+  type PasteInterval,
+  type PastePacing,
 } from "./ansi-paste";
 
 type PasteDraft = {
@@ -15,7 +16,7 @@ type PasteDraft = {
   text: string;
   bracketAvailable: boolean;
   bracketed: boolean;
-  interval: "auto" | PasteCharacterInterval;
+  pacing: PastePacing;
 };
 
 type PasteNotice = {
@@ -60,6 +61,11 @@ export function useAnsiPaste(
     () => (text ? encodeAnsiPaste(text, encoding, bracketed) : null),
     [text, encoding, bracketed],
   );
+  const canPaceLines = useMemo(() => {
+    if (!canPace || !payload || !("bytes" in payload)) return false;
+    // A final CR has no following line to delay.
+    return payload.bytes.subarray(0, -1).includes(13);
+  }, [canPace, payload]);
   const busy =
     current?.phase === "sending" ||
     current?.phase === "cancelling" ||
@@ -81,7 +87,7 @@ export function useAnsiPaste(
       text: text.slice(0, TX_MAX_BYTES * 2 + 1),
       bracketAvailable,
       bracketed: bracketAvailable,
-      interval: "auto",
+      pacing: {},
     });
   }
 
@@ -92,7 +98,7 @@ export function useAnsiPaste(
         ...preview,
         bracketAvailable,
         bracketed: bracketAvailable,
-        interval: "auto",
+        pacing: {},
       });
       return;
     }
@@ -102,8 +108,9 @@ export function useAnsiPaste(
     const run: PasteRun = {
       admission: Promise.resolve().then(() => {
         controller.signal.throwIfAborted();
-        return canPace && preview.interval !== "auto"
-          ? target.start(bytes, preview.interval)
+        const { characterMs, lineMs } = preview.pacing;
+        return canPace && (characterMs || lineMs)
+          ? target.start(bytes, preview.pacing)
           : target.start(bytes);
       }),
       controller,
@@ -175,11 +182,22 @@ export function useAnsiPaste(
     send,
     cancel,
     canPace,
-    setIntervalMs(interval: PasteDraft["interval"]) {
-      if (preview && canPace) setDraft({ ...preview, interval });
+    canPaceLines,
+    setIntervalMs(key: keyof PastePacing, interval: PasteInterval | "auto") {
+      if (!preview || !canPace || (key === "lineMs" && !canPaceLines)) return;
+      setDraft(
+        (draft) =>
+          draft && {
+            ...draft,
+            pacing: {
+              ...draft.pacing,
+              [key]: interval === "auto" ? undefined : interval,
+            },
+          },
+      );
     },
     setBracketed(bracketed: boolean) {
-      if (preview) setDraft({ ...preview, bracketed, interval: "auto" });
+      if (preview) setDraft({ ...preview, bracketed, pacing: {} });
     },
   };
 }

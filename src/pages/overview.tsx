@@ -818,6 +818,7 @@ export default function Overview({
       ansiKeyboardOverflow: t("workbench.ansiKeyboardOverflow"),
       ansiPaste: t("workbench.ansiPaste"),
       ansiPasteCharacterInterval: t("workbench.ansiPasteCharacterInterval"),
+      ansiPasteLineInterval: t("workbench.ansiPasteLineInterval"),
       ansiPasteAutoChunk: t("workbench.ansiPasteAutoChunk"),
       ansiPasteBracketed: t("workbench.ansiPasteBracketed"),
       ansiPasteBytes: t("workbench.ansiPasteBytes"),

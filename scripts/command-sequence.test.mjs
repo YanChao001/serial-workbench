@@ -33,6 +33,7 @@ function operator({
   cancelInFlight = false,
   credentialOutcome = "accepted",
   credentialGap = "own",
+  fileTransfer,
 } = {}) {
   const controller = new AbortController();
   const sent = [];
@@ -80,9 +81,21 @@ function operator({
         };
       },
     },
+    operations: {
+      async get({ operationId }) {
+        assert.equal(lease, undefined);
+        assert.deepEqual(sent, [], "No command may overtake the file");
+        return fileTransfer.poll(operationId);
+      },
+    },
     actions: {
       async invokeChild(call) {
         assert.deepEqual(call.target, target);
+        if (call.actionId === "transfer.file") {
+          assert.equal(lease, undefined);
+          assert.equal(call.leaseId, undefined);
+          return fileTransfer.start(call.params);
+        }
         if (call.actionId === "lease.acquire") {
           assert.equal(lease, undefined);
           lease = "sequence-lease";
@@ -328,14 +341,90 @@ test("a command sequence expands variables, repeats the ordered steps and choose
   );
 });
 
-test("the registered built-in sequence replays one recorded PING line including its single CRLF", async () => {
+function builtinSequenceHandler() {
   const actions = new Map();
   registerBuiltin({
     actions: { register: (id, handler) => actions.set(id, handler) },
   });
   const handler = actions.get(builtinCommandSequenceAction);
   assert.equal(typeof handler, "function");
-  const device = operator({ handler });
+  return handler;
+}
+
+test("the built-in v2 sequence forwards file pacing and waits for a complete child receipt", async () => {
+  const handler = builtinSequenceHandler();
+  const sourceRef = {
+    hostId: "host",
+    kind: "file",
+    id: "payload",
+    revision: "7",
+  };
+  const options = {
+    offset: "17",
+    length: "513",
+    chunkBytes: "128",
+    bytesPerSecond: "2048",
+    interChunkMs: "37",
+    writeWaitMs: "1701",
+  };
+  const document = {
+    version: 2,
+    steps: [{ kind: "file", input: "image", ...options }, send("FE")],
+  };
+  const child = {
+    operationId: "transfer-1",
+    actionId: "transfer.file",
+    target,
+  };
+  for (const [accepted, unknown, outcome] of [
+    ["513", "0", "completed"],
+    ["512", "0", "transmit_unconfirmed"],
+    ["512", "1", "transmit_unconfirmed"],
+  ]) {
+    const states = ["queued", "running", "succeeded"];
+    const device = operator({
+      handler,
+      fileTransfer: {
+        start(params) {
+          assert.deepEqual(params, { sourceRef, ...options });
+          assert.equal(states.shift(), "queued");
+          return { ...child, state: "queued" };
+        },
+        poll(operationId) {
+          assert.equal(operationId, child.operationId);
+          const state = states.shift();
+          if (state === "running") return { ...child, state };
+          assert.equal(state, "succeeded");
+          return {
+            ...child,
+            state,
+            result: {
+              kind: "file_transfer",
+              value: { requested: options.length, accepted, unknown },
+            },
+          };
+        },
+      },
+    });
+    const result = await device.run(document, builtinCommandSequenceAction, {
+      fileBindings: [{ input: "image", sourceRef }],
+    });
+    assert.deepEqual(states, []);
+    assert.equal(result.outcome, outcome);
+    assert.equal(result.attempts[0].operationId, child.operationId);
+    if (outcome === "completed") {
+      assert.equal(result.completedSteps, 2);
+      assert.deepEqual(device.sent, [{ hex: "fe", time: 0 }]);
+    } else {
+      assert.equal(result.completedSteps, 0);
+      assert.equal(result.stoppedAt, "$.steps[0]");
+      assert.deepEqual(device.sent, []);
+    }
+  }
+});
+
+test("the registered built-in sequence replays one recorded PING line including its single CRLF", async () => {
+  const device = operator({ handler: builtinSequenceHandler() });
   const result = await device.run(
     {
       version: 1,

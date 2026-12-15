@@ -318,6 +318,15 @@ pub struct PasteTransferParams {
     #[schemars(with = "bool")]
     #[specta(type=bool, optional)]
     pub utf8_characters: Option<bool>,
+    /// Minimum delay after a UTF-8 line ending (CR, LF or CRLF).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "U64")]
+    #[specta(type=U64, optional)]
+    pub inter_line_ms: Option<U64>,
     #[serde(default = "default_chunk_bytes")]
     pub chunk_bytes: U64,
     pub bytes_per_second: U64,

@@ -16,20 +16,21 @@ it("paces a single unbracketed UTF-8 paste and resets the next confirmation", as
   expect(result.current.canPace).toBe(false);
   act(() => result.current.setBracketed(false));
   expect(result.current.canPace).toBe(true);
-  act(() => result.current.setIntervalMs("50"));
+  expect(result.current.canPaceLines).toBe(false);
+  act(() => result.current.setIntervalMs("characterMs", "50"));
   expect(target.start).not.toHaveBeenCalled();
   await act(async () => result.current.send(true));
   expect(target.start).toHaveBeenCalledExactlyOnceWith(
     new TextEncoder().encode("A中😀\r"),
-    "50",
+    { characterMs: "50" },
   );
   act(() => result.current.prepare("next", false));
-  expect(result.current.preview?.interval).toBe("auto");
-  act(() => result.current.setIntervalMs("10"));
+  expect(result.current.preview?.pacing).toEqual({});
+  act(() => result.current.setIntervalMs("characterMs", "10"));
   await act(async () => result.current.send(true));
   expect(result.current.preview).toMatchObject({
     bracketed: true,
-    interval: "auto",
+    pacing: {},
   });
   expect(target.start).toHaveBeenCalledOnce();
 });
@@ -37,10 +38,67 @@ it("paces a single unbracketed UTF-8 paste and resets the next confirmation", as
 it("does not offer character pacing for other encodings", () => {
   const target = { start: vi.fn(), wait: vi.fn(), cancel: vi.fn() };
   const { result } = renderHook(() => useAnsiPaste("session", target, "ascii"));
-  act(() => result.current.prepare("abc", false));
-  act(() => result.current.setIntervalMs("50"));
+  act(() => result.current.prepare("a\nb", false));
+  act(() => result.current.setIntervalMs("characterMs", "50"));
+  act(() => result.current.setIntervalMs("lineMs", "100"));
+  expect(result.current.canPaceLines).toBe(false);
   expect(result.current.canPace).toBe(false);
-  expect(result.current.preview?.interval).toBe("auto");
+  expect(result.current.preview?.pacing).toEqual({});
+});
+
+it("paces normalized lines independently and resets both choices when brackets change", async () => {
+  const target = {
+    start: vi.fn<AnsiPasteTarget["start"]>().mockResolvedValue(operation()),
+    wait: vi.fn<AnsiPasteTarget["wait"]>().mockResolvedValue(operation()),
+    cancel: vi.fn<AnsiPasteTarget["cancel"]>(),
+  };
+  const { result } = renderHook(() => useAnsiPaste("session", target, "utf-8"));
+  act(() => result.current.prepare("界\r\n😀\na\rb", true));
+  expect(result.current.canPaceLines).toBe(false);
+  act(() => result.current.setBracketed(false));
+  expect(result.current.canPaceLines).toBe(true);
+  act(() => {
+    result.current.setIntervalMs("characterMs", "5");
+    result.current.setIntervalMs("lineMs", "100");
+  });
+  expect(result.current.preview?.pacing).toEqual({
+    characterMs: "5",
+    lineMs: "100",
+  });
+  act(() => result.current.setBracketed(true));
+  expect(result.current.preview?.pacing).toEqual({});
+  act(() => result.current.setBracketed(false));
+  act(() => result.current.setIntervalMs("lineMs", "50"));
+  await act(async () => result.current.send(true));
+  expect(target.start).toHaveBeenCalledExactlyOnceWith(
+    new TextEncoder().encode("界\r😀\ra\rb"),
+    { lineMs: "50" },
+  );
+  act(() => result.current.prepare("a\nb", false));
+  expect(result.current.preview?.pacing).toEqual({});
+});
+
+it("fits a UTF-8 scalar at low rates and leaves both intervals to the Host", () => {
+  const config = { ...session().configuration, baudRate: "100" };
+  const bytes = new TextEncoder().encode("a\r😀");
+  const lines = ansiPasteParams(bytes, config, "automatic", { lineMs: "100" });
+  expect(lines).toMatchObject({
+    chunkBytes: "4",
+    interChunkMs: "20",
+    interLineMs: "100",
+    writeWaitMs: "1400",
+  });
+  expect(lines).not.toHaveProperty("utf8Characters");
+  expect(
+    ansiPasteParams(bytes, config, "automatic", {
+      lineMs: "100",
+      characterMs: "10",
+    }),
+  ).toEqual({
+    ...lines,
+    utf8Characters: true,
+    interChunkMs: "10",
+  });
 });
 
 it("keeps the byte rate and sizes the automatic write budget for one UTF-8 scalar", () => {
@@ -54,16 +112,18 @@ it("keeps the byte rate and sizes the automatic write budget for one UTF-8 scala
     bytesPerSecond: "100",
     writeWaitMs: "1080",
   });
-  expect(ansiPasteParams(bytes, config, "automatic", "50")).toEqual({
+  expect(
+    ansiPasteParams(bytes, config, "automatic", { characterMs: "50" }),
+  ).toEqual({
     ...ordinary,
     utf8Characters: true,
     chunkBytes: "4",
     interChunkMs: "50",
     writeWaitMs: "1040",
   });
-  expect(ansiPasteParams(bytes, config, "fixed", "1").writeWaitMs).toBe(
-    config.writeWaitMs,
-  );
+  expect(
+    ansiPasteParams(bytes, config, "fixed", { characterMs: "1" }).writeWaitMs,
+  ).toBe(config.writeWaitMs);
 });
 
 it("cancels the original paste after admission and waits for its actual written prefix", async () => {

@@ -1047,6 +1047,7 @@ export const en = {
   "workbench.ansiExportColorsFailed": "Could not save the ANSI color snapshot.",
   "workbench.ansiPaste": "Send paste",
   "workbench.ansiPasteCharacterInterval": "Character interval (Unicode scalar)",
+  "workbench.ansiPasteLineInterval": "Line interval",
   "workbench.ansiPasteAutoChunk": "Auto chunking",
   "workbench.ansiPasteBracketed": "Use bracketed paste for this send",
   "workbench.ansiPasteBytes": "Bytes to send",

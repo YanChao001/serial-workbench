@@ -30757,6 +30757,14 @@
           "interChunkMs": {
             "$ref": "#/definitions/U64"
           },
+          "interLineMs": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/U64"
+              }
+            ],
+            "description": "Minimum delay after a UTF-8 line ending (CR, LF or CRLF)."
+          },
           "utf8Characters": {
             "description": "Send one UTF-8 scalar per chunk, using interChunkMs between writes.",
             "type": "boolean"
@@ -47098,6 +47106,14 @@
               },
               "interChunkMs": {
                 "$ref": "#/definitions/U64"
+              },
+              "interLineMs": {
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/U64"
+                  }
+                ],
+                "description": "Minimum delay after a UTF-8 line ending (CR, LF or CRLF)."
               },
               "utf8Characters": {
                 "description": "Send one UTF-8 scalar per chunk, using interChunkMs between writes.",
