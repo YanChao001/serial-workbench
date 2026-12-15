@@ -3865,7 +3865,8 @@ export const en = {
   "workbench.guide.currentEncoding": "Current receive encoding",
   "workbench.guide.detectedEncoding": "Encoding candidate",
   "workbench.guide.applyEncoding": "Use encoding and view text",
-  "workbench.guide.latestReaderGap": "Last reader gap (event numbers)",
+  "workbench.guide.latestReaderGap":
+    "Latest gap in this subscription (event numbers)",
   "workbench.guide.nextEvent": "Next event",
   "workbench.guide.readerGapDetected":
     "This reader missed events. Counts cover only retained records.",

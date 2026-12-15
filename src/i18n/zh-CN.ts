@@ -3521,7 +3521,7 @@ export const zhCN = {
   "workbench.guide.currentEncoding": "当前接收编码",
   "workbench.guide.detectedEncoding": "候选编码",
   "workbench.guide.applyEncoding": "使用编码并查看文本",
-  "workbench.guide.latestReaderGap": "最近一次读取缺口（事件序号）",
+  "workbench.guide.latestReaderGap": "当前订阅最近一次读取缺口（事件序号）",
   "workbench.guide.nextEvent": "下一个事件序号",
   "workbench.guide.readerGapDetected":
     "当前读端曾漏取事件。记录数只统计留存范围。",

@@ -422,6 +422,108 @@ describe("Raw cursor expiry at subscription admission", () => {
     },
   );
 
+  it.each([1, 10])(
+    "keeps history but scopes the latest gap to the replacement reader (limit=%i)",
+    async (maxRecords) => {
+      const h = await setupReader();
+      const read = () =>
+        h.workspace.getSnapshot().state.streams.get(h.session.sessionId);
+      setReceiveHistoryLimits({ ...DEFAULT_RECEIVE_HISTORY, maxRecords });
+      vi.mocked(h.native.rawSubscribe).mockRejectedValueOnce(expired());
+      vi.mocked(h.native.rawRequest)
+        .mockResolvedValueOnce(currentCursor(h, "0"))
+        .mockResolvedValueOnce(currentCursor(h, "5"));
+      const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+      try {
+        await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+        h.batch(0, "4", "5");
+        await waitFor(() =>
+          expect(read()?.sourceItems?.at(-1)).toMatchObject({
+            kind: "source",
+            event: { eventSeq: "5" },
+          }),
+        );
+        expect(read()?.latestReaderGap?.missingEventRange).toEqual({
+          start: "1",
+          end: "5",
+        });
+        const retained = read()?.sourceItems;
+        expect(retained?.some((item) => item.kind === "reader_gap")).toBe(
+          maxRecords > 1,
+        );
+        const old = h.deliveries[0]!;
+        vi.mocked(h.native.rawRequest).mockResolvedValueOnce(
+          currentCursor(h, "5"),
+        );
+        old.lifecycle({
+          requestId: old.query.requestId,
+          channel: "raw",
+          body: {
+            type: "subscriptionEnded",
+            subscriptionId: old.id,
+            error: {
+              code: "PERMISSION_DENIED",
+              message: "Authorization changed",
+              retryable: false,
+            },
+          },
+        });
+        await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
+        expect(read()?.sourceItems).toEqual(retained);
+        expect(read()?.latestReaderGap).toBeUndefined();
+        const prior = retained?.at(-1);
+        if (prior?.kind !== "source" || prior.event.kind !== "rx")
+          throw new Error("missing RX");
+        const active = h.deliveries[1]!;
+        active.batch({
+          subscriptionId: active.id,
+          previousCursor: { ...cursor, position: "5" },
+          cursor: { ...cursor, position: "6" },
+          items: [
+            {
+              kind: "source",
+              event: {
+                ...prior.event,
+                eventSeq: "6",
+                payload: {
+                  ...prior.event.payload,
+                  byteStart: "2",
+                  byteEnd: "4",
+                },
+              },
+            },
+          ],
+        });
+        await waitFor(() =>
+          expect(read()?.sourceItems?.at(-1)).toMatchObject({
+            kind: "source",
+            event: { eventSeq: "6" },
+          }),
+        );
+        expect(read()?.latestReaderGap).toBeUndefined();
+        const gap = {
+          hostId: cursor.hostId,
+          instanceEpoch: cursor.instanceEpoch,
+          sessionId: h.session.sessionId,
+          sessionEpoch: h.session.sessionEpoch,
+          reason: "reader_overflow" as const,
+          missingEventRange: { start: "7", end: "9" },
+        };
+        active.batch({
+          subscriptionId: active.id,
+          previousCursor: { ...cursor, position: "6" },
+          cursor: { ...cursor, position: "8" },
+          items: [{ kind: "reader_gap", gap }],
+        });
+        await waitFor(() => expect(read()?.latestReaderGap).toEqual(gap));
+      } finally {
+        stop();
+        h.workspace.dispose();
+        setReceiveHistoryLimits(DEFAULT_RECEIVE_HISTORY);
+      }
+    },
+  );
+
   it.each([
     expired({ ...cursor, hostId: "different" }),
     expired({ ...cursor, instanceEpoch: "8" }),

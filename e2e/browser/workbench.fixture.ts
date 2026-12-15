@@ -5638,3 +5638,34 @@ export async function seedWorkbenchFixture(
     });
   }, JSON.stringify(fixturePayload));
 }
+
+/** 单读者夹具模拟权限刷新，等待同会话新订阅接管。 */
+export async function replaceRawReader(page: Page) {
+  const old = await page.evaluate(
+    () => window.workbenchFixture.rawSubscriptions[0],
+  );
+  expect(old).toBeTruthy();
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.endRaw(
+          {
+            code: "PERMISSION_DENIED",
+            message: "Authorization changed",
+            retryable: false,
+          },
+          undefined,
+          id,
+        ),
+      old,
+    ),
+  ).toBe(1);
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.rawSubscriptions))
+    .not.toContain(old);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+}

@@ -151,6 +151,7 @@ export function createSessionReaders(
       resume?.history ??
       new ReceiveHistoryBuffer(undefined, { preserveSource: true });
     let historyChanged = false;
+    let latestReaderGap: HostStreamView["latestReaderGap"];
     let historyHidden =
       nativeErrorCode(resume?.view.error) === "PERMISSION_DENIED";
     const entry = {
@@ -216,7 +217,11 @@ export function createSessionReaders(
     const current = () =>
       owned() && !closed && !checkingTerminal && !controller.signal.aborted;
     let view: HostStreamView = resume
-      ? { ...resume.view, sourceSubscriptionId: undefined }
+      ? {
+          ...resume.view,
+          sourceSubscriptionId: undefined,
+          latestReaderGap: undefined,
+        }
       : {
           items: [],
           error: null,
@@ -232,7 +237,9 @@ export function createSessionReaders(
           ...view,
           items: history.items(),
           sourceItems: history.sourceItems(),
-          latestReaderGap: history.latestReaderGap,
+          latestReaderGap: view.sourceSubscriptionId
+            ? latestReaderGap
+            : undefined,
           trimmed: history.trimmed,
           removed: { ...history.removed },
         };
@@ -256,6 +263,7 @@ export function createSessionReaders(
       view = {
         ...view,
         sourceSubscriptionId: undefined,
+        latestReaderGap: undefined,
         previousEpoch: undefined,
       };
       publish();
@@ -313,6 +321,7 @@ export function createSessionReaders(
           : view),
         error: error instanceof Error ? error : new Error(String(error)),
         sourceSubscriptionId: undefined,
+        latestReaderGap: undefined,
         previousEpoch: undefined,
       };
       previousEpoch = undefined;
@@ -441,7 +450,7 @@ export function createSessionReaders(
       // 通道可能在打开 Promise 完成前交付首批。仅在首次有效交付或成功打开时提交缺口。
       const commitGap = () => {
         if (resumeCursor?.position === last.position) return;
-        history.append([
+        latestReaderGap = history.append([
           {
             kind: "reader_gap",
             gap: {
@@ -514,7 +523,7 @@ export function createSessionReaders(
                 throw failure("EPOCH_MISMATCH", "Raw stream session changed");
             }
             commitGap();
-            history.append(batch.items);
+            latestReaderGap = history.append(batch.items) ?? latestReaderGap;
             last = batch.cursor;
             resumeCursor = last;
             historyChanged = true;
@@ -627,6 +636,7 @@ export function createSessionReaders(
         error: null,
         sourceItems: snapshot.sourceItems ?? history.sourceItems(),
         sourceSubscriptionId: channel.subscriptionId,
+        latestReaderGap,
         previousEpoch,
       };
       publish();
