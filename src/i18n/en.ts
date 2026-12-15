@@ -3742,6 +3742,14 @@ export const en = {
   "sessionTemplate.chooseDevice": "Choose a device on the workbench first.",
   "sessionTemplate.modbusMissing":
     "Install or enable the Modbus Slave plugin, then return to this template.",
+  "sessionTemplate.returnModbus": "Return to Modbus slave",
+  "sessionTemplate.manageOnHost":
+    "Ask the host operator to install or enable this plugin, then return to the template.",
+  "sessionTemplate.checkModbus":
+    "Check the plugin’s approval and enabled state in its details, then return to the template.",
+  "sessionTemplate.installModbus":
+    "Use Install plugin to choose the matching package, then enable it and return to the template.",
+  "sessionTemplate.modbusDetails": "Modbus slave details",
   "sessionTemplate.managePlugins": "Manage plugins",
   "sessionTemplate.ineligible":
     "Choose a serial port, PTY or virtual serial device for this template.",

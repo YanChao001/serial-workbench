@@ -3,6 +3,8 @@ import type {
   SerialConfiguration,
 } from "@serial-workbench/contracts";
 
+export const modbusSlavePackage = "swb.reference.modbus.slave";
+
 type LineSettings = Pick<
   SerialConfiguration,
   "baudRate" | "dataBits" | "parity" | "stopBits" | "flowControl"

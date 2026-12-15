@@ -7,7 +7,7 @@ import {
   useState,
   type MouseEvent,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import type {
   DeviceDescriptor,
   SerialConfiguration,
@@ -30,7 +30,8 @@ export type SessionTemplateConnection = {
   canOpen: boolean;
   opening: boolean;
   open: (configuration: SerialConfiguration) => void;
-  close: () => void;
+  resumeModbus?: boolean;
+  close: (entryKey: string) => void;
 };
 
 export default function SessionTemplateTool({
@@ -52,9 +53,11 @@ export default function SessionTemplateTool({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const location = useLocation();
   const id = useId();
-  const [selected, setSelected] =
-    useState<keyof typeof sessionTemplates>("stm32");
+  const [selected, setSelected] = useState<keyof typeof sessionTemplates>(
+    connection.resumeModbus ? "modbus" : "stm32",
+  );
   const template = sessionTemplates[selected];
   const missing = selected === "modbus" && !modbusAvailable;
   const matches =
@@ -79,7 +82,7 @@ export default function SessionTemplateTool({
     () => () => {
       openRevision.current++;
     },
-    [canOpen, destination, selected],
+    [canOpen, destination, selected, location.key, missing],
   );
 
   async function openTemplate() {
@@ -93,10 +96,11 @@ export default function SessionTemplateTool({
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return;
     event.preventDefault();
+    const revision = openRevision.current;
     void beforeReplace().then((allowed) => {
-      if (!allowed) return;
-      connection.close();
-      navigate("/plugins");
+      if (!allowed || revision !== openRevision.current) return;
+      connection.close(location.key);
+      navigate("/plugins", { state: { sessionTemplate: "modbus" } });
     });
   }
 
@@ -137,11 +141,13 @@ export default function SessionTemplateTool({
             { value: "modbusRead", label: t("sessionTemplate.modbusRead") },
           ]}
           disabled={connection.opening}
-          onValueChange={(next) =>
+          onValueChange={(next) => {
+            const revision = openRevision.current;
             void beforeReplace().then((allowed) => {
-              if (allowed) setSelected(next);
-            })
-          }
+              if (allowed && revision === openRevision.current)
+                setSelected(next);
+            });
+          }}
         />
       </div>
       <div className="grid gap-1 text-sm wrap-anywhere">

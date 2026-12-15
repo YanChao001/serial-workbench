@@ -21,8 +21,9 @@ import type {
   Operation,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { statisticsPackage } from "@/features/plugins/analysis-report";
+import { modbusSlavePackage } from "@/features/workbench/session-templates";
 import type { NodePackageSourceKey } from "@serial-workbench/contracts";
 import { NativePage, SurfaceState } from "@/components/native-page";
 import { ToolbarActionSlot } from "@/components/toolbar-status";
@@ -78,6 +79,12 @@ import {
 } from "@/features/plugins/node-management";
 export default function PluginsPage() {
   const { t } = useI18n();
+  const routeState: unknown = useLocation().state;
+  const fromTemplate =
+    typeof routeState === "object" &&
+    routeState !== null &&
+    "sessionTemplate" in routeState &&
+    routeState.sessionTemplate === "modbus";
   const { state, connection, refresh, pickFile, waitForOperation } = useHost();
   return (
     <NativePage
@@ -85,9 +92,13 @@ export default function PluginsPage() {
       compact
       pairedBrowser={Boolean(connection?.browser)}
     >
+      {fromTemplate && (state.status !== "ready" || !connection) && (
+        <ReturnToTemplate />
+      )}
       {state.status === "ready" && connection ? (
         <PluginManager
           key={connection.generation}
+          fromTemplate={fromTemplate}
           connection={connection}
           pickFile={pickFile}
           waitForOperation={waitForOperation}
@@ -103,6 +114,16 @@ export default function PluginsPage() {
         <SurfaceState>{t("common.loading")}</SurfaceState>
       )}
     </NativePage>
+  );
+}
+
+function ReturnToTemplate() {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  return (
+    <Button size="sm" variant="outline" onClick={() => navigate(-1)}>
+      {t("sessionTemplate.returnModbus")}
+    </Button>
   );
 }
 
@@ -126,9 +147,10 @@ type MarketInstallation =
 
 const PluginManager = memo(function PluginManager({
   connection,
+  fromTemplate,
   pickFile,
   waitForOperation,
-}: { connection: HostConnection } & Pick<
+}: { connection: HostConnection; fromTemplate: boolean } & Pick<
   HostContextValue,
   "pickFile" | "waitForOperation"
 >) {
@@ -156,7 +178,9 @@ const PluginManager = memo(function PluginManager({
       ? active.id
       : new URLSearchParams(location.search).get("analysis") === "xy"
         ? statisticsPackage
-        : active?.id;
+        : fromTemplate
+          ? null
+          : active?.id;
   const setActiveId = (id: string | null) =>
     setActive({ entry: location.key, id });
   const [sourceChoice, setSourceChoice] = useState("local");
@@ -181,6 +205,9 @@ const PluginManager = memo(function PluginManager({
     connection.browser ? true : undefined,
   );
   const installed = data?.installed;
+  const dependency = fromTemplate
+    ? installed?.packages.find((item) => item.id === modbusSlavePackage)
+    : undefined;
   const installedQuery = market.text.trim().toLowerCase();
   const matchingInstalled = useMemo(
     () =>
@@ -434,6 +461,39 @@ const PluginManager = memo(function PluginManager({
 
   return (
     <div className="min-w-0 space-y-3">
+      {fromTemplate && (
+        <section className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
+            <p className="font-medium">
+              {t("sessionTemplate.modbus")} · {modbusSlavePackage}
+            </p>
+            <p role="status" className="text-muted-foreground">
+              {connection.browser
+                ? t("sessionTemplate.manageOnHost")
+                : loading
+                  ? t("common.loading")
+                  : !error && installed
+                    ? dependency
+                      ? t("sessionTemplate.checkModbus")
+                      : t("sessionTemplate.installModbus")
+                    : null}
+            </p>
+          </div>
+          {!connection.browser && dependency && (
+            <Button
+              size="sm"
+              disabled={blocked}
+              onClick={() => {
+                setTab("installed");
+                setActiveId(modbusSlavePackage);
+              }}
+            >
+              {t("sessionTemplate.modbusDetails")}
+            </Button>
+          )}
+          <ReturnToTemplate />
+        </section>
+      )}
       <PluginNotice error={error} />
       <Tabs
         value={tab}
