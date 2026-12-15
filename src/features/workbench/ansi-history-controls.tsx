@@ -18,6 +18,7 @@ export function AnsiHistoryControls({
   onLimitChange,
   snapshot,
   rawTrimmed,
+  onExport,
   onJump,
 }: {
   labels: WorkbenchLabels;
@@ -25,6 +26,7 @@ export function AnsiHistoryControls({
   onLimitChange?: (value: number) => void;
   snapshot?: AnsiHistorySnapshot;
   rawTrimmed?: boolean;
+  onExport?: () => void;
   onJump: (line: number | "latest") => void;
 }) {
   const id = useId();
@@ -44,6 +46,7 @@ export function AnsiHistoryControls({
       <summary>
         {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
         {limit.toLocaleString()}
+        {snapshot && " · " + snapshot.cols + " × " + snapshot.rows}
         {snapshot?.lostEarlierLines && ` · ${labels.ansiScrollbackTrimmed}`}
       </summary>
       {snapshot && (
@@ -127,6 +130,20 @@ export function AnsiHistoryControls({
             {labels.ansiScrollbackApply}
           </Button>
         </form>
+      )}
+      {snapshot && (
+        <>
+          <p>{labels.ansiCastHint}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!onExport}
+            onClick={onExport}
+          >
+            {labels.ansiCastExport}
+          </Button>
+        </>
       )}
       {rawTrimmed && <p>{labels.historyTrimmed}</p>}
       <p>{labels.ansiScrollbackHelp}</p>

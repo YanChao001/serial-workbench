@@ -658,6 +658,70 @@ test("incoming ANSI control requests leave the clipboard, files and serial write
   expect(content).not.toContain(clipboardSample);
 });
 
+test("ANSI replay follows local sizes and discards events before a receive gap", async ({
+  page,
+}) => {
+  const ansi = await openAnsi(page);
+  const history = ansi.viewer.locator(".workbench-ansi-history");
+  const summary = history.locator("summary");
+  const save = history.getByRole("button", {
+    name: "Export ANSI replay (asciicast v2)",
+  });
+  await summary.click();
+  await expect(save).toBeDisabled();
+  await expect(summary).toContainText(/\d+ × \d+/);
+  const size = async () =>
+    (await summary.innerText())
+      .match(/(\d+) × (\d+)/)
+      ?.slice(1)
+      .map(Number);
+  const originalWidth = (await size())?.[0];
+  await page.setViewportSize({ width: 1120, height: 900 });
+  await expect.poll(async () => (await size())?.[0]).not.toBe(originalWidth);
+  const initial = await size();
+  await ansi.feed("old\r\n\x1b[?1049h\x1b[?25l\x1b[HTOP");
+  await expect(ansi.rows).toContainText("TOP");
+  await page.setViewportSize({ width: 960, height: 720 });
+  await expect.poll(async () => (await size())?.[0]).not.toBe(initial?.[0]);
+  const resized = await size();
+  await ansi.feed("\x1b[2;4r\x1b[4;1Hrow\r\nnext");
+  await expect(ansi.rows).toContainText("next");
+  await expect(ansi.rows.locator(":scope > div").first()).toHaveText("TOP");
+  await ansi.feed("\x1b[?25h\x1b[?1049l");
+  await expect(ansi.rows).toContainText("old");
+  await save.click();
+  const saved = () =>
+    page.evaluate(() => window.workbenchFixture.savedTextExports);
+  await expect.poll(saved).toHaveLength(1);
+  const file = (await saved())[0]!;
+  expect(file.name).toBe("serial-workbench-ansi.cast.txt");
+  const [header, ...events] = file.content
+    .trim()
+    .split("\n")
+    .map((line: string): unknown => JSON.parse(line));
+  expect(header).toEqual({
+    version: 2,
+    width: initial?.[0],
+    height: initial?.[1],
+  });
+  expect(events).toContainEqual([expect.any(Number), "r", resized?.join("x")]);
+  expect(events[0]).toEqual([0, "o", "old\r\n\x1b[?1049h\x1b[?25l\x1b[HTOP"]);
+  expect(events).toContainEqual([
+    expect.any(Number),
+    "o",
+    "\x1b[2;4r\x1b[4;1Hrow\r\nnext",
+  ]);
+  await ansi.feed("fresh", true);
+  await expect(ansi.rows).toContainText("fresh");
+  await save.click();
+  await expect.poll(saved).toHaveLength(2);
+  expect((await saved())[1]!.content).not.toContain("old");
+  expect((await saved())[1]!.content).toContain("fresh");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("ANSI history jumps across retained lines and keeps receiving while frozen", async ({
   page,
 }) => {

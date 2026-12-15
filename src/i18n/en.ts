@@ -1030,6 +1030,12 @@ export const en = {
   "workbench.ansiScrollbackLimit": "Scrollback limit",
   "workbench.ansiScrollbackRange": "Showing lines {first}–{last} of {count}",
   "workbench.ansiScrollbackTrimmed": "Earlier lines unavailable",
+  "workbench.ansiCastHint":
+    "Includes the current continuous RX segment, even erased text and control sequences. Uses local view timing and sizes. No keyboard input. Only replay trusted data.",
+  "workbench.ansiCastExport": "Export ANSI replay (asciicast v2)",
+  "workbench.ansiCastLimit":
+    "Replay exceeds 16,384 events or 8 MiB. Shorten the receive segment.",
+  "workbench.ansiCastFailed": "Could not save the ANSI replay.",
   "workbench.ansiScrollbackAlternate": "Alternate screen",
   "workbench.ansiScrollbackFirst": "First retained line",
   "workbench.ansiScrollbackLatest": "Latest retained lines",

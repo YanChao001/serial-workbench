@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [ANSI 基础序列](#ansi-基础序列term-01) · [接收换行与发送行尾](#接收换行与发送行尾term-08) · [本地回显与彩色导出](#本地回显与彩色导出term-09term-13) · [ANSI 历史与搜索](#ansi-历史与搜索term-15term-16) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [ANSI 基础序列](#ansi-基础序列term-01) · [全屏与尺寸回放](#全屏与尺寸回放term-02) · [接收换行与发送行尾](#接收换行与发送行尾term-08) · [本地回显与彩色导出](#本地回显与彩色导出term-09term-13) · [ANSI 历史与搜索](#ansi-历史与搜索term-15term-16) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
 
 [长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
 
@@ -31,6 +31,14 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 [固定屏幕回归](https://github.com/YanChao001/serial-workbench/pull/664)分别整包输入和跨 ESC、CSI 参数切成七段。切块时先确认第 4 行显示 `old`，再清屏。清除默认制表位并在第 5 列设位，首行应为 `A   B`。保存光标与红色属性、跨行移动、覆盖并擦除行尾后，第二行显示红色 `RS` 和恢复默认颜色的句点，第三行只剩 `X!`，第四行为空。切到 HEX 逐字节核对原始 RX，包含已擦除的文字和全部控制序列。全程无发送。
 
 运行 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts --workers=1 -g "ANSI fixed screen|ANSI soft wrapping|ANSI and HEX|ANSI screen interprets"`。全屏应用及尺寸事件重放按 TERM-02 单独验收。
+
+## 全屏与尺寸回放（TERM-02）
+
+在 ANSI 历史中查看当前列数 × 行数，选择“导出 ANSI 回放”。用支持 [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/) 尺寸事件的播放器打开 `serial-workbench-ansi.cast.txt`，需要文件关联时去掉末尾的 `.txt`。文件包含当前连续段送入终端的解码内容，包括已擦除文字和控制序列。仅回放可信来源，分享前检查敏感信息。键盘输入、本地回显和 TX 不进入文件，对端发回的回显属于 RX。
+
+首帧记录初始行列，后续输出与尺寸按本地显示时间排序。授权向对端报告尺寸与导出相互独立。接收缺口、来源替换或重建终端后重新计时。若原始事件保留范围短于显示历史，回退到显示历史重建。超过 16,384 个记录点或 8 MiB 时提示超限，不导出残缺文件。需要设备原始时序和字节时使用[原始录制](./logging.md)。
+
+用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI replay follows|ANSI reports local"` 核对备用屏、固定标题与滚动区、恢复主屏、调整窗口、缺口及零发送。用 `pnpm exec vitest run stream-long-record.test.ts` 核对跨批次多字节字符、事件上限和原始范围。真实 Vim、htop、menuconfig 交互样本与独立播放器复验仍待完成。
 
 ## 接收换行与发送行尾（TERM-08）
 

@@ -2770,6 +2770,7 @@ export function StreamView({
           >
             <AnsiScreen
               items={displayed}
+              sourceItems={mappedSource}
               encoding={receiveCodec}
               sendEncoding={sendCodec}
               allowTerminalLinks={allowTerminalLinks}

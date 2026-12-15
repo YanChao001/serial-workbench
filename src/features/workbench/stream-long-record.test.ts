@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import * as base64 from "@/lib/base64";
+import { createAnsiCast } from "./ansi-cast";
 import { ansiReceiveTail, createAnsiBatchDecoder } from "./ansi-receive";
 import {
   collectLongStreamRecords,
@@ -41,6 +42,66 @@ function packet(
     },
   } satisfies HistoryStreamItem;
 }
+
+it("exports ANSI geometry at write boundaries without breaking UTF-8 or duplicating resizes", () => {
+  const cast = createAnsiCast();
+  const first = { cols: 80, rows: 24 };
+  const next = { cols: 100, rows: 30 };
+  const packets = ansiReceiveTail([
+    packet(Uint8Array.of(65, 0xe4), 0, 5n, "1"),
+    packet(Uint8Array.of(0xb8, 0xad, 66), 2, 5n, "2"),
+  ]);
+  cast.observe(next, 0);
+  expect(cast.serialize(packets, "utf-8")).toBeUndefined();
+  cast.observe(first, 1);
+  cast.observe(first, 1);
+  cast.observe(next, 1);
+  cast.observe(next, 1);
+  cast.observe(next, 2);
+  const text = cast.serialize(packets, "utf-8")!;
+  expect(text.endsWith("\n")).toBe(true);
+  const events = text
+    .trim()
+    .split("\n")
+    .map((line): unknown => JSON.parse(line));
+  expect(events).toEqual([
+    { version: 2, width: 80, height: 24 },
+    [0, "o", "A"],
+    [expect.any(Number), "r", "100x30"],
+    [expect.any(Number), "o", "中B"],
+  ]);
+  expect(cast.serialize(packets, "utf-8")).toBe(text);
+});
+
+it("rejects an overfull ANSI timeline instead of silently dropping the tail", () => {
+  const cast = createAnsiCast();
+  const packets = ansiReceiveTail([packet(Uint8Array.of(65), 0, 1n, "1")]);
+  for (let i = 0; i < 16384; i++)
+    cast.observe({ cols: 80 + (i % 2), rows: 24 }, 1);
+  expect(cast.serialize(packets, "utf-8")).toBeDefined();
+  cast.observe({ cols: 80, rows: 24 }, 1);
+  expect(cast.serialize(packets, "utf-8")).toBeUndefined();
+});
+
+it("preserves raw ANSI events only for the same session, configuration and entire retained range", () => {
+  const a = packet(Uint8Array.of(65), 0, 2n, "1");
+  const b = packet(Uint8Array.of(66), 1, 2n, "2");
+  const whole = packet(Uint8Array.of(65, 66), 0, 2n, "2");
+  expect(ansiReceiveTail([whole], [a, b])).toEqual([a.event, b.event]);
+  expect(ansiReceiveTail([whole], [b])).toEqual([whole.event]);
+  expect(ansiReceiveTail([whole], [a])).toEqual([whole.event]);
+  for (const field of [
+    "sessionEpoch",
+    "configurationRevision",
+    "instanceEpoch",
+  ] as const) {
+    const changed = [a, b].map((item) => ({
+      ...item,
+      event: { ...item.event, [field]: "987654321" },
+    }));
+    expect(ansiReceiveTail([whole], changed)).toEqual([whole.event]);
+  }
+});
 
 function adjacentMessages() {
   const first = packet(Uint8Array.of(65, 0xe4), 0, 2n, "1");
