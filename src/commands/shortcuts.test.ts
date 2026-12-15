@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { formatShortcut, matchesShortcut } from "./shortcuts";
+import {
+  formatShortcut,
+  matchesShortcut,
+  shortcutClaimsKey,
+} from "./shortcuts";
 
 describe("application shortcuts", () => {
   it("uses the platform primary modifier and rejects unrelated modifiers", () => {
@@ -33,6 +37,13 @@ describe("application shortcuts", () => {
     }
     expect(formatShortcut(shortcut, false)).toBe("Ctrl+K");
     expect(formatShortcut(shortcut, true)).toBe("⌘K");
+  });
+
+  it("reserves a held shortcut without executing the command again", () => {
+    const event = new KeyboardEvent("keydown", { key: "F1", repeat: true });
+    expect(shortcutClaimsKey(event, { key: "F1" })).toBe(true);
+    expect(matchesShortcut(event, { key: "F1" })).toBe(false);
+    expect(shortcutClaimsKey(event, { key: "F2" })).toBe(false);
   });
 
   it("leaves handled, repeated and IME events alone", () => {

@@ -419,6 +419,7 @@ export const labels: WorkbenchLabels = {
   ansiKeyboard: "Send keyboard input",
   ansiLocalEcho: "Local keyboard echo",
   ansiLocalEchoHint: "Local input. Check Activity for delivery.",
+  ansiKeyHelp: "Terminal keys",
   ansiKeyboardExit: "Shift+Tab moves focus out of the terminal",
   ansiMouse: "Send mouse reports",
   ansiSizeReport: "Send CSI window size",

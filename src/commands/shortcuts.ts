@@ -90,11 +90,19 @@ export function matchesShortcut(
   shortcut: Shortcut,
   mac?: boolean,
 ): boolean {
+  return !event.repeat && shortcutClaimsKey(event, shortcut, mac);
+}
+
+/** 应用快捷键长按时仍占用按键，但不重复执行命令。 */
+export function shortcutClaimsKey(
+  event: KeyboardEvent,
+  shortcut: Shortcut,
+  mac?: boolean,
+): boolean {
   if (
     event.defaultPrevented ||
     event.isComposing ||
     event.keyCode === 229 ||
-    event.repeat ||
     event.key.toLowerCase() !== shortcut.key.toLowerCase() ||
     event.altKey !== !!shortcut.alt ||
     event.shiftKey !== !!shortcut.shift
