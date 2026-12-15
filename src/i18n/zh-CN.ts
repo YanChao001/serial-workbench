@@ -2458,6 +2458,10 @@ export const zhCN = {
   "ruleTrigger.stop": "停止规则",
   "ruleTrigger.plan": "条件 {condition} · 动作 {effect} · 观察 {ms} 毫秒",
   "ruleTrigger.regex": "UTF-8 行正则",
+  "ruleTrigger.threshold": "连续达标报警",
+  "ruleTrigger.thresholdExample": "载入阈值示例",
+  "ruleTrigger.thresholdPreview":
+    "请在 {bytes} 字节帧的起点武装。连续 {consecutive} 个有效帧满足 {fieldId} ≥ {high} 时通知一次，随后停止。",
   "ruleTrigger.field": "定长帧字段",
   "ruleTrigger.hex": "精确 HEX 请求",
   "ruleTrigger.hexBoundary": "在已知帧起点武装。请求字节数决定帧长度。",

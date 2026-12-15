@@ -541,6 +541,53 @@ test("closing the panel during cancellation authorization preserves the explicit
   );
 });
 
+test("threshold preview requires aligned numeric frames and only permits notifications", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const dialog = await openRuleMenu(page);
+  await page.setViewportSize({ width: 440, height: 640 });
+  const example = dialog.getByRole("button", {
+    name: en["ruleTrigger.thresholdExample"],
+  });
+  await example.click();
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const original = await editor.inputValue();
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  await expect(example).toBeDisabled();
+  await expect(
+    dialog.getByText(/voltageMv ≥ 3300 for 3 consecutive valid frames/),
+  ).toBeVisible();
+  const rule = JSON.parse(original) as { condition: Record<string, unknown> };
+  for (const change of [
+    { startAtBoundary: false },
+    { condition: { ...rule.condition, consecutive: 0 } },
+    { condition: { ...rule.condition, fieldId: "unknown" } },
+    { effect: { kind: "send", bytesBase64: "QQ==" } },
+  ]) {
+    await editor.fill(JSON.stringify({ ...rule, ...change }));
+    await expect(arm).toBeDisabled();
+  }
+  await editor.fill(original);
+  expect(await invocations(page)).toHaveLength(0);
+  await arm.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Rule matched and returned a notification.",
+  );
+  expect(await invocations(page)).toMatchObject([
+    {
+      executionMode: "independent",
+      params: { startEventSeq: "1", definition: original },
+    },
+  ]);
+});
+
 test("auto-reply preview exposes the exact request, response, and delay before arming", async ({
   page,
 }, info) => {

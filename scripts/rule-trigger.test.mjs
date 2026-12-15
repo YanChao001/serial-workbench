@@ -153,6 +153,53 @@ function fixture({
   return { requests, readCursors, progress, run };
 }
 
+test("threshold notifies once on the confirming frame and cannot invoke child actions", async () => {
+  const condition = {
+    kind: "threshold",
+    definition: {
+      version: "1",
+      byteLength: 1,
+      fields: [
+        { kind: "integer", id: "level", byteOffset: 0, width: 1, order: "big" },
+      ],
+    },
+    fieldId: "level",
+    high: 65,
+    consecutive: 2,
+  };
+  const { run, requests, readCursors, progress } = fixture();
+  for (const effect of [
+    { kind: "send", bytesBase64: "UkVTRVQK" },
+    { kind: "action", actionId: "example.storage.record", params: {} },
+  ]) {
+    await assert.rejects(run(effect, { condition }), /notify/i);
+  }
+  assert.deepEqual(readCursors, []);
+  const result = await run(
+    { kind: "notify", message: "High level" },
+    { condition },
+  );
+  assert.deepEqual(result, {
+    outcome: "notification",
+    message: "High level",
+    source: {
+      hostId: target.hostId,
+      sessionId: target.sessionId,
+      sessionEpoch: target.sessionEpoch,
+      direction: "rx",
+      eventStart: "20",
+      eventEnd: "21",
+      byteStart: "22",
+      byteEnd: "23",
+    },
+  });
+  assert.deepEqual(
+    progress.map(({ completed }) => completed),
+    ["0", "1"],
+  );
+  assert.deepEqual(requests, []);
+});
+
 test("arms at a fresh cursor and performs at most one fully acknowledged serial write", async () => {
   const { requests, readCursors, run } = fixture();
   const result = await run({ kind: "send", bytesBase64: "UkVTRVQK" });

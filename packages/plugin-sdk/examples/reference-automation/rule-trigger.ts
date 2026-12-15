@@ -127,11 +127,14 @@ function parseDefinition(serialized: unknown) {
     observationMs > 120_000
   )
     throw new Error("Invalid rule version, boundary or observation interval");
+  const parsedEffect = parseEffect(effect);
+  if (condition.kind === "threshold" && parsedEffect.kind !== "notify")
+    throw new Error("Threshold rules require a notify effect");
   return {
     condition,
     startAtBoundary,
     observationMs,
-    effect: parseEffect(effect),
+    effect: parsedEffect,
   };
 }
 
