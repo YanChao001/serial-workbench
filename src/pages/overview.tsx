@@ -1053,7 +1053,7 @@ export default function Overview({
         onOpenReplay={files.replay}
         onOpenLanReplay={async (reference, signal) => {
           const owner = currentHost.current;
-          const name = t("lanRecording.name", { id: reference.id.slice(-8) });
+          const name = t("lanRecording.name", { id: reference.id });
           const accepted = await files.replayReference(reference, name, signal);
           const operation = await owner.waitForOperation(accepted, signal);
           signal?.throwIfAborted();

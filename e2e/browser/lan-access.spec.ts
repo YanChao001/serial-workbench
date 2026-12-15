@@ -27,7 +27,10 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
     language: "en",
     theme: "dark",
     drafts: { unconnected: "Local draft" },
-    workspace: { ...defaults.workspace, captures: [recording] },
+    workspace: {
+      ...defaults.workspace,
+      captures: [{ ...recording, id: "capture-other-recording" }, recording],
+    },
   });
   await page.goto("./#/");
   await page
@@ -71,7 +74,16 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await page.getByRole("option", { name: "View only" }).click();
   await allowRecording.click();
   await expect(allowRecording).toBeChecked();
-  const archive = panel.getByRole("combobox", { name: "Recording …ecording" });
+  await expect(
+    panel.getByRole("combobox", {
+      name: "Recording capture-other-recording",
+      exact: true,
+    }),
+  ).toBeVisible();
+  const archive = panel.getByRole("combobox", {
+    name: "Recording capture-local-recording",
+    exact: true,
+  });
   await archive.click();
   await page.getByRole("option", { name: "View only · Version 2" }).click();
   await panel.getByRole("button", { name: "Trust and pair" }).click();
@@ -228,7 +240,9 @@ test("desktop workbench opens shared recordings and clears their bytes on revoca
     (capture) =>
       window.workbenchFixture.setExtensionQueryReply("lan.recordings", {
         kind: "lan_recordings",
-        value: { recordings: [capture] },
+        value: {
+          recordings: [{ ...capture, id: "capture-second-example" }, capture],
+        },
       }),
     reference,
   );
@@ -238,9 +252,19 @@ test("desktop workbench opens shared recordings and clears their bytes on revoca
     return page.getByRole("dialog", { name: "Shared recordings" });
   }
   const directory = await sharedRecordings();
-  await expect(directory.getByText("Version 3")).toBeVisible();
+  const selected = directory
+    .getByRole("listitem")
+    .filter({ hasText: reference.id });
+  await expect(selected.getByText("Version 3")).toBeVisible();
+  await expect(
+    directory.getByText("Recording capture-second-example"),
+  ).toBeVisible();
   await page.screenshot({ path: info.outputPath("lan-shared-recordings.png") });
-  await directory.getByRole("button", { name: "Open recording" }).click();
+  const open = selected.getByRole("button", { name: "Open recording" });
+  await expect(open).toHaveAccessibleDescription(
+    /capture-remote-example.*Version 3/,
+  );
+  await open.click();
   await expect(directory).toHaveCount(0);
   await expect(menu).toBeFocused();
   await expect(
@@ -359,7 +383,7 @@ test("desktop replays a fixed LAN recording and clears visible playback on revoc
   await recordings.getByRole("button", { name: "Replay", exact: true }).click();
   await expect(recordings).toHaveCount(0);
   await expect(
-    page.getByRole("tab", { name: "Replay · Recording …ecording" }),
+    page.getByRole("tab", { name: "Replay · Recording owner-fixed-recording" }),
   ).toHaveAttribute("aria-selected", "true");
   const view = page.getByRole("region", { name: "Replay", exact: true });
   const pause = view.getByRole("button", { name: "Pause replay" });

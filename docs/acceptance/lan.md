@@ -156,7 +156,7 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 已封存录制可从 B 端本机控制的 `lan --params-json` 配置共享。将 B 的录制发布回执 `captureRef` 的 Host 和 ID 用作 `target`，设 `target.kind = "capture"`、`access = "readOnly"` 和 `captureRevision` 为回执的固定版本。提交的 `setShares` 同时保留该对端其余授权项。A 由获准客户端通过原 LAN 路由提交 `capture.verify`、`capture.tail` 或 `replay.open`，传完整固定引用。撤销录制共享后复查现有回放读者和录制引用，并对照 B 的独立本地会话。
 
-B 的桌面在「设置 → 局域网共享」中选择录制及版本，A 连接 B 后从工作台菜单打开「共享录制」。`pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/capture-tail.spec.ts --workers=1` 用桌面 IPC 夹具验证窄窗授权、同一对端的串口授权保留、A 打开指定版本的只读录制、焦点返回、撤权后清除已显示内容及重开目录后不再列出记录。录制页复用最多 100 条、256 KiB 的验证尾部。截图保存在 `artifacts/browser/`。双 Host 用例同时在真实 TLS 链路验证目录在授权前、撤权后以及旧版本失效时为空，重新授权后只列出获准新版本。
+B 的桌面在「设置 → 局域网共享」中选择录制及版本，A 连接 B 后从工作台菜单打开「共享录制」。授权、打开和回放使用完整录制 ID。用末八位和版本均相同的两条录制，核对窄窗下每个选择框对应的 ID、授权请求只含所选录制，以及打开按钮的无障碍描述包含完整 ID 和版本。`pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/capture-tail.spec.ts --workers=1` 用桌面 IPC 夹具验证窄窗授权、同一对端的串口授权保留、A 打开指定版本的只读录制、焦点返回、撤权后清除已显示内容及重开目录后不再列出记录。录制页复用最多 100 条、256 KiB 的验证尾部。截图保存在 `artifacts/browser/`。双 Host 用例同时在真实 TLS 链路验证目录在授权前、撤权后以及旧版本失效时为空，重新授权后只列出获准新版本。
 
 运行 `cargo test --locked -p serial-workbench-host --lib paired_host_reads_only_the_explicitly_shared_capture_revision -- --test-threads=1 --nocapture`。B 在 Virtual Echo 上录制 A 实际经 TLS 发送的二进制字节。录制封存后，A 从原 LAN 通道验证录制并读取回放，逐事件比对 B 的实时 Raw，覆盖两种方向、会话及实例代次、序号与源端时间。没有录制授权、请求中省略 revision、用操作权限共享录制或指定错误版本均被拒绝。撤销录制授权同时收回只读尾部与已打开的回放，B 的实时会话保持原样。B 续录发布第 2 版后，旧授权只能指向已失效的第 1 版。明确授权第 2 版才可读取，旧回放读者仍被拒绝。日志记录原始样本、指纹、已验证条数和代次。
 

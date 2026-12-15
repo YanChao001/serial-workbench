@@ -94,12 +94,9 @@ export function LanRecordingsDialog({
                 >
                   <div
                     id={description}
-                    className="text-sm"
-                    title={reference.id}
+                    className="min-w-0 wrap-anywhere text-sm"
                   >
-                    <p>
-                      {t("lanRecording.name", { id: reference.id.slice(-8) })}
-                    </p>
+                    <p>{t("lanRecording.name", { id: reference.id })}</p>
                     <p className="text-muted-foreground">
                       {t("lanRecording.version", {
                         version: reference.revision ?? "",
