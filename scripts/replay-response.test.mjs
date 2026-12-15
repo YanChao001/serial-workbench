@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -26,44 +26,53 @@ const sample = {
   outcome: "duplicate",
 };
 
-test("replays exported faults and recovers with a clean session", async () => {
-  for (const [fault, frames, outcome, observed] of [
-    [
-      { kind: "flip", byte: 0, bit: 0 },
-      [{ ...frame, hex: "52 A5" }],
-      "mismatch",
-      "unexpected_response",
-    ],
-    [
-      { kind: "checksum", byte: 1 },
-      [{ ...frame, hex: "53 5A" }],
-      "mismatch",
-      "unexpected_response",
-    ],
-    [{ kind: "drop" }, [], "timeout", "response_timeout"],
-    [
-      { kind: "delay", milliseconds: 50 },
-      [{ ...frame, atMs: 50 }],
-      "matched",
-      "matched",
-    ],
-    [
-      { kind: "delay", milliseconds: 120000 },
-      [{ ...frame, atMs: 120000 }],
-      "late",
-      "response_timeout",
-    ],
+async function checkReplay(input, outcome, observed) {
+  const report = await replayResponse(input);
+  assert.equal(report.simulated, outcome);
+  assert.equal(report.observed, observed);
+  assert.equal(report.lateResponse, outcome === "late");
+  assert.equal(report.remainingFrames, outcome === "duplicate" ? 1 : 0);
+  assert.equal(report.recovery, "matched");
+  assert.equal(report.ok, true);
+}
+
+test("replays the native response fixtures and recovers in a clean session", async () => {
+  const samples = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/response-faults.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const expected = [
+    [{ kind: "flip", byte: 0, bit: 0 }, "mismatch", "unexpected_response"],
+    [{ kind: "checksum", byte: 1 }, "mismatch", "unexpected_response"],
+    [{ kind: "drop" }, "timeout", "response_timeout"],
+    [{ kind: "delay", milliseconds: 800 }, "late", "response_timeout"],
+    [{ kind: "duplicate" }, "duplicate", "matched"],
+  ];
+  assert.equal(samples.length, expected.length);
+  for (const [i, [fault, outcome, observed]] of expected.entries()) {
+    const input = parseResponseFaultFile(JSON.stringify(samples[i]));
+    assert.deepEqual(input.fault, fault);
+    assert.equal(input.expectedHex, "55 AA");
+    assert.equal(input.timeoutMs, 400);
+    assert.equal(input.round, i + 1);
+    assert.equal(input.step, 1);
+    await checkReplay(input, outcome, observed);
+  }
+});
+
+test("matches a response at the deadline and rejects the maximum delay", async () => {
+  for (const [milliseconds, outcome, observed] of [
+    [50, "matched", "matched"],
+    [120000, "late", "response_timeout"],
   ]) {
+    const fault = { kind: "delay", milliseconds };
+    const frames = [{ ...frame, atMs: milliseconds }];
     const input = parseResponseFaultFile(
       JSON.stringify({ ...sample, fault, frames, outcome }),
     );
-    const report = await replayResponse(input);
-    assert.equal(report.simulated, outcome);
-    assert.equal(report.observed, observed);
-    assert.equal(report.lateResponse, outcome === "late");
-    assert.equal(report.remainingFrames, 0);
-    assert.equal(report.recovery, "matched");
-    assert.equal(report.ok, true);
+    await checkReplay(input, outcome, observed);
   }
 });
 

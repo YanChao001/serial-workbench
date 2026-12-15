@@ -559,6 +559,8 @@ jobs:
             | tee artifacts/reference-automation/native-response.log
           cargo test --locked -p serial-workbench --lib native_automation_modbus_matches_owned_tx_and_reports_a_late_exception -- --ignored --test-threads=1 --nocapture 2>&1 \
             | tee artifacts/reference-automation/native-modbus.log
+          cargo test --locked -p serial-workbench --lib native_automation_response_faults -- --ignored --test-threads=1 --nocapture 2>&1 \
+            | tee artifacts/reference-automation/native-faults.log
           cargo test --locked -p serial-workbench --lib native_automation_long_script_survives_caller_disconnect_and_settles_workers -- --ignored --test-threads=1 --nocapture 2>&1 \
             | tee artifacts/reference-automation/native-long-script.log
           if [[ "$RUNNER_OS" == "Windows" ]]; then
@@ -951,6 +953,7 @@ jobs:
             artifacts/reference-automation/signed-automation.json
             artifacts/reference-automation/native-response.log
             artifacts/reference-automation/native-modbus.log
+            artifacts/reference-automation/native-faults.log
             artifacts/reference-automation/native-long-script.log
             artifacts/reference-mdf4/reference-mdf4.zip
             artifacts/reference-mdf4/signed-mdf4.json
