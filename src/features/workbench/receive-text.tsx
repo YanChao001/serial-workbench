@@ -41,13 +41,15 @@ export function shouldStageReceiveText(text: string, offset: number) {
   const pending = text.length - offset;
   if (pending < 8192) {
     // 仅提前分段已有正文中密集的 C0 控制字符。短首包、普通文本和零散乱码仍同步显示。
-    if (offset === 0 || pending < RECEIVE_TEXT_STREAM_SLICE) return false;
-    let controls = 0;
-    for (let i = offset; i < offset + 1024; i++) {
-      const code = text.charCodeAt(i);
-      if (code >= 0x0e && code <= 0x1f) {
-        controls++;
-        if (controls >= 128) return true;
+    if (offset === 0 || pending < 3072) return false;
+    for (let start = offset; start < offset + 2048; start += 1024) {
+      let controls = 0;
+      for (let i = start; i < start + 1024; i++) {
+        const code = text.charCodeAt(i);
+        if (code >= 0x0e && code <= 0x1f) {
+          controls++;
+          if (controls >= 128) return true;
+        }
       }
     }
     return false;
