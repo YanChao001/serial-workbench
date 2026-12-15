@@ -1,3 +1,4 @@
+import { readAnomalyPeer, scanAnomalyFrames } from "./framing-anomaly-peer";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import { createHash } from "node:crypto";
@@ -2622,10 +2623,7 @@ test("AT responses separate interleaved URCs, numeric results and SMS bodies", a
   await expect(row("OK")).toContainText(en["workbench.at.kind.result"]);
 });
 
-test("the workbench scans only visible receive data through the Host action and result file", async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 720, height: 600 });
+function framingAction() {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -2639,6 +2637,165 @@ test("the workbench scans only visible receive data through the Host action and 
     throw new Error("Invalid framing catalog fixture");
   const action = manifest.contributes.parsers[0];
   if (!action) throw new Error("Missing framing catalog fixture");
+  return action;
+}
+
+test("TCP peer anomalies identify the exact received frame across chunks", async ({
+  page,
+}) => {
+  const wire = await readAnomalyPeer();
+  const sample = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (sample?.kind !== "source" || sample.event.kind !== "rx")
+    throw new Error("Missing Raw RX fixture");
+  const base = sample.event;
+  // 将接收字节按可重复的 Raw 边界分段，最后一个坏校验帧横跨两次读取。
+  const events = [0, 9, 19].map((offset, index) => {
+    const end = [9, 19, wire.length][index]!;
+    return {
+      ...base,
+      eventSeq: String(index + 3),
+      time: {
+        ...base.time,
+        sourceMonoNs: String([0, 20, 21][index]! * 1_000_000),
+      },
+      payload: {
+        bytesBase64: wire.subarray(offset, end).toString("base64"),
+        byteStart: String(offset),
+        byteEnd: String(end),
+      },
+    };
+  });
+  const action = framingAction();
+  const encoded = Buffer.from(
+    JSON.stringify(await scanAnomalyFrames(events, action.actionId)),
+  );
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    framing: {
+      action,
+      page: {
+        fileRef: {
+          hostId: base.hostId,
+          kind: "plugin_result",
+          id: "anomalies",
+          revision: "1",
+        },
+        offset: "0",
+        nextOffset: String(encoded.length),
+        totalBytes: String(encoded.length),
+        bytesBase64: encoded.toString("base64"),
+        fingerprint: createHash("sha256").update(encoded).digest("hex"),
+        atEnd: true,
+      },
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  await page.evaluate(
+    (batch) => window.workbenchFixture.emitRaw(batch),
+    events.map((event) => ({ kind: "source", event })),
+  );
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  await receive.getByRole("radio", { name: "HEX", exact: true }).click();
+  await expect(page.getByRole("log")).toContainText("FB 0A");
+  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page
+    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.tools.framing"],
+  });
+  await dialog
+    .getByRole("combobox", { name: en["workbench.framing.mode"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: en["workbench.framing.delimiter"],
+      exact: true,
+    })
+    .click();
+  await dialog.getByLabel(en["workbench.framing.delimiterHex"]).fill("0A");
+  await dialog
+    .getByRole("button", { name: en["workbench.framing.scan"] })
+    .click();
+  const title = dialog.getByText(en["workbench.anomalies.title"], {
+    exact: true,
+  });
+  await title.click();
+  const panel = title.locator("..");
+  await dialog.getByLabel(en["workbench.fields.definition"]).fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 3,
+      fields: [
+        { id: "seq", kind: "integer", byteOffset: 0, width: 1, order: "big" },
+        {
+          id: "sum",
+          kind: "checksum",
+          algorithm: "sum",
+          byteOffset: 1,
+          coverageStart: 0,
+          coverageEnd: 1,
+          order: "big",
+        },
+      ],
+    }),
+  );
+  await panel.getByLabel(en["workbench.anomalies.sequence"]).fill("seq");
+  await panel.getByLabel(en["workbench.anomalies.timeoutLimit"]).fill("5");
+  await panel
+    .getByRole("button", { name: en["workbench.anomalies.inspect"] })
+    .click();
+  await expect(panel.getByRole("status")).toHaveText(
+    "8 frames checked · 6 findings",
+  );
+  const rows = panel.getByRole("listitem");
+  await expect(rows).toContainText([
+    "Frame timeout after 20.000 ms on fixture-clock at event #4",
+    "2 missing frames · expected sequence 1 · received 3",
+    "Repeated sequence 3",
+    "Sequence jump · expected 4 · received 249",
+    "Checksum sum · received 00 · expected FA",
+    "Length 2 bytes · expected 3",
+  ]);
+  const corrupted = rows.nth(4);
+  await expect(corrupted).toContainText("FA 00 0A");
+  await expect(corrupted).toContainText(
+    "Bytes 18 to 21 (exclusive), events 4 to 6 (exclusive)",
+  );
+  const locate = corrupted.getByRole("button", {
+    name: en["workbench.learning.reveal"],
+  });
+  await locate.click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(rows).toHaveCount(6);
+  await locate.click();
+  await page
+    .getByRole("button", { name: "Discard and continue", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(receive.getByLabel("Selected source bytes")).toContainText(
+    "[18, 21)",
+  );
+  await expect(receive.getByLabel("Selected source bytes")).toContainText(
+    "FA 00 0A",
+  );
+});
+
+test("the workbench scans only visible receive data through the Host action and result file", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  const action = framingAction();
   const reference = {
     hostId: "workbench-gui-host",
     kind: "plugin_result",

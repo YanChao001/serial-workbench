@@ -3121,6 +3121,8 @@ export const en = {
     "Choose an integer or bit field from the definition.",
   "workbench.anomalies.summary":
     "{frames} frames checked · {findings} findings",
+  "workbench.anomalies.unverified":
+    "Skipped {count} frames because the source bytes were missing or differed from the scan.",
   "workbench.anomalies.gaps":
     "{count} intervals lacked continuous source evidence.",
   "workbench.anomalies.limited": "Showing the first 128 findings.",
