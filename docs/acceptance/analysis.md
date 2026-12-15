@@ -67,6 +67,8 @@
 
 ## 离线 UART 波形包（DIAG-08）
 
+**Windows 原生选取。** 在隔离的 Windows 原生预检中用[系统对话框](../../e2e/specs/terminal-automated.spec.mjs)选择由 1 MHz 的 8N1 样本生成的 VCD。核对窗口归属和返回焦点，读取通道后按默认 115200 解码。应有 42 帧，首帧 `0x48` 位于 50–919 tick，末帧在 35640–36500 tick 截断。结果写入测试目录的 `uart-picker.json`。此项使用已有采样，不连接采集仪器。
+
 **按段定位异常。** 帧摘要直接显示错误原因。开启「仅列出本段异常」后，列表保留错误帧、BREAK 和毛刺，每个事件只计一次，时间轴仍显示全部事件。用[双向 CSV 和 VCD](../../e2e/browser/uart-waveform.spec.ts)核对 17 个事件中只列出 RX 末尾截断帧，展开可查第 1781 个采样点。切换筛选不重新解码。无异常时仍可翻段，按原游标从 48 帧继续到余下 8 帧。
 
 `swb.reference.uart-waveform.inspect` 接收 `format` 和原文件的 `captureBase64`。选 `csv` 时另传十进制字符串 `sampleRateHz`。支持 VCD 的一位数字变量、分层作用域、位索引和 `s` 至 `fs` 的 timescale，以及带表头的数字 CSV。按样本导出时首列用 `Sample Number`、`Sample Index` 或 `Sample`。按数字状态变化导出时首列用 `Time [s]`，支持精确十进制秒。保留 CSV 采样编号缺口、VCD 停止采集区间及 `X/Z`。单次输入上限为 384 KiB。
