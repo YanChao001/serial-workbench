@@ -347,6 +347,58 @@ test("a stop during admission waits for and cancels only the returned operation"
   await expect(status).toContainText("Host confirmed that the task stopped.");
 });
 
+test("turning off background mode from settings keeps the local result and skips the tray request", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    sharedSettings: { runInBackground: true },
+    automation: { action, state: "held" },
+  });
+  const dialog = await openRule(page);
+  await dialog
+    .getByRole("switch", { name: en["ruleTrigger.backgroundAlert"] })
+    .click();
+  await dialog.getByRole("button", { name: "Save JSON", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  await dialog.getByRole("button", { name: "Arm rule", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    en["ruleTrigger.backgroundAlert.armed"],
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => {
+    location.hash = "#/settings?section=desktop";
+  });
+  const background = page.getByRole("switch", {
+    name: en["desktop.background"],
+    exact: true,
+  });
+  await expect(background).toBeChecked();
+  await background.click();
+  await expect(background).not.toBeChecked();
+  await page.evaluate(() => window.workbenchFixture.finishRuleNotification());
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Bench alert received" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  const reopened = await openRuleMenu(page);
+  await expect(reopened.getByRole("status")).toContainText("[2, 8)");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+  ).toEqual([]);
+  await expect(reopened.getByRole("status")).toContainText(
+    en["ruleTrigger.backgroundAlert.skipped"],
+  );
+});
+
 test("an armed rule notifies after closing the panel and restores its verified result", async ({
   page,
 }) => {
