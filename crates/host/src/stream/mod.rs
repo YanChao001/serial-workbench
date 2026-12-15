@@ -411,13 +411,15 @@ impl StreamHub {
         Ok((result, end))
     }
     pub fn memory_usage(&self) -> StreamMemory {
+        let (source_bytes, source_peak) = self.inner.source_budget.usage();
+        let (reader_bytes, reader_peak) = self.inner.reader_budget.usage();
         StreamMemory {
             source_limit: self.inner.limits.total_source_bytes,
             reader_limit: self.inner.limits.total_reader_bytes,
-            source_bytes: self.inner.source_budget.used(),
-            source_peak: self.inner.source_budget.peak(),
-            reader_bytes: self.inner.reader_budget.used(),
-            reader_peak: self.inner.reader_budget.peak(),
+            source_bytes,
+            source_peak,
+            reader_bytes,
+            reader_peak,
         }
     }
 }

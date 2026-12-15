@@ -16,19 +16,15 @@ use crate::{
     device::DeviceService,
     files::FileService,
     storage::Store,
-    stream::{RawSubscription, StreamHub},
+    stream::{Budget, RawMemoryLease, RawSubscription, StreamHub},
 };
 use serial_workbench_core::*;
 use serial_workbench_ipc::frame::encoded_length;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
-        mpsc,
-    },
+    sync::{Arc, Mutex, mpsc},
 };
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::sync::{Semaphore, watch};
 use writer::{CaptureLimits, CaptureWriter};
 pub struct CaptureRuntime {
     pub store: Store,
@@ -47,8 +43,7 @@ pub struct CaptureService {
     active: Arc<Mutex<HashMap<Id, ActiveCapture>>>,
     verifications: Arc<Mutex<VecDeque<VerificationLease>>>,
     starts: Arc<Mutex<HashSet<Id>>>,
-    queue_budget: Arc<Semaphore>,
-    queue_peak: Arc<AtomicUsize>,
+    queue_budget: Arc<Budget>,
     tail_budget: Arc<Semaphore>,
     #[cfg(test)]
     pub(crate) before_queue: crate::node_test_gates::GateSlot,
@@ -84,9 +79,8 @@ impl Drop for StartReservation {
 #[derive(Clone)]
 struct PumpBudget {
     writer_scratch: usize,
-    capture: Arc<Semaphore>,
-    host: Arc<Semaphore>,
-    peak: Arc<AtomicUsize>,
+    capture: Arc<Budget>,
+    host: Arc<Budget>,
     #[cfg(test)]
     before_queue: crate::node_test_gates::GateSlot,
 }
@@ -95,8 +89,8 @@ struct CapturedBatch {
     source_index: usize,
     source_position: U64,
     observed_ns: u64,
-    _capture: OwnedSemaphorePermit,
-    _host: OwnedSemaphorePermit,
+    _capture: RawMemoryLease,
+    _host: RawMemoryLease,
 }
 struct VerificationLease {
     reference: ObjectRef,
@@ -129,18 +123,18 @@ impl CaptureService {
             active: Arc::new(Mutex::new(HashMap::new())),
             verifications: Arc::new(Mutex::new(VecDeque::new())),
             starts: Arc::new(Mutex::new(HashSet::new())),
-            queue_budget: Arc::new(Semaphore::new(HOST_CAPTURE_QUEUE_BYTES)),
-            queue_peak: Arc::new(AtomicUsize::new(0)),
+            queue_budget: Budget::new(HOST_CAPTURE_QUEUE_BYTES),
             tail_budget: Arc::new(Semaphore::new(1)),
             #[cfg(test)]
             before_queue: crate::node_test_gates::GateSlot::default(),
         }
     }
     pub fn memory_usage(&self) -> CaptureMemory {
+        let (queued_bytes, peak_queued_bytes) = self.queue_budget.usage();
         CaptureMemory {
-            queued_bytes: HOST_CAPTURE_QUEUE_BYTES - self.queue_budget.available_permits(),
+            queued_bytes,
             queue_limit: HOST_CAPTURE_QUEUE_BYTES,
-            peak_queued_bytes: self.queue_peak.load(Ordering::Relaxed),
+            peak_queued_bytes,
         }
     }
     pub async fn start(
@@ -224,9 +218,8 @@ impl CaptureService {
             } else {
                 0
             },
-            capture: Arc::new(Semaphore::new(CAPTURE_QUEUE_BYTES)),
+            capture: Budget::new(CAPTURE_QUEUE_BYTES),
             host: self.queue_budget.clone(),
-            peak: self.queue_peak.clone(),
             #[cfg(test)]
             before_queue: self.before_queue.clone(),
         };
@@ -1137,23 +1130,19 @@ fn queue_charge(encoded: usize, rx_bytes: usize, scratch: usize) -> HostResult<u
 }
 
 impl PumpBudget {
-    fn reserve(&self, bytes: u32) -> HostResult<(OwnedSemaphorePermit, OwnedSemaphorePermit)> {
-        let acquire = |budget: &Arc<Semaphore>, reason| {
-            budget.clone().try_acquire_many_owned(bytes).map_err(|_| {
+    fn reserve(&self, bytes: u32) -> HostResult<(RawMemoryLease, RawMemoryLease)> {
+        let acquire = |budget: &Arc<Budget>, reason| {
+            budget.take(bytes as usize).map_err(|_| {
                 // 拒绝后采样，写线程可能已归还额度。
                 queue_error(
                     reason,
                     "Capture writer byte budget exhausted",
-                    Some((bytes, budget.available_permits())),
+                    Some((bytes, budget.available())),
                 )
             })
         };
         let local = acquire(&self.capture, "capture_budget")?;
         let global = acquire(&self.host, "host_budget")?;
-        self.peak.fetch_max(
-            HOST_CAPTURE_QUEUE_BYTES - self.host.available_permits(),
-            Ordering::Relaxed,
-        );
         Ok((local, global))
     }
 }
@@ -1232,9 +1221,8 @@ fn raw_writer_scratch_covers_one_active_batch_without_charging_every_queued_body
 fn capture_queue_identifies_the_exhausted_budget_and_releases_local_permits() {
     let budget = PumpBudget {
         writer_scratch: 0,
-        capture: Arc::new(Semaphore::new(8)),
-        host: Arc::new(Semaphore::new(4)),
-        peak: Arc::default(),
+        capture: Budget::new(8),
+        host: Budget::new(4),
         before_queue: Default::default(),
     };
     for (request, reason, available) in [(9, "capture_budget", "8"), (6, "host_budget", "4")] {
@@ -1246,10 +1234,16 @@ fn capture_queue_identifies_the_exhausted_budget_and_releases_local_permits() {
                 "queueReason":reason,"requestedBytes":request.to_string(),"availableBytes":available
             })
         );
-        assert_eq!(budget.capture.available_permits(), 8);
-        assert_eq!(budget.host.available_permits(), 4);
-        assert_eq!(budget.peak.load(Ordering::Relaxed), 0);
+        assert_eq!(budget.capture.available(), 8);
+        assert_eq!(budget.host.usage(), (0, 0));
     }
+    let first = budget.reserve(3).unwrap();
+    let second = budget.reserve(1).unwrap();
+    assert_eq!(budget.host.usage(), (4, 4));
+    drop(first);
+    assert_eq!(budget.host.usage(), (1, 4));
+    drop(second);
+    assert_eq!(budget.host.usage(), (0, 4));
 }
 
 #[cfg(test)]
@@ -1260,6 +1254,7 @@ mod tail_tests {
         stream::StreamLimits,
     };
     use serde_json::json;
+    use std::sync::atomic::Ordering;
     struct Fixture {
         _dir: tempfile::TempDir,
         path: std::path::PathBuf,

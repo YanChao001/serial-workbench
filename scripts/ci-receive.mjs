@@ -336,6 +336,55 @@ function checkWriteFrames(browser, source) {
   assert.equal(last.target, expectedCodeUnits);
 }
 
+function checkBudgets(recording) {
+  const { before, captureOnly, withBrowser, afterStop, afterBrowserExit } =
+    recording;
+  for (const name of ["source", "reader", "captureQueue"]) {
+    let peak = 0n;
+    for (const [stage, sample] of Object.entries({
+      before,
+      captureOnly,
+      withBrowser,
+      afterStop,
+      afterBrowserExit,
+    })) {
+      const label = `${stage}.${name}`;
+      const budget = sample?.[name];
+      assert(budget, label);
+      const { usedBytes, peakBytes, limitBytes } = budget;
+      for (const value of [usedBytes, peakBytes, limitBytes]) {
+        assert.match(value, /^(0|[1-9]\d{0,19})$/, label);
+      }
+      assert.equal(limitBytes, before[name].limitBytes, label);
+      const limit = BigInt(limitBytes);
+      assert(limit > 0n && limit < 1n << 64n, label);
+      assert(
+        BigInt(usedBytes) <= BigInt(peakBytes) && BigInt(peakBytes) <= limit,
+        label,
+      );
+      assert(BigInt(peakBytes) >= peak, label);
+      peak = BigInt(peakBytes);
+    }
+  }
+  for (const sample of [captureOnly, withBrowser])
+    assert(
+      BigInt(sample.captureQueue.usedBytes) >
+        BigInt(before.captureQueue.usedBytes),
+      "inactive capture queue",
+    );
+  for (const sample of [afterStop, afterBrowserExit])
+    assert.equal(
+      sample.captureQueue.usedBytes,
+      before.captureQueue.usedBytes,
+      "capture queue not released",
+    );
+  assert.equal(
+    afterBrowserExit.reader.usedBytes,
+    before.reader.usedBytes,
+    "reader not released",
+  );
+}
+
 export function checkReceive(
   host,
   browser,
@@ -388,14 +437,7 @@ export function checkReceive(
   assert.equal(recording.rawSha256, digest(recording.rxBytes));
   for (const stage of ["written", "flushed", "synced", "verified"])
     assert.equal(recording.watermarks[stage], String(recorded), stage);
-  assert.equal(
-    recording.afterStop.captureQueue.usedBytes,
-    recording.before.captureQueue.usedBytes,
-  );
-  assert.equal(
-    recording.afterBrowserExit.reader.usedBytes,
-    recording.before.reader.usedBytes,
-  );
+  checkBudgets(recording);
 
   // 采样顺序保留同一时刻送达的不同操作。只标注重叠，不从输入耗时中扣除。
   const controls = [...browser.controls, ...browser.tailControls];

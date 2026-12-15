@@ -313,7 +313,15 @@ function fixture(stopping, printable = false) {
   const rawSha256 = hash(source);
   const rxBytes = stopping ? source.length / 2 : source.length;
   const n = String(rxBytes / chunkBytes);
-  const used = { usedBytes: "0" };
+  const budgets = (used, peak) => ({
+    source: { usedBytes: "4", peakBytes: "5", limitBytes: "32" },
+    reader: { usedBytes: "0", peakBytes: "0", limitBytes: "32" },
+    captureQueue: {
+      usedBytes: String(used),
+      peakBytes: String(peak),
+      limitBytes: "16",
+    },
+  });
   const host = {
     opens: 1,
     writes: 0,
@@ -324,9 +332,11 @@ function fixture(stopping, printable = false) {
       rxBytes,
       rawSha256: hash(source.subarray(0, rxBytes)),
       watermarks: { written: n, flushed: n, synced: n, verified: n },
-      before: { reader: used, captureQueue: used },
-      afterStop: { captureQueue: used },
-      afterBrowserExit: { reader: used },
+      before: budgets(0, 0),
+      captureOnly: budgets(5, 5),
+      withBrowser: budgets(7, 8),
+      afterStop: budgets(0, 12),
+      afterBrowserExit: budgets(0, 12),
       bytesSentByStop: rxBytes,
       chunksSentAfterStop: (source.length - rxBytes) / chunkBytes,
       rxProgressAfterStop: { rxBytes: rxBytes + chunkBytes },
@@ -837,11 +847,32 @@ test("complete and stopped capture validate distinct prefixes, progress and wate
     assert.throws(() => checkReceive(host, browser, stopping), /verified/);
   }
 });
+test("receive budgets reject inconsistent peaks, changing limits and late queue charges", () => {
+  for (const [stage, name, field, value] of [
+    ["withBrowser", "captureQueue", "peakBytes", "6"],
+    ["afterStop", "captureQueue", "peakBytes", "7"],
+    ["afterBrowserExit", "captureQueue", "usedBytes", "1"],
+    ["afterStop", "reader", "limitBytes", "33"],
+    ["captureOnly", "source", "peakBytes", "33"],
+    ["captureOnly", "captureQueue", "usedBytes", "0"],
+    ["withBrowser", "reader", "usedBytes", 0],
+    ["before", "source", "usedBytes", "-1"],
+  ]) {
+    const { host, browser } = fixture(false);
+    host.recording[stage][name][field] = value;
+    assert.throws(
+      () => checkReceive(host, browser, false),
+      /captureQueue|capture queue|reader|source/,
+    );
+  }
+});
+
 test("a stopped capture must continue receiving and release its reader", () => {
   const { host, browser } = fixture(true);
-  host.recording.afterBrowserExit.reader = { usedBytes: "1" };
+  host.recording.afterBrowserExit.reader.usedBytes = "1";
+  host.recording.afterBrowserExit.reader.peakBytes = "1";
   assert.throws(() => checkReceive(host, browser, true));
-  host.recording.afterBrowserExit.reader = { usedBytes: "0" };
+  host.recording.afterBrowserExit.reader.usedBytes = "0";
   host.recording.rxProgressAfterStop.rxBytes = host.recording.bytesSentByStop;
   assert.throws(() => checkReceive(host, browser, true));
 });

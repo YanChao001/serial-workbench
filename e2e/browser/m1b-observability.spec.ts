@@ -588,9 +588,36 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
   await expect(received).toHaveAttribute("title", observations.metrics.rxBytes);
   await expect(memory).toHaveAttribute("title", "104857600");
 
-  await page.evaluate(() => {
+  // 回放受控停录收据的精确队列读数。两项 MB 读数不同，峰值在释放后保留。
+  const queue = metricValue(dialog, en["workbench.captureMemory"]);
+  const active = {
+    ...observations.hostMetrics,
+    captureQueue: {
+      usedBytes: "4403292",
+      peakBytes: "4418360",
+      limitBytes: "67108864",
+    },
+  };
+  await page.evaluate((sample) => {
+    window.workbenchFixture.hostMetricsSample = sample;
+  }, active);
+  await expect(queue).toHaveAttribute("title", "4403292 / 67108864");
+  await expect(queue).toContainText("4.40 MB / 67.11 MB");
+  const peak = queue.locator('span[title="4418360"]');
+  await expect(peak).toHaveText("4.42 MB");
+  expect(
+    await queue.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  await page.evaluate((sample) => {
     window.workbenchFixture.sessionMetricsSample = "denied";
-  });
+    window.workbenchFixture.hostMetricsSample = {
+      ...sample,
+      captureQueue: { ...sample.captureQueue, usedBytes: "0" },
+    };
+  }, active);
+  await expect(queue).toHaveAttribute("title", "0 / 67108864");
+  await expect(queue).toContainText("0 B / 67.11 MB");
+  await expect(peak).toBeVisible();
   await expect(session.locator("p")).toHaveText(
     en["workbench.metricUnavailable"],
   );
@@ -618,6 +645,7 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
   await expect(line).toHaveText("115200 / 8N1");
   await expect(received).toHaveAttribute("title", "9007199254742443");
   await expect(memory).toHaveCount(0);
+  await expect(queue).toHaveCount(0);
   await expect(dialog.locator(".workbench-metrics > p")).toHaveText(
     en["workbench.metricUnavailable"],
   );
