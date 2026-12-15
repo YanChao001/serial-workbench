@@ -33,12 +33,10 @@ it("reports protocol ownership without invoking a case or leaking its error text
   const report = await runTestSuite(
     plan(),
     {
-      prepare: vi
-        .fn()
-        .mockRejectedValue({
-          code: "FILE_PROTOCOL_CONFLICT",
-          message: "private",
-        }),
+      prepare: vi.fn().mockRejectedValue({
+        code: "FILE_PROTOCOL_CONFLICT",
+        message: "private",
+      }),
       invoke,
       observe: vi.fn(),
       cancel: vi.fn(),
