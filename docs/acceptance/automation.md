@@ -263,9 +263,9 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 测试用例与断言（AUTO-05）
 
-从工作区打开「命令序列」。配置 `{"kind":"send","hex":"53","expect":{"hex":"A4","timeoutMs":100,"retry":[{"hex":"54","expectHex":"A5"}]}}` 作为一个步骤。对端收到 53 时保持静默，收到 54 时回 A5。预览应显示备用请求和期望应答。显式运行后，从回执展开核对首轮超时、第二轮匹配、两个不同操作 ID 以及第二轮的 RX 区间。确认设备支持同一业务动作的重试，并提供可在应答中区分每次尝试的相关字节。
+从工作区打开「命令序列」。配置 `{"kind":"send","hex":"53","expect":{"hex":"A4","timeoutMs":100,"retry":[{"hex":"54","expectHex":"A5"}]}}` 作为一个步骤。对端收到 53 时保持静默，收到 54 时回 A5。预览应显示备用请求和期望应答。显式运行后，从回执展开核对首轮超时、第二轮匹配、两个不同操作 ID 以及第二轮的 RX 区间。配置重试前先确认设备支持重复请求，并用不同应答区分各轮。两轮期望应分别显示 A4、A5，等待时限均为 100 ms。把草稿改为 B6 后，已接纳任务的回执仍显示 A5。重新打开工具接管任务时，若没有原任务的断言快照，仅显示 Host 回执。只有确认完整写入后等待应答超时才可按配置重试。无法确认完整写入时停止，核对设备状态后再决定是否重发。
 
-用 `node --test scripts/command-sequence.test.mjs` 核对迟到旧应答、部分写入、缺失 TX 证据、重试之间的外部写入、预算和最终超时分支。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts --workers 1` 核对预览、重叠应答拒绝、显式运行和逐次结果。固定 Node 原生用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 对照签名包的完整写入与进程内独立对端响应。实际串口对端和正式离线发行继续专项验收。
+用 `node --test scripts/command-sequence.test.mjs` 核对迟到旧应答、部分写入、缺失 TX 证据、重试之间的外部写入、预算和最终超时分支。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts --workers 1` 核对预览、重叠应答拒绝、显式运行和逐次结果。原生用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 中，独立对端确认收到两次不同写入，首次超时、重试匹配。用例收据来自 `a7792a62` 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612772)、[macOS ARM](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612977)、[macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612724) 和 `5502ef12` 的 [Ubuntu](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054663)。实际串口对端和正式离线发行继续专项验收。
 
 ## 测试套件与报告（AUTO-06）
 

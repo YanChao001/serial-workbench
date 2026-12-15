@@ -1085,9 +1085,66 @@ test("command sequence previews safe retry frames and shows both Host receipts",
   await expect(
     dialog.getByText("sequence-tx-2", { exact: true }),
   ).toBeVisible();
+  const receipts = dialog
+    .locator("details")
+    .filter({ hasText: "Write receipts" });
+  await expect(receipts.getByRole("listitem").first()).toContainText(
+    "Expect within 100 ms A4",
+  );
+  await expect(receipts.getByRole("listitem").last()).toContainText(
+    "Expect within 100 ms A5",
+  );
+  await editor.fill(definition("B6"));
+  await expect(
+    dialog.getByText("Send 54 · Expect B6", { exact: true }),
+  ).toBeVisible();
+  await expect(receipts).toContainText("Expect within 100 ms A5");
+  await expect(receipts).not.toContainText("B6");
   await expect(
     dialog.getByText("RX bytes [0, 1)", { exact: true }),
   ).toBeVisible();
+});
+
+test("an unconfirmed write stops the assertion sequence without claiming a timeout or retry", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", sequenceWriteUnconfirmed: true },
+  });
+  await selectSerial(page);
+  const dialog = await openSequence(page);
+  await dialog
+    .getByRole("textbox", { name: "Sequence definition (JSON)" })
+    .fill(
+      JSON.stringify({
+        version: 1,
+        steps: [
+          {
+            kind: "send",
+            hex: "53",
+            expect: {
+              hex: "A4",
+              timeoutMs: 100,
+              retry: [{ hex: "54", expectHex: "A5" }],
+            },
+          },
+        ],
+      }),
+    );
+  await dialog.getByRole("button", { name: "Run sequence" }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Host could not confirm a complete write.",
+  );
+  await expect(dialog.getByRole("status")).toContainText(
+    "stopped without retrying this write",
+  );
+  await dialog.getByText("Write receipts", { exact: true }).click();
+  const receipts = dialog
+    .locator("details")
+    .filter({ hasText: "Write receipts" });
+  await expect(receipts.getByRole("listitem")).toHaveCount(1);
+  await expect(receipts).toContainText("Expect within 100 ms A4");
+  await expect(receipts).not.toContainText("A5");
 });
 
 test("an unbound send can preview retries before its actual bytes are validated", async ({

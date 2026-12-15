@@ -2911,6 +2911,8 @@ export const en = {
   "commandSequence.completed": "Command sequence completed.",
   "commandSequence.progress": "Completed steps {count}",
   "commandSequence.submitting": "Submitting the sequence to Host…",
+  "commandSequence.writeStopped":
+    "The sequence stopped without retrying this write. Check the device state before sending again.",
   "commandSequence.receipts": "Write receipts",
   "commandSequence.stoppedAt": "Stopped at {path}",
   "commandSequence.rxRange": "RX bytes [{start}, {end})",

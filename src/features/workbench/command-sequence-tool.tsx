@@ -46,6 +46,7 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import {
   inspectSequenceDraft,
+  sequenceAssertions,
   type SequencePreviewStep,
 } from "./command-sequence-inputs";
 import { credentialName } from "./credential-name";
@@ -107,6 +108,7 @@ type SequenceInputFileError = SequenceInputSelection & {
 };
 
 type CredentialReview = {
+  assertions: ReturnType<typeof sequenceAssertions>;
   intent: Omit<LocalCredentialSequenceIntent, "startEventSeq">;
   port: string;
   packet?: LocalCredentialSequenceIntent;
@@ -332,6 +334,18 @@ export function CommandSequenceTool({
     onDraftChange((previous) => ({ ...previous, definition: value }));
   };
   const [run, setRun] = useState<Run>({ phase: "idle" });
+  const [submittedAssertions, setSubmittedAssertions] = useState<{
+    operationId: string;
+    target: Target;
+    assertions: ReturnType<typeof sequenceAssertions>;
+  }>();
+  const assertions =
+    run.phase === "finished" &&
+    submittedAssertions?.operationId === run.operationId &&
+    access &&
+    sameCredentialDestination(submittedAssertions.target, access.target)
+      ? submittedAssertions.assertions
+      : undefined;
   const [cancelling, setCancelling] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [fileBusy, setFileBusy] = useState(false);
@@ -545,6 +559,7 @@ export function CommandSequenceTool({
     )
       return;
     setCredentialReview({
+      assertions: sequenceAssertions(plan ?? []),
       port: access.port,
       intent: {
         requestId: crypto.randomUUID(),
@@ -652,6 +667,11 @@ export function CommandSequenceTool({
         throw new ContractValidationError(
           "Command sequence belongs to another session",
         );
+      setSubmittedAssertions({
+        operationId: accepted.operationId,
+        target: access.target,
+        assertions: review?.assertions ?? sequenceAssertions(plan ?? []),
+      });
       resetInputBindings();
       setRun({ phase: "accepted", operation: accepted });
     } catch (error) {
@@ -1405,6 +1425,9 @@ export function CommandSequenceTool({
                 count: run.result.completedSteps,
               })}
             </p>
+            {run.result.outcome === "transmit_unconfirmed" && (
+              <p>{t("commandSequence.writeStopped")}</p>
+            )}
             {run.result.stoppedAt && (
               <p>
                 {t("commandSequence.stoppedAt", { path: run.result.stoppedAt })}
@@ -1432,25 +1455,36 @@ export function CommandSequenceTool({
             {t("commandSequence.receipts")}
           </summary>
           <ul className="grid gap-2 py-2">
-            {run.result.attempts.map((attempt) => (
-              <li key={attempt.operationId} className="break-all">
-                <p>
-                  <code>{attempt.path}</code> ?{" "}
-                  {t(`repeatSend.outcome.${attempt.outcome}`)}
-                </p>
-                <code className="text-xs text-muted-foreground">
-                  {attempt.operationId}
-                </code>
-                {attempt.source && (
+            {run.result.attempts.map((attempt) => {
+              const assertion = assertions?.get(attempt.path);
+              return (
+                <li key={attempt.operationId} className="break-all">
                   <p>
-                    {t("commandSequence.rxRange", {
-                      start: attempt.source.byteStart,
-                      end: attempt.source.byteEnd,
-                    })}
+                    <code>{attempt.path}</code> ·{" "}
+                    {t(`repeatSend.outcome.${attempt.outcome}`)}
                   </p>
-                )}
-              </li>
-            ))}
+                  <code className="text-xs text-muted-foreground">
+                    {attempt.operationId}
+                  </code>
+                  {assertion && (
+                    <p>
+                      {t("commandSequence.previewExpect", {
+                        ms: assertion.timeoutMs,
+                      })}{" "}
+                      <code>{formatHex(assertion.response)}</code>
+                    </p>
+                  )}
+                  {attempt.source && (
+                    <p>
+                      {t("commandSequence.rxRange", {
+                        start: attempt.source.byteStart,
+                        end: attempt.source.byteEnd,
+                      })}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}
