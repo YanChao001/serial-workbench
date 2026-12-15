@@ -1175,21 +1175,79 @@ test("Modbus registers watch confirmed values and write the selected register wo
     ).packet.pdu,
   ).toEqual({ functionCode: 16, address: 102, values: [0x5678, 0x1234] });
 
-  await page.evaluate(
-    (result) => window.workbenchFixture.setFramingResult(result),
-    fixtureResult("register-reread", {
-      functionCode: 3,
-      values: [0x5678, 0x1234, 0x5678, 0x1234],
+  const readback = view.getByRole("group", {
+    name: en["workbench.registers.readback"],
+    exact: true,
+  });
+  const read = view.getByRole("button", { name: "Read once · FC03" });
+  async function readOnce(id: string, words?: number[]) {
+    await page.evaluate(
+      (result) => window.workbenchFixture.setFramingResult(result),
+      fixtureResult(id, words && { functionCode: 3, values: words }),
+    );
+    await read.click();
+  }
+  await expect(readback).toContainText("Awaiting FC03");
+  await value.fill("8");
+  await expect(readback).toContainText("Unit 1 · Address 103");
+  await expect(readback).toContainText("Expected (HEX) 5678 1234");
+  await expect(readback).not.toContainText("Read (HEX)");
+  expect(await transactions()).toHaveLength(settledCount + 1);
+
+  await readOnce("register-readback-timeout");
+  await expect(
+    view.getByText(en["workbench.timeline.outcome.response_timeout"], {
+      exact: true,
     }),
-  );
-  await view.getByRole("button", { name: "Read once · FC03" }).click();
+  ).toBeVisible();
+  await expect(readback).toContainText("Awaiting FC03");
+  await expect(readback).not.toContainText("Read (HEX)");
+  await expect(secondValue).toHaveText("1");
+  expect(await transactions()).toHaveLength(settledCount + 2);
+
+  const matching = [0x5678, 0x1234, 0x5678, 0x1234];
+  await readOnce("register-reread", matching);
+  await expect(readback).toContainText("First read matches");
+  await expect(readback).toContainText("Expected (HEX) 5678 1234");
+  await expect(readback).toContainText("Read (HEX) 5678 1234");
+  expect(await transactions()).toHaveLength(settledCount + 3);
   await expect(secondValue).toHaveText("305419896");
   await expect(meter).toHaveAttribute("aria-valuenow", "305419896");
   await expect(secondRow).toContainText(en["workbench.fieldTable.confirmed"]);
+
+  // 首行仍与写入一致，只有第二个变量的低字不同。
+  await value.fill("305419896");
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    fixtureResult("register-second-write", {
+      functionCode: 16,
+      address: 102,
+      quantity: 2,
+    }),
+  );
+  await view.getByRole("button", { name: "Write value · FC16" }).click();
+  await expect(readback).toContainText("Awaiting FC03");
+  await expect(readback).not.toContainText("Read (HEX)");
+  expect(await transactions()).toHaveLength(settledCount + 4);
+  await readOnce("register-different", [0x5678, 0x1234, 0x5677, 0x1234]);
+  await expect(readback).toContainText("First read differs");
+  await expect(readback).toContainText("Expected (HEX) 5678 1234");
+  await expect(readback).toContainText("Read (HEX) 5677 1234");
+  await expect(secondValue).toHaveText("305419895");
+  await expect(meter).toHaveAttribute("aria-valuenow", "305419895");
+  expect(await transactions()).toHaveLength(settledCount + 5);
+
+  await readOnce("register-later", matching);
+  await expect(secondValue).toHaveText("305419896");
+  await expect(readback).toContainText("First read differs");
+  await expect(readback).toContainText("Read (HEX) 5677 1234");
+  expect(await transactions()).toHaveLength(settledCount + 6);
   await data
     .getByRole("button", { name: "Edit write 101", exact: true })
     .click();
   await value.fill("8");
+  await expect(readback).toContainText("Unit 1 · Address 103");
+  await expect(readback).toContainText("First read differs");
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),
     fixtureResult(
@@ -1200,6 +1258,8 @@ test("Modbus registers watch confirmed values and write the selected register wo
   );
   await view.getByRole("button", { name: "Write value · FC16" }).click();
   await expect(view.getByRole("status")).toContainText(/Device exception.*3/);
+  await expect(readback).toHaveCount(0);
+  expect(await transactions()).toHaveLength(settledCount + 7);
   await expect(receipt).toHaveCount(0);
   await expect(secondValue).toHaveText("305419896");
   await expect(secondRow).toContainText(en["workbench.fieldTable.previous"]);
@@ -1237,6 +1297,8 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await view.getByRole("button", { name: "Read once · FC04" }).click();
   await expect(view.getByRole("status")).toContainText(/Device exception.*2/);
   await expect(data).toHaveCount(0);
+  await expect(readback).toHaveCount(0);
+  expect(await transactions()).toHaveLength(settledCount + 9);
 });
 
 test("the live Modbus slave uses its Host session and commits the settled model", async ({

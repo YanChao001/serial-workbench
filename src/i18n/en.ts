@@ -3361,6 +3361,13 @@ export const en = {
     "Enter a value that fits the format and an aligned address in the selected range.",
   "workbench.registers.writeWords": "PDU address {address} · wire words (HEX)",
   "workbench.registers.write": "Write value · FC{code}",
+  "workbench.registers.readback": "Write verification",
+  "workbench.registers.expectedWords": "Expected (HEX)",
+  "workbench.registers.actualWords": "Read (HEX)",
+  "workbench.registers.awaitRead":
+    "Awaiting FC03 · Read once or start watching",
+  "workbench.registers.readMatch": "First read matches",
+  "workbench.registers.readDiff": "First read differs",
   "workbench.registers.writeConfirmed": "Write acknowledged by the device",
   "workbench.registers.lastRead": "Last confirmed read",
   "workbench.registers.words": "Words (HEX)",

@@ -184,6 +184,23 @@ export function registerIndex(range: RegisterRange, source: string) {
 
 export type RegisterWrite = { index: number; words: number[] };
 
+export function compareRegisterWords(
+  write: RegisterWrite,
+  words: readonly number[],
+) {
+  const width = write.words.length;
+  const offset = write.index * width;
+  const actual = words.slice(offset, offset + width);
+  if (actual.length !== width)
+    throw new ContractValidationError(
+      "Readback does not cover the written registers",
+    );
+  return {
+    actual,
+    matches: write.words.every((word, index) => word === actual[index]),
+  };
+}
+
 export function selectRegisterWrite(
   draft: RegisterDraft,
   range: RegisterRange | undefined,
