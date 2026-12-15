@@ -1301,7 +1301,7 @@
 }
 .workbench-dialog[data-workbench-size="workspace"] {
   --workbench-dialog-width: 45rem;
-  --workbench-dialog-height: 29rem;
+  --workbench-dialog-height: 32.5rem;
 }
 .workbench-dialog[data-workbench-size="large"] {
   --workbench-dialog-width: 48rem;
@@ -2109,6 +2109,8 @@
   }
   .workbench-receive-toolbar .workbench-encoding-select {
     min-width: 4.5rem;
+    padding-inline: var(--app-space-1);
+    gap: var(--app-space-1);
   }
   .workbench-receive-mapping-label {
     display: none;
@@ -2131,6 +2133,9 @@
 }
 
 @container serial-workbench (max-width: 480px) {
+  .workbench-receive-toolbar .ui-segmented-item {
+    padding-inline: var(--app-space-1);
+  }
   .workbench-stream-totals:has(.workbench-stream-metrics) {
     gap: 0.375rem;
   }
