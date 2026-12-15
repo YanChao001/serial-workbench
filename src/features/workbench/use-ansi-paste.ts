@@ -4,13 +4,18 @@ import {
   type Operation,
   type TextEncoding,
 } from "@serial-workbench/contracts";
-import { encodeAnsiPaste, type AnsiPasteTarget } from "./ansi-paste";
+import {
+  encodeAnsiPaste,
+  type AnsiPasteTarget,
+  type PasteCharacterInterval,
+} from "./ansi-paste";
 
 type PasteDraft = {
   scope: string;
   text: string;
   bracketAvailable: boolean;
   bracketed: boolean;
+  interval: "auto" | PasteCharacterInterval;
 };
 
 type PasteNotice = {
@@ -48,12 +53,12 @@ export function useAnsiPaste(
   if (notice && notice.scope !== scope) setNotice(null);
   const preview = draft?.scope === scope ? draft : null;
   const current = notice?.scope === scope ? notice : null;
+  const text = preview?.text;
+  const bracketed = preview?.bracketed ?? false;
+  const canPace = encoding === "utf-8" && !bracketed;
   const payload = useMemo(
-    () =>
-      preview
-        ? encodeAnsiPaste(preview.text, encoding, preview.bracketed)
-        : null,
-    [preview, encoding],
+    () => (text ? encodeAnsiPaste(text, encoding, bracketed) : null),
+    [text, encoding, bracketed],
   );
   const busy =
     current?.phase === "sending" ||
@@ -76,13 +81,19 @@ export function useAnsiPaste(
       text: text.slice(0, TX_MAX_BYTES * 2 + 1),
       bracketAvailable,
       bracketed: bracketAvailable,
+      interval: "auto",
     });
   }
 
   async function send(bracketAvailable: boolean) {
     if (!scope || !target || !preview || !payload || active.current) return;
     if (preview.bracketAvailable !== bracketAvailable) {
-      setDraft({ ...preview, bracketAvailable, bracketed: bracketAvailable });
+      setDraft({
+        ...preview,
+        bracketAvailable,
+        bracketed: bracketAvailable,
+        interval: "auto",
+      });
       return;
     }
     if (!("bytes" in payload)) return;
@@ -91,7 +102,9 @@ export function useAnsiPaste(
     const run: PasteRun = {
       admission: Promise.resolve().then(() => {
         controller.signal.throwIfAborted();
-        return target.start(bytes);
+        return canPace && preview.interval !== "auto"
+          ? target.start(bytes, preview.interval)
+          : target.start(bytes);
       }),
       controller,
       cancel: target.cancel,
@@ -161,8 +174,12 @@ export function useAnsiPaste(
     prepare,
     send,
     cancel,
+    canPace,
+    setIntervalMs(interval: PasteDraft["interval"]) {
+      if (preview && canPace) setDraft({ ...preview, interval });
+    },
     setBracketed(bracketed: boolean) {
-      if (preview) setDraft({ ...preview, bracketed });
+      if (preview) setDraft({ ...preview, bracketed, interval: "auto" });
     },
   };
 }

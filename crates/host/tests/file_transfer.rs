@@ -125,6 +125,87 @@ async fn paste_holds_the_session_through_pacing_and_records_ordered_chunks() {
     h.host.shutdown().await.unwrap();
 }
 
+fn utf8_paste(h: &Harness, target: &Target, encoded: &str, chunk: &str) -> Call {
+    let mut call = h.call(
+        target,
+        "transfer.paste",
+        serde_json::json!({
+            "bytesBase64":encoded, "utf8Characters":true, "chunkBytes":chunk,
+            "bytesPerSecond":"4096", "interChunkMs":"200", "writeWaitMs":"1000"
+        }),
+    );
+    call.execution_mode = Some(ExecutionMode::Independent);
+    call
+}
+
+#[tokio::test]
+async fn utf8_paste_paces_each_scalar_and_keeps_byte_offsets() {
+    let h = Harness::new().await;
+    let target = h.open("paste-utf8").await;
+    let operation = h.invoke(utf8_paste(&h, &target, "QeS4rfCfmIA=", "4")).await;
+    support::until(|| h.write_count() == 1).await;
+    assert_eq!(h.clock.mono_ns(), 0);
+    for expected in [2, 3] {
+        support::until(|| {
+            if h.write_count() >= expected {
+                return true;
+            }
+            h.clock.advance_ms(10);
+            false
+        })
+        .await;
+        assert!(h.clock.mono_ns() >= (expected as u64 - 1) * 200_000_000);
+    }
+    let done = h.wait(&operation.operation_id).await;
+    assert_eq!(done.state, OperationState::Succeeded);
+    let Some(ActionResult::FileTransfer(result)) = done.result else {
+        panic!("paste result");
+    };
+    assert_eq!(result.requested, 8.into());
+    assert_eq!(result.accepted, 8.into());
+    assert_eq!(result.unknown, 0.into());
+    let page = receipts(&h, &result.receipts_ref);
+    assert!(page.sealed);
+    assert_eq!(
+        page.receipts
+            .iter()
+            .map(|chunk| (
+                chunk.source_offset.get(),
+                chunk.receipt.byte_start.get(),
+                chunk.receipt.byte_end.get(),
+            ))
+            .collect::<Vec<_>>(),
+        [(0, 0, 1), (1, 1, 4), (4, 4, 8)]
+    );
+    assert_eq!(
+        h.probe
+            .writes
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|write| write.1.clone())
+            .collect::<Vec<_>>(),
+        ["A", "中", "😀"].map(|s| s.as_bytes().to_vec())
+    );
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn utf8_paste_rejects_invalid_tail_or_oversized_scalar_before_writing_prefix() {
+    let h = Harness::new().await;
+    let target = h.open("paste-utf8-invalid").await;
+    // Both inputs begin with valid ASCII, followed by 0xff or a later four-byte scalar.
+    for (encoded, chunk) in [("Qf8=", "4"), ("QeS4rfCfmIA=", "3")] {
+        let call = utf8_paste(&h, &target, encoded, chunk);
+        assert_eq!(
+            h.host.invoke(&h.actor, call).await.unwrap_err().code,
+            "INVALID_ARGUMENT"
+        );
+    }
+    assert_eq!(h.write_count(), 0);
+    h.host.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn paste_cancellation_ends_pacing_without_sending_the_tail() {
     let h = Harness::new().await;

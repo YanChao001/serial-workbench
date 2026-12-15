@@ -18,8 +18,24 @@ const MAX_PASTE_CHUNK_BYTES = 256;
 const MAX_PASTE_BYTES_PER_SECOND = 4096;
 const PASTE_INTERVAL_MS = 20;
 
+export const PASTE_CHARACTER_INTERVALS = [
+  "1",
+  "5",
+  "10",
+  "20",
+  "50",
+  "100",
+  "250",
+  "500",
+  "1000",
+] as const;
+export type PasteCharacterInterval = (typeof PASTE_CHARACTER_INTERVALS)[number];
+
 export type AnsiPasteTarget = {
-  start(bytes: Uint8Array): Promise<Operation>;
+  start(
+    bytes: Uint8Array,
+    characterMs?: PasteCharacterInterval,
+  ): Promise<Operation>;
   wait(
     operation: Operation,
     signal: AbortSignal,
@@ -64,6 +80,7 @@ export function ansiPasteParams(
   bytes: Uint8Array,
   configuration: SerialConfiguration,
   writeWait: WriteWaitMode,
+  characterMs?: PasteCharacterInterval,
 ): PasteTransferParams {
   const lineBytesPerSecond = Math.floor(
     (Number(configuration.baudRate) * 2) / serialHalfBitsPerByte(configuration),
@@ -72,16 +89,19 @@ export function ansiPasteParams(
     1,
     Math.min(lineBytesPerSecond, MAX_PASTE_BYTES_PER_SECOND),
   );
-  const chunkBytes = Math.min(
-    MAX_PASTE_CHUNK_BYTES,
-    Math.max(1, Math.floor(bytesPerSecond / 10)),
-    bytes.length,
-  );
+  const chunkBytes = characterMs
+    ? 4
+    : Math.min(
+        MAX_PASTE_CHUNK_BYTES,
+        Math.max(1, Math.floor(bytesPerSecond / 10)),
+        bytes.length,
+      );
   return {
     bytesBase64: bytesToBase64(bytes),
     chunkBytes: String(chunkBytes),
     bytesPerSecond: String(bytesPerSecond),
-    interChunkMs: String(PASTE_INTERVAL_MS),
+    ...(characterMs && { utf8Characters: true }),
+    interChunkMs: characterMs ?? String(PASTE_INTERVAL_MS),
     writeWaitMs: sendWaitMs(configuration, chunkBytes, writeWait),
   };
 }
