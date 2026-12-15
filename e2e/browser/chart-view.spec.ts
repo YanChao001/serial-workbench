@@ -699,6 +699,96 @@ test("shipped chart acknowledges both pages and retains a visible sample gap acr
   await path.dispose();
 });
 
+test("candidate chart keeps paused readings through eviction and resumes the newest samples", async ({
+  page,
+}, info) => {
+  const { sample, read, payloads, open, pulls } = await chartFixture(page);
+  const batch = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      sample(String(first + i), 100 + first + i),
+    );
+  payloads.push(read("0", "0", batch(1, 24)), read("24", "25", batch(26, 8)));
+  const view = await open();
+  const follow = view.locator("#follow");
+  const cursor = view.locator("#cursor");
+  const zoom = view.locator("#zoom");
+  const readout = view.locator("#readout");
+  const rows = view.locator("#values tr");
+  const stats = view.locator("#statistics dd");
+  await expect(rows).toHaveCount(32);
+  await expect(follow).toHaveText("Pause");
+  await expect(cursor).toBeDisabled();
+  await follow.click();
+  await expect(follow).toHaveText("Resume");
+  await cursor.press("End");
+  for (let i = 0; i < 7; i++) await cursor.press("ArrowLeft");
+  await expect(cursor).toHaveValue("24");
+  await expect(readout).toContainText("#26 · 126 V");
+  await expect(readout).toContainText("Bytes [0, 2)");
+  await cursor.press("ArrowLeft");
+  await expect(cursor).toHaveValue("23");
+  await expect(readout).toContainText(/\b24\b.*124 V/);
+
+  const plot = view.locator("#plot");
+  const path = await recordPlot(plot);
+  const starts = (count: number) =>
+    path.evaluate(
+      (commands, n) =>
+        commands.slice(-n).flatMap((point, i) => (point.start ? [i] : [])),
+      count,
+    );
+  const probe = await holdPlot(plot);
+  await zoom.selectOption("16");
+  await probe.evaluate((p) => p.flush());
+  // 每个有效样本画一个点，暂停时另画一个游标圆环。
+  expect(await probe.evaluate((p) => p.read().points)).toBe(17);
+  expect(await starts(16)).toEqual([0, 9]);
+  await zoom.selectOption("0");
+  await probe.evaluate((p) => p.flush());
+  const frozen = await probe.evaluate((p) => p.read());
+  expect(frozen.points).toBe(17 + 33);
+  expect(await starts(32)).toEqual([0, 24]);
+  await page
+    .locator('iframe[title="Plugin view"]')
+    .screenshot({ path: info.outputPath("paused.png") });
+  await expect(stats.first()).toHaveText("101 V");
+  await expect(stats.last()).toContainText("1 / 33");
+
+  // 暂停显示仍须逐页确认。新窗口淘汰全部旧点，并在序号 98 留下另一个缺口。
+  const before = pulls();
+  payloads.push(
+    read("33", "33", batch(34, 64), true),
+    read("97", "98", batch(99, 64), true),
+    read("162", "162", batch(163, 1)),
+  );
+  await expect.poll(pulls).toBeGreaterThanOrEqual(before + 4);
+  expect(await probe.evaluate((p) => p.read())).toEqual(frozen);
+  await expect(rows.first()).toHaveText("1101");
+  await expect(rows.last()).toHaveText("33133");
+  await expect(stats.first()).toHaveText("101 V");
+  await expect(stats.last()).toContainText("1 / 33");
+  await switchToChinese(page);
+  await expect(view.locator("#plot")).toHaveAttribute("aria-label", /电压/);
+  await expect(cursor).toHaveValue("23");
+  await expect(readout).toContainText(/\b24\b.*124 V/);
+  await expect(rows).toHaveCount(32);
+
+  await follow.click();
+  await expect(cursor).toBeDisabled();
+  await expect(rows).toHaveCount(128);
+  await expect(rows.first()).toHaveText("35135");
+  await expect(rows.last()).toHaveText("163263");
+  await expect(stats.first()).toHaveText("135 V");
+  await expect(stats.last()).toContainText("1 / 129");
+  await probe.evaluate((p) => p.flush());
+  expect(await probe.evaluate((p) => p.read().points)).toBe(
+    frozen.points + 128,
+  );
+  expect(await starts(128)).toEqual([0, 63]);
+  await path.dispose();
+  await probe.dispose();
+});
+
 test("expired positions leave the ramp and sine visible without drawing across a gap", async ({
   page,
 }, info) => {

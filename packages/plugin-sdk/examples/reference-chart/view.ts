@@ -13,7 +13,35 @@ if (!status || !values || !statistics || !plot || !paint)
   throw new Error("Chart layout is missing");
 
 const trace = new VoltageWindow();
-const { samples } = trace;
+let samples = trace.samples;
+// 暂停只冻结显示。新页继续写入有界窗口与离屏表格，恢复时一次换回。
+let pendingRows: HTMLTableSectionElement | undefined;
+const controls = document.createElement("div");
+const follow = document.createElement("button");
+follow.id = "follow";
+follow.type = "button";
+follow.disabled = true;
+const zoom = document.createElement("select");
+zoom.id = "zoom";
+for (const size of [0, 64, 32, 16])
+  zoom.add(new Option(String(size), String(size)));
+const cursor = document.createElement("input");
+cursor.id = "cursor";
+cursor.type = "range";
+cursor.min = "0";
+const readout = document.createElement("span");
+readout.id = "readout";
+cursor.setAttribute("aria-controls", plot.id);
+controls.append(
+  follow,
+  " ",
+  zoom,
+  " ",
+  cursor,
+  document.createElement("br"),
+  readout,
+);
+plot.before(controls);
 let lost = false;
 let state: "waiting" | "reading" | "stopped" = "waiting";
 let summary = trace.statistics();
@@ -75,6 +103,17 @@ function pointFor(sample: (typeof samples)[number]) {
 }
 
 function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
+  const selected = pendingRows ? samples[cursor.valueAsNumber] : undefined;
+  const size = Number(zoom.value) || samples.length;
+  const start = Math.max(
+    0,
+    Math.min(
+      samples.length - size,
+      cursor.valueAsNumber - Math.floor(size / 2),
+    ),
+  );
+  const visible =
+    size < samples.length ? samples.slice(start, start + size) : samples;
   const { width, height } = canvas.getBoundingClientRect();
   const scale = devicePixelRatio || 1;
   const pixelsX = Math.ceil(width * scale);
@@ -88,9 +127,11 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   const metrics = summary.metrics;
   if (!metrics || width < 120 || height < 100) return;
   const style = getComputedStyle(canvas);
+  const voltages =
+    visible === samples ? undefined : visible.map((point) => point.voltage);
   const { labels, position } = voltageScale(
-    metrics.minimum,
-    metrics.maximum,
+    voltages ? Math.min(...voltages) : metrics.minimum,
+    voltages ? Math.max(...voltages) : metrics.maximum,
     current,
   );
   context.font = "12px system-ui";
@@ -101,8 +142,8 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     right = width - 16,
     top = 18;
   // 缺点统计包含首尾失效的位置，横轴只覆盖仍可绘制的点。内部断点保留原始间距。
-  const first = pointFor(samples[0]!).position;
-  const last = pointFor(samples[samples.length - 1]!).position;
+  const first = pointFor(visible[0]!).position;
+  const last = pointFor(visible[visible.length - 1]!).position;
   const span = Number(last - first) || 1;
   const firstLabel = String(first);
   const lastLabel = String(last);
@@ -142,7 +183,7 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   context.lineWidth = 2;
   context.beginPath();
   let previous: bigint | undefined;
-  for (const sample of samples) {
+  for (const sample of visible) {
     const point = pointFor(sample);
     point.x = left + (Number(point.position - first) / span) * (right - left);
     point.y = y(position(sample.voltage));
@@ -152,11 +193,17 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     previous = point.position;
   }
   context.stroke();
-  for (const sample of samples) {
+  for (const sample of visible) {
     const { x, y } = coordinates.get(sample)!;
     context.beginPath();
     context.arc(x, y, 2.5, 0, Math.PI * 2);
     context.fill();
+    if (sample === selected) {
+      context.beginPath();
+      context.strokeStyle = style.getPropertyValue("--ink");
+      context.arc(x, y, 5, 0, Math.PI * 2);
+      context.stroke();
+    }
   }
 }
 
@@ -183,6 +230,7 @@ function stopReading() {
   const [frameId] = window.location.hash.slice(1).split(".");
   window.parent.postMessage({ frameId, kind: "viewStopped" }, "*");
   state = "stopped";
+  updateControls();
   renderStatus();
 }
 function renderStatus() {
@@ -226,6 +274,70 @@ function renderStatistics(samplesChanged = true) {
   }
 }
 
+function updateCursor() {
+  const sample = samples[cursor.valueAsNumber];
+  if (!pendingRows || !sample) return;
+  const bytes = sample.bytes
+    ? " · " + (current.locale === "zh-CN" ? "字节 " : "Bytes ") + sample.bytes
+    : "";
+  const value = `#${sample.position} · ${current.reading(sample.voltage)} V${bytes}`;
+  setText(readout, value);
+  cursor.setAttribute("aria-valuetext", value);
+  render();
+}
+
+function updateControls() {
+  const zh = current.locale === "zh-CN";
+  const paused = !!pendingRows;
+  setText(follow, paused ? (zh ? "恢复" : "Resume") : zh ? "暂停" : "Pause");
+  follow.disabled = !samples.length || state === "stopped";
+  cursor.disabled = zoom.disabled = !paused || state === "stopped";
+  cursor.setAttribute("aria-label", zh ? "样本游标" : "Sample cursor");
+  zoom.setAttribute("aria-label", zh ? "显示点数" : "Visible points");
+  for (const option of Array.from(zoom.options)) {
+    const count = option.value;
+    setText(
+      option,
+      count === "0"
+        ? zh
+          ? "全部样本"
+          : "All samples"
+        : count + (zh ? " 点" : " points"),
+    );
+  }
+  if (paused) updateCursor();
+  else
+    setText(
+      readout,
+      state === "stopped"
+        ? ""
+        : zh
+          ? "暂停后可缩放和查看读数，后台继续采样。"
+          : "Pause to zoom and inspect points. Sampling continues.",
+    );
+}
+
+cursor.addEventListener("input", updateCursor);
+zoom.addEventListener("change", render);
+follow.addEventListener("click", () => {
+  if (pendingRows) {
+    values.replaceChildren(...Array.from(pendingRows.rows));
+    pendingRows = undefined;
+    samples = trace.samples;
+    summary = trace.statistics();
+    zoom.value = "0";
+    cursor.removeAttribute("aria-valuetext");
+  } else {
+    samples = samples.slice();
+    pendingRows = document.createElement("tbody");
+    for (const row of Array.from(values.rows))
+      pendingRows.append(row.cloneNode(true));
+    cursor.max = String(samples.length - 1);
+    cursor.value = cursor.max;
+  }
+  renderLocale(current.locale);
+});
+
 function renderLocale(locale: ViewLocale) {
   current = formats[locale] ??= createFormats(locale);
   const zh = locale === "zh-CN";
@@ -240,8 +352,8 @@ function renderLocale(locale: ViewLocale) {
     voltage: zh ? "电压（V）" : "Voltage (V)",
     "statistics-label": zh ? "统计" : "Statistics",
     "statistics-scope": zh
-      ? "横轴覆盖首末有效点。缺点统计包括当前窗口内的过期序号和无效样本。发布前的丢失没有派生序号。"
-      : "The axis spans the first and last valid points. Missing points include expired positions and invalid samples in this window. Loss before publication has no derived position.",
+      ? "缩放只改变曲线，统计包含整个样本窗口。缺点统计包括当前窗口内的过期序号和无效样本。发布前的丢失没有派生序号。"
+      : "Zoom affects the plot only. Statistics cover the whole sample window. Missing points include expired positions and invalid samples in this window. Loss before publication has no derived position.",
   };
   for (const [id, label] of Object.entries(labels)) {
     const element = document.getElementById(id);
@@ -255,6 +367,7 @@ function renderLocale(locale: ViewLocale) {
     const cell = values?.rows[index]?.cells[1];
     if (cell) setText(cell, current.reading(sample.voltage));
   });
+  updateControls();
   renderStatus();
   renderStatistics();
   render();
@@ -268,7 +381,9 @@ const view = connectDerivedView({
   onLocale: renderLocale,
   onPage(page, gap) {
     lost ||= gap !== undefined;
-    const changed = trace.append(page, values, current.reading);
+    const changed = trace.append(page, pendingRows ?? values, current.reading);
+    if (pendingRows) return;
+    if (follow.disabled && changed) follow.disabled = false;
     summary = trace.statistics();
     state = "reading";
     renderStatus();
