@@ -141,6 +141,9 @@ export function ProtocolByteMap({
               size="sm"
               data-field-role={role(field)}
               aria-pressed={field.id === selected?.id}
+              aria-describedby={
+                field.id === selected?.id ? id + "-field-details" : undefined
+              }
               className="h-auto min-h-7 max-w-full wrap-anywhere whitespace-normal"
               onClick={() => setSelectedId(field.id)}
             >
@@ -150,10 +153,10 @@ export function ProtocolByteMap({
         </div>
       ) : null}
 
-      <div id={id + "-field-details"} aria-live="polite">
+      <div aria-live="polite">
         {selected ? (
           <div className="grid min-w-0 gap-2 border-t pt-2 text-sm">
-            <div className="wrap-anywhere">
+            <div id={id + "-field-details"} className="wrap-anywhere">
               <p className="font-medium">{selected.id}</p>
               <p>
                 {selected.value}

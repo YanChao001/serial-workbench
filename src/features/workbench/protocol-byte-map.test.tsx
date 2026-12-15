@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
-import type { FieldReading } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
+import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { ProtocolByteMap } from "./protocol-byte-map";
 
 vi.mock("@/providers/i18n", async () => {
@@ -14,49 +14,38 @@ vi.mock("@/providers/i18n", async () => {
 afterEach(cleanup);
 
 it("keeps the role and exact original byte location for fields sharing a byte", async () => {
-  const readings = [
-    {
-      id: "header",
-      kind: "bytes",
-      bytes: { start: 0, end: 1 },
-      rawHex: "A5",
-      value: "A5",
-    },
-    {
-      id: "address",
-      kind: "bits",
-      bytes: { start: 1, end: 2 },
-      bits: { start: 8, end: 12 },
-      rawHex: "12",
-      value: "1",
-    },
-    {
-      id: "length",
-      kind: "bits",
-      bytes: { start: 1, end: 2 },
-      bits: { start: 12, end: 16 },
-      rawHex: "12",
-      value: "2",
-    },
-    {
-      id: "payload",
-      kind: "bytes",
-      bytes: { start: 2, end: 3 },
-      rawHex: "AB",
-      value: "AB",
-    },
-    {
-      id: "crc",
-      kind: "checksum",
-      bytes: { start: 4, end: 5 },
-      rawHex: "FF",
-      value: "FF",
-    },
-  ] satisfies FieldReading[];
+  const nibble = {
+    kind: "bits",
+    byteOffset: 1,
+    width: 1,
+    order: "big",
+    bitLength: 4,
+  };
+  const codec = compileProtocolFields({
+    version: "1",
+    byteLength: 6,
+    fields: [
+      { id: "header", kind: "bytes", byteOffset: 0, width: 1 },
+      { ...nibble, id: "address", bitOffset: 4 },
+      { ...nibble, id: "length", bitOffset: 0 },
+      { id: "payload", kind: "bytes", byteOffset: 2, width: 1 },
+      { id: "reading", kind: "bytes", byteOffset: 4, width: 1 },
+      {
+        id: "sum",
+        kind: "checksum",
+        byteOffset: 5,
+        algorithm: "sum",
+        order: "big",
+        coverageStart: 0,
+        coverageEnd: 5,
+      },
+    ],
+  });
+  const readings = codec.decode(Uint8Array.of(0xa5, 0x12, 0xab, 0, 0x34, 0x96));
   const user = userEvent.setup();
   render(
     <ProtocolByteMap
-      hex="A5 12 AB 00 FF"
+      hex="A5 12 AB 00 34 96"
       origin={9007199254740995n}
       readings={readings}
     />,
@@ -72,28 +61,38 @@ it("keeps the role and exact original byte location for fields sharing a byte", 
     ["address", "address"],
     ["length", "length"],
     ["payload", "payload"],
-    ["crc", "checksum"],
-  ]) {
-    expect(
-      fields.getByRole("button", { name }).getAttribute("data-field-role"),
-    ).toBe(role);
+    ["reading", "plain"],
+    ["sum", "checksum"],
+  ] as const) {
+    expect(fields.getByRole("button", { name })).toHaveAttribute(
+      "data-field-role",
+      role,
+    );
   }
-  expect(source.getByText("00").textContent).toBe("00");
+  expect(source.getByText("00")).toHaveAttribute("data-unclassified-bytes");
   expect(
-    source.getByRole("button", { name: "Inspect address bytes" }).textContent,
-  ).toBe("12");
+    source.getByRole("button", { name: "Inspect reading bytes" }),
+  ).toHaveAttribute("data-field-role", "plain");
 
-  await user.click(fields.getByRole("button", { name: "length" }));
-
+  for (const [name, value, bits] of [
+    ["address", "1", "[4, 8)"],
+    ["length", "2", "[0, 4)"],
+  ] as const) {
+    await user.click(fields.getByRole("button", { name }));
+    const segment = source.getByRole("button", {
+      name: `Inspect ${name} bytes`,
+      pressed: true,
+    });
+    expect(segment).toHaveTextContent("12");
+    expect(segment).toHaveAttribute("data-field-role", name);
+    expect(screen.getByText(value)).toBeVisible();
+    expect(
+      screen.getByText(
+        `Bytes [9007199254740996, 9007199254740997) · Field bits ${bits}`,
+      ),
+    ).toBeVisible();
+  }
   expect(
     source.queryByRole("button", { name: "Inspect address bytes" }),
   ).toBeNull();
-  expect(
-    source.getByRole("button", { name: "Inspect length bytes" }).textContent,
-  ).toBe("12");
-  expect(
-    screen.getByText(
-      "Bytes [9007199254740996, 9007199254740997) · Field bits [12, 16)",
-    ),
-  ).toBeTruthy();
 });
