@@ -1,3 +1,4 @@
+import { DEFAULT_CLIENT_PREFERENCES } from "@/lib/client-settings";
 import { expect, it } from "vitest";
 import type { WorkspaceDocument } from "@serial-workbench/contracts";
 import { diffWorkspaceImport } from "./workspace-import";
@@ -13,6 +14,52 @@ function document(): WorkspaceDocument {
     captures: [{ hostId: "host", kind: "capture", id: "capture-a" }],
   };
 }
+it.each([184, 224])(
+  "compares restored and explicitly chosen widths at %i px",
+  (sidebarWidth) => {
+    const legacy = document();
+    legacy.layout.sidebarWidth = sidebarWidth;
+    const manual = {
+      ...legacy,
+      layout: { ...legacy.layout, sidebarWidthCustom: true },
+    };
+    const current = DEFAULT_CLIENT_PREFERENCES.sidebarWidth;
+    const change = { section: "layout", key: "sidebarWidth", kind: "changed" };
+    expect(diffWorkspaceImport(legacy, manual)).toEqual([
+      { ...change, before: current, after: sidebarWidth },
+    ]);
+    expect(diffWorkspaceImport(manual, legacy)).toEqual([
+      { ...change, before: sidebarWidth, after: current },
+    ]);
+    for (const width of [184, 224, current]) {
+      expect(
+        diffWorkspaceImport(legacy, {
+          ...legacy,
+          layout: { ...legacy.layout, sidebarWidth: width },
+        }),
+      ).toEqual([]);
+    }
+    expect(legacy.layout).toEqual({ sidebarWidth, panelHeight: 192 });
+  },
+);
+it.each([
+  [300, 300],
+  [100, 120],
+  [400, 360],
+])("compares %i px by the effective sidebar width", (width, effective) => {
+  const draft = document();
+  draft.layout.sidebarWidth = width;
+  expect(
+    diffWorkspaceImport(draft, {
+      ...draft,
+      layout: {
+        ...draft.layout,
+        sidebarWidth: effective,
+        sidebarWidthCustom: true,
+      },
+    }),
+  ).toEqual([]);
+});
 it("distinguishes a compact workspace from an explicit height of 240 pixels", () => {
   const compact = document();
   compact.layout = {
@@ -77,7 +124,7 @@ it("compares imported fields against the current draft with values and stable id
       section: "layout",
       key: "sidebarWidth",
       kind: "changed",
-      before: 224,
+      before: DEFAULT_CLIENT_PREFERENCES.sidebarWidth,
       after: 300,
     },
     {

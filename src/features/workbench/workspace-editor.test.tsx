@@ -298,7 +298,7 @@ it("previews unchanged views and disambiguates scripts before applying a package
   );
   const layout = summary.getByText(/serial-workbench-configuration v1/);
   fireEvent.click(layout);
-  expect(summary.getByText(/Saved sidebar width 224 px/)).toBeVisible();
+  expect(summary.getByText(/Restored sidebar width 144 px/)).toBeVisible();
   const views = summary.getByRole("list", { name: "Views" });
   expect(views).toHaveTextContent("Motor · COM5");
   expect(views).toHaveTextContent("RX Text Auto · TX HEX");

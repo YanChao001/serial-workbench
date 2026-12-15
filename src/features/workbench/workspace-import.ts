@@ -1,5 +1,9 @@
 import type { WorkspaceDocument } from "@serial-workbench/contracts";
-import { restorePanelHeight, sameJsonValue } from "./workspace-model";
+import {
+  restorePanelHeight,
+  sameJsonValue,
+  workspaceSidebarWidth,
+} from "./workspace-model";
 
 /** 只用于查询分流和预览显示，格式与内容均由 Host 校验。 */
 export function workspaceImportHeader(json: string): {
@@ -81,8 +85,8 @@ export function diffWorkspaceImport(
   compare(
     "layout",
     "sidebarWidth",
-    draft.layout.sidebarWidth,
-    candidate.layout.sidebarWidth,
+    workspaceSidebarWidth(draft.layout),
+    workspaceSidebarWidth(candidate.layout),
   );
   compare(
     "layout",

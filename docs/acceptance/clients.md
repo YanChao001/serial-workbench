@@ -91,6 +91,12 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
 
+## 布局恢复（SESS-08）
+
+- 比较旧工作区的 184 和 224 px 默认侧栏，预览应忽略两者之间的差异。手动设为同一数字时，预览须显示从当前默认宽度到手动宽度的变化，反向导入同理。
+- 配置摘要显示恢复后的宽度，按工作台的上下限计算。仅预览不写回。见 `workspace-import.test.ts` 和 `workspace-configuration.spec.ts`。
+- 待验列宽与显隐、跨窗独立阅读位置、布局版本冲突和缺插件恢复。
+
 ## 跨窗查看会话（SESS-01）
 
 - 在本机在线标签上右键或按 Shift+F10，选择「在另一窗口打开」。目标窗口即使停在设置页，也应切到工作台并选中该会话。源标签和未发草稿保留，两窗均无额外连接、发送或断开。
