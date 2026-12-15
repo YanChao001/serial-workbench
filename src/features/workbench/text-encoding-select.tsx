@@ -1,3 +1,4 @@
+import { formatHex } from "@serial-workbench/host-client";
 import type { TextEncoding } from "@serial-workbench/contracts";
 import {
   Select,
@@ -10,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  createTextDecoder,
   ENCODING_NAMES,
   isTextEncoding,
   TEXT_ENCODINGS,
@@ -25,6 +27,13 @@ type EncodingEvidenceLabels = Record<
   | "encodingEvidenceGuess",
   string
 >;
+
+// The sample stores one byte per character. A cut through a multibyte
+// character should not turn a valid candidate into an apparent decode error.
+function samplePreview(bytes: Uint8Array, encoding: TextEncoding) {
+  const decoded = createTextDecoder(encoding).decode(bytes, { stream: true });
+  return JSON.stringify(decoded).slice(1, -1);
+}
 
 export function TextEncodingSelect({
   value,
@@ -44,10 +53,20 @@ export function TextEncodingSelect({
   automatic?: string;
   automaticValue?: string;
   hint?: string;
-  evidence?: { detection: EncodingDetection; labels: EncodingEvidenceLabels };
+  evidence?: {
+    detection: EncodingDetection;
+    labels: EncodingEvidenceLabels;
+    sample: string;
+  };
   disabled?: boolean;
 }) {
   const candidates = evidence?.detection.candidates ?? [];
+  const prefix = evidence?.sample
+    ? Uint8Array.from(evidence.sample.slice(0, 12), (char) =>
+        char.charCodeAt(0),
+      )
+    : undefined;
+  const current = value ?? evidence?.detection.encoding;
   return (
     <Select
       disabled={disabled}
@@ -84,6 +103,18 @@ export function TextEncodingSelect({
                   {evidence.detection.reason === "pending" &&
                     ` · ${evidence.labels.encodingEvidencePending}`}
                 </span>
+                {prefix && current && (
+                  <>
+                    <code className="block text-xs break-words">
+                      HEX {formatHex(prefix)}
+                      {evidence.sample.length > prefix.length ? " …" : ""}
+                    </code>
+                    <span className="block break-all">
+                      {ENCODING_NAMES[current]} ·{" "}
+                      <bdi>{samplePreview(prefix, current)}</bdi>
+                    </span>
+                  </>
+                )}
               </SelectLabel>
               {candidates.map(({ encoding, reason, confidence }) => {
                 const name = ENCODING_NAMES[encoding];
@@ -100,12 +131,24 @@ export function TextEncodingSelect({
                     aria-label={name}
                     aria-description={detail}
                   >
-                    {name}
-                    <span
-                      aria-hidden="true"
-                      className="text-muted-foreground text-xs"
-                    >
-                      {detail}
+                    <span className="grid min-w-0">
+                      <span>
+                        {name}{" "}
+                        <span
+                          aria-hidden="true"
+                          className="text-muted-foreground text-xs"
+                        >
+                          {detail}
+                        </span>
+                      </span>
+                      {prefix && (
+                        <bdi
+                          aria-hidden="true"
+                          className="max-w-60 truncate font-mono text-xs"
+                        >
+                          {samplePreview(prefix, encoding)}
+                        </bdi>
+                      )}
                     </span>
                   </SelectItem>
                 );
