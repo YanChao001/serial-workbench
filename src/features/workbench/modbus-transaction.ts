@@ -28,6 +28,7 @@ export type ModbusTransactionAccess = Pick<
   target: Target;
   configurationRevision: string;
   feed?: RegisterFeed;
+  followOnly?: boolean;
   startEventSeq: string;
   available: boolean;
   requireAllowed: (input: HostInvocation, signal: AbortSignal) => Promise<void>;
