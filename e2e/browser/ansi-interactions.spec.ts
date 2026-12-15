@@ -101,6 +101,51 @@ async function openAnsi(
   };
 }
 
+test("ANSI and HEX share the original RX bytes and restore display without keyboard consent", async ({
+  page,
+}) => {
+  const ansi = await openAnsi(page);
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const keyboard = ansi.viewer.getByRole("switch", {
+    name: "Send keyboard input",
+  });
+  await keyboard.click();
+  await expect(ansi.input).toBeFocused();
+  const first = "\x1b[31mA\rB\x1b[";
+  const tail = "32mC\x1b[0mD";
+  await ansi.feed(first);
+  await expect(ansi.rows.locator(".xterm-fg-1")).toHaveText("B");
+
+  const hex = receive.getByRole("radio", { name: "HEX", exact: true });
+  await hex.click();
+  await expect(ansi.viewer).toHaveCount(0);
+  await expect(hex).toBeFocused();
+  const log = receive.getByRole("log");
+  const raw = log.locator(
+    '[data-direction="rx"][data-offset="0"] [data-hex-byte-start="0"]',
+  );
+  const prefix = "1B 5B 33 31 6D 41 0D 42 1B 5B";
+  await expect(raw).toHaveText(prefix);
+  await ansi.feed(tail);
+  // Contiguous RX events share a row. The overwritten A and both CSI sequences survive.
+  await expect(raw).toHaveText(prefix + " 33 32 6D 43 1B 5B 30 6D 44");
+
+  await receive.getByRole("button", { name: "Display options" }).click();
+  await page.getByRole("button", { name: "ANSI terminal" }).click();
+  await page.keyboard.press("Escape");
+  await expect(ansi.rows.locator(":scope > div").first()).toHaveText("BCD");
+  await expect(ansi.rows.locator(".xterm-fg-1")).toHaveText("B");
+  await expect(ansi.rows.locator(".xterm-fg-2")).toHaveText("C");
+  await expect(keyboard).not.toBeChecked();
+  await ansi.input.press("X");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+  ).toBe(1);
+});
+
 test("ANSI reports local window sizes only after explicit session consent", async ({
   page,
 }) => {
