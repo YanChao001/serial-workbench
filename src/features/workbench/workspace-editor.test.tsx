@@ -1,9 +1,14 @@
-import { StrictMode, useState, type ContextType } from "react";
+import {
+  StrictMode,
+  useState,
+  type ContextType,
+  type ReactElement,
+} from "react";
 import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderUI,
   screen,
   waitFor,
   within,
@@ -31,6 +36,15 @@ import {
 } from "@/providers/unsaved-work-context";
 
 afterEach(cleanup);
+function render(element: ReactElement) {
+  return renderUI(element, {
+    wrapper: ({ children }) => (
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        {children}
+      </I18nContext.Provider>
+    ),
+  });
+}
 beforeEach(() => {
   render(<Toaster />);
 });
@@ -243,6 +257,66 @@ function base(): WorkspaceDocumentResult {
   };
 }
 
+it("keeps incomplete widths out of saved layouts and preserves the other workspace settings", async () => {
+  const original = base();
+  const save = vi.fn(
+    async (snapshot: WorkspaceDocumentResult, value: WorkspaceDocument) => ({
+      ...snapshot,
+      document: { revision: "8", value },
+    }),
+  );
+  render(<WorkspaceEditor base={original} labels={labels} onSave={save} />);
+  fireEvent.click(screen.getByText("Field table columns"));
+  const width = screen.getByLabelText("Field width (px)");
+  const submit = screen.getByRole("button", { name: labels.save });
+  fireEvent.click(screen.getByLabelText("Show unit"));
+  for (const value of ["63", "641", "6e1", "96.5"]) {
+    fireEvent.change(width, { target: { value } });
+    expect(width).toHaveAttribute("aria-invalid", "true");
+    expect(submit).toBeDisabled();
+  }
+  fireEvent.change(width, { target: { value: "64" } });
+  fireEvent.change(screen.getByLabelText("Details width (px)"), {
+    target: { value: "640" },
+  });
+  expect(save).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(submit));
+  expect(save).toHaveBeenCalledWith(
+    original,
+    {
+      ...original.document.value,
+      layout: {
+        ...original.document.value.layout,
+        fieldColumns: { nameWidth: 64, detailsWidth: 640, hideUnit: true },
+      },
+    },
+    expect.any(AbortSignal),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Reset columns" }));
+  expect(width).toHaveValue("");
+  expect(screen.getByLabelText("Show unit")).toBeChecked();
+  await act(async () => fireEvent.click(submit));
+  expect(save.mock.calls[1]?.[1].layout).toStrictEqual(
+    original.document.value.layout,
+  );
+});
+
+it("discards invalid input and returns cleared column widths to automatic sizing", () => {
+  const original = base();
+  render(<WorkspaceEditor base={original} labels={labels} onSave={vi.fn()} />);
+  fireEvent.click(screen.getByText("Field table columns"));
+  const width = screen.getByLabelText("Value width (px)");
+  const discard = screen.getByRole("button", { name: labels.discard });
+  fireEvent.change(width, { target: { value: "5" } });
+  fireEvent.click(discard);
+  expect(width).toHaveValue("");
+  expect(discard).toBeDisabled();
+  fireEvent.change(width, { target: { value: "128" } });
+  expect(discard).toBeEnabled();
+  fireEvent.change(width, { target: { value: "" } });
+  expect(discard).toBeDisabled();
+});
+
 function packageFixture() {
   const original = base();
   const workspace = original.document.value;
@@ -276,15 +350,13 @@ it("previews unchanged views and disambiguates scripts before applying a package
   const apply = vi.fn();
   const save = vi.fn();
   render(
-    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
-      <WorkspaceEditor
-        base={original}
-        labels={labels}
-        onPreviewImport={async () => preview}
-        onApplyConfiguration={apply}
-        onSave={save}
-      />
-    </I18nContext.Provider>,
+    <WorkspaceEditor
+      base={original}
+      labels={labels}
+      onPreviewImport={async () => preview}
+      onApplyConfiguration={apply}
+      onSave={save}
+    />,
   );
   clickFileAction(labels.import);
   fireEvent.change(configurationContent(), {
@@ -342,14 +414,12 @@ it("keeps the input but drops stale results when a dependency recheck fails", as
       scriptStatuses: ["matched", "matched"],
     });
   render(
-    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
-      <WorkspaceEditor
-        base={original}
-        labels={labels}
-        onPreviewImport={inspect}
-        onApplyConfiguration={apply}
-      />
-    </I18nContext.Provider>,
+    <WorkspaceEditor
+      base={original}
+      labels={labels}
+      onPreviewImport={inspect}
+      onApplyConfiguration={apply}
+    />,
   );
   clickFileAction(labels.import);
   fireEvent.change(configurationContent(), { target: { value: json } });

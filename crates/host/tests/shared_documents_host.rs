@@ -1240,19 +1240,38 @@ async fn legacy_workspace_preview_requires_a_fresh_revision_after_a_layout_edit(
     let mut custom = legacy.clone();
     custom.layout.sidebar_width_custom = true;
     custom.layout.panel_height_custom = true;
-    let winner = save(&f.second, &target, &host, 0, json!(custom)).await;
+    let mut custom = json!(custom);
+    custom["layout"]["fieldColumns"] = json!({
+        "nameWidth": 128, "valueWidth": 640, "qualityWidth": 64,
+        "unitWidth": 80, "detailsWidth": 240, "hideUnit": true, "hideDetails": true
+    });
+    let winner = save(&f.second, &target, &host, 0, custom.clone()).await;
     assert_eq!(winner.state, OperationState::Succeeded);
     let stale = save(&f.first, &target, &host, 0, candidate).await;
     assert_eq!(stale.state, OperationState::Failed);
     assert_eq!(stale.error.unwrap().code, "REVISION_CONFLICT");
     let saved = current().await;
     assert_eq!(saved["document"]["revision"], "1");
-    assert_eq!(saved["document"]["value"], json!(custom));
+    assert_eq!(saved["document"]["value"], custom);
     let exported = export().await;
     assert_eq!(
         read(&f.first, &target, "workspace.importPreview", exported).await,
-        json!(custom)
+        custom
     );
+
+    let mut invalid = envelope.clone();
+    invalid["value"]["layout"]["fieldColumns"] = json!({"valueWidth": 641});
+    let reply = f
+        .first
+        .request(RpcRequest::Query(query(
+            &f.first,
+            &target,
+            "workspace.importPreview",
+            json!({"json":invalid.to_string()}),
+        )))
+        .await
+        .unwrap();
+    assert!(matches!(reply, RpcReply::Failure { error, .. } if error.code == "INVALID_DOCUMENT"));
 
     let reviewed = preview().await;
     assert_eq!(&reviewed, value);

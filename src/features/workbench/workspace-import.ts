@@ -94,6 +94,15 @@ export function diffWorkspaceImport(
     restorePanelHeight(draft.layout),
     restorePanelHeight(candidate.layout),
   );
+  function columns({ layout }: WorkspaceDocument) {
+    const {
+      hideUnit = false,
+      hideDetails = false,
+      ...widths
+    } = layout.fieldColumns ?? {};
+    return { ...widths, hideUnit, hideDetails };
+  }
+  compare("layout", "fieldColumns", columns(draft), columns(candidate));
   collection(
     "captures",
     draft.captures,

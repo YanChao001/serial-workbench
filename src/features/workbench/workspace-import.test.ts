@@ -60,6 +60,25 @@ it.each([
     }),
   ).toEqual([]);
 });
+it("compares saved column widths and visibility without reporting implicit defaults", () => {
+  const draft = document();
+  const candidate = document();
+  candidate.layout.fieldColumns = { hideUnit: false };
+  expect(diffWorkspaceImport(draft, candidate)).toEqual([]);
+  candidate.layout.fieldColumns = { hideUnit: true, valueWidth: 184 };
+  expect(diffWorkspaceImport(draft, candidate)).toEqual([
+    {
+      section: "layout",
+      key: "fieldColumns",
+      kind: "changed",
+      before: { hideUnit: false, hideDetails: false },
+      after: { hideUnit: true, hideDetails: false, valueWidth: 184 },
+    },
+  ]);
+  expect(withPanelHeight(candidate.layout, 270).fieldColumns).toEqual(
+    candidate.layout.fieldColumns,
+  );
+});
 it("distinguishes a compact workspace from an explicit height of 240 pixels", () => {
   const compact = document();
   compact.layout = {

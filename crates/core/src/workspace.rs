@@ -19,7 +19,77 @@ pub struct LayoutTemplate {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[specta(optional)]
     pub panel_height_custom: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "FieldColumns")]
+    #[specta(type = FieldColumns, optional)]
+    pub field_columns: Option<FieldColumns>,
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FieldColumns {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "column_width"
+    )]
+    #[schemars(with = "u16", range(min = 64, max = 640))]
+    #[specta(type = u16, optional)]
+    pub name_width: Option<u16>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "column_width"
+    )]
+    #[schemars(with = "u16", range(min = 64, max = 640))]
+    #[specta(type = u16, optional)]
+    pub value_width: Option<u16>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "column_width"
+    )]
+    #[schemars(with = "u16", range(min = 64, max = 640))]
+    #[specta(type = u16, optional)]
+    pub unit_width: Option<u16>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "column_width"
+    )]
+    #[schemars(with = "u16", range(min = 64, max = 640))]
+    #[specta(type = u16, optional)]
+    pub quality_width: Option<u16>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "column_width"
+    )]
+    #[schemars(with = "u16", range(min = 64, max = 640))]
+    #[specta(type = u16, optional)]
+    pub details_width: Option<u16>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub hide_unit: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub hide_details: bool,
+}
+
+fn column_width<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
+    let width = u16::deserialize(d)?;
+    if !(64..=640).contains(&width) {
+        return Err(serde::de::Error::custom(
+            "Column width must be 64 to 640 px",
+        ));
+    }
+    Ok(Some(width))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkspaceChartFormat {
@@ -111,6 +181,7 @@ impl Default for WorkspaceDocument {
                 sidebar_width_custom: false,
                 panel_height: 240,
                 panel_height_custom: false,
+                field_columns: None,
             },
             captures: Vec::new(),
         }
@@ -186,6 +257,45 @@ mod tests {
         ] {
             chart.fields = fields;
             assert!(chart.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn field_columns_preserve_explicit_sizes_and_reject_invalid_layouts() {
+        use serde_json::json;
+
+        for key in [
+            "nameWidth",
+            "valueWidth",
+            "unitWidth",
+            "qualityWidth",
+            "detailsWidth",
+        ] {
+            for width in [64, 640] {
+                let saved = json!({(key): width});
+                let columns: super::FieldColumns = serde_json::from_value(saved.clone()).unwrap();
+                assert_eq!(serde_json::to_value(columns).unwrap(), saved);
+            }
+            for width in [
+                json!(63),
+                json!(641),
+                json!(125.5),
+                json!("128"),
+                json!(null),
+            ] {
+                assert!(
+                    serde_json::from_value::<super::FieldColumns>(json!({(key): width})).is_err()
+                );
+            }
+        }
+        let mut layout = json!({"sidebarWidth": 144, "panelHeight": 240});
+        for columns in [
+            json!(null),
+            json!({"hideQuality": true}),
+            json!({"hideUnit": 1}),
+        ] {
+            layout["fieldColumns"] = columns;
+            assert!(serde_json::from_value::<LayoutTemplate>(layout.clone()).is_err());
         }
     }
 

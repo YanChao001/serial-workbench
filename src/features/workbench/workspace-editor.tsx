@@ -55,6 +55,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { useI18n } from "@/providers/i18n";
+import { FieldColumnsEditor, type InvalidWidths } from "./field-columns-editor";
+import { FieldColumnsSummary } from "./field-columns-summary";
 import { stateScopeKey } from "@/lib/host-scope";
 import { receiveEncodingFor } from "@/lib/text-encoding";
 import { diffWorkspaceImport, workspaceImportHeader } from "./workspace-import";
@@ -305,6 +308,9 @@ function WorkspaceEditorDraft({
   saveAs,
   experimentEntry,
 }: WorkspaceEditorProps) {
+  const { t } = useI18n();
+  const [invalidWidths, setInvalidWidths] = useState<InvalidWidths>({});
+  const invalidColumns = Object.keys(invalidWidths).length > 0;
   const [original, setOriginal] = useState(base);
   const [conflicted, setConflicted] = useState(false);
   const [latestVersion, setLatestVersion] = useState<{
@@ -392,6 +398,7 @@ function WorkspaceEditorDraft({
       !pending.current &&
       !importPending.current &&
       !(importOpen && importJson) &&
+      !invalidColumns &&
       sameWorkspace(previousDraft, original.document.value) &&
       (value === undefined
         ? sameWorkspace(draft, original.document.value)
@@ -428,7 +435,8 @@ function WorkspaceEditorDraft({
     (item) => item.bindingId === view?.bindingId,
   );
   const bindingLabel = binding?.portName ?? bindingChoices[0]?.label;
-  const dirty = !sameWorkspace(draft, original.document.value);
+  const dirty =
+    invalidColumns || !sameWorkspace(draft, original.document.value);
   // 用户手动改回旧值时允许继续打字，退出已无修改的编辑器时才释放旧版本。
   const releaseUnchanged = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
@@ -519,6 +527,7 @@ function WorkspaceEditorDraft({
       throw new Error(labels.editedWhileSaving ?? "New changes need saving");
   }
   function restoreDocument(result: WorkspaceDocumentResult) {
+    setInvalidWidths({});
     if (packagePreview) setCandidate(undefined);
     setOriginal(result);
     change(result.document.value);
@@ -657,6 +666,7 @@ function WorkspaceEditorDraft({
   function changeName(item: (typeof importChanges)[number]) {
     if (item.key === "$order") return labels.order ?? "Order";
     if (item.section === "layout") {
+      if (item.key === "fieldColumns") return t("workbench.columns.title");
       if (item.key === "sidebarWidth") return labels.sidebarWidth;
       if (item.key === "panelHeight") return labels.panelHeight;
     }
@@ -683,6 +693,7 @@ function WorkspaceEditorDraft({
     captures: labels.captures ?? "Capture references",
   };
   function discard() {
+    setInvalidWidths({});
     // 编辑期间保留原修订以检测冲突。明确放弃后才采用已收到的较新版本。
     if (hasNewerBase()) restoreDocument(base);
     else change(original.document.value);
@@ -697,7 +708,9 @@ function WorkspaceEditorDraft({
         ? candidate && canApplyImport
           ? applyImport
           : undefined
-        : save,
+        : invalidColumns
+          ? undefined
+          : save,
     discard: () => {
       discard();
       cancelImport();
@@ -1216,6 +1229,16 @@ function WorkspaceEditorDraft({
               </fieldset>
             )}
           </div>
+          <FieldColumnsEditor
+            layout={draft.layout}
+            disabled={locked}
+            invalid={invalidWidths}
+            onInvalid={(next) => {
+              setSaved(false);
+              setInvalidWidths(next);
+            }}
+            onChange={(layout) => change({ ...draft, layout })}
+          />
         </fieldset>
         {importOpen && (
           <section
@@ -1329,6 +1352,27 @@ function WorkspaceEditorDraft({
                                   }[item.kind]}
                               </span>
                             </div>
+                            {item.section === "layout" &&
+                              item.key === "fieldColumns" && (
+                                <>
+                                  <div>
+                                    <span className="me-1 text-muted-foreground">
+                                      {labels.before ?? "Current draft"}
+                                    </span>
+                                    <FieldColumnsSummary
+                                      columns={draft.layout.fieldColumns}
+                                    />
+                                  </div>
+                                  <div>
+                                    <span className="me-1 text-muted-foreground">
+                                      {labels.after ?? "Import candidate"}
+                                    </span>
+                                    <FieldColumnsSummary
+                                      columns={candidate?.layout.fieldColumns}
+                                    />
+                                  </div>
+                                </>
+                              )}
                             {item.section === "name" &&
                               item.kind !== "added" && (
                                 <div>
@@ -1444,7 +1488,7 @@ function WorkspaceEditorDraft({
                   ref={fileActionsButton}
                   size="sm"
                   variant="outline"
-                  disabled={locked}
+                  disabled={locked || invalidColumns}
                 >
                   {labels.fileActions ?? "Files"}
                   <ChevronDown aria-hidden="true" />
@@ -1537,10 +1581,10 @@ function WorkspaceEditorDraft({
                 <Undo2 aria-hidden="true" />
                 {labels.discard}
               </Button>
-              {saveAs?.(locked)}
+              {saveAs?.(locked || invalidColumns)}
               <Button
                 size="sm"
-                disabled={locked || !dirty || !onSave}
+                disabled={locked || invalidColumns || !dirty || !onSave}
                 onClick={() => void save().catch(() => {})}
               >
                 <Save aria-hidden="true" />

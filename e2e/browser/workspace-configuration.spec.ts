@@ -39,7 +39,11 @@ const configuration: WorkspaceConfiguration = {
   workspace: {
     ...defaults.workspace,
     name: "Imported bench",
-    layout: { sidebarWidth: 184, panelHeight: 192 },
+    layout: {
+      sidebarWidth: 184,
+      panelHeight: 192,
+      fieldColumns: { nameWidth: 168, hideDetails: true },
+    },
     bindings: [
       {
         bindingId: "meter",
@@ -555,6 +559,9 @@ test("exports a selected command and previews a configuration package before app
   await layoutSummary.click();
   await expect(
     workspace.getByText(/Restored sidebar width 144 px/),
+  ).toBeVisible();
+  await expect(
+    workspace.getByText(/Field table columns · Field 168 px · Details Hidden/),
   ).toBeVisible();
   await layoutSummary.click();
   await expect(

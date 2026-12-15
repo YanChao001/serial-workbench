@@ -3115,6 +3115,17 @@ export const en = {
   "workbench.fieldTable.waiting": "Waiting for the next complete frame.",
   "workbench.fieldTable.decodeFailed":
     "The current frame could not be decoded.",
+  "workbench.columns.title": "Field table columns",
+  "workbench.columns.details": "Details",
+  "workbench.columns.hidden": "Hidden",
+  "workbench.columns.auto": "Auto",
+  "workbench.columns.hint":
+    "Enter whole pixels from 64 to 640. Leave blank for automatic width.",
+  "workbench.columns.error": "Check column widths",
+  "workbench.columns.width": "{column} width (px)",
+  "workbench.columns.showUnit": "Show unit",
+  "workbench.columns.showDetails": "Show details",
+  "workbench.columns.reset": "Reset columns",
   "workbench.fieldTable.unit": "Unit",
   "workbench.fieldTable.quality": "Quality",
   "workbench.fieldTable.actions": "Actions",
