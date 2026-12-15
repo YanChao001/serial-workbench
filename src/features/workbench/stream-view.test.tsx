@@ -637,8 +637,9 @@ it.each([
     expected: ["时间未知", "7 ns", "时间未知"],
   },
 ])(
-  "renders compact $locale $mode time labels without technical disclosures",
-  ({ mode, timeDetails, missingTime, expected }) => {
+  "renders compact $locale $mode time labels with source precision only on recorded events",
+  ({ locale, mode, timeDetails, missingTime, expected }) => {
+    const hostRead = locale === "zh" ? "主机收块" : "Host read";
     const later: StreamItem = {
       ...second,
       event: {
@@ -660,7 +661,7 @@ it.each([
     render(
       <StreamView
         items={[first, later, gap]}
-        labels={labels}
+        labels={{ ...labels, receiveTimeHostRead: hostRead }}
         presentationLabels={{ ...presentationLabels, missingTime }}
         mode="hex"
       />,
@@ -682,7 +683,8 @@ it.each([
     expect(screen.queryByTitle(timeDetails)).not.toBeInTheDocument();
     summaries.forEach((summary, index) => {
       expect(summary).toHaveTextContent(expected[index]!);
-      expect(summary).not.toHaveAttribute("title");
+      if (index === 2) expect(summary).not.toHaveAttribute("title");
+      else expect(summary).toHaveAttribute("title", hostRead + " · 1 ns");
     });
   },
 );

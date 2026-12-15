@@ -1336,7 +1336,7 @@ for (const paired of [true, false]) {
   test(`replay TX copies and bookmarks the ${paired ? "original intent" : "standalone receipt"}`, async ({
     page,
   }) => {
-    const sent = "2026-11-10T10:00:01Z";
+    const sent = "2026-11-08T05:06:07.123456789Z";
     const settled = "2026-11-10T10:00:02Z";
     const expected = paired ? sent : settled;
     const kinds = paired ? (["tx_intent", "tx"] as const) : (["tx"] as const);
@@ -1345,6 +1345,7 @@ for (const paired of [true, false]) {
       if (item.kind !== "source") throw new Error("Missing TX");
       const event = item.event;
       event.time.receivedWallTime = kind === "tx_intent" ? sent : settled;
+      event.time.precision.resolutionNs = kind === "tx_intent" ? "1000" : "1";
       return {
         kind: "inline",
         record: {
@@ -1363,6 +1364,10 @@ for (const paired of [true, false]) {
     const bytes = tx.locator("[data-hex-source]");
     await expect(bytes).toHaveText("48 65 6C 6C 6F");
     await expect(tx.locator("time")).toHaveAttribute("datetime", expected);
+    await expect(tx.locator("time")).toHaveAttribute(
+      "title",
+      paired ? "Host read · 1000 ns" : "Host read · 1 ns",
+    );
     const menu = page.getByRole("menu", { name: "Receive actions" });
     async function openSelection() {
       await expect(menu).toBeHidden();
