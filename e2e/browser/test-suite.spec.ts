@@ -262,25 +262,38 @@ test("stopping awaits the active Host operation before classifying cancellation 
   expect(await suiteCalls(page)).toHaveLength(1);
 });
 
-test("an authoritative configuration revision change prevents any suite admission", async ({
-  page,
-}) => {
-  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
-  const dialog = await openSuite(page);
-  await dialog.getByRole("button", { name: "Load example" }).click();
-  await page.evaluate(() => {
-    window.workbenchFixture.suiteConfigurationRevision = "92";
+for (const condition of [
+  "configuration change",
+  "file protocol lease",
+] as const)
+  test(`an authoritative ${condition} prevents any suite admission`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {
+      automation: { action, state: "ready" },
+    });
+    const dialog = await openSuite(page);
+    await dialog.getByRole("button", { name: "Load example" }).click();
+    await page.evaluate((reason) => {
+      if (reason === "configuration change")
+        window.workbenchFixture.suiteConfigurationRevision = "92";
+      else window.workbenchFixture.automationProtocolLease = "active";
+    }, condition);
+    await dialog.getByRole("button", { name: "Run suite" }).click();
+    const results = dialog.getByRole("table", { name: "Case results" });
+    await expect(
+      results.getByRole("row", {
+        name:
+          condition === "file protocol lease"
+            ? /Echo 53 Unverified A file protocol took exclusive control/
+            : /Echo 53 Unverified scope_unverified/,
+      }),
+    ).toBeVisible();
+    await expect(
+      results.getByRole("row", { name: /Echo 54 Skipped/ }),
+    ).toBeVisible();
+    expect(await suiteCalls(page)).toHaveLength(0);
   });
-  await dialog.getByRole("button", { name: "Run suite" }).click();
-  const results = dialog.getByRole("table", { name: "Case results" });
-  await expect(
-    results.getByRole("row", { name: /Echo 53 Unverified scope_unverified/ }),
-  ).toBeVisible();
-  await expect(
-    results.getByRole("row", { name: /Echo 54 Skipped/ }),
-  ).toBeVisible();
-  expect(await suiteCalls(page)).toHaveLength(0);
-});
 
 test("a confirmed write without an assertion cannot supply a later case's reply", async ({
   page,

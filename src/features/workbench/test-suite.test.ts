@@ -28,6 +28,37 @@ const plan = () =>
     }),
   );
 
+it("reports protocol ownership without invoking a case or leaking its error text", async () => {
+  const invoke = vi.fn();
+  const report = await runTestSuite(
+    plan(),
+    {
+      prepare: vi
+        .fn()
+        .mockRejectedValue({
+          code: "FILE_PROTOCOL_CONFLICT",
+          message: "private",
+        }),
+      invoke,
+      observe: vi.fn(),
+      cancel: vi.fn(),
+    },
+    AbortSignal.timeout(5000),
+    vi.fn(),
+    vi.fn(),
+  ).finished;
+  expect(invoke).not.toHaveBeenCalled();
+  expect(report.cases.map((entry) => entry.status)).toEqual([
+    "unverified",
+    "skipped",
+    "skipped",
+  ]);
+  for (const output of [suiteJUnit(report), suiteHtml(report, [report])]) {
+    expect(output).toContain("FILE_PROTOCOL_CONFLICT");
+    expect(output).not.toContain("private");
+  }
+});
+
 it("runs the ordered suite through real case results and exports observed failure and skip", async () => {
   const invoke = vi
     .fn()

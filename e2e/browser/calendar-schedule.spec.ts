@@ -192,7 +192,7 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   expect(await invocationCount(page, calendarTaskAction)).toBe(1);
 });
 
-test("a changed authoritative session revision blocks schedule admission", async ({
+test("a file protocol lease or changed authoritative session revision blocks schedule admission", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
@@ -203,6 +203,15 @@ test("a changed authoritative session revision blocks schedule admission", async
     .fill(once);
   await dialog.getByRole("textbox", { name: "Bytes to send (HEX)" }).fill("AA");
   await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = "revoking";
+  });
+  await dialog.getByRole("button", { name: "Arm schedule" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    /file protocol took exclusive control/,
+  );
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = undefined;
     window.workbenchFixture.calendarSessionRevision = "99";
   });
   await dialog.getByRole("button", { name: "Arm schedule" }).click();

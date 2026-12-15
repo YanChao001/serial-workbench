@@ -44,6 +44,7 @@ type Access = RuleTaskAccess &
     port: string;
     prepare: (
       definition: string,
+      effect: "send" | "notify" | "action",
       signal: AbortSignal,
     ) => Promise<HostInvocation>;
     cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
@@ -255,7 +256,7 @@ export function RuleTriggerTool({
           return;
         }
       }
-      const input = await access.prepare(definition, signal);
+      const input = await access.prepare(definition, validated.effect, signal);
       signal.throwIfAborted();
       current.phase = "submitting";
       setStarting("submitting");

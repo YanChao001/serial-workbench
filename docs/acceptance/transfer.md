@@ -12,6 +12,8 @@
 
 ## 文件协议独占会话（XFER-10）
 
+**自动化任务启动前复查。** 用 `pnpm test:ui calendar-schedule.spec.ts rule-trigger.spec.ts test-suite.spec.ts repeat-send.spec.ts --workers=2`。保持工作台的会话可写，仅在提交前的 `session.get` 结果加上活动或正在释放的文件协议租约。日历发送、自动应答和测试套件都应零提交。纯通知规则仍可武装，其他动作保留各自的授权和 Host 仲裁。套件当前用例记为未核验，后续用例跳过。JUnit 和 HTML 保留 `FILE_PROTOCOL_CONFLICT`，不写入后端原始错误文本。[定时发送](./io.md#定时与循环发送io-09)另用会话推送验证授权等待中的变化。
+
 [换代回归](../../crates/host/src/transmission/file_protocol.rs)用受控后端关闭再重开同一会话。在独立的发送调度表中模拟旧代收尾晚于新代取得独占。即使新代两次发送之间只剩调度表持有状态，旧代释放也不能让其他任务通过。旧代和未发生的代次均返回 `EPOCH_MISMATCH`，当前代次在独占期间返回 `FILE_PROTOCOL_CONFLICT`，由本代释放后才允许新任务进入。运行 `cargo test --locked -p serial-workbench-host --lib late_epoch_lookup_preserves_new_file_protocol_ownership`。自动重连和实机拔插另验。
 
 Windows 候选 `6d6e54a` 使用固定 Node 26.13.0、签名测试包、Host IPC 和 Virtual Echo。独立 Raw 分页核对 RX、TX 各 12 字节。旧循环达到冲突终态，同键查询返回原操作，显式新操作才追加发送。取消父任务后留存过期租约，同会话可发出新字节。21 项 Host 调度、27 项会话和文件发送、80 项定向 Vitest、5 项无头 Chromium、Host 契约及原生绑定通过。本机命令输出和散列见 `.cache/file-protocol-lease/candidate-receipt.json`。 [交付 PR #127](https://github.com/YanChao001/serial-workbench/pull/127)
