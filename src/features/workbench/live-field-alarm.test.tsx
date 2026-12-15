@@ -51,10 +51,10 @@ function fixture(background: boolean) {
       </>
     );
   }
-  render(
+  const panel = (backgroundEnabled: boolean) => (
     <SettingsContext.Provider
       value={{
-        settings: { ...DEFAULT_SETTINGS, runInBackground: background },
+        settings: { ...DEFAULT_SETTINGS, runInBackground: backgroundEnabled },
         update: vi.fn(),
         reset: async () => {},
         retrySave: vi.fn(),
@@ -63,8 +63,9 @@ function fixture(background: boolean) {
       }}
     >
       <Panel />
-    </SettingsContext.Provider>,
+    </SettingsContext.Provider>
   );
+  const { rerender } = render(panel(background));
   fireEvent.click(screen.getByRole("checkbox", { name: "Threshold alarm" }));
   const start = screen.getByRole("button", { name: "Start" });
   expect(start).toBeDisabled();
@@ -75,6 +76,7 @@ function fixture(background: boolean) {
   return {
     start,
     owner,
+    setBackground: (enabled: boolean) => rerender(panel(enabled)),
     send(total: number, active: boolean) {
       act(() =>
         publish?.({
@@ -108,6 +110,25 @@ it("keeps local transitions when background alerts are unavailable", () => {
     "Alarm · voltage 12 V",
   );
   expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
+});
+it("stops tray requests when background mode is disabled during monitoring", async () => {
+  const { start, send, setBackground } = fixture(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  fireEvent.click(start);
+  setBackground(false);
+  vi.mocked(presentBackgroundRuleAlert).mockResolvedValueOnce(true);
+  await act(async () => send(1, true));
+  expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
+  expect(screen.getByRole("listitem")).toHaveTextContent(
+    "Alarm · voltage 12 V",
+  );
+  send(2, false);
+  setBackground(true);
+  expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
+  await act(async () => send(3, true));
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledExactlyOnceWith(
+    "Alarm · voltage 12 V",
+  );
 });
 it("uses the sampled event for a single tray request, keeps logging and drops late results", async () => {
   let resolve!: (value: boolean) => void;
