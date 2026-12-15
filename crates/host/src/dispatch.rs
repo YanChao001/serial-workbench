@@ -3615,6 +3615,81 @@ mod tests {
         h.host.shutdown().await.unwrap();
     }
 
+    #[tokio::test]
+    async fn paced_paste_cancellation_hands_off_to_queued_actors_in_turn() {
+        use crate::test_support as support;
+
+        let h = support::Harness::new().await;
+        let target = h.open("paste-handoff").await;
+        let peer = h.new_actor("peer");
+        let mut call = h.call(
+            &target,
+            "transfer.paste",
+            serde_json::json!({
+                "bytesBase64":"AQIDBAU=", "chunkBytes":"2", "bytesPerSecond":"4",
+                "interChunkMs":"700", "writeWaitMs":"1000"
+            }),
+        );
+        call.execution_mode = Some(ExecutionMode::Independent);
+        let paste = h.invoke(call).await;
+        h.wait_for_operation(&h.actor, &paste.operation_id, |op| {
+            matches!(&op.result, Some(ActionResult::FileTransfer(r))
+                if r.accepted.get() == 2 && r.unknown.get() == 0)
+        })
+        .await;
+
+        // Keep the pacing clock frozen until both actors have drained their queues.
+        let mut pending = Vec::new();
+        for (actor, bytes) in [
+            (&h.actor, "EQ=="),
+            (&h.actor, "Eg=="),
+            (&peer, "IQ=="),
+            (&peer, "Ig=="),
+        ] {
+            let tx = h.call_as(
+                actor,
+                &target,
+                "session.tx",
+                serde_json::json!({"bytesBase64":bytes,"writeWaitMs":"1000"}),
+            );
+            let op = h.host.invoke(actor, tx).await.unwrap();
+            support::until(|| h.host.inner.sessions.is_queued(&target, &op.operation_id)).await;
+            pending.push((actor, op.operation_id));
+        }
+        assert_eq!(h.write_count(), 1);
+        assert_eq!(h.cancel(&paste).await.state, OperationState::Succeeded);
+        let done = h.wait(&paste.operation_id).await;
+        assert_eq!(done.state, OperationState::Cancelled);
+        let Some(ActionResult::FileTransfer(result)) = done.result else {
+            panic!("missing cancelled paste receipt");
+        };
+        assert_eq!(
+            (
+                result.requested.get(),
+                result.accepted.get(),
+                result.unknown.get()
+            ),
+            (5, 2, 0)
+        );
+        for (actor, id) in pending {
+            assert_eq!(h.wait_as(actor, &id).await.state, OperationState::Succeeded);
+        }
+        let writes = h
+            .probe
+            .writes
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, bytes, _)| bytes.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            writes,
+            [vec![1, 2], vec![0x21], vec![0x11], vec![0x22], vec![0x12]]
+        );
+        assert_eq!(h.clock.mono_ns(), 0);
+        h.host.shutdown().await.unwrap();
+    }
+
     async fn wait_for_product_registration(
         host: &Host,
     ) -> Result<Vec<NodePackageRuntimeStatus>, tokio::time::error::Elapsed> {
