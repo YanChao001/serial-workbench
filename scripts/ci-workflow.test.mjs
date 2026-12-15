@@ -1330,6 +1330,23 @@ test("connection preflight checks reconnect identity and serializes components o
     .split(/^ {6}- name: /m)
     .find((part) => part.startsWith("验证收藏与最近连接的恢复和重绑"));
   assert.ok(step);
+  const host = step.match(
+    /--test device_runtime_host -- --exact([\s\S]*?)--test-threads=1 2>&1 \| tee "\$output\/host\.log"/,
+  )?.[1];
+  assert.ok(host);
+  assert.ok(
+    host.includes(
+      "host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replaying_tx",
+    ),
+  );
+  assert.ok(
+    host.includes(
+      "reconnect_interrupts_file_and_requires_explicit_restart_before_queued_tx",
+    ),
+  );
+  assert.ok(
+    step.includes('5 passed; 0 failed; 0 ignored;\' "$output/host.log"'),
+  );
   const reconnect = step.match(
     /--test device_runtime -- --exact([\s\S]*?)--test-threads=1 2>&1 \| tee "\$output\/reconnect\.log"/,
   )?.[1];
