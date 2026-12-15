@@ -14,7 +14,8 @@ import {
   ready,
 } from "../helpers.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
-import { openVirtual } from "./workbench.mjs";
+import { measuredCaptureInputs } from "../../scripts/test-fixtures/uart/capture.ts";
+import { openTool, openVirtual } from "./workbench.mjs";
 import {
   button,
   byText,
@@ -540,6 +541,68 @@ describe("Signed terminal on the real desktop", () => {
     await language("zh");
     const { handle } = await currentWindowsZoom("main");
     await verifyNativeDiagnosticsExport(Number(handle));
+  });
+
+  it("decodes a measured UART capture through the owned Windows file dialog", async function () {
+    if (!useWindowsPickers) return this.skip();
+    this.timeout(90000);
+    await ready();
+    await language("en");
+    await expectCommittedLanguage("en");
+    const { handle } = await currentWindowsZoom("main");
+    await navigate("/");
+    const samples = readFileSync(
+      new URL(
+        "../../scripts/test-fixtures/uart/hello-world-8n1.bin",
+        import.meta.url,
+      ),
+    );
+    const [capture] = measuredCaptureInputs(
+      samples,
+      [{ name: "TX", bit: 0 }],
+      1_000_000,
+    );
+    const path = file("hello-8n1.vcd");
+    writeFileSync(path, Buffer.from(capture.captureBase64, "base64"), {
+      flag: "wx",
+    });
+    await openTool("Offline UART waveform");
+    const picker = await selectWindowsFile(
+      $("[role='dialog'] button[aria-label='Choose capture']"),
+      "Open",
+      path,
+    );
+    assert.equal(picker.owner, Number(handle));
+    await click(dialogButton("Read channels"));
+    await click(dialogButton("Decode"));
+    const dialog = $("[role='dialog']");
+    await dialog.$("section[aria-label='TX'] summary").waitForDisplayed();
+    const frames = await browser.execute(() =>
+      Array.from(
+        document.querySelectorAll(
+          "[role='dialog'] section[aria-label='TX'] summary",
+        ),
+        (element) => element.textContent.trim(),
+      ),
+    );
+    assert.equal(frames.length, 42);
+    assert.equal(frames[0], "0x48 50–919");
+    assert.match(
+      frames.at(-1),
+      /^Frame 35640–36500\s*Capture ended before frame completion$/,
+    );
+    await click(dialog.$("[data-slot='dialog-close']"));
+    await dialog.waitForDisplayed({ reverse: true });
+    writeFileSync(
+      file("uart-picker.json"),
+      JSON.stringify({
+        picker,
+        count: frames.length,
+        first: frames[0],
+        last: frames.at(-1),
+      }),
+      { flag: "wx" },
+    );
   });
 
   it("imports and exports commands through the owned Windows file dialogs", async function () {
