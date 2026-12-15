@@ -3269,6 +3269,9 @@ export const en = {
   "workbench.timeline.retry": "Read retries",
   "workbench.timeline.invalidRequest":
     "Enter a complete, valid Modbus request in hex for this transport.",
+  "workbench.timeline.submitted": "Initial request",
+  "workbench.timeline.timeouts": "Timeouts / attempts",
+  "workbench.timeline.lateCount": "Of which late",
   "workbench.timeline.result": "Request and response timeline",
   "workbench.timeline.attempt": "Attempt",
   "workbench.timeline.clock": "Source clock",

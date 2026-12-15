@@ -310,6 +310,45 @@ it("retains the request draft but resets timing and jitter when the line configu
   expect(reader).toHaveBeenCalledTimes(3);
 });
 
+it("counts late responses within timeouts and excludes unconfirmed writes", async () => {
+  const late = matched();
+  const attempt = late.attempts[0]!;
+  attempt.outcome = "response_timeout";
+  attempt.response!.late = true;
+  vi.spyOn(transaction, "runModbusTransaction")
+    .mockResolvedValueOnce(late)
+    .mockResolvedValueOnce({
+      turnaroundMs: undefined,
+      attempts: [
+        {
+          operationId: "pending",
+          outcome: "transmit_unconfirmed",
+          ignoredFrames: 0,
+        },
+      ],
+    });
+  render(
+    <I18nContext.Provider value={language}>
+      <ModbusTimelineTool access={access()} />
+    </I18nContext.Provider>,
+  );
+  fireEvent.click(screen.getByText(en["workbench.timeline.title"]));
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.modbus.example"] }),
+  );
+  const send = screen.getByRole("button", {
+    name: en["workbench.timeline.send"],
+  });
+  for (const counts of ["1/1 · Of which late 1", "0/1 · Of which late 0"]) {
+    await act(async () => {
+      fireEvent.click(send);
+    });
+    expect(
+      screen.getByRole("region", { name: en["workbench.timeline.result"] }),
+    ).toHaveTextContent(`Timeouts / attempts ${counts}`);
+  }
+});
+
 it.each([1, 0])(
   "never carries read retries into a write request (unit %i)",
   async (unitId) => {

@@ -183,6 +183,9 @@ export default function ModbusTimelineTool({
   const [issue, setIssue] = useState(false);
   const [report, setReport] = useState<
     ReturnType<typeof parseModbusTimeline> & {
+      requestHex: string;
+      transport: ModbusTransport;
+      routing?: "gateway" | "direct";
       timeout: number;
       late: number;
       jitter?: bigint;
@@ -202,6 +205,7 @@ export default function ModbusTimelineTool({
       const code = packet.pdu.functionCode;
       return {
         requestBase64: bytesToBase64(bytes),
+        requestHex: formatHex(bytes),
         canRetry: !broadcast && code >= 1 && code <= 4,
       };
     } catch {
@@ -300,6 +304,9 @@ export default function ModbusTimelineTool({
       }
       setReport({
         ...timeline,
+        requestHex: frame.requestHex,
+        transport,
+        ...(transport === "tcp" && { routing }),
         timeout: timeoutMs,
         late: lateMs,
         jitter,
@@ -458,6 +465,33 @@ export default function ModbusTimelineTool({
           className="mt-3 space-y-2"
           aria-label={t("workbench.timeline.result")}
         >
+          <p className="text-xs">
+            {t("workbench.timeline.submitted")} ·{" "}
+            {report.transport.toUpperCase()}
+            {report.routing ? (
+              <> · {t(`workbench.modbus.${report.routing}`)}</>
+            ) : null}
+            <code className="block break-words">{report.requestHex}</code>
+          </p>
+          {report.turnaroundMs === undefined ? (
+            <p className="text-xs">
+              {t("workbench.timeline.deadline")} {report.timeout} ms ·{" "}
+              {t("workbench.timeline.lateWindow")} {report.late} ·{" "}
+              {t("workbench.timeline.timeouts")}{" "}
+              {
+                report.attempts.filter(
+                  (attempt) => attempt.outcome === "response_timeout",
+                ).length
+              }
+              /{report.attempts.length}
+              {" · "}
+              {t("workbench.timeline.lateCount")}{" "}
+              {
+                report.attempts.filter((attempt) => attempt.response?.late)
+                  .length
+              }
+            </p>
+          ) : null}
           {report.turnaroundMs !== undefined ? (
             <p role="status">
               {t("workbench.timeline.broadcast")}{" "}

@@ -2991,6 +2991,9 @@ export const zhCN = {
   "workbench.timeline.retry": "读取重发次数",
   "workbench.timeline.invalidRequest":
     "请输入当前封装下完整有效的 Modbus 请求 HEX。",
+  "workbench.timeline.submitted": "首发请求",
+  "workbench.timeline.timeouts": "超时次数 / 总尝试",
+  "workbench.timeline.lateCount": "其中迟到",
   "workbench.timeline.result": "请求响应时序",
   "workbench.timeline.attempt": "尝试",
   "workbench.timeline.clock": "源时钟",
