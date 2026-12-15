@@ -250,6 +250,8 @@ export type WorkbenchHost = Pick<
   | "checkAction"
   | "connection"
 > & {
+  sessionAnnotations?: HostContextValue["sessionAnnotations"];
+  annotateSession?: HostContextValue["annotateSession"];
   trustedConnect?: HostContextValue["open"];
   invoke?: HostContextValue["invoke"];
   pickFile?: HostContextValue["pickFile"];
@@ -3805,6 +3807,24 @@ export function WorkspaceLayout({
               items={items}
               chartSourceItems={sourceItems}
               chartReveal={currentChartLink?.reveal}
+              annotations={
+                !isCapture &&
+                !isReplay &&
+                !disabled &&
+                receiveScope &&
+                host.sessionAnnotations &&
+                session?.state === "open" &&
+                target &&
+                target.hostId === host.connection?.attachment.hostId
+                  ? {
+                      label: t("workbench.annotations"),
+                      target,
+                      instanceEpoch: host.connection.attachment.instanceEpoch,
+                      read: host.sessionAnnotations,
+                      add: session.readOnly ? undefined : host.annotateSession,
+                    }
+                  : undefined
+              }
               bookmarks={receiveBookmarks.get(bookmarkScope) ?? []}
               onBookmarksChange={(value) =>
                 setReceiveBookmarks((current) => {

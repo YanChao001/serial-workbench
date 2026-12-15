@@ -155,6 +155,7 @@ pub(crate) struct SourceInner {
 }
 pub(crate) struct SourceState {
     pub(crate) ring: LinkedList<Arc<SourceEvent>>,
+    annotations: std::collections::VecDeque<SessionAnnotation>,
     pub(crate) next: u64,
     rx: u64,
     tx: u64,
@@ -170,6 +171,7 @@ impl SourceState {
     pub(crate) fn new() -> Self {
         Self {
             ring: LinkedList::new(),
+            annotations: Default::default(),
             next: 1,
             rx: 0,
             tx: 0,
@@ -287,6 +289,16 @@ impl SourceState {
                 }
             }
         }
+    }
+    // 标注顺序按提交时间排列。仅在读写标注时做清理，避免逐帧扫描。
+    pub(super) fn live_annotations(
+        &mut self,
+    ) -> HostResult<&mut std::collections::VecDeque<SessionAnnotation>> {
+        self.ensure_open()?;
+        let oldest = self.oldest();
+        self.annotations
+            .retain(|note| note.event_seq.get() >= oldest);
+        Ok(&mut self.annotations)
     }
     fn ensure_open(&self) -> HostResult<()> {
         if self.closed {
@@ -666,6 +678,7 @@ impl StreamSource {
         }
         if !state.closed {
             state.closed = true;
+            state.annotations.clear();
             let error =
                 error.unwrap_or_else(|| HostError::new("EPOCH_MISMATCH", "Raw source epoch ended"));
             for reader in state

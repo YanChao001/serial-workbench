@@ -34,6 +34,8 @@ const empty = (status: HostState["status"]): HostContextValue => ({
   },
   refresh: async () => unavailable(),
   metrics: async () => unavailable(),
+  sessionAnnotations: async () => unavailable(),
+  annotateSession: async () => unavailable(),
   sessionMetrics: async () => unavailable(),
   sessionInputs: async () => unavailable(),
   operationInput: async () => unavailable(),

@@ -161,6 +161,7 @@ pub enum QueryResult {
     VirtualSerialPairs(VirtualSerialPairs),
     Session(SessionSnapshot),
     SessionMetrics(SessionMetrics),
+    SessionAnnotations(SessionAnnotations),
     SessionInputs(SessionInputs),
     Queue(QueueStatus),
     Catalog(CatalogListResult),
@@ -374,6 +375,7 @@ impl BuiltinAction {
                     return Err(invalid());
                 }
             }
+            Self::SessionAnnotate => decode::<SessionAnnotateParams>(&query.params)?.validate()?,
             Self::StreamCredit => typed!(StreamCreditParams),
             Self::ToolHandoff => typed!(ToolHandoffParams),
             Self::SerialToolRecipes => typed!(EmptyParams),
@@ -408,6 +410,7 @@ impl BuiltinAction {
             | Self::DeviceList
             | Self::SessionGet
             | Self::SessionMetrics
+            | Self::SessionAnnotations
             | Self::SessionInputs
             | Self::SessionClose
             | Self::TxQueueStatus

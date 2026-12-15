@@ -181,6 +181,7 @@ import {
   findStreamLocation,
   numberStreamRows,
   streamEventBookmark,
+  streamLocationReference,
   type StreamBookmark,
   type StreamLocationKind,
 } from "./stream-location";
@@ -354,6 +355,7 @@ export type StreamViewProps = {
   captureActive?: boolean;
   chartReveal?: ChartSourceSelection;
   chartSourceItems?: readonly StreamItem[];
+  annotations?: import("./session-annotations").AnnotationSource;
   contextSender?: StreamContextSend;
   bookmarks?: readonly StreamBookmark[];
   onBookmarksChange?: (value: readonly StreamBookmark[]) => void;
@@ -403,6 +405,7 @@ export function StreamView({
   captureActive = false,
   chartReveal,
   chartSourceItems,
+  annotations,
   contextSender,
   bookmarks,
   onBookmarksChange,
@@ -2829,6 +2832,24 @@ export function StreamView({
           receiveEncoding={receiveCodec}
           sendEncoding={sendCodec}
           sender={replay || error || showMapped ? undefined : contextSender}
+          annotations={replay || error || showMapped ? undefined : annotations}
+          onLocateAnnotation={(seq, reference) => {
+            if (!annotations) return false;
+            const match = findStreamLocation(recordLocations(), "event", seq);
+            if (match.kind !== "found" || !match.event) return false;
+            const { locator } = match.event;
+            const { target, instanceEpoch } = annotations;
+            if (
+              locator[0] !== target.hostId ||
+              locator[1] !== instanceEpoch ||
+              locator[2] !== target.id ||
+              locator[3] !== target.sessionEpoch
+            )
+              return false;
+            if (reference)
+              return streamLocationReference(locator) === reference;
+            return locateRecord("event", seq).kind === "found";
+          }}
           sourceAvailable={!error && !showMapped}
           read={readContext}
           retained={readCopySample}

@@ -250,6 +250,55 @@ impl Default for LineErrorReports {
         }
     }
 }
+pub const SESSION_ANNOTATION_MAX_BYTES: usize = 512;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAnnotateParams {
+    pub event_seq: U64,
+    pub text: String,
+}
+
+impl SessionAnnotateParams {
+    pub fn validate(&self) -> HostResult<()> {
+        if self.event_seq.get() == 0
+            || self.text.len() > SESSION_ANNOTATION_MAX_BYTES
+            || self.text.trim().is_empty()
+            || self
+                .text
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+        {
+            return Err(HostError::new(
+                "INVALID_ARGUMENT",
+                "Invalid session annotation",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAnnotation {
+    pub actor_id: Id,
+    pub event_seq: U64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAnnotations {
+    pub items: Vec<SessionAnnotation>,
+}
+
+/// 操作历史仅记录目标事件，正文由受内容权限保护的会话查询返回。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAnnotationReceipt {
+    pub event_seq: U64,
+}
+
 /// 当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -775,3 +824,54 @@ pub struct PurgeReceipt {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(deny_unknown_fields)]
 pub struct EmptyParams {}
+
+#[cfg(test)]
+mod annotation_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn session_annotation_validates_utf8_bytes_and_rejects_forged_authors() {
+        let mut params = SessionAnnotateParams {
+            event_seq: 1.into(),
+            text: "注".repeat(170) + "ab",
+        };
+        assert!(params.validate().is_ok());
+        params.text.push('c');
+        assert!(params.validate().is_err());
+        for text in ["", " \t\r\n", "bad\0note", "bad\u{1b}note"] {
+            params.text = text.into();
+            assert!(params.validate().is_err());
+        }
+        params.text = "读数\r\n\t稳定".into();
+        assert!(params.validate().is_ok());
+        params.event_seq = 0.into();
+        assert!(params.validate().is_err());
+        assert!(
+            serde_json::from_value::<SessionAnnotateParams>(json!({
+                "eventSeq":"1", "text":"note", "actorId":"other"
+            }))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn session_annotation_is_a_content_query_and_a_non_transport_mutation() {
+        let read = BuiltinAction::find("session.annotations").unwrap();
+        let write = BuiltinAction::find("session.annotate").unwrap();
+        assert!(read.is_session_observation());
+        assert_eq!(read.spec().kind, ActionKind::Query);
+        assert_eq!(read.spec().permissions, ["content.read"]);
+        assert!(read.spec().event_types.is_empty());
+        assert!(!write.is_device_action());
+        assert_eq!(write.spec().kind, ActionKind::Action);
+        assert_eq!(write.spec().permissions, ["device.modify", "content.read"]);
+        let receipt = SessionAnnotationReceipt {
+            event_seq: 1.into(),
+        };
+        assert_eq!(
+            serde_json::to_value(receipt).unwrap(),
+            json!({"eventSeq":"1"})
+        );
+    }
+}

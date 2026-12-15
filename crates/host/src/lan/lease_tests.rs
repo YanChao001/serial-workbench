@@ -432,6 +432,55 @@ async fn assert_live_access(admin: &HostClient, session: &Target, read_only: u32
     );
 }
 
+async fn verify_shared_annotation(
+    writer: &HostClient,
+    observer: &HostClient,
+    session: &Target,
+    event_seq: U64,
+) {
+    let text = "确认回环响应";
+    let annotate = |client| {
+        call(
+            client,
+            "session.annotate",
+            session,
+            json!({"eventSeq": event_seq, "text": text}),
+            ExecutionMode::Independent,
+            None,
+        )
+    };
+    let request = annotate(writer);
+    let accepted = submit(writer, request.clone()).await;
+    let receipt = settled(writer, &accepted).await;
+    assert_eq!(receipt.state, OperationState::Succeeded, "{receipt:?}");
+    assert!(!serde_json::to_string(&receipt).unwrap().contains(text));
+    assert_eq!(submit(writer, request).await, receipt);
+    let denied = observer
+        .request(RpcRequest::Invoke(annotate(observer)))
+        .await
+        .unwrap();
+    assert!(matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"));
+    let list = query(
+        observer.attachment(),
+        "session.annotations",
+        session,
+        json!({}),
+    );
+    let RpcResult::Query(QueryResult::SessionAnnotations(annotations)) =
+        success(observer.request(RpcRequest::Query(list)).await.unwrap())
+    else {
+        panic!("Expected annotations visible to the read-only client");
+    };
+    assert_eq!(
+        annotations.items,
+        vec![SessionAnnotation {
+            event_seq,
+            actor_id: writer.attachment().actor_id.clone(),
+            text: text.into(),
+        }]
+    );
+}
+
 async fn verify_takeover(
     owner: &Host,
     auth: &crate::auth::AuthService,
@@ -533,7 +582,11 @@ async fn verify_takeover(
         .await
         .unwrap(),
     );
-    assert!(!page.events.is_empty());
+    let received = page
+        .events
+        .iter()
+        .find(|event| matches!(&event.payload, RawPayload::Rx(_)))
+        .expect("RX from virtual echo");
 
     let reattached = selected.reconnect().await.unwrap();
     assert_eq!(
@@ -542,6 +595,7 @@ async fn verify_takeover(
     );
     expect_write_denied(&reattached, session).await;
     assert_live_access(admin, session, 1, 1).await;
+    verify_shared_annotation(sibling, &reattached, session, received.event_seq).await;
     let host_target = Target {
         host_id: session.host_id.clone(),
         kind: ResourceKind::try_from("host").unwrap(),

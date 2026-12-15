@@ -4390,6 +4390,40 @@ it("only accepts metrics from the attached Host and instance", async () => {
   workspace.dispose();
 });
 
+it("binds annotation requests to the connected host and discards stale lists", async () => {
+  const connection = await createHostConnection(port());
+  const workspace = createHostWorkspace(connection);
+  const target = {
+    hostId: "host",
+    kind: "session",
+    id: "session",
+    sessionId: "session",
+    sessionEpoch: "1",
+  };
+  const items = [{ eventSeq: "3", actorId: "writer", text: "transition" }];
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockResolvedValue({ kind: "session_annotations", value: { items } });
+  const invoke = vi.spyOn(connection.client, "invoke");
+  await expect(workspace.sessionAnnotations(target)).resolves.toEqual(items);
+  expect(query.mock.calls[0]?.[0]).toMatchObject({
+    actionId: "session.annotations",
+    target,
+    params: {},
+  });
+  await expect(
+    workspace.annotateSession(
+      { ...target, hostId: "foreign" },
+      "3",
+      "transition",
+    ),
+  ).rejects.toThrow(ContractValidationError);
+  expect(invoke).not.toHaveBeenCalled();
+  const pending = workspace.sessionAnnotations(target);
+  workspace.dispose();
+  await expect(pending).rejects.toThrow();
+});
+
 it("queries session observations with exact target epochs and rejects foreign or mismatched snapshots", async () => {
   const connection = await createHostConnection(port());
   const target = {

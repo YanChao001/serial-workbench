@@ -72,6 +72,7 @@ export function operationText(
       "tx.drain": t("workbench.tools.drain"),
       "tx.waitBoundary": t("workbench.tools.waitBoundary"),
       "session.takeover": t("workbench.takeover"),
+      "session.annotate": t("workbench.annotationShare"),
       "settings.save": t("workbench.operation.saveSettings"),
       "workspace.save": t("workbench.tools.save"),
       "favorites.save": t("workbench.tools.favorites"),

@@ -41,6 +41,10 @@ import {
 } from "./stream-copy";
 import type { StreamHexSelection } from "./stream-hex-selection";
 import type { StreamBookmark } from "./stream-location";
+import {
+  SessionAnnotationDialog,
+  type AnnotationSource,
+} from "./session-annotations";
 import { workbenchStatus } from "./stream-presentation";
 import { TxReceiptFacts } from "./tx-receipt-facts";
 
@@ -74,6 +78,8 @@ export function StreamContextMenu({
   read,
   retained,
   onCopyFeedback,
+  annotations,
+  onLocateAnnotation,
   onBookmark,
   onSplit,
 }: {
@@ -87,22 +93,27 @@ export function StreamContextMenu({
   read: (target: EventTarget | null) => StreamContextPoint;
   retained: (range: StreamHexSelection) => LocatedStreamCopySample | undefined;
   onCopyFeedback: (message?: string) => void;
+  annotations?: AnnotationSource;
+  onLocateAnnotation?: (seq: string, reference?: string) => boolean;
   onBookmark: (anchor: StreamBookmark) => void;
   onSplit: (anchor: StreamBookmark) => void;
 }) {
   const [context, setContext] = useState<ScopedContext>();
+  const [annotation, setAnnotation] = useState<StreamBookmark>();
   const [preview, setPreview] = useState<Preview>();
   const hintId = useId();
   const openingPreview = useRef(false);
   const copyGeneration = useRef(0);
+  const canAnnotate = !!annotations;
   useEffect(() => {
+    if (!sourceAvailable || !canAnnotate) setAnnotation(undefined);
     if (!sourceAvailable) {
       copyGeneration.current++;
       setContext(undefined);
     } else if (context?.sendScope && context.sendScope !== sender?.scope) {
       setContext({ ...context, sendScope: undefined });
     }
-  }, [context, sender?.scope, sourceAvailable]);
+  }, [context, sender?.scope, sourceAvailable, canAnnotate]);
 
   const sendSelection =
     sourceAvailable &&
@@ -269,6 +280,25 @@ export function StreamContextMenu({
           >
             {labels.contextBookmark}
           </ContextMenuItem>
+          {annotations && (
+            <ContextMenuItem
+              disabled={!context?.anchor}
+              onSelect={() => {
+                const anchor = context?.anchor;
+                if (
+                  !anchor ||
+                  !onLocateAnnotation?.(anchor.event, anchor.reference)
+                ) {
+                  notifyMessage("info", labels.locationUnavailable);
+                  return;
+                }
+                openingPreview.current = true;
+                setAnnotation(anchor);
+              }}
+            >
+              {annotations.label}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem
             disabled={!context?.anchor}
             onSelect={() => context?.anchor && onSplit(context.anchor)}
@@ -285,6 +315,15 @@ export function StreamContextMenu({
           )}
         </ContextMenuContent>
       </ContextMenu>
+      {annotation && annotations && onLocateAnnotation && (
+        <SessionAnnotationDialog
+          source={annotations}
+          anchor={annotation}
+          returnFocusRef={viewport}
+          onLocate={onLocateAnnotation}
+          onClose={() => setAnnotation(undefined)}
+        />
+      )}
       {preview && (
         <SelectionSendDialog
           spec={preview}
