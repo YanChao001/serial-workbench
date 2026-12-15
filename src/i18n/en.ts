@@ -3282,6 +3282,8 @@ export const en = {
   "workbench.timeline.late": "Late RX",
   "workbench.timeline.span": "Receive chunk span",
   "workbench.timeline.bytes": "Raw bytes",
+  "workbench.timeline.samples": "First-attempt samples: {count}/8",
+  "workbench.timeline.clearSamples": "Clear latency samples",
   "workbench.timeline.jitter": "First-attempt latency spread",
   "workbench.timeline.exception": "Exception code",
   "workbench.timeline.ignored": "Skipped frames",

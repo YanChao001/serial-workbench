@@ -3004,6 +3004,8 @@ export const zhCN = {
   "workbench.timeline.late": "迟到的 RX",
   "workbench.timeline.span": "接收分块跨度",
   "workbench.timeline.bytes": "原始字节",
+  "workbench.timeline.samples": "可比首发样本 {count}/8",
+  "workbench.timeline.clearSamples": "清空耗时样本",
   "workbench.timeline.jitter": "可比首发样本的耗时极差",
   "workbench.timeline.exception": "异常码",
   "workbench.timeline.ignored": "跳过的帧",

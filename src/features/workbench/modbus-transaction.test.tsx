@@ -344,6 +344,70 @@ it("retains the request draft but resets timing and jitter when the line configu
   expect(reader).toHaveBeenCalledTimes(3);
 });
 
+it("groups TCP latency by unit and PDU across transaction IDs and clears only the samples", async () => {
+  const reader = vi.spyOn(transaction, "runModbusTransaction");
+  render(
+    <I18nContext.Provider value={language}>
+      <ModbusTimelineTool access={access()} />
+    </I18nContext.Provider>,
+  );
+  fireEvent.click(screen.getByText(en["workbench.timeline.title"]));
+  fireEvent.keyDown(screen.getByLabelText(en["workbench.modbus.transport"]), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: "TCP" }), {
+    key: "Enter",
+  });
+  const request = screen.getByLabelText(en["workbench.modbus.requestFrame"]);
+  const send = screen.getByRole("button", {
+    name: en["workbench.timeline.send"],
+  });
+  const submit = async (
+    transactionId: number,
+    ms: number,
+    unitId = 1,
+    address = 0,
+  ) => {
+    const wire = encodeModbusFrame("tcp", "request", {
+      transactionId,
+      unitId,
+      pdu: { functionCode: 3, address, quantity: 1 },
+    });
+    const timeline = matched();
+    const attempt = timeline.attempts[0]!;
+    attempt.transactionId = transactionId;
+    attempt.response!.last.ns = attempt.tx!.ns + BigInt(ms) * 1_000_000n;
+    reader.mockResolvedValueOnce(timeline);
+    fireEvent.change(request, { target: { value: formatHex(wire) } });
+    await act(async () => {
+      fireEvent.click(send);
+    });
+    expect(reader.mock.lastCall?.[1].requestBase64).toBe(bytesToBase64(wire));
+  };
+  await submit(65535, 50);
+  for (let id = 0; id < 8; id++) await submit(id, id + 1);
+  const result = screen.getByRole("region", {
+    name: en["workbench.timeline.result"],
+  });
+  expect(result).toHaveTextContent("First-attempt samples: 8/8");
+  expect(result).toHaveTextContent("1.000–8.000 ms");
+  expect(result).toHaveTextContent("First-attempt latency spread 7.000 ms");
+  await submit(8, 3, 2);
+  expect(screen.getByText("First-attempt samples: 1/8")).toBeVisible();
+  await submit(9, 4, 2, 1);
+  expect(screen.getByText("First-attempt samples: 1/8")).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.timeline.clearSamples"] }),
+  );
+  expect(
+    screen.getByRole("region", { name: en["workbench.timeline.result"] }),
+  ).toHaveTextContent("ID 9");
+  expect(request).toHaveFocus();
+  expect(reader).toHaveBeenCalledTimes(11);
+  await submit(10, 5, 2, 1);
+  expect(screen.getByText("First-attempt samples: 1/8")).toBeVisible();
+});
+
 it("counts late responses within timeouts and excludes unconfirmed writes", async () => {
   const late = matched();
   const attempt = late.attempts[0]!;
