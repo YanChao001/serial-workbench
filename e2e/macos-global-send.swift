@@ -337,9 +337,9 @@ struct GlobalSendProbe {
                 guard isForeground(), !IsSecureEventInputEnabled() else {
                     throw ProbeError("The owned workbench cannot receive ANSI input.")
                 }
-                // Match a physical chord, including the flagsChanged pair.
+                // Keep the entire chord in the verified workbench process, including key releases.
                 var releaseModifier: CGEvent?
-                defer { releaseModifier?.post(tap: .cgSessionEventTap) }
+                defer { releaseModifier?.postToPid(pid) }
                 if let modifier {
                     guard let press = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(modifier), keyDown: true),
                           let release = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(modifier), keyDown: false) else {
@@ -349,19 +349,19 @@ struct GlobalSendProbe {
                     release.type = .flagsChanged
                     press.flags = flags
                     release.flags = []
-                    press.post(tap: .cgSessionEventTap)
+                    press.postToPid(pid)
                     releaseModifier = release
                     guard isForeground() else { throw ProbeError("The owned workbench lost foreground.") }
                 }
-                down.post(tap: .cgSessionEventTap)
-                up.post(tap: .cgSessionEventTap)
+                down.postToPid(pid)
+                up.postToPid(pid)
             }
             if action == "AnsiUp" {
                 try stroke(kVK_UpArrow, [.maskSecondaryFn, .maskNumericPad])
             } else if action == "AnsiF2" {
                 try stroke(kVK_F2, .maskSecondaryFn)
             } else if action == "AnsiCtrlA" {
-                try stroke(kVK_ANSI_A, .maskControl)
+                try stroke(kVK_ANSI_A, .maskControl, modifier: kVK_Control)
             } else {
                 try stroke(kVK_ANSI_X, .maskAlternate, modifier: kVK_Option)
             }
