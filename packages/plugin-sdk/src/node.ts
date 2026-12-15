@@ -111,11 +111,17 @@ export type SessionHookError =
 
 type SessionHook<T> = (value: Readonly<T>) => void | PromiseLike<void>;
 
+/** 在当前回调完成后释放跟随读取器。会话和后台任务保持运行。 */
+type SessionEventHook<T> = (
+  value: Readonly<T>,
+  control: { readonly stop: () => void },
+) => void | PromiseLike<void>;
+
 export interface SessionHooks {
-  onConnect?: SessionHook<SessionEvent<"lifecycle">>;
-  onReceive?: SessionHook<SessionEvent<"rx">>;
+  onConnect?: SessionEventHook<SessionEvent<"lifecycle">>;
+  onReceive?: SessionEventHook<SessionEvent<"rx">>;
   /** 实际 TX 结算，包含已接纳及无法确认的范围。 */
-  onSend?: SessionHook<SessionEvent<"tx">>;
+  onSend?: SessionEventHook<SessionEvent<"tx">>;
   onDisconnect?: SessionHook<SessionHookEnd>;
   /** 处理缺口时应丢弃未完成的解析状态。 */
   onError: SessionHook<SessionHookError>;

@@ -37,8 +37,9 @@ export function authoringConstraints(
     onConnect: (event) => {
       void event.payload.state;
     },
-    onReceive: async (event) => {
+    onReceive: async (event, { stop }) => {
       await Promise.resolve(event.payload.bytesBase64);
+      stop();
     },
     onSend: (event) => {
       void event.payload.acceptedRanges;

@@ -587,11 +587,24 @@ async function followSession(message, task, params, hooks) {
     await callback?.(value);
     checkTask(message, task);
   };
+  // 每次投递独立保存停止请求，旧回调保留的 stop 不能结束后续投递。
+  const deliverEvent = async (callback, event) => {
+    if (!callback) return false;
+    let stopped = false;
+    checkTask(message, task);
+    await callback(event, {
+      stop() {
+        stopped = true;
+      },
+    });
+    checkTask(message, task);
+    return stopped;
+  };
   let cursor = startEventSeq;
   let failure;
   let connected = false;
   try {
-    for (;;) {
+    follow: for (;;) {
       let page;
       try {
         page = await exchangeData(
@@ -629,14 +642,14 @@ async function followSession(message, task, params, hooks) {
           case "lifecycle":
             if (event.payload?.state === "open" && !connected) {
               connected = true;
-              await deliver(onConnect, event);
+              if (await deliverEvent(onConnect, event)) break follow;
             }
             break;
           case "rx":
-            await deliver(onReceive, event);
+            if (await deliverEvent(onReceive, event)) break follow;
             break;
           case "tx":
-            await deliver(onSend, event);
+            if (await deliverEvent(onSend, event)) break follow;
             break;
           case "gap":
             await deliver(onError, { kind: "source_gap", event });

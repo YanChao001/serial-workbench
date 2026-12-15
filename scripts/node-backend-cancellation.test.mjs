@@ -552,6 +552,12 @@ async function cancelRawTask(t, group) {
 test("session hooks follow one page at a time through source termination", (t) =>
   runSessionHooks(t));
 
+test("session hooks stop after a matched receive without delivering the rest of the page", (t) =>
+  runSessionHooks(t, { stopOnMatch: true }));
+
+test("session hooks reject an entire mixed-epoch page before a receive can match", (t) =>
+  runSessionHooks(t, { mixedEpoch: true, stopOnMatch: true }));
+
 test("session hooks close the reader before reporting a callback failure", (t) =>
   runSessionHooks(t, { callbackFails: true }));
 
@@ -566,7 +572,13 @@ test("session hooks drop late replies after an active receive callback is cancel
 
 async function runSessionHooks(
   t,
-  { callbackFails = false, cancelPending = false, expiredScope } = {},
+  {
+    callbackFails = false,
+    cancelPending = false,
+    stopOnMatch = false,
+    mixedEpoch = false,
+    expiredScope,
+  } = {},
 ) {
   const id = "example.hooks";
   const actionId = id + ".follow";
@@ -630,6 +642,7 @@ async function runSessionHooks(
       ...event,
     };
   });
+  if (mixedEpoch) events[4].sessionEpoch = "8";
   const end = {
     after: {
       hostId: source.hostId,
@@ -639,6 +652,12 @@ async function runSessionHooks(
     },
     reason: { kind: "backend_fault", code: "DEVICE_DISCONNECTED" },
     txEvidenceGap: false,
+  };
+  // 第二页只含帧尾，不能与缺口前收到的帧头拼成完整消息。
+  const tail = {
+    ...events[1],
+    eventSeq: "6",
+    payload: { bytesBase64: "Ag==", byteStart: "1", byteEnd: "2" },
   };
   const exchanges = [];
   const reading = (params) => ({ kind: "session_events", params });
@@ -676,7 +695,7 @@ async function runSessionHooks(
         hasMore: true,
       }),
     ]);
-    if (!expiredScope)
+    if (!expiredScope && !mixedEpoch)
       exchanges.push([
         next,
         success({
@@ -686,15 +705,15 @@ async function runSessionHooks(
           hasMore: false,
         }),
       ]);
-    if (!callbackFails && !cancelPending)
+    if (!callbackFails && !cancelPending && !stopOnMatch)
       exchanges.push([
         reading(next),
         success({
           kind: "session_events",
-          events: [],
-          nextEventSeq: "6",
+          events: [tail],
+          nextEventSeq: "7",
           hasMore: false,
-          end,
+          end: { ...end, after: { ...end.after, position: "6" } },
         }),
       ]);
   }
@@ -710,20 +729,39 @@ async function runSessionHooks(
       context.queries.register(${JSON.stringify(inspectId)}, () => seen);
       context.actions.register(${JSON.stringify(actionId)}, async (_, task) => {
         try {
+          let oldStop;
+          let fragment = "";
           await task.streams.followSession(${JSON.stringify(params)}, {
-            onConnect(event) { seen.push("connect:" + event.eventSeq); },
-            async onReceive(event) {
+            onConnect(event, {stop}) { oldStop = stop; seen.push("connect:" + event.eventSeq); },
+            async onReceive(event, {stop}) {
+              fragment += event.payload.bytesBase64;
+              if (event.eventSeq === "6") {
+                seen.push("tail:" + fragment);
+                return;
+              }
+              oldStop();
+              if (${stopOnMatch}) {
+                try {
+                  await task.streams.followSession(${JSON.stringify(params)}, {onError() {}});
+                } catch (error) {
+                  seen.push("nested:" + error.code);
+                }
+              }
+              if (${cancelPending}) stop();
               seen.push("receive:start:" + event.eventSeq);
               await task.streams.read(${JSON.stringify(next)});
               seen.push("receive:done:" + event.eventSeq);
+              if (${stopOnMatch || callbackFails}) { stop(); stop(); }
               if (${callbackFails}) throw new Error("callback stopped");
             },
             onSend(event) { seen.push("send:" + event.eventSeq + ":" + event.payload.outcome); },
             onError(issue) {
+              if (issue.kind === "source_gap" || issue.kind === "cursor_expired") fragment = "";
               seen.push("error:" + issue.kind + (issue.oldestCursor ? ":" + issue.oldestCursor.position : ""));
             },
             onDisconnect(end) { seen.push("disconnect:" + end.after.position); },
           });
+          if (${stopOnMatch}) seen.push("continued");
         } catch (error) {
           if (${cancelPending}) throw error;
           seen.push("caught:" + (error.code ?? error.message));
@@ -785,20 +823,24 @@ async function runSessionHooks(
             continue;
           }
           assert.equal(frame.kind, "action_completed");
-          if (foreignExpiry) {
+          if (foreignExpiry || mixedEpoch) {
             assert.deepEqual(frame.value, ["caught:PROTOCOL_ERROR"]);
           } else {
             const first = expiredScope
               ? ["error:cursor_expired:2"]
               : ["connect:1", "receive:start:2", "receive:done:2"];
-            const last = callbackFails
-              ? ["caught:callback stopped"]
-              : [
-                  "send:4:accepted",
-                  "error:source_gap",
-                  "error:backend_fault",
-                  "disconnect:5",
-                ];
+            if (stopOnMatch) first.splice(1, 0, "nested:HOST_BUSY");
+            const last = stopOnMatch
+              ? ["continued"]
+              : callbackFails
+                ? ["caught:callback stopped"]
+                : [
+                    "send:4:accepted",
+                    "error:source_gap",
+                    "tail:Ag==",
+                    "error:backend_fault",
+                    "disconnect:6",
+                  ];
             assert.deepEqual(frame.value, [...first, ...last]);
           }
           return;
