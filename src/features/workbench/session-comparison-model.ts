@@ -2,6 +2,7 @@
 import { parseHex } from "@serial-workbench/host-client";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import type { ComparisonFrame } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/session-comparison";
+import { eventRun } from "./frame-source-time";
 import { retainedSource } from "./field-chart-model";
 import { replayFieldPage } from "./replay-field-source";
 
@@ -49,23 +50,33 @@ export function projectReplayComparison(
   const frames: ReplayComparisonFrame[] = [];
   let segment = 0;
   let unresolved = 0;
+  let previousEnd: bigint | undefined;
   for (const frame of inspection.frames) {
     const bytes = parseHex(frame.hex);
     const provenance = retainedSource(frame, bytes, events);
     if (!provenance) {
       unresolved++;
+      previousEnd = undefined;
       segment++;
       continue;
     }
-    if (inspection.breaks?.has(frame.byteStart)) segment++;
+    if (inspection.breaks?.has(frame.byteStart)) {
+      previousEnd = undefined;
+      segment++;
+    }
     const last = BigInt(frame.eventEnd) - 1n;
-    const sourceTime = events.get(last)?.time;
-    const timestamp = parseU64(sourceTime?.sourceMonoNs);
+    // 帧末时间递增也可能掩盖跨块帧内或两帧之间的时钟回退。
+    const from = previousEnd ?? BigInt(frame.eventStart);
+    const sourceTime = provenance.endTime;
+    const timestamp = eventRun(events, from, last)
+      ? parseU64(sourceTime.sourceMonoNs)
+      : undefined;
+    previousEnd = last;
     frames.push({
       position: (BigInt(frame.byteStart) - anchor) / BigInt(width) + 1n,
       bytes,
       time:
-        timestamp === undefined || !sourceTime
+        timestamp === undefined
           ? undefined
           : { clockId: sourceTime.clockId, monoNs: timestamp, segment },
       source: {

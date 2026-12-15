@@ -11,7 +11,10 @@ import {
   maxDefinitionLength,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
-import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
+import {
+  ProtocolFieldError,
+  type FieldReading,
+} from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   compareSessionFrames,
   type FrameAlignment,
@@ -51,13 +54,15 @@ function Overview({ sample }: { sample: ReplayComparisonSample }) {
 
 function FrameDetails({
   sample,
-  position,
+  entry,
 }: {
   sample: ReplayComparisonSample;
-  position: bigint | undefined;
+  entry: SessionComparisonRow["left"];
 }) {
   const { t } = useI18n();
-  const frame = sample.frames.find((value) => value.position === position);
+  const frame = sample.frames.find(
+    (value) => value.position === entry?.position,
+  );
   if (!frame) return <p>{t("workbench.comparison.unmatched")}</p>;
   const { source, bytes } = frame;
   return (
@@ -76,6 +81,11 @@ function FrameDetails({
           last: source.lastRecord ?? "—",
         })}
       </p>
+      {entry?.decodeFailure && (
+        <p className="text-destructive">
+          {t("workbench.anomalies.decode", { path: entry.decodeFailure })}
+        </p>
+      )}
       <pre
         className="max-h-32 overflow-auto whitespace-pre-wrap rounded border p-2 text-xs"
         data-surface="reading"
@@ -96,6 +106,13 @@ function ComparisonReport({
   const { t } = useI18n();
   const [index, setIndex] = useState(0);
   const selected = rows[index];
+  function describeField({ value, rawHex, checksum }: FieldReading) {
+    if (!checksum) return value + " [" + rawHex + "]";
+    const status = checksum.valid
+      ? t("workbench.fields.checksumValid")
+      : t("workbench.fields.checksumExpected", { hex: checksum.expectedHex });
+    return rawHex + " (" + status + ")";
+  }
   return (
     <section
       className="grid min-w-0 gap-3"
@@ -182,19 +199,13 @@ function ComparisonReport({
               <h4 className="font-medium">
                 {t("workbench.comparison.baseline")}
               </h4>
-              <FrameDetails
-                sample={baseline}
-                position={selected.left?.position}
-              />
+              <FrameDetails sample={baseline} entry={selected.left} />
             </div>
             <div className="grid min-w-0 content-start gap-1.5 rounded-md border p-3">
               <h4 className="font-medium">
                 {t("workbench.comparison.candidate")}
               </h4>
-              <FrameDetails
-                sample={candidate}
-                position={selected.right?.position}
-              />
+              <FrameDetails sample={candidate} entry={selected.right} />
             </div>
           </div>
           <div className="text-sm">
@@ -215,8 +226,7 @@ function ComparisonReport({
               <ul>
                 {selected.fields.map(({ id, left, right }) => (
                   <li className="wrap-anywhere" key={id}>
-                    {id} · {left.value} [{left.rawHex}] → {right.value} [
-                    {right.rawHex}]
+                    {id} · {describeField(left)} → {describeField(right)}
                   </li>
                 ))}
               </ul>

@@ -7,10 +7,10 @@ import {
   type compileProtocolFields,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { fieldChartSelection, retainedSource } from "./field-chart-model";
+import { eventPoint, eventRun, type Point } from "./frame-source-time";
 import type { FramingFrame } from "./framing-model";
 
 type Codec = ReturnType<typeof compileProtocolFields>;
-type Point = { clock: string; ns: bigint; instance: string; revision: string };
 type Evidence = {
   frame: FramingFrame;
   first: bigint;
@@ -54,43 +54,6 @@ type FindingDetail =
       tail?: true;
     };
 export type FramingFinding = FindingDetail & { frame: FramingFrame };
-
-function eventPoint(event: RawEvent | undefined): Point | undefined {
-  if (!event) return;
-  const ns = parseU64(event.time.sourceMonoNs);
-  if (ns !== undefined)
-    return {
-      clock: event.time.clockId,
-      ns,
-      instance: event.instanceEpoch,
-      revision: event.configurationRevision,
-    };
-}
-
-function eventRun(events: Map<bigint, RawEvent>, from: bigint, to: bigint) {
-  if (to < from || to - from >= 1024n) return false;
-  const start = eventPoint(events.get(from));
-  if (!start) return false;
-  let last = start;
-  for (let seq = from; seq <= to; seq++) {
-    const event = events.get(seq);
-    const timestamp = eventPoint(event);
-    if (
-      !event ||
-      event.kind === "gap" ||
-      event.kind === "configuration_boundary" ||
-      event.kind === "lifecycle" ||
-      !timestamp ||
-      timestamp.clock !== last.clock ||
-      timestamp.instance !== last.instance ||
-      timestamp.revision !== last.revision ||
-      timestamp.ns < last.ns
-    )
-      return false;
-    last = timestamp;
-  }
-  return true;
-}
 
 function sequenceFrom(
   reading: ReturnType<Codec["decode"]>[number] | undefined,

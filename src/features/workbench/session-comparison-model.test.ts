@@ -334,3 +334,49 @@ test("replay projections retain split frame provenance and skip missing physical
     undefined,
   ]);
 });
+
+test.each([0, 1])(
+  "replay detects a backwards clock inside split frame %i without losing bytes or fields",
+  (split) => {
+    const chunks =
+      split === 0
+        ? [[1], [2, 3], [1, 2, 4], [1, 2, 5]]
+        : [[1, 2, 3], [1], [2, 4], [1, 2, 5]];
+    function sample(rollback: boolean) {
+      let offset = 0;
+      const events = chunks.map((data, i) => {
+        const event = rx(
+          i + 1,
+          String(i + 1),
+          offset,
+          rollback && i === 3 ? [1, 2, 9] : data,
+        );
+        if (rollback && i === 1) event.time.sourceMonoNs = String(firstNs);
+        offset += data.length;
+        return event;
+      });
+      return replayComparisonFrames(
+        events.map(record),
+        events[0]!,
+        firstByte,
+        3,
+      )!.frames;
+    }
+    const baseline = sample(false);
+    const candidate = sample(true);
+
+    const rows = compareSessionFrames(
+      baseline,
+      candidate,
+      { kind: "ordinal" },
+      codec,
+    );
+    expect(rows.map((row) => row.elapsedDeltaNs)).toEqual([
+      split === 0 ? undefined : 0n,
+      undefined,
+      undefined,
+    ]);
+    expect(rows[2]?.bytes?.ranges).toEqual([{ start: 2, end: 3 }]);
+    expect(rows[2]?.fields?.map((change) => change.id)).toEqual(["value"]);
+  },
+);
