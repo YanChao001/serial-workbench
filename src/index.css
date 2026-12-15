@@ -442,6 +442,14 @@ body:has(
   height: 100dvh;
   overflow: hidden;
 }
+.app-shell[data-sidebar-dock="right"]:not(.app-shell-immersive) {
+  --app-content-inset: var(--app-chrome-height) var(--app-sidebar-width) 0 0;
+  --app-sidebar-boundary: right;
+}
+.app-sidebar[data-dock="right"] {
+  left: auto;
+  right: 0;
+}
 /* 固定元素直接以视口定位，不随文档的原生边界回弹移动。 */
 .app-chrome {
   position: fixed;
@@ -605,14 +613,14 @@ html[data-motion="reduced"] .app-scroll-region {
 }
 /* 阅读底色与正文共用同一条侧栏边界，过渡和拖动都保持对齐。 */
 .window-reading-surface {
-  transition: inset-inline-start var(--app-sidebar-transition);
+  transition: var(--app-sidebar-boundary, left) var(--app-sidebar-transition);
 }
 .app-main {
-  transition: inset-inline-start var(--app-sidebar-transition);
+  transition: var(--app-sidebar-boundary, left) var(--app-sidebar-transition);
 }
 .app-main:where(.app-scroll-region) {
   transition:
-    inset-inline-start var(--app-sidebar-transition),
+    var(--app-sidebar-boundary, left) var(--app-sidebar-transition),
     --app-scrollbar-opacity 280ms ease 450ms;
 }
 .app-shell:has(> .app-sidebar[data-resizing="true"])

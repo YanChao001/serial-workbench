@@ -15,6 +15,9 @@ pub struct LayoutTemplate {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[specta(optional)]
     pub sidebar_width_custom: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub sidebar_right: bool,
     pub panel_height: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[specta(optional)]
@@ -179,6 +182,7 @@ impl Default for WorkspaceDocument {
             layout: LayoutTemplate {
                 sidebar_width: DEFAULT_SIDEBAR_WIDTH.into(),
                 sidebar_width_custom: false,
+                sidebar_right: false,
                 panel_height: 240,
                 panel_height_custom: false,
                 field_columns: None,
@@ -296,6 +300,28 @@ mod tests {
         ] {
             layout["fieldColumns"] = columns;
             assert!(serde_json::from_value::<LayoutTemplate>(layout.clone()).is_err());
+        }
+    }
+
+    #[test]
+    fn sidebar_docking_defaults_to_left_and_only_accepts_booleans() {
+        use serde_json::json;
+
+        let legacy = json!({"sidebarWidth": 224, "panelHeight": 240});
+        let mut saved = legacy.clone();
+        let left: LayoutTemplate = serde_json::from_value(saved.clone()).unwrap();
+        assert!(!left.sidebar_right);
+        saved["sidebarRight"] = json!(false);
+        let explicit: LayoutTemplate = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(explicit, left);
+        assert_eq!(serde_json::to_value(explicit).unwrap(), legacy);
+        saved["sidebarRight"] = json!(true);
+        let right: LayoutTemplate = serde_json::from_value(saved.clone()).unwrap();
+        assert!(right.sidebar_right);
+        assert_eq!(serde_json::to_value(right).unwrap(), saved);
+        for invalid in [json!(null), json!(1), json!("true")] {
+            saved["sidebarRight"] = invalid;
+            assert!(serde_json::from_value::<LayoutTemplate>(saved.clone()).is_err());
         }
     }
 

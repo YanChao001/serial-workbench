@@ -81,6 +81,7 @@ import {
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
 import {
+  withSidebarDock,
   uniqueViewName,
   distinctWorkspaceLabels,
   sameWorkspace,
@@ -667,6 +668,7 @@ function WorkspaceEditorDraft({
     if (item.key === "$order") return labels.order ?? "Order";
     if (item.section === "layout") {
       if (item.key === "fieldColumns") return t("workbench.columns.title");
+      if (item.key === "sidebarRight") return t("workbench.sidebarDock");
       if (item.key === "sidebarWidth") return labels.sidebarWidth;
       if (item.key === "panelHeight") return labels.panelHeight;
     }
@@ -1229,6 +1231,16 @@ function WorkspaceEditorDraft({
               </fieldset>
             )}
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={draft.layout.sidebarRight === true}
+              disabled={locked}
+              onCheckedChange={(checked) => {
+                change(withSidebarDock(draft, checked === true));
+              }}
+            />
+            {t("workbench.dockRight")}
+          </label>
           <FieldColumnsEditor
             layout={draft.layout}
             disabled={locked}
@@ -1352,6 +1364,22 @@ function WorkspaceEditorDraft({
                                   }[item.kind]}
                               </span>
                             </div>
+                            {item.section === "layout" &&
+                              item.key === "sidebarRight" && (
+                                <p>
+                                  {t(
+                                    item.before
+                                      ? "workbench.dockRight"
+                                      : "workbench.dockLeft",
+                                  )}{" "}
+                                  →{" "}
+                                  {t(
+                                    item.after
+                                      ? "workbench.dockRight"
+                                      : "workbench.dockLeft",
+                                  )}
+                                </p>
+                              )}
                             {item.section === "layout" &&
                               item.key === "fieldColumns" && (
                                 <>

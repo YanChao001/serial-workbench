@@ -1,4 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { SidebarDockHandle } from "./sidebar-dock-handle";
 import { NavLink, useLocation } from "react-router-dom";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,12 +20,16 @@ import type { AppNavigationItem } from "@/routes";
 
 export function AppSidebar({
   routes,
+  dockRight = false,
+  onDock,
   onWidthPreview,
   workspaceWidth,
   maxWidth = SIDEBAR_MAX_WIDTH,
   onWorkspaceWidthChange,
 }: {
   routes: readonly AppNavigationItem[];
+  dockRight?: boolean;
+  onDock?: () => void;
   /** 拖动期间同步内容区留白，最终宽度仍由设置持久化。 */
   onWidthPreview?: (width: number | null) => void;
   workspaceWidth?: number;
@@ -36,8 +41,13 @@ export function AppSidebar({
   const { execute } = useCommands();
   const { pathname } = useLocation();
   const navigationId = useId();
+  const direction = dockRight ? -1 : 1;
+  const ToggleIcon = settings.sidebarCollapsed
+    ? PanelLeftOpenIcon
+    : PanelLeftCloseIcon;
   const drag = useRef<{
     id: number;
+    handle: HTMLDivElement;
     x: number;
     width: number;
     preview: number;
@@ -82,12 +92,15 @@ export function AppSidebar({
   const preferredWidth = workspaceWidth ?? settings.sidebarWidth;
   const restingWidth = Math.min(preferredWidth, maxWidth);
   useLayoutEffect(() => {
-    // 侧栏上限变化时取消未提交的拖动，保留原始偏好供放宽后恢复。
-    if (!drag.current) return;
+    // 停靠边或可用空间变化时，旧指针坐标不再对应当前宽度。
+    const state = drag.current;
+    if (!state) return;
     drag.current = null;
     cancelResizeFrame();
     setPreviewWidth(null);
-  }, [cancelResizeFrame, maxWidth]);
+    if (state.handle.hasPointerCapture(state.id))
+      state.handle.releasePointerCapture(state.id);
+  }, [cancelResizeFrame, maxWidth, dockRight, pathname]);
   const width = previewWidth ?? restingWidth;
   useLayoutEffect(() => {
     onWidthPreview?.(previewWidth);
@@ -98,7 +111,7 @@ export function AppSidebar({
     tooltipTarget.current = null;
     setTooltip(null);
     return cancelPreload;
-  }, [collapsed, pathname, width, cancelPreload]);
+  }, [collapsed, pathname, width, dockRight, cancelPreload]);
   const tooltipChanged = (id: string, open: boolean) => {
     if (open && tooltipIntent.current !== id) return;
     setTooltip((current) => (open ? id : current === id ? null : current));
@@ -190,7 +203,9 @@ export function AppSidebar({
           </NavLink>
         </TooltipTrigger>
         {tooltip === path && (
-          <TooltipContent side="right">{title}</TooltipContent>
+          <TooltipContent side={dockRight ? "left" : "right"}>
+            {title}
+          </TooltipContent>
         )}
       </Tooltip>
     );
@@ -199,6 +214,7 @@ export function AppSidebar({
   return (
     <aside
       id="app-sidebar"
+      data-dock={dockRight ? "right" : "left"}
       aria-label={t("layout.sidebar")}
       data-collapsed={collapsed}
       data-resizing={previewWidth !== null}
@@ -206,7 +222,7 @@ export function AppSidebar({
       style={{
         width: collapsed ? "var(--app-sidebar-collapsed-width)" : width,
       }}
-      className="app-sidebar flex shrink-0 flex-col border-r border-sidebar-border text-sidebar-foreground"
+      className={`app-sidebar flex shrink-0 flex-col border-sidebar-border text-sidebar-foreground ${dockRight ? "border-l" : "border-r"}`}
       onTransitionEnd={(event) => {
         if (
           event.target !== event.currentTarget ||
@@ -229,7 +245,13 @@ export function AppSidebar({
             className="app-sidebar-top-heading min-w-0 flex-1"
           >
             <span className="app-sidebar-label min-w-0 truncate">
-              {t("navGroup.experience")}
+              {onDock && !collapsed ? (
+                <SidebarDockHandle right={dockRight} move={onDock}>
+                  {t("navGroup.experience")}
+                </SidebarDockHandle>
+              ) : (
+                t("navGroup.experience")
+              )}
             </span>
           </p>
         ) : null}
@@ -244,12 +266,17 @@ export function AppSidebar({
           aria-expanded={!collapsed}
           onClick={() => void execute("toggle-sidebar")}
         >
-          {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
+          <ToggleIcon className={dockRight ? "-scale-x-100" : undefined} />
         </Button>
       </div>
       <nav
         id="app-sidebar-navigation"
-        aria-labelledby={workspaceRoutes.length ? navigationId : undefined}
+        aria-label={onDock && !collapsed ? t("navGroup.experience") : undefined}
+        aria-labelledby={
+          workspaceRoutes.length && (!onDock || collapsed)
+            ? navigationId
+            : undefined
+        }
         className="app-sidebar-navigation app-scroll-region min-h-0 flex-1 overflow-y-auto"
         onWheel={() => {
           tooltipIntent.current = null;
@@ -282,7 +309,7 @@ export function AppSidebar({
           aria-valuenow={width}
           aria-valuetext={`${width}px`}
           title={t("layout.resetSidebarWidth")}
-          className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize touch-none outline-none focus-visible:bg-primary/30"
+          className={`absolute top-0 z-10 h-full w-2 cursor-col-resize touch-none outline-none focus-visible:bg-primary/30 ${dockRight ? "-left-1" : "-right-1"}`}
           onDoubleClick={() => commitWidth(SIDEBAR_DEFAULT_WIDTH)}
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -291,7 +318,7 @@ export function AppSidebar({
               commitWidth(SIDEBAR_DEFAULT_WIDTH);
               return;
             }
-            const step = event.shiftKey ? 32 : 8;
+            const step = direction * (event.shiftKey ? 32 : 8);
             const next =
               event.key === "ArrowLeft"
                 ? width - step
@@ -307,7 +334,7 @@ export function AppSidebar({
             resize(next);
           }}
           onPointerDown={(event) => {
-            if (event.button !== 0) return;
+            if (event.button !== 0 || drag.current) return;
             event.preventDefault();
             event.currentTarget.focus({ preventScroll: true });
             const renderedWidth =
@@ -318,6 +345,7 @@ export function AppSidebar({
                 : width;
             drag.current = {
               id: event.pointerId,
+              handle: event.currentTarget,
               x: event.clientX,
               width: startingWidth,
               preview: preview(startingWidth),
@@ -327,7 +355,9 @@ export function AppSidebar({
           onPointerMove={(event) => {
             const state = drag.current;
             if (!state || state.id !== event.pointerId) return;
-            const next = boundedWidth(state.width + event.clientX - state.x);
+            const next = boundedWidth(
+              state.width + direction * (event.clientX - state.x),
+            );
             if (next === state.preview) return;
             state.preview = next;
             // A high-rate mouse can report several positions for one paint.
@@ -343,7 +373,9 @@ export function AppSidebar({
             if (event.currentTarget.hasPointerCapture(event.pointerId))
               event.currentTarget.releasePointerCapture(event.pointerId);
           }}
-          onLostPointerCapture={() => finishResize(true)}
+          onLostPointerCapture={(event) => {
+            if (drag.current?.id === event.pointerId) finishResize(true);
+          }}
           onPointerCancel={(event) => {
             if (drag.current?.id === event.pointerId) finishResize(false);
           }}

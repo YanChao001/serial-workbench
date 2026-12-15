@@ -68,6 +68,13 @@ export function WorkspaceConfigurationSummary({
             ? t("workbench.tools.compactPanel")
             : `${panelHeight} px`}
         </p>
+        <p>
+          {t(
+            workspace.layout.sidebarRight
+              ? "workbench.dockRight"
+              : "workbench.dockLeft",
+          )}
+        </p>
         {workspace.layout.fieldColumns && (
           <p>
             {t("workbench.columns.title")} ·{" "}

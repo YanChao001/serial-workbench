@@ -10744,6 +10744,7 @@ function validate420(
         key0 === "fieldColumns" ||
         key0 === "panelHeight" ||
         key0 === "panelHeightCustom" ||
+        key0 === "sidebarRight" ||
         key0 === "sidebarWidth" ||
         key0 === "sidebarWidthCustom"
       )) {
@@ -10817,13 +10818,24 @@ function validate420(
         errors++;
       }
     }
+    if (__swbPresent(data.sidebarRight, data, "sidebarRight")) {
+      if (typeof data.sidebarRight !== "boolean") {
+        vErrors = __swbProperty_type(
+          vErrors,
+          instancePath,
+          "boolean",
+          "/sidebarRight",
+        );
+        errors++;
+      }
+    }
     if (__swbPresent(data.sidebarWidth, data, "sidebarWidth")) {
-      let data3 = data.sidebarWidth;
+      let data4 = data.sidebarWidth;
       if (!(
-        typeof data3 == "number" &&
-        !(data3 % 1) &&
-        !isNaN(data3) &&
-        isFinite(data3)
+        typeof data4 == "number" &&
+        !(data4 % 1) &&
+        !isNaN(data4) &&
+        isFinite(data4)
       )) {
         vErrors = __swbProperty_type(
           vErrors,
@@ -10833,25 +10845,25 @@ function validate420(
         );
         errors++;
       }
-      if (typeof data3 == "number" && isFinite(data3)) {
-        if (data3 > 4294967295 || isNaN(data3)) {
-          const err8 = {
+      if (typeof data4 == "number" && isFinite(data4)) {
+        if (data4 > 4294967295 || isNaN(data4)) {
+          const err9 = {
             instancePath: instancePath + "/sidebarWidth",
             schemaPath: "#/properties/sidebarWidth/maximum",
             keyword: "maximum",
             params: { comparison: "<=", limit: 4294967295 },
           };
-          vErrors = __swbAppend(vErrors, err8);
+          vErrors = __swbAppend(vErrors, err9);
           errors++;
         }
-        if (data3 < 0 || isNaN(data3)) {
-          const err9 = {
+        if (data4 < 0 || isNaN(data4)) {
+          const err10 = {
             instancePath: instancePath + "/sidebarWidth",
             schemaPath: "#/properties/sidebarWidth/minimum",
             keyword: "minimum",
             params: { comparison: ">=", limit: 0 },
           };
-          vErrors = __swbAppend(vErrors, err9);
+          vErrors = __swbAppend(vErrors, err10);
           errors++;
         }
       }
@@ -56115,6 +56127,7 @@ function validate1887(
         key0 === "fieldColumns" ||
         key0 === "panelHeight" ||
         key0 === "panelHeightCustom" ||
+        key0 === "sidebarRight" ||
         key0 === "sidebarWidth" ||
         key0 === "sidebarWidthCustom"
       )) {
@@ -56188,13 +56201,24 @@ function validate1887(
         errors++;
       }
     }
+    if (__swbPresent(data.sidebarRight, data, "sidebarRight")) {
+      if (typeof data.sidebarRight !== "boolean") {
+        vErrors = __swbProperty_type(
+          vErrors,
+          instancePath,
+          "boolean",
+          "/sidebarRight",
+        );
+        errors++;
+      }
+    }
     if (__swbPresent(data.sidebarWidth, data, "sidebarWidth")) {
-      let data3 = data.sidebarWidth;
+      let data4 = data.sidebarWidth;
       if (!(
-        typeof data3 == "number" &&
-        !(data3 % 1) &&
-        !isNaN(data3) &&
-        isFinite(data3)
+        typeof data4 == "number" &&
+        !(data4 % 1) &&
+        !isNaN(data4) &&
+        isFinite(data4)
       )) {
         vErrors = __swbProperty_type(
           vErrors,
@@ -56204,25 +56228,25 @@ function validate1887(
         );
         errors++;
       }
-      if (typeof data3 == "number" && isFinite(data3)) {
-        if (data3 > 4294967295 || isNaN(data3)) {
-          const err8 = {
+      if (typeof data4 == "number" && isFinite(data4)) {
+        if (data4 > 4294967295 || isNaN(data4)) {
+          const err9 = {
             instancePath: instancePath + "/sidebarWidth",
             schemaPath: "#/properties/sidebarWidth/maximum",
             keyword: "maximum",
             params: { comparison: "<=", limit: 4294967295 },
           };
-          vErrors = __swbAppend(vErrors, err8);
+          vErrors = __swbAppend(vErrors, err9);
           errors++;
         }
-        if (data3 < 0 || isNaN(data3)) {
-          const err9 = {
+        if (data4 < 0 || isNaN(data4)) {
+          const err10 = {
             instancePath: instancePath + "/sidebarWidth",
             schemaPath: "#/properties/sidebarWidth/minimum",
             keyword: "minimum",
             params: { comparison: ">=", limit: 0 },
           };
-          vErrors = __swbAppend(vErrors, err9);
+          vErrors = __swbAppend(vErrors, err10);
           errors++;
         }
       }

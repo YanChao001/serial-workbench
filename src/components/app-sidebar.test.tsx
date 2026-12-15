@@ -8,7 +8,6 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeIcon, SettingsIcon } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -67,25 +66,39 @@ function PaletteState() {
   return <output data-testid="palette-state">{String(paletteOpen)}</output>;
 }
 
-function renderSidebar(
+function sidebarTree(
   entries: readonly AppNavigationItem[] = routes,
   initial = "/",
-  children: ReactNode = null,
+  dockRight = false,
 ) {
-  return render(
+  return (
     <MemoryRouter initialEntries={[initial]}>
       <SettingsProvider>
         <I18nProvider>
           <CommandsProvider>
             <TooltipProvider>
-              <AppSidebar routes={entries} />
+              <AppSidebar routes={entries} dockRight={dockRight} />
               <PaletteState />
-              {children}
             </TooltipProvider>
           </CommandsProvider>
         </I18nProvider>
       </SettingsProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
+  );
+}
+function renderSidebar(...args: Parameters<typeof sidebarTree>) {
+  return render(sidebarTree(...args));
+}
+function stubPointerEvent() {
+  vi.stubGlobal(
+    "PointerEvent",
+    class extends MouseEvent {
+      pointerId: number;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+      }
+    },
   );
 }
 describe("persisted application sidebar", () => {
@@ -389,17 +402,44 @@ describe("persisted application sidebar", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("拖动仅预览宽度，释放后只持久化最终宽度，并处理取消和捕获丢失", async () => {
-    vi.stubGlobal(
-      "PointerEvent",
-      class extends MouseEvent {
-        pointerId: number;
-        constructor(type: string, init: PointerEventInit = {}) {
-          super(type, init);
-          this.pointerId = init.pointerId ?? 0;
-        }
-      },
+  it("moves the right dock divider with the pointer and arrow keys, and cancels a drag on a dock change", async () => {
+    stubPointerEvent();
+    const view = renderSidebar(routes, "/", true);
+    const sidebar = screen.getByRole("complementary");
+    const handle = screen.getByRole("separator");
+    handle.setPointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.releasePointerCapture = vi.fn();
+    const expectWidth = (width: number) =>
+      expect(handle).toHaveAttribute("aria-valuenow", String(width));
+    expect(sidebar).toHaveClass("border-l");
+    expect(handle).toHaveClass("-left-1");
+    fireEvent.keyDown(handle, { key: "ArrowLeft", shiftKey: true });
+    expectWidth(SIDEBAR_DEFAULT_WIDTH + 32);
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expectWidth(SIDEBAR_DEFAULT_WIDTH + 24);
+    fireEvent.doubleClick(handle);
+    expectWidth(SIDEBAR_DEFAULT_WIDTH);
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: 800 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 760 });
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    expectWidth(SIDEBAR_DEFAULT_WIDTH + 40);
+    fireEvent.pointerDown(handle, { pointerId: 2, clientX: 760 });
+    fireEvent.pointerMove(handle, { pointerId: 2, clientX: 720 });
+    view.rerender(sidebarTree());
+    expect(handle.releasePointerCapture).toHaveBeenCalledWith(2);
+    fireEvent.pointerUp(handle, { pointerId: 2 });
+    expect(sidebar).toHaveAttribute("data-resizing", "false");
+    expect(handle).toHaveClass("-right-1");
+    expectWidth(SIDEBAR_DEFAULT_WIDTH + 40);
+    await waitFor(() =>
+      expect(
+        browserClientStateStore().read().state.preferences.sidebarWidth,
+      ).toBe(SIDEBAR_DEFAULT_WIDTH + 40),
     );
+  });
+  it("拖动仅预览宽度，释放后只持久化最终宽度，并处理取消和捕获丢失", async () => {
+    stubPointerEvent();
     renderSidebar();
     const write = vi.spyOn(Storage.prototype, "setItem");
     const sidebar = screen.getByRole("complementary");
@@ -492,16 +532,7 @@ describe("persisted application sidebar", () => {
   });
 
   it("clears the immediate-resize state when collapsing removes the drag handle", async () => {
-    vi.stubGlobal(
-      "PointerEvent",
-      class extends MouseEvent {
-        pointerId: number;
-        constructor(type: string, init: PointerEventInit = {}) {
-          super(type, init);
-          this.pointerId = init.pointerId ?? 0;
-        }
-      },
-    );
+    stubPointerEvent();
     renderSidebar();
     const sidebar = screen.getByRole("complementary");
     const separator = screen.getByRole("separator");

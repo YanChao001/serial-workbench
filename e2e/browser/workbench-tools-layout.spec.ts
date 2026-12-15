@@ -392,9 +392,13 @@ test("workspace management creates independent copies and keeps its saved direct
 test("workspace selection restores its display modes and uses its connection preset at the Native boundary", async ({
   page,
 }) => {
-  const preset = (name: string, baudRate: string): WorkspaceDocument => ({
+  const preset = (
+    name: string,
+    baudRate: string,
+    sidebarRight = false,
+  ): WorkspaceDocument => ({
     name,
-    layout: { sidebarWidth: 224, panelHeight: 192 },
+    layout: { sidebarWidth: 224, panelHeight: 192, sidebarRight },
     captures: [],
     favoriteBindingIds: [],
     bindings: [
@@ -431,7 +435,7 @@ test("workspace selection restores its display modes and uses its connection pre
     ],
     captureTails: {
       results: {},
-      workspaces: { other: preset("Bench B", "57600") },
+      workspaces: { other: preset("Bench B", "57600", true) },
     },
   });
   await page.goto("./#/");
@@ -448,6 +452,10 @@ test("workspace selection restores its display modes and uses its connection pre
   await dialog
     .getByRole("combobox", { name: "Choose workspace", exact: true })
     .click();
+  await expect(page.locator("#app-sidebar")).toHaveAttribute(
+    "data-dock",
+    "left",
+  );
   await page.getByRole("option", { name: "Bench B", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Save unfinished work", exact: true })
@@ -456,6 +464,10 @@ test("workspace selection restores its display modes and uses its connection pre
   await expect(
     dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Bench B");
+  await expect(page.locator("#app-sidebar")).toHaveAttribute(
+    "data-dock",
+    "right",
+  );
   await expect(
     dialog.getByText("Virtual serial", { exact: true }),
   ).toBeVisible();
