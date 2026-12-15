@@ -53,8 +53,12 @@ if (source?.kind !== "source" || source.event.kind !== "rx")
   throw new Error("Expected a receive fixture event");
 const receiveEvent = source.event;
 
-function receiveBurstItem(bytes: Buffer, offset: number) {
-  const sequence = 11 + offset / bytes.length;
+function receiveBurstItem(
+  bytes: Buffer,
+  offset: number,
+  index = offset / bytes.length,
+) {
+  const sequence = 11 + index;
   return {
     kind: "source",
     event: {
@@ -542,25 +546,57 @@ for (const width of [1240, 760]) {
     `receiving three fixed-frame bursts preserves typing, pointer input, and raw bytes at ${width}px`,
     async ({ browser, page }, info) => {
       await openReceiveFixture(page, width);
-      await measureBurstInput(page, browser, info);
+      const bytes = binaryBytes();
+      const items = Array.from({ length: burstCount }, (_, index) => {
+        const offset = index * largeBurstSize;
+        return receiveBurstItem(
+          bytes.subarray(offset, offset + largeBurstSize),
+          offset,
+        );
+      });
+      await measureBurstInput(page, browser, info, bytes, items);
+    },
+  );
+  receiveTimingTest(
+    `dense binary continuation preserves input and the rendered prefix at ${width}px`,
+    async ({ browser, page }, info) => {
+      await openReceiveFixture(page, width);
+      // Intel Mac 慢接收记录中的相邻行尾。按原始字节切分，核对解码后的区间。
+      const bytes = binaryBytes().subarray(0, 44472);
+      const offset = 38828;
+      const prefix = bytes.subarray(0, offset);
+      const text = new TextDecoder().decode(prefix, { stream: true });
+      expect(text.length).toBe(37959);
+      expect(
+        new TextDecoder().decode(bytes.subarray(offset), { stream: true })
+          .length,
+      ).toBe(5024);
+      await displayBurst(page, prefix, 0, text);
+      await expectReceiveFollowing(page);
+      await measureBurstInput(
+        page,
+        browser,
+        info,
+        bytes,
+        [receiveBurstItem(bytes.subarray(offset), offset, 1)],
+        text.length,
+      );
     },
   );
 }
 
-async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
+async function measureBurstInput(
+  page: Page,
+  browser: Browser,
+  info: TestInfo,
+  bytes: Buffer,
+  items: ReturnType<typeof receiveBurstItem>[],
+  initialUnits = 0,
+) {
   const draft = page.locator(".workbench-draft");
   const bounds = await draft.boundingBox();
   if (!bounds) throw new Error("Expected the visible send draft");
   await draft.focus();
-
-  const bytes = binaryBytes();
-  const items = Array.from({ length: burstCount }, (_, index) => {
-    const offset = index * largeBurstSize;
-    return receiveBurstItem(
-      bytes.subarray(offset, offset + largeBurstSize),
-      offset,
-    );
-  });
   const expected = new TextDecoder().decode(bytes, { stream: true });
   const started = page.waitForEvent("console", {
     predicate: (message) => message.text() === "receive-payload-in-dom",
@@ -576,7 +612,7 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
   await cdp.send("Performance.enable");
   const finish = await startRenderingMeasurement(cdp);
   const display = page.evaluate(
-    async ({ items, expected, payloadSelector }) => {
+    async ({ items, expected, payloadSelector, initialUnits }) => {
       const draft = document.querySelector(".workbench-draft");
       if (!draft) throw new Error("Expected the visible send draft");
       const nextFrame = () => new Promise<number>(requestAnimationFrame);
@@ -617,12 +653,28 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
         trackInput("keydown"),
         trackInput("pointerdown"),
       ]);
+      // 短续段可能在下一帧采样之前就排版完。DOM 一变就通知测试端派发输入。
+      let inputTriggerMs: number | undefined;
+      if (initialUnits) {
+        const payload = document.querySelector(payloadSelector);
+        if (!payload) throw new Error("Missing receive prefix");
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          inputTriggerMs = performance.now() - started;
+          console.info("receive-payload-in-dom");
+        });
+        observer.observe(payload, {
+          subtree: true,
+          characterData: true,
+          childList: true,
+        });
+      }
       if (window.workbenchFixture.emitRaw(items) !== 1)
         throw new Error("Expected one live Raw subscriber");
       let previous = started;
       let firstPayloadMs: number | undefined;
       const growth: { frameMs: number; codeUnits: number }[] = [];
-      let priorLength = 0;
+      let priorLength = initialUnits;
       while (true) {
         const now = await nextFrame();
         frameIntervals.push(now - previous);
@@ -631,10 +683,12 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
           document.querySelector(payloadSelector)?.textContent ?? "";
         if (!expected.startsWith(shown) || shown.length < priorLength)
           throw new Error("Receive content changed while catching up");
-        if (shown.length > 0 && firstPayloadMs === undefined) {
+        if (shown.length > initialUnits && firstPayloadMs === undefined) {
           firstPayloadMs = now - started;
-          // Queue both trusted inputs before the paint following DOM insertion.
-          console.info("receive-payload-in-dom");
+          if (!initialUnits) {
+            inputTriggerMs = firstPayloadMs;
+            console.info("receive-payload-in-dom");
+          }
         }
         if (shown.length > priorLength)
           growth.push({ frameMs: now - started, codeUnits: shown.length });
@@ -645,6 +699,7 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
           const [key, pointer] = await inputs;
           return {
             firstPayloadMs,
+            inputTriggerMs,
             growth,
             fullPayloadMs: now - started,
             fullPayloadNextFrameMs: after - started,
@@ -657,7 +712,7 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
           throw new Error("Incomplete receive content");
       }
     },
-    { items, expected, payloadSelector },
+    { items, expected, payloadSelector, initialUnits },
   );
   const [displayed, keyboardRoundTripMs, pointerRoundTripMs] =
     await Promise.all([
@@ -668,15 +723,38 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
   const rendering = await finish();
   await cdp.detach();
   expect(displayed.firstPayloadMs).toBeDefined();
+  expect(displayed.inputTriggerMs).toBeDefined();
   expect(displayed.key.eventMs).toBeGreaterThanOrEqual(
-    displayed.firstPayloadMs!,
+    displayed.inputTriggerMs!,
   );
   expect(displayed.pointer.eventMs).toBeGreaterThanOrEqual(
-    displayed.firstPayloadMs!,
+    displayed.inputTriggerMs!,
   );
   await expect(draft).toHaveValue("q");
   await expectReceiveFollowing(page);
-  expect(await selectReceivePayload(page)).toBe(expected);
+  if (initialUnits) {
+    await page.getByRole("log").focus();
+    await page.locator(payloadSelector).evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const clipboardData = new DataTransfer();
+      const copy = new ClipboardEvent("copy", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      });
+      element.dispatchEvent(copy);
+      const copied = copy.defaultPrevented
+        ? clipboardData.getData("text/plain")
+        : selection.toString();
+      if (copied !== element.textContent)
+        throw new Error("Copy lost the final newline");
+    });
+    await expectCopyAsText(page, expected);
+  } else expect(await selectReceivePayload(page)).toBe(expected);
 
   const payloadWidth = await page
     .locator(payloadSelector)
@@ -689,6 +767,7 @@ async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
     bytes: bytes.length,
     rawSha256,
     payloadWidth,
+    initialUnits,
     rendering,
     keyboardRoundTripMs,
     pointerRoundTripMs,
