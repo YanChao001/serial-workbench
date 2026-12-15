@@ -9,10 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  isAnsiWindowDimension,
-  MAX_ANSI_WINDOW_DIMENSION,
-} from "./ansi-keyboard";
+import { MAX_ANSI_WINDOW_DIMENSION } from "./ansi-keyboard";
 import {
   ansiShellCommand,
   ANSI_SHELL_TERMS,
@@ -31,7 +28,7 @@ export function AnsiShellControls({
 }: {
   disabled: boolean;
   labels: WorkbenchLabels;
-  size: () => { rows: number; cols: number } | undefined;
+  size: { rows: number; cols: number } | undefined;
   insert: (command: string) => boolean;
 }) {
   const id = useId();
@@ -47,9 +44,15 @@ export function AnsiShellControls({
     truecolor: labels.ansiShellTruecolor,
   };
   const validTerm = validShellTerm(term);
-  const validSize = [rows, cols].every(
-    (value) => value === "" || isAnsiWindowDimension(Number(value)),
-  );
+  const command =
+    size &&
+    ansiShellCommand(
+      term,
+      color,
+      rows === "" ? size.rows : Number(rows),
+      cols === "" ? size.cols : Number(cols),
+    );
+  if (queued && queued !== command) setQueued(undefined);
 
   return (
     <details className="workbench-ansi-shell">
@@ -57,18 +60,13 @@ export function AnsiShellControls({
       <p>{labels.ansiShellHint}</p>
       <form
         className="workbench-ansi-controls"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.target instanceof HTMLInputElement)
+            event.preventDefault();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
-          if (disabled || !validTerm || !validSize) return;
-          const current = size();
-          if (!current) return;
-          const command = ansiShellCommand(
-            term,
-            color,
-            rows === "" ? current.rows : Number(rows),
-            cols === "" ? current.cols : Number(cols),
-          );
-          if (command && insert(command)) setQueued(command);
+          if (!disabled && command && insert(command)) setQueued(command);
         }}
       >
         <Label htmlFor={`${id}-color`}>{labels.ansiShellColor}</Label>
@@ -127,16 +125,19 @@ export function AnsiShellControls({
           type="submit"
           size="sm"
           variant="outline"
-          disabled={disabled || !validTerm || !validSize}
+          disabled={disabled || !command}
         >
           {labels.ansiShellInsert}
         </Button>
       </form>
-      {queued && (
-        <p role="status">
-          {labels.ansiShellQueued} <code>{queued}</code>
-        </p>
-      )}
+      <p
+        className="workbench-ansi-command"
+        role="status"
+        aria-live={queued ? "polite" : "off"}
+      >
+        {queued ? labels.ansiShellQueued : labels.ansiShellPreview}{" "}
+        <code>{command ?? "—"}</code>
+      </p>
     </details>
   );
 }

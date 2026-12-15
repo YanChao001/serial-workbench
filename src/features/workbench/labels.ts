@@ -391,6 +391,7 @@ export type WorkbenchLabels = {
   | "ansiShellRows"
   | "ansiShellColumns"
   | "ansiShellInsert"
+  | "ansiShellPreview"
   | "ansiShellQueued"
   | "ansiLinks"
   | "ansiScrollback"

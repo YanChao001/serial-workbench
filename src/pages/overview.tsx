@@ -797,6 +797,7 @@ export default function Overview({
       ansiShellRows: t("workbench.ansiShellRows"),
       ansiShellColumns: t("workbench.ansiShellColumns"),
       ansiShellInsert: t("workbench.ansiShellInsert"),
+      ansiShellPreview: t("workbench.ansiShellPreview"),
       ansiShellQueued: t("workbench.ansiShellQueued"),
       ansiLinks: t("workbench.ansiLinks"),
       ansiScrollback: t("workbench.ansiScrollback"),
