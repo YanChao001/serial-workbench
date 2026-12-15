@@ -175,6 +175,40 @@ test("explicit native intent binds exact source and renders the verified result"
   await dialog.screenshot({ path: info.outputPath("trusted-script-wide.png") });
 });
 
+for (const narrow of [false, true]) {
+  test(`frame codec inserts once and undoes in the ${narrow ? "narrow Chinese" : "wide English"} editor`, async ({
+    page,
+  }) => {
+    const dialog = await openScript(page, "ready", narrow);
+    const editor = dialog.getByRole("textbox", {
+      name: narrow ? "源码" : "Source code",
+    });
+    const snippets = dialog.getByRole("button", {
+      name: narrow ? "插入片段" : "Insert snippet",
+      exact: true,
+    });
+    const codec = page.getByRole("menuitem", {
+      name: narrow ? "帧编解码" : "Frame codec",
+      exact: true,
+    });
+    await snippets.press("ArrowDown");
+    await codec.click();
+    await expect(editor).toBeFocused();
+    await editor.press("Control+Home");
+    await expect(editor).toContainText("export function encode(");
+    await expect(editor).toContainText("export function decode(");
+    await snippets.press("ArrowDown");
+    await expect(codec).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(codec).toBeHidden();
+    await editor.press("Control+z");
+    await expect(editor).toHaveText("");
+    await snippets.press("ArrowDown");
+    await expect(codec).toBeEnabled();
+    expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  });
+}
+
 test("script editing highlights syntax, inserts SDK completions and snippets, and locates diagnostics", async ({
   page,
 }, info) => {

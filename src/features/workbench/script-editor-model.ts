@@ -4,6 +4,8 @@ import type { Diagnostic } from "@codemirror/lint";
 import type { EditorState } from "@codemirror/state";
 import type { TrustedScriptApi } from "@serial-workbench/plugin-sdk/node";
 
+import { frameCodecSource } from "./script-frame-codec";
+
 export type ScriptLanguage = "js" | "ts";
 
 const sdkMembers = {
@@ -79,6 +81,7 @@ export function scriptSyntaxDiagnostics(
 export const scriptSnippets = [
   {
     id: "example",
+    wholeFile: true,
     label: "scriptEditor.echo",
     text: (language: ScriptLanguage) =>
       (language === "ts"
@@ -87,6 +90,12 @@ export const scriptSnippets = [
       "export default async function run({ serial, log }" +
       (language === "ts" ? ": TrustedScriptApi" : "") +
       ") {\n  const receipt = await serial.send(new Uint8Array([0x00, 0xff]));\n  log(receipt.operationId);\n  return receipt;\n}\n",
+  },
+  {
+    id: "codec",
+    wholeFile: true,
+    label: "scriptEditor.codec",
+    text: frameCodecSource,
   },
   { id: "log", label: "scriptEditor.log", text: () => 'log("echo");' },
   { id: "delay", label: "scriptEditor.delay", text: () => "await delay(100);" },
