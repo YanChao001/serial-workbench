@@ -188,6 +188,8 @@ Windows 已通过受控对端验证。Unix 两平台、管道签名安装与工�
 
 文件回放用 `e2e/browser/replay-layout.spec.ts` 核对只读边界。读取后仍可编辑草稿，Ctrl+Enter 保留草稿且不写入，发送与发送文件按钮说明只读原因。可以复制和定位原始字节。检查没有发起连接或写请求。向独立目标重放另见 `replay-transmit.spec.ts`。
 
+脚本按[固定 Node 验证入口](../testing.md#持续集成)准备运行时，运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script -- --ignored --test-threads=1`。同一份脚本分别通过 Virtual Echo 和随包 TCP 会话发送 `00 FF`。虚拟回环返回原字节，独立 TCP 对端返回 `81`。核对脚本读回、收发钩子、日志、会话代次和 TX 回执，关闭 TCP 会话后对端须读到 EOF。Windows 已通过，两条路径都不枚举系统串口。
+
 ## 在线配置恢复（CONN-16）
 
 [线路控制回归](../../src/features/workbench/session-controls.test.tsx)中分别模拟 DTR 请求开、实际关和 RTS 请求关、实际开。手动控制应提示一次「未应用」，回执保留请求值、实际值和 Host 的确认状态。值一致时不提示。再对照[无头批次](./automation.md#无头批次与退出契约auto-11auto-17)核对电平不符后零追加发送。
