@@ -14,7 +14,7 @@ Windows、macOS 和 Linux 在独立桌面分开记录系统通知权限、启用
 
 ## 示例工程（UX-09）
 
-打开工作台「会话模板」，分别选择 Arduino 采样、AT 模组和 Modbus RTU 读寄存器，查看线路、发送格式和应答金样。保存 `swb-example-peer.mjs`，在 Host 所在机器用 `node swb-example-peer.mjs arduino`、`at` 或 `modbus` 启动对应模式。默认监听 `127.0.0.1:7411`，第二参数可指定端口。在工作台使用 TCP 客户端连接这个地址。串口保留模板线路，按实际设备的串口参数调整，再从现有发送区明确发送。
+打开工作台「会话模板」，分别选择 Arduino 采样、AT 模组和 Modbus RTU 读寄存器，查看线路、发送格式和应答金样。保存 `swb-example-peer.mjs`，在 Host 所在机器用 `node swb-example-peer.mjs arduino`、`at` 或 `modbus` 启动对应模式。默认监听 `127.0.0.1:7411`。端口占用时，在模板中修改模拟对端端口，核对连接地址和命令第二参数同步变化。输入为空、非十进制或超出 1–65535 时隐藏命令和地址。切换示例恢复默认值。预览和导出不自动连接或发送。在工作台使用 TCP 客户端连接这个地址。串口保留模板线路，按实际设备的串口参数调整，再从现有发送区明确发送。
 
 未配置 Node 的 PATH 时，将命令开头的 `node` 换成随包 Node 的完整路径。应用资源根下的相对路径见[安装布局](../contracts/runtime-distribution.md#安装布局与启动)。Linux 使用随包 Node 时将同套运行时的 `lib` 目录加入 `LD_LIBRARY_PATH`。
 

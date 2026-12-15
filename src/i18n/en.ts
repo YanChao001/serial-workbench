@@ -3900,8 +3900,9 @@ export const en = {
   "sessionProject.request": "Request",
   "sessionProject.response": "Expected response",
   "sessionProject.crlf": "Text with CRLF line ending",
+  "sessionProject.port": "Simulator port",
   "sessionProject.simulator":
-    "On the Host computer, run the saved simulator with Node. Then open a TCP client to 127.0.0.1:7411 and send the request.",
+    "On the Host computer, run the saved simulator with Node. Then open a TCP client to 127.0.0.1:{port} and send the request.",
   "sessionProject.device.arduino":
     "For a board, put SwbExample.ino in a SwbExample folder, upload it with Arduino IDE, and open the board's serial port.",
   "sessionProject.device.at":

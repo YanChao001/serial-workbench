@@ -3,6 +3,7 @@ import vectors from "../../../resources/examples/workbench/vectors.json";
 import peerSource from "../../../resources/examples/workbench/swb-example-peer.mjs?raw";
 import sketchSource from "../../../resources/examples/workbench/SwbExample.ino?raw";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CodeBlock } from "@/components/code-block";
 import { nativeErrorText } from "@/lib/native-error";
 import {
@@ -12,7 +13,9 @@ import {
   type SampleProjectArtifact,
 } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
+import { parseTcpPort } from "./tcp-port";
 
+const defaultPort = 7411;
 const artifacts = {
   peer: { name: "swb-example-peer.mjs", source: peerSource },
   arduinoSketch: { name: "SwbExample.ino", source: sketchSource },
@@ -21,6 +24,9 @@ const artifacts = {
 export function SampleProject({ project }: { project: keyof typeof vectors }) {
   const { t } = useI18n();
   const headingId = useId();
+  const portId = useId();
+  const [portText, setPortText] = useState(String(defaultPort));
+  const port = parseTcpPort(portText);
   const example = vectors[project];
   const format = example.format === "hex" ? "HEX" : t("sessionProject.crlf");
   const saveInFlight = useRef(false);
@@ -79,12 +85,35 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
         ))}
       </dl>
       <div className="grid gap-1">
-        <p>{t("sessionProject.simulator")}</p>
-        <CodeBlock
-          code={`node swb-example-peer.mjs ${project}`}
-          language="text"
-          className="min-w-0 whitespace-pre-wrap wrap-anywhere p-1"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={portId}>{t("sessionProject.port")}</label>
+          <Input
+            id={portId}
+            className="w-24"
+            inputMode="numeric"
+            autoComplete="off"
+            value={portText}
+            onChange={(event) => setPortText(event.target.value)}
+            aria-invalid={port === undefined}
+            aria-describedby={
+              port === undefined ? portId + "-error" : undefined
+            }
+          />
+        </div>
+        {port === undefined ? (
+          <p role="alert" id={portId + "-error"} className="text-destructive">
+            {t("tcpConnection.invalidPort")}
+          </p>
+        ) : (
+          <>
+            <p>{t("sessionProject.simulator", { port: String(port) })}</p>
+            <CodeBlock
+              code={`node swb-example-peer.mjs ${project}${port === defaultPort ? "" : " " + port}`}
+              language="text"
+              className="min-w-0 whitespace-pre-wrap wrap-anywhere p-1"
+            />
+          </>
+        )}
         <p className="text-muted-foreground">{t("sessionProject.runtime")}</p>
         <p className="text-muted-foreground">
           {t(`sessionProject.device.${project}`)}

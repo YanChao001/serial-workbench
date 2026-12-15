@@ -3563,8 +3563,9 @@ export const zhCN = {
   "sessionProject.request": "请求",
   "sessionProject.response": "预期应答",
   "sessionProject.crlf": "文本，使用 CRLF 行尾",
+  "sessionProject.port": "模拟对端端口",
   "sessionProject.simulator":
-    "在 Host 所在计算机上用 Node 运行保存的模拟对端，再打开 TCP 客户端连接 127.0.0.1:7411 并发送请求。",
+    "在 Host 所在计算机上用 Node 运行保存的模拟对端，再打开 TCP 客户端连接 127.0.0.1:{port} 并发送请求。",
   "sessionProject.device.arduino":
     "使用真板时，将 SwbExample.ino 放在 SwbExample 文件夹中，通过 Arduino IDE 上传，再打开开发板串口。",
   "sessionProject.device.at":

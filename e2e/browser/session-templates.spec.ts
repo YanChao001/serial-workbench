@@ -97,6 +97,31 @@ test("the three runnable examples preview and save fixed artifacts without openi
   await expect(
     example.getByText("node swb-example-peer.mjs arduino"),
   ).toBeVisible();
+  const port = example.getByRole("textbox", { name: "Simulator port" });
+  await expect(port).toHaveValue("7411");
+  await expect(example.getByText(/127\.0\.0\.1:7411/)).toBeVisible();
+  for (const invalid of ["", "0", "65536", "12e3", "7411 extra"]) {
+    await port.fill(invalid);
+    await expect(port).toHaveAttribute("aria-invalid", "true");
+    await expect(port).toHaveAccessibleDescription(
+      en["tcpConnection.invalidPort"],
+    );
+    await expect(example.getByText(/node swb-example-peer\.mjs/)).toHaveCount(
+      0,
+    );
+    await expect(example.getByText(/127\.0\.0\.1:/)).toHaveCount(0);
+  }
+  await port.fill("06543");
+  await expect(example.getByText(/127\.0\.0\.1:6543/)).toBeVisible();
+  await expect(
+    example.getByText("node swb-example-peer.mjs arduino 6543", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await port.fill("7411");
+  await expect(
+    example.getByText("node swb-example-peer.mjs arduino", { exact: true }),
+  ).toBeVisible();
   const savePeer = example.getByRole("button", { name: "Save simulator" });
   const saveSketch = example.getByRole("button", {
     name: "Save Arduino sketch",
@@ -163,7 +188,10 @@ test("the three runnable examples preview and save fixed artifacts without openi
     await page.evaluate(() => window.workbenchFixture.sampleProjectExports),
   ).toEqual(["peer", "arduinoSketch"]);
 
+  await port.fill("65535");
+  await expect(example.getByText(/127\.0\.0\.1:65535/)).toBeVisible();
   await selectTemplate(page, "AT module");
+  await expect(port).toHaveValue("7411");
   await expect(example.getByText("AT+CREG?", { exact: true })).toBeVisible();
   await expect(example.getByText(/\+CREG: 0,1\s+OK/)).toBeVisible();
   await expect(example.getByText("node swb-example-peer.mjs at")).toBeVisible();
@@ -222,6 +250,18 @@ test("the short dark Chinese example keeps the AT transfer and bundled runtime i
   const example = dialog.getByRole("region", {
     name: zhCN["sessionProject.title"],
   });
+  const port = example.getByRole("textbox", {
+    name: zhCN["sessionProject.port"],
+  });
+  await port.fill("0");
+  await expect(port).toHaveAccessibleDescription(
+    zhCN["tcpConnection.invalidPort"],
+  );
+  await port.fill("7422");
+  await expect(
+    example.getByText("node swb-example-peer.mjs at 7422", { exact: true }),
+  ).toBeVisible();
+  await expect(example.getByText(/127\.0\.0\.1:7422/)).toBeVisible();
   await expect(
     example.getByText(zhCN["sessionProject.request"], { exact: true }),
   ).toBeVisible();
