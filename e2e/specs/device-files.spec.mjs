@@ -25,7 +25,7 @@ import {
   showPluginDetails,
   trustAndEnablePlugin,
 } from "./reference-plugin.mjs";
-import { connectTcp, openTool, tcpProvider } from "./workbench.mjs";
+import { connectTcp, openTool, tcpConnectionName } from "./workbench.mjs";
 
 const packageId = "swb.reference.device-files";
 const actionPrefix = `${packageId}.micropython.`;
@@ -309,7 +309,9 @@ async function exerciseDeviceFiles(peer) {
   await browser.keys(Key.Escape);
   await $(dialog).waitForDisplayed({ reverse: true });
   await click($("button[aria-label='Close session']"));
-  await $("button[aria-label='Open " + tcpProvider + "']").waitForEnabled();
+  await $(
+    "button[aria-label='Open " + tcpConnectionName + "']",
+  ).waitForEnabled();
   return {
     receipts,
     commands: peer.commands,

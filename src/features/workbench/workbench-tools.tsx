@@ -31,6 +31,7 @@ import { isTauri, saveTextExport } from "@/lib/tauri";
 import { isRecord } from "@/lib/settings-model";
 import { nativeErrorText } from "@/lib/native-error";
 import { stateScopeKey } from "@/lib/host-scope";
+import { connectionSummary, hasSerialSettings } from "./connection-transport";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
 import { validSerialConfiguration } from "./serial-configuration";
 import { Button } from "@/components/ui/button";
@@ -389,51 +390,66 @@ export function WorkbenchTools({
   }
   if (tool === "controls" && !context.session) return null;
   if (tool === "parameters" || tool === "controls")
-    return context.session ? (
-      <SessionControls
-        mode={tool}
-        writeWaitLabels={writeWaitLabels}
-        writeWaitMode={context.writeWaitMode}
-        onWriteWaitModeChange={context.onWriteWaitModeChange}
-        contextKey={attachmentKey}
-        readInputs={host.sessionInputs}
-        readQueue={connection ? readQueue : undefined}
-        session={context.session}
-        target={context.target}
-        operations={host.state.operations}
-        disabled={!ready || context.isReplay}
-        labels={labels.parameters}
-        invoke={invoke}
-        waitForOperation={host.waitForOperation}
-        watchActions={watchActions}
-        onCancelOperation={onCancelOperation}
-        onConfigurationApplied={context.onConfigurationChange}
-      />
-    ) : (
+    return (
       <>
-        <ConnectionOptions
-          writeWaitLabels={writeWaitLabels}
-          writeWaitMode={context.writeWaitMode}
-          onWriteWaitModeChange={context.onWriteWaitModeChange}
-          key={context.configurationKey}
-          value={context.configuration}
-          onApply={context.onConfigurationChange}
-          labels={labels.parameters}
-          disabled={context.configurationDisabled}
-        />
-        {context.openConnectionSequence && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-3"
-            onClick={() => {
-              void context.beforeReplace().then((allowed) => {
-                if (allowed) context.openConnectionSequence?.();
-              });
-            }}
-          >
-            {t("connectionSequence.title")}
-          </Button>
+        {context.connectionDevice && (
+          <p className="mb-2 text-xs text-muted-foreground wrap-anywhere">
+            {connectionSummary(
+              context.connectionDevice,
+              context.session,
+              context.configuration,
+              t,
+            )}
+          </p>
+        )}
+        {context.session ? (
+          <SessionControls
+            mode={tool}
+            writeWaitLabels={writeWaitLabels}
+            writeWaitMode={context.writeWaitMode}
+            onWriteWaitModeChange={context.onWriteWaitModeChange}
+            contextKey={attachmentKey}
+            readInputs={host.sessionInputs}
+            readQueue={connection ? readQueue : undefined}
+            session={context.session}
+            target={context.target}
+            operations={host.state.operations}
+            disabled={!ready || context.isReplay}
+            labels={labels.parameters}
+            invoke={invoke}
+            waitForOperation={host.waitForOperation}
+            watchActions={watchActions}
+            onCancelOperation={onCancelOperation}
+            onConfigurationApplied={context.onConfigurationChange}
+          />
+        ) : (
+          <>
+            <ConnectionOptions
+              serialSettings={hasSerialSettings(context.connectionDevice)}
+              writeWaitLabels={writeWaitLabels}
+              writeWaitMode={context.writeWaitMode}
+              onWriteWaitModeChange={context.onWriteWaitModeChange}
+              key={context.configurationKey}
+              value={context.configuration}
+              onApply={context.onConfigurationChange}
+              labels={labels.parameters}
+              disabled={context.configurationDisabled}
+            />
+            {context.openConnectionSequence && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => {
+                  void context.beforeReplace().then((allowed) => {
+                    if (allowed) context.openConnectionSequence?.();
+                  });
+                }}
+              >
+                {t("connectionSequence.title")}
+              </Button>
+            )}
+          </>
         )}
       </>
     );
@@ -1350,6 +1366,7 @@ export function WorkbenchTools({
 }
 
 function ConnectionOptions({
+  serialSettings,
   value,
   onApply,
   labels,
@@ -1358,6 +1375,7 @@ function ConnectionOptions({
   onWriteWaitModeChange,
   writeWaitLabels,
 }: {
+  serialSettings: boolean;
   value: SerialConfiguration;
   onApply: (value: SerialConfiguration) => void;
   labels: import("./session-controls").SessionControlsLabels;
@@ -1381,6 +1399,7 @@ function ConnectionOptions({
       <fieldset disabled={disabled}>
         <legend className="sr-only">{labels.configuration}</legend>
         <SerialConfigurationFields
+          mode={serialSettings ? "all" : "timing"}
           writeWaitLabels={writeWaitLabels}
           writeWaitMode={writeWaitMode}
           onWriteWaitModeChange={onWriteWaitModeChange}

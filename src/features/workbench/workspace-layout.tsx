@@ -89,25 +89,11 @@ import {
   type Rfc2217OpenDiagnostic,
 } from "./rfc2217-open-diagnostic";
 import type { Rfc2217SerialConfiguration } from "./rfc2217-connection-parameters";
-import {
-  builtinRfc2217PackageId,
-  builtinRfc2217ProviderId,
-} from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
+import { builtinRfc2217ProviderId } from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
+import { transportFormFor } from "./connection-transport";
 import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
-import {
-  builtinTcpPackageId,
-  builtinTcpProviderId,
-} from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
-import {
-  builtinUdpPackageId,
-  builtinUdpProviderId,
-} from "../../../packages/plugin-sdk/examples/reference-udp/endpoint";
-import {
-  builtinWebsocketPackageId,
-  builtinWebsocketProviderId,
-} from "../../../packages/plugin-sdk/examples/reference-websocket/endpoint";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -230,45 +216,6 @@ const PluginTransportParameters = lazy(async () => ({
   default: (await import("./plugin-transport-parameters"))
     .PluginTransportParameters,
 }));
-const transportForms = [
-  {
-    provider: builtinTcpProviderId,
-    packageId: builtinTcpPackageId,
-    form: lazy(async () => ({
-      default: (await import("./tcp-connection-parameters"))
-        .TcpConnectionParameters,
-    })),
-    title: "tcpConnection.title",
-  },
-  {
-    provider: builtinRfc2217ProviderId,
-    packageId: builtinRfc2217PackageId,
-    form: lazy(async () => ({
-      default: (await import("./rfc2217-connection-parameters"))
-        .Rfc2217ConnectionParameters,
-    })),
-    title: "rfc2217Connection.title",
-  },
-  {
-    provider: builtinUdpProviderId,
-    packageId: builtinUdpPackageId,
-    form: lazy(async () => ({
-      default: (await import("./udp-connection-parameters"))
-        .UdpConnectionParameters,
-    })),
-    title: "udpConnection.title",
-  },
-  {
-    provider: builtinWebsocketProviderId,
-    packageId: builtinWebsocketPackageId,
-    form: lazy(async () => ({
-      default: (await import("./websocket-connection-parameters"))
-        .WebsocketConnectionParameters,
-    })),
-    title: "websocketConnection.title",
-  },
-] as const;
-
 type TabNameSource = { sourceKey?: string; sessionKey?: string; name?: string };
 type FriendlyTabName = { sourceKey: string; sessionKey: string; name: string };
 function retainedTabName(
@@ -430,6 +377,7 @@ export type WorkbenchToolContext = {
   workspaceChart?: WorkspaceDocument["views"][number]["chart"];
   session?: SessionSnapshot;
   configuration: SerialConfiguration;
+  connectionDevice?: import("@serial-workbench/contracts").DeviceDescriptor;
   configurationKey: string;
   configurationDisabled?: boolean;
   templateConnection?: SessionTemplateConnection;
@@ -1064,11 +1012,7 @@ export function WorkspaceLayout({
             entry.fingerprint.transport === "plugin",
         )
       : undefined;
-  const transportForm = transportForms.find(
-    ({ provider, packageId }) =>
-      promptDevice?.systemName === provider &&
-      promptDevice.driver === packageId,
-  );
+  const transportForm = transportFormFor(promptDevice);
   const promptFailure =
     openError && promptDevice && failure?.deviceId === promptDevice.deviceId
       ? failure
@@ -4612,6 +4556,7 @@ export function WorkspaceLayout({
                   color: viewColor ?? defaults.settings.customAccent,
                 },
                 configuration: connectionConfiguration,
+                connectionDevice: device,
                 configurationKey: configurationKeyFor(deviceId),
                 configurationDisabled: !device || disabled,
                 openConnectionSequence: canConnectionSequence

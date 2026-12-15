@@ -33,6 +33,7 @@ export type SerialConfigurationFieldsProps = {
   labels: SerialConfigurationLabels;
   id: string;
   disabled?: boolean;
+  mode?: "all" | "timing" | "waitMode";
   showReconnectBackoff?: boolean;
   durationUnit?: string;
   writeWaitMode?: WriteWaitMode;
@@ -46,6 +47,7 @@ export function SerialConfigurationFields({
   labels,
   id,
   disabled = false,
+  mode = "all",
   showReconnectBackoff = true,
   durationUnit,
   writeWaitMode,
@@ -66,80 +68,86 @@ export function SerialConfigurationFields({
   }
   return (
     <div className="workbench-configuration-fields">
-      <div className="workbench-form-row">
-        <label htmlFor={id + "-baud"}>{labels.baudRate}</label>
-        <EditableCombobox
-          id={id + "-baud"}
-          inputMode="numeric"
-          label={labels.baudRate}
-          optionsLabel={labels.baudPresets}
-          options={BAUD_PRESETS}
-          value={value.baudRate}
-          disabled={disabled}
-          aria-invalid={!validBaudRate(value.baudRate)}
-          onValueChange={(next) => update("baudRate", next)}
-        />
-      </div>
-      <div className="workbench-form-row">
-        <label htmlFor={id + "-data-bits"}>{labels.dataBits}</label>
-        <OptionsSelect
-          id={id + "-data-bits"}
-          label={labels.dataBits}
-          value={value.dataBits}
-          disabled={disabled}
-          onValueChange={(next) => update("dataBits", next)}
-          options={(["5", "6", "7", "8"] as const).map((option) => ({
-            value: option,
-            label: option,
-          }))}
-        />
-      </div>
-      <div className="workbench-form-row">
-        <label htmlFor={id + "-parity"}>{labels.parity}</label>
-        <OptionsSelect
-          id={id + "-parity"}
-          label={labels.parity}
-          value={value.parity}
-          disabled={disabled}
-          onValueChange={(next) => update("parity", next)}
-          options={(["none", "even", "odd", "mark", "space"] as const).map(
-            (option) => ({
-              value: option,
-              label: labels[option],
-            }),
-          )}
-        />
-      </div>
-      <div className="workbench-form-row">
-        <label htmlFor={id + "-stop-bits"}>{labels.stopBits}</label>
-        <OptionsSelect
-          id={id + "-stop-bits"}
-          label={labels.stopBits}
-          value={value.stopBits}
-          disabled={disabled}
-          onValueChange={(next) => update("stopBits", next)}
-          options={(["one", "onePointFive", "two"] as const).map((option) => ({
-            value: option,
-            label: labels[option],
-          }))}
-        />
-      </div>
-      <div className="workbench-form-row">
-        <label htmlFor={id + "-flow-control"}>{labels.flowControl}</label>
-        <OptionsSelect
-          id={id + "-flow-control"}
-          label={labels.flowControl}
-          value={value.flowControl}
-          disabled={disabled}
-          onValueChange={(next) => update("flowControl", next)}
-          options={(["none", "rtsCts", "xonXoff", "dsrDtr"] as const).map(
-            (option) => ({
-              value: option,
-              label: labels[option],
-            }),
-          )}
-        />
-      </div>
+      {mode === "all" && (
+        <>
+          <div className="workbench-form-row">
+            <label htmlFor={id + "-baud"}>{labels.baudRate}</label>
+            <EditableCombobox
+              id={id + "-baud"}
+              inputMode="numeric"
+              label={labels.baudRate}
+              optionsLabel={labels.baudPresets}
+              options={BAUD_PRESETS}
+              value={value.baudRate}
+              disabled={disabled}
+              aria-invalid={!validBaudRate(value.baudRate)}
+              onValueChange={(next) => update("baudRate", next)}
+            />
+          </div>
+          <div className="workbench-form-row">
+            <label htmlFor={id + "-data-bits"}>{labels.dataBits}</label>
+            <OptionsSelect
+              id={id + "-data-bits"}
+              label={labels.dataBits}
+              value={value.dataBits}
+              disabled={disabled}
+              onValueChange={(next) => update("dataBits", next)}
+              options={(["5", "6", "7", "8"] as const).map((option) => ({
+                value: option,
+                label: option,
+              }))}
+            />
+          </div>
+          <div className="workbench-form-row">
+            <label htmlFor={id + "-parity"}>{labels.parity}</label>
+            <OptionsSelect
+              id={id + "-parity"}
+              label={labels.parity}
+              value={value.parity}
+              disabled={disabled}
+              onValueChange={(next) => update("parity", next)}
+              options={(["none", "even", "odd", "mark", "space"] as const).map(
+                (option) => ({
+                  value: option,
+                  label: labels[option],
+                }),
+              )}
+            />
+          </div>
+          <div className="workbench-form-row">
+            <label htmlFor={id + "-stop-bits"}>{labels.stopBits}</label>
+            <OptionsSelect
+              id={id + "-stop-bits"}
+              label={labels.stopBits}
+              value={value.stopBits}
+              disabled={disabled}
+              onValueChange={(next) => update("stopBits", next)}
+              options={(["one", "onePointFive", "two"] as const).map(
+                (option) => ({
+                  value: option,
+                  label: labels[option],
+                }),
+              )}
+            />
+          </div>
+          <div className="workbench-form-row">
+            <label htmlFor={id + "-flow-control"}>{labels.flowControl}</label>
+            <OptionsSelect
+              id={id + "-flow-control"}
+              label={labels.flowControl}
+              value={value.flowControl}
+              disabled={disabled}
+              onValueChange={(next) => update("flowControl", next)}
+              options={(["none", "rtsCts", "xonXoff", "dsrDtr"] as const).map(
+                (option) => ({
+                  value: option,
+                  label: labels[option],
+                }),
+              )}
+            />
+          </div>
+        </>
+      )}
       {writeWaitMode !== undefined && writeWaitLabels && (
         <div className="workbench-form-row">
           <label htmlFor={id + "-write-wait-mode"}>
@@ -158,46 +166,47 @@ export function SerialConfigurationFields({
           />
         </div>
       )}
-      {(["readWaitMs", "writeWaitMs", "reconnectBackoffMs"] as const)
-        .filter(
-          (field) =>
-            (field !== "reconnectBackoffMs" || showReconnectBackoff) &&
-            (field !== "writeWaitMs" ||
-              writeWaitMode !== "automatic" ||
-              !validDuration(value.writeWaitMs)),
-        )
-        .map((field) => (
-          <div className="workbench-form-row" key={field}>
-            <div className="flex items-center gap-1">
-              <label htmlFor={id + "-" + field}>{labels[field]}</label>
-              {hints[field] && (
-                <HelpTooltip label={`${labels[field]}?`}>
-                  {hints[field]}
-                </HelpTooltip>
-              )}
-            </div>
-            <div
-              className={
-                durationUnit ? "workbench-duration-control" : undefined
-              }
-            >
-              <Input
-                id={id + "-" + field}
-                inputMode="numeric"
-                value={value[field]}
-                disabled={disabled}
-                aria-describedby={
-                  durationUnit ? id + "-" + field + "-unit" : undefined
+      {mode !== "waitMode" &&
+        (["readWaitMs", "writeWaitMs", "reconnectBackoffMs"] as const)
+          .filter(
+            (field) =>
+              (field !== "reconnectBackoffMs" || showReconnectBackoff) &&
+              (field !== "writeWaitMs" ||
+                writeWaitMode !== "automatic" ||
+                !validDuration(value.writeWaitMs)),
+          )
+          .map((field) => (
+            <div className="workbench-form-row" key={field}>
+              <div className="flex items-center gap-1">
+                <label htmlFor={id + "-" + field}>{labels[field]}</label>
+                {hints[field] && (
+                  <HelpTooltip label={`${labels[field]}?`}>
+                    {hints[field]}
+                  </HelpTooltip>
+                )}
+              </div>
+              <div
+                className={
+                  durationUnit ? "workbench-duration-control" : undefined
                 }
-                aria-invalid={!validDuration(value[field])}
-                onChange={(event) => update(field, event.target.value)}
-              />
-              {durationUnit && (
-                <span id={id + "-" + field + "-unit"}>{durationUnit}</span>
-              )}
+              >
+                <Input
+                  id={id + "-" + field}
+                  inputMode="numeric"
+                  value={value[field]}
+                  disabled={disabled}
+                  aria-describedby={
+                    durationUnit ? id + "-" + field + "-unit" : undefined
+                  }
+                  aria-invalid={!validDuration(value[field])}
+                  onChange={(event) => update(field, event.target.value)}
+                />
+                {durationUnit && (
+                  <span id={id + "-" + field + "-unit"}>{durationUnit}</span>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
     </div>
   );
 }

@@ -19,7 +19,7 @@ import {
   selectNativeFile,
 } from "./native-file-picker.mjs";
 import { byText, click } from "./reference-plugin.mjs";
-import { connectTcp, openTool, tcpProvider } from "./workbench.mjs";
+import { connectTcp, openTool, tcpConnectionName } from "./workbench.mjs";
 
 const output = process.env.STARTER_E2E_FILE_TRANSFER_DIR;
 const dialog = "//*[@role='dialog']";
@@ -407,7 +407,9 @@ describe("native ASCII and Kermit file transfers and readback", () => {
       await browser.keys(Key.Escape);
       await $(dialog).waitForDisplayed({ reverse: true });
       await click($("button[aria-label='Close session']"));
-      await $("button[aria-label='Open " + tcpProvider + "']").waitForEnabled();
+      await $(
+        "button[aria-label='Open " + tcpConnectionName + "']",
+      ).waitForEnabled();
       const installed = await hostQuery(
         "node.packages.list",
         "host",

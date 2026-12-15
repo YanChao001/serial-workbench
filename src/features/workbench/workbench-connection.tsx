@@ -41,17 +41,11 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 import { isTauri } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import {
-  builtinRfc2217PackageId,
-  builtinRfc2217ProviderId,
-} from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
-import {
-  builtinUdpPackageId,
-  builtinUdpProviderId,
-} from "../../../packages/plugin-sdk/examples/reference-udp/endpoint";
-import {
-  builtinWebsocketPackageId,
-  builtinWebsocketProviderId,
-} from "../../../packages/plugin-sdk/examples/reference-websocket/endpoint";
+  connectionSummary,
+  transportFormFor,
+  hasSerialSettings,
+  transportName,
+} from "./connection-transport";
 import {
   Select,
   SelectContent,
@@ -205,20 +199,8 @@ export function WorkbenchConnection({
       : "workbench.reconnect.stop",
   );
   function deviceName(device: DeviceDescriptor | undefined) {
-    if (
-      device?.systemName === builtinWebsocketProviderId &&
-      device.driver === builtinWebsocketPackageId
-    )
-      return t("websocketConnection.title");
-    if (
-      device?.systemName === builtinUdpProviderId &&
-      device.driver === builtinUdpPackageId
-    )
-      return t("udpConnection.title");
-    return device?.systemName === builtinRfc2217ProviderId &&
-      device.driver === builtinRfc2217PackageId
-      ? t("rfc2217Connection.title")
-      : device?.systemName;
+    const form = transportFormFor(device);
+    return form ? t(form.title) : device?.systemName;
   }
   const groups = [
     { label: t("workbench.tools.favorites"), entries: presets.favorites },
@@ -250,7 +232,7 @@ export function WorkbenchConnection({
     menuOpensDialog.current = true;
     onTool(tool, menuTrigger.current);
   }
-  const parameterSummary = formatSerialLine(configuration);
+  const parameterSummary = connectionSummary(device, session, configuration, t);
   const parameterPurpose = toolLabels?.parameters ?? labels.status;
   const unmatchedSelection = "unmatched/device";
   function selectedValue() {
@@ -387,7 +369,9 @@ export function WorkbenchConnection({
                             >
                               <span>{name}</span>
                               <span>
-                                {formatSerialLine(preset.configuration)}
+                                {hasSerialSettings(preset.device)
+                                  ? formatSerialLine(preset.configuration)
+                                  : transportName(preset.device, t)}
                               </span>
                             </span>
                           </SelectItem>
@@ -412,6 +396,7 @@ export function WorkbenchConnection({
                   className="workbench-port-option"
                   key={value.deviceId}
                   value={value.deviceId}
+                  aria-description={transportName(value, t)}
                 >
                   <span
                     className="workbench-port-label"
