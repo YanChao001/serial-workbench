@@ -115,6 +115,239 @@ pub(super) async fn bundled_tcp_device(host: &Fixture) -> DeviceDescriptor {
     .expect("Signed TCP runtime must publish a usable device")
 }
 
+async fn verified_entries(
+    host: &Fixture,
+    raw: &RawConnection,
+    capture: CaptureStatusResult,
+) -> (VerificationReport, Vec<CaptureEntry>) {
+    assert_eq!(capture.summary.state, CaptureState::Complete);
+    let fixed = capture.capture_ref;
+    let verified = host
+        .action(
+            &host.user,
+            "capture.verify",
+            host.reference_target(&fixed),
+            json!({"captureRef":fixed}),
+        )
+        .await;
+    let Some(ActionResult::CaptureVerification(verification)) = verified.result else {
+        panic!("Capture verification failed: {:?}", verified.error);
+    };
+    assert!(verification.container_complete);
+    assert!(verification.source_continuous);
+    assert!(verification.unsettled_operations.is_empty());
+    let replay = host
+        .action(
+            &host.user,
+            "replay.open",
+            host.reference_target(&fixed),
+            json!({"captureRef":fixed,"mode":"fastest"}),
+        )
+        .await;
+    let Some(ActionResult::Opened(replayed)) = replay.result else {
+        panic!("Replay did not open: {:?}", replay.error);
+    };
+    let target = Target {
+        session_id: Some(replayed.session_id.clone()),
+        session_epoch: Some(replayed.session_epoch),
+        ..host.target("session", replayed.session_id.as_str())
+    };
+    let query = host.query(
+        &host.user,
+        "replay.read",
+        target,
+        json!({
+            "sessionId":replayed.session_id,"sessionEpoch":replayed.session_epoch,
+            "maxRecords":"100","maxBytes":"262144",
+        }),
+    );
+    let RpcResult::Query(QueryResult::ReplayRead(page)) =
+        success(raw.request(RpcRequest::Query(query)).await.unwrap())
+    else {
+        panic!("Expected verified replay data");
+    };
+    assert!(page.at_end);
+    assert_eq!(page.mode, CaptureMode::Raw);
+    let records = page
+        .records
+        .into_iter()
+        .map(|row| {
+            let ReplayRecord::Inline { record, .. } = row else {
+                panic!("Small record must be inline");
+            };
+            record.entry
+        })
+        .collect::<Vec<_>>();
+
+    (verification, records)
+}
+
+pub(super) async fn record_exchange(
+    host: &Fixture,
+    session: &Target,
+    capture: &std::path::Path,
+    request: &[u8],
+    response: &[u8],
+) -> Vec<Bytes> {
+    let destination = host.register(capture.to_str().unwrap()).await;
+    let (owner, live) = host.start(&host.user, session, &destination).await;
+    let tx = host
+        .action(
+            &host.user,
+            "session.tx",
+            session.clone(),
+            json!({"bytesBase64":STANDARD.encode(request),"writeWaitMs":"2000"}),
+        )
+        .await;
+    assert_eq!(tx.state, OperationState::Succeeded, "{:?}", tx.error);
+    let raw = host.user.connect_raw().await.unwrap();
+    let (chunks, events) = timeout(WAIT, async {
+        loop {
+            let query = host.query(
+                &host.user,
+                "stream.read",
+                session.clone(),
+                json!({"sessionId":session.session_id,"sessionEpoch":session.session_epoch,
+                        "startEventSeq":"1","maxEvents":"100","maxBytes":"65536"}),
+            );
+            let RpcResult::Query(QueryResult::StreamRead(page)) =
+                success(raw.request(RpcRequest::Query(query)).await.unwrap())
+            else {
+                panic!("Expected public Raw stream")
+            };
+            let responses = page
+                .events
+                .iter()
+                .filter_map(|event| match &event.payload {
+                    RawPayload::Rx(rx) => Some(rx.bytes_base64.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let bytes = responses
+                .iter()
+                .flat_map(|bytes| STANDARD.decode(bytes.as_str()).unwrap())
+                .collect::<Vec<_>>();
+            assert!(response.starts_with(&bytes), "unexpected peer reply");
+            if bytes.len() == response.len() {
+                break (responses, page.events);
+            }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    })
+    .await
+    .expect("Independent peer response reaches Raw stream");
+    host.wait_written(&live, chunks.len() as u64 + 2).await;
+    let closed = host.stop_capture(&owner, &live).await;
+
+    let (_, records) = verified_entries(host, &raw, closed).await;
+    let wire_event = |event: &RawEvent| {
+        matches!(
+            event.payload,
+            RawPayload::Rx(_) | RawPayload::Tx(_) | RawPayload::TxIntent(_)
+        )
+    };
+    let actual = records
+        .into_iter()
+        .filter_map(|record| match record {
+            CaptureEntry::Event(event) if wire_event(&event) => Some(*event),
+            CaptureEntry::ReaderGap(gap) => panic!("Unexpected recording gap: {gap:?}"),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let expected = events.into_iter().filter(wire_event).collect::<Vec<_>>();
+    assert_eq!(actual, expected);
+    let tx = expected
+        .iter()
+        .filter_map(|event| match &event.payload {
+            RawPayload::Tx(receipt) => Some(receipt),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let [receipt] = tx.as_slice() else {
+        panic!("Expected one settled write")
+    };
+    assert_eq!(receipt.outcome, TxOutcome::Accepted);
+    assert_eq!(
+        STANDARD.decode(receipt.bytes_base64.as_str()).unwrap(),
+        request
+    );
+    raw.close().await.unwrap();
+    chunks
+}
+
+async fn record_tcp(
+    capture: &std::path::Path,
+    request_bytes: &'static [u8],
+    response: &'static [u8],
+) -> Vec<Bytes> {
+    let host = host_with_bundled_runtime().await;
+    let setup = std::panic::AssertUnwindSafe(async {
+        let device = bundled_tcp_device(&host).await;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let peer = tokio::spawn(async move {
+            let (mut socket, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+            drop(listener);
+            let mut request = vec![0_u8; request_bytes.len()];
+            timeout(WAIT, socket.read_exact(&mut request))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(request, request_bytes);
+            timeout(WAIT, socket.write_all(response))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                timeout(WAIT, socket.read(&mut [0_u8]))
+                    .await
+                    .unwrap()
+                    .unwrap(),
+                0
+            );
+        });
+        let operation = host
+            .action(
+                &host.user,
+                "device.open",
+                host.target("device", device.device_id.as_str()),
+                json!({"configuration":SerialConfiguration::default(),
+                "transportParams":{"host":"127.0.0.1","port":port,"role":"client"}}),
+            )
+            .await;
+        let Some(ActionResult::Opened(opened)) = operation.result else {
+            panic!("Signed TCP did not open: {:?}", operation.error)
+        };
+        let session = Target {
+            session_id: Some(opened.session_id.clone()),
+            session_epoch: Some(opened.session_epoch),
+            ..host.target("session", opened.session_id.as_str())
+        };
+
+        let chunks = record_exchange(&host, &session, capture, request_bytes, response).await;
+        (peer, chunks)
+    });
+    use futures_util::FutureExt;
+    let recorded = setup.catch_unwind().await;
+    host.finish().await;
+    let (peer, chunks) = recorded.unwrap_or_else(|failure| std::panic::resume_unwind(failure));
+    peer.await.unwrap();
+
+    chunks
+}
+
+#[tokio::test]
+#[ignore = "Requires verified Node resource root in SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn bundled_tcp_replays_the_original_binary_exchange() {
+    let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    record_tcp(
+        &temp.path().join("binary.swb"),
+        &[0, 255, 13, 10],
+        &[128, 0, 10, 255],
+    )
+    .await;
+}
+
 #[tokio::test]
 #[ignore = "Requires verified Node resource root and an adjacent packaged fixture CLI/Host"]
 async fn records_independent_tcp_peer_then_repeats_signed_protocol_fixture_offline() {
@@ -123,104 +356,7 @@ async fn records_independent_tcp_peer_then_repeats_signed_protocol_fixture_offli
     let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let path = temp.path();
     let capture = path.join("tcp-fixture.swb");
-    let host = host_with_bundled_runtime().await;
-    let setup =
-        std::panic::AssertUnwindSafe(async {
-            let device = bundled_tcp_device(&host).await;
-            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-            let port = listener.local_addr().unwrap().port();
-            let peer = tokio::spawn(async move {
-                let (mut socket, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
-                drop(listener);
-                let mut request = [0_u8; REQUEST.len()];
-                timeout(WAIT, socket.read_exact(&mut request))
-                    .await
-                    .unwrap()
-                    .unwrap();
-                assert_eq!(request, REQUEST);
-                timeout(WAIT, socket.write_all(RESPONSE))
-                    .await
-                    .unwrap()
-                    .unwrap();
-                assert_eq!(
-                    timeout(WAIT, socket.read(&mut [0_u8]))
-                        .await
-                        .unwrap()
-                        .unwrap(),
-                    0
-                );
-            });
-            let operation = host
-                .action(
-                    &host.user,
-                    "device.open",
-                    host.target("device", device.device_id.as_str()),
-                    json!({"configuration":SerialConfiguration::default(),
-                "transportParams":{"host":"127.0.0.1","port":port,"role":"client"}}),
-                )
-                .await;
-            let Some(ActionResult::Opened(opened)) = operation.result else {
-                panic!("Signed TCP did not open: {:?}", operation.error)
-            };
-            let session = Target {
-                session_id: Some(opened.session_id.clone()),
-                session_epoch: Some(opened.session_epoch),
-                ..host.target("session", opened.session_id.as_str())
-            };
-            let destination = host.register(capture.to_str().unwrap()).await;
-            let (owner, live) = host.start(&host.user, &session, &destination).await;
-            let tx = host
-                .action(
-                    &host.user,
-                    "session.tx",
-                    session.clone(),
-                    json!({"bytesBase64":STANDARD.encode(REQUEST),"writeWaitMs":"2000"}),
-                )
-                .await;
-            assert_eq!(tx.state, OperationState::Succeeded, "{:?}", tx.error);
-            let raw = host.user.connect_raw().await.unwrap();
-            let chunks =
-                timeout(WAIT, async {
-                    loop {
-                        let query = host.query(&host.user, "stream.read", session.clone(),
-                    json!({"sessionId":session.session_id,"sessionEpoch":session.session_epoch,
-                        "startEventSeq":"1","maxEvents":"100","maxBytes":"65536"}));
-                        let RpcResult::Query(QueryResult::StreamRead(page)) =
-                            success(raw.request(RpcRequest::Query(query)).await.unwrap())
-                        else {
-                            panic!("Expected public Raw stream")
-                        };
-                        let responses = page
-                            .events
-                            .iter()
-                            .filter_map(|event| match &event.payload {
-                                RawPayload::Rx(rx) => Some(rx.bytes_base64.clone()),
-                                _ => None,
-                            })
-                            .collect::<Vec<_>>();
-                        let bytes = responses
-                            .iter()
-                            .flat_map(|bytes| STANDARD.decode(bytes.as_str()).unwrap())
-                            .collect::<Vec<_>>();
-                        assert!(RESPONSE.starts_with(&bytes), "unexpected TCP reply");
-                        if bytes.len() == RESPONSE.len() {
-                            break responses;
-                        }
-                        tokio::time::sleep(Duration::from_millis(15)).await;
-                    }
-                })
-                .await
-                .expect("Independent TCP response reaches Raw stream");
-            host.wait_written(&live, chunks.len() as u64 + 2).await;
-            let closed = host.stop_capture(&owner, &live).await;
-            assert_eq!(closed.summary.state, CaptureState::Complete);
-            (peer, chunks)
-        });
-    use futures_util::FutureExt;
-    let recorded = setup.catch_unwind().await;
-    host.finish().await;
-    let (peer, chunks) = recorded.unwrap_or_else(|failure| std::panic::resume_unwind(failure));
-    peer.await.unwrap();
+    let chunks = record_tcp(&capture, REQUEST, RESPONSE).await;
 
     let definition = json!({
         "schemaVersion":1, "virtualPort":"recorded", "clock":{"startNs":"0","tickNs":"10"},
@@ -528,64 +664,7 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
     // Wait for the RX fragments and settled TX to reach the writer before sealing.
     host.wait_written(&live, (rx_events.len() + 1) as u64).await;
     let capture = host.stop_capture(&owner, &live).await;
-    assert_eq!(capture.summary.state, CaptureState::Complete);
-    let fixed = capture.capture_ref;
-    let verified = host
-        .action(
-            &host.user,
-            "capture.verify",
-            host.reference_target(&fixed),
-            json!({"captureRef":fixed}),
-        )
-        .await;
-    let Some(ActionResult::CaptureVerification(verification)) = verified.result else {
-        panic!("Capture verification failed: {:?}", verified.error);
-    };
-    assert!(verification.container_complete);
-    assert!(verification.source_continuous);
-    assert!(verification.unsettled_operations.is_empty());
-    let replay = host
-        .action(
-            &host.user,
-            "replay.open",
-            host.reference_target(&fixed),
-            json!({"captureRef":fixed,"mode":"fastest"}),
-        )
-        .await;
-    let Some(ActionResult::Opened(replayed)) = replay.result else {
-        panic!("Replay did not open: {:?}", replay.error);
-    };
-    let target = Target {
-        session_id: Some(replayed.session_id.clone()),
-        session_epoch: Some(replayed.session_epoch),
-        ..host.target("session", replayed.session_id.as_str())
-    };
-    let query = host.query(
-        &host.user,
-        "replay.read",
-        target,
-        json!({
-            "sessionId":replayed.session_id,"sessionEpoch":replayed.session_epoch,
-            "maxRecords":"100","maxBytes":"262144",
-        }),
-    );
-    let RpcResult::Query(QueryResult::ReplayRead(page)) =
-        success(raw.request(RpcRequest::Query(query)).await.unwrap())
-    else {
-        panic!("Expected verified replay data");
-    };
-    assert!(page.at_end);
-    assert_eq!(page.mode, CaptureMode::Raw);
-    let records = page
-        .records
-        .into_iter()
-        .map(|row| {
-            let ReplayRecord::Inline { record, .. } = row else {
-                panic!("Small record must be inline");
-            };
-            record.entry
-        })
-        .collect::<Vec<_>>();
+    let (verification, records) = verified_entries(host, &raw, capture).await;
     let recorded_bytes = serde_json::to_string(&records).unwrap();
     assert!(!recorded_bytes.contains(original.utf8_base64.as_str()));
     assert!(!recorded_bytes.contains(transform.configuration_digest.as_str()));
