@@ -142,6 +142,24 @@ describe("ReceiveText staged append", () => {
     },
   );
 
+  it("isolates tab-heavy unbroken bursts but coalesces small and sparse writes", () => {
+    const { payload, update } = renderPayload();
+    const prefix = "Hello" + "\t".repeat(255);
+    update(prefix);
+    const sparse = prefix + "\t".repeat(15).padEnd(256, "x");
+    update(sparse);
+    expect(payload.childNodes).toHaveLength(1);
+    const dense = "\t".repeat(16).padEnd(256, "x");
+    const text = sparse + dense.repeat(4);
+    for (let i = 1; i <= 4; i++) update(sparse + dense.repeat(i));
+    expect(payload.childNodes).toHaveLength(5);
+    expect(payload.firstChild?.textContent).toBe(sparse);
+    const tail = payload.lastChild;
+    update(text + "end\r\n");
+    expect(payload.lastChild).toBe(tail);
+    expect(payload.textContent).toBe(text + "end\r\n");
+  });
+
   it("keeps completed lines together and extends only the unfinished tail", () => {
     const closed = "温度 e\u0301 🧪\r\n".repeat(512);
     const view = (text: string) => (

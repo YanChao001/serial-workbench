@@ -762,9 +762,17 @@ async function measureBurstInput(
     await expectCopyAsText(page, expected);
   } else expect(await selectReceivePayload(page)).toBe(expected);
 
-  const payloadWidth = await page
-    .locator(payloadSelector)
-    .evaluate((element) => element.getBoundingClientRect().width);
+  const payload = await page.locator(payloadSelector).evaluate((element) => {
+    const { width, height } = element.getBoundingClientRect();
+    return {
+      payloadWidth: width,
+      payloadHeight: height,
+      nodeCount: element.childNodes.length,
+      tailUnits: element.lastChild?.textContent?.length,
+    };
+  });
+  if (initialUnits && !expected.includes("\n", initialUnits))
+    await expectCompleteLayout(page, expected);
   const rawSha256 = await expectRawBytes(page, bytes);
   const report = {
     platform: process.platform,
@@ -772,7 +780,7 @@ async function measureBurstInput(
     viewport: page.viewportSize(),
     bytes: bytes.length,
     rawSha256,
-    payloadWidth,
+    ...payload,
     initialUnits,
     rendering,
     keyboardRoundTripMs,
