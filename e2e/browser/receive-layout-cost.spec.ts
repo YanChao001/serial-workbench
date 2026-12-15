@@ -561,6 +561,9 @@ for (const width of [1240, 760]) {
   for (const [offset, end, prefixUnits, units] of [
     [38828, 44472, 37959, 5024],
     [28160, 32000, 27731, 3623],
+    [18944, 19712, 18735, 768],
+    [43008, 45568, 41741, 2257],
+    [45824, 49152, 44182, 2978],
   ] as const)
     receiveTimingTest(
       `dense binary continuation of ${units} preserves input and the rendered prefix at ${width}px`,

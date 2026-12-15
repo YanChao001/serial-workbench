@@ -327,6 +327,49 @@ describe("ReceiveText staged append", () => {
     },
   );
 
+  it.each([2048, 3071])(
+    "yields after the first complete line of a dense %i-unit continuation",
+    (size) => {
+      const queue = nativeTaskQueue();
+      const prefix = "prefix";
+      const line = "end\r\n";
+      const tail = (
+        line +
+        "x".repeat(1024 - line.length) +
+        "\x0e".repeat(128)
+      ).padEnd(size, "x");
+      const { container, update } = renderPayload(prefix);
+      update(prefix + tail);
+      expect(container.textContent).toBe(prefix);
+      queue.paint();
+      expect(container.textContent).toBe(prefix + line);
+      const task = queue.nextTask();
+      expect(task.priority).toBe("user-visible");
+      act(task.run);
+      expect(container.textContent).toBe(prefix + tail);
+      expect(queue.hasWork()).toBe(false);
+    },
+  );
+
+  it("keeps small, sparse and late-break continuations synchronous", () => {
+    const queue = nativeTaskQueue();
+    const { container, update } = renderPayload();
+    let text = "Hello";
+    for (const [size, controls, lf] of [
+      [2047, 128, 128],
+      [2048, 127, 128],
+      [3071, 128, 1024],
+    ] as const) {
+      text += ("\x0e".repeat(controls).padEnd(lf, "x") + "\n").padEnd(
+        size,
+        "x",
+      );
+      update(text);
+      expect(container.textContent).toBe(text);
+      expect(queue.hasWork()).toBe(false);
+    }
+  });
+
   it("only stages a short continuation with dense control characters", () => {
     const queue = nativeTaskQueue();
     const dense = "\x0e\x1f".repeat(64).padEnd(4096, "x");
