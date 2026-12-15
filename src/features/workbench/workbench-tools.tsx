@@ -280,7 +280,7 @@ export function WorkbenchTools({
     [connection],
   );
   const hasModbusSlave = supportsModbusSlave(catalog);
-  function protocolSessionAccess() {
+  function protocolSessionAccess(allowReadOnly = false) {
     const target = context.target;
     if (
       !ready ||
@@ -288,7 +288,7 @@ export function WorkbenchTools({
       !target.sessionEpoch ||
       context.isReplay ||
       context.session?.state !== "open" ||
-      context.session.readOnly
+      (!allowReadOnly && context.session.readOnly)
     )
       return undefined;
     return {
@@ -1158,8 +1158,10 @@ export function WorkbenchTools({
       target.sessionEpoch,
       attachmentKey,
     ]);
-    const sessionAccess = protocolSessionAccess();
+    const sessionAccess = protocolSessionAccess(true);
+    const followOnly = context.session?.readOnly === true;
     const modbusTimeline = sessionAccess && {
+      followOnly,
       feed: connection
         ? {
             items: context.sourceItems ?? context.items,
@@ -1170,20 +1172,25 @@ export function WorkbenchTools({
       ...sessionAccess,
       invoke: host.invoke,
       requireAllowed,
-      available: catalog.some(
-        (spec) =>
-          spec.actionId === modbusTimelineAction &&
-          spec.targetKinds.includes("session") &&
-          isRecord(spec.inputSchema.properties) &&
-          "includeTrace" in spec.inputSchema.properties,
-      ),
+      available:
+        !followOnly &&
+        catalog.some(
+          (spec) =>
+            spec.actionId === modbusTimelineAction &&
+            spec.targetKinds.includes("session") &&
+            isRecord(spec.inputSchema.properties) &&
+            "includeTrace" in spec.inputSchema.properties,
+        ),
     };
-    const modbusSlave = sessionAccess && {
-      ...sessionAccess,
-      available: hasModbusSlave,
-      onReport: context.slaveSummary?.publish,
-      cancel: onCancelOperation,
-    };
+    const modbusSlave =
+      !followOnly && sessionAccess
+        ? {
+            ...sessionAccess,
+            available: hasModbusSlave,
+            onReport: context.slaveSummary?.publish,
+            cancel: onCancelOperation,
+          }
+        : undefined;
     const learningAction = protocolLearningActionFor(catalog);
     const learningAccess =
       learningAction && connection?.hostTarget.hostId === target.hostId

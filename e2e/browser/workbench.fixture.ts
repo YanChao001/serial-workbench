@@ -292,6 +292,8 @@ export type WorkbenchFixture = {
   releaseDefinitionRead: () => void;
   holdNextFraming: () => void;
   setFramingResult: (page: FileReadResult) => void;
+  lastFramingOperation: () => Operation | undefined;
+  emitPeerOperations: (operations: Operation[], page: FileReadResult) => number;
   settleFramingCancellation: () => void;
   captureTailRequests: { transport: "raw" | "control"; query: Query }[];
   captureTailResponses: string[];
@@ -490,6 +492,7 @@ export async function seedWorkbenchFixture(
     lanOwner?: { hostId: string; address: string };
     nodeThemes?: FixtureNodeThemes;
     framing?: {
+      peerOperations?: boolean;
       action: ActionSpec;
       page: FileReadResult;
       initiallyUnavailable?: boolean;
@@ -745,6 +748,7 @@ export async function seedWorkbenchFixture(
               ]
             : []),
           ...(replayScope ||
+          framing?.peerOperations ||
           sendHistory ||
           transferSource ||
           plugin ||
@@ -1251,8 +1255,8 @@ export async function seedWorkbenchFixture(
       listener: { kind: "disabled" },
       peers: [],
     };
-    const fileProtocolCompletions = new Map<string, Operation>();
-    function broadcastOperation(operation: Operation) {
+    const publishedOperations = new Map<string, Operation>();
+    function operationSummary(operation: Operation) {
       const {
         operationId,
         executionHostId,
@@ -1265,6 +1269,26 @@ export async function seedWorkbenchFixture(
         revealTarget,
         acceptedAt,
       } = operation;
+      return {
+        operationId,
+        executionHostId,
+        actorId,
+        actionId,
+        target,
+        executionMode,
+        state,
+        revision,
+        revealTarget,
+        acceptedAt,
+        // Host 的 JSON 状态帧省略没有错误的可选字段。
+        ...(operation.error ? { errorCode: operation.error.code } : {}),
+      };
+    }
+    function broadcastOperation(...operations: Operation[]) {
+      const first = operations[0];
+      if (!first) return 0;
+      const items = operations.map(operationSummary);
+      const { executionHostId } = first;
       const scopeId = "host.operations";
       const previousCursor = {
         hostId: executionHostId,
@@ -1294,24 +1318,7 @@ export async function seedWorkbenchFixture(
                 revision: String(operationPosition + 1),
                 eventType: "operations.changed",
                 payload: {
-                  items: [
-                    {
-                      operationId,
-                      executionHostId,
-                      actorId,
-                      actionId,
-                      target,
-                      executionMode,
-                      state,
-                      revision,
-                      revealTarget,
-                      acceptedAt,
-                      // Host 的 JSON 状态帧省略没有错误的可选字段。
-                      ...(operation.error
-                        ? { errorCode: operation.error.code }
-                        : {}),
-                    },
-                  ],
+                  items,
                 },
               },
             },
@@ -1535,7 +1542,7 @@ export async function seedWorkbenchFixture(
           acceptedAt,
           settledAt: acceptedAt,
         };
-        fileProtocolCompletions.set(operationId, completed);
+        publishedOperations.set(operationId, completed);
         return broadcastOperation(completed);
       },
       setSharedConnectionAvailable(available) {
@@ -1834,6 +1841,13 @@ export async function seedWorkbenchFixture(
       },
       holdNextFraming() {
         holdFraming = true;
+      },
+      lastFramingOperation: () => framingOperation,
+      emitPeerOperations(operations, page) {
+        for (const operation of operations)
+          publishedOperations.set(operation.operationId, operation);
+        framingResults.set(page.fileRef.id, page);
+        return broadcastOperation(...operations);
       },
       setFramingResult(page) {
         nextFramingResult = page;
@@ -4173,17 +4187,17 @@ export async function seedWorkbenchFixture(
                     value: { operation: deviceFileOperation },
                   },
                 };
-              const fileProtocolCompletion =
+              const publishedOperation =
                 query.actionId === "operation.get" &&
                 typeof query.params.operationId === "string"
-                  ? fileProtocolCompletions.get(query.params.operationId)
+                  ? publishedOperations.get(query.params.operationId)
                   : undefined;
-              if (fileProtocolCompletion)
+              if (publishedOperation)
                 return {
                   ok: true,
                   result: {
                     kind: "operation",
-                    value: { operation: fileProtocolCompletion },
+                    value: { operation: publishedOperation },
                   },
                 };
               const nodeOperation = [
@@ -5279,7 +5293,8 @@ export async function seedWorkbenchFixture(
                 }
                 if (
                   scopeId === "host.operations" &&
-                  (transferSource ||
+                  (framing?.peerOperations ||
+                    transferSource ||
                     (automation?.connectionReport &&
                       automation.state === "held") ||
                     (plugin && !sendHistory && !replayProfile))

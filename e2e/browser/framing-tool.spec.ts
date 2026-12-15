@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import type { ActionSpec } from "@serial-workbench/contracts";
+import type { ActionSpec, Operation } from "@serial-workbench/contracts";
 import { builtinAutomation } from "./json-fixtures";
 import {
   validateActionSpec,
@@ -645,9 +645,86 @@ test("long framing results keep a summary and render only the requested preview 
   );
 });
 
-test("Modbus registers watch confirmed values and write the selected register words", async ({
-  page,
-}, info) => {
+function fixtureResult(
+  id: string,
+  pdu?: object,
+  options: {
+    exceptionCode?: number;
+    ignoredFrames?: number;
+    txSeq?: number;
+    offset?: number;
+  } = {},
+) {
+  const { txSeq = 6, offset = 12, exceptionCode, ignoredFrames = 0 } = options;
+  const wire = pdu && encodeModbusFrame("rtu", "response", { unitId: 1, pdu });
+  const fileRef = {
+    hostId: "workbench-gui-host",
+    kind: "plugin_result",
+    id,
+    revision: "1",
+  };
+  const point = (eventSeq: string, monoNs: string) => ({
+    eventSeq,
+    monoNs,
+    clockId: "register-clock",
+    source: "host_read",
+    resolutionNs: "1000000",
+  });
+  const response = wire && {
+    bytesBase64: Buffer.from(wire).toString("base64"),
+    source: {
+      hostId: fileRef.hostId,
+      sessionId: "session",
+      sessionEpoch: "1",
+      direction: "rx",
+      eventStart: String(txSeq + 1),
+      eventEnd: String(txSeq + 2),
+      byteStart: String(offset),
+      byteEnd: String(offset + wire.length),
+    },
+    timing: {
+      clockId: "register-clock",
+      txMonoNs: "100000000",
+      rxMonoNs: "105000000",
+      elapsedNs: "5000000",
+    },
+    ...(exceptionCode !== undefined && { exceptionCode }),
+  };
+  const outcome = !response
+    ? "response_timeout"
+    : exceptionCode === undefined
+      ? "matched"
+      : "device_exception";
+  const attempt = {
+    operationId: `${id}-tx`,
+    outcome,
+    ignoredFrames,
+    ...(response && { response }),
+    trace: {
+      tx: point(String(txSeq), "100000000"),
+      ...(response && {
+        rxFirst: point(String(txSeq + 1), "105000000"),
+        rxLast: point(String(txSeq + 1), "105000000"),
+      }),
+    },
+  };
+  const body = Buffer.from(JSON.stringify({ ...attempt, attempts: [attempt] }));
+  return {
+    fileRef,
+    offset: "0",
+    nextOffset: String(body.length),
+    totalBytes: String(body.length),
+    atEnd: true,
+    bytesBase64: body.toString("base64"),
+    fingerprint: createHash("sha256").update(body).digest("hex"),
+  };
+}
+
+async function openRegisters(
+  page: Page,
+  result: ReturnType<typeof fixtureResult>,
+  readOnly = false,
+) {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -663,88 +740,14 @@ test("Modbus registers watch confirmed values and write the selected register wo
     (item) => item.actionId === "swb.reference.modbus.transaction",
   );
   if (!action) throw new Error("Missing Modbus catalog action");
-  function fixtureResult(
-    id: string,
-    pdu?: object,
-    options: { exceptionCode?: number; ignoredFrames?: number } = {},
-  ) {
-    const { exceptionCode, ignoredFrames = 0 } = options;
-    const wire =
-      pdu && encodeModbusFrame("rtu", "response", { unitId: 1, pdu });
-    const fileRef = {
-      hostId: "workbench-gui-host",
-      kind: "plugin_result",
-      id,
-      revision: "1",
-    };
-    const point = (eventSeq: string, monoNs: string) => ({
-      eventSeq,
-      monoNs,
-      clockId: "register-clock",
-      source: "host_read",
-      resolutionNs: "1000000",
-    });
-    const response = wire && {
-      bytesBase64: Buffer.from(wire).toString("base64"),
-      source: {
-        hostId: fileRef.hostId,
-        sessionId: "session",
-        sessionEpoch: "1",
-        direction: "rx",
-        eventStart: "7",
-        eventEnd: "8",
-        byteStart: "12",
-        byteEnd: String(12 + wire.length),
-      },
-      timing: {
-        clockId: "register-clock",
-        txMonoNs: "100000000",
-        rxMonoNs: "105000000",
-        elapsedNs: "5000000",
-      },
-      ...(exceptionCode !== undefined && { exceptionCode }),
-    };
-    const outcome = !response
-      ? "response_timeout"
-      : exceptionCode === undefined
-        ? "matched"
-        : "device_exception";
-    const attempt = {
-      operationId: `${id}-tx`,
-      outcome,
-      ignoredFrames,
-      ...(response && { response }),
-      trace: {
-        tx: point("6", "100000000"),
-        ...(response && {
-          rxFirst: point("7", "105000000"),
-          rxLast: point("7", "105000000"),
-        }),
-      },
-    };
-    const body = Buffer.from(
-      JSON.stringify({ ...attempt, attempts: [attempt] }),
-    );
-    return {
-      fileRef,
-      offset: "0",
-      nextOffset: String(body.length),
-      totalBytes: String(body.length),
-      atEnd: true,
-      bytesBase64: body.toString("base64"),
-      fingerprint: createHash("sha256").update(body).digest("hex"),
-    };
-  }
   await page.setViewportSize({ width: 720, height: 650 });
   await seedWorkbenchFixture(page, {
     language: "en",
+    readOnly,
     framing: {
       action,
-      page: fixtureResult(
-        "register-read",
-        { functionCode: 3, values: [0x5678, 0x1234, 1, 0] },
-        { ignoredFrames: 1 },
-      ),
+      page: result,
+      peerOperations: true,
     },
   });
   await page.goto("./#/");
@@ -763,6 +766,197 @@ test("Modbus registers watch confirmed values and write the selected register wo
   });
   await heading.click();
   const view = heading.locator("..");
+  return { view, dialog };
+}
+
+test("register meters follow a second browser's reads without issuing transactions", async ({
+  page,
+  browser,
+}) => {
+  const peer = await browser.newPage();
+  try {
+    const first = fixtureResult(
+      "read-2",
+      { functionCode: 3, values: [75] },
+      { txSeq: 2, offset: 0 },
+    );
+    const [{ view: primary }, { view: passive }] = await Promise.all([
+      openRegisters(page, first),
+      openRegisters(peer, first, true),
+    ]);
+    for (const view of [primary, passive])
+      await view.getByRole("checkbox", { name: "Instrument panel" }).check();
+    const follow = passive.getByRole("checkbox", {
+      name: en["workbench.instrument.follow"],
+    });
+    await expect(follow).toBeChecked();
+    await expect(follow).toBeDisabled();
+    await expect(passive.getByRole("slider")).toHaveCount(0);
+    const read = { name: /Read once/ };
+    await expect(passive.getByRole("button", read)).toBeDisabled();
+    await expect(
+      passive.getByRole("button", { name: en["workbench.registers.watch"] }),
+    ).toBeDisabled();
+    const meter = { name: "Register reading" };
+    const [intent, tx, rx] = workbenchStreamItems();
+    if (
+      intent?.kind !== "source" ||
+      intent.event.kind !== "tx_intent" ||
+      tx?.kind !== "source" ||
+      tx.event.kind !== "tx" ||
+      rx?.kind !== "source" ||
+      rx.event.kind !== "rx"
+    )
+      throw Error("Missing stream fixture");
+    for (const [seq, value] of [
+      [2, 75],
+      [5, 96],
+    ] as const) {
+      const result = fixtureResult(
+        "read-" + seq,
+        { functionCode: 3, values: [value] },
+        { txSeq: seq, offset: seq === 2 ? 0 : 7 },
+      );
+      await page.evaluate(
+        (file) => window.workbenchFixture.setFramingResult(file),
+        result,
+      );
+      await primary.getByRole("button", read).click();
+      await expect(primary.getByRole("meter", meter)).toHaveAttribute(
+        "aria-valuenow",
+        String(value),
+      );
+      const { operation, request } = await page.evaluate(() => ({
+        operation: window.workbenchFixture.lastFramingOperation(),
+        request: window.workbenchFixture.invocations
+          .filter(
+            (item) => item.actionId === "swb.reference.modbus.transaction",
+          )
+          .at(-1)?.params.requestBase64,
+      }));
+      if (!operation || typeof request !== "string")
+        throw Error("No active client request");
+      const wire = Buffer.from(request, "base64");
+      expect(decodeModbusFrame("rtu", "request", wire).packet.pdu).toEqual({
+        functionCode: 3,
+        address: 0,
+        quantity: 1,
+      });
+      const start = seq === 2 ? 0 : wire.length;
+      const frame = {
+        operationId: operation.operationId + "-tx",
+        bytesBase64: request,
+        byteStart: String(start),
+        byteEnd: String(start + wire.length),
+      };
+      const receipt = {
+        ...tx.event.payload,
+        ...frame,
+        acceptedRanges: [{ start: "0", end: String(wire.length) }],
+      };
+      const parent = {
+        ...operation,
+        actorId: "other-client",
+        childHighWatermark: "1",
+      };
+      const child: Operation = {
+        ...parent,
+        operationId: frame.operationId,
+        childHighWatermark: "0",
+        actionId: "session.tx",
+        admission: {
+          kind: "child",
+          childKey: "1",
+          parentOperationId: parent.operationId,
+          taskContextDigest: "0".repeat(64),
+        },
+        result: { kind: "tx", value: receipt },
+      };
+      const response = encodeModbusFrame("rtu", "response", {
+        unitId: 1,
+        pdu: { functionCode: 3, values: [value] },
+      });
+      const offset = seq === 2 ? 0 : response.length;
+      const items = [
+        {
+          kind: "source",
+          event: { ...intent.event, eventSeq: String(seq - 1), payload: frame },
+        },
+        {
+          kind: "source",
+          event: { ...tx.event, eventSeq: String(seq), payload: receipt },
+        },
+        {
+          kind: "source",
+          event: {
+            ...rx.event,
+            eventSeq: String(seq + 1),
+            payload: {
+              bytesBase64: Buffer.from(response).toString("base64"),
+              byteStart: String(offset),
+              byteEnd: String(offset + response.length),
+            },
+          },
+        },
+      ];
+      const sendRaw = () =>
+        peer.evaluate<number, unknown[]>(
+          (batch) => window.workbenchFixture.emitRaw(batch),
+          items,
+        );
+      const publish = () =>
+        peer.evaluate(
+          ({ ops, file }) =>
+            window.workbenchFixture.emitPeerOperations(JSON.parse(ops), file),
+          {
+            ops: JSON.stringify([child, parent] satisfies Operation[]),
+            file: result,
+          },
+        );
+      expect(await (seq === 2 ? sendRaw() : publish())).toBeGreaterThan(0);
+      expect(await (seq === 2 ? publish() : sendRaw())).toBeGreaterThan(0);
+      await expect(passive.getByRole("meter", meter)).toHaveAttribute(
+        "aria-valuenow",
+        String(value),
+      );
+      await expect(
+        passive.getByText(en["workbench.instrument.shared"]),
+      ).toBeVisible();
+    }
+    const title = passive.getByText(en["workbench.registers.title"], {
+      exact: true,
+    });
+    await title.click();
+    await title.click();
+    await expect(
+      passive.getByRole("checkbox", { name: "Instrument panel" }),
+    ).not.toBeChecked();
+    await expect(passive.getByRole("button", read)).toBeDisabled();
+    expect(
+      await peer.evaluate(() =>
+        window.workbenchFixture.invocations.filter((item) =>
+          ["session.tx", "swb.reference.modbus.transaction"].includes(
+            item.actionId,
+          ),
+        ),
+      ),
+    ).toEqual([]);
+  } finally {
+    await peer.close();
+  }
+});
+
+test("Modbus registers watch confirmed values and write the selected register words", async ({
+  page,
+}, info) => {
+  const { view, dialog } = await openRegisters(
+    page,
+    fixtureResult(
+      "register-read",
+      { functionCode: 3, values: [0x5678, 0x1234, 1, 0] },
+      { ignoredFrames: 1 },
+    ),
+  );
   await view
     .getByRole("combobox", { name: en["workbench.registers.base"] })
     .click();

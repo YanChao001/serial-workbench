@@ -72,7 +72,8 @@ export default function ModbusRegisterTool({
   const [panel, setPanel] = useState(false);
   const [limits, setLimits] = useState<InstrumentLimits>();
   const [follow, setFollow] = useState(false);
-  const watchingPeer = panel && follow && access.available;
+  const followOnly = access.followOnly === true;
+  const watchingPeer = panel && (followOnly || (follow && access.available));
   const shared = useSharedRegisterRead(access, draft, watchingPeer);
   const [localConfirmed, setConfirmed] = useState<number[]>();
   const [localLast, setLast] = useState<{
@@ -85,7 +86,7 @@ export default function ModbusRegisterTool({
       : undefined
     : localLast;
   const confirmed = watchingPeer ? shared?.words : localConfirmed;
-  const canWrite = draft.table === "holding" && !watchingPeer;
+  const canWrite = draft.table === "holding" && !followOnly && !watchingPeer;
   const [mode, setMode] = useState<"single" | "watch" | "stopping">();
   const monitor = useRef<AbortController>(undefined);
   const nextTransaction = useRef<number>(undefined);
@@ -258,6 +259,7 @@ export default function ModbusRegisterTool({
       onToggle={(event) => {
         if (!event.currentTarget.open) {
           stopWatching();
+          if (followOnly) setPanel(false);
           setFollow(false);
         }
       }}
@@ -268,7 +270,7 @@ export default function ModbusRegisterTool({
       >
         {t("workbench.registers.title")}
       </summary>
-      {!access.available ? (
+      {!access.available && !(followOnly && access.feed) ? (
         <p className="mt-2 text-sm">{t("workbench.registers.unavailable")}</p>
       ) : (
         <div className="mt-3 space-y-3 text-sm">
@@ -386,7 +388,9 @@ export default function ModbusRegisterTool({
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              disabled={!range || action.busy || watchingPeer}
+              disabled={
+                !access.available || !range || action.busy || watchingPeer
+              }
               onClick={() => run(false)}
             >
               {t("workbench.registers.read", {
@@ -398,6 +402,7 @@ export default function ModbusRegisterTool({
               variant="outline"
               disabled={
                 !range ||
+                !access.available ||
                 range.interval === undefined ||
                 action.busy ||
                 watchingPeer
@@ -432,8 +437,8 @@ export default function ModbusRegisterTool({
               {access.feed && (
                 <label className="flex w-fit items-center gap-2">
                   <Checkbox
-                    disabled={action.busy}
-                    checked={follow}
+                    disabled={followOnly || action.busy}
+                    checked={followOnly || follow}
                     onCheckedChange={(v) => {
                       setFollow(v === true);
                       setLast(undefined);

@@ -4585,6 +4585,162 @@ mod tests {
         check.unwrap();
     }
 
+    async fn check_register_follower(
+        host: &Host,
+        session: &Target,
+        start: U64,
+        expected: &Id,
+        follower: &AuthenticatedActor,
+        request: &[u8],
+        response: &[u8],
+    ) {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use serde_json::json;
+
+        let identity = host.inner.store.identity().unwrap();
+        let (mut raw, _keep_open) =
+            crate::ipc::test_context(follower.clone(), id("register-follower-raw"));
+        raw.channel = IpcChannel::Raw;
+        let query = |action: BuiltinAction, target: Target, params: serde_json::Value| Query {
+            protocol_version: ProtocolVersion::V1_0,
+            host_id: identity.host_id.clone(),
+            instance_epoch: identity.instance_epoch,
+            actor_id: follower.id().clone(),
+            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+            action_id: action.spec().action_id.clone(),
+            target,
+            params: serde_json::from_value(params).unwrap(),
+            reveal_target: action.spec().reveal_target.clone(),
+        };
+        let lookup = |operation: &Id| {
+            query(
+                BuiltinAction::OperationGet,
+                Target {
+                    host_id: identity.host_id.clone(),
+                    kind: ResourceKind::try_from("operation").unwrap(),
+                    id: operation.clone(),
+                    session_id: None,
+                    session_epoch: None,
+                },
+                json!({"operationId":operation}),
+            )
+        };
+        let read = query(
+            BuiltinAction::StreamRead,
+            session.clone(),
+            json!({
+                "sessionId":session.id, "sessionEpoch":session.session_epoch,
+                "startEventSeq":start, "maxEvents":"32", "maxBytes":"4096"
+            }),
+        );
+        let page = host
+            .query_connected(follower, read, Some(raw.clone()), true)
+            .await
+            .unwrap();
+        let QueryResult::StreamRead(page) = page.result else {
+            panic!("Expected the follower's session stream");
+        };
+        let mut writes = page.events.iter().filter_map(|event| match &event.payload {
+            RawPayload::Tx(receipt) => Some((event.event_seq, receipt)),
+            _ => None,
+        });
+        let (seq, tx) = writes.next().unwrap();
+        assert!(writes.next().is_none());
+        assert_eq!(tx.outcome, TxOutcome::Accepted);
+        assert_eq!(tx.bytes_base64.as_str(), STANDARD.encode(request));
+        assert!(page.events.iter().any(|event| {
+            matches!(&event.payload, RawPayload::Rx(rx) if rx.bytes_base64.as_str() == STANDARD.encode(response))
+        }));
+        let QueryResult::Operation(child) = host
+            .query(follower, lookup(&tx.operation_id))
+            .await
+            .unwrap()
+        else {
+            panic!("Missing child write");
+        };
+        assert_eq!(child.operation.target, *session);
+        assert_eq!(child.operation.action_id.as_str(), "session.tx");
+        assert_eq!(child.operation.state, OperationState::Succeeded);
+        let Admission::Child {
+            parent_operation_id,
+            ..
+        } = child.operation.admission
+        else {
+            panic!("Expected a child of the Modbus transaction");
+        };
+        assert_eq!(&parent_operation_id, expected);
+        let QueryResult::Operation(parent) = host
+            .query(follower, lookup(&parent_operation_id))
+            .await
+            .unwrap()
+        else {
+            panic!("Missing Modbus transaction");
+        };
+        assert_ne!(parent.operation.actor_id, *follower.id());
+        assert_eq!(parent.operation.target, *session);
+        // The UI discovers both operations in the first 128 summaries before reading details.
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let snapshot = host
+                    .inner
+                    .projections
+                    .snapshot(follower, &id("host.operations"))
+                    .await
+                    .unwrap();
+                let list: OperationsSnapshot = decode(&snapshot.state).unwrap();
+                if [&tx.operation_id, expected].iter().all(|id| {
+                    list.items.iter().take(128).any(|item| {
+                        item.operation_id == **id && item.state == OperationState::Succeeded
+                    })
+                }) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("follower must discover the completed transaction and write");
+        assert_eq!(
+            parent.operation.action_id.as_str(),
+            "swb.reference.modbus.transaction"
+        );
+        assert_eq!(parent.operation.state, OperationState::Succeeded);
+        let Some(ActionResult::Reference(output)) = parent.operation.result else {
+            panic!("Missing follower result reference");
+        };
+        let reference = output.result_ref;
+        let file = query(
+            BuiltinAction::FileRead,
+            Target {
+                host_id: reference.host_id.clone(),
+                kind: reference.kind.clone(),
+                id: reference.id.clone(),
+                session_id: None,
+                session_epoch: None,
+            },
+            json!({"fileRef":reference,"offset":"0","maxBytes":"65536"}),
+        );
+        let result = host
+            .query_connected(follower, file, Some(raw), true)
+            .await
+            .unwrap();
+        let QueryResult::FileRead(read) = result.result else {
+            panic!("Expected the follower's Modbus result file");
+        };
+        assert!(read.at_end);
+        let report: serde_json::Value =
+            serde_json::from_slice(&STANDARD.decode(read.bytes_base64.as_str()).unwrap()).unwrap();
+        let attempt = &report["attempts"][0];
+        assert_eq!(attempt["outcome"], "matched", "{report:?}");
+        assert_eq!(attempt["operationId"], tx.operation_id.as_str());
+        assert_eq!(attempt["requestTransactionId"], 17);
+        assert_eq!(
+            attempt["response"]["bytesBase64"],
+            STANDARD.encode(response)
+        );
+        assert_eq!(attempt["trace"]["tx"]["eventSeq"], json!(seq));
+    }
+
     async fn check_bundled_field_actions(
         host: Host,
         profile: std::path::PathBuf,
@@ -5303,6 +5459,84 @@ mod tests {
             "bundled_modbus_slave authorized=true split_write_read=true accepted_replies=2 cancelled=true lease_reusable=true"
         );
 
+        // Another client follows the same FC03 transaction with read-only grants.
+        let follower_id = id("bundled-register-follower");
+        let follower = auth.authenticate(&follower_id, None).unwrap().actor;
+        auth.authorize(
+            &operator,
+            AuthorizeParams {
+                client_id: follower_id.clone(),
+                permissions: vec!["metadata.read".into()],
+                targets: vec![Target {
+                    host_id: identity.host_id.clone(),
+                    id: identity.host_id.clone(),
+                    kind: ResourceKind::try_from("host").unwrap(),
+                    session_id: None,
+                    session_epoch: None,
+                }],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+        auth.authorize(
+            &operator,
+            AuthorizeParams {
+                client_id: follower_id,
+                permissions: vec!["metadata.read".into(), "content.read".into()],
+                targets: vec![session.clone()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+        let response = [0, 17, 0, 0, 0, 5, 1, 3, 2, 0x12, 0x34];
+        let cursor = host.inner.streams.current_cursor(&session).unwrap();
+        let matched = host
+            .invoke(
+                &actor,
+                call(
+                    &session,
+                    modbus,
+                    serde_json::json!({
+                        "transport":"tcp", "requestBase64":STANDARD.encode(request),
+                        "responseTimeoutMs":2000, "includeTrace":true,
+                        "startEventSeq":cursor.position.checked_next().unwrap()
+                    }),
+                ),
+            )
+            .await
+            .unwrap();
+        // The transport starts writing before the Host records its TX receipt.
+        // Let tx_intent and tx reach the stream before the device replies.
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while host
+                .inner
+                .streams
+                .current_cursor(&session)
+                .unwrap()
+                .position
+                .get()
+                < cursor.position.get() + 2
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .unwrap();
+        peer.incoming.lock().unwrap().push_back(response.to_vec());
+        let parent_id = matched.operation_id.clone();
+        settled(matched).await;
+        check_register_follower(
+            &host,
+            &session,
+            cursor.position.checked_next().unwrap(),
+            &parent_id,
+            &follower,
+            &request,
+            &response,
+        )
+        .await;
+        assert_eq!(&peer.replies.lock().unwrap()[3..], &[request.to_vec()]);
+        eprintln!("bundled_register_follow read_only=true accepted_tx=1 matched=true value=4660");
         peer.serving.store(false, Ordering::Release);
         let mut scheduled = call(&session, repeat, repeat_params);
         scheduled.execution_mode = Some(ExecutionMode::Independent);

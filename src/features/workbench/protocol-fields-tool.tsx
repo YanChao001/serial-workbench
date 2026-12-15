@@ -54,8 +54,15 @@ export function ProtocolFieldsTool({
       <FrameTemplateTool />
       <CrcRecognitionTool />
       <ModbusFrameTool />
-      {modbusTimeline ? <ModbusTimelineTool access={modbusTimeline} /> : null}
-      {modbusTimeline ? <ModbusRegisterTool access={modbusTimeline} /> : null}
+      {modbusTimeline && !modbusTimeline.followOnly ? (
+        <ModbusTimelineTool access={modbusTimeline} />
+      ) : null}
+      {modbusTimeline ? (
+        <ModbusRegisterTool
+          key={modbusTimeline.followOnly ? "follow" : "control"}
+          access={modbusTimeline}
+        />
+      ) : null}
       <ModbusServerTool access={modbusSlave} />
       <NmeaTool />
       <AtTool />
