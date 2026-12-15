@@ -12,6 +12,17 @@ use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 #[tokio::test]
 #[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn native_node_signed_user_script_is_bound_to_operator_source_and_session() {
+    check_script_session(None).await;
+}
+
+#[tokio::test]
+#[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_signed_user_script_uses_bundled_tcp_session() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    check_script_session(Some(listener)).await;
+}
+
+async fn check_script_session(listener: Option<tokio::net::TcpListener>) {
     let root = std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap();
     let runtime = verify_node_runtime(
         Path::new(&root),
@@ -36,7 +47,11 @@ async fn native_node_signed_user_script_is_bound_to_operator_source_and_session(
         store.clone(),
         auth.clone(),
         Arc::new(crate::clock::SystemClock::new().unwrap()),
-        DeviceSource::Opener(crate::device::DeviceService::virtual_opener()),
+        if listener.is_some() {
+            DeviceSource::VirtualOnly
+        } else {
+            DeviceSource::Opener(crate::device::DeviceService::virtual_opener())
+        },
         Some(StartupConfigSnapshot {
             profile_reference: StartupProfileReference::HostProfile,
             profile_source: StartupConfigSource::Argument,
@@ -78,10 +93,32 @@ async fn native_node_signed_user_script_is_bound_to_operator_source_and_session(
     .await
     .unwrap();
 
+    let mut params = json!({"configuration": SerialConfiguration::default()});
+    let device_id = if let Some(listener) = &listener {
+        params["transportParams"] =
+            json!({"host": "127.0.0.1", "port": listener.local_addr().unwrap().port()});
+        host.inner
+            .device_runtime
+            .as_ref()
+            .unwrap()
+            .refresh()
+            .await
+            .unwrap()
+            .devices
+            .into_iter()
+            .find(|device| {
+                device.system_name == "swb.builtin.tcp.transport"
+                    && device.driver.as_deref() == Some("swb.builtin.tcp")
+            })
+            .expect("Expected the bundled TCP provider")
+            .device_id
+    } else {
+        Id::try_from("virtual:echo").unwrap()
+    };
     let device = Target {
         host_id: identity.host_id.clone(),
         kind: ResourceKind::try_from("device").unwrap(),
-        id: Id::try_from("virtual:echo").unwrap(),
+        id: device_id,
         session_id: None,
         session_epoch: None,
     };
@@ -138,20 +175,12 @@ async fn native_node_signed_user_script_is_bound_to_operator_source_and_session(
     )
     .unwrap();
     let opened = host
-        .invoke(
-            &actor,
-            call(
-                &actor,
-                &device,
-                "device.open",
-                json!({"configuration": SerialConfiguration::default()}),
-            ),
-        )
+        .invoke(&actor, call(&actor, &device, "device.open", params))
         .await
         .unwrap();
     let opened = settle(opened).await;
     let Some(ActionResult::Opened(opened)) = opened.result else {
-        panic!("Expected Virtual Echo, got {opened:?}");
+        panic!("Expected an open session, got {opened:?}");
     };
     let session = Target {
         host_id: identity.host_id.clone(),
@@ -225,7 +254,7 @@ async fn native_node_signed_user_script_is_bound_to_operator_source_and_session(
             }
             await delay(10);
           }
-          throw new Error("Expected Virtual Echo RX");
+          throw new Error("Expected script RX");
         }
     "#;
     assert_eq!(
@@ -262,6 +291,24 @@ async fn native_node_signed_user_script_is_bound_to_operator_source_and_session(
         .invoke_confirmed_script(&operator, request.clone())
         .await
         .unwrap();
+    let mut peer = if let Some(listener) = listener {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        Some(
+            tokio::time::timeout(Duration::from_secs(10), async {
+                let (mut peer, _) = listener.accept().await.unwrap();
+                let mut bytes = [0; 2];
+                peer.read_exact(&mut bytes).await.unwrap();
+                assert_eq!(bytes, [0, 255]);
+                // 单字节响应不依赖 TCP 分段，且能与发出的字节区分。
+                peer.write_all(&[0x81]).await.unwrap();
+                peer
+            })
+            .await
+            .unwrap(),
+        )
+    } else {
+        None
+    };
     let completed = settle(operation).await;
     let (_, persisted) = store.retained_operation(&completed.operation_id).unwrap();
     let persisted = persisted.unwrap();
@@ -303,10 +350,31 @@ async fn native_node_signed_user_script_is_bound_to_operator_source_and_session(
             format!("open:{}", session.session_epoch.unwrap().get())
         ])
     );
-    assert_eq!(output["value"]["events"], json!(["rx:AP8=", "tx:accepted"]));
-    assert_eq!(output["value"]["rx"], "AP8=");
+    let rx = if peer.is_some() { "gQ==" } else { "AP8=" };
+    assert_eq!(
+        output["value"]["events"],
+        json!([format!("rx:{rx}"), "tx:accepted"])
+    );
+    assert_eq!(output["value"]["rx"], rx);
     assert_eq!(output["value"]["tx"]["bytesBase64"], "AP8=");
     assert_eq!(output["value"]["tx"]["outcome"], "accepted");
+    if let Some(peer) = &mut peer {
+        use tokio::io::AsyncReadExt;
+        let close = host
+            .invoke(&actor, call(&actor, &session, "session.close", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(settle(close).await.state, OperationState::Succeeded);
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(5), peer.read(&mut [0]))
+                .await
+                .unwrap()
+                .unwrap(),
+            0
+        );
+        host.shutdown().await.unwrap();
+        return;
+    }
     let debugger_client = Id::try_from("script-debug-readback").unwrap();
     let debugger_reader = auth.authenticate(&debugger_client, None).unwrap().actor;
     auth.authorize(
