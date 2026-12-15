@@ -153,6 +153,60 @@ test("ANSI and HEX share the original RX bytes and restore display without keybo
   ).toBe(1);
 });
 
+async function expectOriginalRx(page: Page, payload: string) {
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  await receive.getByRole("radio", { name: "HEX", exact: true }).click();
+  const raw = receive
+    .getByRole("log")
+    .locator('[data-direction="rx"] [data-hex-source]');
+  await expect
+    .poll(async () =>
+      (await raw.allTextContents()).join("").replace(/\s+/g, ""),
+    )
+    .toBe(Buffer.from(payload).toString("hex").toUpperCase());
+}
+
+for (const split of [false, true]) {
+  test(
+    "ANSI fixed screen preserves custom tab stops, saved color and raw bytes " +
+      (split ? "across split escapes" : "in one chunk"),
+    async ({ page }) => {
+      const ansi = await openAnsi(page);
+      // 清屏、清除默认制表位，在第 5 列设制表位。保存红色光标后跨行写入，再恢复。
+      const chunks = [
+        "\x1b[4;1Hold\x1b",
+        "[2J\x1b[H\x1b[3",
+        "g\x1b[1;5H\x1b",
+        "H\rA\tB\x1b[2;1H\x1b[3",
+        "1mR\x1b",
+        "7\x1b[0m\x1b[3;1HXYZ\x1b[2D!\x1b[K\x1b",
+        "8S\x1b[0m.",
+      ];
+      const payload = chunks.join("");
+      const rows = ansi.rows.locator(":scope > div");
+      if (split) {
+        await ansi.feed(chunks[0]!);
+        await expect(rows.nth(3)).toHaveText("old");
+        for (const chunk of chunks.slice(1)) await ansi.feed(chunk);
+      } else {
+        await ansi.feed(payload);
+      }
+      await expect
+        .poll(async () =>
+          (await rows.allTextContents())
+            .slice(0, 4)
+            .map((line) => line.replaceAll("\u00a0", " ").trimEnd()),
+        )
+        .toEqual(["A   B", "RS.", "X!", ""]);
+      await expect(rows.nth(1).locator(".xterm-fg-1")).toHaveText("RS");
+      await expectOriginalRx(page, payload);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    },
+  );
+}
+
 test("ANSI soft wrapping and LF conversion preserve RX and independent send endings", async ({
   page,
 }) => {
@@ -208,15 +262,7 @@ test("ANSI soft wrapping and LF conversion preserve RX and independent send endi
       .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
       .toEqual(expected);
   }
-  await receive.getByRole("radio", { name: "HEX", exact: true }).click();
-  const raw = receive
-    .getByRole("log")
-    .locator('[data-direction="rx"] [data-hex-source]');
-  await expect
-    .poll(async () =>
-      (await raw.allTextContents()).join("").replace(/\s+/g, ""),
-    )
-    .toBe(Buffer.from(payload).toString("hex").toUpperCase());
+  await expectOriginalRx(page, payload);
 });
 
 test("ANSI reports local window sizes only after explicit session consent", async ({
