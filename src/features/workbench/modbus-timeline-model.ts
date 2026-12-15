@@ -104,6 +104,15 @@ function point(value: unknown): Point {
   return { event, ns, resolution, source, clockId };
 }
 
+function matchesPrecision(precision: unknown, sample: Point) {
+  return (
+    precision === undefined ||
+    (isRecord(precision) &&
+      precision.source === sample.source &&
+      parseU64(precision.resolutionNs) === sample.resolution)
+  );
+}
+
 function response(
   value: unknown,
   late: boolean,
@@ -130,6 +139,12 @@ function response(
     byteEnd === undefined ||
     byteEnd <= byteStart ||
     first.event > last.event ||
+    (first.event === last.event &&
+      (first.ns !== last.ns ||
+        first.source !== last.source ||
+        first.resolution !== last.resolution)) ||
+    !matchesPrecision(timing.txPrecision, tx) ||
+    !matchesPrecision(timing.rxPrecision, last) ||
     first.ns > last.ns ||
     tx.ns > last.ns ||
     first.clockId !== tx.clockId ||

@@ -301,13 +301,15 @@ FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响�
 
 ## Modbus 主站事务参考动作（PROTO-09、PROTO-17、PROTO-20）
 
+PROTO-20 已通过软件验收。三种封装和八个功能码见[报文模板](#modbus-报文模板proto-04proto-20)，地址基准、单元号和字序见[寄存器监视](#modbus-寄存器与监视proto-10proto-20)。独占、广播、迟到与有界重试由事务测试覆盖。[四目标 Rust 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028)验证随包登记与受控对端。工作台分别显示首末段时间来源和分辨率，同一事件的时间或精度互相矛盾时拒绝该报告。
+
 在生产启动配置的首次启动中核对 Host 自动登记首方 `swb.reference.modbus`，并在已打开且授予 `metadata.read`、`content.read` 和 `device.modify` 的会话调用 `swb.reference.modbus.transaction`。独立签名自动化参考包继续通过 `swb.reference.automation.modbus` 复验相同动作逻辑。参数为 `transport`、完整请求 `requestBase64` 和可选的 `startEventSeq`、`responseTimeoutMs`、`lateResponseWaitMs`。前置游标应位于当前留存范围。TCP 可指定 `unitRouting:"direct"`。默认只发一帧，串行广播按 `broadcastTurnaroundMs` 持有租约再完成。
 
 `retryLimit` 可显式开启 1 或 2 次重发，仅用于 FC01—04 单播读取。串行重试要求 `lateResponseWaitMs` 至少 50 ms。所有尝试的发送终态和观察预算须适配 30 秒租约，并预留释放时间。每次只有完整发送且响应与迟到窗口内都未配对时才允许重发。写入、广播或超预算组合在获取租约前拒绝。既有匹配迟到帧、设备异常、来源变化或不完整帧会结束尝试。启用重试时 `attempts` 保留每个操作编号和结算结果，顶层返回最终尝试。TCP 重发递增并回绕事务 ID。串行重发后的帧可能来自之前任何一次尝试，保留 TX 和 RX 源时间并设置 `attemptAttribution: "indeterminate"`，省略 `elapsedNs`。
 
 工作台时序图保留本次首发 HEX、传输方式和 TCP 匹配规则。重试后的事务 ID 看各次标题。修改草稿和等待窗口，旧报告应保持原值且不再次发送。超时次数按本次全部尝试中的 `response_timeout` 计，迟到是其中的子集。发送未确认和来源变化不计为超时，广播只显示周转等待。超时不能证明线路丢包。
 
-向受控对端发 FC03，先返回不同事务 ID 的完整帧，再将本次响应拆成两块。报告应跳过第一帧，返回配对的字节区间、同一源时钟的 TX 完成及末段 RX 时间和各自精度。让设备异常超出主超时但仍在迟到窗口内时，结果仍为超时，异常与原始帧保存在 `lateResponse`，随后不再发送。让对端丢弃事务 ID 65535 的首发，并在收到事务 ID 0 的重发后连续返回两条响应。结果包含两个发送操作，跳过首发的迟到帧，并将第二条响应定位到本次精确字节范围。实际用例为 `native_automation_modbus_matches_owned_tx_and_reports_a_late_exception`，使用隔离 Host 和受控虚拟对端。另用 `node --test scripts/modbus-transaction.test.mjs` 验证 RTU、ASCII 的尝试归属、重试上限、半帧与租约预算。RTU 目前按支持的功能长度与 CRC 配帧，线路静默精度、事务时序图和真实设备继续专项验收。 [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
+向受控对端发 FC03，先返回不同事务 ID 的完整帧，再将本次响应拆成两块。报告应跳过第一帧，返回配对的字节区间、同一源时钟的 TX 完成及末段 RX 时间和各自精度。让设备异常超出主超时但仍在迟到窗口内时，结果仍为超时，异常与原始帧保存在 `lateResponse`，随后不再发送。让对端丢弃事务 ID 65535 的首发，并在收到事务 ID 0 的重发后连续返回两条响应。结果包含两个发送操作，跳过首发的迟到帧，并将第二条响应定位到本次精确字节范围。实际用例为 `native_automation_modbus_matches_owned_tx_and_reports_a_late_exception`，使用隔离 Host 和受控虚拟对端。另用 `node --test scripts/modbus-transaction.test.mjs` 验证 RTU、ASCII 的尝试归属、重试上限、半帧与租约预算。RTU 目前按支持的功能长度与 CRC 配帧，线路静默精度和真实设备继续专项验收。 [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
 
 从工作台「协议分帧」展开「Modbus 主站时序」。已打开且可写的会话会核对目录中首方主站动作是否支持 `includeTrace`。在插件页停用该包后，工作台隐藏发送表单。选择封装，填入完整请求 HEX，设置超时、迟到窗口和读取重试次数后显式发送。关闭面板停止本地等待，由 Host 继续结算动作。单次操作持有独占事务租约。
 
