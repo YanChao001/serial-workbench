@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
+import type { ActionSpec } from "@serial-workbench/contracts";
+import { builtinAutomation } from "./json-fixtures";
+import {
+  validateActionSpec,
+  validateNodePackageManifest,
+} from "../../packages/contracts/src/generated/validators.mjs";
 import {
   decodeModbusFrame,
   encodeModbusFrame,
@@ -17,9 +22,15 @@ import {
 } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
-test("structured field table follows verified frames, reports quality and drops the source after a gap", async ({
-  page,
-}, info) => {
+async function openVerifiedFrame(
+  page: Page,
+  bytes = [0xaa, 24, 24],
+  script?: ActionSpec,
+) {
+  const hex = bytes
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join(" ")
+    .toUpperCase();
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -79,7 +90,8 @@ test("structured field table follows verified frames, reports quality and drops 
   await page.setViewportSize({ width: 420, height: 460 });
   await seedWorkbenchFixture(page, {
     language: "en",
-    framing: { action, page: anchorPage(fileRef.id, 3, 0, [0xaa, 24, 24]) },
+    framing: { action, page: anchorPage(fileRef.id, 3, 0, bytes) },
+    automation: script ? { action: script, state: "ready" } : undefined,
   });
   await page.goto("./#/");
   await page
@@ -112,12 +124,12 @@ test("structured field table follows verified frames, reports quality and drops 
       ),
     ).toBe(1);
   };
-  await emit([rx(3, 0, [0xaa, 24, 24])]);
+  await emit([rx(3, 0, bytes)]);
   await page
     .getByRole("region", { name: "Receive", exact: true })
     .getByRole("radio", { name: "HEX", exact: true })
     .click();
-  await expect(page.getByRole("log")).toContainText("AA 18 18");
+  await expect(page.getByRole("log")).toContainText(hex);
   await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
   await page
     .getByRole("menuitem", { name: en["workbench.tools.framing"] })
@@ -130,16 +142,79 @@ test("structured field table follows verified frames, reports quality and drops 
   );
   await dialog
     .getByLabel(en["workbench.framing.fixedLength"], { exact: true })
-    .fill("3");
+    .fill(String(bytes.length));
   await dialog
     .getByLabel(en["workbench.framing.header"], { exact: true })
-    .fill("AA");
+    .fill(hex.slice(0, 2));
   await dialog
     .getByRole("button", { name: en["workbench.framing.scan"] })
     .click();
   await expect(
     dialog.getByRole("region", { name: en["workbench.framing.results"] }),
-  ).toContainText("AA 18 18");
+  ).toContainText(hex);
+  return { dialog, emit, rx, fileRef, sample, action, anchorPage };
+}
+
+test("a verified session frame populates a codec or inserts at the cursor without execution", async ({
+  page,
+}) => {
+  const actionId = "swb.builtin.automation.script";
+  const script: unknown = builtinAutomation.contributes.actions.find(
+    (entry) => entry.actionId === actionId,
+  );
+  if (!validateActionSpec(script))
+    throw new Error("Missing signed script action");
+  const { dialog } = await openVerifiedFrame(
+    page,
+    [0xa5, 1, 2, 0, 0xa6],
+    script,
+  );
+  await dialog.getByRole("button", { name: "Use in script" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole("button", { name: en["workbench.tools.more"] })
+    .press("ArrowDown");
+  await page.getByRole("menuitem", { name: "Run script", exact: true }).click();
+  const tool = page.getByRole("dialog", { name: "Run script", exact: true });
+  const insert = tool.getByRole("button", { name: "Insert session frame" });
+  const editor = tool.getByRole("textbox", { name: "Source code" });
+  const literal = "Uint8Array.of(0xa5, 0x01, 0x02, 0x00, 0xa6)";
+  await insert.click();
+  await expect(editor).toBeFocused();
+  await editor.press("Control+End");
+  await expect(editor).toContainText(literal);
+  await expect(editor).toContainText("return decode(bytes)");
+  await editor.press("Control+z");
+  await expect(editor).toHaveText("");
+
+  const prefix = "export default () => ";
+  await editor.fill(prefix + "null;");
+  await editor.press("Control+End");
+  await editor.press("ArrowLeft");
+  for (let i = 0; i < 4; i++) await editor.press("Shift+ArrowLeft");
+  await insert.click();
+  await expect(editor).toHaveText(prefix + literal + ";");
+  await editor.press("Control+z");
+  await expect(editor).toHaveText(prefix + "null;");
+  expect(
+    await page.evaluate(
+      (id) => ({
+        native: window.workbenchFixture.confirmedScripts,
+        generic: window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ),
+      }),
+      actionId,
+    ),
+  ).toEqual({ native: [], generic: [] });
+});
+
+test("structured field table follows verified frames, reports quality and drops the source after a gap", async ({
+  page,
+}, info) => {
+  const { dialog, emit, rx, fileRef, sample, action, anchorPage } =
+    await openVerifiedFrame(page);
   const definition = dialog.getByLabel(en["workbench.fields.definition"]);
   await definition.fill(
     JSON.stringify({

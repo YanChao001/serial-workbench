@@ -55,6 +55,7 @@ import {
   scriptLineOffset,
   setScriptDebugMarks,
 } from "./script-editor-debug";
+import { sessionFrameSource } from "./script-frame-codec";
 import "./script-editor.css";
 
 const externalSource = Annotation.define<boolean>();
@@ -88,6 +89,7 @@ export function ScriptEditor({
   language,
   source,
   oversize,
+  scriptFrame,
   readOnly = false,
   breakpoints = noBreakpoints,
   activeLine,
@@ -99,6 +101,7 @@ export function ScriptEditor({
   language: ScriptLanguage;
   source: string;
   oversize: boolean;
+  scriptFrame?: import("./framing-model").FramingFrame;
   readOnly?: boolean;
   breakpoints?: readonly number[];
   activeLine?: number;
@@ -283,11 +286,11 @@ export function ScriptEditor({
     return readOnly || ("wholeFile" in snippet && Boolean(source.trim()));
   }
 
-  function insert(snippet: (typeof scriptSnippets)[number]) {
+  function insert(text: string) {
     const view = editor.current;
     if (!view || readOnly) return;
     view.dispatch({
-      ...view.state.replaceSelection(snippet.text(language)),
+      ...view.state.replaceSelection(text),
       annotations: isolateHistory.of("full"),
       scrollIntoView: true,
       userEvent: "input",
@@ -316,7 +319,7 @@ export function ScriptEditor({
               variant="ghost"
               className="justify-start"
               disabled={disabled(snippet)}
-              onClick={() => insert(snippet)}
+              onClick={() => insert(snippet.text(language))}
             >
               {t(snippet.label)}
             </Button>
@@ -344,7 +347,7 @@ export function ScriptEditor({
                   disabled={disabled(snippet)}
                   onSelect={() => {
                     insertedFromMenu.current = true;
-                    insert(snippet);
+                    insert(snippet.text(language));
                   }}
                 >
                   {t(snippet.label)}
@@ -358,6 +361,29 @@ export function ScriptEditor({
             <span id={labelId} className="text-sm font-medium">
               {t("trustedScript.source")}
             </span>
+            {scriptFrame && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-xs text-muted-foreground">
+                  {t("workbench.framing.range", { ...scriptFrame })}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={readOnly || oversize}
+                  onClick={() =>
+                    insert(
+                      sessionFrameSource(
+                        language,
+                        scriptFrame.hex,
+                        !source.trim(),
+                      ),
+                    )
+                  }
+                >
+                  {t("scriptEditor.insertFrame")}
+                </Button>
+              </div>
+            )}
             {onToggleBreakpoint && (
               <Button
                 size="sm"

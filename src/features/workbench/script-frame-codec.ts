@@ -1,8 +1,11 @@
 export function frameCodecSource(language: "js" | "ts") {
   const typed = language === "ts";
-  return `${typed ? 'import type { TrustedScriptApi } from "@serial-workbench/plugin-sdk/node";\n\n' : ""}// A5 | channel (u8) | reading (i16 LE) | XOR
+  return scriptSource(
+    typed,
+    "encode(2, -300)",
+    `// A5 | channel (u8) | reading (i16 LE) | XOR
 function checksum(bytes${typed ? ": Uint8Array" : ""}) {
-  return bytes[0] ^ bytes[1] ^ bytes[2] ^ bytes[3];
+  return bytes.subarray(0, 4).reduce((sum, byte) => sum ^ byte, 0);
 }
 
 export function encode(channel${typed ? ": number" : ""}, reading${typed ? ": number" : ""}) {
@@ -21,13 +24,38 @@ export function decode(bytes${typed ? ": Uint8Array" : ""}) {
   if (bytes[4] !== checksum(bytes))
     throw new Error("Checksum mismatch");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return { channel: bytes[1], reading: view.getInt16(2, true) };
+  return { channel: view.getUint8(1), reading: view.getInt16(2, true) };
+}`,
+  );
 }
 
+function scriptSource(typed: boolean, input: string, codec: string) {
+  return `${typed ? 'import type { TrustedScriptApi } from "@serial-workbench/plugin-sdk/node";\n\n' : ""}${codec}
+
 export default function run({ log }${typed ? ": TrustedScriptApi" : ""}) {
-  const bytes = encode(2, -300);
+  const bytes = ${input};
   log(Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(" "));
   return decode(bytes);
 }
 `;
+}
+
+export function sessionFrameSource(
+  language: "js" | "ts",
+  hex: string,
+  wholeFile: boolean,
+) {
+  if (!/^[\da-f]{2}(?: [\da-f]{2}){0,4095}$/i.test(hex))
+    throw new Error("Invalid frame bytes");
+  const literal =
+    "Uint8Array.of(0x" + hex.toLowerCase().replaceAll(" ", ", 0x") + ")";
+  if (!wholeFile) return literal;
+  const typed = language === "ts";
+  return scriptSource(
+    typed,
+    literal,
+    `export function decode(bytes${typed ? ": Uint8Array" : ""}) {
+  return { length: bytes.length, bytes: Array.from(bytes) };
+}`,
+  );
 }
