@@ -88,19 +88,12 @@ pnpm exec vitest run src/features/workbench/uart-waveform-tool.test.tsx
 pnpm test:ui e2e/browser/uart-waveform.spec.ts
 ```
 
-下方 UART 结果保留各候选的历史记录，本机 `.cache/` 指向原环境收据。后续主线闭环及候选摘要见本节末尾的交付 PR。
+**软件验收通过。** 从工作台菜单打开「离线 UART 波形」。选择数字 CSV 时先填实际采样率。读取通道后选择 RX、TX 和串口参数，再解码。核对两路时间轴、位中心、原始范围、异常和续页。取消选择应保留当前输入，关闭返回触发按钮。用 410 px 中文和 1240 px 英文窗口复验。
 
-Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后的参考归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。该参考归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。加入首方归档后固定 Node 专项 11 项通过，覆盖当前归档与重建入口摘要、超过安全整数的大样本、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。日志放在 `.cache/uart-waveform/`。
-
-追加 [sigrok 原始采样与来源](../../scripts/test-fixtures/uart/README.md) 后，固定 Node 专项 14 项通过。ChronoVu LA8 在 1 MHz 下采集 115200 baud 的 8E1 和 8N1。转换前保留每个原样本，VCD 和数字 CSV 解码后逐位对照原电平与索引。8E1 的 56 字节和 8N1 的 41 个完整字节均与 sigrok 基准一致。2 MHz 双路捕获共核对 9 个完整 RX 字节、7 个完整 TX 字节与重叠区间。8N1 和双路捕获分别在 `[3564,3650)`、`[1617,1786)` 保留末帧的位观察并标记截断。前两段也从内嵌 ZIP 取出已核对入口摘要的实际模块，在固定 Node 中复验。日志与源哈希收据位于 `.cache/uart-waveform/sigrok-hardware/`。
-
-从工作台菜单打开「离线 UART 波形」，选择文件。数字 CSV 填实际采样率，读取通道后为 RX、TX 指定线路和串口参数，再解码。对照两路时间轴、帧的原始范围和逐位 tick，检查空通道、校验错误、BREAK 两端及下一段。组件夹具覆盖 CSV 采样率、取消选择、两路原始位置与异 Host 回执拒绝。无头 Chromium 的 UART 和诊断回归 4 项通过，核对 1240 px 英文宽窗、410 px 中文窄窗、文件选择错误和关闭后焦点归还。Windows 构建时以 `RAYON_NUM_THREADS=1` 降低打包内存峰值。
-
-工作台无头实测回归使用同一候选的生产页面。隔离桌面桥接按工作台实际请求读取原文件，运行与首方归档入口摘要一致的 Node 模块，并以文件引用、长度及 SHA-256 返回操作结果。CSV 路径核对 2 MHz 下 RX `58–232`、TX `500–674` 及 RX 截断采样 `1 @ 1781`。VCD 路径核对首帧 `1270–2225`、校验和位中心 `0 @ 1313`，并用原续页游标从 48 帧连续读完余下 8 帧。UART 4 项、诊断 2 项无头 Chromium 通过，日志为 `.cache/uart-waveform/windows-measured-uart-browser.log`。
-
-本机资源恢复后，Windows 固定 Node 的三项原生 Host 复验通过。M3 双路金样和正式参考包安装均通过，空 profile 启动也进入首方检查、解码动作。首方依赖摘要为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`，本轮参考包为 `398e18f404f447508653add76d8a349762120be144cb761215ffed91a4cc593e`。两包均核对 VCD 的 `0x53`、有效偶校验和 BREAK `115..247`，CSV 的 `0x53` 与样本范围 `9007199254740998..9007199254741158`，以及倒序 CSV 拒绝。日志为 `.cache/uart-waveform/windows-uart-cold-start-confirmed.log`。真实系统文件对话框、现场仪器及其他适用平台继续在独立环境验收。
-
-在 `main@e95f4781` 上复验的 [PR #123](https://github.com/YanChao001/serial-workbench/pull/123) 通过 3 项固定 Node 原生 Host、22 项 Node、2 项 Vitest 和 7 项无头 Chromium。Host 识别 `instrument.uart[0]` 与 `instrument.uart[1]`，拒绝等长但内容不同的输入和错误目标，接受同键重查并从历史省略原始样本。撤销原文件内容读取权后，真实 Raw 报告读取和操作回执查询均得到 `PERMISSION_DENIED`。空 profile 的首方归档 SHA-256 为 `0579b1e51e5f5c1707d9a292b147bad7c2a47e0225138ba0c35b01ebd76b9f45`。可从 `.cache/uart-waveform/file-authority-evidence-path.txt` 定位带摘要的本机收据。适用平台、隔离原生桌面、现场仪器和发行保留待验。
+- **已知字节与时钟。** [原生基准与文件授权](https://github.com/YanChao001/serial-workbench/pull/123)覆盖 VCD 字节 `0x53`、偶校验、位中心 8 和 108、BREAK `115..247`，以及 CSV 范围 `9007199254740998..9007199254741158`。拒绝倒序采样、错误目标和同长度不同内容的文件。撤销读取权后，报告和回执都应拒绝访问。
+- **实测波形回放。** [sigrok 样本与来源](../../scripts/test-fixtures/uart/README.md)覆盖 1 MHz 下的 115200 baud。8E1 的 56 字节和 8N1 的 41 个完整字节均与基准一致。2 MHz 双路采样核对 9 个完整 RX 字节、7 个完整 TX 字节和重叠区间。8N1 和双路样本分别在 `[3564,3650)`、`[1617,1786)` 保留末帧位观察并标记截断。
+- **四目标签名参考包。** `3ffc1985` 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874187)、[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874178)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874155) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874260) 均实际执行并通过 `native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv`。
+- **系统对话框。** [Windows 原生工作台](https://github.com/YanChao001/serial-workbench/actions/runs/49644541983/job/152900255599) 的 `a2b4c04b` 通过上述 VCD 导入。下载 `desktop-e2e-x86_64-pc-windows-msvc`，核对 `uart-picker.json` 中的 Open、焦点返回、42 帧及首尾位置。该结果只覆盖 Windows 系统对话框。其他平台对话框、现场仪器采集及发行仍需分别验证。
 
 ## 字段图表 CSV（VIZ-13）
 
