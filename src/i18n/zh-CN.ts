@@ -2247,6 +2247,7 @@ export const zhCN = {
   "workbench.uart.error.truncated": "采集在帧结束前停止",
   "workbench.tools.liveComparison": "双会话对比",
   "liveCompare.timeline": "设备时间轴",
+  "timeline.local": "本机 · {name}",
   "timeline.follow": "跟随最新",
   "timeline.cursor": "接收游标",
   "timeline.noMatch": "无匹配的接收记录",

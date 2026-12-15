@@ -1,3 +1,5 @@
+import type { HostState } from "@/providers/host-context";
+import type { StreamItem } from "@serial-workbench/contracts";
 import { breaksReceiveTiming } from "@/lib/stream-source";
 import {
   liveReceiveRows,
@@ -27,6 +29,7 @@ export function timelineSegment(rows: ReceiveComparisonRow[]) {
 }
 
 export type TimelineLane = {
+  local?: boolean;
   identity: string;
   label: string;
   source: Parameters<typeof liveReceiveRows>[1] | undefined;
@@ -96,4 +99,30 @@ function activityPlot(rows: ReceiveComparisonRow[], axis: Axis) {
   const path = (points: Set<number>) =>
     Array.from(points, (x) => "M" + (x + 0.5) + " 0v20").join("");
   return { active: path(active), boundaries: path(boundaries) };
+}
+
+const emptyStream: readonly StreamItem[] = [];
+export function sessionSource(
+  state: HostState,
+  attachment: { hostId: string; instanceEpoch: string } | undefined,
+  session: HostState["sessions"][number] | undefined,
+) {
+  const view = session && state.streams.get(session.sessionId);
+  const subscriptionId = view?.error ? undefined : view?.sourceSubscriptionId;
+  const source =
+    attachment && session
+      ? {
+          hostId: attachment.hostId,
+          instanceEpoch: attachment.instanceEpoch,
+          sessionId: session.sessionId,
+          sessionEpoch: session.sessionEpoch,
+        }
+      : undefined;
+  return {
+    identity: JSON.stringify([source, subscriptionId]),
+    source,
+    items: subscriptionId ? (view?.sourceItems ?? emptyStream) : emptyStream,
+    unavailable: !subscriptionId,
+    trimmed: Boolean(subscriptionId && view?.trimmed),
+  };
 }

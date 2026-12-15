@@ -2442,6 +2442,7 @@ export const en = {
   "workbench.uart.error.truncated": "Capture ended before frame completion",
   "workbench.tools.liveComparison": "Compare live sessions",
   "liveCompare.timeline": "Device timeline",
+  "timeline.local": "Local · {name}",
   "timeline.follow": "Follow latest",
   "timeline.cursor": "RX cursor",
   "timeline.noMatch": "No matching RX",

@@ -28,6 +28,7 @@ import { hostSelectLanRoute, isTauri } from "@/lib/tauri";
 import { HostProvider } from "@/providers/host";
 import {
   HostContext,
+  LocalTimelineContext,
   useHost,
   type HostContextValue,
 } from "@/providers/host-context";
@@ -51,9 +52,29 @@ function PreserveLocalHost({
   children: ReactNode;
 }) {
   const routed = useHost();
+  const connection = local.connection;
+  const peer = routed.connection;
+  const timeline =
+    connection &&
+    !connection.lanRoute &&
+    peer?.lanRoute &&
+    routed.state.status === "ready" &&
+    connection.attachment.hostId !== peer.attachment.hostId
+      ? {
+          state: local.state,
+          watchSession: local.watchSession,
+          generation: connection.generation,
+          attachment: {
+            hostId: connection.attachment.hostId,
+            instanceEpoch: connection.attachment.instanceEpoch,
+          },
+        }
+      : undefined;
   return (
     <RoutedWorkbenchHost.Provider value={routed}>
-      <HostContext.Provider value={local}>{children}</HostContext.Provider>
+      <LocalTimelineContext value={timeline}>
+        <HostContext.Provider value={local}>{children}</HostContext.Provider>
+      </LocalTimelineContext>
     </RoutedWorkbenchHost.Provider>
   );
 }

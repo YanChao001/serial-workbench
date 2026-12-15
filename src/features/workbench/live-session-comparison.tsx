@@ -1,4 +1,5 @@
 import {
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,7 +12,9 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import type { HostState } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { DeviceTimeline } from "./device-timeline";
+import { LocalTimelineContext } from "@/providers/host-context";
+import { LocalTimeline } from "./local-timeline";
+import { sessionSource } from "./device-timeline-model";
 import { distinctWorkspaceLabels } from "./workspace-model";
 import { sliceRawBytes } from "./stream-model";
 import {
@@ -25,7 +28,7 @@ import {
 
 type Side = "left" | "right";
 const sides = ["left", "right"] as const;
-const emptyStream: readonly StreamItem[] = [];
+
 const rowHeight = 56;
 const previewBytes = 24;
 const detailBytes = 256;
@@ -83,35 +86,18 @@ export default function LiveSessionComparison({
     })),
   );
   const [timeline, setTimeline] = useState(false);
-  function sourceFor(session: HostState["sessions"][number] | undefined) {
-    const view = session && state.streams.get(session.sessionId);
-    const subscriptionId = view?.error ? undefined : view?.sourceSubscriptionId;
-    const source =
-      attachment && session
-        ? {
-            hostId: attachment.hostId,
-            instanceEpoch: attachment.instanceEpoch,
-            sessionId: session.sessionId,
-            sessionEpoch: session.sessionEpoch,
-          }
-        : undefined;
-    return {
-      identity: JSON.stringify([source, subscriptionId]),
-      source,
-      items: subscriptionId ? (view?.sourceItems ?? emptyStream) : emptyStream,
-      unavailable: !subscriptionId,
-      trimmed: Boolean(subscriptionId && view?.trimmed),
-    };
-  }
+  const local = useContext(LocalTimelineContext);
   const sources = sides.map((side) => ({
     side,
-    ...sourceFor(
+    ...sessionSource(
+      state,
+      attachment,
       sessions.find((candidate) => candidate.sessionId === selection[side]),
     ),
   }));
   const lanes = timeline
     ? sessions.map((session, index) => ({
-        ...sourceFor(session),
+        ...sessionSource(state, attachment, session),
         label: choices[index]!.label,
       }))
     : [];
@@ -131,7 +117,8 @@ export default function LiveSessionComparison({
         {t("liveCompare.timeline")}
       </Button>
       {timeline ? (
-        <DeviceTimeline
+        <LocalTimeline
+          local={attachment ? local : undefined}
           key={JSON.stringify(lanes.map((lane) => lane.identity))}
           lanes={lanes}
         />
