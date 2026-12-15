@@ -948,6 +948,11 @@ export const zhCN = {
   "workbench.ansiScrollbackLimit": "回滚行数上限",
   "workbench.ansiScrollbackRange": "显示第 {first}–{last} 行，共 {count} 行",
   "workbench.ansiScrollbackTrimmed": "较早行已不可用",
+  "workbench.ansiCastHint":
+    "含当前连续接收段的已擦除文字和控制序列，按本地显示时间和尺寸回放，不含键盘输入。仅回放可信数据。",
+  "workbench.ansiCastExport": "导出 ANSI 回放（asciicast v2）",
+  "workbench.ansiCastLimit": "回放超过 16,384 个事件或 8 MiB，请缩短接收段。",
+  "workbench.ansiCastFailed": "无法保存 ANSI 回放。",
   "workbench.ansiScrollbackAlternate": "备用屏幕",
   "workbench.ansiScrollbackFirst": "首个保留行",
   "workbench.ansiScrollbackLatest": "最新保留行",

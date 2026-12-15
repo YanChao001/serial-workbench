@@ -44,6 +44,7 @@ import {
 import { ansiLinkUrl, createAnsiLinkIndex } from "./ansi-links";
 import { bindAnsiMouse, selectsAnsiText } from "./ansi-mouse";
 import { observeAnsiHistory, type AnsiHistorySnapshot } from "./ansi-history";
+import { createAnsiCast } from "./ansi-cast";
 import { AnsiHistoryControls } from "./ansi-history-controls";
 import { AnsiSearchControls } from "./ansi-search-controls";
 import { AnsiShellControls } from "./ansi-shell-controls";
@@ -91,6 +92,7 @@ function joinOperatorRuns(text: string): [number, number][] {
 type Projection = {
   terminal: Terminal;
   fit: FitAddon;
+  cast: ReturnType<typeof createAnsiCast>;
   decodeBatch: ReturnType<typeof createAnsiBatchDecoder>;
   observer: ResizeObserver;
   wanted: readonly AnsiReceive[];
@@ -137,6 +139,7 @@ function project(
   return {
     terminal,
     fit,
+    cast: createAnsiCast(),
     decodeBatch: createAnsiBatchDecoder(encoding),
     observer,
     wanted: [],
@@ -172,6 +175,7 @@ function drain(projection: Projection) {
     projection.wanted,
     projection.offset,
   );
+  projection.cast.observe(projection.terminal, offset);
   projection.offset = offset;
   projection.writing = true;
   projection.terminal.write(text, () => {
@@ -182,6 +186,7 @@ function drain(projection: Projection) {
 
 export default function AnsiScreen({
   items,
+  sourceItems,
   encoding,
   convertEol,
   sendEncoding,
@@ -194,6 +199,7 @@ export default function AnsiScreen({
   labels,
 }: {
   items: readonly StreamItem[];
+  sourceItems?: readonly StreamItem[];
   encoding: TextEncoding;
   convertEol: boolean;
   sendEncoding: TextEncoding;
@@ -212,7 +218,9 @@ export default function AnsiScreen({
   const active = useRef<Projection | null>(null);
   const savingSnapshot = useRef(false);
   const [snapshotStatus, setSnapshotStatus] = useState<
-    { kind: "saving" } | { kind: "error"; projection: Projection } | undefined
+    | { kind: "saving" }
+    | { kind: "error"; projection: Projection; message: string }
+    | undefined
   >();
   const status = useTextEncoding(encoding);
   const sendStatus = useTextEncoding(sendEncoding);
@@ -231,22 +239,44 @@ export default function AnsiScreen({
     else if (line >= 1 && line <= terminal.buffer.active.length)
       terminal.scrollToLine(line - 1);
   }
-  async function exportSnapshot() {
+  async function exportSnapshot(cast = false) {
     const projection = active.current;
     const root = element.current;
     if (!projection || !root || savingSnapshot.current) return;
     savingSnapshot.current = true;
     setSnapshotStatus({ kind: "saving" });
     try {
-      const content = ansiColorSnapshot(root);
-      if (content === undefined)
-        throw new Error("ANSI viewport is unavailable");
-      await saveTextExport("serial-workbench-ansi-screen.txt", content);
+      if (cast) {
+        const content = projection.cast.serialize(
+          projection.wanted,
+          projection.encoding,
+        );
+        if (content === undefined) {
+          setSnapshotStatus({
+            kind: "error",
+            projection,
+            message: labels.ansiCastLimit,
+          });
+          return;
+        }
+        await saveTextExport("serial-workbench-ansi.cast.txt", content);
+      } else {
+        const content = ansiColorSnapshot(root);
+        if (content === undefined)
+          throw new Error("ANSI viewport is unavailable");
+        await saveTextExport("serial-workbench-ansi-screen.txt", content);
+      }
       setSnapshotStatus(undefined);
     } catch {
       setSnapshotStatus(
         active.current === projection
-          ? { kind: "error", projection }
+          ? {
+              kind: "error",
+              projection,
+              message: cast
+                ? labels.ansiCastFailed
+                : labels.ansiExportColorsFailed,
+            }
           : undefined,
       );
     } finally {
@@ -284,7 +314,10 @@ export default function AnsiScreen({
   const { resolvedTheme } = useTheme();
   const palette =
     resolvedTheme === "dark" ? ANSI_PALETTES.dark : ANSI_PALETTES.light;
-  const packets = useMemo(() => ansiReceiveTail(items), [items]);
+  const packets = useMemo(
+    () => ansiReceiveTail(items, sourceItems),
+    [items, sourceItems],
+  );
 
   const sendBatch = useEffectEvent(
     (scope: string, bytes: Uint8Array, signal: AbortSignal) => {
@@ -476,7 +509,11 @@ export default function AnsiScreen({
         acceptsKey(terminal, event),
       );
       terminal.onKey(({ key, domEvent }) => receiveKey(key, domEvent));
-      terminal.onResize((size) => reportWindowSize(terminal, size));
+      const current = screen;
+      terminal.onResize((size) => {
+        current.cast.observe(size, current.offset);
+        reportWindowSize(terminal, size);
+      });
       screen.disposeMouse = bindAnsiMouse(
         terminal,
         () => acceptsMouse(),
@@ -619,7 +656,7 @@ export default function AnsiScreen({
           </Button>
           {snapshotStatus?.kind === "error" &&
             snapshotStatus.projection.terminal === history?.terminal && (
-              <span role="status">{labels.ansiExportColorsFailed}</span>
+              <span role="status">{snapshotStatus.message}</span>
             )}
         </div>
         {enabled && localEcho !== null && (
@@ -638,6 +675,11 @@ export default function AnsiScreen({
           snapshot={status === "ready" ? history?.snapshot : undefined}
           rawTrimmed={rawTrimmed}
           onJump={jumpToLine}
+          onExport={
+            packets.length && snapshotStatus?.kind !== "saving"
+              ? () => void exportSnapshot(true)
+              : undefined
+          }
         />
         <AnsiSearchControls
           terminal={status === "ready" ? history?.terminal : undefined}

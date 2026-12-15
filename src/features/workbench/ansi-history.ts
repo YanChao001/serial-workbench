@@ -1,6 +1,8 @@
 import type { IMarker, Terminal } from "@xterm/xterm";
 
 export type AnsiHistorySnapshot = {
+  cols: number;
+  rows: number;
   retained: number;
   first: number;
   last: number;
@@ -40,6 +42,8 @@ export function observeAnsiHistory(
     markOldest();
     const active = terminal.buffer.active;
     const next = {
+      cols: terminal.cols,
+      rows: terminal.rows,
       retained: active.length,
       first: active.viewportY + 1,
       last: Math.min(active.length, active.viewportY + terminal.rows),
@@ -48,7 +52,9 @@ export function observeAnsiHistory(
       lostEarlierLines,
     };
     if (
-      previous?.retained === next.retained &&
+      previous?.cols === next.cols &&
+      previous.rows === next.rows &&
+      previous.retained === next.retained &&
       previous.first === next.first &&
       previous.last === next.last &&
       previous.atLatest === next.atLatest &&

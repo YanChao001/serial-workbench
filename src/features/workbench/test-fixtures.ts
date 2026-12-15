@@ -441,6 +441,12 @@ export const labels: WorkbenchLabels = {
   ansiScrollbackLimit: "Scrollback limit",
   ansiScrollbackRange: "Showing lines {first}–{last} of {count}",
   ansiScrollbackTrimmed: "Earlier lines unavailable",
+  ansiCastHint:
+    "Includes the current continuous RX segment, even erased text and control sequences. Uses local view timing and sizes. No keyboard input. Only replay trusted data.",
+  ansiCastExport: "Export ANSI replay (asciicast v2)",
+  ansiCastLimit:
+    "Replay exceeds 16,384 events or 8 MiB. Shorten the receive segment.",
+  ansiCastFailed: "Could not save the ANSI replay.",
   ansiScrollbackAlternate: "Alternate screen",
   ansiScrollbackFirst: "First retained line",
   ansiScrollbackLatest: "Latest retained lines",
