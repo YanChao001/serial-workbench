@@ -835,7 +835,7 @@ export function SendPanel({
             onSendModeChange?.(value);
           }}
         >
-          {(["text", "hex", "line"] as const).map((value) => (
+          {(["text", "line", "hex"] as const).map((value) => (
             <ToggleGroupItem
               key={value}
               value={value}
