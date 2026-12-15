@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ThemeProvider } from "next-themes";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
@@ -9,7 +9,7 @@ import { useDesktopContextMenu } from "@/hooks/use-desktop-context-menu";
 import { SessionWindowProvider } from "@/features/workbench/session-window-provider";
 import { AppShell } from "@/layouts/app-shell";
 import { I18nProvider } from "@/providers/i18n";
-import { SettingsProvider } from "@/providers/settings";
+import { SettingsProvider, useSettings } from "@/providers/settings";
 import { HostProvider } from "@/providers/host";
 import { XyCaptureProvider } from "@/providers/xy-capture-context";
 import { ClientDraftsProvider } from "@/providers/client-drafts";
@@ -38,7 +38,17 @@ import {
   type CalendarTaskMemory,
 } from "@/features/workbench/calendar-task-memory";
 
-function AppEffects() {
+function AppEffects({
+  ruleTasks,
+}: {
+  ruleTasks: ReturnType<typeof createRuleTaskObservations>;
+}) {
+  const {
+    settings: { runInBackground },
+  } = useSettings();
+  useLayoutEffect(() => {
+    ruleTasks.setBackgroundEnabled(runInBackground);
+  }, [ruleTasks, runInBackground]);
   useExternalLinks();
   useRevealWindow();
   useDesktopContextMenu();
@@ -61,7 +71,7 @@ export default function App() {
         <SettingsProvider>
           <I18nProvider>
             <UnsavedWorkProvider>
-              <AppEffects />
+              <AppEffects ruleTasks={ruleTasks} />
               <ThemeProvider
                 storageKey={THEME_STORAGE_KEY}
                 attribute="class"

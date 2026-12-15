@@ -25,6 +25,7 @@ vi.mock("@/routes", () => ({
   APP_ROUTES: [{ path: "/", index: true, component: () => <p>Home page</p> }],
 }));
 vi.mock("@/providers/settings", () => ({
+  useSettings: () => ({ settings: { runInBackground: false } }),
   SettingsProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@/providers/i18n", () => ({

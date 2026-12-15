@@ -81,6 +81,7 @@ async function observeRule(
 }
 
 export function createRuleTaskObservations() {
+  let backgroundEnabled = false;
   const entries = new Map<string, Entry>();
   const alertListeners = new Set<() => void>();
   function setAlert(entry: Entry, alert?: BackgroundAlert) {
@@ -99,6 +100,11 @@ export function createRuleTaskObservations() {
       setAlert(entry);
       return;
     }
+    // 任务可在规则面板关闭后结束，提交系统提醒前再核对后台偏好。
+    if (!backgroundEnabled) {
+      setAlert(entry, "skipped");
+      return;
+    }
     setAlert(entry, "requesting");
     void presentBackgroundRuleAlert(result.report.message).then(
       (submitted) => setAlert(entry, submitted ? "submitted" : "skipped"),
@@ -112,6 +118,9 @@ export function createRuleTaskObservations() {
     }
   };
   return {
+    setBackgroundEnabled(enabled: boolean) {
+      backgroundEnabled = enabled;
+    },
     observe(
       access: RuleTaskAccess,
       operation: Operation,
