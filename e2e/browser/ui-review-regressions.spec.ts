@@ -241,6 +241,19 @@ for (const language of ["zh", "en"] as const) {
     expect(converted?.y).toBe(geometry.frame.y);
     expect(converted?.height).toBe(geometry.frame.height);
     await page.screenshot({ path: testInfo.outputPath("send-hex.png") });
+    const line = send.getByRole("radio", {
+      name: language === "zh" ? "行输入" : "Line",
+      exact: true,
+    });
+    await line.click();
+    await expect(line).toBeChecked();
+    await expect(input).toHaveValue("你好\nA");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await input.press("Enter");
+    await expect(input).toHaveValue("你好\nA");
+    await expect(page.locator(".workbench-draft-bytes")).toHaveText("—");
+    await send.getByRole("radio", { name: "HEX", exact: true }).click();
+    await expect(input).toHaveValue("E4 BD A0 E5 A5 BD 0A 41");
     await send
       .getByRole("radio", {
         name: language === "zh" ? "文本" : "Text",
@@ -249,6 +262,15 @@ for (const language of ["zh", "en"] as const) {
       .click();
     await expect(input).toHaveValue("你好\nA");
     await page.screenshot({ path: testInfo.outputPath("send-text.png") });
+    await page.setViewportSize({ width: 760, height: 560 });
+    await input.fill("你好");
+    await line.click();
+    await expect(line).toBeInViewport();
+    await expect(input).toBeInViewport();
+    await expect(page.locator(".workbench-draft-bytes")).toHaveText("6 B");
+    await input.press("Enter");
+    await expect(input).toHaveValue("你好");
+    await page.screenshot({ path: testInfo.outputPath("send-line.png") });
   });
 }
 

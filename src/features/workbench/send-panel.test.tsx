@@ -1080,6 +1080,109 @@ it("uses shared send defaults and allows a local mode choice without a controlle
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue("A");
   expect(screen.getByLabelText(labels.draftByteCount)).toHaveTextContent("3 B");
 });
+it("sends one explicit line with the chosen ending and retires Enter on session change", async () => {
+  const send = vi.fn().mockResolvedValue(operation());
+  const current = session();
+  const panel = (epoch: string, allowed = true) => (
+    <SendPanel
+      session={{ ...current, sessionEpoch: epoch }}
+      draft="AT"
+      onDraftChange={() => {}}
+      labels={labels}
+      onSend={send}
+      permissionAllowed={allowed}
+      terminalSettings={{
+        ...defaults.settings.terminal,
+        lineEnding: { kind: "crlf" },
+      }}
+    />
+  );
+  const { rerender } = render(panel("1", false));
+  const input = screen.getByRole("textbox", { name: labels.draft });
+  const line = screen.getByRole("radio", { name: labels.lineInput });
+  fireEvent.click(line);
+  expect(line).toBeChecked();
+  expect(input.getAttribute("aria-keyshortcuts")).toContain("Enter");
+  fireEvent.keyDown(input, { key: "Enter" });
+  rerender(panel("1"));
+  for (const extra of [
+    { isComposing: true },
+    { keyCode: 229 },
+    { repeat: true },
+    { altKey: true },
+    { shiftKey: true },
+  ])
+    fireEvent.keyDown(input, { key: "Enter", ...extra });
+  expect(send).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]![0]).toEqual(Uint8Array.of(65, 84, 13, 10));
+  rerender(panel("2"));
+  expect(line).not.toBeChecked();
+  expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
+  rerender(panel("1"));
+  expect(line).not.toBeChecked();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("requires opting into Enter again after loading another command", () => {
+  const send = vi.fn();
+  const current = session();
+  const panel = (application: symbol) => (
+    <SendPanel
+      session={current}
+      draft="AT"
+      command={{ application, mode: "text", encoding: "utf-8" }}
+      onDraftChange={() => {}}
+      labels={labels}
+      onSend={send}
+    />
+  );
+  const { rerender } = render(panel(Symbol()));
+  const line = screen.getByRole("radio", { name: labels.lineInput });
+  fireEvent.click(line);
+  expect(line).toBeChecked();
+  rerender(panel(Symbol()));
+  expect(line).not.toBeChecked();
+  fireEvent.keyDown(screen.getByRole("textbox", { name: labels.draft }), {
+    key: "Enter",
+  });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("blocks pasted rows and empty line previews without losing the text or sending a bare suffix", () => {
+  const observed = vi.fn();
+  const send = vi.fn();
+  const panel = (draft: string) => (
+    <SendPanel
+      session={session()}
+      draft={draft}
+      onDraftChange={() => {}}
+      labels={labels}
+      onSend={send}
+      onPreviewChange={readPreview(observed)}
+      terminalSettings={{
+        ...defaults.settings.terminal,
+        lineEnding: { kind: "lf" },
+      }}
+    />
+  );
+  const { rerender } = render(panel("AT"));
+  fireEvent.click(screen.getByRole("radio", { name: labels.lineInput }));
+  for (const draft of ["A\rB", "A\nB", "A\r\nB", ""]) {
+    rerender(panel(draft));
+    const input = screen.getByRole("textbox", { name: labels.draft });
+    expect(input).toHaveValue(draft ? "A\nB" : "");
+    expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+    expect(observed).toHaveBeenLastCalledWith(null);
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  }
+  expect(send).not.toHaveBeenCalled();
+  rerender(panel("A\r\nB"));
+  fireEvent.click(screen.getByRole("radio", { name: labels.text }));
+  expect(observed).toHaveBeenLastCalledWith(Uint8Array.of(65, 13, 10, 66, 10));
+});
+
 it("sends with the primary Enter shortcut while rejecting IME, repeats and extra modifiers", async () => {
   const send = vi.fn().mockResolvedValue(operation());
   render(

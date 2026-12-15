@@ -1006,6 +1006,9 @@ export const zhCN = {
   "workbench.accepted": "后端已接受",
   "workbench.partial": "部分接受",
   "workbench.rejected": "已拒绝",
+  "workbench.lineInput": "行输入",
+  "workbench.lineHint": "按 Enter 发送单行。",
+  "workbench.lineBreak": "草稿含换行。请移除换行，或切换到文本模式发送多行。",
   "workbench.emptyDraft": "输入文本或 HEX 字节后发送",
   "workbench.sendLimit":
     "单次最多发送 {limit}（包括行尾）。较大内容请使用“发送文件”。",

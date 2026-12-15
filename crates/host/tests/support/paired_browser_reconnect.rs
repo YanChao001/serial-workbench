@@ -287,6 +287,7 @@ async fn exercise(
                 b"CHECK".as_slice(),
                 b"A\nB\r\n".as_slice(),
                 b"A\r\nBC\r\n".as_slice(),
+                b"PING\r\n".as_slice(),
             ],
             confirmation,
         )

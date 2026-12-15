@@ -315,8 +315,13 @@ export function SendDraftEditor({
           style={style}
           maxLength={maxLength}
           wrap={softWrap ? "soft" : "off"}
-          aria-keyshortcuts={["]", "[", ...(grammar === "mixed" ? ["/"] : [])]
-            .map((key) => (isMacOS() ? "Meta+" : "Control+") + key)
+          aria-keyshortcuts={[
+            props["aria-keyshortcuts"],
+            ["]", "[", ...(grammar === "mixed" ? ["/"] : [])]
+              .map((key) => (isMacOS() ? "Meta+" : "Control+") + key)
+              .join(" "),
+          ]
+            .filter(Boolean)
             .join(" ")}
           onChange={(event) => change(event.currentTarget)}
           onScroll={(event) => {

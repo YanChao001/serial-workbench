@@ -46,7 +46,7 @@
 | 工作台／会话对比 | 当前会话工具 → 双会话对比 | 左右目标、对齐方式、两份独立数据和差异 | A、B 顺序纵排，各自可聚焦滚动 | [双会话对比](../src/features/workbench/live-session-comparison.tsx) |
 | 工作台／字段与寄存器 | 接收区解码结果，写回从已授权的协议工具进入 | 字段、值、单位、质量、字节来源，支持从观察跳到对应工具的所选行 | 表格在数据区横滚，写回的目标和确认留在协议工具 | [对照](../src/features/workbench/modbus-register-tool.tsx) |
 | 工作台／图表与监控 | 当前会话的图表视图 | 数据源、范围、曲线或仪表、选点、读数、导出 | 保留图表与坐标，统计和来源下移 | [对照](../src/features/workbench/field-chart.tsx) |
-| 工作台／发送区 | 常显底栏 | 模式、草稿、字节数、发送、失败及本次回执 | 次操作入菜单，草稿与主按钮保留可达 | [对照](../src/features/workbench/send-panel.tsx) |
+| 工作台／发送区 | 常显底栏 | 文本按 Enter 换行，行输入按 Enter 发送非空单行，沿用所选行尾。切到 HEX、更换会话或装载命令后需重新选择行输入。保留草稿、字节数、发送、失败及本次回执 | 次操作入菜单，草稿与主按钮保留可达 | [对照](../src/features/workbench/send-panel.tsx) |
 | 工作台／命令库与发送历史 | 发送区 → 命令库／历史 | 分组、搜索、命令条目、正文、变量、预览、使用 | 列表先行，点选后进入编辑，返回保留草稿来源 | [入口](../src/features/workbench/command-library.tsx) · [面板](../src/features/workbench/command-library-panel.tsx) |
 | 工作台／发送配置 | 发送区的配置菜单 | 行尾、编码、转义、字符映射、校验及前处理和最终样本 | 步序纵列，错误紧跟单步，预览与回执收进本组 | [发送前处理设置](../src/features/workbench/send-preprocess-settings.tsx) |
 | 工作台／分帧与协议定义 | 当前会话工具 → 协议分帧 | 分帧、字段、校验、模板、样本、未解析数据 | 配置先行，原字节与解析结果分别在内部滚动 | [对照](../src/features/workbench/framing-tool.tsx) |

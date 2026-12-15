@@ -382,12 +382,45 @@ try {
     ).toHaveText([valid, lineHex, editedHex]);
     assert.deepEqual(writes[2], [sessionId, epoch]);
     await expect.poll(() => rx.allTextContents()).toEqual(blocks);
+
+    // 行模式保留多行原稿，不能静默截断或按回车提交整份草稿。
+    const line = send.getByRole("radio", { name: "Line", exact: true });
+    await line.click();
+    await expect(line).toBeChecked();
+    await expect(draft).toHaveValue("A\nBC");
+    await expect(button).toBeDisabled();
+    await draft.press("Enter");
+    await expect(draft).toHaveValue("A\nBC");
+    await expect(button).toBeDisabled();
+    assert.equal(writes.length, 3);
+    await draft.clear();
+    await expect(button).toBeDisabled();
+    await draft.press("Enter");
+    await expect(draft).toHaveValue("");
+    assert.equal(writes.length, 3);
+    await draft.fill("PING");
+    await expect(ending).toHaveText("CRLF");
+    await expect(preview).toHaveText("6 B");
+    await expect(button).toBeEnabled();
+    assert.equal(writes.length, 3);
+    await draft.press("Enter");
+    const accepted = "[17, 23)";
+    await checkReceipt(accepted);
+    const singleHex = "50 49 4E 47 0D 0A";
+    await expect(
+      log.locator('[data-direction="tx"] [data-hex-source]'),
+    ).toHaveText([valid, lineHex, editedHex, singleHex]);
+    await expect(receiveHex).toBeChecked();
+    await expect.poll(() => rx.allTextContents()).toEqual(blocks);
+    assert.equal(writes.length, 4);
+    assert.deepEqual(writes[3], [sessionId, epoch]);
     return {
       rawSha256,
       rowBytes,
       draftHex: valid,
       editedHex,
       lineInput: { draft: lineDraft, ending: "CRLF", txHex: lineHex },
+      singleLine: { draft: "PING", ending: "CRLF", txHex: singleHex, accepted },
     };
   }
   async function reconnect() {
