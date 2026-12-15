@@ -142,7 +142,7 @@ import type {
   ChartSourceReveal,
   ChartSourceSelection,
 } from "./stream-chart-selection";
-import { ansiPasteParams, type PasteCharacterInterval } from "./ansi-paste";
+import { ansiPasteParams, type PastePacing } from "./ansi-paste";
 import { receiveEncodingFor } from "@/lib/text-encoding";
 import { streamSourceKey } from "@/lib/stream-source";
 import {
@@ -2756,7 +2756,7 @@ export function WorkspaceLayout({
     cancelOperation &&
     mayAttempt("transfer.paste")
       ? {
-          start: (bytes: Uint8Array, characterMs?: PasteCharacterInterval) =>
+          start: (bytes: Uint8Array, pacing?: PastePacing) =>
             invoke({
               actionId: "transfer.paste",
               target,
@@ -2764,7 +2764,7 @@ export function WorkspaceLayout({
                 bytes,
                 session.configuration,
                 writeWaitMode,
-                characterMs,
+                pacing,
               ),
               executionMode: "independent",
               expectedRevision: session.revision,

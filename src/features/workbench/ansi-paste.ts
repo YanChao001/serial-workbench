@@ -18,7 +18,7 @@ const MAX_PASTE_CHUNK_BYTES = 256;
 const MAX_PASTE_BYTES_PER_SECOND = 4096;
 const PASTE_INTERVAL_MS = 20;
 
-export const PASTE_CHARACTER_INTERVALS = [
+export const PASTE_INTERVALS = [
   "1",
   "5",
   "10",
@@ -29,13 +29,14 @@ export const PASTE_CHARACTER_INTERVALS = [
   "500",
   "1000",
 ] as const;
-export type PasteCharacterInterval = (typeof PASTE_CHARACTER_INTERVALS)[number];
+export type PasteInterval = (typeof PASTE_INTERVALS)[number];
+export type PastePacing = {
+  characterMs?: PasteInterval;
+  lineMs?: PasteInterval;
+};
 
 export type AnsiPasteTarget = {
-  start(
-    bytes: Uint8Array,
-    characterMs?: PasteCharacterInterval,
-  ): Promise<Operation>;
+  start(bytes: Uint8Array, pacing?: PastePacing): Promise<Operation>;
   wait(
     operation: Operation,
     signal: AbortSignal,
@@ -80,7 +81,7 @@ export function ansiPasteParams(
   bytes: Uint8Array,
   configuration: SerialConfiguration,
   writeWait: WriteWaitMode,
-  characterMs?: PasteCharacterInterval,
+  { characterMs, lineMs }: PastePacing = {},
 ): PasteTransferParams {
   const lineBytesPerSecond = Math.floor(
     (Number(configuration.baudRate) * 2) / serialHalfBitsPerByte(configuration),
@@ -89,18 +90,19 @@ export function ansiPasteParams(
     1,
     Math.min(lineBytesPerSecond, MAX_PASTE_BYTES_PER_SECOND),
   );
-  const chunkBytes = characterMs
-    ? 4
-    : Math.min(
-        MAX_PASTE_CHUNK_BYTES,
-        Math.max(1, Math.floor(bytesPerSecond / 10)),
-        bytes.length,
-      );
+  const automaticChunk = Math.min(
+    MAX_PASTE_CHUNK_BYTES,
+    Math.max(1, Math.floor(bytesPerSecond / 10)),
+    bytes.length,
+  );
+  // Line boundaries can fall between full chunks. Leave room for a UTF-8 scalar.
+  const chunkBytes = characterMs ? 4 : Math.max(lineMs ? 4 : 1, automaticChunk);
   return {
     bytesBase64: bytesToBase64(bytes),
     chunkBytes: String(chunkBytes),
     bytesPerSecond: String(bytesPerSecond),
     ...(characterMs && { utf8Characters: true }),
+    ...(lineMs && { interLineMs: lineMs }),
     interChunkMs: characterMs ?? String(PASTE_INTERVAL_MS),
     writeWaitMs: sendWaitMs(configuration, chunkBytes, writeWait),
   };

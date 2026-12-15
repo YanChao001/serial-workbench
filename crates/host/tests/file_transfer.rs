@@ -138,24 +138,96 @@ fn utf8_paste(h: &Harness, target: &Target, encoded: &str, chunk: &str) -> Call 
     call
 }
 
-#[tokio::test]
-async fn utf8_paste_paces_each_scalar_and_keeps_byte_offsets() {
-    let h = Harness::new().await;
-    let target = h.open("paste-utf8").await;
-    let operation = h.invoke(utf8_paste(&h, &target, "QeS4rfCfmIA=", "4")).await;
+async fn advance_paste_until_writes(h: &Harness, earliest_ms: &[u64]) {
     support::until(|| h.write_count() == 1).await;
     assert_eq!(h.clock.mono_ns(), 0);
-    for expected in [2, 3] {
+    for (index, &earliest) in earliest_ms.iter().enumerate() {
         support::until(|| {
-            if h.write_count() >= expected {
+            if h.write_count() >= index + 2 {
                 return true;
             }
             h.clock.advance_ms(10);
             false
         })
         .await;
-        assert!(h.clock.mono_ns() >= (expected as u64 - 1) * 200_000_000);
+        assert!(h.clock.mono_ns() >= earliest * 1_000_000);
     }
+}
+
+fn line_paste(h: &Harness, target: &Target, text: &str, characters: bool, line_ms: u64) -> Call {
+    use base64::Engine as _;
+    let mut call = h.call(
+        target,
+        "transfer.paste",
+        serde_json::json!({
+            "bytesBase64":base64::engine::general_purpose::STANDARD.encode(text),
+            "utf8Characters":characters, "chunkBytes":"4", "bytesPerSecond":"4096",
+            "interChunkMs":"100", "interLineMs":line_ms.to_string(), "writeWaitMs":"1000"
+        }),
+    );
+    call.execution_mode = Some(ExecutionMode::Independent);
+    call
+}
+
+#[tokio::test]
+async fn line_paste_handles_mixed_endings_without_waiting_after_the_final_line() {
+    let h = Harness::new().await;
+    let target = h.open("paste-lines").await;
+    let text = "中\rA\nB\r\n末\n";
+    let op = h.invoke(line_paste(&h, &target, text, false, 300)).await;
+    advance_paste_until_writes(&h, &[300, 600, 900]).await;
+    // Leave the clock frozen after the last newline.
+    let done = h.wait(&op.operation_id).await;
+    assert_eq!(done.state, OperationState::Succeeded);
+    let Some(ActionResult::FileTransfer(result)) = done.result else {
+        panic!("paste result");
+    };
+    assert_eq!(result.accepted.get(), text.len() as u64);
+    assert_eq!(
+        h.probe
+            .writes
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|write| write.1.clone())
+            .collect::<Vec<_>>(),
+        ["中\r", "A\n", "B\r\n", "末\n"].map(|s| s.as_bytes().to_vec())
+    );
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn line_paste_cancels_between_lines_with_character_pacing_enabled() {
+    let h = Harness::new().await;
+    let target = h.open("paste-line-cancel").await;
+    let op = h
+        .invoke(line_paste(&h, &target, "中\r\n末", true, 300))
+        .await;
+    advance_paste_until_writes(&h, &[100, 200]).await;
+    h.wait_for_operation(&h.actor, &op.operation_id, |operation| {
+        matches!(&operation.result, Some(ActionResult::FileTransfer(r))
+            if r.accepted.get() == 5 && r.unknown.get() == 0)
+    })
+    .await;
+    assert_eq!(h.cancel(&op).await.state, OperationState::Succeeded);
+    let done = h.wait(&op.operation_id).await;
+    assert_eq!(done.state, OperationState::Cancelled);
+    let Some(ActionResult::FileTransfer(result)) = done.result else {
+        panic!("cancelled paste receipt");
+    };
+    assert_eq!(result.requested.get(), 8);
+    assert_eq!(result.accepted.get(), 5);
+    assert_eq!(result.unknown.get(), 0);
+    h.host.shutdown().await.unwrap();
+    assert_eq!(h.write_count(), 3);
+}
+
+#[tokio::test]
+async fn utf8_paste_paces_each_scalar_and_keeps_byte_offsets() {
+    let h = Harness::new().await;
+    let target = h.open("paste-utf8").await;
+    let operation = h.invoke(utf8_paste(&h, &target, "QeS4rfCfmIA=", "4")).await;
+    advance_paste_until_writes(&h, &[200, 400]).await;
     let done = h.wait(&operation.operation_id).await;
     assert_eq!(done.state, OperationState::Succeeded);
     let Some(ActionResult::FileTransfer(result)) = done.result else {

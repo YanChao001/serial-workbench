@@ -413,6 +413,7 @@ export type WorkbenchLabels = {
   | "ansiPaste"
   | "ansiPasteBracketed"
   | "ansiPasteCharacterInterval"
+  | "ansiPasteLineInterval"
   | "ansiPasteAutoChunk"
   | "ansiPasteBytes"
   | "ansiPasteTooLarge"

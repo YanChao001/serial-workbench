@@ -49,8 +49,37 @@ import { AnsiSearchControls } from "./ansi-search-controls";
 import { AnsiShellControls } from "./ansi-shell-controls";
 import { appendAnsiLocalEcho } from "./ansi-local-echo";
 import { terminalTypographyStyle } from "./stream-presentation";
-import { PASTE_CHARACTER_INTERVALS } from "./ansi-paste";
+import { PASTE_INTERVALS, type PasteInterval } from "./ansi-paste";
 import { useAnsiPaste } from "./use-ansi-paste";
+
+const intervalOptions = PASTE_INTERVALS.map((value) => ({
+  value,
+  label: `${value} ms`,
+}));
+
+function PasteIntervalSelect({
+  label,
+  defaultLabel,
+  value,
+  onChange,
+}: {
+  label: string;
+  defaultLabel: string;
+  value: PasteInterval | undefined;
+  onChange(value: PasteInterval | "auto"): void;
+}) {
+  return (
+    <label className="flex items-center gap-2">
+      {label}
+      <OptionsSelect
+        label={label}
+        value={value ?? "auto"}
+        options={[{ value: "auto", label: defaultLabel }, ...intervalOptions]}
+        onValueChange={onChange}
+      />
+    </label>
+  );
+}
 
 function joinOperatorRuns(text: string): [number, number][] {
   return Array.from(text.matchAll(/[!#%&*+./:;<=>?^|~-]{2,}/g), (match) => [
@@ -673,21 +702,20 @@ export default function AnsiScreen({
               </label>
             )}
             {paste.canPace && (
-              <label className="flex items-center gap-2">
-                {labels.ansiPasteCharacterInterval}
-                <OptionsSelect
-                  label={labels.ansiPasteCharacterInterval}
-                  value={paste.preview.interval}
-                  options={[
-                    { value: "auto", label: labels.ansiPasteAutoChunk },
-                    ...PASTE_CHARACTER_INTERVALS.map((value) => ({
-                      value,
-                      label: `${value} ms`,
-                    })),
-                  ]}
-                  onValueChange={paste.setIntervalMs}
-                />
-              </label>
+              <PasteIntervalSelect
+                label={labels.ansiPasteCharacterInterval}
+                defaultLabel={labels.ansiPasteAutoChunk}
+                value={paste.preview.pacing.characterMs}
+                onChange={(ms) => paste.setIntervalMs("characterMs", ms)}
+              />
+            )}
+            {paste.canPaceLines && (
+              <PasteIntervalSelect
+                label={labels.ansiPasteLineInterval}
+                defaultLabel={labels.none}
+                value={paste.preview.pacing.lineMs}
+                onChange={(ms) => paste.setIntervalMs("lineMs", ms)}
+              />
             )}
             {"bytes" in paste.payload ? (
               <span role="status">

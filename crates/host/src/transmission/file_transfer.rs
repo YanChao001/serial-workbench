@@ -53,6 +53,15 @@ pub fn validate_params(params: &FileTransferParams) -> HostResult<()> {
 }
 
 pub(super) fn validate_paste_params(params: &PasteTransferParams) -> HostResult<()> {
+    if params
+        .inter_line_ms
+        .is_some_and(|ms| ms.get() > i32::MAX as u64)
+    {
+        return Err(HostError::new(
+            "LIMIT_EXCEEDED",
+            "Paste line interval exceeds Host limits",
+        ));
+    }
     validate_pacing(
         params.chunk_bytes,
         params.bytes_per_second,
@@ -98,15 +107,48 @@ struct TransferPlan {
 
 enum PasteData {
     Raw(Vec<u8>),
-    Characters(String),
+    Text {
+        text: String,
+        per_character: bool,
+        line_ms: u64,
+    },
 }
 
 impl PasteData {
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Raw(bytes) => bytes,
-            Self::Characters(text) => text.as_bytes(),
+            Self::Text { text, .. } => text.as_bytes(),
         }
+    }
+
+    fn next_chunk(&self, offset: usize, limit: usize) -> HostResult<(usize, u64)> {
+        let Self::Text {
+            text,
+            per_character,
+            line_ms,
+        } = self
+        else {
+            return Ok((limit, 0));
+        };
+        let tail = text.get(offset..).ok_or_else(invalid)?;
+        let mut length = 0;
+        for ch in tail.chars() {
+            let end = length + ch.len_utf8();
+            if end > limit {
+                break;
+            }
+            length = end;
+            // CRLF may straddle two writes. Only the LF completes that line.
+            let line_end = ch == '\n' || (ch == '\r' && tail.as_bytes().get(end) != Some(&b'\n'));
+            if line_end {
+                return Ok((length, *line_ms));
+            }
+            if *per_character {
+                break;
+            }
+        }
+        Ok((length, 0))
     }
 }
 
@@ -122,15 +164,23 @@ impl PreparedPaste {
             .decode(params.bytes_base64.as_str())
             .map_err(|_| invalid())?;
         let mut chunk_bytes = params.chunk_bytes.get();
-        let data = if params.utf8_characters == Some(true) {
+        let per_character = params.utf8_characters == Some(true);
+        let line_ms = params.inter_line_ms.map_or(0, |ms| ms.get());
+        let data = if per_character || line_ms > 0 {
             // Validate the whole paste before the first write; never replace malformed bytes.
             let text = String::from_utf8(bytes).map_err(|_| invalid())?;
             let widest = text.chars().map(char::len_utf8).max().ok_or_else(invalid)? as u64;
             if widest > chunk_bytes {
                 return Err(invalid());
             }
-            chunk_bytes = widest;
-            PasteData::Characters(text)
+            if per_character {
+                chunk_bytes = widest;
+            }
+            PasteData::Text {
+                text,
+                per_character,
+                line_ms,
+            }
         } else {
             PasteData::Raw(bytes)
         };
@@ -639,13 +689,10 @@ impl FileRun<'_> {
         let mut consumed = 0;
         let mut failure = None;
         while consumed < self.plan.length {
-            let length = match &source {
-                TransferSource::Paste(PasteData::Characters(text)) => text
-                    .get(consumed as usize..)
-                    .and_then(|tail| tail.chars().next())
-                    .ok_or_else(invalid)?
-                    .len_utf8(),
-                _ => (self.plan.length - consumed).min(self.plan.chunk_bytes) as usize,
+            let limit = (self.plan.length - consumed).min(self.plan.chunk_bytes) as usize;
+            let (length, line_ms) = match &source {
+                TransferSource::Paste(data) => data.next_chunk(consumed as usize, limit)?,
+                _ => (limit, 0),
             };
             let attempt = async {
                 self.gate().await?;
@@ -662,7 +709,7 @@ impl FileRun<'_> {
                 Ok((next, receipt)) => {
                     source = next;
                     consumed += length as u64;
-                    pacer.finished(self.service.now());
+                    pacer.finished(self.service.now(), line_ms);
                     if receipt.outcome != TxOutcome::Accepted || receipt.backend_error.is_some() {
                         failure = Some(receipt.backend_error.unwrap_or_else(|| {
                             HostError::new(
@@ -1007,15 +1054,36 @@ impl ChunkPacer {
         self.credit = self
             .credit
             .saturating_sub(u128::from(bytes) * 1_000_000_000);
-        self.finished(now);
+        self.finished(now, 0);
     }
-    fn finished(&mut self, now: u64) {
-        self.after = now.saturating_add(self.interval_ns);
+    fn finished(&mut self, now: u64, line_ms: u64) {
+        self.after = now.saturating_add(self.interval_ns.max(line_ms * 1_000_000));
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paste_line_delay_follows_complete_endings_and_overlaps_chunk_delay() {
+        let data = PasteData::Text {
+            text: "中\r\nA\rB\n😀".into(),
+            per_character: false,
+            line_ms: 80,
+        };
+        // The first CR fits exactly, its LF belongs to the next write.
+        assert_eq!(data.next_chunk(0, 4).unwrap(), (4, 0));
+        assert_eq!(data.next_chunk(4, 4).unwrap(), (1, 80));
+        assert_eq!(data.next_chunk(5, 4).unwrap(), (2, 80));
+        assert_eq!(data.next_chunk(7, 4).unwrap(), (2, 80));
+        assert_eq!(data.next_chunk(9, 4).unwrap(), (4, 0));
+
+        let mut pacer = ChunkPacer::new(0, 4, 1000, 20);
+        pacer.finished(100, 80);
+        assert_eq!(pacer.ready_at(100, 1), 80_000_100);
+        pacer.finished(90_000_000, 5);
+        assert_eq!(pacer.ready_at(90_000_000, 1), 110_000_000);
+    }
 
     #[test]
     fn file_token_bucket_caps_idle_credit_at_one_chunk() {

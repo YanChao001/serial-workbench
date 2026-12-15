@@ -5321,6 +5321,8 @@ export type PasteTransferParams_Deserialize = {
   bytesBase64: Bytes;
   /**  Send one UTF-8 scalar per chunk, using interChunkMs between writes. */
   utf8Characters?: boolean;
+  /**  Minimum delay after a UTF-8 line ending (CR, LF or CRLF). */
+  interLineMs?: U64;
   chunkBytes?: U64;
   bytesPerSecond: U64;
   interChunkMs: U64;
@@ -5331,6 +5333,8 @@ export type PasteTransferParams_Serialize = {
   bytesBase64: Bytes;
   /**  Send one UTF-8 scalar per chunk, using interChunkMs between writes. */
   utf8Characters?: boolean;
+  /**  Minimum delay after a UTF-8 line ending (CR, LF or CRLF). */
+  interLineMs?: U64;
   chunkBytes: U64;
   bytesPerSecond: U64;
   interChunkMs: U64;
