@@ -12,17 +12,35 @@ use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 #[tokio::test]
 #[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn native_node_signed_user_script_is_bound_to_operator_source_and_session() {
-    check_script_session(None).await;
+    check_script_session(ScriptPeer::Echo).await;
 }
 
 #[tokio::test]
 #[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn native_node_signed_user_script_uses_bundled_tcp_session() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    check_script_session(Some(listener)).await;
+    check_script_session(ScriptPeer::Tcp(listener)).await;
 }
 
-async fn check_script_session(listener: Option<tokio::net::TcpListener>) {
+#[cfg(unix)]
+#[path = "../../tests/support/pty_exchange.rs"]
+mod pty_exchange;
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_signed_user_script_uses_private_pty_session() {
+    check_script_session(ScriptPeer::Pty(pty_exchange::PtyExchange::open())).await;
+}
+
+enum ScriptPeer {
+    Echo,
+    Tcp(tokio::net::TcpListener),
+    #[cfg(unix)]
+    Pty(pty_exchange::PtyExchange),
+}
+
+async fn check_script_session(mut transport: ScriptPeer) {
     let root = std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap();
     let runtime = verify_node_runtime(
         Path::new(&root),
@@ -47,10 +65,13 @@ async fn check_script_session(listener: Option<tokio::net::TcpListener>) {
         store.clone(),
         auth.clone(),
         Arc::new(crate::clock::SystemClock::new().unwrap()),
-        if listener.is_some() {
-            DeviceSource::VirtualOnly
-        } else {
-            DeviceSource::Opener(crate::device::DeviceService::virtual_opener())
+        match &transport {
+            ScriptPeer::Tcp(_) => DeviceSource::VirtualOnly,
+            ScriptPeer::Echo => {
+                DeviceSource::Opener(crate::device::DeviceService::virtual_opener())
+            }
+            #[cfg(unix)]
+            ScriptPeer::Pty(pty) => DeviceSource::Opener(pty.opener.clone()),
         },
         Some(StartupConfigSnapshot {
             profile_reference: StartupProfileReference::HostProfile,
@@ -94,26 +115,29 @@ async fn check_script_session(listener: Option<tokio::net::TcpListener>) {
     .unwrap();
 
     let mut params = json!({"configuration": SerialConfiguration::default()});
-    let device_id = if let Some(listener) = &listener {
-        params["transportParams"] =
-            json!({"host": "127.0.0.1", "port": listener.local_addr().unwrap().port()});
-        host.inner
-            .device_runtime
-            .as_ref()
-            .unwrap()
-            .refresh()
-            .await
-            .unwrap()
-            .devices
-            .into_iter()
-            .find(|device| {
-                device.system_name == "swb.builtin.tcp.transport"
-                    && device.driver.as_deref() == Some("swb.builtin.tcp")
-            })
-            .expect("Expected the bundled TCP provider")
-            .device_id
-    } else {
-        Id::try_from("virtual:echo").unwrap()
+    let device_id = match &transport {
+        ScriptPeer::Echo => Id::try_from("virtual:echo").unwrap(),
+        #[cfg(unix)]
+        ScriptPeer::Pty(pty) => pty.device_id.clone(),
+        ScriptPeer::Tcp(listener) => {
+            params["transportParams"] =
+                json!({"host": "127.0.0.1", "port": listener.local_addr().unwrap().port()});
+            host.inner
+                .device_runtime
+                .as_ref()
+                .unwrap()
+                .refresh()
+                .await
+                .unwrap()
+                .devices
+                .into_iter()
+                .find(|device| {
+                    device.system_name == "swb.builtin.tcp.transport"
+                        && device.driver.as_deref() == Some("swb.builtin.tcp")
+                })
+                .expect("Expected the bundled TCP provider")
+                .device_id
+        }
     };
     let device = Target {
         host_id: identity.host_id.clone(),
@@ -291,23 +315,32 @@ async fn check_script_session(listener: Option<tokio::net::TcpListener>) {
         .invoke_confirmed_script(&operator, request.clone())
         .await
         .unwrap();
-    let mut peer = if let Some(listener) = listener {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        Some(
-            tokio::time::timeout(Duration::from_secs(10), async {
-                let (mut peer, _) = listener.accept().await.unwrap();
-                let mut bytes = [0; 2];
-                peer.read_exact(&mut bytes).await.unwrap();
-                assert_eq!(bytes, [0, 255]);
-                // 单字节响应不依赖 TCP 分段，且能与发出的字节区分。
-                peer.write_all(&[0x81]).await.unwrap();
-                peer
-            })
-            .await
-            .unwrap(),
-        )
-    } else {
-        None
+    let external = !matches!(transport, ScriptPeer::Echo);
+    let mut peer = match &mut transport {
+        ScriptPeer::Echo => None,
+        #[cfg(unix)]
+        ScriptPeer::Pty(pty) => {
+            tokio::time::timeout(Duration::from_secs(10), pty.respond(&[0, 255], &[0x81]))
+                .await
+                .unwrap();
+            None
+        }
+        ScriptPeer::Tcp(listener) => {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            Some(
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    let (mut peer, _) = listener.accept().await.unwrap();
+                    let mut bytes = [0; 2];
+                    peer.read_exact(&mut bytes).await.unwrap();
+                    assert_eq!(bytes, [0, 255]);
+                    // 单字节响应不依赖 TCP 分段，且能与发出的字节区分。
+                    peer.write_all(&[0x81]).await.unwrap();
+                    peer
+                })
+                .await
+                .unwrap(),
+            )
+        }
     };
     let completed = settle(operation).await;
     let (_, persisted) = store.retained_operation(&completed.operation_id).unwrap();
@@ -350,7 +383,7 @@ async fn check_script_session(listener: Option<tokio::net::TcpListener>) {
             format!("open:{}", session.session_epoch.unwrap().get())
         ])
     );
-    let rx = if peer.is_some() { "gQ==" } else { "AP8=" };
+    let rx = if external { "gQ==" } else { "AP8=" };
     assert_eq!(
         output["value"]["events"],
         json!([format!("rx:{rx}"), "tx:accepted"])
@@ -358,20 +391,22 @@ async fn check_script_session(listener: Option<tokio::net::TcpListener>) {
     assert_eq!(output["value"]["rx"], rx);
     assert_eq!(output["value"]["tx"]["bytesBase64"], "AP8=");
     assert_eq!(output["value"]["tx"]["outcome"], "accepted");
-    if let Some(peer) = &mut peer {
-        use tokio::io::AsyncReadExt;
+    if external {
         let close = host
             .invoke(&actor, call(&actor, &session, "session.close", json!({})))
             .await
             .unwrap();
         assert_eq!(settle(close).await.state, OperationState::Succeeded);
-        assert_eq!(
-            tokio::time::timeout(Duration::from_secs(5), peer.read(&mut [0]))
-                .await
-                .unwrap()
-                .unwrap(),
-            0
-        );
+        if let Some(peer) = &mut peer {
+            use tokio::io::AsyncReadExt;
+            assert_eq!(
+                tokio::time::timeout(Duration::from_secs(5), peer.read(&mut [0]))
+                    .await
+                    .unwrap()
+                    .unwrap(),
+                0
+            );
+        }
         host.shutdown().await.unwrap();
         return;
     }
