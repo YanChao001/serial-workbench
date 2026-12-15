@@ -82,6 +82,31 @@ function packets(
   });
 }
 
+async function trimToOneRecord(page: Page) {
+  const options = page.getByRole("button", {
+    name: en["workbench.tools.displayOptions"],
+    exact: true,
+  });
+  await options.click();
+  await choose(page, en["workbench.historyRecords"], "1");
+  await options.click();
+}
+
+async function openMissingData(page: Page) {
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Troubleshooting", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Troubleshooting",
+    exact: true,
+  });
+  await choose(page, "Problem to check", "Missing data");
+  return dialog;
+}
+
 test("shows one gap and continues when retention advances during subscription", async ({
   page,
 }) => {
@@ -102,26 +127,10 @@ test("shows one gap and continues when retention advances during subscription", 
   );
   await expect(log).toContainText("packet-0001");
   await expect(gap).toHaveCount(1);
-  const options = page.getByRole("button", {
-    name: en["workbench.tools.displayOptions"],
-    exact: true,
-  });
-  await options.click();
-  await choose(page, en["workbench.historyRecords"], "1");
-  await options.click();
+  await trimToOneRecord(page);
   await expect(gap).toHaveCount(0);
   await expect(log).toContainText("packet-0001");
-  await page
-    .getByRole("button", { name: "Workspace menu", exact: true })
-    .press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "Troubleshooting", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Troubleshooting",
-    exact: true,
-  });
-  await choose(page, "Problem to check", "Missing data");
+  const dialog = await openMissingData(page);
   await expect(
     dialog.getByText("reader_overflow [1, 11)", { exact: true }),
   ).toBeVisible();
@@ -144,6 +153,68 @@ test("shows one gap and continues when retention advances during subscription", 
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
   ).toBe(1);
+});
+
+test("keeps the latest source gap after trimming only for the active subscription", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const sample = workbenchStreamItems()[0];
+  if (sample?.kind !== "source") throw new Error("Missing source fixture");
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    [
+      {
+        kind: "source",
+        event: {
+          ...sample.event,
+          kind: "gap",
+          eventSeq: "1",
+          payload: {
+            reason: "backend_loss",
+            knownExtent: true,
+            missingByteRange: { direction: "rx", start: "0", end: "37" },
+          },
+        },
+      },
+      {
+        kind: "source",
+        event: {
+          ...sample.event,
+          kind: "rx",
+          eventSeq: "2",
+          payload: { bytesBase64: "T0sNCg==", byteStart: "37", byteEnd: "41" },
+        },
+      },
+    ],
+  );
+  const log = page
+    .getByRole("region", { name: "Receive", exact: true })
+    .getByRole("log");
+  await expect(log).toContainText("OK");
+  await trimToOneRecord(page);
+  const dialog = await openMissingData(page);
+  const summary = dialog.getByText(en["workbench.guide.latestSourceGap"], {
+    exact: true,
+  });
+  await expect(summary).toBeVisible();
+  await expect(dialog).toContainText("Backend loss");
+  await expect(dialog).toContainText("37 B");
+  await expect(dialog.getByText("0", { exact: true })).toHaveCount(2);
+  await expect(dialog).not.toContainText(en["workbench.guide.noGap"]);
+  await expect(dialog).not.toContainText(en["workbench.guide.sourceGapBytes"]);
+  await replaceRawReader(page);
+  await expect(summary).toHaveCount(0);
+  await expect(dialog).not.toContainText("Backend loss");
+  await expect(dialog).toContainText(en["workbench.guide.noGap"]);
+  await expect(log).toContainText("OK");
 });
 
 test("large receive history keeps offscreen rows out of the DOM and locates retained bytes", async ({

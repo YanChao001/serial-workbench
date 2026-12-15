@@ -4195,6 +4195,13 @@ export const en = {
   "workbench.guide.currentEncoding": "Current receive encoding",
   "workbench.guide.detectedEncoding": "Encoding candidate",
   "workbench.guide.applyEncoding": "Use encoding and view text",
+  "workbench.guide.latestSourceGap":
+    "Latest source gap in this subscription (event sequence)",
+  "workbench.guide.backendLoss": "Backend loss",
+  "workbench.guide.networkLoss": "Network loss",
+  "workbench.guide.redactedGap": "Redacted data",
+  "workbench.guide.purgedGap": "Queue cleared",
+  "workbench.guide.unknownLoss": "Unknown source gap",
   "workbench.guide.latestReaderGap":
     "Latest gap in this subscription (event numbers)",
   "workbench.guide.nextEvent": "Next event",
@@ -4265,7 +4272,7 @@ export const en = {
   "workbench.diagnostics.streamFailed":
     "Receiving stopped. Data already displayed is retained. Check session access or reconnect the device to resume.",
   "workbench.diagnostics.gapDetected":
-    "Some received data is missing. Check runtime status for receive rates and queue limits.",
+    "The source reported a gap. Check its cause. Counts cover only retained records.",
   "workbench.operation.connect": "Connect device",
   "workbench.operation.saveSettings": "Save settings",
   "workbench.operation.authorize": "Confirm access",

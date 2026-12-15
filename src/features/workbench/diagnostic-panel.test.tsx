@@ -561,6 +561,26 @@ it("compares the receive encoding to matching RX evidence and applies only on re
 });
 
 it("keeps the latest reader gap distinct from retained counts and hides it outside the authorized session", async () => {
+  const sample = txItem("tx");
+  if (sample.kind !== "source") throw new Error("Missing source event");
+  const latestSourceGap = {
+    ...sample.event,
+    hostId: "host",
+    instanceEpoch: "3",
+    sessionId: "session",
+    sessionEpoch: "1",
+    eventSeq: "8",
+    kind: "gap",
+    payload: {
+      reason: "purge",
+      knownExtent: true,
+      missingByteRange: {
+        direction: "tx",
+        start: "9007199254740992",
+        end: "9007199254740995",
+      },
+    },
+  } as const;
   const latestReaderGap = {
     hostId: "host",
     instanceEpoch: "3",
@@ -576,12 +596,19 @@ it("keeps the latest reader gap distinct from retained counts and hides it outsi
     sourceHostId: "host",
     sourceInstanceEpoch: "3",
     latestReaderGap,
+    latestSourceGap,
   };
   const { rerender } = render(<DiagnosticPanel {...props} />);
   expect(screen.queryByText(labels.noIssues)).not.toBeInTheDocument();
   await chooseProblem("Missing data");
   expect(screen.getAllByText("0", { exact: true })).toHaveLength(2);
   expect(screen.getByText("reader_overflow [2, 5)")).toBeInTheDocument();
+  expect(
+    screen.getByText(labels.latestSourceGap).nextElementSibling,
+  ).toHaveTextContent(
+    "8 · Queue cleared · TX 3 B [9007199254740992, 9007199254740995)",
+  );
+  expect(screen.queryByText(labels.readerGapDetected)).not.toBeInTheDocument();
   expect(screen.getByText("Next event")).toBeInTheDocument();
   expect(screen.getByText("5")).toBeInTheDocument();
   expect(screen.queryByText(labels.noGap)).not.toBeInTheDocument();
@@ -600,6 +627,7 @@ it("keeps the latest reader gap distinct from retained counts and hides it outsi
   ]) {
     rerender(<DiagnosticPanel {...props} {...mismatch} />);
     expect(screen.queryByText(/reader_overflow/)).not.toBeInTheDocument();
+    expect(screen.queryByText(labels.latestSourceGap)).not.toBeInTheDocument();
     expect(screen.queryByText("Next event")).not.toBeInTheDocument();
   }
 });

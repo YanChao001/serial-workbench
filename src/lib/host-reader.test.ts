@@ -516,6 +516,30 @@ describe("Raw cursor expiry at subscription admission", () => {
           items: [{ kind: "reader_gap", gap }],
         });
         await waitFor(() => expect(read()?.latestReaderGap).toEqual(gap));
+        const source = {
+          ...prior.event,
+          eventSeq: "10",
+          kind: "gap" as const,
+          payload: { reason: "network_loss" as const, knownExtent: false },
+        };
+        active.batch({
+          subscriptionId: active.id,
+          previousCursor: { ...cursor, position: "8" },
+          cursor: { ...cursor, position: "10" },
+          items: [
+            {
+              kind: "source",
+              event: {
+                ...source,
+                eventSeq: "9",
+                payload: { reason: "backend_loss", knownExtent: false },
+              },
+            },
+            { kind: "source", event: source },
+          ],
+        });
+        await waitFor(() => expect(read()?.latestSourceGap).toEqual(source));
+        expect(read()?.latestReaderGap).toEqual(gap);
       } finally {
         stop();
         h.workspace.dispose();

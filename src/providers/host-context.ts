@@ -103,6 +103,10 @@ type DisplayHistory = {
 export type HostStreamView = DisplayHistory & {
   sourceSubscriptionId?: string;
   latestReaderGap?: import("@serial-workbench/contracts").ReaderGap;
+  latestSourceGap?: Extract<
+    import("@serial-workbench/contracts").RawEvent,
+    { kind: "gap" }
+  >;
   sourceItems?: readonly import("@serial-workbench/contracts").StreamItem[];
   error: Error | null;
   receiveIdleMs?: ReceiveIdleMs;
