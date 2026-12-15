@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
   DeviceDescriptor,
   SessionSnapshot,
@@ -137,6 +137,30 @@ function writes(page: Page) {
   );
 }
 
+async function openDiagnostics(page: Page) {
+  await page
+    .getByRole("button", { name: en["workbench.tools.more"], exact: true })
+    .click();
+  const name = en["workbench.tools.diagnostics"];
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  return page.getByRole("dialog", { name, exact: true });
+}
+
+async function checkDiagnosticCode(
+  page: Page,
+  dialog: Locator,
+  expected: string,
+) {
+  const details = en["workbench.diagnostics.errorCode"];
+  const trigger = dialog.getByRole("button", { name: details });
+  await trigger.click();
+  const code = page.getByRole("textbox", { name: details });
+  await expect(code).toHaveValue(expected);
+  await code.press("Escape");
+  await expect(code).toBeHidden();
+  await expect(trigger).toBeFocused();
+}
+
 test("an online session reports revoked reconnect permission without reopening", async ({
   page,
 }) => {
@@ -154,12 +178,7 @@ test("an online session reports revoked reconnect permission without reopening",
       },
     },
   });
-  await page
-    .getByRole("button", { name: en["workbench.tools.more"], exact: true })
-    .click();
-  const name = en["workbench.tools.diagnostics"];
-  await page.getByRole("menuitem", { name, exact: true }).click();
-  const dialog = page.getByRole("dialog", { name, exact: true });
+  const dialog = await openDiagnostics(page);
   await expect(
     dialog.getByText(en["workbench.diagnostics.connected"], { exact: true }),
   ).toBeVisible();
@@ -174,14 +193,7 @@ test("an online session reports revoked reconnect permission without reopening",
   await expect(
     dialog.getByRole("button", { name: en["workbench.diagnostics.retryOpen"] }),
   ).toHaveCount(0);
-  const details = en["workbench.diagnostics.errorCode"];
-  const trigger = dialog.getByRole("button", { name: details });
-  await trigger.click();
-  const code = page.getByRole("textbox", { name: details });
-  await expect(code).toHaveValue("PERMISSION_DENIED");
-  await code.press("Escape");
-  await expect(code).toBeHidden();
-  await expect(trigger).toBeFocused();
+  await checkDiagnosticCode(page, dialog, "PERMISSION_DENIED");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(
@@ -466,10 +478,11 @@ for (const phase of ["waiting", "attempting"] as const) {
   });
 }
 
-test("duplicate serial numbers keep TX disconnected until a matching binding is explicitly confirmed", async ({
-  page,
-}) => {
+async function requireBindingReview(page: Page) {
   await openSerial(page);
+  const previousReader = await page.evaluate(
+    () => window.workbenchFixture.rawSubscriptions[0],
+  );
   await waitForRetry(page);
   const duplicate = {
     ...device,
@@ -496,6 +509,47 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
       },
     },
   });
+  return previousReader;
+}
+
+async function saveOriginalBinding(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Devices", exact: true });
+  const save = dialog.getByRole("button", { name: /^Save binding/ });
+  await expect(save).toBeDisabled();
+  await dialog
+    .getByRole("region", { name: "New device" })
+    .getByRole("combobox")
+    .click();
+  await page
+    .getByRole("option", { name: "COM5 · TEST-ADAPTER", exact: true })
+    .click();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([device.deviceId]);
+  expect(await writes(page)).toEqual([]);
+  await save.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.workspaceWrites))
+    .toMatchObject([
+      {
+        bindings: [
+          {
+            bindingId: "serial-binding",
+            deviceId: device.deviceId,
+            fingerprint: device.fingerprint,
+            portName: "COM5",
+          },
+        ],
+      },
+    ]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+}
+
+test("duplicate serial numbers keep TX disconnected until a matching binding is explicitly confirmed", async ({
+  page,
+}) => {
+  await requireBindingReview(page);
   async function checkStartup(needsReview: boolean) {
     await page.getByRole("button", { name: "Workspace", exact: true }).click();
     const workspace = page.getByRole("dialog", {
@@ -519,7 +573,9 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
     await page.keyboard.press("Escape");
     await expect(workspace).toBeHidden();
   }
-  const review = page.getByRole("button", { name: "Review device binding" });
+  const review = page.getByRole("button", {
+    name: en["workbench.reconnect.reviewDevice"],
+  });
   const open = page.getByRole("button", { name: "Open COM5" });
   const send = page.getByRole("button", { name: "Send", exact: true });
   await expect(review).toHaveAccessibleDescription(
@@ -532,32 +588,7 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
   await expect(send).toBeDisabled();
   await checkStartup(true);
   await review.click();
-  const dialog = page.getByRole("dialog", { name: "Devices", exact: true });
-  const save = dialog.getByRole("button", { name: /^Save binding/ });
-  await expect(save).toBeDisabled();
-  await dialog
-    .getByRole("region", { name: "New device" })
-    .getByRole("combobox")
-    .click();
-  await page
-    .getByRole("option", { name: "COM5 · TEST-ADAPTER", exact: true })
-    .click();
-  await save.click();
-  await expect
-    .poll(() => page.evaluate(() => window.workbenchFixture.workspaceWrites))
-    .toMatchObject([
-      {
-        bindings: [
-          {
-            deviceId: device.deviceId,
-            fingerprint: device.fingerprint,
-            portName: "COM5",
-          },
-        ],
-      },
-    ]);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await saveOriginalBinding(page);
   await expect(open).toBeEnabled();
   await checkStartup(false);
   await expect(send).toBeDisabled();
@@ -565,4 +596,73 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),
   ).toEqual(["device"]);
+});
+
+test("disconnection diagnostics review the binding without opening or sending the draft", async ({
+  page,
+}) => {
+  const reader = await requireBindingReview(page);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const open = page.getByRole("button", { name: "Open COM5" });
+  await draft.fill("UNSENT");
+  await expect(send).toBeDisabled();
+
+  const guide = await openDiagnostics(page);
+  await guide
+    .getByRole("combobox", { name: en["workbench.guide.check"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: en["workbench.guide.disconnectProblem"],
+      exact: true,
+    })
+    .click();
+  await expect(guide.getByText("COM5", { exact: true })).toBeVisible();
+  await expect(
+    guide.getByText(en["workbench.guide.rebindRequired"]),
+  ).toBeVisible();
+  await expect(
+    guide
+      .getByText(en["workbench.guide.attemptCount"])
+      .locator("..")
+      .locator("dd"),
+  ).toHaveText("0");
+  await expect(guide).not.toContainText("Ambiguous identity");
+  await checkDiagnosticCode(page, guide, "REQUIRES_REBIND");
+  await expect(
+    guide.getByText(en["workbench.guide.reviewBindingHelp"]),
+  ).toBeVisible();
+  await expect(
+    guide.getByRole("button", {
+      name: en["workbench.tools.open"],
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: test.info().outputPath("disconnect-review.png"),
+  });
+  await guide
+    .getByRole("button", {
+      name: en["workbench.reconnect.reviewDevice"],
+      exact: true,
+    })
+    .press("Enter");
+  await expect(guide).toBeHidden();
+  await saveOriginalBinding(page);
+  await expect(open).toBeEnabled();
+  await expect(draft).toHaveValue("UNSENT");
+  await expect(send).toBeDisabled();
+  const connections = () =>
+    page.evaluate(() => window.workbenchFixture.connectCalls);
+  expect(await connections()).toEqual([device.deviceId]);
+  expect(await writes(page)).toEqual([]);
+
+  await open.click();
+  await expect.poll(connections).toEqual([device.deviceId, device.deviceId]);
+  await restoreSession(page, reader);
+  await expect(draft).toHaveValue("UNSENT");
+  await expect(send).toBeEnabled();
+  expect(await connections()).toEqual([device.deviceId, device.deviceId]);
+  expect(await writes(page)).toEqual([]);
 });

@@ -414,6 +414,8 @@ export function workbenchToolLabels(t: Translate) {
     metrics: t("workbench.tools.metrics"),
     open: t("workbench.tools.open"),
     retryOpen: t("workbench.diagnostics.retryOpen"),
+    reviewBinding: t("workbench.reconnect.reviewDevice"),
+    reviewBindingHelp: t("workbench.guide.reviewBindingHelp"),
     diagnostics: t("workbench.tools.diagnostics"),
     cannotOpen: t("workbench.tools.cannotOpen"),
     inspectGaps: t("workbench.tools.inspectGaps"),
