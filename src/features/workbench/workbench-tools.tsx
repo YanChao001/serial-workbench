@@ -55,9 +55,9 @@ import {
   builtinCommandSequenceAction,
   commandSequenceAction,
   readSequenceCursor,
-  readAutomationCursor,
+  verifyAutomationSession,
 } from "./sequence-workbench-model";
-import { requireNoFileProtocol } from "./session-write";
+import { canWriteSession } from "./session-write";
 import { RepeatSendTool } from "./repeat-send-tool";
 import { CalendarScheduleTool } from "./calendar-schedule-tool";
 import { calendarActionIds } from "./calendar-tool-model";
@@ -748,6 +748,12 @@ export function WorkbenchTools({
   ) {
     const target = context.target;
     const session = context.session;
+    // 权限检查可能晚于会话变更，先核权再核对 Host 当前快照。
+    const verify = async (input: HostInvocation, signal?: AbortSignal) => {
+      if (!connection || !session) throw { code: "AUTOMATION_SESSION_CHANGED" };
+      await requireAllowed(input, signal);
+      await verifyAutomationSession(connection, input.target, session, signal);
+    };
     const access =
       ready &&
       target?.sessionId &&
@@ -761,7 +767,11 @@ export function WorkbenchTools({
               host.state.devices.find(
                 (device) => device.deviceId === session.deviceId,
               )?.systemName ?? session.deviceId,
-            invoke,
+            async invoke(input: HostInvocation, signal?: AbortSignal) {
+              await verify(input, signal);
+              signal?.throwIfAborted();
+              return host.invoke(input, signal);
+            },
             waitForOperation: host.waitForOperation,
             readFile: host.readFile,
             cancel: onCancelOperation,
@@ -793,7 +803,8 @@ export function WorkbenchTools({
             key={JSON.stringify([key, context.revealedOperationId])}
             access={
               access &&
-              session?.txGate === "ready" &&
+              session &&
+              canWriteSession(session) &&
               run &&
               registered("swb.builtin.automation.script")
                 ? {
@@ -907,27 +918,7 @@ export function WorkbenchTools({
                       params: { ...params, sessionRevision: session.revision },
                       executionMode: "independent",
                     };
-                    const [current] = await Promise.all([
-                      connection.client.query(
-                        connection.buildQuery("session.get", access.target),
-                        signal,
-                      ),
-                      requireAllowed(input, signal),
-                    ]);
-                    signal.throwIfAborted();
-                    if (
-                      connection.attachment.hostId !== access.target.hostId ||
-                      current.kind !== "session" ||
-                      current.value.sessionId !== access.target.sessionId ||
-                      current.value.sessionEpoch !==
-                        access.target.sessionEpoch ||
-                      current.value.state !== "open" ||
-                      current.value.readOnly ||
-                      current.value.txGate !== "ready" ||
-                      current.value.revision !== session.revision
-                    )
-                      throw { code: "REVISION_CONFLICT" };
-                    requireNoFileProtocol(current.value);
+                    await verify(input, signal);
                     return input;
                   },
                 }
@@ -952,12 +943,10 @@ export function WorkbenchTools({
                   scope: key,
                   invoke: host.invoke,
                   checkAction: host.checkAction,
-                  async prepare(definition, effect, signal) {
-                    const startEventSeq = await readAutomationCursor(
+                  async prepare(definition, signal) {
+                    const startEventSeq = await readSequenceCursor(
                       connection,
                       access.target,
-                      session.configurationRevision,
-                      effect,
                       signal,
                     );
                     const input: HostInvocation = {
@@ -966,7 +955,7 @@ export function WorkbenchTools({
                       executionMode: "independent",
                       params: { definition, startEventSeq },
                     };
-                    await requireAllowed(input, signal);
+                    await verify(input, signal);
                     return input;
                   },
                 }
@@ -978,11 +967,25 @@ export function WorkbenchTools({
     if (tool === "commandSequence" || tool === "testSuite") {
       const connection = host.connection;
       const cursorAccess =
-        access && connection
+        access && connection && session
           ? {
               ...access,
-              readCursor: (signal: AbortSignal) =>
-                readSequenceCursor(connection, access.target, signal),
+              async readCursor(signal: AbortSignal, mode?: "upload") {
+                const cursor = await readSequenceCursor(
+                  connection,
+                  access.target,
+                  signal,
+                );
+                // 浏览器文件封存后直接提交，不经过普通动作的 invoke。
+                if (mode === "upload")
+                  await verifyAutomationSession(
+                    connection,
+                    access.target,
+                    session,
+                    signal,
+                  );
+                return cursor;
+              },
             }
           : undefined;
       const actionId = (
@@ -1009,14 +1012,12 @@ export function WorkbenchTools({
                     invoke: host.invoke,
                     cancel: cursorAccess.cancel,
                     async prepareCase(definition, signal) {
-                      const startEventSeq = await readAutomationCursor(
+                      const startEventSeq = await readSequenceCursor(
                         connection,
                         cursorAccess.target,
-                        session.configurationRevision,
-                        "send",
                         signal,
                       );
-                      await requireAllowed(
+                      await verify(
                         {
                           actionId,
                           target: cursorAccess.target,
@@ -1096,7 +1097,7 @@ export function WorkbenchTools({
           session && {
             ...access,
             session,
-            requireAllowed,
+            requireAllowed: verify,
             invoke: host.invoke,
             startEventSeq: modbusStartEventSeq(
               context.sourceItems ?? context.items,

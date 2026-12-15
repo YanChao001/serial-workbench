@@ -3833,6 +3833,8 @@ export const en = {
     "The device is in use or a previous operation is still finishing. Try again shortly.",
   "nativeError.toolExitUnconfirmed":
     "The previous flashing tool may still have access to this port. Close the tool, restart the computer the device is connected to, then retry. Restarting the app or service alone leaves the port locked.",
+  "nativeError.automationSessionChanged":
+    "The session changed or is no longer writable. Nothing was submitted. Check the destination and start again.",
   "nativeError.fileProtocolConflict":
     "A file protocol took exclusive control of this session. Restart sending after it finishes.",
   "nativeError.hostBusy": "The local service is busy. Try again shortly.",

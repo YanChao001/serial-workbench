@@ -186,7 +186,7 @@ test("keeps an accepted cancellation pending until the Host supplies a terminal 
   await expect(stop).toBeHidden();
 });
 
-test("a file protocol lease blocks auto-replies but allows notification rules", async ({
+test("a file protocol lease blocks both effects of a device-modifying rule", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
@@ -209,6 +209,17 @@ test("a file protocol lease blocks auto-replies but allows notification rules", 
   ).toBeVisible();
   expect(await invocations(page)).toHaveLength(0);
   await editor.fill(notification);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = "revoking";
+  });
+  await arm.click();
+  await expect(
+    dialog.getByText(/file protocol took exclusive control/),
+  ).toBeVisible();
+  expect(await invocations(page)).toHaveLength(0);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = undefined;
+  });
   await arm.click();
   await expect(dialog.getByRole("status")).toContainText(
     "Rule matched and returned a notification.",

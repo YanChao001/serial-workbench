@@ -195,17 +195,26 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
 test("a file protocol lease or changed authoritative session revision blocks schedule admission", async ({
   page,
 }) => {
-  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", delayAutomationCheck: 1 },
+  });
   await openSession(page);
   const dialog = await openSchedule(page);
   await dialog
     .getByRole("textbox", { name: "Run at (with UTC offset)" })
     .fill(once);
   await dialog.getByRole("textbox", { name: "Bytes to send (HEX)" }).fill("AA");
+  await dialog.getByRole("button", { name: "Arm schedule" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
   await page.evaluate(() => {
     window.workbenchFixture.automationProtocolLease = "revoking";
+    window.workbenchFixture.releaseAutomationCheck();
   });
-  await dialog.getByRole("button", { name: "Arm schedule" }).click();
+
   await expect(dialog.getByRole("alert")).toContainText(
     /file protocol took exclusive control/,
   );

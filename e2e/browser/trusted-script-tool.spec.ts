@@ -18,6 +18,7 @@ async function openScript(page: Page, state: "ready" | "held", narrow = false) {
     narrow ? { width: 420, height: 530 } : { width: 1240, height: 760 },
   );
   await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
     language: narrow ? "zh" : "en",
     theme: narrow ? "dark" : "light",
     device: {
@@ -65,6 +66,56 @@ const submitted = (page: Page) =>
     }),
     actionId,
   );
+
+test("protocol ownership retires script confirmation without running the draft", async ({
+  page,
+}) => {
+  const dialog = await openScript(page, "ready");
+  const editor = dialog.getByRole("textbox", { name: "Source code" });
+  const source = "export default async () => 1;";
+  await editor.fill(source);
+  const review = dialog.getByRole("button", { name: "Review and run…" });
+  await review.click();
+  const confirmation = page.getByRole("dialog", {
+    name: "Confirm script execution",
+  });
+  await expect(confirmation).toBeVisible();
+  const snapshot = { ...session(), deviceId: "virtual:echo" };
+  const publish = (value: ReturnType<typeof session>) =>
+    page.evaluate(
+      (snapshot) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(snapshot) as ReturnType<typeof session>,
+        ),
+      JSON.stringify(value),
+    );
+  expect(
+    await publish({
+      ...snapshot,
+      revision: "2",
+      lease: {
+        kind: "file_protocol",
+        state: "active",
+        leaseId: "transfer",
+        actorId: "sender",
+        sessionId: snapshot.sessionId,
+        sessionEpoch: snapshot.sessionEpoch,
+        ownerOperationId: "operation",
+        executionMode: "independent",
+        expiresAtMonoNs: "5000",
+      },
+    }),
+  ).toBe(1);
+  await expect(confirmation).toBeHidden();
+  await expect(review).toBeDisabled();
+  expect(await publish({ ...snapshot, revision: "3" })).toBe(1);
+  await expect(review).toBeEnabled();
+  await expect(confirmation).toBeHidden();
+  await expect(editor).toHaveText(source);
+  expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  await review.click();
+  await expect(confirmation).toBeVisible();
+});
 
 test("explicit native intent binds exact source and renders the verified result", async ({
   page,

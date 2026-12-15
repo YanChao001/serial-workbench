@@ -110,6 +110,28 @@ it("seals one upload for two file slots and checks a lost sequence reply with th
     ],
     readCursor,
   };
+  const conflict = { code: "FILE_PROTOCOL_CONFLICT" };
+  await expect(
+    sendBrowserSequence(
+      sender,
+      target,
+      {
+        ...draft,
+        readCursor: async () => {
+          throw conflict;
+        },
+      },
+      vi.fn(),
+      new AbortController().signal,
+    ),
+  ).rejects.toEqual(conflict);
+  expect(hasPendingBrowserSequence(sender, target)).toBe(false);
+  expect(
+    request.mock.calls.flatMap(([call]) =>
+      call.method === "browser.fileHandoff" ? [call.params.kind] : [],
+    ),
+  ).toEqual(["begin", "append", "seal", "discard"]);
+  request.mockClear();
   await expect(
     sendBrowserSequence(
       sender,

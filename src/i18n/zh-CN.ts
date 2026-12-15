@@ -3494,6 +3494,8 @@ export const zhCN = {
   "nativeError.deviceBusy": "设备正在使用或上次操作尚未结束，请稍后重试。",
   "nativeError.toolExitUnconfirmed":
     "上次的烧录工具可能仍可访问此端口。请关闭该工具，重启连接设备的电脑后重试。单独重启工作台或本机服务后，端口仍会锁定。",
+  "nativeError.automationSessionChanged":
+    "会话已变化或暂不可写，本次未提交。请核对目标后重新启动。",
   "nativeError.fileProtocolConflict":
     "文件协议独占了此会话。请在协议结束后重新启动发送。",
   "nativeError.hostBusy": "本机服务忙，请稍后重试。",

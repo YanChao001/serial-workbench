@@ -87,7 +87,7 @@ type Access = Pick<
 > & {
   target: Target;
   port: string;
-  readCursor: (signal: AbortSignal) => Promise<string>;
+  readCursor: (signal: AbortSignal, mode?: "upload") => Promise<string>;
   pickSequenceFile?: (
     signal: AbortSignal,
   ) => Promise<SelectedFileResource | null>;
@@ -601,7 +601,7 @@ export function CommandSequenceTool({
           {
             definition: runtimeDefinition,
             files: browserFiles,
-            readCursor: access.readCursor,
+            readCursor: (signal) => access.readCursor(signal, "upload"),
           },
           (progress) => {
             if (!signal.aborted)

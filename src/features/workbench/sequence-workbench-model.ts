@@ -2,6 +2,7 @@ import {
   ContractValidationError,
   parseReply,
   type Operation,
+  type SessionSnapshot,
   type Target,
 } from "@serial-workbench/contracts";
 import { requireNoFileProtocol } from "./session-write";
@@ -93,33 +94,35 @@ export async function readSequenceCursor(
   return String(next);
 }
 
-export async function readAutomationCursor(
+// 自动化动作声明了 device.modify，Host 在动作接纳时检查独占，不区分规则的具体效果。
+export async function verifyAutomationSession(
   connection: HostConnection,
   target: Target,
-  configurationRevision: string,
-  effect: "send" | "notify" | "action",
-  signal: AbortSignal,
+  expected: SessionSnapshot,
+  signal?: AbortSignal,
 ) {
-  const cursor = await readSequenceCursor(connection, target, signal);
   const result = await connection.client.query(
     connection.buildQuery("session.get", target),
     signal,
   );
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   if (
+    connection.attachment.hostId !== target.hostId ||
     result.kind !== "session" ||
     result.value.sessionId !== target.sessionId ||
-    result.value.sessionEpoch !== target.sessionEpoch ||
-    result.value.state !== "open" ||
-    result.value.readOnly ||
-    result.value.txGate !== "ready" ||
-    result.value.configurationRevision !== configurationRevision
+    result.value.sessionEpoch !== target.sessionEpoch
   )
-    throw new ContractValidationError(
-      "Automation session configuration changed",
-    );
-  if (effect === "send") requireNoFileProtocol(result.value);
-  return cursor;
+    throw { code: "AUTOMATION_SESSION_CHANGED" };
+  const current = result.value;
+  requireNoFileProtocol(current);
+  if (
+    current.state !== "open" ||
+    current.readOnly ||
+    current.txGate !== "ready" ||
+    current.configurationRevision !== expected.configurationRevision ||
+    current.revision !== expected.revision
+  )
+    throw { code: "AUTOMATION_SESSION_CHANGED" };
 }
 
 function path(value: unknown): value is string {

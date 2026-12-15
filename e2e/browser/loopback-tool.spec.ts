@@ -71,6 +71,17 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await expect(start).toBeDisabled();
   await size.fill("64");
   await expect(dialog.getByText("The test will send 256 B.")).toBeVisible();
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = "revoking";
+  });
+  await start.click();
+  await expect(
+    dialog.getByText(/file protocol took exclusive control/),
+  ).toBeVisible();
+  expect(await starts(page)).toHaveLength(0);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = undefined;
+  });
   await start.click();
   await expect(dialog.getByText("Loopback measurement complete")).toBeVisible();
   await expect(dialog.getByText("0 / 1,536")).toBeVisible();
