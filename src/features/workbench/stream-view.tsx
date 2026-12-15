@@ -918,7 +918,7 @@ export function StreamView({
           displayIndex,
           kind: "gap",
           gapKey: gapKey(itemIndex),
-          text: `${reason} [${range.start}, ${range.end})`,
+          text: `${labels.captureProvenance.gapReasons[reason]} [${range.start}, ${range.end})`,
         };
       }
       const event = item.event;
@@ -929,7 +929,7 @@ export function StreamView({
           displayIndex,
           kind: "gap",
           gapKey: gapKey(itemIndex),
-          text: `${reason}${range ? ` [${range.start}, ${range.end})` : ""}`,
+          text: `${labels.captureProvenance.gapReasons[reason]}${range ? ` [${range.start}, ${range.end})` : ""}`,
         };
       }
       if (event.kind === "rx") {

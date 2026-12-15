@@ -14,6 +14,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import * as base64 from "@/lib/base64";
 import { ReceiveHistoryBuffer } from "@/lib/receive-history";
 import { en } from "@/i18n/en";
+import { zhCN } from "@/i18n/zh-CN";
+import { captureProvenanceLabels } from "./capture-provenance-labels";
 import { createTranslator } from "@/i18n/translate";
 import { StreamView } from "./stream-view";
 import { workbenchLayoutLabels } from "./layout-labels";
@@ -306,7 +308,7 @@ it.each(["accepted", "partial", "unknown", "rejected"] as const)(
     fireEvent.click(screen.getByRole("button", { name: labels.receipt }));
     expect(screen.getByText(labels[outcome])).toBeVisible();
     expect(screen.getByText(labels.peerUnconfirmed)).toBeInTheDocument();
-    expect(screen.getByText(/reader_overflow/)).toBeInTheDocument();
+    expect(screen.getByText(/Reader queue overflow/)).toBeInTheDocument();
     if (outcome === "partial" || outcome === "unknown")
       expect(
         screen.getByText("Bytes accepted by backend: [0, 2)"),
@@ -886,7 +888,8 @@ it("locates HEX matches by original byte offset and displays a real reader gap",
       missingEventRange: { start: "3", end: "7" },
     },
   };
-  render(<StreamView items={[first, second, gap]} labels={labels} />);
+  const items = [first, second, gap];
+  const view = render(<StreamView items={items} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: "Search bytes" }));
   fireEvent.click(screen.getByRole("radio", { name: "HEX Search bytes" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Search bytes" }), {
@@ -897,7 +900,18 @@ it("locates HEX matches by original byte offset and displays a real reader gap",
   await waitFor(() =>
     expect(screen.getByRole("status")).toHaveTextContent("Offset 5"),
   );
-  expect(screen.getByText(/reader_overflow/)).toHaveTextContent("[3, 7)");
+  expect(screen.getByText(/Reader queue overflow/)).toHaveTextContent("[3, 7)");
+  view.rerender(
+    <StreamView
+      items={items}
+      labels={{
+        ...labels,
+        captureProvenance: captureProvenanceLabels(createTranslator(zhCN)),
+      }}
+    />,
+  );
+  expect(screen.getByText("读取队列溢出 [3, 7)")).toBeVisible();
+  expect(screen.queryByText(/Reader queue overflow/)).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Search bytes" })).toHaveFocus();
   expect(document.querySelector('[data-offset="0"]')).toHaveTextContent(
     "HelloWorld",

@@ -4197,6 +4197,9 @@ export const en = {
   "workbench.guide.applyEncoding": "Use encoding and view text",
   "workbench.guide.latestSourceGap":
     "Latest source gap in this subscription (event sequence)",
+  "workbench.guide.readerOverflow": "Reader queue overflow",
+  "workbench.guide.captureOverflow": "Capture queue overflow",
+  "workbench.guide.capturePaused": "Capture paused",
   "workbench.guide.backendLoss": "Backend loss",
   "workbench.guide.networkLoss": "Network loss",
   "workbench.guide.redactedGap": "Redacted data",

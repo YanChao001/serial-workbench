@@ -125,7 +125,7 @@ function recordFacts({ entry }: CaptureRecord, labels: Labels): Fact[] {
         case "gap": {
           const gap = event.payload;
           rows.push(
-            [labels.kind, labels.gap + " · " + gap.reason],
+            [labels.kind, labels.gap + " · " + labels.gapReasons[gap.reason]],
             [
               labels.direction,
               (gap.direction ?? gap.missingByteRange?.direction)?.toUpperCase(),
@@ -164,7 +164,7 @@ function recordFacts({ entry }: CaptureRecord, labels: Labels): Fact[] {
     case "reader_gap": {
       const gap = entry.value;
       rows.push(
-        [labels.kind, labels.gap + " · " + gap.reason],
+        [labels.kind, labels.gap + " · " + labels.gapReasons[gap.reason]],
         [labels.missingEvents, interval(gap.missingEventRange)],
         [
           labels.bytes,

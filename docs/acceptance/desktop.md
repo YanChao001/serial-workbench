@@ -28,7 +28,11 @@ Arduino 发送 `READ` 加 CRLF，核对 `3.250` 及 CRLF。Arduino 真板上传�
 
 Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.13.0。签名终端 0.1.3、签名参考图表 0.1.5 与两份原签名 0.1.2 归档均通过。加载期间工作台从 `zh-CN` 切换到 `en`，现行视图进入 `en`，0.1.2 保持 `zh-CN`。四组均核对原读连接继续收取并确认数据，关闭、重开和撤销信任按各自的场景核对。日志和浏览器、Host 收据在 `.cache/plugin-view-locale/rerun/`。
 
-`pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 的两项无头用例通过。终端用例运行实际 `shell.js`，收到首个快照请求后暂缓响应，切换壳语言再释放，在同一 iframe 核对插件语言和后续 Raw。另有 18 项词典和插件视图单测通过。隔离桌面终端场景仍需在候选上核对主窗口保存设置、Wry 就绪时读取最终提交语言及同一视图确认后续字节。
+`pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 的两项无头用例通过。终端用例运行实际 `shell.js`，收到首个快照请求后暂缓响应，切换壳语言再释放，在同一 iframe 核对插件语言和后续 Raw。另有 18 项词典和插件视图单测通过。
+
+[四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。仍需在 Wry 加载期间切换语言，验证就绪时使用最后一次保存的值。
+
+工作台接收历史、缺失数据诊断和录制来源共用中英文缺口原因。切换语言后核对原缺失区间与搜索焦点。裁剪历史后当前订阅保留诊断，切换订阅后清除。原始事件与录制文件保留契约中的原因代码。
 
 ## 签名主题
 

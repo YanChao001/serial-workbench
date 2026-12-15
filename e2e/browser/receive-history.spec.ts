@@ -119,7 +119,7 @@ test("shows one gap and continues when retention advances during subscription", 
   const log = page
     .getByRole("region", { name: "Receive", exact: true })
     .getByRole("log");
-  const gap = log.getByText("reader_overflow [1, 11)", { exact: true });
+  const gap = log.getByText("Reader queue overflow [1, 11)", { exact: true });
   await expect(gap).toBeVisible();
   await page.evaluate(
     (items) => window.workbenchFixture.emitRaw(items),
@@ -132,13 +132,13 @@ test("shows one gap and continues when retention advances during subscription", 
   await expect(log).toContainText("packet-0001");
   const dialog = await openMissingData(page);
   await expect(
-    dialog.getByText("reader_overflow [1, 11)", { exact: true }),
+    dialog.getByText("Reader queue overflow [1, 11)", { exact: true }),
   ).toBeVisible();
   await expect(dialog.getByText("11", { exact: true })).toBeVisible();
   await expect(dialog.getByText("0", { exact: true })).toHaveCount(2);
   await replaceRawReader(page);
   await expect(
-    dialog.getByText("reader_overflow [1, 11)", { exact: true }),
+    dialog.getByText("Reader queue overflow [1, 11)", { exact: true }),
   ).toHaveCount(0);
   await expect(dialog.getByText("0", { exact: true })).toHaveCount(2);
   await expect(log).toContainText("packet-0001");
@@ -148,7 +148,7 @@ test("shows one gap and continues when retention advances during subscription", 
   );
   await expect(log).toContainText("packet-0002");
   await expect(
-    dialog.getByText("reader_overflow [1, 11)", { exact: true }),
+    dialog.getByText("Reader queue overflow [1, 11)", { exact: true }),
   ).toHaveCount(0);
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),

@@ -602,7 +602,7 @@ it("keeps the latest reader gap distinct from retained counts and hides it outsi
   expect(screen.queryByText(labels.noIssues)).not.toBeInTheDocument();
   await chooseProblem("Missing data");
   expect(screen.getAllByText("0", { exact: true })).toHaveLength(2);
-  expect(screen.getByText("reader_overflow [2, 5)")).toBeInTheDocument();
+  expect(screen.getByText("Reader queue overflow [2, 5)")).toBeInTheDocument();
   expect(
     screen.getByText(labels.latestSourceGap).nextElementSibling,
   ).toHaveTextContent(
@@ -626,7 +626,7 @@ it("keeps the latest reader gap distinct from retained counts and hides it outsi
     },
   ]) {
     rerender(<DiagnosticPanel {...props} {...mismatch} />);
-    expect(screen.queryByText(/reader_overflow/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reader queue overflow/)).not.toBeInTheDocument();
     expect(screen.queryByText(labels.latestSourceGap)).not.toBeInTheDocument();
     expect(screen.queryByText("Next event")).not.toBeInTheDocument();
   }
