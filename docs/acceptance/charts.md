@@ -587,6 +587,10 @@ Windows x64 在 `5febc487` 的正反八组中各收齐 49,152 字节，零发送
 
 ### 逐段写入与帧采样
 
+**输入派发与主帧。** 在构建时设置 `VITE_SWB_TRACE_APPEND=1`，运行时开启 `SWB_TEST_RECEIVE_TASKS=1` 和 `SWB_TEST_RECEIVE_TAIL_INPUT=1`。用 `node scripts/ci-receive.mjs <收据目录>` 核对完整录制与中途停录。`mainThreadMs.dispatchTimingVersion=1` 时，排队和送达后的窗口分别记录全部事件派发与布局、整形的交集（`dispatchLayout`、`dispatchShape`），主帧任务内的整形（`frameTaskShape`）及两者共有的整形（`dispatchFrameShape`）。合计整形覆盖时须扣除共有部分。零值省略，旧收据无版本时交集未知。时间重叠无法确定由哪个控件触发。
+
+Windows 受控二进制流完整录制与中途停录共 16 次输入，只有中停末段按键超过 100 ms。该次共 215.7 ms，送达前排队 142.8 ms，其中 131.4 ms 与主帧强制整形重叠，未与事件派发重叠。送达后 72.9 ms 内，派发与布局重叠 6.7 ms，派发和主帧共有 0.36 ms 整形。下轮对照排队前最近一次正文续写和主帧强制布局，保留正常输入样本。单轮结果仅用于定位。
+
 主线程跟踪开启时，输入的 `mainThreadMs.queue` 和 `afterDelivery` 分别记录事件排队、送达到下一帧的耗时。`followRead` 只计跟随首次读取 `clientHeight`，`followLayout` 和 `followShape` 分别为与布局和文字整形重叠的时间。三者不能相加。新收据省略零值，旧收据缺少这些字段时无法判断跟随耗时。
 
 Windows 四倍降速下两轮完整录制和中停中，八次末段操作有三次超过 100 ms。182 ms 的按键排队期间布局占 135 ms。176 ms 的按键送达后事件派发占 143 ms，同阶段布局占 74 ms。312 ms 的指针操作排队期间布局占 242 ms。三次跟随首次读取与布局均无重叠，仅指针排队期间观察到 0.2 ms 读取。不能据此排除其他几何读取。

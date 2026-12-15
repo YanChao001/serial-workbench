@@ -38,6 +38,7 @@ test("receive trace clips nested work to both phases on the marked thread only",
     { ...task, name: "arbitrary-page-mark" },
   );
   assert.deepEqual(report.controls[0].mainThreadMs, {
+    dispatchTimingVersion: 1,
     queue: { task: 5, layout: 2 },
     queueInDeliveryTask: { task: 5, layout: 2 },
     afterDelivery: { task: 10, layout: 7 },
@@ -46,6 +47,7 @@ test("receive trace clips nested work to both phases on the marked thread only",
     afterDeliveryLater: {},
   });
   assert.deepEqual(report.tailControls[0].mainThreadMs, {
+    dispatchTimingVersion: 1,
     queue: { task: 1 },
     queueInDeliveryTask: { task: 1 },
     afterDelivery: { task: 4 },
@@ -249,6 +251,8 @@ test("receive input separates frame work from the task delivering the event", ()
   const traceEvents = [
     mark,
     span("RunTask", 11, 15),
+    span("Layout", 7, 15),
+    { ...span("Layout", 0, 20), tid: 99 },
     {
       ...span("EventDispatch", 10, 14),
       args: { data: { type: "keydown", key: "private" } },
@@ -287,6 +291,14 @@ test("receive input separates frame work from the task delivering the event", ()
     afterDelivery: 2,
   });
   assert.equal(queue.keydownForcedShape, 2);
+  assert.equal(queue.dispatchLayout, 5);
+  assert.equal(queue.dispatchShape, 4);
+  assert.equal(queue.frameTaskShape, 6);
+  assert.equal(queue.dispatchFrameShape, 1);
+  assert.equal(afterDelivery.dispatchLayout, 2);
+  assert.equal(afterDelivery.dispatchShape, 2);
+  assert.equal(afterDelivery.frameTaskShape, undefined);
+  assert.equal(afterDelivery.dispatchFrameShape, undefined);
   assert.equal(afterDelivery.inputForcedShape, undefined);
   assert.ok(!JSON.stringify(report).includes("private"));
   assert.equal(queue.forcedShape, 8);

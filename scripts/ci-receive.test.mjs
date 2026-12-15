@@ -21,6 +21,44 @@ const timing = {
   frameProbe: { pageStartMs: 100, longFrames: null },
 };
 
+test("input dispatch and frame shaping share only observed shaping time", () => {
+  const queue = {
+    dispatch: 30,
+    layout: 20,
+    dispatchLayout: 10,
+    shapeText: 25,
+    frameTask: 35,
+    dispatchShape: 15,
+    frameTaskShape: 20,
+    dispatchFrameShape: 10,
+  };
+  const measure = (change = {}, dispatchTimingVersion = 1) =>
+    inputTiming(
+      {
+        ...sample,
+        mainThreadMs: { dispatchTimingVersion, queue: { ...queue, ...change } },
+      },
+      timing,
+    );
+  measure();
+  for (const change of [
+    { dispatchLayout: 9 },
+    { dispatchShape: 14 },
+    { frameTaskShape: 19 },
+    { dispatchFrameShape: 9 },
+    { dispatchFrameShape: 16 },
+    { dispatchFrameShape: undefined },
+    { dispatch: null },
+    { frameTask: Infinity },
+  ])
+    assert.throws(() => measure(change));
+  assert.throws(() => measure({}, 2));
+  inputTiming(
+    { ...sample, mainThreadMs: { queue: { dispatch: 30, layout: 20 } } },
+    timing,
+  );
+});
+
 test("input follow reads intersect layout and shaping within each phase", () => {
   const measure = (mainThreadMs) =>
     inputTiming({ ...sample, mainThreadMs }, timing);
