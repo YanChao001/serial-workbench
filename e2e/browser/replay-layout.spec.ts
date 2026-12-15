@@ -339,6 +339,10 @@ test("replay chart traces a compacted and filtered field to both original captur
     page.getByText(en["workbench.gapHelp"], { exact: true }).first(),
   ).toBeHidden({ timeout: 12000 });
   await expect(bus.getByText("94 B observed", { exact: true })).toBeVisible();
+  const trend = bus.getByRole("group", { name: "Bus load trend" });
+  await expect(trend.getByRole("button")).toHaveAccessibleName(
+    /Rate unavailable/,
+  );
   await bus.screenshot({ path: info.outputPath("replay-bus-gaps.png") });
   await dialog.getByText("Bus load", { exact: true }).click();
   const drawn = chart.getByRole("img");

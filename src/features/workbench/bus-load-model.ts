@@ -6,6 +6,7 @@ import {
   ProtocolFieldError,
   type compileProtocolFields,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
+import { sameJsonValue } from "./workspace-model";
 import { retainedSource } from "./field-chart-model";
 import type { FramingInspection } from "./framing-anomalies-model";
 
@@ -113,8 +114,11 @@ export function busLoad(
     if (item.kind !== "source") continue;
     const event = item.event;
     const seq = parseU64(event.eventSeq);
-    if (seq !== undefined && sameSessionIdentity(event, target))
-      events.set(seq, event);
+    if (seq === undefined || !sameSessionIdentity(event, target)) continue;
+    // 原批重投只计一次。相同序号的来源或内容冲突时不能任取一条。
+    const previous = events.get(seq);
+    if (previous && !sameJsonValue(previous, event)) return undefined;
+    events.set(seq, event);
   }
   const sequences = [...events.keys()].sort((left, right) =>
     left < right ? -1 : left > right ? 1 : 0,
@@ -240,10 +244,12 @@ export function busLoad(
     (frameStartSeq !== undefined &&
       frameStartTime !== undefined &&
       tick.get(frameStartSeq - 1n) === frameStartTime);
+  const resolutionTooCoarse = resolution > width;
   for (const bucket of buckets) {
     const start = origin + bucket.offsetMs * 1_000_000n;
     const end = start + width;
-    bucket.complete = bucket.gaps.size === 0 && end <= observedThrough;
+    bucket.complete =
+      !resolutionTooCoarse && bucket.gaps.size === 0 && end <= observedThrough;
     bucket.framesComplete =
       bucket.complete &&
       unresolved === 0 &&
@@ -255,10 +261,30 @@ export function busLoad(
   return {
     clock: first.time.clockId,
     resolution: String(resolution),
+    resolutionTooCoarse,
     origin: String(origin),
     observedThrough: String(observedThrough),
     buckets,
     unresolved,
     hasCodec: Boolean(codec),
+  };
+}
+
+export function busRates(
+  bucket: BusBucket,
+  interval: BusInterval,
+  hasCodec: boolean,
+) {
+  const factor = BigInt(1000 / interval);
+  return {
+    received: bucket.complete ? bucket.receivedBytes * factor : undefined,
+    accepted: bucket.complete ? bucket.acceptedBytes * factor : undefined,
+    frames: bucket.framesComplete
+      ? BigInt(bucket.parsedFrames) * factor
+      : undefined,
+    errors:
+      hasCodec && bucket.framesComplete && bucket.parsedFrames > 0
+        ? bucket.failedFrames / bucket.parsedFrames
+        : undefined,
   };
 }
