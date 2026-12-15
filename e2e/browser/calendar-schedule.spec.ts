@@ -251,7 +251,7 @@ test("a late cancellation error belongs to the previous task", async ({
       action,
       state: "held",
       delayFirstCancellationReply: true,
-      delaySecondCalendarCheck: true,
+      delayAutomationCheck: 2,
     },
   });
   await openSession(page);
@@ -279,7 +279,9 @@ test("a late cancellation error belongs to the previous task", async ({
   );
   await arm.click();
   await expect
-    .poll(() => page.evaluate(() => window.workbenchFixture.calendarCheckHeld))
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
     .toBe(true);
   await page.evaluate(() =>
     window.workbenchFixture.releaseAutomationCancelReply(),
@@ -289,7 +291,7 @@ test("a late cancellation error belongs to the previous task", async ({
       page.evaluate(() => window.workbenchFixture.automationCancelReplyHeld),
     )
     .toBe(false);
-  await page.evaluate(() => window.workbenchFixture.releaseCalendarCheck());
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
   await expect(dialog.getByRole("status")).toContainText(
     "Task fixture-calendar-2",
   );

@@ -1088,8 +1088,12 @@ export function WorkbenchTools({
         key={key}
         pending={context.pendingRepeat}
         access={
-          access && {
+          access &&
+          session && {
             ...access,
+            session,
+            requireAllowed,
+            invoke: host.invoke,
             startEventSeq: modbusStartEventSeq(
               context.sourceItems ?? context.items,
               access.target,

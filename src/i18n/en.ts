@@ -2830,6 +2830,8 @@ export const en = {
     "Enter complete HEX bytes. Each field supports up to 256 bytes.",
   "repeatSend.invalidTiming":
     "Check the round count, delays and timeouts. Jitter must be below half the period.",
+  "repeatSend.changed":
+    "The session or send action changed. Nothing was submitted. Check the destination and start again.",
   "repeatSend.start": "Start scheduled send",
   "repeatSend.cancel": "Stop scheduled send",
   "repeatSend.submitting": "Submitting the schedule to Host…",

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   ContractValidationError,
   type Operation,
+  type SessionSnapshot,
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
@@ -9,7 +10,11 @@ import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
-import type { HostContextValue } from "@/providers/host-context";
+import { canWriteSession } from "./session-write";
+import type {
+  HostContextValue,
+  HostInvocation,
+} from "@/providers/host-context";
 import { useI18n, type DictKey } from "@/providers/i18n";
 import {
   initialRepeatSendDraft,
@@ -25,7 +30,7 @@ import {
 } from "./repeat-send-model";
 
 type Run =
-  | { phase: "idle" | "starting" }
+  | { phase: "idle" | "starting" | "changed" }
   | { phase: "running"; admitted: Operation }
   | { phase: "unobserved"; admitted: Operation; code?: string }
   | { phase: "finished"; id: string; result: RepeatSendResult }
@@ -38,8 +43,18 @@ type Access = Pick<
   target: Target;
   port: string;
   startEventSeq: string;
+  session: SessionSnapshot;
+  requireAllowed: (input: HostInvocation, signal: AbortSignal) => Promise<void>;
   cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
 };
+
+const blockedLabels = {
+  ready: "nativeError.fileProtocolConflict",
+  configuration_pending: "workbench.configurationPending",
+  control_unknown: "workbench.controlUnknown",
+  closing: "workbench.closing",
+  disconnected: "workbench.disconnected",
+} as const;
 
 type NumericSetting =
   | "periodMs"
@@ -131,7 +146,7 @@ export function RepeatSendTool({
   const [cancelError, setCancelError] = useState<string>();
   const request = useRef<AbortController | null>(null);
   const stopRequest = useRef<AbortController | null>(null);
-  useEffect(
+  useLayoutEffect(
     () => () => {
       request.current?.abort();
       stopRequest.current?.abort();
@@ -139,6 +154,13 @@ export function RepeatSendTool({
     [],
   );
 
+  const session = access?.session;
+  const blocked = session && !canWriteSession(session);
+  // 授权等待期间门控关闭后又恢复，也不能补交旧的启动请求。已接纳任务继续观察。
+  const admissionVersion = useRef(0);
+  useLayoutEffect(() => {
+    admissionVersion.current++;
+  }, [session?.revision, blocked, actionId]);
   const target = access?.target;
   const active = target
     ? operations.reduce<Operation | undefined>(
@@ -244,7 +266,14 @@ export function RepeatSendTool({
   }
 
   async function start() {
-    if (!access || !actionId || !prepared.params || busy || request.current)
+    if (
+      !access ||
+      blocked ||
+      !actionId ||
+      !prepared.params ||
+      busy ||
+      request.current
+    )
       return;
     const controller = new AbortController();
     request.current = controller;
@@ -253,15 +282,20 @@ export function RepeatSendTool({
     setCancelId(undefined);
     setCancelError(undefined);
     try {
-      const accepted = await access.invoke(
-        {
-          actionId,
-          target: access.target,
-          params: prepared.params,
-          executionMode: "independent",
-        },
-        signal,
-      );
+      const input: HostInvocation = {
+        actionId,
+        target: access.target,
+        params: prepared.params,
+        executionMode: "independent",
+      };
+      const version = admissionVersion.current;
+      await access.requireAllowed(input, signal);
+      signal.throwIfAborted();
+      if (version !== admissionVersion.current) {
+        setRun({ phase: "changed" });
+        return;
+      }
+      const accepted = await access.invoke(input, signal);
       signal.throwIfAborted();
       if (
         accepted.actionId !== actionId ||
@@ -348,6 +382,11 @@ export function RepeatSendTool({
         </p>
       ) : (
         <p>{t("repeatSend.selectSession")}</p>
+      )}
+      {blocked && (
+        <p className="text-sm text-muted-foreground">
+          {t(blockedLabels[session.txGate])}
+        </p>
       )}
       {!actionId && (
         <p className="text-sm text-muted-foreground">
@@ -446,7 +485,7 @@ export function RepeatSendTool({
           type="button"
           onClick={() => void start()}
           size="sm"
-          disabled={!access || !actionId || !prepared.params || busy}
+          disabled={!access || blocked || !actionId || !prepared.params || busy}
         >
           {t("repeatSend.start")}
         </Button>
@@ -479,6 +518,9 @@ export function RepeatSendTool({
         <p role="alert">{nativeErrorText({ code: cancelError }, t)}</p>
       )}
       <div role="status" className="grid gap-1 text-sm">
+        {run.phase === "changed" && !current && (
+          <p>{t("repeatSend.changed")}</p>
+        )}
         {run.phase === "starting" && <p>{t("repeatSend.submitting")}</p>}
         {run.phase === "unobserved" && (
           <>

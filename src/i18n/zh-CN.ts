@@ -2583,6 +2583,8 @@ export const zhCN = {
   "repeatSend.preview": "每轮发送 {count} 字节",
   "repeatSend.invalidHex": "请输入完整的 HEX 字节。每个字段最多 256 字节。",
   "repeatSend.invalidTiming": "请检查轮数、延时与超时，抖动须小于半周期。",
+  "repeatSend.changed":
+    "会话或发送动作已变化，任务未提交。请核对目标后重新启动。",
   "repeatSend.start": "开始定时发送",
   "repeatSend.cancel": "停止定时发送",
   "repeatSend.submitting": "正在向 Host 提交定时发送…",
