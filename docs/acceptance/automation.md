@@ -109,7 +109,7 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 武装后先发一个等长的不匹配帧，再把匹配请求分成两段注入。核对单次武装仅回复一次，保存匹配原始字节范围和应答写入回执。等待延时期间的手工发送可以完成，实际应答以同一事务租约完整发送。另在等待中取消、造成原始缺口或改变线路配置，核对零应答且无残留租约。新一次武装使用新游标。
 
-用产品固定 Node 运行 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs`，核对对齐、限值、取消和重新验权。运行 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 检查宽窄界面、定义错误和提交参数。隔离 Host 的签名包首启与重启测试使用独立虚拟对端，核对真实 RX/TX 及并发手工发送的顺序。物理串口和正式发行另行验收。
+用产品固定 Node 运行 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs`，核对对齐、限值、取消和重新验权。运行 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 检查宽窄界面、定义错误和提交参数。PROTO-14 已通过软件验收。[四目标 Host 签名包用例](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028)均核对 `PING` 匹配范围和 1250 ms 延时，独立对端依次收到完整的 `MANUAL`、`PONG`。另在租约获取前后分别注入事件断档、游标过期和会话换代，均应停止应答，已获取的租约须原样归还。物理串口和正式发行另行验收。
 
 ## 规则触发（AUTO-07）
 

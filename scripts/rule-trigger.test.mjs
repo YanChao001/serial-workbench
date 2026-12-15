@@ -32,7 +32,8 @@ const rx = {
 
 function fixture({
   old = false,
-  gapOnEffect = false,
+  configurationChanged = false,
+  readAfterMatch,
   deniedOnEffect = false,
   cancelBeforeWrite = false,
   closedAfterMatch = false,
@@ -84,7 +85,13 @@ function fixture({
           throw Object.assign(new Error("Access changed"), {
             code: "PERMISSION_DENIED",
           });
-        if (gapOnEffect && startEventSeq === "21")
+        if (readAfterMatch && startEventSeq === "21") {
+          const page = readAfterMatch(
+            requests.some(({ actionId }) => actionId === "lease.acquire"),
+          );
+          if (page) return page;
+        }
+        if (configurationChanged && startEventSeq === "21")
           return {
             events: [{ ...rx, kind: "configuration_boundary", eventSeq: "21" }],
             hasMore: false,
@@ -179,7 +186,7 @@ test("historical RX at arm time and a changed configuration cannot trigger seria
     { outcome: "timed_out" },
   );
   assert.deepEqual(historical.requests, []);
-  const changed = fixture({ gapOnEffect: true });
+  const changed = fixture({ configurationChanged: true });
   assert.deepEqual(
     await changed.run({ kind: "send", bytesBase64: "UkVTRVQK" }),
     {
@@ -358,13 +365,63 @@ test("cancel or a changed source during the response delay cannot reserve or wri
   await assert.rejects(cancelled.run(effect), { name: "AbortError" });
   assert.deepEqual(cancelled.requests, []);
 
-  const changed = fixture({ gapOnEffect: true });
+  const changed = fixture({ configurationChanged: true });
   assert.deepEqual(await changed.run(effect), { outcome: "source_changed" });
   assert.deepEqual(changed.requests, []);
   const denied = fixture({ deniedOnEffect: true });
   await assert.rejects(denied.run(effect), { code: "PERMISSION_DENIED" });
   assert.deepEqual(denied.requests, []);
 });
+
+for (const afterLease of [false, true]) {
+  for (const fault of [
+    "skipped event",
+    "expired cursor",
+    "new session epoch",
+  ]) {
+    test(`delayed reply stops on ${fault} ${afterLease ? "after" : "before"} acquiring the lease`, async () => {
+      const { run, requests, readCursors } = fixture({
+        readAfterMatch(acquired) {
+          if (acquired !== afterLease) return;
+          if (fault === "expired cursor")
+            throw Object.assign(new Error("Expired"), {
+              code: "CURSOR_EXPIRED",
+            });
+          const skipped = fault === "skipped event";
+          return {
+            events: [
+              {
+                ...rx,
+                eventSeq: skipped ? "22" : "21",
+                sessionEpoch: skipped ? rx.sessionEpoch : "3",
+              },
+            ],
+            nextEventSeq: skipped ? "23" : "22",
+            hasMore: false,
+          };
+        },
+      });
+      const result = await run({
+        kind: "send",
+        bytesBase64: "UE9ORw==",
+        responseDelayMs: 250,
+      });
+      assert.deepEqual(result, { outcome: "source_changed" });
+      assert.deepEqual(
+        readCursors,
+        afterLease ? ["20", "20", "21", "21"] : ["20", "20", "21"],
+      );
+      assert.deepEqual(
+        requests.map(({ actionId }) => actionId),
+        afterLease ? ["lease.acquire", "lease.release"] : [],
+      );
+      if (afterLease) {
+        assert.equal(requests[1].params.leaseId, "lease-1");
+        assert.deepEqual(requests[1].target, target);
+      }
+    });
+  }
+}
 
 test("invalid response delays fail before observing or acting on the session", async () => {
   for (const responseDelayMs of [-1, 2.5, "250", null, 10001]) {
