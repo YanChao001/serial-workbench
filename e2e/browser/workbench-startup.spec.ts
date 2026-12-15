@@ -86,6 +86,9 @@ test("cold workbench opens a virtual port after loading its initial scripts", as
     "rule-trigger-tool-",
     "rule-trigger-model-",
     "metrics-panel-",
+    "operation-panel-",
+    "transfer-receipts-",
+    "transfer-progress-",
     "encoding-detection-",
     "protocol-fields-",
     "field-chart-model-",
@@ -326,6 +329,7 @@ for (const [name, chunk, trigger, editor] of [
   ["Workspace", "workspace-editor", "Workspace"],
   ["Activity", "activity-panel", "Activity"],
   ["Logs", "workbench-log-panel", "Workspace menu"],
+  ["Tasks", "operation-panel", "Workspace menu"],
   ["Capture and replay tools", "capture-tools", "Capture and replay tools"],
   ["Troubleshooting", "diagnostic-panel", "Workspace menu"],
   [
@@ -369,11 +373,11 @@ for (const [name, chunk, trigger, editor] of [
       release();
     }
     await open();
+    expect(requests()).toBe(1);
     if (editor) {
       await expect(
         dialog.getByRole("textbox", { name: editor, exact: true }),
       ).toBeVisible();
-      expect(requests()).toBe(1);
       return;
     }
     if (name === "Capture and replay tools") {

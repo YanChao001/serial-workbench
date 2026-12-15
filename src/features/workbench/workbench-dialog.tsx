@@ -7,7 +7,6 @@ import type {
 import type { HostContextValue, HostState } from "@/providers/host-context";
 import type { WorkbenchLabels } from "./labels";
 import { CapturePanel } from "./capture-panel";
-import { OperationPanel } from "./operation-panel";
 import type { MetricsReader } from "./metrics-panel";
 import type { ReceiptReader } from "./transfer-receipts";
 
@@ -33,6 +32,10 @@ import {
   dismissWorkbenchPopup,
   WorkbenchDialogExit,
 } from "./workbench-dialog-exit";
+
+const OperationPanel = lazy(async () => ({
+  default: (await import("./operation-panel")).OperationPanel,
+}));
 
 const MetricsPanel = lazy(async () => ({
   default: (await import("./metrics-panel")).MetricsPanel,
