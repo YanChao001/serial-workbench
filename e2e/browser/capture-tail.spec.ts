@@ -916,6 +916,51 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
   await captureEvidence(page, info, "explicit-ref-reopened-1120");
 });
 
+test("delayed Chinese crash recovery enables HEX on the recording before inspecting original RX", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1008, height: 752 });
+  const sample = tail(refA, "RX\r\n");
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    workspace: { ...workspace, captures: [refA] },
+    captureTails: {
+      results: { [refA.id]: { ...sample, containerComplete: true } },
+    },
+  });
+  const { release } = await holdWorkbenchChunk(page, "capture-tail-panel");
+  const tab = page.getByRole("tab", { name: "录制 1 · 只读", exact: true });
+  const view = page.getByRole("region", { name: "录制", exact: true });
+  try {
+    await page.goto("./#/");
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel").getByRole("status")).toBeVisible();
+    await expect(view).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(view.getByText("录制未完成", { exact: true })).toBeVisible();
+  const hex = view.getByRole("radio", { name: "HEX", exact: true });
+  await expect(hex).toBeEnabled();
+  await hex.click();
+  await expect(hex).toBeChecked();
+  await expect
+    .poll(async () =>
+      (
+        await view
+          .locator('[data-direction="rx"] [data-hex-source]')
+          .allTextContents()
+      )
+        .join("")
+        .replace(/\s+/g, ""),
+    )
+    .toBe("52580D0A");
+  await expect(
+    page.getByRole("button", { name: "发送", exact: true }),
+  ).toBeDisabled();
+});
+
 test("closing a recording before its panel loads only reads the remaining tab", async ({
   page,
 }) => {

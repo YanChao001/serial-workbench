@@ -62,7 +62,8 @@ describe("Crash recovery on the real desktop", () => {
     const recordingName = JSON.stringify(recording);
     const panelSelector = "section[aria-label=" + recordingName + "]";
     const panelPath = "//section[@aria-label=" + recordingName + "]";
-    const hex = byText("button[@role='radio']", "HEX", panelPath);
+    // 录制视图延迟挂载，等只读状态出现后再定位控件。
+    const hex = () => byText("button[@role='radio']", "HEX", panelPath);
     try {
       await browser.waitUntil(
         async () =>
@@ -75,7 +76,10 @@ describe("Crash recovery on the real desktop", () => {
             "The recording did not reach the incomplete read-only state",
         },
       );
-      await hex.waitForEnabled({
+      await hex().waitForDisplayed({
+        timeoutMsg: "The recovered recording did not display its HEX control",
+      });
+      await hex().waitForEnabled({
         timeoutMsg:
           "The incomplete read-only recording did not enable its HEX control",
       });
@@ -90,6 +94,17 @@ describe("Crash recovery on the real desktop", () => {
           ),
           panelPresent: Boolean(panel),
           panelHeight: panel?.getBoundingClientRect().height,
+          modes: Array.from(
+            panel?.querySelectorAll(
+              ".workbench-receive-toolbar button[role=radio]",
+            ) ?? [],
+            (button) => ({
+              label: button.textContent?.trim(),
+              disabled: button.matches(":disabled"),
+              checked: button.getAttribute("aria-checked"),
+              visible: button.getClientRects().length > 0,
+            }),
+          ),
           statuses: Array.from(
             panel?.querySelectorAll("[role=status], [role=alert]") ?? [],
             (status) => status.textContent?.trim(),
@@ -120,7 +135,8 @@ describe("Crash recovery on the real desktop", () => {
       );
       throw error;
     }
-    if ((await hex.getAttribute("aria-checked")) !== "true") await click(hex);
+    if ((await hex().getAttribute("aria-checked")) !== "true")
+      await click(hex());
     const expected = Buffer.from(seed.capture.rxBase64, "base64")
       .toString("hex")
       .toUpperCase();
