@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { browser, $ } from "@wdio/globals";
-import { invoke, ready } from "../helpers.mjs";
+import { invoke, ready, windowPlacement } from "../helpers.mjs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execute = promisify(execFile);
+const platform = { linux: "x11", win32: "windows", darwin: "macos" }[
+  process.platform
+];
 import { virtualEchoRawProbe } from "../global-send.mjs";
 
 const position = () =>
@@ -16,7 +23,14 @@ async function ownedWindow(xdo, pid) {
 }
 
 async function moveWindow(xdo, id, point) {
-  await xdo("windowmove", id, String(point.x), String(point.y));
+  if (platform === "x11")
+    await xdo("windowmove", id, String(point.x), String(point.y));
+  else
+    await browser.execute(async ({ x, y }) => {
+      await window.__TAURI__.window
+        .getCurrentWindow()
+        .setPosition(new window.__TAURI__.dpi.PhysicalPosition(x, y));
+    }, point);
   await expectPosition(point);
 }
 
@@ -33,7 +47,34 @@ async function expectPosition(expected) {
   );
 }
 
-async function dragTab(xdo, id, side) {
+async function resize(width, height) {
+  assert.equal((await invoke("set_window_size", { width, height })).ok, true);
+  await browser.waitUntil(
+    async () => {
+      const { value } = await invoke("get_window_geometry");
+      return (
+        Math.abs(value.width - width) <= 1 &&
+        Math.abs(value.height - height) <= 1
+      );
+    },
+    { timeoutMsg: "Could not size the workbench for dragging" },
+  );
+}
+
+// 预留窗口两侧的落点，在小屏工作区也能看到真实的越界手势。
+async function prepareWindow(area) {
+  const { outerSize, scaleFactor } = await windowPlacement();
+  if (area.size.width - outerSize.width >= 64) return;
+  const { value } = await invoke("get_window_geometry");
+  const width = Math.max(
+    value.minWidth,
+    value.width -
+      Math.ceil((96 + outerSize.width - area.size.width) / scaleFactor),
+  );
+  await resize(width, value.height);
+}
+
+async function dragTab(xdo, id, side, pid) {
   const tab = await browser.execute(() => {
     const tab = document.querySelector(
       ".workbench-tablist [role='tab'][aria-selected='true']",
@@ -54,6 +95,25 @@ async function dragTab(xdo, id, side) {
   });
   const origin = await position();
   const end = side === "left" ? origin.x - 16 : origin.x + tab.width + 16;
+  if (platform !== "x11") {
+    // Win32 使用客户区物理像素，macOS Overlay 窗口使用屏幕点。
+    const { scaleFactor } = await windowPlacement();
+    const coordinates =
+      platform === "macos"
+        ? [
+            (origin.x + tab.x) / scaleFactor,
+            (origin.y + tab.y) / scaleFactor,
+            end / scaleFactor,
+          ]
+        : [tab.x, tab.y, end - origin.x];
+    const { stdout } = await execute(
+      process.env.SWB_E2E_FILE_DRAG,
+      ["--session-drag", String(pid), ...coordinates.map(String)],
+      { timeout: 10000, windowsHide: true },
+    );
+    assert.equal(stdout.trim(), "session-drag-complete");
+    return { side, origin, tab, end, scaleFactor, coordinates };
+  }
   assert.equal(await xdo("getactivewindow"), id);
   try {
     await xdo(
@@ -95,31 +155,27 @@ export async function checkSessionDrag(xdo, focusMainWindow, sendDraft) {
   assert.deepEqual(await browser.getWindowHandles(), [main]);
   const { session, read } = await virtualEchoRawProbe();
   await focusMainWindow();
-  const id = await ownedWindow(xdo, pid);
-  const original = await position();
-  const [width, height] = (await xdo("getdisplaygeometry"))
-    .split(/\s+/)
-    .map(Number);
-  const windowSize = () =>
-    browser.execute(() => ({
-      width: Math.round(outerWidth * devicePixelRatio),
-      height: Math.round(outerHeight * devicePixelRatio),
-    }));
-  const size = await windowSize();
-  assert.ok(
-    size.width > 0 && width - size.width >= 64,
-    JSON.stringify({ size, width }),
-  );
+  const id = platform === "x11" ? await ownedWindow(xdo, pid) : undefined;
+  const { position: original, workAreas } = await windowPlacement();
+  const area = workAreas[0];
+  const { width, height } = area.size;
+  const { value: saved } = await invoke("get_window_geometry");
   const steps = [];
   let remembered;
   try {
+    await prepareWindow(area);
+    const { outerSize: size } = await windowPlacement();
+    assert.ok(
+      size.width > 0 && width - size.width >= 64,
+      JSON.stringify({ size, area }),
+    );
     await moveWindow(xdo, id, {
-      x: Math.floor((width - size.width) / 2),
+      x: area.position.x + Math.floor((width - size.width) / 2),
       y: original.y,
     });
     for (const side of ["left", "right"]) {
       await focusMainWindow();
-      const drag = await dragTab(xdo, id, side);
+      const drag = await dragTab(xdo, id, side, pid);
       try {
         await browser.waitUntil(
           async () => (await browser.getWindowHandles()).length === 2,
@@ -140,19 +196,30 @@ export async function checkSessionDrag(xdo, focusMainWindow, sendDraft) {
         await browser.waitUntil(() =>
           browser.execute(() => document.hasFocus()),
         );
-        const secondId = await ownedWindow(xdo, pid);
-        assert.notEqual(secondId, id);
+        const secondId =
+          platform === "x11" ? await ownedWindow(xdo, pid) : undefined;
+        if (secondId) assert.notEqual(secondId, id);
         const current = (await virtualEchoRawProbe()).session;
         assert.equal(current.sessionId, session.sessionId);
         assert.equal(current.sessionEpoch, session.sessionEpoch);
         if (remembered) {
           await expectPosition(remembered);
         } else {
-          const initial = await position();
-          const bounds = await windowSize();
-          const x = initial.x > 48 ? 24 : width - bounds.width - 24;
-          const y = initial.y > 48 ? 24 : height - bounds.height - 24;
-          assert.ok(x >= 0 && y >= 0 && Math.abs(y - initial.y) > 10);
+          await prepareWindow(area);
+          const { position: initial, outerSize: bounds } =
+            await windowPlacement();
+          const left = area.position.x + 12;
+          const right = area.position.x + width - bounds.width - 12;
+          const x =
+            Math.abs(initial.x - left) > Math.abs(initial.x - right)
+              ? left
+              : right;
+          const y =
+            area.position.y + Math.min(24, Math.max(0, height - bounds.height));
+          assert.ok(
+            Math.abs(x - initial.x) > 10,
+            JSON.stringify({ initial, bounds, area }),
+          );
           await moveWindow(xdo, secondId, { x, y });
           remembered = await position();
         }
@@ -180,11 +247,14 @@ export async function checkSessionDrag(xdo, focusMainWindow, sendDraft) {
     }
   } finally {
     await focusMainWindow();
+    const { value: current } = await invoke("get_window_geometry");
+    if (current.width !== saved.width || current.height !== saved.height)
+      await resize(saved.width, saved.height);
     await moveWindow(xdo, id, original);
   }
   mkdirSync("artifacts/e2e/fresh", { recursive: true });
   writeFileSync(
-    "artifacts/e2e/fresh/x11-session-drag.json",
+    `artifacts/e2e/fresh/${platform}-session-drag.json`,
     JSON.stringify(
       { candidate: process.env.GITHUB_SHA, width, height, steps },
       null,

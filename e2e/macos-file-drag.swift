@@ -44,7 +44,7 @@ private func fail(_ message: String) -> Never {
     exit(1)
 }
 
-private func dragPointer(from start: CGPoint, to destination: CGPoint) {
+private func dragPointer(from start: CGPoint, to destination: CGPoint, beginOffset: CGFloat = 32) {
     guard let source = CGEventSource(stateID: .combinedSessionState) else {
         fail("Could not create the macOS pointer source.")
     }
@@ -57,7 +57,7 @@ private func dragPointer(from start: CGPoint, to destination: CGPoint) {
     }
     let move = event(.mouseMoved, at: start)
     let down = event(.leftMouseDown, at: start)
-    let begin = event(.leftMouseDragged, at: CGPoint(x: start.x + 32, y: start.y))
+    let begin = event(.leftMouseDragged, at: CGPoint(x: start.x + beginOffset, y: start.y))
     let arrive = event(.leftMouseDragged, at: destination)
     let up = event(.leftMouseUp, at: destination)
     let session = CGEventTapLocation.cgSessionEventTap
@@ -77,10 +77,9 @@ struct MacFileDrag {
     @MainActor
     static func main() {
         let args = CommandLine.arguments
-        guard ProcessInfo.processInfo.environment["STARTER_E2E_PHASE"] == "fresh",
-              args.count >= 4, let x = Double(args[1]), let y = Double(args[2]),
-              x.isFinite, y.isFinite else {
-            fail("The file drag requires the isolated desktop E2E and fixture paths.")
+        let env = ProcessInfo.processInfo.environment
+        guard env["STARTER_E2E_PHASE"] == "fresh", args.count >= 4 else {
+            fail("Dragging requires the isolated desktop E2E and a target.")
         }
         guard CGPreflightPostEventAccess() else {
             fail("The macOS test session has not authorized posting pointer events.")
@@ -90,6 +89,22 @@ struct MacFileDrag {
               executable.range(of: "serial[- ]workbench", options: [.regularExpression, .caseInsensitive]) != nil,
               let screen = NSScreen.screens.first else {
             fail("Serial Workbench is not the foreground window.")
+        }
+        if args[1] == "--session-drag" {
+            guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "github-hosted",
+                  args.count == 6, args[2] == env["STARTER_E2E_APP_PID"],
+                  let pid = Int32(args[2]), pid > 0, foreground.processIdentifier == pid,
+                  let x = Double(args[3]), let y = Double(args[4]), let endX = Double(args[5]),
+                  x.isFinite, y.isFinite, endX.isFinite, abs(endX - x) > 14 else {
+                fail("Expected the isolated foreground workbench PID and a horizontal tab drag.")
+            }
+            dragPointer(from: CGPoint(x: x, y: y), to: CGPoint(x: endX, y: y),
+                        beginOffset: endX < x ? -14 : 14)
+            print("session-drag-complete")
+            return
+        }
+        guard let x = Double(args[1]), let y = Double(args[2]), x.isFinite, y.isFinite else {
+            fail("Expected a file drop location.")
         }
         let files = args.dropFirst(3).map { URL(fileURLWithPath: $0) }
         guard files.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else {

@@ -726,8 +726,10 @@ export function workbenchChecks() {
   });
 
   if (
-    process.platform === "linux" &&
-    process.env.SWB_E2E_X11_GLOBAL_SEND === "1"
+    (process.platform === "linux" &&
+      process.env.SWB_E2E_X11_GLOBAL_SEND === "1") ||
+    (["win32", "darwin"].includes(process.platform) &&
+      process.env.SWB_E2E_FILE_DRAG)
   ) {
     it("drags the live tab out on both sides and restores the secondary window position without TX", async () => {
       await checkSessionDrag(xdo, focusMainWindow, sendDraft);

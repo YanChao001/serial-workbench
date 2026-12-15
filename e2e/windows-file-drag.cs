@@ -26,6 +26,7 @@ internal static class FileDrag
 
     [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr window, StringBuilder title, int capacity);
     [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr window, ref Point point);
@@ -46,6 +47,12 @@ internal static class FileDrag
             GetWindowText(workbench, title, title.Capacity);
             if (!title.ToString().StartsWith("Serial Workbench", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Serial Workbench is not the foreground window.");
+            if (args[0] == "--session-drag")
+            {
+                DragSession(workbench, args);
+                Console.WriteLine("session-drag-complete");
+                return 0;
+            }
             var destination = new Point(int.Parse(args[0]), int.Parse(args[1]));
             if (!ClientToScreen(workbench, ref destination))
                 throw new InvalidOperationException("Could not locate the workbench client area.");
@@ -61,6 +68,25 @@ internal static class FileDrag
             Console.Error.WriteLine(error);
             return 1;
         }
+    }
+
+    private static void DragSession(IntPtr workbench, string[] args)
+    {
+        uint owner;
+        if (args.Length != 5 ||
+            Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
+            Environment.GetEnvironmentVariable("STARTER_E2E_APP_PID") != args[1] ||
+            GetWindowThreadProcessId(workbench, out owner) == 0 || owner != uint.Parse(args[1]))
+            throw new InvalidOperationException("Session drag requires the isolated foreground workbench.");
+
+        var start = new Point(int.Parse(args[2]), int.Parse(args[3]));
+        var end = new Point(int.Parse(args[4]), start.Y);
+        if (!ClientToScreen(workbench, ref start) || !ClientToScreen(workbench, ref end))
+            throw new InvalidOperationException("Could not locate the session tab.");
+        if (GetForegroundWindow() != workbench)
+            throw new InvalidOperationException("The session window lost focus before the drag.");
+        DragPointer(start, end, end.X < start.X ? -16 : 16);
     }
 
     private static void Drag(string[] files, Point destination)
@@ -97,17 +123,7 @@ internal static class FileDrag
                         Thread.Sleep(120);
                         if (WindowFromPoint(start) != handle)
                             throw new InvalidOperationException("The file source is obscured.");
-                        Move(start);
-                        Button(0x0002); // left down
-                        try
-                        {
-                            Thread.Sleep(180);
-                            Move(new Point(start.X + 32, start.Y));
-                            Thread.Sleep(140);
-                            Move(destination);
-                            Thread.Sleep(420);
-                        }
-                        finally { Button(0x0004); } // left up
+                        DragPointer(start, destination, 32);
                     }
                     catch (Exception error)
                     {
@@ -121,6 +137,21 @@ internal static class FileDrag
             if (pointer != null) pointer.Join();
             if (pointerError != null) throw pointerError;
         }
+    }
+
+    private static void DragPointer(Point start, Point destination, int offset)
+    {
+        Move(start);
+        Button(0x0002); // left down
+        try
+        {
+            Thread.Sleep(180);
+            Move(new Point(start.X + offset, start.Y));
+            Thread.Sleep(140);
+            Move(destination);
+            Thread.Sleep(420);
+        }
+        finally { Button(0x0004); } // left up
     }
 
     private static void Move(Point point)
