@@ -510,7 +510,7 @@ function sessionRead(
   };
 }
 
-function peerReport(seq: number, value: number) {
+function peerAttempt(seq: number, value: number) {
   const bytes = encodeModbusFrame("rtu", "response", {
     unitId: 1,
     pdu: { functionCode: 3, values: [value] },
@@ -547,6 +547,36 @@ function peerReport(seq: number, value: number) {
       },
     },
   };
+  return attempt;
+}
+
+it("rejects conflicting source and precision for the same Modbus event", () => {
+  const attempt = peerAttempt(1, 42);
+  const precision = { source: "host_read", resolutionNs: "1" };
+  const timing = {
+    ...attempt.response.timing,
+    txPrecision: { ...precision },
+    rxPrecision: { ...precision },
+  };
+  const item = { ...attempt, response: { ...attempt.response, timing } };
+  const parse = () =>
+    timelineModel.parseModbusTimeline(
+      { ...item, attempts: [item] },
+      access().target,
+    );
+  expect(parse().attempts).toHaveLength(1);
+  timing.txPrecision.source = "device";
+  expect(parse).toThrow("Invalid Modbus transaction timeline");
+  timing.txPrecision.source = "host_read";
+  timing.rxPrecision.resolutionNs = "1000";
+  expect(parse).toThrow("Invalid Modbus transaction timeline");
+  timing.rxPrecision.resolutionNs = "1";
+  item.trace.rxFirst.monoNs = "1";
+  expect(parse).toThrow("Invalid Modbus transaction timeline");
+});
+
+function peerReport(seq: number, value: number) {
+  const attempt = peerAttempt(seq, value);
   return new TextEncoder().encode(
     JSON.stringify({ ...attempt, attempts: [attempt] }),
   );

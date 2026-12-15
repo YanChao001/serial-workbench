@@ -1658,7 +1658,11 @@ test("the Modbus master timeline uses the selected Host session and shows split 
           response: received,
           trace: {
             tx: point("6", "1200000000"),
-            rxFirst: point("7", "1220500000"),
+            rxFirst: {
+              ...point("7", "1220500000"),
+              source: "line_capture",
+              resolutionNs: "500",
+            },
             rxLast: point("8", "1227000000"),
           },
         },
@@ -1747,6 +1751,13 @@ test("the Modbus master timeline uses the selected Host session and shows split 
     result.getByText("1199.000 ms · #6", { exact: true }),
   ).toBeVisible();
   await expect(result.getByText("6.500 ms", { exact: true })).toBeVisible();
+  await expect(result.getByText(clockId, { exact: true })).toHaveCount(2);
+  await expect(result).toContainText(
+    "1199.000 ms · #6 Host observation / 1000000 ns",
+  );
+  await expect(result).toContainText(
+    "20.500–27.000 ms Line capture / 500 ns → Host observation / 1000000 ns",
+  );
   await request.fill("00");
   await timeline
     .getByRole("spinbutton", { name: en["workbench.timeline.lateWindow"] })
