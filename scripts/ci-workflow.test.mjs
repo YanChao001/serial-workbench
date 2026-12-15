@@ -89,13 +89,36 @@ test("paired workbench uses four native targets and a Windows-only companion fro
   ]);
 });
 
+test("Rust job keeps separate standard and extended budgets on all four runners", () => {
+  const rust = job("rust");
+  assert.ok(
+    rust.includes(
+      "timeout-minutes: ${{ (inputs.device_tls_e2e || inputs.marketplace_e2e || inputs.send_preprocess_e2e || inputs.device_files_e2e) && matrix.extended_minutes || matrix.standard_minutes }}",
+    ),
+  );
+  assert.deepEqual(
+    [
+      ...rust.matchAll(
+        /- platform: (\S+)\n +target: (\S+)\n +standard_minutes: (\d+)\n +extended_minutes: (\d+)/g,
+      ),
+    ].map(([, platform, target, standard, extended]) => [
+      platform,
+      target,
+      Number(standard),
+      Number(extended),
+    ]),
+    [
+      ["windows-2022", "x86_64-pc-windows-msvc", 90, 105],
+      ["ubuntu-22.04", "x86_64-unknown-linux-gnu", 60, 60],
+      ["macos-15", "aarch64-apple-darwin", 60, 60],
+      ["macos-15-intel", "x86_64-apple-darwin", 120, 135],
+    ],
+  );
+});
+
 test("marketplace milestone checks use the candidate submodule on each Rust target", () => {
   assert.match(ci, /^ {6}marketplace_e2e:\n[\s\S]+?default: false/m);
   const rust = job("rust");
-  assert.match(
-    rust,
-    /timeout-minutes: \$\{\{ \(matrix\.platform == 'windows-2022' \|\| matrix\.platform == 'macos-15-intel'\) && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e \|\| inputs\.device_files_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
-  );
   assert.match(
     rust,
     /if: inputs\.marketplace_e2e\n\s+id: marketplace[\s\S]+?SWB_MARKETPLACE_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?git submodule update --init -- marketplace[\s\S]+?node scripts\/ci-marketplace\.mjs/,
