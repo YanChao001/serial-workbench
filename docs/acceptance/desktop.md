@@ -84,7 +84,7 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 - **连接故障**。沿用[连接故障与系统引导](./connections.md#连接故障与系统引导conn-08conn-09)的步骤，另核对应用授权不足和配置冲突的提示。
 - **乱码**。从同一会话收到带 UTF-16 LE 字节顺序标记的样本，核对当前编码、候选、样本字节数及证据类型。应用候选后回到原视图核对文本，原始字节和发送量保持一致。改用只含 ASCII 的短样本时，界面应提示证据不足。
-- **丢数据**。分别注入读端溢出和采集流缺口，核对两类记录计数。结束 Raw 时核对实际错误码，打开运行指标或返回十六进制查看。用独立对端的序号和校验对照实际链路丢包。
+- **丢数据**。分别注入读端溢出和采集流缺口，核对两类记录计数。读端缺失 128 B、采集端缺失量未知时，返回原会话查看后续 `4F 4B 0D 0A`。核对订阅、草稿不变且零发送。结束 Raw 时核对实际错误码和运行指标。用独立对端的序号和校验对照实际链路丢包。
 - **断连**。从 Host 会话断开设备，核对重连状态、尝试次数和错误码。需要重绑时从「查看设备绑定」进入本次会话的设备页，确认后再显式重开。[重号设备回归](../../e2e/browser/session-reconnect.spec.ts)核对复核与保存不自动连接，重开一次后保留草稿且零发送。Host 或会话代次变化后不能沿用原复核入口。已接纳的写入按原回执结算。
 
-运行 `pnpm exec vitest run src/features/workbench/diagnostic-panel.test.tsx` 和 `pnpm test:ui e2e/browser/troubleshooting.spec.ts e2e/browser/connection-notice.spec.ts --workers=1` 核对软件表现。物理断连与错误设备驱动使用正式候选验收。
+运行 `pnpm exec vitest run src/features/workbench/diagnostic-panel.test.tsx` 和 `pnpm test:ui e2e/browser/troubleshooting.spec.ts e2e/browser/connection-notice.spec.ts e2e/browser/session-reconnect.spec.ts --workers=1` 核对四类故障的软件表现。物理断连与错误设备驱动使用正式候选验收。

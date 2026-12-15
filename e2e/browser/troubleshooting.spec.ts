@@ -193,6 +193,11 @@ test("retained byte ranges distinguish reader loss from unknown source loss", as
   const source = workbenchStreamItems()[0];
   if (source?.kind !== "source") throw Error("Expected source sample");
   const { hostId, instanceEpoch, sessionId, sessionEpoch } = source.event;
+  const subscription = await page.evaluate(
+    () => window.workbenchFixture.rawSubscriptions,
+  );
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("NOT SENT");
   const items = [
     {
       kind: "reader_gap",
@@ -215,6 +220,15 @@ test("retained byte ranges distinguish reader loss from unknown source loss", as
         payload: { reason: "backend_loss", knownExtent: false },
       },
     },
+    {
+      kind: "source",
+      event: {
+        ...source.event,
+        eventSeq: "3",
+        kind: "rx",
+        payload: { bytesBase64: "T0sNCg==", byteStart: "128", byteEnd: "132" },
+      },
+    },
   ];
   await page.evaluate((value) => window.workbenchFixture.emitRaw(value), items);
   const guide = await openGuide(page);
@@ -225,6 +239,18 @@ test("retained byte ranges distinguish reader loss from unknown source loss", as
   await expect(
     guide.getByText(en["workbench.guide.unknownGapBytes"], { exact: true }),
   ).toBeVisible();
+  await guide
+    .getByRole("button", { name: en["workbench.tools.hex"], exact: true })
+    .click();
+  await expect(guide).toBeHidden();
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("4F 4B 0D 0A", { exact: true })).toBeVisible();
+  await expect(draft).toHaveValue("NOT SENT");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions),
+  ).toEqual(subscription);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
