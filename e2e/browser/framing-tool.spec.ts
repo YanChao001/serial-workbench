@@ -147,9 +147,18 @@ test("a verified session frame populates a codec or inserts at the cursor withou
   await editor.press("Control+z");
   await expect(editor).toHaveText("");
 
-  await tool
-    .getByRole("button", { name: "Insert snippet", exact: true })
-    .press("ArrowDown");
+  const snippets = tool.getByRole("button", {
+    name: "Insert snippet",
+    exact: true,
+  });
+  await expect(snippets).toHaveAttribute("aria-haspopup", "menu");
+  await snippets.press("ArrowDown");
+  // 模态菜单展开后，触发器所在的对话框暂时从无障碍树隐藏。
+  await expect(
+    page
+      .locator("[role=dialog] button[aria-haspopup=menu]")
+      .filter({ hasText: /^Insert snippet$/ }),
+  ).toHaveAttribute("aria-expanded", "true");
   await page
     .getByRole("menuitem", { name: "Frame codec", exact: true })
     .click();
