@@ -536,7 +536,7 @@ export function TestSuiteTool({
       </div>
       {simulate && parsed.suite && (
         <SuiteResponseFault
-          key={definition}
+          key={key}
           suite={parsed.suite}
           disabled={fileBusy}
           onSave={(json) => void save("response-fault.json", json)}

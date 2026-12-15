@@ -2742,6 +2742,11 @@ export const en = {
   "responseFault.result.late": "Reply arrives after the timeout",
   "responseFault.result.duplicate": "Two replies for one request",
   "responseFault.invalid": "Enter whole numbers in the ranges shown.",
+  "responseFault.open": "Load fault sample",
+  "responseFault.invalidFile":
+    "Cannot verify the sample. Check its format, parameters and output frames.",
+  "responseFault.differentSample":
+    "Open the original suite with the same step, data row, expected reply and timeout.",
   "responseFault.export": "Export fault sample",
   "testSuite.dataExample": "Load data-driven example",
   "testSuite.csvInputs": "CSV inputs",

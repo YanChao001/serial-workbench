@@ -2517,6 +2517,10 @@ export const zhCN = {
   "responseFault.result.late": "应答迟到，超过时限",
   "responseFault.result.duplicate": "一次请求收到两次应答",
   "responseFault.invalid": "请在标注范围内输入整数。",
+  "responseFault.open": "载入异常样本",
+  "responseFault.invalidFile": "样本校验失败，请检查格式、参数和输出帧。",
+  "responseFault.differentSample":
+    "请打开原套件，核对步骤、数据行、预期应答和超时值。",
   "responseFault.export": "导出异常样本",
   "testSuite.dataExample": "载入数据驱动示例",
   "testSuite.csvInputs": "CSV 输入",
