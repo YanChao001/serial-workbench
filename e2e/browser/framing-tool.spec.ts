@@ -783,6 +783,10 @@ test("Modbus registers watch confirmed values and write the selected register wo
   const value = view.getByRole("textbox", {
     name: en["workbench.registers.writeValue"],
   });
+  await view.getByRole("checkbox", { name: "Instrument panel" }).check();
+  const meter = view.getByRole("meter", { name: "Register reading" });
+  const slider = view.getByRole("slider", { name: "Adjust pending value" });
+  await expect(meter).toHaveAttribute("aria-valuenow", "305419896");
   await value.fill("99");
   await data
     .getByRole("button", { name: "Edit write 103", exact: true })
@@ -794,7 +798,18 @@ test("Modbus registers watch confirmed values and write the selected register wo
   ).toHaveValue("103");
   await expect(value).toBeFocused();
   await expect(value).toHaveValue("");
-  await value.fill("305419896");
+  await expect(meter).toHaveAttribute("aria-valuenow", "1");
+  await view.getByRole("spinbutton", { name: "Scale minimum" }).fill("0");
+  await view
+    .getByRole("spinbutton", { name: "Scale maximum" })
+    .fill("305419896");
+  await slider.press("End");
+  await expect(value).toHaveValue("305419896");
+  await expect(meter).toHaveAttribute("aria-valuenow", "1");
+  await view
+    .getByRole("region", { name: "Register reading" })
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await dialog.screenshot({ path: info.outputPath("register-instrument.png") });
   expect((await transactions()).length).toBe(settledCount);
   await expect(
     view.getByText("PDU address 102 · wire words (HEX)", { exact: false }),
@@ -805,6 +820,14 @@ test("Modbus registers watch confirmed values and write the selected register wo
     exact: false,
   });
   await expect(receipt).toContainText("RX [12, 20)");
+  await expect(
+    view.getByText("Unit 1 · Address 103 · Submitted 305419896", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  // 写入确认不等于读回。只有下次 FC03 返回后才更新仪表。
+  await expect(meter).toHaveAttribute("aria-valuenow", "1");
+  expect((await transactions()).length).toBe(settledCount + 1);
   await expect(receipt).not.toContainText(en["workbench.timeline.ignored"]);
   await expect(secondValue).toHaveText("1");
   await expect(secondRow).toContainText(en["workbench.fieldTable.previous"]);
@@ -828,6 +851,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
   );
   await view.getByRole("button", { name: "Read once · FC03" }).click();
   await expect(secondValue).toHaveText("305419896");
+  await expect(meter).toHaveAttribute("aria-valuenow", "305419896");
   await expect(secondRow).toContainText(en["workbench.fieldTable.confirmed"]);
   await data
     .getByRole("button", { name: "Edit write 101", exact: true })
@@ -876,6 +900,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await expect(
     view.getByRole("button", { name: "Write value · FC16" }),
   ).toHaveCount(0);
+  await expect(slider).toHaveCount(0);
   await view.getByRole("button", { name: "Read once · FC04" }).click();
   await expect(view.getByRole("status")).toContainText(/Device exception.*2/);
   await expect(data).toHaveCount(0);

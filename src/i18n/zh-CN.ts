@@ -2829,6 +2829,28 @@ export const zhCN = {
   "workbench.timeline.precision.device": "设备时钟",
   "workbench.timeline.precision.line_capture": "线路采样",
   "workbench.timeline.precision.sample_clock": "采样时钟",
+  "workbench.instrument.follow": "跟随会话读数（只读）",
+  "workbench.instrument.wait":
+    "等候当前单元及地址范围的可核验读数。此模式不发送请求。",
+  "workbench.instrument.shared": "已核对会话读数，本地控制已停用。",
+  "workbench.instrument.enable": "仪表面板",
+  "workbench.instrument.reading": "寄存器读数",
+  "workbench.instrument.target": "单元 {unit} · 地址 {address}",
+  "workbench.instrument.minimum": "量程下限",
+  "workbench.instrument.maximum": "量程上限",
+  "workbench.instrument.scaleHint":
+    "请按从小到大的顺序填写两个当前格式可表示的量程值。",
+  "workbench.instrument.outside": "超出量程",
+  "workbench.instrument.waiting": "尚无读数",
+  "workbench.instrument.invalid": "读数非有限值",
+  "workbench.instrument.previous": "上次读数",
+  "workbench.instrument.confirmed": "已读回",
+  "workbench.instrument.adjust": "调整待写值",
+  "workbench.instrument.hint": "滑块只修改草稿，点击写入按钮后才提交。",
+  "workbench.instrument.submitted":
+    "单元 {unit} · 地址 {address} · 提交值 {value}",
+  "workbench.instrument.address": "显示地址",
+  "workbench.instrument.outsideDraft": "待写值超出仪表量程，请在写入前核对。",
   "workbench.registers.title": "Modbus 寄存器与监视",
   "workbench.registers.unavailable": "请启用随包 Modbus 主站以使用当前会话。",
   "workbench.registers.unit": "单元标识",
@@ -3116,7 +3138,8 @@ export const zhCN = {
     "仅监测启动后的新帧，暂停看图时继续监测。连续达到上限即报警。恢复需连续低于上限且不高于上限减滞回值。",
   "workbench.alarm.invalid":
     "请选择字段，填写上限、非负滞回值和 1 至 10,000 的整数样本数。",
-  "workbench.alarm.tray": "隐藏到托盘时发送系统通知并播放提示音（5 秒内最多一次）",
+  "workbench.alarm.tray":
+    "隐藏到托盘时发送系统通知并播放提示音（5 秒内最多一次）",
   "workbench.alarm.events": "报警事件",
   "workbench.alarm.active": "报警",
   "workbench.alarm.recovered": "已恢复",

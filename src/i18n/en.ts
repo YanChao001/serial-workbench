@@ -3100,6 +3100,31 @@ export const en = {
   "workbench.timeline.precision.device": "Device clock",
   "workbench.timeline.precision.line_capture": "Line capture",
   "workbench.timeline.precision.sample_clock": "Sample clock",
+  "workbench.instrument.follow": "Follow session reads · read only",
+  "workbench.instrument.wait":
+    "Waiting for a verified read of this unit and range. No requests are sent.",
+  "workbench.instrument.shared":
+    "Verified session read. Local controls are disabled.",
+  "workbench.instrument.enable": "Instrument panel",
+  "workbench.instrument.reading": "Register reading",
+  "workbench.instrument.target": "Unit {unit} · Address {address}",
+  "workbench.instrument.minimum": "Scale minimum",
+  "workbench.instrument.maximum": "Scale maximum",
+  "workbench.instrument.scaleHint":
+    "Enter two representable values in increasing order to set the scale.",
+  "workbench.instrument.outside": "Outside scale",
+  "workbench.instrument.waiting": "No reading",
+  "workbench.instrument.invalid": "Non-finite reading",
+  "workbench.instrument.previous": "Previous read",
+  "workbench.instrument.confirmed": "Read confirmed",
+  "workbench.instrument.adjust": "Adjust pending value",
+  "workbench.instrument.hint":
+    "Adjusting the slider changes the draft only. Use Write value to submit.",
+  "workbench.instrument.submitted":
+    "Unit {unit} · Address {address} · Submitted {value}",
+  "workbench.instrument.address": "Display address",
+  "workbench.instrument.outsideDraft":
+    "Pending value outside the scale. Check the value before writing.",
   "workbench.registers.title": "Modbus registers and watch",
   "workbench.registers.unavailable":
     "Enable the bundled Modbus master to use this session.",

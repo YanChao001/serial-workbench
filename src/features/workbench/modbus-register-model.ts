@@ -155,6 +155,33 @@ export function encodeRegisterValue(input: string, draft: RegisterDraft) {
   );
 }
 
+export function registerScale(
+  draft: RegisterDraft,
+  limits: readonly [string, string] | undefined,
+) {
+  if (!limits)
+    return draft.format === "f32" ? undefined : integerBounds[draft.format];
+  const [lower, upper] = limits.map((text) => {
+    const words = encodeRegisterValue(text, draft);
+    return words && decodeRegisterValue(words, draft);
+  });
+  return lower !== undefined && upper !== undefined && lower < upper
+    ? ([lower, upper] as const)
+    : undefined;
+}
+
+export function registerIndex(range: RegisterRange, source: string) {
+  const first = range.address + range.base;
+  const address = decimalInteger(
+    source,
+    first,
+    first + range.quantity - range.width,
+  );
+  if (address === undefined || (address - first) % range.width !== 0)
+    return undefined;
+  return (address - first) / range.width;
+}
+
 export type RegisterWrite = { index: number; words: number[] };
 
 export function selectRegisterWrite(
@@ -164,16 +191,10 @@ export function selectRegisterWrite(
   value: string,
 ): RegisterWrite | undefined {
   if (!range || draft.table !== "holding") return undefined;
-  const first = range.address + range.base;
-  const address = decimalInteger(
-    source,
-    first,
-    first + range.quantity - range.width,
-  );
-  if (address === undefined || (address - first) % range.width !== 0)
-    return undefined;
+  const index = registerIndex(range, source);
+  if (index === undefined) return undefined;
   const words = encodeRegisterValue(value, draft);
-  return words && { index: (address - first) / range.width, words };
+  return words && { index, words };
 }
 
 export function registerRequest(

@@ -1159,6 +1159,13 @@ export function WorkbenchTools({
     ]);
     const sessionAccess = protocolSessionAccess();
     const modbusTimeline = sessionAccess && {
+      feed: connection
+        ? {
+            items: context.sourceItems ?? context.items,
+            operations: host.state.operations,
+            instanceEpoch: connection.attachment.instanceEpoch,
+          }
+        : undefined,
       ...sessionAccess,
       invoke: host.invoke,
       requireAllowed,
