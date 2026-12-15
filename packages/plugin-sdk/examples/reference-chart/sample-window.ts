@@ -43,6 +43,7 @@ export class VoltageWindow {
     page: Pick<DerivedReadResult, "samples" | "nextPosition">,
     table: HTMLTableSectionElement,
     formatVoltage: (value: number) => string,
+    formatPosition?: (position: string) => string,
   ) {
     // 无效点也占据派生序号。只有实际淘汰过有效点时才移动统计起点。
     this.lastPosition = BigInt(page.nextPosition);
@@ -77,7 +78,8 @@ export class VoltageWindow {
     const rows = document.createDocumentFragment();
     for (const sample of incoming) {
       const row = document.createElement("tr");
-      row.insertCell().textContent = sample.position;
+      row.insertCell().textContent =
+        formatPosition?.(sample.position) ?? sample.position;
       row.insertCell().textContent = formatVoltage(sample.voltage);
       rows.append(row);
     }

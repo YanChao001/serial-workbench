@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
 import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
+import { voltageCycles, channelStatistics } from "./voltage-cycles";
 import { VoltageWindow } from "./sample-window";
 import { voltageFormats, voltageScale } from "./voltage-scale";
 
@@ -14,6 +15,15 @@ if (!status || !values || !statistics || !plot || !paint)
 
 const trace = new VoltageWindow();
 let samples = trace.samples;
+let cycles = voltageCycles(samples, 1);
+let firstPosition = trace.firstPosition;
+let lastPosition = trace.lastPosition;
+const channels = document.createElement("select");
+channels.id = "channels";
+for (const n of [1, 2, 3, 4]) channels.add(new Option(String(n), String(n)));
+const channelStats = document.createElement("select");
+channelStats.id = "channel-stats";
+statistics.before(channelStats);
 // 暂停只冻结显示。新页继续写入有界窗口与离屏表格，恢复时一次换回。
 let pendingRows: HTMLTableSectionElement | undefined;
 const controls = document.createElement("div");
@@ -33,6 +43,8 @@ const readout = document.createElement("span");
 readout.id = "readout";
 cursor.setAttribute("aria-controls", plot.id);
 controls.append(
+  channels,
+  " ",
   follow,
   " ",
   zoom,
@@ -87,33 +99,24 @@ const rows = statLabels.map(([key, en, zh]) => {
 });
 statistics.replaceChildren(...rows.map(({ group }) => group));
 
-// 同一采样点会跨页保留，序号只解析一次。淘汰后不再持有该点。
-const coordinates = new WeakMap<
-  (typeof samples)[number],
-  { position: bigint; x: number; y: number }
->();
-
-function pointFor(sample: (typeof samples)[number]) {
-  let point = coordinates.get(sample);
-  if (!point) {
-    point = { position: BigInt(sample.position), x: 0, y: 0 };
-    coordinates.set(sample, point);
-  }
-  return point;
+function refreshCycles() {
+  cycles = voltageCycles(samples, Number(channels.value));
 }
-
+function refreshWindow() {
+  firstPosition = trace.firstPosition;
+  lastPosition = trace.lastPosition;
+  summary = trace.statistics();
+  refreshCycles();
+}
 function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
-  const selected = pendingRows ? samples[cursor.valueAsNumber] : undefined;
-  const size = Number(zoom.value) || samples.length;
+  const selected = pendingRows ? cycles[cursor.valueAsNumber] : undefined;
+  const size = Number(zoom.value) || cycles.length;
   const start = Math.max(
     0,
-    Math.min(
-      samples.length - size,
-      cursor.valueAsNumber - Math.floor(size / 2),
-    ),
+    Math.min(cycles.length - size, cursor.valueAsNumber - Math.floor(size / 2)),
   );
   const visible =
-    size < samples.length ? samples.slice(start, start + size) : samples;
+    size < cycles.length ? cycles.slice(start, start + size) : cycles;
   const { width, height } = canvas.getBoundingClientRect();
   const scale = devicePixelRatio || 1;
   const pixelsX = Math.ceil(width * scale);
@@ -128,7 +131,11 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   if (!metrics || width < 120 || height < 100) return;
   const style = getComputedStyle(canvas);
   const voltages =
-    visible === samples ? undefined : visible.map((point) => point.voltage);
+    visible === cycles
+      ? undefined
+      : visible.flatMap((cycle) =>
+          cycle.readings.flatMap((sample) => (sample ? [sample.voltage] : [])),
+        );
   const { labels, position } = voltageScale(
     voltages ? Math.min(...voltages) : metrics.minimum,
     voltages ? Math.max(...voltages) : metrics.maximum,
@@ -142,8 +149,8 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     right = width - 16,
     top = 18;
   // 缺点统计包含首尾失效的位置，横轴只覆盖仍可绘制的点。内部断点保留原始间距。
-  const first = pointFor(visible[0]!).position;
-  const last = pointFor(visible[visible.length - 1]!).position;
+  const first = visible[0]!.position;
+  const last = visible[visible.length - 1]!.position;
   const span = Number(last - first) || 1;
   const firstLabel = String(first);
   const lastLabel = String(last);
@@ -178,31 +185,53 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     context.textAlign = "right";
     context.fillText(lastLabel, right, bottom + 17 + rowOffset, right - 4);
   }
-  context.strokeStyle = style.getPropertyValue("--trace");
-  context.fillStyle = context.strokeStyle;
-  context.lineWidth = 2;
-  context.beginPath();
-  let previous: bigint | undefined;
-  for (const sample of visible) {
-    const point = pointFor(sample);
-    point.x = left + (Number(point.position - first) / span) * (right - left);
-    point.y = y(position(sample.voltage));
-    if (previous === undefined || point.position !== previous + 1n)
-      context.moveTo(point.x, point.y);
-    else context.lineTo(point.x, point.y);
-    previous = point.position;
-  }
-  context.stroke();
-  for (const sample of visible) {
-    const { x, y } = coordinates.get(sample)!;
+  const colors =
+    document.documentElement.dataset.theme === "dark"
+      ? ["#79dbb1", "#ffbe67", "#8abaff", "#f196dc"]
+      : ["#176c5c", "#a44d00", "#235acc", "#9b3183"];
+  const count = Number(channels.value);
+  const dashes = [[], [7, 3], [2, 3], [8, 3, 2, 3]];
+  for (let channel = 0; channel < count; channel++) {
+    const color =
+      count === 1 ? style.getPropertyValue("--trace") : colors[channel]!;
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = 2;
+    if (count > 1) {
+      context.textAlign = "center";
+      context.fillText(
+        "CH" + (channel + 1),
+        ((channel + 0.5) * width) / count,
+        10,
+      );
+    }
+    context.setLineDash(dashes[channel]!);
     context.beginPath();
-    context.arc(x, y, 2.5, 0, Math.PI * 2);
-    context.fill();
-    if (sample === selected) {
+    let previous: bigint | undefined;
+    const points = [];
+    for (const cycle of visible) {
+      const sample = cycle.readings[channel];
+      if (!sample) continue;
+      const x = left + (Number(cycle.position - first) / span) * (right - left);
+      const ordinate = y(position(sample.voltage));
+      if (previous === undefined || cycle.position !== previous + 1n)
+        context.moveTo(x, ordinate);
+      else context.lineTo(x, ordinate);
+      points.push({ x, ordinate, active: cycle === selected });
+      previous = cycle.position;
+    }
+    context.stroke();
+    context.setLineDash([]);
+    for (const { x, ordinate, active } of points) {
       context.beginPath();
-      context.strokeStyle = style.getPropertyValue("--ink");
-      context.arc(x, y, 5, 0, Math.PI * 2);
-      context.stroke();
+      context.arc(x, ordinate, 2.5, 0, Math.PI * 2);
+      context.fill();
+      if (active) {
+        context.beginPath();
+        context.strokeStyle = style.getPropertyValue("--ink");
+        context.arc(x, ordinate, 5, 0, Math.PI * 2);
+        context.stroke();
+      }
     }
   }
 }
@@ -252,11 +281,22 @@ function renderStatus() {
 
 function renderStatistics(samplesChanged = true) {
   const { count, reading, detail, percentage } = current;
-  const { metrics, missingCount, expectedCount, missingRate } = summary;
+  const countChannels = Number(channels.value);
+  const stats =
+    countChannels === 1
+      ? summary
+      : channelStatistics(
+          cycles,
+          countChannels,
+          Number(channelStats.value),
+          firstPosition,
+          lastPosition,
+        );
+  const { metrics, missingCount, expectedCount, missingRate } = stats;
   for (const row of rows) {
     if (!samplesChanged && row.key !== "missing") continue;
     if (row.key === "valid") {
-      setText(row.value, count.format(summary.validCount));
+      setText(row.value, count.format(stats.validCount));
     } else if (row.key === "missing") {
       const missing = `${count.format(missingCount)} / ${count.format(expectedCount)}`;
       setText(
@@ -275,12 +315,29 @@ function renderStatistics(samplesChanged = true) {
 }
 
 function updateCursor() {
-  const sample = samples[cursor.valueAsNumber];
-  if (!pendingRows || !sample) return;
-  const bytes = sample.bytes
-    ? " · " + (current.locale === "zh-CN" ? "字节 " : "Bytes ") + sample.bytes
-    : "";
-  const value = `#${sample.position} · ${current.reading(sample.voltage)} V${bytes}`;
+  const cycle = cycles[cursor.valueAsNumber];
+  if (!pendingRows || !cycle) return;
+  const value = cycle.readings
+    .map((sample, index) => {
+      const prefix =
+        cycle.readings.length === 1 ? "" : "CH" + (index + 1) + " ";
+      if (!sample) return prefix + "—";
+      const bytes = sample.bytes
+        ? " · " +
+          (current.locale === "zh-CN" ? "字节 " : "Bytes ") +
+          sample.bytes
+        : "";
+      return (
+        prefix +
+        "#" +
+        sample.position +
+        " · " +
+        current.reading(sample.voltage) +
+        " V" +
+        bytes
+      );
+    })
+    .join(" | ");
   setText(readout, value);
   cursor.setAttribute("aria-valuetext", value);
   render();
@@ -289,6 +346,33 @@ function updateCursor() {
 function updateControls() {
   const zh = current.locale === "zh-CN";
   const paused = !!pendingRows;
+  const count = Number(channels.value);
+  channels.disabled = state === "stopped";
+  channels.setAttribute(
+    "aria-label",
+    zh ? "轮询通道数" : "Interleaved channels",
+  );
+  for (const option of Array.from(channels.options)) {
+    setText(
+      option,
+      option.value === "1"
+        ? zh
+          ? "单通道"
+          : "Single channel"
+        : option.value + (zh ? " 通道轮询" : " interleaved channels"),
+    );
+  }
+  channelStats.hidden = count === 1;
+  channelStats.setAttribute(
+    "aria-label",
+    zh ? "统计通道" : "Statistics channel",
+  );
+  if (channelStats.options.length !== count) {
+    channelStats.replaceChildren();
+    for (let i = 0; i < count; i++)
+      channelStats.add(new Option("CH" + (i + 1), String(i)));
+  }
+
   setText(follow, paused ? (zh ? "恢复" : "Resume") : zh ? "暂停" : "Pause");
   follow.disabled = !samples.length || state === "stopped";
   cursor.disabled = zoom.disabled = !paused || state === "stopped";
@@ -302,7 +386,14 @@ function updateControls() {
         ? zh
           ? "全部样本"
           : "All samples"
-        : count + (zh ? " 点" : " points"),
+        : count +
+            (channels.value === "1"
+              ? zh
+                ? " 点"
+                : " points"
+              : zh
+                ? " 轮"
+                : " cycles"),
     );
   }
   if (paused) updateCursor();
@@ -317,6 +408,23 @@ function updateControls() {
     );
 }
 
+channels.addEventListener("change", () => {
+  const selected = cycles[cursor.valueAsNumber]?.readings.find(
+    (sample) => sample !== undefined,
+  );
+  refreshCycles();
+  if (pendingRows) {
+    cursor.max = String(cycles.length - 1);
+    cursor.value = String(
+      Math.max(
+        0,
+        cycles.findIndex((cycle) => cycle.readings.includes(selected)),
+      ),
+    );
+  }
+  renderLocale(current.locale);
+});
+channelStats.addEventListener("change", () => renderStatistics());
 cursor.addEventListener("input", updateCursor);
 zoom.addEventListener("change", render);
 follow.addEventListener("click", () => {
@@ -324,7 +432,7 @@ follow.addEventListener("click", () => {
     values.replaceChildren(...Array.from(pendingRows.rows));
     pendingRows = undefined;
     samples = trace.samples;
-    summary = trace.statistics();
+    refreshWindow();
     zoom.value = "0";
     cursor.removeAttribute("aria-valuetext");
   } else {
@@ -332,39 +440,71 @@ follow.addEventListener("click", () => {
     pendingRows = document.createElement("tbody");
     for (const row of Array.from(values.rows))
       pendingRows.append(row.cloneNode(true));
-    cursor.max = String(samples.length - 1);
+    cursor.max = String(cycles.length - 1);
     cursor.value = cursor.max;
   }
   renderLocale(current.locale);
 });
 
+function formatPosition(position: string) {
+  if (channels.value === "1") return position;
+  const channel = ((BigInt(position) - 1n) % BigInt(channels.value)) + 1n;
+  return "CH" + channel + " / " + position;
+}
 function renderLocale(locale: ViewLocale) {
   current = formats[locale] ??= createFormats(locale);
   const zh = locale === "zh-CN";
   for (const row of rows) setText(row.term, row[locale]);
 
   document.documentElement.lang = locale;
-  document.title = zh ? "电压曲线" : "Voltage trace";
+  const multiple = channels.value !== "1";
+  document.title = multiple
+    ? zh
+      ? "轮询电压曲线"
+      : "Interleaved voltage traces"
+    : zh
+      ? "电压曲线"
+      : "Voltage trace";
   const labels = {
     heading: document.title,
     samples: zh ? "样本值" : "Sample values",
-    position: zh ? "序号" : "Position",
+    position: multiple
+      ? zh
+        ? "通道 / 序号"
+        : "Channel / Position"
+      : zh
+        ? "序号"
+        : "Position",
     voltage: zh ? "电压（V）" : "Voltage (V)",
     "statistics-label": zh ? "统计" : "Statistics",
-    "statistics-scope": zh
-      ? "缩放只改变曲线，统计包含整个样本窗口。缺点统计包括当前窗口内的过期序号和无效样本。发布前的丢失没有派生序号。"
-      : "Zoom affects the plot only. Statistics cover the whole sample window. Missing points include expired positions and invalid samples in this window. Loss before publication has no derived position.",
+    "statistics-scope":
+      channels.value !== "1"
+        ? zh
+          ? "按派生序号从 CH1 开始轮询。统计仅包含所选通道，缩放不改变统计范围。"
+          : "Positions rotate from CH1. Statistics cover the selected channel across the entire window."
+        : zh
+          ? "缩放只改变曲线，统计包含整个样本窗口。缺点统计包括当前窗口内的过期序号和无效样本。发布前的丢失没有派生序号。"
+          : "Zoom affects the plot only. Statistics cover the whole sample window. Missing points include expired positions and invalid samples in this window. Loss before publication has no derived position.",
   };
   for (const [id, label] of Object.entries(labels)) {
     const element = document.getElementById(id);
     if (element) setText(element, label);
   }
+
   plot?.setAttribute(
     "aria-label",
-    zh ? "按序号显示电压" : "Voltage by sample position",
+    multiple
+      ? zh
+        ? "按轮次显示各通道电压"
+        : "Channel voltages by cycle"
+      : zh
+        ? "按序号显示电压"
+        : "Voltage by sample position",
   );
   samples.forEach((sample, index) => {
-    const cell = values?.rows[index]?.cells[1];
+    const row = values?.rows[index];
+    if (row) setText(row.cells[0]!, formatPosition(sample.position));
+    const cell = row?.cells[1];
     if (cell) setText(cell, current.reading(sample.voltage));
   });
   updateControls();
@@ -381,10 +521,19 @@ const view = connectDerivedView({
   onLocale: renderLocale,
   onPage(page, gap) {
     lost ||= gap !== undefined;
-    const changed = trace.append(page, pendingRows ?? values, current.reading);
+    const changed = trace.append(
+      page,
+      pendingRows ?? values,
+      current.reading,
+      formatPosition,
+    );
     if (pendingRows) return;
     if (follow.disabled && changed) follow.disabled = false;
-    summary = trace.statistics();
+    if (changed) refreshWindow();
+    else {
+      lastPosition = trace.lastPosition;
+      summary = trace.statistics();
+    }
     state = "reading";
     renderStatus();
     // 无有效电压时仍确认这一页并更新缺点，横轴与折线保持原样。
