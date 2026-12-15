@@ -214,6 +214,7 @@ export const labels: WorkbenchLabels = {
   mixedSendInvalidAt: "Invalid mixed input at character {position}",
   mixedSendUseHex: "Use as HEX draft",
   mixedSendDraftChanged: "The send draft changed.",
+  finalBytes: "Final bytes (HEX)",
   sendChecksum: "Send checksum",
   preprocess: {
     title: "Send preprocessing",

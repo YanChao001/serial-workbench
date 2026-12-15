@@ -708,6 +708,7 @@ export const en = {
   "workbench.mixedSendUseHex": "Use as HEX draft",
   "workbench.mixedSendDraftChanged":
     "The send draft changed. Reopen mixed input to use the current draft.",
+  "workbench.finalBytes": "Final bytes (HEX)",
   "workbench.sendChecksum": "Send checksum",
   "workbench.preprocessTitle": "Send preprocessing",
   "workbench.preprocessEnabled": "Enable preprocessing",

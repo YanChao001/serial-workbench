@@ -356,8 +356,11 @@ export function SendPanel({
     checksumState.owner === checksumOwner
       ? checksumState.value
       : DEFAULT_SEND_CHECKSUM;
-  if (checksumState.owner !== checksumOwner)
+  const [checksumOpen, setChecksumOpen] = useState(false);
+  if (checksumState.owner !== checksumOwner) {
+    setChecksumOpen(false);
     setChecksumState({ owner: checksumOwner, value: DEFAULT_SEND_CHECKSUM });
+  }
   const tracker = useMemo(
     () => viewSend ?? createViewSend(sessionScope),
     [viewSend, sessionScope],
@@ -788,6 +791,9 @@ export function SendPanel({
   const sessionOpen = session?.state === "open";
   const emptyDraft = draft.length === 0;
   const invalidChecksum = preview.reason === "checksum";
+  // 弹层关闭时，逐键变化的发送快照不参与工具栏缓存。
+  const visiblePreview =
+    checksumOpen && !preview.invalid ? preview.prepared : undefined;
   const toolbar = useMemo(
     () => (
       <div
@@ -984,6 +990,8 @@ export function SendPanel({
           key={checksumOwner}
           value={checksum}
           disabled={draftReadOnly}
+          preview={visiblePreview}
+          onOpenChange={setChecksumOpen}
           checksumHex={preview.checksumHex}
           invalid={invalidChecksum}
           labels={labels}
@@ -1121,6 +1129,7 @@ export function SendPanel({
       checksumOwner,
       checksum,
       preview.checksumHex,
+      visiblePreview,
       invalidChecksum,
       preprocess,
       preprocessDisabled,

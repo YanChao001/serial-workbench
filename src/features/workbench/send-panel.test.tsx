@@ -82,6 +82,44 @@ afterEach(() => {
   clearUserLog();
 });
 
+it("opens at the final bytes and pages without transmitting or changing the draft", async () => {
+  const user = userEvent.setup();
+  const send = vi.fn();
+  const change = vi.fn();
+  render(
+    <SendPanel
+      session={session()}
+      draft={"A".repeat(64) + "B"}
+      onDraftChange={change}
+      labels={labels}
+      onSend={send}
+      terminalSettings={{
+        ...defaults.settings.terminal,
+        lineEnding: { kind: "crlf" },
+      }}
+    />,
+  );
+  expect(screen.queryByLabelText(labels.finalBytes)).toBeNull();
+  await user.click(screen.getByRole("button", { name: labels.sendChecksum }));
+  const last = screen.getByRole("button", { name: labels.nextPage });
+  const first = screen.getByRole("button", { name: labels.previousPage });
+  expect(screen.getByLabelText(labels.finalBytes)).toHaveTextContent(
+    /^42 0D 0A$/,
+  );
+  expect(last).toBeDisabled();
+  await user.click(first);
+  expect(first).toBeDisabled();
+  expect(screen.getByLabelText(labels.finalBytes).textContent).toBe(
+    Array(64).fill("41").join(" "),
+  );
+  await user.click(last);
+  expect(screen.getByLabelText(labels.finalBytes)).toHaveTextContent(
+    /^42 0D 0A$/,
+  );
+  expect(send).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
+});
+
 it("previews the checksum of the selected encoded bytes and sends that exact snapshot", async () => {
   const user = userEvent.setup();
   const send = vi.fn().mockResolvedValue(operation());
@@ -116,8 +154,12 @@ it("previews the checksum of the selected encoded bytes and sends that exact sna
   expect(screen.getByLabelText(labels.checksumBytes)).toHaveTextContent("42");
   const body = Uint8Array.of(0x41, 0, 0x42, 0, 0x43, 0, 0x0d, 0, 0x0a, 0);
   expect(observed).toHaveBeenLastCalledWith(Uint8Array.of(...body, 0x42));
+  expect(screen.getByLabelText(labels.finalBytes)).toHaveTextContent(
+    /^41 00 42 00 43 00 0D 00 0A 00 42$/,
+  );
 
   fireEvent.change(end, { target: { value: "10" } });
+  expect(screen.queryByLabelText(labels.finalBytes)).toBeNull();
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   expect(observed).toHaveBeenLastCalledWith(null);
   expect(send).not.toHaveBeenCalled();
@@ -126,6 +168,9 @@ it("previews the checksum of the selected encoded bytes and sends that exact sna
   );
   expect(screen.getByLabelText(labels.checksumBytes)).toHaveTextContent("9C");
   expect(observed).toHaveBeenLastCalledWith(Uint8Array.of(...body, 0x9c));
+  expect(screen.getByLabelText(labels.finalBytes)).toHaveTextContent(
+    /^41 00 42 00 43 00 0D 00 0A 00 9C$/,
+  );
 
   await user.keyboard("{Escape}");
   expect(checksumButton).toHaveFocus();

@@ -1,5 +1,8 @@
-import { useId } from "react";
+import { useId, useMemo, useState } from "react";
 import { Hash } from "lucide-react";
+import { formatHex } from "@serial-workbench/host-client";
+import type { TextSendPreview } from "@/lib/text-encoding";
+import { Button } from "@/components/ui/button";
 import { OptionsSelect } from "@/components/options-select";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,9 +18,67 @@ import {
 } from "./send-checksum";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
+const pageSize = 64;
+
+// 仅在弹层挂载时读取最终帧，默认定位到追加行尾和校验所在的末页。
+function FinalBytes({
+  preview,
+  labels,
+}: {
+  preview: TextSendPreview;
+  labels: WorkbenchLabels;
+}) {
+  const bytes = useMemo(() => preview.readBytes(), [preview]);
+  const pages = Math.ceil(bytes.length / pageSize);
+  const [page, setPage] = useState(pages - 1);
+  const start = page * pageSize;
+  return (
+    <div className="grid min-w-0 gap-1 text-xs">
+      <div className="flex items-center justify-between">
+        <span>{labels.finalBytes}</span>
+        <span className="tabular-nums">
+          {start + 1}–{Math.min(start + pageSize, bytes.length)} /{" "}
+          {bytes.length}
+        </span>
+      </div>
+      <output
+        aria-label={labels.finalBytes}
+        dir="ltr"
+        className="select-text font-mono"
+      >
+        {formatHex(bytes.subarray(start, start + pageSize))}
+      </output>
+      {pages > 1 && (
+        <div className="flex justify-between">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={page === 0}
+            onClick={() => setPage(page - 1)}
+          >
+            {labels.previousPage}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={page === pages - 1}
+            onClick={() => setPage(page + 1)}
+          >
+            {labels.nextPage}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SendChecksumSettings({
   value,
   disabled,
+  preview,
+  onOpenChange,
   checksumHex,
   invalid,
   labels,
@@ -25,6 +86,8 @@ export function SendChecksumSettings({
 }: {
   value: SendChecksum;
   disabled: boolean;
+  preview?: TextSendPreview;
+  onOpenChange: (open: boolean) => void;
   checksumHex?: string;
   invalid: boolean;
   labels: WorkbenchLabels;
@@ -33,7 +96,7 @@ export function SendChecksumSettings({
   const hintId = useId();
   const active = value.algorithm !== "none";
   return (
-    <Popover>
+    <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <WorkbenchIconButton
           label={labels.sendChecksum}
@@ -150,6 +213,13 @@ export function SendChecksumSettings({
               )}
             </>
           )}
+          {preview?.byteLength ? (
+            <FinalBytes
+              key={preview.byteLength}
+              preview={preview}
+              labels={labels}
+            />
+          ) : null}
         </fieldset>
       </PopoverContent>
     </Popover>

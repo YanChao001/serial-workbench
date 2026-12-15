@@ -605,6 +605,7 @@ export default function Overview({
       invalidSendEscape: t("workbench.invalidSendEscape"),
       escapedDraftTooLong: t("workbench.escapedDraftTooLong"),
       lineEnding: t("workbench.lineEnding"),
+      finalBytes: t("workbench.finalBytes"),
       sendChecksum: t("workbench.sendChecksum"),
       preprocess: {
         title: t("workbench.preprocessTitle"),

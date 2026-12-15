@@ -220,6 +220,7 @@ export type WorkbenchLabels = {
   | "encodingLoading"
   | "encodingLoadFailed"
   | "lineEnding"
+  | "finalBytes"
   | "sendChecksum"
   | "checksumAlgorithm"
   | "checksumOrder"

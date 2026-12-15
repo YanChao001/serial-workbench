@@ -153,6 +153,72 @@ test("ANSI and HEX share the original RX bytes and restore display without keybo
   ).toBe(1);
 });
 
+test("ANSI soft wrapping and LF conversion preserve RX and independent send endings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  const ansi = await openAnsi(page);
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const draft = sender.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+  });
+  const ending = sender.getByRole("combobox", { name: "Line ending" });
+  const count = sender.getByRole("note", { name: "Bytes to send" });
+  const lines = ansi.rows.locator(":scope > div");
+  const payload = "AB\n" + "X".repeat(120) + "Z";
+  await ansi.feed(payload);
+  await expect(lines.nth(2)).toContainText("Z");
+  const column = () =>
+    lines.nth(1).evaluate((row) => row.textContent?.indexOf("X"));
+  await expect.poll(column).toBe(0);
+  await draft.fill("A");
+  const expected: string[] = [];
+  for (const [name, bytes] of [
+    ["CRLF", "A\r\n"],
+    ["LF", "A\n"],
+    ["CR", "A\r"],
+  ] as const) {
+    await ending.click();
+    await page.getByRole("option", { name, exact: true }).click();
+    if (name === "CRLF") {
+      await receive.getByRole("button", { name: "Display options" }).click();
+      await page
+        .getByRole("switch", { name: "Return to column one on LF" })
+        .click();
+      await page.keyboard.press("Escape");
+    }
+    await expect.poll(column).toBe(2);
+    await expect(ending).toContainText(name);
+    await expect(count).toHaveText(bytes.length + " B");
+    await sender
+      .getByRole("button", { name: "Send checksum", exact: true })
+      .click();
+    await expect(
+      page.getByLabel("Final bytes (HEX)", { exact: true }),
+    ).toHaveText(
+      name === "CRLF" ? "41 0D 0A" : name === "LF" ? "41 0A" : "41 0D",
+    );
+    await page.keyboard.press("Escape");
+    await expect(draft).toHaveValue("A");
+    await sender.getByRole("button", { name: "Send", exact: true }).click();
+    expected.push(Buffer.from(bytes).toString("base64"));
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+      .toEqual(expected);
+  }
+  await receive.getByRole("radio", { name: "HEX", exact: true }).click();
+  const raw = receive
+    .getByRole("log")
+    .locator('[data-direction="rx"] [data-hex-source]');
+  await expect
+    .poll(async () =>
+      (await raw.allTextContents()).join("").replace(/\s+/g, ""),
+    )
+    .toBe(Buffer.from(payload).toString("hex").toUpperCase());
+});
+
 test("ANSI reports local window sizes only after explicit session consent", async ({
   page,
 }) => {
