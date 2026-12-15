@@ -203,7 +203,7 @@ Windows 已通过受控对端验证。Unix 两平台、管道签名安装与工�
 - 固定 Node 环境运行 `cargo test --locked -p serial-workbench-host --test capture_api_host bundled_tcp_replays_the_original_binary_exchange -- --ignored`。Windows 已通过随包 TCP 与独立回环对端联测。
 - Unix 运行 `cargo test --locked -p serial-workbench-host --test capture_api_host pty_capture_replays_binary_exchange`。测试只打开本次新建的 PTY。
 
-候选 `5502ef12` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054663) 与 [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054591) 均通过私有 PTY 录制回读和用户脚本收发。核对日志时，普通测试轮跳过脚本用例，固定 Node 轮的 `native_node_signed_user_script_uses_private_pty_session` 才是执行结果。[macOS Apple Silicon Rust 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054517) 未分配到运行器，整轮门禁未通过。后续候选需单独确认两项测试均实际运行。
+候选 `5502ef12` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054663) 与 [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054591) 均通过私有 PTY 录制回读和用户脚本收发。核对日志时，普通测试轮跳过脚本用例，固定 Node 轮的 `native_node_signed_user_script_uses_private_pty_session` 才是执行结果。候选 a7792a62 的 [macOS Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612977) 已实际通过该脚本、pty_capture_replays_binary_exchange_with_independent_master 及跨进程 PTY 往返，整轮四目标门禁仍未通过。
 
 ## 在线配置恢复（CONN-16）
 
