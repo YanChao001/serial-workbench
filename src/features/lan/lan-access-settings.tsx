@@ -544,10 +544,13 @@ function LanAccessRow({
                           return (
                             <div
                               key={id}
-                              className="flex flex-wrap items-center justify-between gap-2"
+                              className="grid min-w-0 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
                             >
-                              <Label htmlFor={input} title={id}>
-                                {t("lanRecording.name", { id: id.slice(-8) })}
+                              <Label
+                                htmlFor={input}
+                                className="min-w-0 wrap-anywhere"
+                              >
+                                {t("lanRecording.name", { id })}
                               </Label>
                               <Select
                                 value={

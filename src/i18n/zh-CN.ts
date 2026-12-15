@@ -1065,7 +1065,7 @@ export const zhCN = {
   "lanRecording.savedOnPeer": "保存在对端电脑",
   "lanRecording.title": "共享录制",
   "lanRecording.description": "当前连接的电脑共享的录制。",
-  "lanRecording.name": "录制 …{id}",
+  "lanRecording.name": "录制 {id}",
   "lanRecording.version": "版本 {version}",
   "lanRecording.shareVersion": "只读 · 版本 {version}",
   "lanRecording.open": "打开录制",
