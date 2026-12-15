@@ -58,20 +58,14 @@ impl Fixture {
                 &ContextToken::try_from("test-user-control").unwrap(),
             )
             .unwrap();
-        let host_target = Target {
-            host_id: h.host_id.clone(),
-            kind: ResourceKind::try_from("host").unwrap(),
-            id: h.host_id.clone(),
-            session_id: None,
-            session_epoch: None,
-        };
+        let host_target = Self::host_target(&h);
         h.auth
             .authorize(
                 &operator,
                 AuthorizeParams {
                     client_id: h.actor.client_id().clone(),
                     permissions: vec!["workspace.modify".into(), "metadata.read".into()],
-                    targets: vec![host_target.clone()],
+                    targets: vec![host_target],
                     expires_at: None,
                 },
             )
@@ -262,6 +256,45 @@ impl Fixture {
         let owner = self.h.wait(&owner.operation_id).await;
         (stopped, owner)
     }
+    fn host_target(h: &Harness) -> Target {
+        Target {
+            host_id: h.host_id.clone(),
+            kind: ResourceKind::try_from("host").unwrap(),
+            id: h.host_id.clone(),
+            session_id: None,
+            session_epoch: None,
+        }
+    }
+    async fn capture_metrics(&self, stage: &str) -> MemoryBudget {
+        let identity = self.h.store.identity().unwrap();
+        let memory = self.h.host.inner.capture_api.memory_usage();
+        let QueryResult::HostMetrics(metrics) = self
+            .query(
+                &self.operator,
+                "host.metrics",
+                Self::host_target(&self.h),
+                json!({}),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("expected host.metrics at {stage}")
+        };
+        assert_eq!(metrics.host_id, identity.host_id);
+        assert_eq!(metrics.instance_epoch, identity.instance_epoch);
+        assert_eq!(metrics.process_id.get(), u64::from(std::process::id()));
+        let queue = metrics.capture_queue;
+        let used = queue.used_bytes.get();
+        let peak = queue.peak_bytes.get();
+        let limit = queue.limit_bytes.get();
+        eprintln!("capture queue [{stage}] used={used} peak={peak} limit={limit} bytes");
+        assert_eq!(used, memory.queued_bytes as u64);
+        assert_eq!(peak, memory.peak_queued_bytes as u64);
+        assert_eq!(limit, memory.queue_limit as u64);
+        assert_eq!(limit, 64 * 1024 * 1024);
+        assert!(used <= peak && peak <= limit);
+        queue
+    }
     async fn get(
         &self,
         actor: &AuthenticatedActor,
@@ -270,13 +303,7 @@ impl Fixture {
         self.query(
             actor,
             "operation.get",
-            Target {
-                host_id: self.h.host_id.clone(),
-                kind: ResourceKind::try_from("host").unwrap(),
-                id: self.h.host_id.clone(),
-                session_id: None,
-                session_epoch: None,
-            },
+            Self::host_target(&self.h),
             json!({"operationId":operation.operation_id}),
         )
         .await
@@ -892,6 +919,11 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
         VolumeGate::SlowWrite,
     );
     let f = Fixture::with_storage(CaptureLimits::default(), opener).await;
+    let other = Fixture::new(CaptureLimits::default()).await;
+    assert_ne!(f.h.host_id, other.h.host_id);
+    let idle = f.capture_metrics("idle").await;
+    assert_eq!(idle.used_bytes.get(), 0);
+    assert_eq!(idle.peak_bytes.get(), 0);
     let stream = f.h.host.streams();
     let reader_baseline = stream.memory_usage().reader_bytes;
     let capture = &f.h.host.inner.capture_api;
@@ -926,7 +958,9 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
         .await;
     }
     assert_eq!(stream.memory_usage().reader_bytes, reader_baseline);
-    assert!(capture.memory_usage().queued_bytes > queued_at_stall + 64 * 1024);
+    let blocked = f.capture_metrics("blocked after overflow").await;
+    assert!(blocked.used_bytes.get() > queued_at_stall as u64 + 64 * 1024);
+    assert_eq!(other.capture_metrics("independent Host").await, idle);
     assert!(!closed.load(Ordering::SeqCst));
     assert!(
         !f.h.store
@@ -977,7 +1011,10 @@ async fn redacted_slow_writer_stops_on_backpressure_and_recovers_only_admitted_p
     // 故障收尾只同步已接纳的前缀，独立读回才提供校验结果。
     assert_eq!(marks.verified.get(), 0);
     assert!(closed.load(Ordering::SeqCst));
-    assert_eq!(capture.memory_usage().queued_bytes, 0);
+    let released = f.capture_metrics("released").await;
+    assert_eq!(released.used_bytes, idle.used_bytes);
+    assert_eq!(released.peak_bytes, blocked.peak_bytes);
+    other.h.host.shutdown().await.unwrap();
 
     let mut scan = verify_directory(&f.path).unwrap();
     assert_eq!(scan.summary.state, CaptureState::Failed);

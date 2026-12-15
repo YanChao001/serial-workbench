@@ -10,6 +10,7 @@ use std::{
     },
 };
 
+#[derive(Debug)]
 pub(crate) struct Budget {
     limit: usize,
     used: AtomicUsize,
@@ -39,16 +40,38 @@ impl Budget {
     pub(crate) fn used(&self) -> usize {
         self.used.load(Ordering::Acquire)
     }
-    pub(crate) fn peak(&self) -> usize {
-        self.peak.load(Ordering::Acquire)
+    pub(crate) fn available(&self) -> usize {
+        self.limit - self.used()
     }
-    pub(crate) fn metrics(&self) -> MemoryBudget {
+    pub(crate) fn usage(&self) -> (usize, usize) {
         let used = self.used();
         // 快照可能先于正在接纳的租约看到新占用，发布这个实际水位避免峰值回退。
         let peak = self.peak.fetch_max(used, Ordering::AcqRel).max(used);
+        (used, peak)
+    }
+    pub(crate) fn metrics(&self) -> MemoryBudget {
+        let (used, peak) = self.usage();
         crate::metrics::budget(used, peak, self.limit)
     }
 }
+
+#[test]
+fn budget_snapshot_retains_usage_seen_before_the_admission_peak_update() {
+    let budget = Budget::new(16);
+    // 精确复现 take 已增加 used、尚未更新 peak 时的采样窗口。
+    budget.used.store(7, Ordering::Release);
+    assert_eq!(budget.usage(), (7, 7));
+    budget.used.store(0, Ordering::Release);
+    assert_eq!(budget.usage(), (0, 7));
+    let lease = budget.take(5).unwrap();
+    assert_eq!(budget.usage(), (5, 7));
+    assert!(budget.take(12).is_err());
+    assert_eq!(budget.available(), 11);
+    drop(lease);
+    assert_eq!(budget.usage(), (0, 7));
+}
+
+#[derive(Debug)]
 pub(crate) struct Lease {
     budget: Arc<Budget>,
     bytes: usize,

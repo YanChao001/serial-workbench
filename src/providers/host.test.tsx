@@ -2796,6 +2796,12 @@ it("routes typed workspace queries through their registered control and raw chan
     "transfer.receiptsRead",
     "replay.read",
   ]);
+  expect(requests[0]).toMatchObject({
+    actionId: "host.metrics",
+    hostId: connection.attachment.hostId,
+    instanceEpoch: connection.attachment.instanceEpoch,
+    target: connection.hostTarget,
+  });
   expect(requests[4]?.target).toEqual({
     hostId: ref.hostId,
     kind: "session",

@@ -121,7 +121,59 @@ it("discards late metrics when the connection reader changes", async () => {
   view.rerender(<MetricsPanel read={next} labels={labels} />);
   await screen.findByText("222 B");
   await act(async () => resolve(metrics));
-  expect(screen.queryByText(metrics.rssBytes)).not.toBeInTheDocument();
+  expect(screen.queryByTitle(metrics.rssBytes)).not.toBeInTheDocument();
+  expect(screen.getByTitle("222")).toHaveTextContent("222 B");
+});
+
+it("keeps the Host capture queue peak after release and isolates late samples across instances", async () => {
+  vi.useFakeTimers();
+  let finish!: (value: HostMetrics) => void;
+  let pending: AbortSignal | undefined;
+  const released = {
+    ...metrics,
+    captureQueue: { usedBytes: "0", peakBytes: "12", limitBytes: "16" },
+  };
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(metrics)
+    .mockResolvedValueOnce(released)
+    .mockImplementationOnce((signal: AbortSignal) => {
+      pending = signal;
+      return new Promise<HostMetrics>((resolve) => {
+        finish = resolve;
+      });
+    })
+    .mockResolvedValue({
+      ...metrics,
+      instanceEpoch: "2",
+      captureQueue: { usedBytes: "0", peakBytes: "0", limitBytes: "32" },
+    });
+  const panel = (epoch: string) => (
+    <MetricsPanel read={read} contextKey={`host:${epoch}`} labels={labels} />
+  );
+  function expectQueue(used: string, peak: string, limit: string) {
+    const row = screen.getByTitle(`${used} / ${limit}`);
+    expect(row.previousElementSibling).toHaveTextContent(labels.captureMemory);
+    expect(row).toHaveTextContent(`${used} B / ${limit} B`);
+    expect(row).toHaveTextContent(`${labels.peak}: ${peak} B`);
+    expect(row).toContainElement(screen.getByTitle(peak));
+  }
+  const view = render(panel("1"));
+  await act(async () => {});
+  expectQueue("7", "8", "16");
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  // 两次采样间突发入队，停止后已释放占用，仍须显示 Host 记录的峰值。
+  expectQueue("0", "12", "16");
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  view.rerender(panel("2"));
+  expect(pending?.aborted).toBe(true);
+  expect(screen.queryByTitle("0 / 16")).not.toBeInTheDocument();
+  await act(async () => {});
+  expectQueue("0", "0", "32");
+  await act(async () => finish(released));
+  expectQueue("0", "0", "32");
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(read).toHaveBeenCalledTimes(5);
 });
 
 const sessionMetrics: SessionMetrics = {
