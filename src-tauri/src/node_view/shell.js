@@ -52,6 +52,8 @@ function retire(code) {
 function pull() {
   if (retired || !port || script || awaiting !== undefined || document.hidden)
     return;
+  // 短暂隐藏后立即恢复拉取，撤掉上次空响应留下的轮询。
+  clearTimeout(timer);
   script = document.createElement("script");
   script.src = "next.js";
   script.onerror = () => retire("CONNECTION");

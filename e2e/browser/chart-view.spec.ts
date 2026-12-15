@@ -451,6 +451,80 @@ async function recordPlot(plot: Locator) {
 
 for (const load of [shippedChart, unsignedChart]) {
   const candidate = load === unsignedChart;
+  test(`${candidate ? "candidate" : "shipped"} chart resumes one idle poll after a brief hide`, async ({
+    page,
+  }) => {
+    const { sample, read, payloads, open, pulls } = await chartFixture(
+      page,
+      load,
+    );
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    const view = await open();
+    const visibility = async (hidden: boolean) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+    const idle = async (count: number) => {
+      await expect.poll(pulls).toBe(count);
+      await expect(page.locator('script[src="next.js"]')).toHaveCount(0);
+    };
+    await idle(2);
+    await visibility(true);
+    await page.clock.runFor(40);
+    expect(pulls()).toBe(2);
+    await visibility(false);
+    await idle(3);
+    payloads.push(read("0", "0", [sample("1", 1)]));
+    // 旧定时器在 100ms 到期，恢复后的唯一轮询应在 140ms 到期。
+    await page.clock.runFor(60);
+    expect(pulls()).toBe(3);
+    await expect(page.locator('script[src="next.js"]')).toHaveCount(0);
+    await page.clock.runFor(40);
+    await expect(view.locator("#values tr")).toHaveCount(1);
+    await idle(5);
+    await visibility(true);
+    await page.clock.runFor(500);
+    expect(pulls()).toBe(5);
+    await visibility(false);
+    await idle(6);
+    // 子页已经显示第二页，但壳尚未收到确认。恢复可见不能越过该确认。
+    const ack = await view.locator("#plot").evaluateHandle(() => {
+      const send = MessagePort.prototype.postMessage;
+      let release: (() => void) | undefined;
+      MessagePort.prototype.postMessage = function (
+        this: MessagePort,
+        value: unknown,
+      ) {
+        if (value !== "2") return send.call(this, value, {});
+        MessagePort.prototype.postMessage = send;
+        release = () => send.call(this, value, {});
+      };
+      return () => {
+        if (!release) throw Error("Expected the second chart acknowledgement");
+        release();
+      };
+    });
+    payloads.push(
+      read("1", "1", [sample("2", 2)], true),
+      read("2", "2", [sample("3", 3)]),
+    );
+    await page.clock.runFor(100);
+    await expect(view.locator("#values tr")).toHaveCount(2);
+    await visibility(true);
+    await visibility(false);
+    await page.clock.runFor(500);
+    expect(pulls()).toBe(7);
+    await ack.evaluate((release) => release());
+    await ack.dispose();
+    await expect(view.locator("#values tr")).toHaveCount(3);
+    await idle(9);
+  });
   for (const expired of [false, true]) {
     test(`${candidate ? "candidate" : "shipped"} chart renders parser output across three pages${expired ? " with an expired sample" : ""}`, async ({
       page,
