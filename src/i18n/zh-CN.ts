@@ -565,6 +565,7 @@ export const zhCN = {
   "browserTakeover.declined": "桌面用户已拒绝本次接管请求。",
   "browserTakeover.expired": "接管请求已过期。如仍需接管，请重新发起。",
   "browserTakeover.pending": "已有一项接管请求等待桌面确认。",
+  "workbench.takeoverDetail": "{client} · {port} · 受影响操作 {count} 项",
   "workbench.takeoverDone": "已收回此 AI 客户端在当前串口的写入权限。",
   "workbench.terminal": "接收",
   "workbench.text": "文本",

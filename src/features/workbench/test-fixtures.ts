@@ -163,6 +163,8 @@ export const labels: WorkbenchLabels = {
     "Waiting for desktop confirmation and serial writes to settle…",
   requestTakeoverPort: (port) => `Request control of ${port}`,
   takeoverDone: "AI write access to this port was revoked.",
+  takeoverDetail: (client, port, count) =>
+    `${client} · ${port} · Affected operations: ${count}`,
   terminal: "Receive",
   text: "Text",
   binary: en["websocketConnection.binary"],

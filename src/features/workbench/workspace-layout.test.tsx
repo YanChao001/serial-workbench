@@ -4467,7 +4467,7 @@ it.each([false, true])(
     fireEvent.click(screen.getByRole("button", { name: "Activity" }));
     const selectMcp = async (name: string) => {
       fireEvent.keyDown(
-        screen.getByRole("combobox", { name: labels.mcpClient }),
+        await screen.findByRole("combobox", { name: labels.mcpClient }),
         { key: "ArrowDown" },
       );
       fireEvent.click(await screen.findByRole("option", { name }));
@@ -4495,9 +4495,12 @@ it("follows and takes over only the selected MCP client while preserving a draft
   adapter.state = { ...adapter.state, activities: [first, other] };
   const view = render(<WorkspaceLayout host={adapter} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: "Activity" }));
-  fireEvent.keyDown(screen.getByRole("combobox", { name: labels.mcpClient }), {
-    key: "ArrowDown",
-  });
+  fireEvent.keyDown(
+    await screen.findByRole("combobox", { name: labels.mcpClient }),
+    {
+      key: "ArrowDown",
+    },
+  );
   fireEvent.click(
     await screen.findByRole("option", { name: "Bench assistant" }),
   );
@@ -4575,8 +4578,28 @@ it("follows and takes over only the selected MCP client while preserving a draft
   expect(take).toBeDisabled();
   expect(screen.getByText(labels.takeoverPending)).toBeInTheDocument();
   expect(screen.queryByText(labels.takeoverDone)).not.toBeInTheDocument();
-  finishTakeover(operation("takeover-result"));
+  finishTakeover({
+    ...operation("takeover-result"),
+    actionId: "session.takeover",
+    state: "succeeded",
+    result: {
+      kind: "takeover",
+      value: { affectedOperationIds: ["tx-one", "tx-two"] },
+    },
+  });
   expect(await screen.findByText(labels.takeoverDone)).toBeInTheDocument();
+  const detail = labels.takeoverDetail("Bench assistant", "Virtual serial", 2);
+  expect(screen.getByText(detail)).toBeInTheDocument();
+  expect(screen.queryByText("tx-one")).not.toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: labels.mcpClient }), {
+    key: "ArrowDown",
+  });
+  fireEvent.click(
+    await screen.findByRole("option", { name: "Other assistant" }),
+  );
+  expect(screen.queryByText(detail)).not.toBeInTheDocument();
+  expect(screen.queryByText(labels.takeoverDone)).not.toBeInTheDocument();
+  expect(adapter.takeover).toHaveBeenCalledTimes(1);
 });
 it("does not open devices while the Host is unavailable", () => {
   const adapter = host();

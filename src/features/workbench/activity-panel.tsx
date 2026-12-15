@@ -54,6 +54,7 @@ export function ActivityPanel({
     pendingLabel: string;
     start: () => void;
     state?: "pending" | "done";
+    detail?: string;
   };
   onFollowChange: (value: boolean) => void;
   onLocate: (operation: OperationSummary) => void;
@@ -152,9 +153,16 @@ export function ActivityPanel({
       </div>
       {takeover?.state && (
         <p role="status" className="text-muted-foreground">
-          {takeover.state === "pending"
-            ? takeover.pendingLabel
-            : labels.takeoverDone}
+          {takeover.state === "pending" ? (
+            takeover.pendingLabel
+          ) : (
+            <>
+              <span>{labels.takeoverDone}</span>
+              <span className="block text-xs [overflow-wrap:anywhere]">
+                {takeover.detail}
+              </span>
+            </>
+          )}
         </p>
       )}
       {visible.length === 0 && observed.length === 0 && (

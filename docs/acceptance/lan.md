@@ -99,7 +99,9 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 
 运行 `pnpm test:ui e2e/browser/lan-access.spec.ts --grep "LAN session permissions|desktop LAN sharing manages"`。分别配对观察者和操作方，直接编辑操作方并降为只读。检查切换对端不沿用录制草稿、列表不展示指纹。若另一窗口已解除配对，保存前重新查询发现原配对消失时，应清除旧选择并提示，禁止再次提交共享。
 
-待验当前控制权与接管交接、多人标注。标注需关联原始事件、创建者和同步状态，核对撤权、代次变化和原始数据过期的处理。
+在「活动」选择已登记的 MCP 客户端，按当前端口发起接管。等待中禁用重复提交，Host 成功结算后显示发起时选定的客户端、端口和受影响操作数。核对 `affectedOperationIds` 数量，不把它当作已取消的发送量。切换客户端、会话代次或连接后，不显示其他对象的回执。失败时不得显示已收回权限。
+
+待验实时控制权和多人标注。标注需关联原始事件、创建者和同步状态，核对撤权、代次变化和原始数据过期的处理。
 
 ### 双 Host
 
