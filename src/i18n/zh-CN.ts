@@ -930,7 +930,10 @@ export const zhCN = {
   "workbench.ansiLocalEchoHint": "本机输入。发送结果见活动。",
   "workbench.ansiMouse": "发送鼠标报告",
   "workbench.ansiSizeReport": "发送 CSI 窗口尺寸",
-  "workbench.ansiSizeReportHint": "对端约定接收 CSI 行列报告时启用。",
+  "workbench.ansiSizeWaiting": "等待首次尺寸写入回执",
+  "workbench.ansiSizeWritten": "Host 最近写入 {sequence} · 对端未确认",
+  "workbench.ansiSizeReportHint":
+    "仅在对端约定支持时启用。开启和调整窗口时发送 CSI 8;行;列 t。",
   "workbench.ansiLinks": "终端链接",
   "workbench.ansiShell": "POSIX shell 终端设置",
   "workbench.ansiShellHint":

@@ -104,6 +104,50 @@ it("replaces a pending window size while an earlier send is awaiting its receipt
   expect(send).toHaveBeenCalledTimes(2);
 });
 
+it("does not credit a late receipt to a new grant at the same size", async () => {
+  vi.useFakeTimers();
+  const old = deferredOperation(),
+    fresh = deferredOperation();
+  const send = vi
+    .fn()
+    .mockReturnValueOnce(old.promise)
+    .mockReturnValueOnce(fresh.promise);
+  const written = vi.fn();
+  const writer = createAnsiKeyboardWriter(send, vi.fn(), written);
+  writer.reportWindowSize(24, 80);
+  await vi.runAllTimersAsync();
+  writer.clearWindowSize();
+  writer.reportWindowSize(24, 80);
+  await vi.runAllTimersAsync();
+  expect(send).toHaveBeenCalledOnce();
+  old.resolve(receipt("accepted"));
+  await vi.runAllTimersAsync();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(written).not.toHaveBeenCalled();
+  fresh.resolve(receipt("accepted"));
+  await vi.runAllTimersAsync();
+  expect(written).toHaveBeenCalledExactlyOnceWith("\x1b[8;24;80t");
+});
+
+it("a partial mixed write stops keys and cannot confirm a size", async () => {
+  vi.useFakeTimers();
+  const stop = vi.fn(),
+    written = vi.fn();
+  const send = vi.fn(async () => receipt("partial"));
+  const writer = createAnsiKeyboardWriter(send, stop, written);
+  writer.reportWindowSize(30, 110);
+  await vi.advanceTimersByTimeAsync(150);
+  writer.enqueue(Uint8Array.of(65));
+  await vi.runAllTimersAsync();
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    new TextEncoder().encode("A\x1b[8;30;110t"),
+    expect.any(AbortSignal),
+  );
+  expect(stop).toHaveBeenCalledExactlyOnceWith("operation");
+  expect(written).not.toHaveBeenCalled();
+  expect(writer.enqueue(Uint8Array.of(66))).toBe(false);
+});
+
 it("clears unsubmitted window size reports while the keyboard remains usable", async () => {
   vi.useFakeTimers();
   const send = vi.fn(async () => receipt("accepted"));

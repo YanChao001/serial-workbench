@@ -422,8 +422,10 @@ export const labels: WorkbenchLabels = {
   ansiKeyboardExit: "Shift+Tab moves focus out of the terminal",
   ansiMouse: "Send mouse reports",
   ansiSizeReport: "Send CSI window size",
+  ansiSizeWaiting: "Waiting for the first size write receipt",
+  ansiSizeWritten: "Last Host write: {sequence} · Peer unconfirmed",
   ansiSizeReportHint:
-    "Enable for a peer that expects CSI row and column reports.",
+    "Enable only if the peer accepts CSI 8;rows;cols t on activation and resize.",
   ansiLinks: "Terminal links",
   ansiShell: "POSIX shell settings",
   ansiShellHint:

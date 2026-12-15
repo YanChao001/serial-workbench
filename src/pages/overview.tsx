@@ -784,6 +784,8 @@ export default function Overview({
       ansiLocalEchoHint: t("workbench.ansiLocalEchoHint"),
       ansiMouse: t("workbench.ansiMouse"),
       ansiSizeReport: t("workbench.ansiSizeReport"),
+      ansiSizeWaiting: t("workbench.ansiSizeWaiting"),
+      ansiSizeWritten: t("workbench.ansiSizeWritten"),
       ansiSizeReportHint: t("workbench.ansiSizeReportHint"),
       ansiShell: t("workbench.ansiShell"),
       ansiShellHint: t("workbench.ansiShellHint"),
