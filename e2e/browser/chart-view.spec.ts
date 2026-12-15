@@ -268,6 +268,60 @@ test("one deferred draw reflects eviction, gaps and locale across three acknowle
   await probe.dispose();
 });
 
+test("closing only the chart frame retires the shell and ignores a late page", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open, pulls } = await chartFixture(page);
+  await page.clock.install();
+  const view = await open();
+  const plot = view.locator("#plot");
+  await expect(plot).toBeVisible();
+  const probe = await holdPlot(plot);
+  payloads.push(
+    read(
+      "0",
+      "0",
+      Array.from({ length: 128 }, (_, i) => sample(String(i + 1), i)),
+    ),
+  );
+  await expect(view.locator("#values tr")).toHaveCount(128);
+  await expect(view.getByRole("status")).toContainText("128 samples");
+  expect(await probe.evaluate((p) => p.read())).toMatchObject({
+    pending: 1,
+    points: 0,
+  });
+  const stopped = page.waitForRequest("**/stop.js?VIEW_STOPPED", {
+    timeout: 3000,
+  });
+  await probe.evaluate((p) => p.close());
+  await stopped;
+  const before = pulls();
+  const late = read("128", "128", [sample("129", 42)]);
+  await page.evaluate((payload) => {
+    const shell: object = window;
+    if (
+      !("swbViewReceive" in shell) ||
+      typeof shell.swbViewReceive !== "function"
+    )
+      throw Error("Missing chart delivery");
+    shell.swbViewReceive(JSON.parse(payload));
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, JSON.stringify(late));
+  await page.clock.runFor(10500);
+  await expect(view.getByRole("status")).toHaveText("Chart reading stopped");
+  await expect(view.locator("#values tr").last().locator("td")).toHaveText([
+    "128",
+    "127",
+  ]);
+  expect(await probe.evaluate((p) => p.read())).toEqual({
+    pending: 0,
+    points: 0,
+    resets: 0,
+  });
+  expect(pulls()).toBe(before);
+  await probe.dispose();
+});
+
 test("a failed deferred draw stops the chart reader", async ({ page }) => {
   const { sample, read, payloads, open, pulls } = await chartFixture(page);
   await page.clock.install();
