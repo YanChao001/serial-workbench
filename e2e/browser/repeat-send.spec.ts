@@ -9,6 +9,8 @@ import {
   repeatSendAction,
 } from "../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
+import type { SessionSnapshot } from "@serial-workbench/contracts";
+import { session } from "../../src/features/workbench/test-fixtures";
 
 const action = referenceAutomation.contributes.actions.find(
   (entry) => entry.actionId === repeatSendAction,
@@ -122,10 +124,103 @@ test("scheduled send previews the full draft and submits explicit independent Ho
   await expect(draft).toHaveValue("PING");
 });
 
+async function publish(
+  page: Page,
+  revision: number,
+  change: Partial<SessionSnapshot> = {},
+) {
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+    .toBe(true);
+  expect(
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(value) as SessionSnapshot,
+        ),
+      JSON.stringify({ ...session(), revision: String(revision), ...change }),
+    ),
+  ).toBe(1);
+}
+
+test("scheduled send discards late approval across TX gates and protocol leases", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: {
+      action: builtinAction,
+      state: "held",
+      delayAutomationCheck: 1,
+    },
+  });
+  await openVirtualSerial(page);
+  const dialog = await openSchedule(page);
+  const send = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await send.fill("01 FF");
+  const start = dialog.getByRole("button", { name: "Start scheduled send" });
+  const starts = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      builtinRepeatSendAction,
+    );
+  await publish(page, 2, { txGate: "configuration_pending" });
+  await expect(start).toBeDisabled();
+  await expect(
+    dialog.getByText("Connection parameters need confirmation"),
+  ).toBeVisible();
+  for (const state of ["active", "revoking"] as const) {
+    await publish(page, state === "active" ? 3 : 4, {
+      lease: {
+        kind: "file_protocol",
+        state,
+        leaseId: "transfer",
+        actorId: "sender",
+        sessionId: "session",
+        sessionEpoch: "1",
+        ownerOperationId: "operation",
+        executionMode: "independent",
+        expiresAtMonoNs: "5000",
+      },
+    });
+    await expect(
+      dialog.getByText(/A file protocol took exclusive control/),
+    ).toBeVisible();
+    await expect(start).toBeDisabled();
+  }
+  await publish(page, 5);
+  await start.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  await publish(page, 6, { txGate: "control_unknown" });
+  const paused = dialog.getByText("Outcome unknown. Sending paused.");
+  await expect(paused).toBeVisible();
+  await publish(page, 7);
+  await expect(paused).toBeHidden();
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+  await expect(dialog.getByRole("status")).toContainText(
+    "Nothing was submitted.",
+  );
+  await expect(start).toBeEnabled();
+  await expect(send).toHaveValue("01 FF");
+  expect(await starts()).toBe(0);
+  await start.click();
+  await expect.poll(starts).toBe(1);
+});
+
 test("scheduled send recovers the accepted task on reopening and waits for actual cancellation", async ({
   page,
 }) => {
-  await seedWorkbenchFixture(page, { automation: { action, state: "held" } });
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "held" },
+  });
   await openVirtualSerial(page);
   const dialog = await openSchedule(page);
   await dialog
@@ -138,7 +233,11 @@ test("scheduled send recovers the accepted task on reopening and waits for actua
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
+  await publish(page, 2, { txGate: "control_unknown" });
   await openSchedule(page);
+  await expect(
+    dialog.getByText("Outcome unknown. Sending paused."),
+  ).toBeVisible();
   const stop = dialog.getByRole("button", { name: "Stop scheduled send" });
   await expect(stop).toBeEnabled();
   await stop.click();

@@ -282,8 +282,8 @@ export type WorkbenchFixture = {
   automationRuleReplyHeld: "preflight" | "admission" | "cancelCheck" | null;
   emitRuleOperation: (markMatched?: boolean) => number;
   emitCalendarPeer: () => number;
-  calendarCheckHeld: boolean;
-  releaseCalendarCheck: () => void;
+  automationCheckHeld: boolean;
+  releaseAutomationCheck: () => void;
   releaseAutomationRuleReply: () => void;
   finishRuleNotification: () => void;
   automationCancelReplyHeld: boolean;
@@ -502,7 +502,7 @@ export async function seedWorkbenchFixture(
       delayFirstCancellationReply?: boolean;
       calendarInitiallyQueued?: boolean;
       firstScriptCompletes?: boolean;
-      delaySecondCalendarCheck?: boolean;
+      delayAutomationCheck?: number;
       sequenceRetry?: boolean;
       connectionReport?: { steps: unknown[]; [key: string]: unknown };
       sequenceSuiteOutcomes?: ("passed" | "failed" | "written")[];
@@ -1011,8 +1011,8 @@ export async function seedWorkbenchFixture(
     }
     let ruleRuns = 0;
     let calendarRuns = 0;
-    let calendarChecks = 0;
-    let releaseCalendarCheck: (() => void) | undefined;
+    let automationChecks = 0;
+    let releaseAutomationCheck: (() => void) | undefined;
     let suiteCase = 0;
     let automationFile = "";
     let framingOperation: Operation | undefined;
@@ -1773,11 +1773,11 @@ export async function seedWorkbenchFixture(
           rootOperationId: "fixture-calendar-peer",
         });
       },
-      calendarCheckHeld: false,
-      releaseCalendarCheck() {
-        if (!releaseCalendarCheck)
-          throw new Error("Expected calendar preflight");
-        releaseCalendarCheck();
+      automationCheckHeld: false,
+      releaseAutomationCheck() {
+        if (!releaseAutomationCheck)
+          throw new Error("Expected automation preflight");
+        releaseAutomationCheck();
       },
       automationRuleReplyHeld: null,
       releaseAutomationRuleReply() {
@@ -5129,17 +5129,13 @@ export async function seedWorkbenchFixture(
                 ) {
                   if (automation.action.actionId.endsWith(".rule"))
                     await holdRuleReply("preflight");
-                  if (
-                    automation.action.actionId.endsWith(".calendar") &&
-                    automation.delaySecondCalendarCheck &&
-                    ++calendarChecks === 2
-                  ) {
-                    fixture.calendarCheckHeld = true;
+                  if (++automationChecks === automation.delayAutomationCheck) {
+                    fixture.automationCheckHeld = true;
                     await new Promise<void>((resolve) => {
-                      releaseCalendarCheck = resolve;
+                      releaseAutomationCheck = resolve;
                     });
-                    fixture.calendarCheckHeld = false;
-                    releaseCalendarCheck = undefined;
+                    fixture.automationCheckHeld = false;
+                    releaseAutomationCheck = undefined;
                   }
                   return {
                     ok: true,
