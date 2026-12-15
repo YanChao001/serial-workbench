@@ -3117,6 +3117,8 @@ export const zhCN = {
     "采样来源已过期，请重新扫描当前帧。",
   "workbench.fieldChart.liveNotice.error":
     "实时采样已停止，请检查来源访问权限。",
+  "workbench.fieldChart.liveWindowExpired":
+    "暂停查看的部分样本已过期，窗口已移至最早留存帧。",
   "workbench.fieldChart.liveWindowStart": "首个可见点",
   "workbench.fieldChart.livePlot": "{field} 实时曲线",
   "workbench.fieldChart.liveOrigin":

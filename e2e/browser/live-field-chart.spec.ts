@@ -60,7 +60,10 @@ test("live field chart rolls two million-point channels under an independent Raw
     push(index, Math.min(index + 24_001, count * width));
   const initialPages = events.length;
   // 新到数据跨过一个帧位。暂停窗口不包含该缺口，恢复跟随后可见。
-  push(count * width, payload.length, width);
+  // 先留下 1 字节残帧，确认定位期间再补齐，触发最旧样本淘汰。
+  const partialEnd = payload.length - width + 1;
+  push(count * width, partialEnd, width);
+  push(partialEnd, payload.length, width);
 
   const frame = payload.subarray(0, width);
   const framePage = Buffer.from(
@@ -404,17 +407,17 @@ test("live field chart rolls two million-point channels under an independent Raw
 
   await page.evaluate((available) => {
     Reflect.get(window, "liveChartRaw").release(available);
-  }, events.length);
-  await expect(countText).toHaveText("1,000,000 retained / 1,000,008 sampled");
+  }, initialPages + 1);
+  await expect(countText).toHaveText("1,000,000 retained / 1,000,007 sampled");
   await expect(missing).toHaveCount(0);
   await expect(chart.getByText(savedOrigin, { exact: true })).toBeVisible();
   await chart
     .getByRole("button", { name: "Resume chart follow", exact: true })
     .click();
-  const tailEvent = events.at(-1)!.eventSeq;
+  const tailEvent = events[initialPages]!.eventSeq;
   await expect(
     chart.getByText(
-      `Events [${tailEvent}, ${BigInt(tailEvent) + 1n}) · Bytes [${(count + tail) * width}, ${payload.length + width})`,
+      `Events [${tailEvent}, ${BigInt(tailEvent) + 1n}) · Bytes [${(count + tail - 1) * width}, ${payload.length})`,
       { exact: true },
     ),
   ).toBeVisible();
@@ -430,7 +433,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   });
   await cursor.press("Home");
   await expect(cursor).toBeFocused();
-  await expect(cursor).toHaveValue(String(count + tail - 4096));
+  await expect(cursor).toHaveValue(String(count + tail - 1 - 4096));
   await expect
     .poll(() =>
       chart.evaluate((element) => {
@@ -474,16 +477,60 @@ test("live field chart rolls two million-point channels under an independent Raw
   const windowStart = chart.getByRole("spinbutton", {
     name: en["workbench.fieldChart.liveWindowStart"],
   });
-  await windowStart.fill(String(tail + 1));
-  await expect(cursor).toHaveAttribute("min", String(tail));
+  await windowStart.fill(String(tail));
+  await expect(cursor).toHaveAttribute("min", String(tail - 1));
   await expect(missing).toHaveCount(0);
   await cursor.press("Home");
-  await expect(cursor).toHaveValue(String(tail));
+  await expect(cursor).toHaveValue(String(tail - 1));
   await reveal.click();
   const discard = page.getByRole("button", {
     name: "Discard and continue",
     exact: true,
   });
+  await expect(discard).toBeVisible();
+  await page.evaluate((available) => {
+    Reflect.get(window, "liveChartRaw").release(available);
+  }, events.length);
+  const expired = chart.getByText(
+    en["workbench.fieldChart.liveWindowExpired"],
+    { exact: true },
+  );
+  await expect(expired).toBeVisible();
+  await expect(chart.locator('input[type="range"]')).toHaveValue(String(tail));
+  await expect(
+    chart.getByText(/Missing frame slots|Invalid readings/),
+  ).toHaveCount(0);
+  await expect(chart.locator('[role="status"]')).toHaveText(
+    "1,000,000 retained / 1,000,008 sampled",
+  );
+  await discard.click();
+  const selected = page.getByLabel(en["workbench.fieldChart.receiveBytes"]);
+  await expect(dialog).toBeVisible();
+  await expect(selected).toHaveCount(0);
+  // 后续启动只读回最初两块。等前一次的独立读者释放再重启。
+  async function restartFromHistory() {
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    await definitionInput.fill(definition);
+    await chart.getByText("Live field chart", { exact: true }).click();
+    await chart
+      .getByRole("button", { name: "Start sampling", exact: true })
+      .click();
+    await expect(cursor).toBeEnabled();
+    await chart
+      .getByRole("button", { name: "Pause chart follow", exact: true })
+      .click();
+    await windowStart.fill("1");
+    await expect(cursor).toHaveAttribute("min", "0");
+    await cursor.press("Home");
+    await expect(cursor).toHaveValue("0");
+  }
+  await restartFromHistory();
+  await expect(expired).toHaveCount(0);
+  await reveal.click();
   await expect(discard).toBeVisible();
   await page.evaluate(() => {
     Reflect.get(window, "liveChartRaw").revoke();
@@ -504,23 +551,10 @@ test("live field chart rolls two million-point channels under an independent Raw
     .toBe(1);
   await discard.click();
   await expect(dialog).toBeVisible();
-  const selected = page.getByLabel(en["workbench.fieldChart.receiveBytes"]);
   await expect(selected).toHaveCount(0);
 
-  // 第二次启动只从 Host 读回最初两块。选中第 2 帧，原字节跨两个接收事件。
-  await definitionInput.fill(definition);
-  await chart.getByText("Live field chart", { exact: true }).click();
-  await chart
-    .getByRole("button", { name: "Start sampling", exact: true })
-    .click();
-  await expect(cursor).toBeEnabled();
-  await chart
-    .getByRole("button", { name: "Pause chart follow", exact: true })
-    .click();
-  await windowStart.fill("1");
-  await expect(cursor).toHaveAttribute("min", "0");
-  await cursor.press("Home");
-  await expect(cursor).toHaveValue("0");
+  // 有效选区仍可交接，第二帧的字节跨两个接收事件。
+  await restartFromHistory();
   await cursor.press("ArrowRight");
   await expect(cursor).toHaveValue("1");
   await expect(

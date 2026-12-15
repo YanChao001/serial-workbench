@@ -3419,6 +3419,8 @@ export const en = {
     "Sample source expired. Scan the current frames again.",
   "workbench.fieldChart.liveNotice.error":
     "Live sampling stopped. Check source access.",
+  "workbench.fieldChart.liveWindowExpired":
+    "Some paused samples expired. The window moved to the earliest retained frame.",
   "workbench.fieldChart.liveWindowStart": "First visible point",
   "workbench.fieldChart.livePlot": "Live trace for {field}",
   "workbench.fieldChart.liveOrigin":

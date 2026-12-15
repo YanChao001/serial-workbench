@@ -151,9 +151,21 @@ export function framingSourceItems(
 ) {
   const start = parseU64(range.startEventSeq);
   const end = parseU64(range.endEventSeq);
-  if (!start || end === undefined) return [];
+  if (!start || end === undefined || end <= start) return [];
   return items.filter((item) => {
-    if (item.kind !== "source") return false;
+    if (item.kind === "reader_gap") {
+      if (!sameSessionIdentity(item.gap, target)) return false;
+      const range = item.gap.missingEventRange;
+      const from = parseU64(range.start);
+      const after = parseU64(range.end);
+      return (
+        from !== undefined &&
+        after !== undefined &&
+        from < after &&
+        from < end &&
+        start < after
+      );
+    }
     const event = item.event;
     const seq = parseU64(event.eventSeq);
     return (

@@ -70,11 +70,13 @@ export function LiveFieldChart({
     preview: LiveChartPreview;
     version: number;
     source: LiveFrameSource;
+    windowExpired: boolean;
   }>();
   const [notice, setNotice] = useState<"boundary" | "source" | "error">();
   const owner = useRef<{
     controller: AbortController;
     ended: boolean;
+    oldest: number;
   } | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
@@ -125,9 +127,11 @@ export function LiveFieldChart({
       !onRevealSource
     )
       return;
-    // 确认放弃字段定义时会卸载曲线。选区交接仍受会话作用域、采样终态及游标约束。
+    // 确认期间环形窗口仍会淘汰旧帧，自动移动窗口不会改变用户操作版本。
     const stillCurrent = () =>
-      !active.ended && view.current.version === snapshot.version;
+      !active.ended &&
+      frame.index >= active.oldest &&
+      view.current.version === snapshot.version;
     if (!stillCurrent()) return;
     const selection = selectRetainedLiveFrame(
       source.items,
@@ -150,7 +154,7 @@ export function LiveFieldChart({
       return;
     }
     const controller = new AbortController();
-    const run = { controller, ended: false };
+    const run = { controller, ended: false, oldest: 0 };
     owner.current = run;
     setNotice(undefined);
     setSnapshot(undefined);
@@ -178,9 +182,17 @@ export function LiveFieldChart({
         viewChanges,
         (next, version) => {
           if (signal.aborted || view.current.version !== version) return;
+          run.oldest = next.oldest;
+          const requestedStart = view.current.start;
           // 读取器已限频。直接提交当前 Worker 预览，减少等待常规调度的时间。
           flushSync(() => {
-            setSnapshot({ preview: next, version, source: verified.source });
+            setSnapshot({
+              preview: next,
+              version,
+              source: verified.source,
+              windowExpired:
+                requestedStart !== undefined && requestedStart < next.oldest,
+            });
           });
         },
       );
@@ -353,6 +365,11 @@ export function LiveFieldChart({
                 {t("workbench.fieldChart.liveMissingSlots", {
                   count: preview.missingFrameSlots.toLocaleString(language),
                 })}
+              </span>
+            )}
+            {snapshot?.windowExpired && (
+              <span className="text-muted-foreground" aria-live="polite">
+                {t("workbench.fieldChart.liveWindowExpired")}
               </span>
             )}
             <span className="ml-auto tabular-nums">

@@ -2689,6 +2689,8 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
     { seq: 4, ms: 100, start: 127, data: "BCD" },
     { seq: 5, ms: 250, start: 130, data: "E" },
     { seq: 6, ms: 300, start: 131, data: "F" },
+    { seq: 8, ms: 410, start: 132, data: "G" },
+    { seq: 9, ms: 510, start: 133, data: "H" },
   ];
   const frames = blocks.flatMap(({ seq, start, data }) =>
     Array.from(data, (character, offset) => ({
@@ -2744,7 +2746,21 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   }));
   await page.evaluate(
     (items) => window.workbenchFixture.emitRaw(items),
-    events,
+    [
+      ...events.slice(0, 4),
+      {
+        kind: "reader_gap" as const,
+        gap: {
+          hostId: reference.hostId,
+          sessionId,
+          sessionEpoch,
+          instanceEpoch: prototype.event.instanceEpoch,
+          reason: "reader_overflow" as const,
+          missingEventRange: { start: "7", end: "8" },
+        },
+      },
+      ...events.slice(4),
+    ],
   );
   await expect(page.getByRole("log")).toContainText("BCD");
   await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
@@ -2790,4 +2806,14 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
     "Raw complete · partial frame coverage",
   );
   await expect(row("200–300").getByRole("cell").nth(3)).toHaveText("10");
+  for (const interval of ["300–400", "400–500"]) {
+    await expect(row(interval).getByRole("cell").last()).toHaveText(
+      "Reader gap",
+    );
+    await expect(row(interval).getByRole("cell").nth(0)).toHaveText(
+      "1 B observed",
+    );
+    await expect(row(interval).getByRole("cell").nth(3)).toHaveText("—");
+  }
+  await expect(row("500–600").getByRole("cell").last()).toHaveText("Partial");
 });
