@@ -1769,6 +1769,9 @@ export const en = {
   "workbench.tools.changeImportSource": "Change input",
   "workbench.tools.importJson": "Configuration JSON",
   "workbench.tools.importFile": "Configuration file",
+  "workbench.dashboard.liveTitle": "Dashboard",
+  "workbench.dashboard.liveTrend": "Trend for {field}",
+  "workbench.dashboard.liveEmpty": "No widgets on this page",
   "workbench.chartEditor.summary": "Chart binding",
   "workbench.chartEditor.restore": "Load workspace chart",
   "workbench.chartEditor.unavailable":
@@ -1781,6 +1784,28 @@ export const en = {
   "workbench.chartEditor.stale":
     "The saved channels do not match this definition. Paste a replacement or remove the binding.",
   "workbench.chartEditor.channels": "Choose 1–{count} chart channels",
+  "workbench.dashboardEditor.pages": "Dashboard pages",
+  "workbench.dashboardEditor.addPage": "Add dashboard page",
+  "workbench.dashboardEditor.page": "Page {n}",
+  "workbench.dashboardEditor.name": "Page name",
+  "workbench.dashboardEditor.rename": "Rename page",
+  "workbench.dashboardEditor.deletePage": "Delete page",
+  "workbench.dashboardEditor.channel": "Channel",
+  "workbench.dashboardEditor.type": "Widget type",
+  "workbench.dashboardEditor.value": "Value",
+  "workbench.dashboardEditor.trend": "Trend",
+  "workbench.dashboardEditor.add": "Add widget",
+  "workbench.dashboardEditor.apply": "Apply changes",
+  "workbench.dashboardEditor.remove": "Delete widget",
+  "workbench.dashboardEditor.cell": "Cell {n}",
+  "workbench.dashboardEditor.help":
+    "Select a cell to add or edit a widget. Drag a widget or use the arrow keys to move it. Occupied cells swap.",
+  "workbench.dashboardEditor.blocked":
+    "Rebind or delete widgets before removing their channels. Delete all pages before removing the chart binding.",
+  "workbench.dashboardEditor.mismatch":
+    "The new definition lacks channels used by dashboard widgets. Rebind or delete those widgets first.",
+  "workbench.dashboardEditor.invalidName":
+    "Enter a page name without control characters.",
   "workbench.chartEditor.remove": "Remove chart binding",
   "workbench.openSessionWindow": "Open in another window",
   "workbench.sessionWindowFailed":

@@ -1781,6 +1781,20 @@ export type Cursor = {
   position: U64;
 };
 
+export type DashboardPage = {
+  name: string;
+  widgets: DashboardWidget[];
+};
+
+export type DashboardWidget = {
+  field: string;
+  kind: DashboardWidgetKind;
+  /**  4 × 4 网格，从左上角起按行编号。 */
+  slot: number;
+};
+
+export type DashboardWidgetKind = "value" | "trend";
+
 export type DataBits = "5" | "6" | "7" | "8";
 
 export type Delta = {
@@ -7712,10 +7726,21 @@ export type WorkerObservation_Serialize = {
   lastMemory?: WorkerMemorySample;
 };
 
-export type WorkspaceChartBinding = {
+export type WorkspaceChartBinding =
+  WorkspaceChartBinding_Serialize | WorkspaceChartBinding_Deserialize;
+
+export type WorkspaceChartBinding_Deserialize = {
   format: WorkspaceChartFormat;
   definition: string;
   fields: string[];
+  pages?: DashboardPage[];
+};
+
+export type WorkspaceChartBinding_Serialize = {
+  format: WorkspaceChartFormat;
+  definition: string;
+  fields: string[];
+  pages?: DashboardPage[];
 };
 
 export type WorkspaceChartFormat = "json" | "yaml";
@@ -7966,7 +7991,7 @@ export type WorkspaceView_Deserialize = {
   receiveEncoding?: TextEncoding | null;
   sendEncoding?: TextEncoding;
   bindingId: Id;
-  chart?: WorkspaceChartBinding;
+  chart?: WorkspaceChartBinding_Deserialize;
 };
 
 export type WorkspaceView_Serialize = {
@@ -7980,7 +8005,7 @@ export type WorkspaceView_Serialize = {
   receiveEncoding?: TextEncoding | null;
   sendEncoding?: TextEncoding;
   bindingId: Id;
-  chart?: WorkspaceChartBinding;
+  chart?: WorkspaceChartBinding_Serialize;
 };
 
 export type XmodemReceiveParams =

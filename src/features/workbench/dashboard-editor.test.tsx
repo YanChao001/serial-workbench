@@ -1,0 +1,142 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
+import WorkspaceChartEditor from "./workspace-chart-editor";
+
+const fields = ["voltage", "current"];
+const definition = JSON.stringify({
+  version: "1",
+  byteLength: 2,
+  fields: fields.map((id, byteOffset) => ({
+    id,
+    kind: "integer",
+    byteOffset,
+    width: 1,
+    order: "big",
+  })),
+});
+const chart: WorkspaceChartBinding = {
+  format: "json",
+  definition,
+  fields,
+  pages: [
+    {
+      name: "Bench",
+      widgets: [
+        { slot: 0, kind: "value", field: "voltage" },
+        { slot: 1, kind: "trend", field: "current" },
+      ],
+    },
+  ],
+};
+const button = (name: string) => screen.getByRole("button", { name });
+const originalHit = Object.getOwnPropertyDescriptor(
+  document,
+  "elementFromPoint",
+);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  if (originalHit)
+    Object.defineProperty(document, "elementFromPoint", originalHit);
+  else Reflect.deleteProperty(document, "elementFromPoint");
+});
+function setup(input = chart) {
+  const change = vi.fn<(value: WorkspaceChartBinding | undefined) => void>();
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <WorkspaceChartEditor chart={input} disabled={false} onChange={change} />
+    </I18nContext.Provider>,
+  );
+  return change;
+}
+
+it("protects referenced fields and keeps pages when the replacement is compatible", () => {
+  const change = setup();
+  expect(screen.getByRole("checkbox", { name: "voltage" })).toBeDisabled();
+  expect(button("Remove chart binding")).toBeDisabled();
+  const source = screen.getByRole("textbox", { name: /Paste a complete JSON/ });
+  fireEvent.change(source, {
+    target: { value: definition.replace("voltage", "temperature") },
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent(/Rebind or delete/);
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.change(source, { target: { value: definition + " " } });
+  expect(change).toHaveBeenCalledWith({
+    ...chart,
+    definition: definition + " ",
+  });
+});
+
+it("swaps occupied cells with the keyboard without wrapping at the edges", () => {
+  const change = setup();
+  const first = button("Cell 1 · voltage · Value");
+  fireEvent.keyDown(first, { key: "ArrowLeft" });
+  fireEvent.keyDown(first, { key: "ArrowUp" });
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.keyDown(first, { key: "ArrowRight" });
+  expect(button("Cell 2 · current · Trend")).toHaveFocus();
+  expect(change).toHaveBeenCalledWith({
+    ...chart,
+    pages: [
+      {
+        name: "Bench",
+        widgets: [
+          { slot: 1, kind: "value", field: "voltage" },
+          { slot: 0, kind: "trend", field: "current" },
+        ],
+      },
+    ],
+  });
+});
+
+it("cancels a drag on escape, blur or an outside drop and commits the next gesture once", () => {
+  const change = setup();
+  vi.stubGlobal(
+    "PointerEvent",
+    class extends MouseEvent {
+      pointerId = 2;
+      isPrimary = true;
+    },
+  );
+  const source = button("Cell 1 · voltage · Value");
+  const destination = button("Cell 16");
+  const hit = vi.fn<() => Element | null>().mockReturnValue(destination);
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: hit,
+  });
+  const drag = () => {
+    fireEvent.pointerDown(source);
+    fireEvent.pointerMove(source);
+  };
+  drag();
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.pointerUp(source);
+  drag();
+  fireEvent.blur(window);
+  fireEvent.pointerUp(source);
+  drag();
+  hit.mockReturnValueOnce(null);
+  fireEvent.pointerUp(source);
+  expect(change).not.toHaveBeenCalled();
+  drag();
+  fireEvent.pointerUp(source);
+  expect(change).toHaveBeenCalledOnce();
+  expect(change.mock.calls[0]?.[0]?.pages?.[0]?.widgets[0]?.slot).toBe(15);
+});
+
+it("limits the page count and omits pages after the last page is removed", () => {
+  const change = setup();
+  fireEvent.click(button("Delete page"));
+  expect(change).toHaveBeenCalledWith({ definition, fields, format: "json" });
+  cleanup();
+  setup({
+    ...chart,
+    pages: Array.from({ length: 8 }, () => ({ name: "Bench", widgets: [] })),
+  });
+  expect(button("Add dashboard page")).toBeDisabled();
+});

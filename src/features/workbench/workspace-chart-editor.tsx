@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { liveChartChannelLimit } from "./live-field-chart-model";
+import { DashboardEditor } from "./dashboard-editor";
 import { workspaceChartFields } from "./workspace-chart-model";
 
 export default function WorkspaceChartEditor({
@@ -18,6 +19,10 @@ export default function WorkspaceChartEditor({
 }) {
   const { t } = useI18n();
   const [invalid, setInvalid] = useState(false);
+  const [mismatch, setMismatch] = useState(false);
+  const used = new Set(
+    chart?.pages?.flatMap((page) => page.widgets.map((widget) => widget.field)),
+  );
   const { definition, format } = chart ?? {};
   const channels = useMemo(
     () =>
@@ -29,10 +34,15 @@ export default function WorkspaceChartEditor({
     if (disabled) return;
     const json = workspaceChartFields(source, "json");
     const available = json.length ? json : workspaceChartFields(source, "yaml");
+    const incompatible =
+      available.length > 0 && [...used].some((id) => !available.includes(id));
+    setMismatch(incompatible);
     setInvalid(!available.length);
+    if (incompatible) return;
     if (!available.length) return;
     const retained = chart?.fields.filter((field) => available.includes(field));
     onChange({
+      ...chart,
       definition: source,
       format: json.length ? "json" : "yaml",
       fields: retained?.length ? retained : available.slice(0, 2),
@@ -59,6 +69,9 @@ export default function WorkspaceChartEditor({
       ) : (
         stale && <p role="alert">{t("workbench.chartEditor.stale")}</p>
       )}
+      {mismatch && (
+        <p role="alert">{t("workbench.dashboardEditor.mismatch")}</p>
+      )}
       {chart && (
         <>
           {!stale && (
@@ -81,7 +94,7 @@ export default function WorkspaceChartEditor({
                       disabled={
                         disabled ||
                         (checked
-                          ? chart.fields.length === 1
+                          ? chart.fields.length === 1 || used.has(field)
                           : chart.fields.length >= liveChartChannelLimit)
                       }
                       onCheckedChange={(next) =>
@@ -100,10 +113,23 @@ export default function WorkspaceChartEditor({
               })}
             </fieldset>
           )}
+          <DashboardEditor
+            chart={chart}
+            disabled={disabled}
+            onChange={(next) => {
+              setMismatch(false);
+              onChange(next);
+            }}
+          />
+          {!!chart.pages?.length && (
+            <p className="text-muted-foreground">
+              {t("workbench.dashboardEditor.blocked")}
+            </p>
+          )}
           <Button
             size="sm"
             variant="outline"
-            disabled={disabled}
+            disabled={disabled || !!chart.pages?.length}
             onClick={() => {
               setInvalid(false);
               onChange(undefined);

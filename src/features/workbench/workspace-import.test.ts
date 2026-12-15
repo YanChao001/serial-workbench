@@ -226,6 +226,46 @@ it("compares imported fields against the current draft with values and stable id
   ]);
   expect(draft.name).toBe("Bench");
 });
+it("previews a dashboard-only move in its owning view", () => {
+  const project = (slot: number): WorkspaceDocument => ({
+    ...document(),
+    views: [
+      {
+        id: "view",
+        name: "Motor",
+        color: "blue",
+        icon: "terminal",
+        pinned: false,
+        receiveMode: "text",
+        sendMode: "hex",
+        bindingId: "b",
+        chart: {
+          format: "json",
+          definition: "{}",
+          fields: ["current"],
+          pages: [
+            {
+              name: "Motor",
+              widgets: [{ kind: "value", field: "current", slot }],
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const before = project(0);
+  const after = project(15);
+  expect(diffWorkspaceImport(before, after)).toEqual([
+    {
+      section: "views",
+      key: "view",
+      kind: "changed",
+      before: before.views[0],
+      after: after.views[0],
+    },
+  ]);
+});
+
 it("shows view and binding additions, removals and changed configuration without treating object key order as an edit", () => {
   const view = {
     id: "v",

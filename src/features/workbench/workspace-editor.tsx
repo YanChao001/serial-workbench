@@ -65,7 +65,10 @@ import {
   panelLayoutMessage,
   workspaceImportHeader,
 } from "./workspace-import";
-import { WorkspaceConfigurationSummary } from "./workspace-configuration-summary";
+import {
+  DashboardSummary,
+  WorkspaceConfigurationSummary,
+} from "./workspace-configuration-summary";
 import { WorkspaceConfigurationExport } from "./workspace-configuration-export";
 import {
   SerialConfigurationFields,
@@ -1422,6 +1425,27 @@ function WorkspaceEditorDraft({
                                       columns={candidate?.layout.fieldColumns}
                                     />
                                   </div>
+                                </>
+                              )}
+                            {item.section === "views" &&
+                              item.key !== "$order" && (
+                                <>
+                                  <DashboardSummary
+                                    pages={
+                                      draft.views.find(
+                                        (view) => view.id === item.key,
+                                      )?.chart?.pages
+                                    }
+                                    label={labels.before}
+                                  />
+                                  <DashboardSummary
+                                    pages={
+                                      candidate.views.find(
+                                        (view) => view.id === item.key,
+                                      )?.chart?.pages
+                                    }
+                                    label={labels.after}
+                                  />
                                 </>
                               )}
                             {item.section === "name" &&

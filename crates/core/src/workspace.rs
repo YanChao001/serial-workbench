@@ -129,12 +129,56 @@ pub enum WorkspaceChartFormat {
     Yaml,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum DashboardWidgetKind {
+    Value,
+    Trend,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DashboardWidget {
+    pub field: String,
+    pub kind: DashboardWidgetKind,
+    /// 4 × 4 网格，从左上角起按行编号。
+    #[schemars(range(max = 15))]
+    pub slot: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DashboardPage {
+    #[schemars(length(min = 1, max = 32))]
+    pub name: String,
+    #[schemars(length(max = 16))]
+    pub widgets: Vec<DashboardWidget>,
+}
+
+impl DashboardPage {
+    fn valid_for(&self, fields: &[String]) -> bool {
+        !self.name.trim().is_empty()
+            && self.name.encode_utf16().count() <= 32
+            && !self.name.chars().any(char::is_control)
+            && self.widgets.len() <= 16
+            && self.widgets.iter().enumerate().all(|(index, widget)| {
+                widget.slot < 16
+                    && fields.contains(&widget.field)
+                    && !self.widgets[..index].iter().any(|w| w.slot == widget.slot)
+            })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkspaceChartBinding {
     pub format: WorkspaceChartFormat,
     pub definition: String,
     pub fields: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    #[schemars(length(max = 8))]
+    pub pages: Vec<DashboardPage>,
 }
 
 impl WorkspaceChartBinding {
@@ -151,6 +195,8 @@ impl WorkspaceChartBinding {
                         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
                     || self.fields[..index].contains(id)
             })
+            || self.pages.len() > 8
+            || !self.pages.iter().all(|page| page.valid_for(&self.fields))
         {
             return Err(crate::HostError::new(
                 "INVALID_ARGUMENT",
@@ -273,6 +319,7 @@ mod tests {
             format: super::WorkspaceChartFormat::Yaml,
             definition: "😀".repeat(8192),
             fields: vec!["_a.b-1".into(), "v".repeat(64), "V".into(), "v".into()],
+            pages: vec![],
         };
         chart.validate().unwrap();
         chart.definition.push('x');
@@ -293,6 +340,45 @@ mod tests {
             chart.fields = fields;
             assert!(chart.validate().is_err());
         }
+    }
+
+    #[test]
+    fn dashboard_pages_round_trip_and_require_unique_slots_and_bound_fields() {
+        use super::WorkspaceChartBinding;
+        use serde_json::json;
+
+        let legacy = json!({"format":"json","definition":"{}","fields":["voltage"]});
+        let mut chart: WorkspaceChartBinding = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(chart.pages.is_empty());
+        assert_eq!(serde_json::to_value(&chart).unwrap(), legacy);
+        let value = json!({"field":"voltage","kind":"value","slot":0});
+        let trend = json!({"field":"voltage","kind":"trend","slot":15});
+        let page = json!({"name":"😀".repeat(16),"widgets":[value,trend]});
+        let mut document = legacy;
+        document["pages"] = json!([page,{"name":"Empty","widgets":[]}]);
+        chart = serde_json::from_value(document.clone()).unwrap();
+        chart.validate().unwrap();
+        assert_eq!(serde_json::to_value(&chart).unwrap(), document);
+
+        chart.pages.resize(8, chart.pages[0].clone());
+        chart.validate().unwrap();
+        chart.pages.push(chart.pages[0].clone());
+        assert!(chart.validate().is_err());
+        chart.pages.truncate(1);
+        for name in ["  ".into(), "a\nb".into(), "😀".repeat(17)] {
+            chart.pages[0].name = name;
+            assert!(chart.validate().is_err());
+        }
+        chart.pages[0].name = "Live".into();
+        for slot in [0, 16] {
+            chart.pages[0].widgets[1].slot = slot;
+            assert!(chart.validate().is_err());
+        }
+        chart.pages[0].widgets[1].slot = 15;
+        chart.fields[0] = "current".into();
+        assert!(chart.validate().is_err());
+        document["pages"][0]["widgets"][0]["kind"] = json!("unknown");
+        assert!(serde_json::from_value::<WorkspaceChartBinding>(document).is_err());
     }
 
     #[test]

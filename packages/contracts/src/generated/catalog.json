@@ -188,6 +188,48 @@
             "enum": ["none", "send", "receive"],
             "type": "string"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -485,6 +527,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -700,6 +749,48 @@
             },
             "required": ["id", "groupId", "name", "note"],
             "type": "object"
+          },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
           },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
@@ -1073,6 +1164,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -1343,6 +1441,48 @@
         "definitions": {
           "CollapsedPanel": {
             "enum": ["none", "send", "receive"],
+            "type": "string"
+          },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
             "type": "string"
           },
           "DataBits": {
@@ -1702,6 +1842,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -2254,6 +2401,48 @@
             "enum": ["none", "send", "receive"],
             "type": "string"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -2638,6 +2827,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -2831,6 +3027,48 @@
         "definitions": {
           "CollapsedPanel": {
             "enum": ["none", "send", "receive"],
+            "type": "string"
+          },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
             "type": "string"
           },
           "DataBits": {
@@ -3271,6 +3509,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -28163,6 +28408,48 @@
             "enum": ["none", "send", "receive"],
             "type": "string"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -28520,6 +28807,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -28707,6 +29001,48 @@
             "enum": ["none", "send", "receive"],
             "type": "string"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -29064,6 +29400,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -32517,6 +32860,48 @@
             ],
             "type": "object"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -35159,6 +35544,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -38301,6 +38693,48 @@
             "enum": ["none", "send", "receive"],
             "type": "string"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -38658,6 +39092,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -38823,6 +39264,48 @@
             "enum": ["none", "send", "receive"],
             "type": "string"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -39120,6 +39603,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -39255,6 +39745,48 @@
         "definitions": {
           "CollapsedPanel": {
             "enum": ["none", "send", "receive"],
+            "type": "string"
+          },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
             "type": "string"
           },
           "DataBits": {
@@ -39614,6 +40146,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -39824,6 +40363,48 @@
             "enum": ["none", "send", "receive"],
             "type": "string"
           },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -40181,6 +40762,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -42461,6 +43049,48 @@
               "unknownRanges"
             ],
             "type": "object"
+          },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
           },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
@@ -45104,6 +45734,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],
@@ -45970,6 +46607,48 @@
               "writeWaitMs"
             ],
             "type": "object"
+          },
+          "DashboardPage": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "widgets": {
+                "items": {
+                  "$ref": "#/definitions/DashboardWidget"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": ["name", "widgets"],
+            "type": "object"
+          },
+          "DashboardWidget": {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/definitions/DashboardWidgetKind"
+              },
+              "slot": {
+                "description": "4 × 4 网格，从左上角起按行编号。",
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["field", "kind", "slot"],
+            "type": "object"
+          },
+          "DashboardWidgetKind": {
+            "enum": ["value", "trend"],
+            "type": "string"
           },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
@@ -46880,6 +47559,13 @@
               },
               "format": {
                 "$ref": "#/definitions/WorkspaceChartFormat"
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/definitions/DashboardPage"
+                },
+                "maxItems": 8,
+                "type": "array"
               }
             },
             "required": ["format", "definition", "fields"],

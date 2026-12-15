@@ -1,6 +1,7 @@
 import { FieldColumnsSummary } from "./field-columns-summary";
 import { useId } from "react";
 import type {
+  DashboardPage,
   TerminalMode,
   TextEncoding,
   WorkspaceConfigurationInspection,
@@ -9,6 +10,46 @@ import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
 import { panelLayoutMessage } from "./workspace-import";
 import { restorePanelHeight, workspaceSidebarWidth } from "./workspace-model";
+
+export function DashboardSummary({
+  pages,
+  label,
+}: {
+  pages?: DashboardPage[];
+  label?: string;
+}) {
+  const { t } = useI18n();
+  if (!pages?.length) return null;
+  return (
+    <details className="text-xs wrap-anywhere">
+      <summary className="cursor-pointer">
+        {label && label + " · "}
+        {t("workbench.dashboard.liveTitle")} · {pages.length}
+      </summary>
+      {pages.map(({ name, widgets }, index) => (
+        <div key={index} className="my-1">
+          <p className="font-medium">
+            {t("workbench.dashboard.liveTitle")} · {index + 1} · {name}
+          </p>
+          {widgets.length === 0 ? (
+            <p>{t("workbench.dashboard.liveEmpty")}</p>
+          ) : (
+            <ul>
+              {[...widgets]
+                .sort((a, b) => a.slot - b.slot)
+                .map(({ field, kind, slot }) => (
+                  <li key={slot}>
+                    {t("workbench.dashboardEditor.cell", { n: slot + 1 })} ·{" "}
+                    {t(`workbench.dashboardEditor.${kind}`)} · {field}
+                  </li>
+                ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </details>
+  );
+}
 
 export function WorkspaceConfigurationSummary({
   hostId,
@@ -115,6 +156,7 @@ export function WorkspaceConfigurationSummary({
                       {view.chart.fields.join(", ")} ·{" "}
                       {view.chart.format.toUpperCase()}
                     </summary>
+                    <DashboardSummary pages={view.chart.pages} />
                     <pre className="select-text whitespace-pre-wrap wrap-anywhere">
                       {view.chart.definition}
                     </pre>
