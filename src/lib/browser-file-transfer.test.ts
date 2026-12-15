@@ -123,7 +123,7 @@ it("seals one upload for two file slots and checks a lost sequence reply with th
   expect(
     hasPendingBrowserSequence(sender, { ...target, sessionEpoch: "4" }),
   ).toBe(false);
-  expect(hasPendingBrowserFile(sender)).toBe(false);
+  expect(hasPendingBrowserFile(sender, target)).toBe(false);
   const reopened = { ...target, sessionEpoch: "4" };
   await expect(
     sendBrowserSequence(
@@ -135,7 +135,9 @@ it("seals one upload for two file slots and checks a lost sequence reply with th
     ),
   ).resolves.toMatchObject({ target: reopened });
   expect(hasPendingBrowserSequence(sender, target)).toBe(true);
-  expect(await recoverBrowserFile(sender, target)).toMatchObject({
+  expect(
+    await recoverBrowserFile(sender, target, "submitSequence"),
+  ).toMatchObject({
     actionId: "swb.builtin.automation.sequence",
     target,
   });
@@ -285,7 +287,37 @@ it("uploads bounded blocks and submits the exact selected range using the normal
     [{ kind: "upload", received: size, total: size }],
     [{ kind: "submitting" }],
   ]);
-  expect(hasPendingBrowserFile(browser)).toBe(false);
+  expect(hasPendingBrowserFile(browser, target)).toBe(false);
+});
+
+it("prevents overlapping uploads from replacing a receipt and releases the slot after failure", async () => {
+  let fail!: (reason: Error) => void;
+  const request = vi.fn(
+    () =>
+      new Promise<never>((_, reject) => {
+        fail = reject;
+      }),
+  );
+  const sender = connection(request, "overlap");
+  const send = () =>
+    sendBrowserFile(
+      sender,
+      target,
+      new File(["abc"], "source.bin"),
+      draft,
+      vi.fn(),
+      new AbortController().signal,
+    );
+  const first = send();
+  await expect(send()).rejects.toMatchObject({ code: "REQUEST_CONFLICT" });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(hasPendingBrowserFile(sender, target)).toBe(false);
+  fail(Error("begin failed"));
+  await expect(first).rejects.toThrow("begin failed");
+  const retry = send();
+  expect(request).toHaveBeenCalledTimes(2);
+  fail(Error("retry failed"));
+  await expect(retry).rejects.toThrow("retry failed");
 });
 
 it("retires a late Begin response when the upload has been cancelled", async () => {
@@ -341,12 +373,32 @@ it("checks the original receipt under the same identity after a response is lost
       new AbortController().signal,
     ),
   ).rejects.toThrow("response lost");
-  expect(hasPendingBrowserFile(original)).toBe(true);
+  expect(hasPendingBrowserFile(original, target)).toBe(true);
   const foreign = vi.fn();
   await expect(
-    recoverBrowserFile(connection(foreign, "other-browser")),
+    recoverBrowserFile(connection(foreign, "other-browser"), target, "submit"),
   ).resolves.toBeNull();
+  const next = { ...target, sessionEpoch: "4" };
+  expect(hasPendingBrowserFile(original, next)).toBe(false);
+  expect(hasPendingBrowserSequence(original, target)).toBe(false);
+  expect(
+    await recoverBrowserFile(connection(foreign), next, "submit"),
+  ).toBeNull();
+  expect(
+    await recoverBrowserFile(connection(foreign), target, "submitSequence"),
+  ).toBeNull();
   expect(foreign).not.toHaveBeenCalled();
+  const mismatch = connection((value: RpcRequest) => {
+    if (value.method !== "browser.fileHandoff") throw Error(value.method);
+    if (value.params.kind === "discard") return success({ closed: true });
+    if (value.params.kind === "submit")
+      return receipt({ ...value.params.call, target: next });
+    throw Error(value.params.kind);
+  });
+  await expect(recoverBrowserFile(mismatch, target, "submit")).rejects.toThrow(
+    "Invalid browser file operation receipt",
+  );
+  expect(hasPendingBrowserFile(original, target)).toBe(true);
 
   const reconnected = vi.fn((value: RpcRequest) => {
     if (value.method !== "browser.fileHandoff") throw Error(value.method);
@@ -355,7 +407,7 @@ it("checks the original receipt under the same identity after a response is lost
     throw Error(value.params.kind);
   });
   await expect(
-    recoverBrowserFile(connection(reconnected)),
+    recoverBrowserFile(connection(reconnected), target, "submit"),
   ).resolves.toMatchObject({
     requestId: "12345678-1234-4abc-8000-0123456789ab",
   });
@@ -368,5 +420,5 @@ it("checks the original receipt under the same identity after a response is lost
     ],
     disconnected.mock.calls[3],
   ]);
-  expect(hasPendingBrowserFile(original)).toBe(false);
+  expect(hasPendingBrowserFile(original, target)).toBe(false);
 });

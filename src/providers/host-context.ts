@@ -215,8 +215,8 @@ export type HostContextValue = {
       signal: AbortSignal,
       expectedRevision?: string,
     ): Promise<Operation | null>;
-    recover(signal: AbortSignal): Promise<Operation | null>;
-    hasPending(): boolean;
+    recover(target: Target, signal: AbortSignal): Promise<Operation | null>;
+    hasPending(target: Target): boolean;
   };
   browserSequence?: {
     send(
