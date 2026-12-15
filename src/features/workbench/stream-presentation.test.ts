@@ -103,7 +103,7 @@ it("rescales exact elapsed nanoseconds without float rounding or zeroing short i
 
 it("keeps the ordinary receive title compact and distinguishes the source clock from an idle threshold", () => {
   const item = source("1");
-  expect(streamTimeTitle(item, labels)).toBeUndefined();
+  expect(streamTimeTitle(item, labels)).toBe("Host read · 1000000 ns");
   expect(streamTimeTitle({ ...item, receiveIdleMs: 100 }, labels)).toBe(
     "Receive idle gap 100 ms · Host read · 1000000 ns",
   );

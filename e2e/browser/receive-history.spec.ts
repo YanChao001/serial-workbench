@@ -810,6 +810,10 @@ test("switches timestamp format and precision without obscuring byte counts in a
   const times = terminal.getByRole("log").locator('[data-direction="rx"] time');
   await expect(times).toHaveCount(2);
   await expect(times.first()).toHaveAttribute("datetime", stamp);
+  await expect(times.first()).toHaveAttribute(
+    "title",
+    "Receive idle gap 100 ms · Host read · 1000 ns",
+  );
   const options = terminal.getByRole("button", { name: "Display options" });
   const radio = (name: string) =>
     page.getByRole("radio", { name, exact: true });
@@ -817,6 +821,10 @@ test("switches timestamp format and precision without obscuring byte counts in a
   await choose(page, "Time format", "UTC date and time");
   await radio("ns").click();
   await expect(times.first()).toHaveText("2026-11-08 05:06:07.123456Z");
+  await expect(times.first()).toHaveAttribute(
+    "title",
+    "2026-11-08 05:06:07.123456Z\nReceive idle gap 100 ms · Host read · 1000 ns",
+  );
   await radio("ns").press("Escape");
   await expect(options).toBeFocused();
   const fit = await times.first().evaluate((time) => {
@@ -1525,7 +1533,7 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
       byteStart: offset,
       byteEnd: offset + 3n,
       mono: "1000000000",
-      sourceTime: "2026-11-24T01:00:01.001Z",
+      sourceTime: "2026-11-08T05:06:07.123456789Z",
       received: "2026-11-24T01:00:02.002Z",
     },
     {
@@ -1654,7 +1662,7 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
     "2026-11-24T01:00:03.003Z\tRX\t" +
     (offset + 3n).toString() +
     '\t"中B"';
-  await copy("2026-11-24T01:00:01.001Z" + rest);
+  await copy("2026-11-08T05:06:07.123456789Z" + rest);
   await choose(page, "Timestamp", "Received time");
   await copy("2026-11-24T01:00:02.002Z" + rest);
 

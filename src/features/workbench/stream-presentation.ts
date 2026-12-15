@@ -31,7 +31,6 @@ export function streamTimeTitle(
     offsetEstimateNs !== undefined ||
     offsetErrorNs !== undefined ||
     rttNs !== undefined;
-  if (!hasSync && source === "host_read" && idleMs === undefined) return;
   const sourceLabel = {
     host_read: labels.receiveTimeHostRead,
     device: labels.receiveTimeDevice,
