@@ -60,6 +60,8 @@ Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑�
 
 Windows x64 无头 Chromium 用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/replay-range-chart.spec.ts e2e/browser/framing-tool.spec.ts --grep 'live field chart rolls|recording range decodes|structured field table follows' --workers=1`。实时测试经 168 个夹具 Raw 数据页将 1,000,000 个固定帧送入真实 Worker 和浏览器图表，核对双通道、跨事件帧、滚动淘汰、暂停与恢复、精确来源和撤权清除。另用 `cargo test --locked -p serial-workbench-host --test stream_budget host_raw_read_credit_and_close_use_real_dispatch_and_writer -- --test-threads=1` 核对真实 Host 的 Raw 读页、预算与资源释放。
 
+**暂停期间的淘汰。** `live field chart rolls` 在满载后追加 7 帧和 1 字节。累计采样应为 1,000,007，暂停的末帧不动。恢复跟随后能看到跳过的一个固定帧位置。移到最早留存帧并请求定位，保持确认框打开，再补齐最后 3 字节。此时累计采样为 1,000,008，窗口移至第 9 帧，提示过期，淘汰不计为缺位。确认后分帧工具保持打开，不跳转到旧字节。重新采样后分别验证撤权拒绝交接，以及有效跨事件帧能定位到 `[4, 8)`。
+
 **实时窗口与回放扫描范围。** [实时模型](../../src/features/workbench/live-field-chart-model.ts)按首末完整帧的字节位置和固定帧宽计算缺失帧位。窗口外的空位不计。[回放](../../src/features/workbench/replay-range-chart-model.ts)按已扫描的完整帧位累计，翻页或移动游标不改变总数。末尾残帧和未扫描部分不计。仅在减少显示点时列出 LTTB 选点数与有效点数，保留孤立段可能超过 640 点。省略共线绘图指令不改变选点数。该统计不能用于推算设备丢包或解析器丢弃的帧数。
 
 [共享采样器](../../src/features/workbench/field-chart-model.ts)对每个完整帧只记一次结果。解码失败或校验失败时全部通道断线。其余帧按通道统计无效读数，如未命中标定表。两类失败均不重复计入无效读数。[回放测试](../../src/features/workbench/replay-range-chart.test.ts)覆盖跨页浮点解码失败、空位和末尾残帧共存。

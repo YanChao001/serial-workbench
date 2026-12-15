@@ -2,6 +2,7 @@ import type { RawEvent, StreamItem, Target } from "@serial-workbench/contracts";
 import { expect, test } from "vitest";
 import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { busLoad } from "./bus-load-model";
+import { framingSourceItems } from "./framing-model";
 
 const target: Target = {
   kind: "session",
@@ -363,4 +364,50 @@ test("one reader report can span multiple jumps without masking a hole in the mi
     new Set(["readerGap", "sequenceJump"]),
     new Set(["readerGap", "sequenceJump"]),
   ]);
+});
+
+test("a sliding inspection only retains intersecting reader reports and never invents edge timestamps", () => {
+  const left = reader(1, 4),
+    middle = reader(5, 7),
+    right = reader(8, 12);
+  const first = rx(4, 0, 0, [1]),
+    last = rx(7, 150, 1, [2]);
+  const history = [
+    reader(1, 3),
+    left,
+    first,
+    middle,
+    reader(5, 7, "3", "9"),
+    last,
+    right,
+    reader(10, 15),
+    reader(6, 6),
+  ];
+  const items = framingSourceItems(history, target, {
+    startEventSeq: "3",
+    endEventSeq: "10",
+  });
+  expect(items).toEqual([left, first, middle, last, right]);
+  const load = busLoad(
+    {
+      target,
+      items,
+      frames: [],
+      frameStart: { eventSeq: "3" },
+      endEventSeq: "10",
+    },
+    100,
+  );
+  expect(load?.buckets.map((b) => b.gaps)).toEqual([
+    new Set(["readerGap"]),
+    new Set(["readerGap"]),
+  ]);
+  const slid = framingSourceItems(history, target, {
+    startEventSeq: "7",
+    endEventSeq: "10",
+  });
+  expect(slid).toEqual([last, right]);
+  expect(
+    busLoad({ target, items: slid, frames: [] }, 100)?.buckets,
+  ).toMatchObject([{ complete: false, gaps: new Set(), receivedBytes: 1n }]);
 });
