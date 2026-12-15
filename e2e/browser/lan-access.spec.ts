@@ -1,7 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import type { ActivitySummary, ObjectRef } from "@serial-workbench/contracts";
+import type {
+  ActivitySummary,
+  LanAccessResult,
+  ObjectRef,
+} from "@serial-workbench/contracts";
 import {
   validateObjectRef,
   validateReplayReadResult,
@@ -103,6 +107,188 @@ test("LAN session permissions track effective access and lease by epoch", async 
       ),
     ),
   ).toBe(true);
+});
+
+const sharedPeer = { hostId: "paired-computer", fingerprint: "f".repeat(64) };
+const sharedTarget = {
+  hostId: "workbench-gui-host",
+  kind: "session",
+  id: "session",
+  sessionId: "session",
+  sessionEpoch: "1",
+};
+
+function lanClientStatus(revision?: string): LanAccessResult {
+  const clients = [
+    { actorId: "member-a", canOperate: true },
+    {
+      actorId: "member-b",
+      canOperate: !revision,
+      ...(revision ? { restrictionRevision: revision } : {}),
+    },
+  ];
+  return {
+    localPeer: { hostId: sharedTarget.hostId, fingerprint: "a".repeat(64) },
+    listener: { kind: "listening", address: "127.0.0.1:9000" },
+    peers: [
+      {
+        peer: sharedPeer,
+        shares: [{ target: sharedTarget, access: "operate" }],
+        connectedActors: clients.map(({ actorId }) => actorId),
+        sessionClients: [
+          {
+            sessionId: sharedTarget.sessionId,
+            sessionEpoch: sharedTarget.sessionEpoch,
+            readOnly: revision ? 1 : 0,
+            operate: revision ? 1 : 2,
+            clients,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+async function openLanClients(page: Page, revision?: string) {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    existingSessionEpoch: "1",
+  });
+  await page.goto("./#/settings?focus=lanAccess");
+  await page.evaluate(
+    (value) => window.workbenchFixture.setLanStatus(value),
+    lanClientStatus(revision),
+  );
+  await page.getByRole("button", { name: "Manage sharing" }).click();
+  const list = page.getByRole("region", { name: "Session permissions" });
+  await expect(list).not.toContainText("member-b");
+  await list.getByRole("button", { name: "Clients", exact: true }).click();
+  return {
+    list,
+    selected: list.getByRole("group", { name: "member-b", exact: true }),
+    sibling: list.getByRole("group", { name: "member-a", exact: true }),
+    nextResult: (value: LanAccessResult) =>
+      page.evaluate((status) => {
+        window.workbenchFixture.nextLanControlResult = status;
+      }, value),
+    commands: () =>
+      page.evaluate(() => ({
+        takeovers: window.workbenchFixture.lanTakeovers,
+        changes: window.workbenchFixture.lanCommands.filter(
+          (action) => action.kind !== "status",
+        ),
+      })),
+  };
+}
+
+test("LAN session permissions take over and restore only the selected client", async ({
+  page,
+}) => {
+  const { list, selected, sibling, nextResult, commands } =
+    await openLanClients(page);
+  const takeover = selected.getByRole("button", {
+    name: "Take over",
+    exact: true,
+  });
+  const other = sibling.getByRole("button", { name: "Take over", exact: true });
+  await takeover.click();
+  await list.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(await commands()).toEqual({ takeovers: [], changes: [] });
+  await takeover.click();
+  await nextResult(lanClientStatus("71"));
+  await list.getByRole("button", { name: "Confirm takeover" }).click();
+  await expect(
+    page.getByText(en["lanAccess.takeoverDone"], { exact: true }),
+  ).toBeVisible();
+  await expect(list).toContainText("Connected · View only 1 · Can operate 1");
+  await expect(other).toBeEnabled();
+  const takeovers = [{ target: sharedTarget, actorId: "member-b" }];
+  expect(await commands()).toEqual({ takeovers, changes: [] });
+  await selected.getByRole("button", { name: "Restore access" }).click();
+  await nextResult(lanClientStatus());
+  await list.getByRole("button", { name: "Confirm restore" }).click();
+  await expect(
+    page.getByText(en["lanAccess.restoreDone"], { exact: true }),
+  ).toBeVisible();
+  await expect(list).toContainText("Connected · View only 0 · Can operate 2");
+  await expect(other).toBeEnabled();
+  await expect(takeover).toBeEnabled();
+  expect(await commands()).toEqual({
+    takeovers,
+    changes: [
+      {
+        kind: "restoreWrite",
+        peer: sharedPeer,
+        target: sharedTarget,
+        actorId: "member-b",
+        revision: "71",
+      },
+    ],
+  });
+});
+
+test("LAN session permissions never report success after a failed takeover", async ({
+  page,
+}) => {
+  const { list, selected, commands } = await openLanClients(page);
+  await selected
+    .getByRole("button", { name: "Take over", exact: true })
+    .click();
+  await list.getByRole("button", { name: "Confirm takeover" }).click();
+  await expect(
+    page.getByText(en["nativeError.hostBusy"], { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(en["lanAccess.takeoverDone"])).toHaveCount(0);
+  await expect(list).toContainText("Connected · View only 0 · Can operate 2", {
+    timeout: 8000,
+  });
+  expect(await commands()).toEqual({
+    takeovers: [{ target: sharedTarget, actorId: "member-b" }],
+    changes: [],
+  });
+});
+
+test("LAN session permissions keep a rejected restore read-only", async ({
+  page,
+}) => {
+  const { list, selected, commands } = await openLanClients(page, "82");
+  await selected.getByRole("button", { name: "Restore access" }).click();
+  await list.getByRole("button", { name: "Confirm restore" }).click();
+  await expect(
+    page.getByText(en["nativeError.hostBusy"], { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(en["lanAccess.restoreDone"])).toHaveCount(0);
+  await expect(list).toContainText("Connected · View only 1 · Can operate 1", {
+    timeout: 8000,
+  });
+  expect(await commands()).toEqual({
+    takeovers: [],
+    changes: [
+      {
+        kind: "restoreWrite",
+        peer: sharedPeer,
+        target: sharedTarget,
+        actorId: "member-b",
+        revision: "82",
+      },
+    ],
+  });
+});
+
+test("LAN session permissions reject a stale restore confirmation", async ({
+  page,
+}) => {
+  const { list, selected, commands } = await openLanClients(page, "90");
+  await selected.getByRole("button", { name: "Restore access" }).click();
+  await page.evaluate(
+    (value) => window.workbenchFixture.setLanStatus(value),
+    lanClientStatus("91"),
+  );
+  await list.getByRole("button", { name: "Confirm restore" }).click();
+  await expect(
+    page.getByText(en["lanAccess.clientChanged"], { exact: true }),
+  ).toBeVisible();
+  expect(await commands()).toEqual({ takeovers: [], changes: [] });
 });
 
 test("LAN session permissions separate observers and operators and respect unpairing in another window", async ({

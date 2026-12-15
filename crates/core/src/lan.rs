@@ -122,6 +122,13 @@ pub enum LanAccessParams {
         peer: LanPeer,
         shares: Vec<LanShare>,
     },
+    RestoreWrite {
+        peer: LanPeer,
+        target: Target,
+        #[serde(rename = "actorId")]
+        actor_id: Id,
+        revision: U64,
+    },
     Unpair {
         peer: LanPeer,
     },
@@ -154,6 +161,17 @@ pub struct LanSessionClients {
     pub session_epoch: U64,
     pub read_only: u32,
     pub operate: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clients: Vec<LanSessionClient>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LanSessionClient {
+    pub actor_id: Id,
+    pub can_operate: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restriction_revision: Option<U64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

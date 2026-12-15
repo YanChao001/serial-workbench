@@ -226,15 +226,18 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
     assert_eq!(paired.connected_actors.len(), 2);
     assert!(paired.connected_actors.contains(&attached.actor_id));
     assert!(paired.connected_actors.contains(&second_attached.actor_id));
-    assert_eq!(
-        paired.session_clients,
-        vec![LanSessionClients {
-            session_id: session.id.clone(),
-            session_epoch: session.session_epoch.unwrap(),
-            read_only: 0,
-            operate: 2,
-        }]
-    );
+    let [counts] = paired.session_clients.as_slice() else {
+        panic!("expected one shared session")
+    };
+    assert_eq!(counts.session_id, session.id);
+    assert_eq!(Some(counts.session_epoch), session.session_epoch);
+    assert_eq!((counts.read_only, counts.operate), (0, 2));
+    assert_eq!(counts.clients.len(), 2);
+    for actor in &paired.connected_actors {
+        assert!(counts.clients.iter().any(|client| &client.actor_id == actor
+            && client.can_operate
+            && client.restriction_revision.is_none()));
+    }
     let global = query(
         second_attached,
         "state.snapshot",

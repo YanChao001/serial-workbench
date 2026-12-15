@@ -129,6 +129,26 @@ impl LanAccess {
                 blocking(move || local.set_shares(&operator, peer, &shares)).await?;
                 self.refresh_admission(endpoint.clone()).await?;
             }
+            LanAccessParams::RestoreWrite {
+                peer,
+                target,
+                actor_id,
+                revision,
+            } => {
+                let auth = self.endpoints.auth.clone();
+                let sessions = self.listener.as_ref().map(|_| self.sessions.clone());
+                blocking(move || {
+                    auth.restore_lan_write(&operator, &peer, &target, revision, || {
+                        let Some(sessions) = sessions else {
+                            return Ok(None);
+                        };
+                        Ok(connected_lan_actors(&sessions)?
+                            .into_iter()
+                            .find(|actor| actor.id() == &actor_id))
+                    })
+                })
+                .await?;
+            }
             LanAccessParams::Unpair { peer } => {
                 let local = endpoint.clone();
                 blocking(move || local.unpair(&operator, &peer)).await?;

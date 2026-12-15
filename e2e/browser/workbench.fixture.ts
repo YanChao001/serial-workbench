@@ -168,6 +168,8 @@ export type WorkbenchFixture = {
   ) => number;
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
   lanCommands: LanAccessParams[];
+  lanTakeovers: { target: Query["target"]; actorId: string }[];
+  nextLanControlResult?: LanAccessResult;
   setLanStatus: (status?: LanAccessResult) => void;
   removeLanPeer: (hostId: string) => void;
   setLanRecordingAllowed: (allowed: boolean) => void;
@@ -1297,6 +1299,12 @@ export async function seedWorkbenchFixture(
       listener: { kind: "disabled" },
       peers: [],
     };
+    function applyLanControlResult() {
+      if (!fixture.nextLanControlResult)
+        throw { code: "HOST_BUSY", message: "Busy", retryable: true };
+      lanAccess = fixture.nextLanControlResult;
+      delete fixture.nextLanControlResult;
+    }
     const publishedOperations = new Map<string, Operation>();
     function operationSummary(operation: Operation) {
       const {
@@ -1561,6 +1569,7 @@ export async function seedWorkbenchFixture(
       },
       browserTakeoverDecisions: [],
       lanCommands: [],
+      lanTakeovers: [],
       setLanStatus(status) {
         lanStatusFailed = !status;
         if (status) lanAccess = status;
@@ -2600,6 +2609,28 @@ export async function seedWorkbenchFixture(
             case "plugin:opener|open_url":
               fixture.openedExternalLinks.push(String(args.url));
               return null;
+            case "host_takeover_session": {
+              if (
+                args.generation !== hostAttachment.generation ||
+                typeof args.actorId !== "string"
+              )
+                throw new Error("Unexpected takeover");
+              const target = args.target as Query["target"];
+              fixture.lanTakeovers.push({ target, actorId: args.actorId });
+              applyLanControlResult();
+              const operationId = "takeover-" + fixture.lanTakeovers.length;
+              return {
+                ...sentOperation,
+                operationId,
+                rootOperationId: operationId,
+                actionId: "session.takeover",
+                target,
+                result: {
+                  kind: "takeover",
+                  value: { affectedOperationIds: ["interrupted"] },
+                },
+              } satisfies Operation;
+            }
             case "host_lan_access": {
               if (args.generation !== hostAttachment.generation)
                 throw {
@@ -2609,6 +2640,7 @@ export async function seedWorkbenchFixture(
                 };
               const action = args.params as LanAccessParams;
               fixture.lanCommands.push(action);
+              if (action.kind === "restoreWrite") applyLanControlResult();
               if (action.kind === "status" && lanStatusFailed)
                 throw new Error("LAN status unavailable");
               if (action.kind === "enable")

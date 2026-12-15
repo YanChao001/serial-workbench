@@ -9,8 +9,8 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::{
-    HostError, HostResult, Id, LAN_RECORD_PERMISSION, LanPeerSettings, ObjectRef, ResourceKind,
-    Target, U64,
+    HostError, HostResult, Id, LAN_RECORD_PERMISSION, LanPeerSettings, LanSessionClient, ObjectRef,
+    ResourceKind, Target, U64,
 };
 use serial_workbench_ipc::identity::{credential_verifier, random_token};
 use std::{collections::BTreeMap, sync::Arc};
@@ -121,6 +121,28 @@ impl ClientRecord {
 }
 
 impl AuthorizationSnapshot {
+    fn restorable_write(&self, target: &Target) -> Option<&LanWriteRule> {
+        let bindings = self.lan_sessions.as_deref()?;
+        if &bindings.get(&target.id)?.session != target {
+            return None;
+        }
+        let record = self.grants.as_ref()?.record();
+        let write = record.lan_write(self.actor.id(), target)?;
+        if write.rule.allowed {
+            return None;
+        }
+        let base = base_rule(record, "device.modify", target, Some(bindings))?;
+        if !base.allowed
+            || base.deadline_ns.is_some_and(|deadline| {
+                base.epoch != Some(self.identity.instance_epoch)
+                    || self.clock.mono_ns() >= deadline.get()
+            })
+        {
+            return None;
+        }
+        Some(write)
+    }
+
     pub(crate) fn capture_session_write_grants(&self, target: &Target) -> Option<GrantStamp> {
         let mut stamp = self.capture_grants()?;
         let record = self.grants.as_ref()?.record();
@@ -303,6 +325,49 @@ impl AuthService {
         Ok(committed)
     }
 
+    pub(crate) fn restore_lan_write(
+        &self,
+        operator: &AuthenticatedActor,
+        peer: &LanPeer,
+        target: &Target,
+        restriction_revision: U64,
+        connected: impl FnOnce() -> HostResult<Option<AuthenticatedActor>>,
+    ) -> HostResult<()> {
+        self.require_control(operator)?;
+        let _guard = self.serial.lock().map_err(|_| corrupt())?;
+        let (identity, (revision, document)) = self.load_using(|id, revision| {
+            self.store
+                .identity_and_read_document_if_changed(id, revision)
+        })?;
+        // 等待授权锁期间对端可能离线，不能使用展示名单时保存的身份。
+        let actor = connected()?.ok_or_else(denied)?;
+        let snapshot = self.snapshot_with_identity(&actor, identity, Some(document.clone()))?;
+        let record = snapshot.grants.as_ref().ok_or_else(denied)?.record();
+        if record.lan_peer.as_ref() != Some(peer)
+            || record
+                .lan_clients
+                .get(actor.id())
+                .is_none_or(|client| &client.client_id != actor.client_id())
+        {
+            return Err(denied());
+        }
+        snapshot.require("content.read", target)?;
+        let write = snapshot
+            .restorable_write(target)
+            .filter(|write| write.revision == restriction_revision)
+            .ok_or_else(denied)?;
+        let mut rule = write.rule.clone();
+        rule.allowed = true;
+        self.update_lan_writes(
+            revision,
+            (*document).clone(),
+            LanSubject::Client(actor.client_id()),
+            &["device.modify".into()],
+            std::iter::once(rule),
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn lan_settings(
         &self,
         actors: &[AuthenticatedActor],
@@ -356,12 +421,21 @@ impl AuthService {
                         session_epoch: target.session_epoch?,
                         read_only: 0,
                         operate: 0,
+                        clients: Vec::new(),
                     };
                     for snapshot in &online {
                         if snapshot.require("content.read", target).is_err() {
                             continue;
                         }
-                        if snapshot.require("device.modify", target).is_ok() {
+                        let can_operate = snapshot.require("device.modify", target).is_ok();
+                        counts.clients.push(LanSessionClient {
+                            actor_id: snapshot.actor.id().clone(),
+                            can_operate,
+                            restriction_revision: snapshot
+                                .restorable_write(target)
+                                .map(|write| write.revision),
+                        });
+                        if can_operate {
                             counts.operate += 1;
                         } else {
                             counts.read_only += 1;
