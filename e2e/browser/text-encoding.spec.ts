@@ -288,6 +288,15 @@ test("auto receive detection handles split GBK data and UTF-16 sends include an 
   await expect(gb18030).toHaveAccessibleDescription(
     /^Byte distribution \d+\/100$/,
   );
+  const menu = page.getByRole("listbox");
+  const prefix = bytes.subarray(0, 12);
+  const hex = prefix.toString("hex").toUpperCase().match(/../g)?.join(" ");
+  await expect(menu).toContainText(`HEX ${hex} …`);
+  await expect(menu).toContainText("Latin-1 · " + prefix.toString("latin1"));
+  await expect(gb18030).toContainText(text.slice(0, 6));
+  await expect(
+    page.locator('[data-direction="rx"] .workbench-stream-content'),
+  ).not.toHaveText(text);
   await gb18030.click();
   await expect(
     page.locator('[data-direction="rx"] .workbench-stream-content'),
@@ -295,6 +304,24 @@ test("auto receive detection handles split GBK data and UTF-16 sends include an 
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
   ).toBe(subscriptions);
+  await page
+    .getByRole("button", { name: en["workbench.search"], exact: true })
+    .click();
+  const search = page.getByRole("textbox", {
+    name: en["workbench.search"],
+    exact: true,
+  });
+  const status = page.locator(".workbench-stream-search").getByRole("status");
+  await search.fill("串口");
+  await expect(status).toContainText("1/5");
+  await search.press("Enter");
+  await expect(status).toContainText("2/5");
+  await choose(page, en["workbench.receiveEncoding"], "GBK");
+  await expect(receiveEncoding).toHaveText("GBK");
+  await expect(status).toContainText("2/5");
+  await search.press("Enter");
+  await expect(status).toContainText("3/5");
+  await search.press("Escape");
   await choose(
     page,
     en["workbench.receiveEncoding"],

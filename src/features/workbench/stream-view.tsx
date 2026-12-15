@@ -557,6 +557,7 @@ export function StreamView({
   const found = useRef<
     | {
         key: string;
+        queryKey: string;
         source: readonly StreamItem[];
         matches: StreamMatch[];
         index: number;
@@ -839,16 +840,16 @@ export function StreamView({
     return projectMappedReceive(mappedSource, receiveCodec, receiveRules);
   }, [mappedSource, receiveCodec, receiveRules, showMapped]);
   const sendCodec = sendEncoding ?? terminalSettings?.sendEncoding ?? "utf-8";
-  const searchKey = JSON.stringify([
+  const queryKey = JSON.stringify([
     query,
     queryMode,
     caseSensitive,
     wholeWord,
     regex,
-    receiveCodec,
     sendCodec,
     searchDirection,
   ]);
+  const searchKey = queryKey + ":" + receiveCodec;
   const currentSearch =
     searchRows?.key === searchKey && searchRows.source === displayed
       ? searchRows
@@ -1340,7 +1341,10 @@ export function StreamView({
     showMapped,
   ]);
   const find = useCallback(
-    async (direction = 1) => {
+    async (
+      direction = 1,
+      anchor?: { source: readonly StreamItem[]; match: StreamMatch },
+    ) => {
       setSearched(true);
       const key = searchKey;
       const cached = found.current;
@@ -1381,10 +1385,25 @@ export function StreamView({
           controller.signal,
         );
         if (controller.signal.aborted) return;
+        const previous =
+          anchor?.source === displayed ? anchor.match : undefined;
+        const retained = previous
+          ? result.matches.findIndex(
+              (candidate) =>
+                candidate.itemIndex === previous.itemIndex &&
+                candidate.offset === previous.offset &&
+                candidate.end === previous.end,
+            )
+          : -1;
         const index =
-          direction < 0 ? Math.max(0, result.matches.length - 1) : 0;
+          retained >= 0
+            ? retained
+            : direction < 0
+              ? Math.max(0, result.matches.length - 1)
+              : 0;
         found.current = {
           key,
+          queryKey,
           source: displayed,
           matches: result.matches,
           index,
@@ -1427,6 +1446,7 @@ export function StreamView({
       receiveCodec,
       sendCodec,
       searchDirection,
+      queryKey,
       searchKey,
     ],
   );
@@ -1434,18 +1454,23 @@ export function StreamView({
   latestFind.current = find;
   useEffect(() => {
     searching.current?.abort();
+    const cached = found.current;
+    const anchor =
+      cached?.queryKey === queryKey && cached.matches.length
+        ? { source: cached.source, match: cached.matches[cached.index]! }
+        : undefined;
     found.current = undefined;
     setMatch(null);
     setSearchCount(0);
     setSearchRows(undefined);
     setSearched(false);
     if (!rawSearchOpen || !query) return;
-    const timer = setTimeout(() => void latestFind.current(), 120);
+    const timer = setTimeout(() => void latestFind.current(1, anchor), 120);
     return () => {
       clearTimeout(timer);
       searching.current?.abort();
     };
-  }, [searchKey, rawSearchOpen, query]);
+  }, [queryKey, searchKey, rawSearchOpen, query]);
   useEffect(() => () => searching.current?.abort(), []);
   const visibleRows = useMemo(
     () =>
@@ -2065,7 +2090,13 @@ export function StreamView({
               : `${labels.encodingAutoShort} · ${ENCODING_NAMES[receiveCodec]}`
           }
           hint={encoding === null ? labels.encodingGuessHelp : undefined}
-          evidence={detection && { detection, labels }}
+          evidence={
+            detection && {
+              detection,
+              labels,
+              sample: encodingMenuOpen ? encodingSample : "",
+            }
+          }
           onOpenChange={setEncodingMenuOpen}
           onChange={(value) => {
             setEncoding(value);
