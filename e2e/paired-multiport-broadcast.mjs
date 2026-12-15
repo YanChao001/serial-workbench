@@ -46,10 +46,12 @@ export async function checkMultiportBroadcast({
   let peer;
   try {
     await page.locator(".workbench-device-select").click();
-    await page.getByRole("option", { name: tcpProvider, exact: true }).click();
+    await page
+      .getByRole("option", { name: /^(TCP connection|TCP 连接)$/ })
+      .click();
     await page
       .getByRole("button", {
-        name: /^(Open|打开) swb\.builtin\.tcp\.transport$/,
+        name: /^(Open TCP connection|打开 TCP 连接)$/,
       })
       .click();
     const configure = page.getByRole("dialog", {

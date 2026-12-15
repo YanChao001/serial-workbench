@@ -133,6 +133,7 @@ export type SessionControlsLabels = Record<
   | "dsrDtr",
   string
 > & {
+  configurationUnavailable?: string;
   readWaitHint?: string;
   writeWaitHint?: string;
   reconnectHint?: string;
@@ -249,6 +250,7 @@ function ControlsForm({
     };
   }, []);
   const pendingConfiguration = session.txGate === "configuration_pending";
+  const configurable = session.capabilities.configuration;
   const blocked =
     disabled ||
     session.readOnly ||
@@ -322,7 +324,7 @@ function ControlsForm({
     if (!actionTarget || blocked) return [];
     const actions: ControlAction[] = [];
     if (mode === "parameters")
-      return invalid
+      return invalid || !configurable
         ? []
         : [
             {
@@ -356,6 +358,7 @@ function ControlsForm({
     return actions.map((action) => ({ ...action, target: actionTarget }));
   }, [
     actionTarget,
+    configurable,
     invalid,
     draft,
     breakDuration,
@@ -394,7 +397,7 @@ function ControlsForm({
       return false;
     switch (action.actionId) {
       case "session.configure":
-        if (invalid || !session.capabilities.configuration) return false;
+        if (invalid || !configurable) return false;
         break;
       case "session.control":
         if (
@@ -590,8 +593,7 @@ function ControlsForm({
     }
   }
   async function apply(signal?: AbortSignal) {
-    if (invalid || !session.capabilities.configuration)
-      throw { code: "INVALID_ARGUMENT" };
+    if (invalid || !configurable) throw { code: "INVALID_ARGUMENT" };
     const snapshot = { ...draft };
     await act(
       { actionId: "session.configure", params: { requested: snapshot } },
@@ -672,8 +674,15 @@ function ControlsForm({
         )}
         {mode === "parameters" && (
           <fieldset disabled={disabled || session.readOnly}>
-            <legend>{labels.configuration}</legend>
+            {configurable ? (
+              <legend>{labels.configuration}</legend>
+            ) : (
+              <p role="status">
+                {labels.configurationUnavailable ?? labels.unavailable}
+              </p>
+            )}
             <SerialConfigurationFields
+              mode={configurable ? "all" : "waitMode"}
               id={id}
               value={draft}
               onChange={setDraft}
@@ -685,9 +694,9 @@ function ControlsForm({
             />
             <p
               className="workbench-configuration-validation"
-              role={invalid ? "alert" : undefined}
+              role={configurable && invalid ? "alert" : undefined}
             >
-              {invalid ? labels.invalidConfiguration : ""}
+              {configurable && invalid ? labels.invalidConfiguration : ""}
             </p>
           </fieldset>
         )}
@@ -932,52 +941,56 @@ function ControlsForm({
           </Tabs>
         )}
       </div>
-      {mode === "parameters" && (
-        <div className="workbench-tool-footer">
-          {onCancelOperation &&
-            submittedOperation &&
-            isOperationActive(submittedOperation.state) && (
-              <OperationActions
-                operation={submittedOperation}
-                watchActions={watchActions}
-                disabled={disabled}
-                labels={{
-                  operation: labels.configuration,
-                  cancel: labels.cancelConfiguration,
-                  cancelRequested: labels.operationText.states.cancel_requested,
-                }}
-                formatError={labels.failure}
-                onCancel={(_, signal) =>
-                  onCancelOperation(submittedOperation, signal)
+      {mode === "parameters" &&
+        (configurable || dirty || submittedOperation) && (
+          <div className="workbench-tool-footer">
+            {onCancelOperation &&
+              submittedOperation &&
+              isOperationActive(submittedOperation.state) && (
+                <OperationActions
+                  operation={submittedOperation}
+                  watchActions={watchActions}
+                  disabled={disabled}
+                  labels={{
+                    operation: labels.configuration,
+                    cancel: labels.cancelConfiguration,
+                    cancelRequested:
+                      labels.operationText.states.cancel_requested,
+                  }}
+                  formatError={labels.failure}
+                  onCancel={(_, signal) =>
+                    onCancelOperation(submittedOperation, signal)
+                  }
+                />
+              )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!dirty}
+              onClick={() => setDraft(submitted)}
+            >
+              {labels.resetConfiguration}
+            </Button>
+            {configurable && (
+              <Button
+                size="sm"
+                aria-describedby={
+                  session.txGate !== "ready" ? `${id}-gate` : undefined
                 }
-              />
+                disabled={
+                  (!dirty && !pendingConfiguration) ||
+                  !canAct({
+                    actionId: "session.configure",
+                    params: { requested: draft },
+                  })
+                }
+                onClick={() => run(() => apply())}
+              >
+                {labels.applyConfiguration}
+              </Button>
             )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!dirty}
-            onClick={() => setDraft(submitted)}
-          >
-            {labels.resetConfiguration}
-          </Button>
-          <Button
-            size="sm"
-            aria-describedby={
-              session.txGate !== "ready" ? `${id}-gate` : undefined
-            }
-            disabled={
-              (!dirty && !pendingConfiguration) ||
-              !canAct({
-                actionId: "session.configure",
-                params: { requested: draft },
-              })
-            }
-            onClick={() => run(() => apply())}
-          >
-            {labels.applyConfiguration}
-          </Button>
-        </div>
-      )}
+          </div>
+        )}
     </section>
   );
 }

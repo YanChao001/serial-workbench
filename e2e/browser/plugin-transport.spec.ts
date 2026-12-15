@@ -5,6 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import type { TransportOpenHandler } from "../../packages/plugin-sdk/src/node";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
 import type { DeviceDescriptor } from "@serial-workbench/contracts";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -149,21 +150,65 @@ test("successful plugin connection clears its parameter draft from window work",
   await expect.poll(hasWindowWork).toBe(false);
 });
 
+const networkCapabilities = {
+  semantics: "stream",
+  configuration: false,
+  dtr: false,
+  rts: false,
+  finiteBreak: false,
+  queueStatus: false,
+  drain: false,
+  purgeRx: false,
+  purgeTx: false,
+} satisfies DeviceDescriptor["capabilities"];
+
 const builtinTcp = {
   ...device,
   systemName: "swb.builtin.tcp.transport",
   driver: "swb.builtin.tcp",
+  capabilities: networkCapabilities,
 } satisfies DeviceDescriptor;
 
 test("the bundled TCP server validates fields and opens through the normal device action", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1240, height: 780 });
-  await seedWorkbenchFixture(page, { device: builtinTcp });
+  await seedWorkbenchFixture(page, {
+    device: builtinTcp,
+    openedCapabilities: builtinTcp.capabilities,
+  });
   await page.goto("./#/");
+  const settings = page.getByRole("button", {
+    name: en["workbench.tools.parameters"],
+    exact: true,
+  });
+  await expect(settings).toHaveAttribute(
+    "aria-description",
+    en["tcpConnection.title"] + " · " + en["workbench.transport.pending"],
+  );
+  await settings.click();
+  const parameters = page.getByRole("dialog", {
+    name: en["workbench.tools.parameters"],
+  });
+  await expect(
+    parameters.getByRole("combobox", {
+      name: en["workbench.tools.baudRate"],
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    parameters.getByRole("combobox", {
+      name: en["workbench.tools.writeWaitMode"],
+    }),
+  ).toBeEnabled();
+  await parameters.screenshot({
+    path: info.outputPath("tcp-parameters-before.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(parameters).toBeHidden();
   await page
     .getByRole("button", {
-      name: "Open " + builtinTcp.systemName,
+      name: `${en["workbench.open"]} ${en["tcpConnection.title"]}`,
       exact: true,
     })
     .click();
@@ -226,6 +271,30 @@ test("the bundled TCP server validates fields and opens through the normal devic
   await dialog.screenshot({ path: info.outputPath("tcp-server-wide.png") });
   await listen.click();
   await expect(dialog).toBeHidden();
+  await expect(settings).toHaveAttribute(
+    "aria-description",
+    en["tcpConnection.title"] + " · " + en["workbench.transport.stream"],
+  );
+  await settings.click();
+  await expect(
+    parameters.getByText(en["workbench.transport.configurationUnavailable"]),
+  ).toBeVisible();
+  await expect(
+    parameters.getByRole("combobox", {
+      name: en["workbench.tools.baudRate"],
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    parameters.getByRole("combobox", {
+      name: en["workbench.tools.writeWaitMode"],
+    }),
+  ).toBeEnabled();
+  await parameters.screenshot({
+    path: info.outputPath("tcp-parameters-open.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(parameters).toBeHidden();
   expect(await requests()).toEqual([
     {
       deviceId: builtinTcp.deviceId,
@@ -255,7 +324,7 @@ test("the narrow Chinese TCP client keeps an editable draft after a Host failure
   });
   await page.goto("./#/");
   const open = page.getByRole("button", {
-    name: "打开 " + builtinTcp.systemName,
+    name: `${zhCN["workbench.open"]} ${zhCN["tcpConnection.title"]}`,
     exact: true,
   });
   await open.click();
@@ -312,13 +381,17 @@ const builtinUdp = {
   ...device,
   systemName: "swb.builtin.udp.transport",
   driver: "swb.builtin.udp",
+  capabilities: networkCapabilities,
 } satisfies DeviceDescriptor;
 
 test("the wide UDP form submits the IPv6 multicast interface and preserves mode drafts", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1240, height: 760 });
-  await seedWorkbenchFixture(page, { device: builtinUdp });
+  await seedWorkbenchFixture(page, {
+    device: builtinUdp,
+    openedCapabilities: { ...builtinUdp.capabilities, semantics: "message" },
+  });
   await page.goto("./#/");
   await page
     .getByRole("button", { name: "Open UDP datagrams", exact: true })
@@ -398,6 +471,15 @@ test("the wide UDP form submits the IPv6 multicast interface and preserves mode 
   await dialog.screenshot({ path: info.outputPath("udp-multicast-wide.png") });
   await open.click();
   await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", {
+      name: en["workbench.tools.parameters"],
+      exact: true,
+    }),
+  ).toHaveAttribute(
+    "aria-description",
+    en["udpConnection.title"] + " · " + en["workbench.transport.message"],
+  );
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([

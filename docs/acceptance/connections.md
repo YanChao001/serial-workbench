@@ -176,6 +176,14 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 本机证据位于 `.cache/conn-07-reconnect-20261209-0440/`。`host-reconnect.log` 的 SHA-256 为 `261d7e53374cc3ca376a1921ecac7b8a8b7ea06407db9a5a952fd6b86d64f7d3`，`units-delivery.log` 为 `720caf03eba44405a8e3abc77f873b1353692950010b14c0e56a1e5b90b6e341`，`browser-final.log` 为 `1fb38ec45442156b1e1ba47c8b1a08ec0d7192e67b83fe7097d7b77a389b6843`，使用的 `web-final/index.html` 为 `cdb2d1ee545ec504362c25ca19f65a28f3ed1a3854bf7eb7cd03a96cd96a48c6`。
 
+## 连接类型与能力（CONN-15）
+
+在工作台选择受控 TCP、UDP、WebSocket 和 RFC 2217 对端，检查连接入口和参数面板。打开前按插件与提供方识别类型，普通网络连接隐藏串口参数，RFC 2217 保留初始串口配置。打开后以当前设备的会话能力为准。切换设备时不能沿用上一个会话的能力。
+
+无串口配置能力时隐藏串口字段并停用应用操作。单独核对读取等待、发送回执等仍可用的操作。用 `e2e/browser/plugin-transport.spec.ts` 对照 TCP 打开前后的摘要、参数与收发，用组件测试覆盖只读、PTY 和切换设备。
+
+待验项包括命名管道对端，以及串口、网络、管道、文件和 PTY 共用收发、日志与脚本的端到端行为。
+
 ## 在线配置恢复（CONN-16）
 
 [线路控制回归](../../src/features/workbench/session-controls.test.tsx)中分别模拟 DTR 请求开、实际关和 RTS 请求关、实际开。手动控制应提示一次「未应用」，回执保留请求值、实际值和 Host 的确认状态。值一致时不提示。再对照[无头批次](./automation.md#无头批次与退出契约auto-11auto-17)核对电平不符后零追加发送。

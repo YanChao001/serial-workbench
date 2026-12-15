@@ -31,16 +31,16 @@ import {
 
 const execute = promisify(execFile);
 
-export const tcpProvider = "swb.builtin.tcp.transport";
+export const tcpConnectionName = "TCP connection";
 
 export async function connectTcp(port) {
   const dialog = "//*[@role='dialog']";
   await click($(".workbench-device-select"));
-  await click(byText("*[@role='option']", tcpProvider));
-  await click($("button[aria-label='Open " + tcpProvider + "']"));
+  await click(byText("*[@role='option']", tcpConnectionName));
+  await click($("button[aria-label='Open " + tcpConnectionName + "']"));
   await byText(
     "*[@data-slot='dialog-title']",
-    "TCP connection",
+    tcpConnectionName,
     dialog,
   ).waitForDisplayed();
   const portField = $(

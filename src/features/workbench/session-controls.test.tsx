@@ -1024,6 +1024,91 @@ it.each(["cancelled", "succeeded", "unknown"] as const)(
   },
 );
 
+it("keeps wait preferences separate from unavailable serial configuration and control lines", async () => {
+  const current = session();
+  const observer = observeControlActions();
+  const onMode = vi.fn();
+  const props = {
+    session: {
+      ...current,
+      capabilities: { ...current.capabilities, configuration: false },
+    },
+    target,
+    operations: [],
+    labels: {
+      ...controlLabels,
+      configurationUnavailable: "No serial configuration",
+    },
+    invoke: vi.fn(),
+    watchActions: observer.watchActions,
+    waitForOperation: async (value: Operation) => value,
+    writeWaitLabels: {
+      title: "Write mode",
+      automatic: "Automatic",
+      fixed: "Fixed",
+    },
+    writeWaitMode: "automatic" as const,
+    onWriteWaitModeChange: onMode,
+  };
+  const { rerender } = render(<SessionControls {...props} />);
+  expect(screen.getByText("No serial configuration")).toBeVisible();
+  expect(screen.queryByLabelText("Baud rate")).not.toBeInTheDocument();
+  expect(screen.queryByText("Apply configuration")).not.toBeInTheDocument();
+  expect(observer.subscriptions).toHaveLength(0);
+  await selectOption("Write mode", "Fixed");
+  expect(onMode).toHaveBeenCalledWith("fixed");
+  expect(props.invoke).not.toHaveBeenCalled();
+  rerender(
+    <SessionControls
+      {...props}
+      session={{ ...props.session, readOnly: true }}
+    />,
+  );
+  expect(screen.getByRole("combobox", { name: "Write mode" })).toBeDisabled();
+  rerender(
+    <SessionControls
+      {...props}
+      mode="controls"
+      watchActions={allowControlActions}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "DTR on" })).toBeEnabled();
+});
+
+it("retains edits across a capability change without accepting old configuration checks", () => {
+  const observer = observeControlActions();
+  const current = session();
+  const panel = (configuration: boolean) => (
+    <SessionControls
+      session={{
+        ...current,
+        capabilities: { ...current.capabilities, configuration },
+      }}
+      target={target}
+      operations={[]}
+      labels={controlLabels}
+      invoke={vi.fn()}
+      watchActions={observer.watchActions}
+      waitForOperation={async (value) => value}
+    />
+  );
+  const { rerender } = render(panel(true));
+  fireEvent.change(screen.getByLabelText("Baud rate"), {
+    target: { value: "57600" },
+  });
+  const previous = observer.subscriptions.at(-1)!;
+  rerender(panel(false));
+  expect(previous.stopped).toBe(true);
+  expect(screen.getByText("Reset configuration")).toBeEnabled();
+  rerender(panel(true));
+  act(() => observer.publish(previous, () => true));
+  expect(screen.getByLabelText("Baud rate")).toHaveValue("57600");
+  const apply = screen.getByRole("button", { name: "Apply configuration" });
+  expect(apply).toBeDisabled();
+  act(() => observer.publish(observer.subscriptions.at(-1)!, () => true));
+  expect(apply).toBeEnabled();
+});
+
 it("refreshes confirmed values from another view without overwriting local parameter edits", () => {
   const { props, rerender } = setup(session(), "parameters");
   const baud = screen.getByLabelText("Baud rate");

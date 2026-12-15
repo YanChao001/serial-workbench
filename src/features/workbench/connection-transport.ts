@@ -1,0 +1,127 @@
+import { lazy } from "react";
+import type {
+  DeviceDescriptor,
+  SessionSnapshot,
+  SerialConfiguration,
+} from "@serial-workbench/contracts";
+import type { Translate } from "@/i18n/translate";
+import { formatSerialLine } from "./serial-configuration";
+import {
+  builtinRfc2217PackageId,
+  builtinRfc2217ProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
+import {
+  builtinTcpPackageId,
+  builtinTcpProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
+import {
+  builtinUdpPackageId,
+  builtinUdpProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-udp/endpoint";
+import {
+  builtinWebsocketPackageId,
+  builtinWebsocketProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-websocket/endpoint";
+const transportForms = [
+  {
+    provider: builtinTcpProviderId,
+    packageId: builtinTcpPackageId,
+    form: lazy(async () => ({
+      default: (await import("./tcp-connection-parameters"))
+        .TcpConnectionParameters,
+    })),
+    title: "tcpConnection.title",
+  },
+  {
+    provider: builtinRfc2217ProviderId,
+    packageId: builtinRfc2217PackageId,
+    form: lazy(async () => ({
+      default: (await import("./rfc2217-connection-parameters"))
+        .Rfc2217ConnectionParameters,
+    })),
+    title: "rfc2217Connection.title",
+  },
+  {
+    provider: builtinUdpProviderId,
+    packageId: builtinUdpPackageId,
+    form: lazy(async () => ({
+      default: (await import("./udp-connection-parameters"))
+        .UdpConnectionParameters,
+    })),
+    title: "udpConnection.title",
+  },
+  {
+    provider: builtinWebsocketProviderId,
+    packageId: builtinWebsocketPackageId,
+    form: lazy(async () => ({
+      default: (await import("./websocket-connection-parameters"))
+        .WebsocketConnectionParameters,
+    })),
+    title: "websocketConnection.title",
+  },
+] as const;
+
+export function transportFormFor(device?: DeviceDescriptor) {
+  if (device?.fingerprint.transport !== "plugin") return;
+  return transportForms.find(
+    ({ provider, packageId }) =>
+      device.systemName === provider && device.driver === packageId,
+  );
+}
+
+export function hasSerialSettings(device?: DeviceDescriptor) {
+  if (!device) return true;
+  const kind = device.fingerprint.transport;
+  if (kind === "plugin")
+    return transportFormFor(device)?.provider === builtinRfc2217ProviderId;
+  return kind !== "replay" && device.capabilities.configuration;
+}
+
+export function transportName(device: DeviceDescriptor, t: Translate) {
+  const form = transportFormFor(device);
+  return form
+    ? t(form.title)
+    : t(`workbench.transport.${device.fingerprint.transport}`);
+}
+
+export function connectionSummary(
+  device: DeviceDescriptor | undefined,
+  session: SessionSnapshot | undefined,
+  configuration: SerialConfiguration,
+  t: Translate,
+) {
+  const current =
+    session?.state === "open" && session.deviceId === device?.deviceId
+      ? session
+      : undefined;
+  if (!device && !current) return formatSerialLine(configuration);
+  const parts: string[] = [];
+  const capabilities = current?.capabilities;
+  if (
+    current
+      ? capabilities?.configuration && !current.readOnly
+      : hasSerialSettings(device)
+  )
+    parts.push(formatSerialLine(current?.configuration ?? configuration));
+  if (device) parts.push(transportName(device, t));
+  if (!current || !capabilities) {
+    if (device?.fingerprint.transport === "plugin")
+      parts.push(t("workbench.transport.pending"));
+    else if (device?.fingerprint.transport === "replay")
+      parts.push(t("workbench.readOnly"));
+  } else {
+    parts.push(t(`workbench.transport.${capabilities.semantics}`));
+    if (current.readOnly) parts.push(t("workbench.readOnly"));
+    else {
+      if (capabilities.dtr) parts.push("DTR");
+      if (capabilities.rts) parts.push("RTS");
+      if (capabilities.finiteBreak) parts.push("BREAK");
+      if (capabilities.drain) parts.push(t("workbench.tools.drain"));
+      if (capabilities.purgeRx) parts.push(t("workbench.transport.purgeRx"));
+      if (capabilities.purgeTx) parts.push(t("workbench.transport.purgeTx"));
+    }
+    if (capabilities.queueStatus)
+      parts.push(t("workbench.transport.queueStatus"));
+  }
+  return parts.join(" · ");
+}

@@ -1,0 +1,105 @@
+import { expect, it } from "vitest";
+import type { DeviceDescriptor } from "@serial-workbench/contracts";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { session } from "./test-fixtures";
+import {
+  connectionSummary,
+  transportFormFor,
+  hasSerialSettings,
+} from "./connection-transport";
+
+const t = createTranslator(en);
+const live = session();
+const device: DeviceDescriptor = {
+  deviceId: live.deviceId,
+  hostId: "host",
+  systemName: "vendor.network",
+  driver: "vendor",
+  fingerprint: { transport: "plugin", evidence: "unreliable" },
+  capabilities: live.capabilities,
+};
+const pending = "Plugin transport · Capabilities available after opening";
+
+it("does not report placeholder capabilities or reuse another target's session", () => {
+  expect(hasSerialSettings(device)).toBe(false);
+  for (const other of [
+    undefined,
+    { ...live, deviceId: "other" },
+    { ...live, state: "closed" as const },
+  ]) {
+    expect(connectionSummary(device, other, live.configuration, t)).toBe(
+      pending,
+    );
+  }
+});
+it("keeps the initial RFC 2217 parameters only for the matching provider and package", () => {
+  const rfc = {
+    ...device,
+    systemName: "swb.builtin.rfc2217.transport",
+    driver: "swb.builtin.rfc2217",
+  };
+  expect(hasSerialSettings(rfc)).toBe(true);
+  expect(connectionSummary(rfc, undefined, live.configuration, t)).toMatch(
+    /^115200 \/ 8N1/,
+  );
+  expect(transportFormFor({ ...rfc, driver: "other" })).toBeUndefined();
+  const current = {
+    ...live,
+    capabilities: {
+      ...live.capabilities,
+      configuration: false,
+      rts: false,
+      finiteBreak: false,
+      queueStatus: false,
+      purgeRx: false,
+      purgeTx: false,
+      drain: false,
+    },
+  };
+  expect(connectionSummary(rfc, current, live.configuration, t)).toBe(
+    en["rfc2217Connection.title"] + " · Byte stream · DTR",
+  );
+});
+it("distinguishes PTY capabilities from read-only playback", () => {
+  const pty = {
+    ...device,
+    fingerprint: { ...device.fingerprint, transport: "pty" as const },
+  };
+  const opened = {
+    ...live,
+    capabilities: {
+      ...live.capabilities,
+      dtr: false,
+      rts: false,
+      finiteBreak: false,
+    },
+  };
+  expect(hasSerialSettings(pty)).toBe(true);
+  const summary = connectionSummary(
+    pty,
+    opened,
+    { ...live.configuration, baudRate: "9600" },
+    t,
+  );
+  expect(summary).toContain("115200 / 8N1 · PTY · Byte stream");
+  expect(summary).toContain("Clear RX · Clear TX · Queue status");
+  expect(summary).not.toMatch(/DTR|RTS|BREAK/);
+  const replay = {
+    ...device,
+    fingerprint: { ...device.fingerprint, transport: "replay" as const },
+  };
+  expect(hasSerialSettings(replay)).toBe(false);
+  expect(
+    connectionSummary(
+      replay,
+      {
+        ...live,
+        readOnly: true,
+        capabilities: { ...live.capabilities, queueStatus: false },
+      },
+      live.configuration,
+      t,
+    ),
+  ).toBe("Replay · Byte stream · Read only");
+});

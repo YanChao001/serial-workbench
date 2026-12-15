@@ -80,6 +80,7 @@ export function workbenchToolLabels(t: Translate) {
     field: t("workbench.tools.field"),
     status: t("workbench.tools.status"),
     readback: t("workbench.tools.readback"),
+    configurationUnavailable: t("workbench.transport.configurationUnavailable"),
     configurationReceipt: t("workbench.tools.configurationReceipt"),
     controlReceipt: t("workbench.tools.controlReceipt"),
     breakReceipt: t("workbench.tools.breakReceipt"),
