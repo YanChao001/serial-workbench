@@ -37,7 +37,7 @@ async function openParameters(peer, serverPin, clientPin) {
 }
 
 async function selectCa(path) {
-  const choose = dialogButton("Choose CA file");
+  const choose = dialog().$("button[aria-label='Choose CA file']");
   const receipt = await selectNativeFile(choose, "Open", path);
   await dialogButton("Clear CA file").waitForDisplayed();
   await connect().waitForEnabled();
