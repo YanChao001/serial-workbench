@@ -4,7 +4,13 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { browser, $ } from "@wdio/globals";
 import { startDeviceTlsPeer } from "../device-tls-peer.mjs";
-import { language, navigate, openDeepLink, ready } from "../helpers.mjs";
+import {
+  language,
+  navigate,
+  openDeepLink,
+  openReportDialog,
+  ready,
+} from "../helpers.mjs";
 import {
   nativeFilePickerPlatform,
   selectNativeFile,
@@ -117,10 +123,10 @@ async function verifyDiagnostics() {
   await openDeepLink("/diagnostics");
   let preview;
   let control;
-  await browser
-    .waitUntil(
+  async function focusControl(disclosure) {
+    await browser.waitUntil(
       async () => {
-        ({ preview, control } = await browser.execute(() => {
+        control = await browser.execute((details) => {
           const buttons = [
             ...document.querySelectorAll(
               "main button[data-testid='diagnostics-save']",
@@ -137,14 +143,18 @@ async function verifyDiagnostics() {
                 ?.querySelector(":scope > .studio-intro > h2")
                 ?.textContent?.trim() === "Diagnostics & recovery",
           );
-          const button = visible.length === 1 ? visible[0] : undefined;
-          const preview = button
-            ?.closest('[role="region"]')
-            ?.querySelector("[data-testid='diagnostics-report']")?.textContent;
-          const disabled = button?.matches(":disabled, [aria-disabled='true']");
-          if (preview && button && !disabled) {
+          const save = visible.length === 1 ? visible[0] : undefined;
+          const button = details
+            ? save
+                ?.closest('[role="region"]')
+                ?.querySelector("button[aria-haspopup='dialog']")
+            : save;
+          const disabled =
+            button?.matches(":disabled, [aria-disabled='true']") ||
+            save?.matches(":disabled, [aria-disabled='true']");
+          if (button && !disabled) {
             button.focus({ preventScroll: true });
-            if (document.activeElement === button) {
+            if (!details && document.activeElement === button) {
               const activation = { clicks: 0, trusted: false };
               globalThis.__swbDiagnosticsSaveActivation = activation;
               button.addEventListener(
@@ -158,33 +168,44 @@ async function verifyDiagnostics() {
             }
           }
           return {
-            preview,
-            control: {
-              matches: visible.length,
-              hiddenMatches: buttons.length - visible.length,
-              disabled,
-              focused:
-                button !== undefined && document.activeElement === button,
-            },
+            matches: visible.length,
+            hiddenMatches: buttons.length - visible.length,
+            disabled,
+            focused: !!button && document.activeElement === button,
           };
-        }));
-        return Boolean(preview) && control.focused && !control.disabled;
+        }, disclosure);
+        return control.focused && !control.disabled;
       },
       {
-        timeoutMsg: "The current diagnostics Save button did not receive focus",
+        timeoutMsg: disclosure
+          ? "The diagnostics report button did not receive focus"
+          : "The current diagnostics Save button did not receive focus",
       },
-    )
-    .finally(() => {
-      writeFileSync(
-        join(directory, "diagnostics-save-ready.json"),
-        JSON.stringify(
-          { ...control, previewReady: Boolean(preview) },
-          null,
-          2,
-        ) + "\n",
-        { flag: "wx" },
+    );
+  }
+  try {
+    await focusControl(true);
+    const dialog = await openReportDialog(
+      await $("main button[aria-haspopup='dialog']:focus"),
+    );
+    try {
+      preview = await browser.execute(
+        (report) => report.textContent,
+        dialog.report,
       );
-    });
+      assert.ok(preview, "The diagnostics report is empty");
+    } finally {
+      await dialog.dismiss();
+    }
+    await focusControl(false);
+  } finally {
+    writeFileSync(
+      join(directory, "diagnostics-save-ready.json"),
+      JSON.stringify({ ...control, previewReady: Boolean(preview) }, null, 2) +
+        "\n",
+      { flag: "wx" },
+    );
+  }
   const save = await $("main button[data-testid='diagnostics-save']:focus");
   const suggested = "serial-workbench-diagnostics.json";
   try {

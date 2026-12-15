@@ -4,6 +4,39 @@ import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
+test("the diagnostics route saves the exact dialog preview with settings mounted", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    currentPage: "settings",
+    diagnosticLogs: "WSS\nline 2",
+  });
+  await page.goto("./#/settings?section=recovery");
+  await expect(page.getByTestId("diagnostics-save")).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#/diagnostics";
+  });
+  const save = page.getByTestId("diagnostics-save");
+  await expect(save).toHaveCount(2);
+  const visible = save.filter({ visible: true });
+  await expect(visible).toBeEnabled();
+  const panel = page.getByRole("region", { name: en["diagnostics.preview"] });
+  const details = panel.locator("button[aria-haspopup=dialog]");
+  await details.click();
+  const report = page.getByRole("dialog").getByTestId("diagnostics-report");
+  await expect(report).toBeVisible();
+  const text = await report.textContent();
+  expect(text).toContain("WSS");
+  await page.keyboard.press("Escape");
+  await expect(report).toHaveCount(0);
+  await expect(details).toBeFocused();
+  await visible.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.savedDiagnostics))
+    .toEqual([text]);
+});
+
 const samples = [
   { language: "zh", theme: "dark", width: 410, height: 460, messages: zhCN },
   { language: "en", theme: "light", width: 1240, height: 760, messages: en },
