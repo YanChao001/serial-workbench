@@ -3486,22 +3486,94 @@ export type LanAccessParams =
   LanAccessParams_Serialize | LanAccessParams_Deserialize;
 
 export type LanAccessParams_Deserialize =
-  | ({ kind: "status" } & { address?: never; peer?: never; shares?: never })
-  | ({ kind: "enable"; address: string } & { peer?: never; shares?: never })
-  | ({ kind: "disable" } & { address?: never; peer?: never; shares?: never })
-  | ({ kind: "setShares"; peer: LanPeer; shares: LanShare_Deserialize[] } & {
+  | ({ kind: "status" } & {
+      actorId?: never;
       address?: never;
+      peer?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
     })
-  | ({ kind: "unpair"; peer: LanPeer } & { address?: never; shares?: never });
+  | ({ kind: "enable"; address: string } & {
+      actorId?: never;
+      peer?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
+    })
+  | ({ kind: "disable" } & {
+      actorId?: never;
+      address?: never;
+      peer?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
+    })
+  | ({ kind: "setShares"; peer: LanPeer; shares: LanShare_Deserialize[] } & {
+      actorId?: never;
+      address?: never;
+      revision?: never;
+      target?: never;
+    })
+  | ({
+      kind: "restoreWrite";
+      peer: LanPeer;
+      target: Target_Deserialize;
+      actorId: Id;
+      revision: U64;
+    } & { address?: never; shares?: never })
+  | ({ kind: "unpair"; peer: LanPeer } & {
+      actorId?: never;
+      address?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
+    });
 
 export type LanAccessParams_Serialize =
-  | ({ kind: "status" } & { address?: never; peer?: never; shares?: never })
-  | ({ kind: "enable"; address: string } & { peer?: never; shares?: never })
-  | ({ kind: "disable" } & { address?: never; peer?: never; shares?: never })
-  | ({ kind: "setShares"; peer: LanPeer; shares: LanShare_Serialize[] } & {
+  | ({ kind: "status" } & {
+      actorId?: never;
       address?: never;
+      peer?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
     })
-  | ({ kind: "unpair"; peer: LanPeer } & { address?: never; shares?: never });
+  | ({ kind: "enable"; address: string } & {
+      actorId?: never;
+      peer?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
+    })
+  | ({ kind: "disable" } & {
+      actorId?: never;
+      address?: never;
+      peer?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
+    })
+  | ({ kind: "setShares"; peer: LanPeer; shares: LanShare_Serialize[] } & {
+      actorId?: never;
+      address?: never;
+      revision?: never;
+      target?: never;
+    })
+  | ({
+      kind: "restoreWrite";
+      peer: LanPeer;
+      target: Target_Serialize;
+      actorId: Id;
+      revision: U64;
+    } & { address?: never; shares?: never })
+  | ({ kind: "unpair"; peer: LanPeer } & {
+      actorId?: never;
+      address?: never;
+      revision?: never;
+      shares?: never;
+      target?: never;
+    });
 
 export type LanAccessResult =
   LanAccessResult_Serialize | LanAccessResult_Deserialize;
@@ -3533,14 +3605,14 @@ export type LanPeerSettings_Deserialize = {
   peer: LanPeer;
   shares: LanShare_Deserialize[];
   connectedActors?: Id[];
-  sessionClients?: LanSessionClients[];
+  sessionClients?: LanSessionClients_Deserialize[];
 };
 
 export type LanPeerSettings_Serialize = {
   peer: LanPeer;
   shares: LanShare_Serialize[];
   connectedActors?: Id[];
-  sessionClients?: LanSessionClients[];
+  sessionClients?: LanSessionClients_Serialize[];
 };
 
 export type LanRecordingList =
@@ -3583,11 +3655,38 @@ export type LanRoute = {
   address: string;
 };
 
-export type LanSessionClients = {
+export type LanSessionClient =
+  LanSessionClient_Serialize | LanSessionClient_Deserialize;
+
+export type LanSessionClient_Deserialize = {
+  actorId: Id;
+  canOperate: boolean;
+  restrictionRevision?: U64 | null;
+};
+
+export type LanSessionClient_Serialize = {
+  actorId: Id;
+  canOperate: boolean;
+  restrictionRevision?: U64 | null;
+};
+
+export type LanSessionClients =
+  LanSessionClients_Serialize | LanSessionClients_Deserialize;
+
+export type LanSessionClients_Deserialize = {
   sessionId: Id;
   sessionEpoch: U64;
   readOnly: number;
   operate: number;
+  clients?: LanSessionClient_Deserialize[];
+};
+
+export type LanSessionClients_Serialize = {
+  sessionId: Id;
+  sessionEpoch: U64;
+  readOnly: number;
+  operate: number;
+  clients?: LanSessionClient_Serialize[];
 };
 
 export type LanShare = LanShare_Serialize | LanShare_Deserialize;

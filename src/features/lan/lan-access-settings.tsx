@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type {
   LanAccessResult,
+  LanSessionClient,
   SessionSnapshot,
   LanPeer,
   LanShare,
@@ -35,6 +36,7 @@ import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { hostLanAccess } from "@/lib/tauri";
 import { HostContext } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
+import { LanClientControls } from "./lan-client-controls";
 import { readLanInvitation } from "./lan-pairing";
 
 type SharedSession = {
@@ -74,7 +76,19 @@ function shareKey(target: Target) {
   ]);
 }
 
+function sessionClients(
+  settings: LanAccessResult["peers"][number],
+  target: Target,
+) {
+  return settings.sessionClients?.find(
+    (item) =>
+      item.sessionId === target.id && item.sessionEpoch === target.sessionEpoch,
+  );
+}
+
 function SessionCollaborators({
+  canTakeOver,
+  onControl,
   sessions,
   peers,
   stale,
@@ -83,6 +97,8 @@ function SessionCollaborators({
 }: {
   sessions: SharedSession[];
   peers: LanAccessResult["peers"];
+  canTakeOver: boolean;
+  onControl: (peer: LanPeer, target: Target, client: LanSessionClient) => void;
   stale: boolean;
   onSelect: (peer: LanPeer) => void;
   disabled: boolean;
@@ -117,19 +133,15 @@ function SessionCollaborators({
           {t("lanAccess.presenceUnavailable")}
         </p>
       )}
-      {shared.map(({ key, label, lease }) => (
+      {shared.map(({ key, label, lease, target }) => (
         <div key={key} className="min-w-0 space-y-1">
           <h4 className="text-sm font-medium [overflow-wrap:anywhere]">
             {label}
           </h4>
           <ul>
             {grants.get(key)?.map(({ settings, share }) => {
-              const { peer, sessionClients, connectedActors } = settings;
-              const counts = sessionClients?.find(
-                (item) =>
-                  item.sessionId === share.target.id &&
-                  item.sessionEpoch === share.target.sessionEpoch,
-              );
+              const { peer, connectedActors } = settings;
+              const counts = sessionClients(settings, target);
               const ownsLease =
                 lease &&
                 lease.sessionId === share.target.id &&
@@ -175,6 +187,16 @@ function SessionCollaborators({
                   >
                     {t("lanAccess.editPeer")}
                   </Button>
+                  {!stale && !!counts?.clients?.length && (
+                    <LanClientControls
+                      key={peer.fingerprint}
+                      clients={counts.clients}
+                      writable={share.access === "operate"}
+                      disabled={disabled}
+                      canTakeOver={canTakeOver}
+                      onConfirm={(client) => onControl(peer, target, client)}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -249,6 +271,7 @@ function LanAccessRow({
   recordings: ReadonlyMap<string, string>;
 }) {
   const { t } = useI18n();
+  const takeover = useContext(HostContext)?.takeover;
   const [open, setOpen] = useState(false);
   const [access, setAccess] = useState<LanAccessResult>();
   const [address, setAddress] = useState("");
@@ -265,7 +288,12 @@ function LanAccessRow({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<
-    "lanAccess.copied" | "lanAccess.saved" | "lanAccess.pairingChanged"
+    | "lanAccess.copied"
+    | "lanAccess.saved"
+    | "lanAccess.pairingChanged"
+    | "lanAccess.takeoverDone"
+    | "lanAccess.restoreDone"
+    | "lanAccess.clientChanged"
   >();
   const busy = useRef(false);
   const mounted = useRef(false);
@@ -393,7 +421,69 @@ function LanAccessRow({
     }
   }
 
+  function controlClient(
+    peer: LanPeer,
+    target: Target,
+    client: LanSessionClient,
+  ) {
+    const { actorId, canOperate, restrictionRevision } = client;
+    if (
+      presenceStale ||
+      peerText ||
+      (canOperate ? !takeover : !restrictionRevision)
+    )
+      return;
+    void apply(async (instance) => {
+      try {
+        const current = await hostLanAccess(instance, { kind: "status" });
+        if (!mounted.current) return current;
+        const settings = current.peers.find((item) =>
+          samePeer(item.peer, peer),
+        );
+        const live =
+          settings &&
+          sessionClients(settings, target)?.clients?.find(
+            (item) => item.actorId === actorId,
+          );
+        if (
+          current.listener.kind !== "listening" ||
+          !settings?.shares.some(
+            (share) =>
+              share.access === "operate" &&
+              shareKey(share.target) === shareKey(target),
+          ) ||
+          !live ||
+          live.canOperate !== canOperate ||
+          live.restrictionRevision !== restrictionRevision
+        ) {
+          setNotice("lanAccess.clientChanged");
+          return current;
+        }
+        if (canOperate && takeover) {
+          await takeover(target, actorId);
+          if (!mounted.current) return current;
+          setNotice("lanAccess.takeoverDone");
+          return await hostLanAccess(instance, { kind: "status" });
+        }
+        if (!restrictionRevision) return current;
+        const next = await hostLanAccess(instance, {
+          kind: "restoreWrite",
+          peer,
+          target,
+          actorId,
+          revision: restrictionRevision,
+        });
+        if (mounted.current) setNotice("lanAccess.restoreDone");
+        return next;
+      } catch (reason) {
+        if (mounted.current) setPresenceStale(true);
+        throw reason;
+      }
+    });
+  }
+
   function changeOpen(next: boolean) {
+    if (busy.current) return;
     setOpen(next);
     if (next)
       void apply((instance) => hostLanAccess(instance, { kind: "status" }));
@@ -595,6 +685,8 @@ function LanAccessRow({
                   sessions={sessions}
                   peers={access.peers}
                   stale={presenceStale}
+                  canTakeOver={!!takeover}
+                  onControl={controlClient}
                   disabled={pending}
                   onSelect={(selected) => selectPeer(JSON.stringify(selected))}
                 />

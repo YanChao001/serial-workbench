@@ -1186,6 +1186,19 @@ export const en = {
   "lanAccess.collaborators": "Session permissions",
   "lanAccess.grantsHint":
     "Permissions are saved per computer. Counts show connected clients with access, including those without a data subscription.",
+  "lanAccess.clients": "Clients",
+  "lanAccess.takeover": "Take over",
+  "lanAccess.restore": "Restore access",
+  "lanAccess.confirmTakeover": "Confirm takeover",
+  "lanAccess.confirmRestore": "Confirm restore",
+  "lanAccess.takeoverHint":
+    "This client will keep view access. Pending writes may be cancelled.",
+  "lanAccess.restoreHint":
+    "Allow this client to operate this session again. Previous writes will not be replayed.",
+  "lanAccess.takeoverDone": "Takeover complete",
+  "lanAccess.restoreDone": "Access restored",
+  "lanAccess.clientChanged":
+    "Client access changed. Check the list before trying again.",
   "lanAccess.presence":
     "Connected · View only {readOnly} · Can operate {operate}",
   "lanAccess.noClients": "No connected clients with access",

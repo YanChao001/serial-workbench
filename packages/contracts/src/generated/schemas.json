@@ -20602,6 +20602,29 @@
             {
               "additionalProperties": false,
               "properties": {
+                "actorId": {
+                  "$ref": "#/definitions/Id"
+                },
+                "kind": {
+                  "const": "restoreWrite",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/LanPeer"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "peer", "target", "actorId", "revision"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -26082,6 +26105,29 @@
             {
               "additionalProperties": false,
               "properties": {
+                "actorId": {
+                  "$ref": "#/definitions/Id"
+                },
+                "kind": {
+                  "const": "restoreWrite",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/LanPeer"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "peer", "target", "actorId", "revision"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -26223,9 +26269,38 @@
           "required": ["hostId", "address"],
           "type": "object"
         },
+        "LanSessionClient": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "canOperate": {
+              "type": "boolean"
+            },
+            "restrictionRevision": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/U64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["actorId", "canOperate"],
+          "type": "object"
+        },
         "LanSessionClients": {
           "additionalProperties": false,
           "properties": {
+            "clients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClient"
+              },
+              "type": "array"
+            },
             "operate": {
               "maximum": 4294967295,
               "minimum": 0,
@@ -33407,6 +33482,29 @@
         {
           "additionalProperties": false,
           "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "kind": {
+              "const": "restoreWrite",
+              "type": "string"
+            },
+            "peer": {
+              "$ref": "#/definitions/LanPeer"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["kind", "peer", "target", "actorId", "revision"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "kind": {
               "const": "unpair",
               "type": "string"
@@ -33503,9 +33601,38 @@
           "required": ["peer", "shares"],
           "type": "object"
         },
+        "LanSessionClient": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "canOperate": {
+              "type": "boolean"
+            },
+            "restrictionRevision": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/U64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["actorId", "canOperate"],
+          "type": "object"
+        },
         "LanSessionClients": {
           "additionalProperties": false,
           "properties": {
+            "clients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClient"
+              },
+              "type": "array"
+            },
             "operate": {
               "maximum": 4294967295,
               "minimum": 0,
@@ -72960,9 +73087,38 @@
           "required": ["operations"],
           "type": "object"
         },
+        "LanSessionClient": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "canOperate": {
+              "type": "boolean"
+            },
+            "restrictionRevision": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/U64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["actorId", "canOperate"],
+          "type": "object"
+        },
         "LanSessionClients": {
           "additionalProperties": false,
           "properties": {
+            "clients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClient"
+              },
+              "type": "array"
+            },
             "operate": {
               "maximum": 4294967295,
               "minimum": 0,
@@ -80073,6 +80229,29 @@
             {
               "additionalProperties": false,
               "properties": {
+                "actorId": {
+                  "$ref": "#/definitions/Id"
+                },
+                "kind": {
+                  "const": "restoreWrite",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/LanPeer"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "peer", "target", "actorId", "revision"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -85077,9 +85256,38 @@
           "required": ["operations"],
           "type": "object"
         },
+        "LanSessionClient": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "canOperate": {
+              "type": "boolean"
+            },
+            "restrictionRevision": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/U64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["actorId", "canOperate"],
+          "type": "object"
+        },
         "LanSessionClients": {
           "additionalProperties": false,
           "properties": {
+            "clients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClient"
+              },
+              "type": "array"
+            },
             "operate": {
               "maximum": 4294967295,
               "minimum": 0,
@@ -104313,6 +104521,29 @@
             {
               "additionalProperties": false,
               "properties": {
+                "actorId": {
+                  "$ref": "#/definitions/Id"
+                },
+                "kind": {
+                  "const": "restoreWrite",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/LanPeer"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "peer", "target", "actorId", "revision"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -104454,9 +104685,38 @@
           "required": ["hostId", "address"],
           "type": "object"
         },
+        "LanSessionClient": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "canOperate": {
+              "type": "boolean"
+            },
+            "restrictionRevision": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/U64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["actorId", "canOperate"],
+          "type": "object"
+        },
         "LanSessionClients": {
           "additionalProperties": false,
           "properties": {
+            "clients": {
+              "items": {
+                "$ref": "#/definitions/LanSessionClient"
+              },
+              "type": "array"
+            },
             "operate": {
               "maximum": 4294967295,
               "minimum": 0,

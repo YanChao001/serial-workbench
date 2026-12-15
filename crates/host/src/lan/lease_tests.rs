@@ -421,15 +421,75 @@ async fn assert_live_access(admin: &HostClient, session: &Target, read_only: u32
     let status = manage(admin, LanAccessParams::Status {}).await;
     let peer = &status.peers[0];
     assert_eq!(peer.connected_actors.len(), 2);
+    let [counts] = peer.session_clients.as_slice() else {
+        panic!("expected one active session")
+    };
+    assert_eq!(counts.session_id, session.id);
+    assert_eq!(Some(counts.session_epoch), session.session_epoch);
+    assert_eq!((counts.read_only, counts.operate), (read_only, operate));
+    assert_eq!(counts.clients.len(), 2);
     assert_eq!(
-        peer.session_clients,
-        vec![LanSessionClients {
-            session_id: session.id.clone(),
-            session_epoch: session.session_epoch.unwrap(),
-            read_only,
-            operate,
-        }]
+        counts
+            .clients
+            .iter()
+            .filter(|client| client.can_operate)
+            .count(),
+        operate as usize
     );
+    for client in &counts.clients {
+        assert!(peer.connected_actors.contains(&client.actor_id));
+        assert_eq!(client.can_operate, client.restriction_revision.is_none());
+    }
+}
+
+async fn restore_request(
+    admin: &HostClient,
+    session: &Target,
+    selected: &HostClient,
+) -> LanAccessParams {
+    let status = manage(admin, LanAccessParams::Status {}).await;
+    let peer = &status.peers[0];
+    let actor_id = &selected.attachment().actor_id;
+    let restriction = peer
+        .session_clients
+        .iter()
+        .find(|counts| {
+            counts.session_id == session.id && Some(counts.session_epoch) == session.session_epoch
+        })
+        .unwrap()
+        .clients
+        .iter()
+        .find(|client| &client.actor_id == actor_id)
+        .unwrap();
+    assert!(!restriction.can_operate);
+    LanAccessParams::RestoreWrite {
+        peer: peer.peer.clone(),
+        target: session.clone(),
+        actor_id: actor_id.clone(),
+        revision: restriction.restriction_revision.unwrap(),
+    }
+}
+
+async fn reject_restore(admin: &HostClient, request: LanAccessParams) {
+    let result = admin.request(RpcRequest::LanAccess(request)).await.unwrap();
+    assert!(matches!(result,RpcReply::Failure{error,..} if error.code=="PERMISSION_DENIED"));
+}
+
+async fn take_again(admin: &HostClient, session: &Target, selected: &HostClient) {
+    let operation = submit(
+        admin,
+        call(
+            admin,
+            "session.takeover",
+            session,
+            json!({"actorId":selected.attachment().actor_id,"reason":"user"}),
+            ExecutionMode::Independent,
+            None,
+        ),
+    )
+    .await;
+    let receipt = settled(admin, &operation).await;
+    assert_eq!(receipt.state, OperationState::Succeeded, "{receipt:?}");
 }
 
 async fn verify_shared_annotation(
@@ -596,6 +656,24 @@ async fn verify_takeover(
     expect_write_denied(&reattached, session).await;
     assert_live_access(admin, session, 1, 1).await;
     verify_shared_annotation(sibling, &reattached, session, received.event_seq).await;
+    let restore = restore_request(admin, session, &reattached).await;
+    let mut wrong = restore.clone();
+    if let LanAccessParams::RestoreWrite { actor_id, .. } = &mut wrong {
+        *actor_id = sibling.attachment().actor_id.clone();
+    }
+    reject_restore(admin, wrong).await;
+    let mut old = restore.clone();
+    if let LanAccessParams::RestoreWrite { target, .. } = &mut old {
+        target.session_epoch = Some(session.session_epoch.unwrap().checked_next().unwrap());
+    }
+    reject_restore(admin, old).await;
+    expect_write_denied(&reattached, session).await;
+    manage(admin, restore.clone()).await;
+    assert_live_access(admin, session, 0, 2).await;
+    reject_restore(admin, restore.clone()).await;
+    take_again(admin, session, &reattached).await;
+    reject_restore(admin, restore).await;
+    expect_write_denied(&reattached, session).await;
     let host_target = Target {
         host_id: session.host_id.clone(),
         kind: ResourceKind::try_from("host").unwrap(),
@@ -997,6 +1075,8 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
     )
     .await;
 
+    take_again(&owner_control, &session, &sibling).await;
+    let revoked_restore = restore_request(&owner_control, &session, &sibling).await;
     // Shared authority can also be revoked after an independent task is admitted.
     let (waiting, allow_dispatch) = owner.hold_next_session_dispatch();
     let revoke_candidate = submit(
@@ -1033,6 +1113,7 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
         },
     )
     .await;
+    reject_restore(&owner_control, revoked_restore).await;
     let denied = restored
         .request(RpcRequest::Invoke(tx(
             &restored,
