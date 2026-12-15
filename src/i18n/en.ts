@@ -1046,6 +1046,8 @@ export const en = {
   "workbench.ansiExportColors": "Export ANSI screen with colors",
   "workbench.ansiExportColorsFailed": "Could not save the ANSI color snapshot.",
   "workbench.ansiPaste": "Send paste",
+  "workbench.ansiPasteCharacterInterval": "Character interval (Unicode scalar)",
+  "workbench.ansiPasteAutoChunk": "Auto chunking",
   "workbench.ansiPasteBracketed": "Use bracketed paste for this send",
   "workbench.ansiPasteBytes": "Bytes to send",
   "workbench.ansiPasteTooLarge": "Paste exceeds 128 KiB after encoding.",

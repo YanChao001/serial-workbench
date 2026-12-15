@@ -20,6 +20,7 @@ import type {
 import { defaults } from "@serial-workbench/contracts";
 import { matchesShortcut } from "@/commands/shortcuts";
 import { commandAvailable } from "@/commands/types";
+import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { ExternalLink } from "@/components/external-link";
 import { Switch } from "@/components/ui/switch";
@@ -48,6 +49,7 @@ import { AnsiSearchControls } from "./ansi-search-controls";
 import { AnsiShellControls } from "./ansi-shell-controls";
 import { appendAnsiLocalEcho } from "./ansi-local-echo";
 import { terminalTypographyStyle } from "./stream-presentation";
+import { PASTE_CHARACTER_INTERVALS } from "./ansi-paste";
 import { useAnsiPaste } from "./use-ansi-paste";
 
 function joinOperatorRuns(text: string): [number, number][] {
@@ -668,6 +670,23 @@ export default function AnsiScreen({
                   onCheckedChange={paste.setBracketed}
                 />
                 {labels.ansiPasteBracketed}
+              </label>
+            )}
+            {paste.canPace && (
+              <label className="flex items-center gap-2">
+                {labels.ansiPasteCharacterInterval}
+                <OptionsSelect
+                  label={labels.ansiPasteCharacterInterval}
+                  value={paste.preview.interval}
+                  options={[
+                    { value: "auto", label: labels.ansiPasteAutoChunk },
+                    ...PASTE_CHARACTER_INTERVALS.map((value) => ({
+                      value,
+                      label: `${value} ms`,
+                    })),
+                  ]}
+                  onValueChange={paste.setIntervalMs}
+                />
               </label>
             )}
             {"bytes" in paste.payload ? (

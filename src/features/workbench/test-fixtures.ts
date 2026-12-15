@@ -456,6 +456,8 @@ export const labels: WorkbenchLabels = {
   ansiExportColors: "Export ANSI screen with colors",
   ansiExportColorsFailed: "Could not save the ANSI color snapshot.",
   ansiPaste: "Send paste",
+  ansiPasteCharacterInterval: "Character interval (Unicode scalar)",
+  ansiPasteAutoChunk: "Auto chunking",
   ansiPasteBracketed: "Use bracketed paste for this send",
   ansiPasteBytes: "Bytes to send",
   ansiPasteTooLarge: "Paste exceeds 128 KiB after encoding.",

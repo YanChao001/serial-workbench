@@ -30757,6 +30757,10 @@
           "interChunkMs": {
             "$ref": "#/definitions/U64"
           },
+          "utf8Characters": {
+            "description": "Send one UTF-8 scalar per chunk, using interChunkMs between writes.",
+            "type": "boolean"
+          },
           "writeWaitMs": {
             "$ref": "#/definitions/DurationMs"
           }
@@ -47094,6 +47098,10 @@
               },
               "interChunkMs": {
                 "$ref": "#/definitions/U64"
+              },
+              "utf8Characters": {
+                "description": "Send one UTF-8 scalar per chunk, using interChunkMs between writes.",
+                "type": "boolean"
               },
               "writeWaitMs": {
                 "$ref": "#/definitions/DurationMs"

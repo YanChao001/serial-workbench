@@ -96,31 +96,57 @@ struct TransferPlan {
     write_wait_ms: DurationMs,
 }
 
+enum PasteData {
+    Raw(Vec<u8>),
+    Characters(String),
+}
+
+impl PasteData {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Raw(bytes) => bytes,
+            Self::Characters(text) => text.as_bytes(),
+        }
+    }
+}
+
 pub(super) struct PreparedPaste {
-    bytes: Arc<[u8]>,
+    data: PasteData,
     plan: TransferPlan,
 }
 
 impl PreparedPaste {
     pub(super) fn new(params: PasteTransferParams) -> HostResult<Self> {
         validate_paste_params(&params)?;
-        let bytes: Arc<[u8]> = STANDARD
+        let bytes = STANDARD
             .decode(params.bytes_base64.as_str())
-            .map_err(|_| invalid())?
-            .into();
+            .map_err(|_| invalid())?;
+        let mut chunk_bytes = params.chunk_bytes.get();
+        let data = if params.utf8_characters == Some(true) {
+            // Validate the whole paste before the first write; never replace malformed bytes.
+            let text = String::from_utf8(bytes).map_err(|_| invalid())?;
+            let widest = text.chars().map(char::len_utf8).max().ok_or_else(invalid)? as u64;
+            if widest > chunk_bytes {
+                return Err(invalid());
+            }
+            chunk_bytes = widest;
+            PasteData::Characters(text)
+        } else {
+            PasteData::Raw(bytes)
+        };
         let plan = TransferPlan {
             offset: 0,
-            length: bytes.len() as u64,
-            chunk_bytes: params.chunk_bytes.get(),
+            length: data.bytes().len() as u64,
+            chunk_bytes,
             bytes_per_second: params.bytes_per_second.get(),
             inter_chunk_ms: params.inter_chunk_ms.get(),
             write_wait_ms: params.write_wait_ms,
         };
-        Ok(Self { bytes, plan })
+        Ok(Self { data, plan })
     }
 
     pub(super) fn len(&self) -> usize {
-        self.bytes.len()
+        self.data.bytes().len()
     }
 }
 
@@ -140,7 +166,7 @@ struct RecordedTransferSource {
 
 enum TransferSource {
     File(Box<FixedFile>),
-    Paste(Arc<[u8]>),
+    Paste(PasteData),
     Browser(BrowserTransfer),
     Replay(Box<RecordedTransferSource>),
 }
@@ -192,7 +218,7 @@ impl TransferSource {
                 .await
             }
             Self::Paste(paste) => {
-                let bytes = read_buffer_chunk(&paste, offset, length)?;
+                let bytes = read_buffer_chunk(paste.bytes(), offset, length)?;
                 Ok((Self::Paste(paste), bytes))
             }
             Self::Replay(replay) => {
@@ -403,7 +429,7 @@ impl TransmissionService {
     ) -> HostResult<Completion> {
         let input = match prepared {
             Some(PreparedTransfer::Paste(paste)) => TransferInput {
-                source: TransferSource::Paste(paste.bytes),
+                source: TransferSource::Paste(paste.data),
                 reference: ObjectRef {
                     host_id: accepted.call.target.host_id.clone(),
                     kind: ResourceKind::try_from("operation")?,
@@ -613,7 +639,14 @@ impl FileRun<'_> {
         let mut consumed = 0;
         let mut failure = None;
         while consumed < self.plan.length {
-            let length = (self.plan.length - consumed).min(self.plan.chunk_bytes) as usize;
+            let length = match &source {
+                TransferSource::Paste(PasteData::Characters(text)) => text
+                    .get(consumed as usize..)
+                    .and_then(|tail| tail.chars().next())
+                    .ok_or_else(invalid)?
+                    .len_utf8(),
+                _ => (self.plan.length - consumed).min(self.plan.chunk_bytes) as usize,
+            };
             let attempt = async {
                 self.gate().await?;
                 let ready = pacer.ready_at(self.service.now(), length as u64);

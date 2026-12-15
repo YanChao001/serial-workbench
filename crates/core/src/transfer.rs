@@ -309,6 +309,15 @@ pub struct PasteTransferParams {
     #[schemars(schema_with = "crate::session::tx_bytes_schema")]
     #[specta(type=Bytes)]
     pub bytes_base64: Bytes,
+    /// Send one UTF-8 scalar per chunk, using interChunkMs between writes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "bool")]
+    #[specta(type=bool, optional)]
+    pub utf8_characters: Option<bool>,
     #[serde(default = "default_chunk_bytes")]
     pub chunk_bytes: U64,
     pub bytes_per_second: U64,

@@ -5319,6 +5319,8 @@ export type PasteTransferParams =
 
 export type PasteTransferParams_Deserialize = {
   bytesBase64: Bytes;
+  /**  Send one UTF-8 scalar per chunk, using interChunkMs between writes. */
+  utf8Characters?: boolean;
   chunkBytes?: U64;
   bytesPerSecond: U64;
   interChunkMs: U64;
@@ -5327,6 +5329,8 @@ export type PasteTransferParams_Deserialize = {
 
 export type PasteTransferParams_Serialize = {
   bytesBase64: Bytes;
+  /**  Send one UTF-8 scalar per chunk, using interChunkMs between writes. */
+  utf8Characters?: boolean;
   chunkBytes: U64;
   bytesPerSecond: U64;
   interChunkMs: U64;

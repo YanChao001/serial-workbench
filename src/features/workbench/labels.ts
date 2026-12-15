@@ -412,6 +412,8 @@ export type WorkbenchLabels = {
   | "ansiKeyboardOverflow"
   | "ansiPaste"
   | "ansiPasteBracketed"
+  | "ansiPasteCharacterInterval"
+  | "ansiPasteAutoChunk"
   | "ansiPasteBytes"
   | "ansiPasteTooLarge"
   | "ansiPasteInvalidBracket"

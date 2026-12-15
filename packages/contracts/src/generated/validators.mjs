@@ -45277,6 +45277,7 @@ function validate1673(
         key0 === "bytesPerSecond" ||
         key0 === "chunkBytes" ||
         key0 === "interChunkMs" ||
+        key0 === "utf8Characters" ||
         key0 === "writeWaitMs"
       )) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
@@ -45441,6 +45442,17 @@ function validate1673(
       ) {
         vErrors = __swbMerge(vErrors, validate35.errors);
         errors = vErrors.length;
+      }
+    }
+    if (__swbPresent(data.utf8Characters, data, "utf8Characters")) {
+      if (typeof data.utf8Characters !== "boolean") {
+        vErrors = __swbProperty_type(
+          vErrors,
+          instancePath,
+          "boolean",
+          "/utf8Characters",
+        );
+        errors++;
       }
     }
     if (__swbPresent(data.writeWaitMs, data, "writeWaitMs")) {
@@ -72353,6 +72365,7 @@ function validate2465(
         key0 === "bytesPerSecond" ||
         key0 === "chunkBytes" ||
         key0 === "interChunkMs" ||
+        key0 === "utf8Characters" ||
         key0 === "writeWaitMs"
       )) {
         vErrors = __swbAdd_additionalProperties(vErrors, instancePath, key0);
@@ -72517,6 +72530,17 @@ function validate2465(
       ) {
         vErrors = __swbMerge(vErrors, validate35.errors);
         errors = vErrors.length;
+      }
+    }
+    if (__swbPresent(data.utf8Characters, data, "utf8Characters")) {
+      if (typeof data.utf8Characters !== "boolean") {
+        vErrors = __swbProperty_type(
+          vErrors,
+          instancePath,
+          "boolean",
+          "/utf8Characters",
+        );
+        errors++;
       }
     }
     if (__swbPresent(data.writeWaitMs, data, "writeWaitMs")) {
