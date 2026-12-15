@@ -105,7 +105,6 @@ export const observations: ObservationFixture = {
     txAcceptedBytesPerSecond: "333",
     rateWindowMs: "1000",
     rateResolutionMs: "10",
-    lineErrorsAvailable: false,
     frameCountsAvailable: false,
   },
   hostMetrics: {

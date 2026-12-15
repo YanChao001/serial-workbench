@@ -145,7 +145,13 @@ pub trait PendingLineControl: Send {
     fn poll(&mut self) -> Option<BackendResult<ControlResult>>;
 }
 
+pub type LineErrorSource = Arc<std::sync::Mutex<LineErrorReports>>;
+
 pub trait Transport: Send {
+    /// 返回本代连接的报告源，查询统计时不触发设备 I/O。
+    fn line_error_reports(&self) -> Option<LineErrorSource> {
+        None
+    }
     fn capabilities(&self) -> TransportCapabilities;
     fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock>;
     fn begin_write(

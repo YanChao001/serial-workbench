@@ -27,6 +27,7 @@ pub(crate) struct SessionObservability {
     unknown: u64,
     read_errors: u64,
     write_errors: u64,
+    line_errors: Option<LineErrorSource>,
     // 固定 2400 bytes；近一秒按 10ms 量化，空闲一秒后一定归零。
     rates: RateWindow,
 }
@@ -37,7 +38,8 @@ impl Default for RateWindow {
     }
 }
 impl SessionObservability {
-    pub fn connected(&mut self, epoch: U64, at: u64) {
+    pub fn connected(&mut self, epoch: U64, at: u64, line_errors: Option<LineErrorSource>) {
+        self.line_errors = line_errors;
         self.epoch = epoch.get();
         self.connected_at = at;
         self.stopped_at = None;
@@ -126,7 +128,11 @@ impl SessionObservability {
             tx_accepted_bytes_per_second: tx_rate.into(),
             rate_window_ms: (BUCKET_MS * BUCKET_COUNT as u64).into(),
             rate_resolution_ms: BUCKET_MS.into(),
-            line_errors_available: False,
+            line_error_reports: self.line_errors.as_ref().map(|reports| {
+                *reports
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+            }),
             frame_counts_available: False,
         })
     }

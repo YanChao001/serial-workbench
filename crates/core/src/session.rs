@@ -229,7 +229,28 @@ pub struct SessionSnapshot {
     #[specta(type=Lease, optional)]
     pub lease: Option<Lease>,
 }
-/// 当前 Host instance 的会话累计值；重连仅重启本次连接时长。
+/// 当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LineErrorReports {
+    pub framing: U64,
+    pub parity: U64,
+    pub overrun: U64,
+    pub rx_overflow: U64,
+    pub break_signal: U64,
+}
+impl Default for LineErrorReports {
+    fn default() -> Self {
+        Self {
+            framing: 0.into(),
+            parity: 0.into(),
+            overrun: 0.into(),
+            rx_overflow: 0.into(),
+            break_signal: 0.into(),
+        }
+    }
+}
+/// 当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionMetrics {
@@ -248,7 +269,14 @@ pub struct SessionMetrics {
     pub tx_accepted_bytes_per_second: U64,
     pub rate_window_ms: U64,
     pub rate_resolution_ms: U64,
-    pub line_errors_available: False,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "LineErrorReports")]
+    #[specta(type=LineErrorReports, optional)]
+    pub line_error_reports: Option<LineErrorReports>,
     pub frame_counts_available: False,
 }
 /// owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。

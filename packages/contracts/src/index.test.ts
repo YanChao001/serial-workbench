@@ -243,7 +243,6 @@ describe("Rust session observability query contracts", () => {
     txAcceptedBytesPerSecond: "5",
     rateWindowMs: "1000",
     rateResolutionMs: "10",
-    lineErrorsAvailable: false,
     frameCountsAvailable: false,
   } satisfies SessionMetrics;
   const inputs = {
@@ -259,6 +258,19 @@ describe("Rust session observability query contracts", () => {
 
   it.each([
     { kind: "session_metrics", value: metrics },
+    {
+      kind: "session_metrics",
+      value: {
+        ...metrics,
+        lineErrorReports: {
+          framing: "9007199254740993",
+          parity: "0",
+          overrun: "2",
+          rxOverflow: "0",
+          breakSignal: "1",
+        },
+      },
+    },
     { kind: "session_inputs", value: inputs },
   ])("accepts the generated $kind query reply", (result) => {
     const reply = { ok: true, result };
@@ -269,7 +281,7 @@ describe("Rust session observability query contracts", () => {
     { kind: "session_metrics", value: { ...metrics, rxBytes: 1 } },
     {
       kind: "session_metrics",
-      value: { ...metrics, lineErrorsAvailable: true },
+      value: { ...metrics, lineErrorReports: { framing: 1 } },
     },
     { kind: "session_inputs", value: { ...inputs, sampledMonoNs: null } },
     { kind: "session_inputs", value: { ...inputs, cts: "true" } },

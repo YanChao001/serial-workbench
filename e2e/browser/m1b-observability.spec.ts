@@ -714,7 +714,7 @@ for (const theme of ["light", "dark"] as const)
       2,
     );
     await expect(
-      metrics.getByText("Line framing / parity errors", { exact: true }),
+      metrics.getByText(en["workbench.lineErrors"], { exact: true }),
     ).toBeVisible();
     const host = dialog.getByRole("region", {
       name: en["workbench.metrics"],
@@ -839,6 +839,41 @@ for (const theme of ["light", "dark"] as const)
     });
     await scan(page, '[role="dialog"]', info);
   });
+
+test("driver line reports distinguish zero from missing data in a narrow window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 480, height: 640 });
+  const lineErrorReports = {
+    framing: "3",
+    parity: "0",
+    overrun: "4",
+    rxOverflow: "1",
+    breakSignal: "9007199254740993",
+  };
+  await seedWorkbenchFixture(page, {
+    observations: {
+      ...observations,
+      metrics: { ...observations.metrics, lineErrorReports },
+    },
+  });
+  await openSession(page);
+  const dialog = await openTool(page, en["workbench.tools.metrics"], true);
+  const metrics = dialog.getByRole("region", {
+    name: en["workbench.sessionMetrics"],
+    exact: true,
+  });
+  const reports = metricValue(metrics, en["workbench.lineErrors"]);
+  await reports.scrollIntoViewIfNeeded();
+  await expect(reports.getByText("0", { exact: true })).toBeVisible();
+  await expect(reports.getByTitle(lineErrorReports.breakSignal)).toHaveText(
+    "9,007,199,254,740,993",
+  );
+  expect(
+    await reports.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("driver-reports.png") });
+});
 
 test("runtime status links missing data, recording and manual verification without starting an action", async ({
   page,

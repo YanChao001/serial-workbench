@@ -192,7 +192,7 @@ async fn metrics_are_shared_and_count_only_unique_final_accepted_and_unknown_ran
     assert_eq!(idle["txAcceptedBytesPerSecond"], "0");
     assert_eq!(idle["txAcceptedBytes"], "5");
     assert_eq!(idle["txWriteErrors"], "3");
-    assert_eq!(idle["lineErrorsAvailable"], false);
+    assert!(idle.get("lineErrorReports").is_none());
     assert_eq!(idle["frameCountsAvailable"], false);
     // 真实关闭允许退出，但历史 unknown TX、隔离标记和证据仍须保留。
     let unknown_operation = unknown_operation.unwrap();
@@ -269,6 +269,7 @@ async fn reconnect_preserves_totals_and_restarts_only_connection_duration() {
 
 #[derive(Default)]
 struct InputProbe {
+    reports: LineErrorSource,
     mask: AtomicUsize,
     error: Mutex<Option<&'static str>>,
     read_gate: Mutex<Option<Arc<support::Gate>>>,
@@ -281,6 +282,9 @@ struct InputTransport {
     clock: Arc<ManualClock>,
 }
 impl Transport for InputTransport {
+    fn line_error_reports(&self) -> Option<LineErrorSource> {
+        Some(self.probe.reports.clone())
+    }
     fn capabilities(&self) -> TransportCapabilities {
         self.inner.capabilities()
     }
@@ -412,6 +416,31 @@ impl InputHarness {
             )
             .await
     }
+}
+
+#[tokio::test]
+async fn driver_reports_are_passive_and_not_read_errors() {
+    let h = InputHarness::new().await;
+    let read = || async {
+        let result = h
+            .host
+            .query(
+                &h.actor,
+                query(&h.store, &h.actor, &h.target, "session.metrics"),
+            )
+            .await
+            .unwrap();
+        serde_json::to_value(result).unwrap()["value"].clone()
+    };
+    assert_eq!(read().await["lineErrorReports"]["framing"], "0");
+    h.probe.reports.lock().unwrap().framing = 3.into();
+    for _ in 0..2 {
+        let metrics = read().await;
+        assert_eq!(metrics["lineErrorReports"]["framing"], "3");
+        assert_eq!(metrics["rxReadErrors"], "0");
+    }
+    assert_eq!(h.probe.samples.load(Ordering::SeqCst), 0);
+    h.host.shutdown().await.unwrap();
 }
 
 // Break caught: returning DTR/RTS values, stale cache, query-time timestamps, or requiring a write lease.

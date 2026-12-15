@@ -4164,6 +4164,15 @@ export type LineEnding =
   | { kind: "crlf" }
   | { kind: "custom"; bytesBase64: Bytes };
 
+/**  当前连接代次内驱动报告各错误标志的次数，不代表出错字节数。 */
+export type LineErrorReports = {
+  framing: U64;
+  parity: U64;
+  overrun: U64;
+  rxOverflow: U64;
+  breakSignal: U64;
+};
+
 export type LocalBrowserAccess =
   | { kind: "status" }
   | { kind: "pair"; mode: BrowserAccessMode }
@@ -5454,7 +5463,7 @@ export type QueryResult_Deserialize =
   | { kind: "devices"; value: DeviceList_Deserialize }
   | { kind: "virtual_serial_pairs"; value: VirtualSerialPairs }
   | { kind: "session"; value: SessionSnapshot_Deserialize }
-  | { kind: "session_metrics"; value: SessionMetrics }
+  | { kind: "session_metrics"; value: SessionMetrics_Deserialize }
   | { kind: "session_inputs"; value: SessionInputs }
   | { kind: "queue"; value: QueueStatus }
   | { kind: "catalog"; value: CatalogListResult_Deserialize }
@@ -5529,7 +5538,7 @@ export type QueryResult_Serialize =
   | { kind: "devices"; value: DeviceList_Serialize }
   | { kind: "virtual_serial_pairs"; value: VirtualSerialPairs }
   | { kind: "session"; value: SessionSnapshot_Serialize }
-  | { kind: "session_metrics"; value: SessionMetrics }
+  | { kind: "session_metrics"; value: SessionMetrics_Serialize }
   | { kind: "session_inputs"; value: SessionInputs }
   | { kind: "queue"; value: QueueStatus }
   | { kind: "catalog"; value: CatalogListResult_Serialize }
@@ -6383,8 +6392,12 @@ export type SessionInputs = {
   cd: boolean;
 };
 
-/**  当前 Host instance 的会话累计值；重连仅重启本次连接时长。 */
-export type SessionMetrics = {
+/**  当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。 */
+export type SessionMetrics =
+  SessionMetrics_Serialize | SessionMetrics_Deserialize;
+
+/**  当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。 */
+export type SessionMetrics_Deserialize = {
   sessionId: Id;
   sessionEpoch: U64;
   instanceEpoch: U64;
@@ -6400,7 +6413,28 @@ export type SessionMetrics = {
   txAcceptedBytesPerSecond: U64;
   rateWindowMs: U64;
   rateResolutionMs: U64;
-  lineErrorsAvailable: false;
+  lineErrorReports?: LineErrorReports;
+  frameCountsAvailable: false;
+};
+
+/**  当前 Host instance 的会话累计值；重连重启连接时长和驱动错误报告计数。 */
+export type SessionMetrics_Serialize = {
+  sessionId: Id;
+  sessionEpoch: U64;
+  instanceEpoch: U64;
+  observedAt: Timestamp;
+  observedMonoNs: U64;
+  connectionDurationMs: U64;
+  rxBytes: U64;
+  txAcceptedBytes: U64;
+  txUnknownBytes: U64;
+  rxReadErrors: U64;
+  txWriteErrors: U64;
+  rxBytesPerSecond: U64;
+  txAcceptedBytesPerSecond: U64;
+  rateWindowMs: U64;
+  rateResolutionMs: U64;
+  lineErrorReports?: LineErrorReports;
   frameCountsAvailable: false;
 };
 

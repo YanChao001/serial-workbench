@@ -192,7 +192,6 @@ const sessionMetrics: SessionMetrics = {
   txAcceptedBytesPerSecond: "333",
   rateWindowMs: "1000",
   rateResolutionMs: "10",
-  lineErrorsAvailable: false,
   frameCountsAvailable: false,
 };
 
@@ -334,6 +333,42 @@ it("keeps the session frame count unavailable when a separate framing action is 
   expect(readSession).toHaveBeenCalledTimes(1);
 });
 
+it("shows driver flag reports including zero and preserves exact counts", async () => {
+  const lineErrorReports = {
+    framing: "0",
+    parity: "2",
+    overrun: "3",
+    rxOverflow: "4",
+    breakSignal: "9007199254740993",
+  };
+  render(
+    <MetricsPanel
+      read={async () => metrics}
+      readSession={async () => ({ ...sessionMetrics, lineErrorReports })}
+      target={{
+        hostId: "host",
+        kind: "session",
+        id: "session",
+        sessionId: "session",
+        sessionEpoch: "1",
+      }}
+      labels={labels}
+    />,
+  );
+  await screen.findByText(labels.lineErrors);
+  for (const [label, raw] of [
+    [labels.lineFraming, lineErrorReports.framing],
+    [labels.lineParity, lineErrorReports.parity],
+    [labels.lineOverrun, lineErrorReports.overrun],
+    [labels.lineRxOverflow, lineErrorReports.rxOverflow],
+    [labels.lineBreakSignal, lineErrorReports.breakSignal],
+  ] as const) {
+    const value = screen.getByText(label).nextElementSibling;
+    expect(value).toHaveAttribute("title", raw);
+    expect(value).toHaveTextContent(BigInt(raw).toLocaleString());
+  }
+});
+
 it("reads authoritative counters for the active session alongside Host memory", async () => {
   const target = {
     hostId: "host",
@@ -354,6 +389,10 @@ it("reads authoritative counters for the active session alongside Host memory", 
     expect(readSession).toHaveBeenCalledWith(target, expect.any(AbortSignal)),
   );
   expect(await screen.findByTitle("9007199254741999")).toBeInTheDocument();
+  expect(
+    screen.getByText(labels.lineErrors).nextElementSibling,
+  ).toHaveTextContent(labels.metricUnavailable);
+  expect(screen.queryByText(labels.lineFraming)).not.toBeInTheDocument();
   expect(screen.getByTitle("9007199254742000")).toBeInTheDocument();
   expect(screen.getByTitle("9007199254740999")).toBeInTheDocument();
 });

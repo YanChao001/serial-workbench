@@ -817,6 +817,9 @@ impl Drop for SerialClaim {
 
 /// 只在专有原生线程内使用；实现的析构也必须留在该线程。
 trait NativePort: Send + 'static {
+    fn line_error_reports(&self) -> Option<LineErrorSource> {
+        None
+    }
     fn capabilities(&self) -> TransportCapabilities;
     fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock>;
     fn begin_write(
@@ -1381,6 +1384,7 @@ struct NativeTransport {
     stopping: Arc<AtomicBool>,
     isolated: Arc<AtomicBool>,
     capabilities: TransportCapabilities,
+    line_errors: Option<LineErrorSource>,
     owner: Arc<NativeOwner>,
 }
 #[derive(Debug, Default)]
@@ -1440,7 +1444,10 @@ fn start_native(
                         return Ok(());
                     }
                 };
-                if ready.send(Ok(port.capabilities())).is_err() {
+                if ready
+                    .send(Ok((port.capabilities(), port.line_error_reports())))
+                    .is_err()
+                {
                     return port.close();
                 }
                 loop {
@@ -1494,7 +1501,7 @@ fn start_native(
             ))
         })?;
     *owner.join.lock().map_err(|_| unknown())? = Some(join);
-    let capabilities = match opened.recv_timeout(Duration::from_secs(2)) {
+    let (capabilities, line_errors) = match opened.recv_timeout(Duration::from_secs(2)) {
         Ok(result) => result?,
         Err(_) => {
             isolated.store(true, Ordering::SeqCst);
@@ -1507,6 +1514,7 @@ fn start_native(
         stopping,
         isolated,
         capabilities,
+        line_errors,
         owner,
     }))
 }
@@ -1540,6 +1548,9 @@ impl NativeTransport {
     }
 }
 impl Transport for NativeTransport {
+    fn line_error_reports(&self) -> Option<LineErrorSource> {
+        self.line_errors.clone()
+    }
     fn capabilities(&self) -> TransportCapabilities {
         self.capabilities.clone()
     }

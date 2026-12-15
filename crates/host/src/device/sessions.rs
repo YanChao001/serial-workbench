@@ -1057,7 +1057,14 @@ impl DeviceService {
                         }
                     };
                     let opened_at = clock.mono_ns();
-                    if ready.send(Ok((backend.capabilities(), opened_at))).is_err() {
+                    if ready
+                        .send(Ok((
+                            backend.capabilities(),
+                            opened_at,
+                            backend.line_error_reports(),
+                        )))
+                        .is_err()
+                    {
                         completed_send.send_replace(Some(close_unpublished(backend.as_mut())));
                         return;
                     }
@@ -1100,7 +1107,8 @@ impl DeviceService {
         // 发布失败只结束调用等待；owner 保留到实际原生清理结算。
         let prepared: HostResult<_> = async {
             // 冷启动的隔离记录仅在本次显式打开真实成功后替换，不提前解除持久隔离。
-            let (capabilities, opened_at) = opened.await.map_err(|_| unavailable())??;
+            let (capabilities, opened_at, line_errors) =
+                opened.await.map_err(|_| unavailable())??;
             if let Some(admission) = admission {
                 self.check_open(target, &params.configuration, admission)
                     .await?;
@@ -1217,10 +1225,10 @@ impl DeviceService {
                 let _ = source.close();
                 return Err(error);
             }
-            Ok((snapshot, source, persisted.revision, opened_at))
+            Ok((snapshot, source, persisted.revision, opened_at, line_errors))
         }
         .await;
-        let (snapshot, source, document_revision, opened_at) = match prepared {
+        let (snapshot, source, document_revision, opened_at, line_errors) = match prepared {
             Ok(v) => v,
             Err(error) => {
                 drop(start);
@@ -1232,7 +1240,7 @@ impl DeviceService {
         observability
             .lock()
             .map_err(|_| unavailable())?
-            .connected(epoch, opened_at);
+            .connected(epoch, opened_at, line_errors);
         start
             .send((snapshot.clone(), source.clone(), observability.clone()))
             .map_err(|_| unavailable())?;
