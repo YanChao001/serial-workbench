@@ -608,6 +608,16 @@ export function FieldChart({
                         : ` (${percent.format(statistics.missingRate)})`}
                     </dd>
                   </div>
+                  {(["unavailable", "missingPositions"] as const).map((key) =>
+                    statistics[key] > 0n ? (
+                      <div key={key}>
+                        <dt>{t(`workbench.fieldChart.statistics.${key}`)}</dt>
+                        <dd className="font-medium">
+                          {number.format(statistics[key])}
+                        </dd>
+                      </div>
+                    ) : null,
+                  )}
                 </dl>
                 <p className="mt-1 text-muted-foreground">
                   {t(

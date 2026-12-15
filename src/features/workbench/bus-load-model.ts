@@ -14,6 +14,57 @@ export type BusInterval = (typeof busIntervals)[number];
 type Codec = ReturnType<typeof compileProtocolFields>;
 const maxBuckets = 60;
 
+type GapKind = "gap" | "readerGap" | "sequenceJump";
+type GapRange = {
+  start: bigint;
+  end: bigint;
+  kind: Exclude<GapKind, "sequenceJump">;
+};
+
+function gapAttribution(inspection: FramingInspection, instance: string) {
+  const ranges: GapRange[] = [];
+  for (const item of inspection.items) {
+    const reader = item.kind === "reader_gap";
+    const owner = reader ? item.gap : item.event;
+    if (
+      owner.instanceEpoch !== instance ||
+      !sameSessionIdentity(owner, inspection.target)
+    )
+      continue;
+    const range = reader
+      ? item.gap.missingEventRange
+      : item.event.kind === "gap"
+        ? item.event.payload.missingEventRange
+        : undefined;
+    if (!range) continue;
+    const start = parseU64(range.start);
+    const end = parseU64(range.end);
+    if (start !== undefined && end !== undefined && start < end)
+      ranges.push({ start, end, kind: reader ? "readerGap" : "gap" });
+  }
+  ranges.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+
+  // 按跳号顺序消费区间。跨过多个跳号的证据只需保留各类最远右端。
+  const through = { gap: 0n, readerGap: 0n };
+  let cursor = 0;
+  return (start: bigint, end: bigint, kinds: Set<GapKind>) => {
+    if (through.gap > start) kinds.add("gap");
+    if (through.readerGap > start) kinds.add("readerGap");
+    let covered =
+      through.gap > through.readerGap ? through.gap : through.readerGap;
+    if (covered < start) covered = start;
+    while (cursor < ranges.length && ranges[cursor]!.start < end) {
+      const range = ranges[cursor++]!;
+      if (range.end <= start) continue;
+      kinds.add(range.kind);
+      if (range.start > covered) kinds.add("sequenceJump");
+      if (range.end > covered) covered = range.end;
+      if (range.end > through[range.kind]) through[range.kind] = range.end;
+    }
+    if (covered < end) kinds.add("sequenceJump");
+  };
+}
+
 type BusBucket = {
   offsetMs: bigint;
   receivedBytes: bigint;
@@ -21,7 +72,7 @@ type BusBucket = {
   unknownBytes: bigint;
   parsedFrames: number;
   failedFrames: number;
-  gap: boolean;
+  gaps: Set<GapKind>;
   complete: boolean;
   framesComplete: boolean;
 };
@@ -94,13 +145,14 @@ export function busLoad(
       unknownBytes: 0n,
       parsedFrames: 0,
       failedFrames: 0,
-      gap: false,
+      gaps: new Set<GapKind>(),
       complete: false,
       framesComplete: false,
     }),
   );
   const bucketIndex = (time: bigint) => (time - origin) / width - firstBucket;
   const tick = new Map<bigint, bigint>();
+  const attribute = gapAttribution(inspection, first.instanceEpoch);
   let previousSeq: bigint | undefined;
   let previousTime = origin;
   let resolution = 0n;
@@ -123,9 +175,13 @@ export function busLoad(
       event.kind === "gap" ||
       (previousSeq !== undefined && seq !== previousSeq + 1n)
     ) {
+      const kinds = new Set<GapKind>();
+      if (event.kind === "gap") kinds.add("gap");
+      if (previousSeq !== undefined && seq > previousSeq + 1n)
+        attribute(previousSeq + 1n, seq, kinds);
       const from = bucketIndex(previousTime);
       for (let row = from >= 0n ? Number(from) : 0; row <= Number(index); row++)
-        buckets[row]!.gap = true;
+        for (const kind of kinds) buckets[row]!.gaps.add(kind);
     }
     previousSeq = seq;
     previousTime = time;
@@ -187,7 +243,7 @@ export function busLoad(
   for (const bucket of buckets) {
     const start = origin + bucket.offsetMs * 1_000_000n;
     const end = start + width;
-    bucket.complete = !bucket.gap && end <= observedThrough;
+    bucket.complete = bucket.gaps.size === 0 && end <= observedThrough;
     bucket.framesComplete =
       bucket.complete &&
       unresolved === 0 &&

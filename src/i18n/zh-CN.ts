@@ -3089,6 +3089,8 @@ export const zhCN = {
   "workbench.busLoad.frames": "帧/秒",
   "workbench.busLoad.errors": "协议错误率",
   "workbench.busLoad.coverage": "覆盖情况",
+  "workbench.busLoad.readerGap": "读取缺口",
+  "workbench.busLoad.sequenceJump": "原因未知的事件跳号",
   "workbench.busLoad.gap": "采集缺口",
   "workbench.busLoad.complete": "完整",
   "workbench.busLoad.rawOnly": "原始事件完整 · 分帧范围不足",
@@ -3227,6 +3229,8 @@ export const zhCN = {
   "workbench.comparison.clear": "清除对比",
   "workbench.fieldChart.statistics.valid": "有效点",
   "workbench.fieldChart.statistics.drawn": "绘制点",
+  "workbench.fieldChart.statistics.unavailable": "已识别帧中字段不可用",
+  "workbench.fieldChart.statistics.missingPositions": "缺失的固定帧位置",
   "workbench.fieldChart.statistics.missing": "缺点",
   "workbench.fieldChart.statistics.observedScope":
     "按当前范围内已识别的帧计数。采集缺口中的未知帧数不计入。",

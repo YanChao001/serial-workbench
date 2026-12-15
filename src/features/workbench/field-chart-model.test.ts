@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { fieldChartCsv } from "./field-chart-csv";
 import { fieldChartMdf4 } from "./field-chart-mdf4";
+import { collectFieldTrace } from "./field-chart-trace";
 import {
   chartValue,
   fieldChartFrames,
@@ -218,6 +219,44 @@ test("field cursor keeps exact Raw byte pieces for a reading split across RX eve
   expect(selectedFramingRange(history, target, linked)).toEqual({
     startEventSeq: "11",
     endEventSeq: "14",
+  });
+});
+
+test("separates unavailable fields from missing fixed positions within the selected range", () => {
+  const entries = fieldChartFrames(
+    {
+      target,
+      frames: [frames[0]!, frames[2]!, frames[3]!],
+      items: [
+        source(11, 0, [255, 1]),
+        source(12, 2, [2, 3]),
+        source(14, 7, [0, 2, 0]),
+        source(15, 10, [0, 3, 3]),
+      ],
+    },
+    codec,
+  );
+  expect(collectFieldTrace(entries, 0, "value", 3).statistics).toMatchObject({
+    validCount: 2,
+    expectedCount: 4n,
+    missingCount: 2n,
+    missingRate: 0.5,
+    unavailable: 1n,
+    missingPositions: 1n,
+  });
+  expect(
+    collectFieldTrace(entries, 0, "value", undefined).statistics,
+  ).toMatchObject({
+    expectedCount: 3n,
+    missingCount: 1n,
+    unavailable: 1n,
+    missingPositions: 0n,
+  });
+  expect(collectFieldTrace(entries, 1, "value", 3).statistics).toMatchObject({
+    expectedCount: 2n,
+    missingCount: 1n,
+    unavailable: 1n,
+    missingPositions: 0n,
   });
 });
 

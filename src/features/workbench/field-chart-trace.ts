@@ -67,13 +67,21 @@ export function collectFieldTrace(
 
   const first = entries[start];
   const last = entries.at(-1);
+  const recognizedCount = BigInt(entries.length - start);
   const expectedCount =
     frameWidth !== undefined && first && last
       ? (BigInt(last.frame.byteStart) - BigInt(first.frame.byteStart)) /
           BigInt(frameWidth) +
         1n
-      : BigInt(entries.length - start);
-  return { segments, statistics: sampleStatistics(validValues, expectedCount) };
+      : recognizedCount;
+  return {
+    segments,
+    statistics: {
+      ...sampleStatistics(validValues, expectedCount),
+      unavailable: recognizedCount - BigInt(validValues.length),
+      missingPositions: expectedCount - recognizedCount,
+    },
+  };
 }
 
 // LTTB 的首末点各占一桶。中间各桶选取与前一选点及下一桶重心形成最大面积的原始点。

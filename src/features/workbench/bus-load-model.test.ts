@@ -161,9 +161,24 @@ test("retention gaps and unavailable frame provenance leave rates unverified wit
   expect(model?.unresolved).toBe(1);
   expect(model?.hasCodec).toBe(false);
   expect(model?.buckets).toMatchObject([
-    { gap: true, receivedBytes: 2n, complete: false, framesComplete: false },
-    { gap: true, receivedBytes: 1n, complete: false, framesComplete: false },
-    { gap: false, receivedBytes: 0n, complete: false, framesComplete: false },
+    {
+      gaps: new Set(["sequenceJump"]),
+      receivedBytes: 2n,
+      complete: false,
+      framesComplete: false,
+    },
+    {
+      gaps: new Set(["sequenceJump"]),
+      receivedBytes: 1n,
+      complete: false,
+      framesComplete: false,
+    },
+    {
+      gaps: new Set(),
+      receivedBytes: 0n,
+      complete: false,
+      framesComplete: false,
+    },
   ]);
   expect(
     busLoad(
@@ -273,4 +288,79 @@ test("bus load keeps the last 60 intervals without allocating for the entire his
     offsetMs: 100000n,
     complete: false,
   });
+});
+
+function reader(
+  start: number,
+  end: number,
+  instanceEpoch = "3",
+  sessionEpoch = "7",
+): StreamItem {
+  return {
+    kind: "reader_gap",
+    gap: {
+      hostId: target.hostId,
+      sessionId: target.id,
+      sessionEpoch,
+      instanceEpoch,
+      reason: "capture_overflow",
+      missingEventRange: { start: String(start), end: String(end) },
+    },
+  };
+}
+
+test("only covered jumps inherit reader or source attribution across windows", () => {
+  const items = [
+    reader(4, 6),
+    reader(2, 5),
+    reader(2, 5),
+    reader(6, 7, "4"),
+    reader(6, 7, "3", "8"),
+    rx(1, 0, 0, [1]),
+    rx(7, 120, 1, [2]),
+    source({
+      ...event(11, 230),
+      kind: "gap",
+      payload: {
+        reason: "purge",
+        knownExtent: true,
+        missingEventRange: { start: "9", end: "11" },
+      },
+    }),
+    reader(8, 9),
+    rx(12, 310, 2, [3]),
+    rx(13, 410, 3, [4]),
+  ];
+  const model = busLoad({ target, items, frames: [] }, 100);
+  expect(model?.buckets.map((b) => b.gaps)).toEqual([
+    new Set(["readerGap", "sequenceJump"]),
+    new Set(["readerGap", "sequenceJump", "gap"]),
+    new Set(["readerGap", "gap"]),
+    new Set(),
+    new Set(),
+  ]);
+  expect(model?.buckets.map((b) => b.complete)).toEqual([
+    false,
+    false,
+    false,
+    true,
+    false,
+  ]);
+});
+
+test("one reader report can span multiple jumps without masking a hole in the middle", () => {
+  const items = [
+    reader(2, 5),
+    reader(6, 7),
+    rx(1, 0, 0, [1]),
+    rx(3, 100, 1, [2]),
+    rx(7, 200, 2, [3]),
+  ];
+  expect(
+    busLoad({ target, items, frames: [] }, 100)?.buckets.map((b) => b.gaps),
+  ).toEqual([
+    new Set(["readerGap"]),
+    new Set(["readerGap", "sequenceJump"]),
+    new Set(["readerGap", "sequenceJump"]),
+  ]);
 });
