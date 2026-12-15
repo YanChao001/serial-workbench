@@ -1162,6 +1162,126 @@ async fn reconnect_fixture_observed(
 }
 
 #[tokio::test]
+async fn reconnect_interrupts_file_and_requires_explicit_restart_before_queued_tx() {
+    let (f, peer, probe, reopen) = reconnect_fixture().await;
+    f.authorize(&f.client, &["content.read"]);
+    let old = open_bound_serial(&f).await;
+    let path = f._dir.path().join("transfer.bin");
+    std::fs::write(&path, [0, 10, 255, 1]).unwrap();
+    let source = serial_workbench_host::files::FileService::new(
+        f.store.clone(),
+        f.auth.clone(),
+        f.store.identity().unwrap(),
+    )
+    .register(
+        RegisterFileParams {
+            path: path.to_str().unwrap().into(),
+            purpose: FilePurpose::ReadFile,
+        },
+        &f.operator,
+    )
+    .unwrap();
+    let request = |target: &Target, interval: &str| {
+        let RpcRequest::Invoke(mut call) = Fixture::invoke_request(
+            &f.client,
+            target,
+            "transfer.file",
+            json!({
+                "sourceRef": source, "offset": "0", "length": "4", "chunkBytes": "2",
+                "bytesPerSecond": "1000000", "interChunkMs": interval, "writeWaitMs": "3000"
+            }),
+            None,
+        ) else {
+            unreachable!()
+        };
+        call.execution_mode = Some(ExecutionMode::Independent);
+        RpcRequest::Invoke(call)
+    };
+    let bytes = || {
+        probe
+            .writes
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|entry| entry.1.iter().copied())
+            .collect::<Vec<_>>()
+    };
+    // 第一块写出后在节流等待期断开，不能把剩余字节交给重开的设备。
+    let RpcResult::Operation(first) =
+        success(f.client.request(request(&old, "30000")).await.unwrap())
+    else {
+        panic!("missing transfer")
+    };
+    support::until(|| !probe.writes.lock().unwrap().is_empty()).await;
+    peer.try_send(None).unwrap();
+    reopen.entered().await;
+    reopen.release();
+    let current = tokio::time::timeout(Duration::from_secs(10), new_session_scope(&f, &old))
+        .await
+        .unwrap()
+        .target;
+    assert_eq!(
+        current.session_epoch,
+        Some(old.session_epoch.unwrap().checked_next().unwrap())
+    );
+    let interrupted = f.wait(&first.operation).await;
+    assert!(
+        matches!(
+            interrupted.state,
+            OperationState::Failed | OperationState::Cancelled
+        ),
+        "{interrupted:?}"
+    );
+    assert_eq!(interrupted.target, old);
+    let Some(ActionResult::FileTransfer(partial)) = interrupted.result else {
+        panic!("missing partial receipt: {interrupted:?}")
+    };
+    assert_eq!(partial.requested, 4.into());
+    assert_eq!(partial.accepted, 2.into());
+    assert_eq!(partial.unknown, 0.into());
+    let stale = f.client.request(request(&old, "0")).await.unwrap();
+    assert!(
+        matches!(&stale, RpcReply::Failure { error, .. } if error.code == "EPOCH_MISMATCH"),
+        "{stale:?}"
+    );
+    assert_eq!(bytes(), [0, 10]);
+    // 显式重发时卡住首块，手动发送必须等文件交还写入权。
+    let writing = Arc::new(Gate::default());
+    probe.steps.lock().unwrap().push_back(support::WriteStep {
+        accepted: 2,
+        unknown: false,
+        gate: Some(writing.clone()),
+        advance_ms: 1,
+    });
+    let RpcResult::Operation(next) =
+        success(f.client.request(request(&current, "0")).await.unwrap())
+    else {
+        panic!("missing restart")
+    };
+    writing.entered().await;
+    let manual = Fixture::submit(
+        &f.client,
+        &current,
+        "session.tx",
+        json!({"bytesBase64":"CQ==","writeWaitMs":"3000"}),
+        None,
+    )
+    .await;
+    assert_eq!(bytes(), [0, 10, 0, 10]);
+    writing.release();
+    let done = f.wait(&next.operation).await;
+    assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
+    let sent = f.wait(&manual).await;
+    assert_eq!(support::receipt(&sent).outcome, TxOutcome::Accepted);
+    assert_eq!(
+        support::receipt(&sent).session_epoch,
+        current.session_epoch.unwrap()
+    );
+    assert_eq!(bytes(), [0, 10, 0, 10, 255, 1, 9]);
+    f.finish().await;
+}
+
+#[tokio::test]
 async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replaying_tx() {
     let (f, peer, probe, gate) = reconnect_fixture().await;
     f.authorize(&f.client, &["content.read"]);

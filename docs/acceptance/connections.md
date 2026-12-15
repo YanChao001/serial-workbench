@@ -138,6 +138,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 自动重连（CONN-07）
 
+**文件中断与手动发送。** [Host IPC 测试](../../crates/host/tests/device_runtime_host.rs)用受控端口分两块发送 `00 0A FF 01`。首块后断线，旧回执须保留 2 字节已接纳、0 字节未知。自动重开后拒绝旧代请求，未发出的 `FF 01` 不得补发。显式重发时在首块写入期间提交手动字节 `09`，后端写入顺序须为 `00 0A | 00 0A FF 01 | 09`。四目标 `connection-presets` 的 `host.log` 同时核对原始流订阅换代。
+
 **重开期间撤权。** [设备运行时测试](../../crates/host/tests/device_runtime.rs)暂停第二次打开，撤销后立即重授设备修改权限，订阅原会话，再放行打开。旧授权已失效，首条会话更新须直接为已停止（`PERMISSION_DENIED`），尝试一次，保留原代次，两个句柄关闭，零写入。修复前曾先报等待重试。可恢复的打开失败仍从失败时起算退避。[四目标 `connection-presets`](https://github.com/YanChao001/serial-workbench/actions/runs/49280627751) 在 `71a14c06` 上通过。各目标的 `reconnect.log` 均已核对 7 个用例，包括撤权重授、最后一次失败与清理失败。
 
 2026-12-14 在 Windows 用[受控端口换号](../../crates/host/tests/device_runtime.rs)验证重试上限。仅允许一次重试时，打开期间端口易主，旧句柄关闭后复核授权与清理，状态从尝试中转为已停止（`RECONNECT_EXHAUSTED`），不再显示等待或发起下一次扫描。初次打开和重试各一次，零写入。若句柄关闭失败，保留 `CONTROL_UNKNOWN`。[受控时钟](../../crates/host/tests/device_identity.rs)另验上限为两次时首次失败仍退避，最后一次打开结算前不提前报耗尽。
