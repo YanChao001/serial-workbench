@@ -70,6 +70,7 @@ export type ActionResult_Deserialize =
   | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Deserialize }
   | { kind: "open_ocd_flash"; value: OpenOcdFlashResult_Deserialize }
   | { kind: "session"; value: SessionSnapshot_Deserialize }
+  | { kind: "session_annotated"; value: SessionAnnotationReceipt }
   | { kind: "control"; value: ControlReceipt_Deserialize }
   | { kind: "lease"; value: Lease }
   | { kind: "takeover"; value: TakeoverReceipt }
@@ -113,6 +114,7 @@ export type ActionResult_Serialize =
   | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Serialize }
   | { kind: "open_ocd_flash"; value: OpenOcdFlashResult_Serialize }
   | { kind: "session"; value: SessionSnapshot_Serialize }
+  | { kind: "session_annotated"; value: SessionAnnotationReceipt }
   | { kind: "control"; value: ControlReceipt_Serialize }
   | { kind: "lease"; value: Lease }
   | { kind: "takeover"; value: TakeoverReceipt }
@@ -5801,6 +5803,7 @@ export type QueryResult_Deserialize =
   | { kind: "virtual_serial_pairs"; value: VirtualSerialPairs }
   | { kind: "session"; value: SessionSnapshot_Deserialize }
   | { kind: "session_metrics"; value: SessionMetrics_Deserialize }
+  | { kind: "session_annotations"; value: SessionAnnotations }
   | { kind: "session_inputs"; value: SessionInputs }
   | { kind: "queue"; value: QueueStatus }
   | { kind: "catalog"; value: CatalogListResult_Deserialize }
@@ -5876,6 +5879,7 @@ export type QueryResult_Serialize =
   | { kind: "virtual_serial_pairs"; value: VirtualSerialPairs }
   | { kind: "session"; value: SessionSnapshot_Serialize }
   | { kind: "session_metrics"; value: SessionMetrics_Serialize }
+  | { kind: "session_annotations"; value: SessionAnnotations }
   | { kind: "session_inputs"; value: SessionInputs }
   | { kind: "queue"; value: QueueStatus }
   | { kind: "catalog"; value: CatalogListResult_Serialize }
@@ -6882,6 +6886,26 @@ export type SerialToolRecipeSummary = {
   sectorSize: number;
   addressLimit: number;
   acceptsOffset: boolean;
+};
+
+export type SessionAnnotateParams = {
+  eventSeq: U64;
+  text: string;
+};
+
+export type SessionAnnotation = {
+  actorId: Id;
+  eventSeq: U64;
+  text: string;
+};
+
+/**  操作历史仅记录目标事件，正文由受内容权限保护的会话查询返回。 */
+export type SessionAnnotationReceipt = {
+  eventSeq: U64;
+};
+
+export type SessionAnnotations = {
+  items: SessionAnnotation[];
 };
 
 /**  owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。 */

@@ -3,6 +3,45 @@ use crate::auth;
 use serial_workbench_core::*;
 
 #[test]
+fn annotation_history_retains_event_but_only_digest_distinguishes_text() {
+    let profile = tempfile::tempdir().unwrap();
+    let store = Store::open(profile.path()).unwrap();
+    let identity = store.begin_instance().unwrap();
+    let actor = auth::actor("annotation-owner");
+    let mut call: Call = serde_json::from_value(serde_json::json!({
+        "protocolVersion":"1.0","hostId":identity.host_id,"instanceEpoch":identity.instance_epoch,
+        "actorId":actor.id(),"requestId":"44444444-4444-4444-8444-444444444444",
+        "requestContext":store.issue_context(&actor).unwrap().token,
+        "actionId":"session.annotate","target":{"hostId":identity.host_id,"kind":"session","id":"session","sessionId":"session","sessionEpoch":"1"},
+        "params":{"eventSeq":"17","text":"private note"},"executionMode":"independent",
+        "revealTarget":{"pageId":"workbench"}
+    })).unwrap();
+    let digest = canonical_digest(&call).unwrap();
+    let Acceptance::New(accepted) = store.accept(&actor, &call, &digest).unwrap() else {
+        panic!("new annotation")
+    };
+    let input: String = store
+        .request(move |database| {
+            Ok(database
+                .connection
+                .query_row(
+                    "SELECT input_json FROM operations WHERE operation_id=?1",
+                    [accepted.operation_id.as_str()],
+                    |row| row.get(0),
+                )
+                .unwrap())
+        })
+        .unwrap();
+    let value: serde_json::Value = serde_json::from_str(&input).unwrap();
+    assert_eq!(value["params"], serde_json::json!({"eventSeq":"17"}));
+    call.params =
+        serde_json::from_value(serde_json::json!({"eventSeq":"17","text":"changed"})).unwrap();
+    let changed = canonical_digest(&call).unwrap();
+    assert_ne!(digest, changed);
+    assert!(store.accept(&actor, &call, &changed).is_err());
+}
+
+#[test]
 fn history_preserves_summary_fields_and_keeps_full_evidence_separate() {
     let profile = tempfile::tempdir().unwrap();
     let store = Store::open(profile.path()).unwrap();

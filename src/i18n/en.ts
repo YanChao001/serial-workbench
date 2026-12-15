@@ -977,6 +977,25 @@ export const en = {
     "The destination or its permissions changed. Select the bytes again in a writable session.",
   "workbench.contextSendError":
     "The write could not be confirmed. Check the original operation before sending again.",
+  "workbench.annotations": "Session annotations",
+  "workbench.annotationHint":
+    "Anyone with access to this session can read these notes. Only the latest 64 are kept, until the source event expires or the session ends.",
+  "workbench.annotationText": "Annotation",
+  "workbench.annotationRefresh": "Refresh annotations",
+  "workbench.annotationShare": "Share annotation",
+  "workbench.annotationEmpty": "No annotations in this session yet.",
+  "workbench.annotationFailed":
+    "Could not load annotations. Refresh to try again.",
+  "workbench.annotationDenied":
+    "You no longer have access to these annotations.",
+  "workbench.annotationSaveFailed":
+    "Sharing was not confirmed. Refresh before trying again.",
+  "workbench.annotationExpired":
+    "This event has expired. Choose a retained event.",
+  "workbench.annotationDiscard": "Discard draft",
+  "workbench.annotationUnsaved": "Discard this unsent annotation?",
+  "workbench.annotationSharing": "Sharing…",
+  "workbench.annotationShared": "Annotation shared",
   "workbench.contextBookmark": "Add time bookmark",
   "workbench.contextBookmarked": "Time bookmark saved",
   "workbench.contextBookmarks": "Time bookmarks",

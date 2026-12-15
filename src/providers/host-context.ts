@@ -65,6 +65,7 @@ import type {
   ReplayRecord,
   SessionSnapshot,
   SessionMetrics,
+  SessionAnnotation,
   SessionInputs,
   SerialBridgeParams,
   SerialBridgeStatus,
@@ -230,6 +231,15 @@ export type HostContextValue = {
   };
   refresh(options?: { enumerateDevices?: boolean }): Promise<void>;
   metrics(signal?: AbortSignal): Promise<HostMetrics>;
+  sessionAnnotations(
+    target: Target,
+    signal?: AbortSignal,
+  ): Promise<SessionAnnotation[]>;
+  annotateSession(
+    target: Target,
+    eventSeq: string,
+    text: string,
+  ): Promise<void>;
   sessionMetrics(target: Target, signal?: AbortSignal): Promise<SessionMetrics>;
   sessionInputs(target: Target, signal?: AbortSignal): Promise<SessionInputs>;
   readOperationSummary?(

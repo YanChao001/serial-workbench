@@ -112,6 +112,7 @@ pub enum ActionResult {
     UsbDfuFlash(Box<UsbDfuFlashResult>),
     OpenOcdFlash(Box<OpenOcdFlashResult>),
     Session(SessionSnapshot),
+    SessionAnnotated(SessionAnnotationReceipt),
     Control(ControlReceipt),
     Lease(Lease),
     Takeover(TakeoverReceipt),

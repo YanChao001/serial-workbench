@@ -16,6 +16,7 @@ import type {
   WorkspaceDocument,
   ObjectRef,
   SettingsDocumentResult,
+  SessionAnnotation,
   SessionInputs,
   QueueStatus,
   SessionMetrics,
@@ -225,6 +226,7 @@ export type WorkbenchFixture = {
   manualSendUnknownBytes?: number;
   manualSendState?: "queued" | "running" | "cancelled";
   invocations: Call[];
+  sessionAnnotations: SessionAnnotation[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
   credentialSaves: { name: string; hostId: string; bytes: number }[];
   credentialSends: import("../../src/lib/tauri").LocalCredentialIntent[];
@@ -1763,6 +1765,7 @@ export async function seedWorkbenchFixture(
       sendHistoryReadable: true,
       manualSendRevision: openedSession.revision,
       invocations: [],
+      sessionAnnotations: [],
       confirmedScripts: [],
       credentialSaves: [],
       credentialSends: [],
@@ -3249,6 +3252,40 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (call.actionId === "session.annotate") {
+                  const { eventSeq, text } = call.params;
+                  if (
+                    currentSession.readOnly ||
+                    typeof eventSeq !== "string" ||
+                    typeof text !== "string"
+                  )
+                    throw new Error("Unexpected annotation request");
+                  fixture.sessionAnnotations.push({
+                    actorId: call.actorId,
+                    eventSeq,
+                    text,
+                  });
+                  const operationId =
+                    "annotation-" + fixture.sessionAnnotations.length;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        actionId: call.actionId,
+                        requestId: call.requestId,
+                        target: call.target,
+                        executionMode: call.executionMode ?? "independent",
+                        result: {
+                          kind: "session_annotated",
+                          value: { eventSeq },
+                        },
+                      },
+                    },
+                  };
+                }
                 if (
                   watchSessionChanges &&
                   call.actionId === "session.close" &&
@@ -5198,6 +5235,14 @@ export async function seedWorkbenchFixture(
                 return {
                   ok: true,
                   result: { kind: "queue", value: fixture.queueSample },
+                };
+              if (query.actionId === "session.annotations")
+                return {
+                  ok: true,
+                  result: {
+                    kind: "session_annotations",
+                    value: { items: [...fixture.sessionAnnotations] },
+                  },
                 };
               if (query.actionId === "session.inputs")
                 return observationProfile?.inputs &&

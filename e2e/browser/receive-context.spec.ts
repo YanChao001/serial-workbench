@@ -405,6 +405,136 @@ async function revokeRead(page: Page) {
   await expect(page.locator('[role="log"] [data-hex-source]')).toHaveCount(0);
 }
 
+test("session annotations share and locate the source RX event without sending bytes", async ({
+  page,
+}) => {
+  const { hex, menu, log } = await receive(page);
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  const input = dialog.getByRole("textbox", { name: "Annotation" });
+  const share = dialog.getByRole("button", { name: "Share annotation" });
+  await expect(share).toBeDisabled();
+  await input.fill("Check the second reply");
+  await share.click();
+  const note = dialog
+    .getByRole("button")
+    .filter({ hasText: "Check the second reply" });
+  await expect(note).toContainText("Event 3");
+  await expect(note).toContainText("workbench-gui-actor");
+  await expect(input).toHaveValue("");
+  const requests = await page.evaluate(() => {
+    const { invocations, queryInputs, sentBytes } = window.workbenchFixture;
+    return {
+      writes: invocations
+        .filter(({ actionId }) => actionId === "session.annotate")
+        .map(({ target, params }) => ({ target, params })),
+      read: queryInputs.find(
+        ({ actionId }) => actionId === "session.annotations",
+      )?.target,
+      sentBytes,
+    };
+  });
+  const target = {
+    hostId: "workbench-gui-host",
+    kind: "session",
+    id: "session",
+    sessionId: "session",
+    sessionEpoch: "1",
+  };
+  expect(requests).toEqual({
+    writes: [
+      { target, params: { eventSeq: "3", text: "Check the second reply" } },
+    ],
+    read: target,
+    sentBytes: [],
+  });
+  await note.click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    log.locator('[data-location-target="true"] [data-hex-source]'),
+  ).toHaveText("4F 4B 0D 0A");
+});
+
+test("session annotations retain an unsent draft on refresh failure and enforce the UTF-8 limit", async ({
+  page,
+}) => {
+  const { hex, menu } = await receive(page);
+  await page.evaluate(() =>
+    window.workbenchFixture.sessionAnnotations.push({
+      actorId: "peer",
+      eventSeq: "3",
+      text: "Outdated note",
+    }),
+  );
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  await expect(dialog).toContainText("Outdated note");
+  const input = dialog.getByRole("textbox", { name: "Annotation" });
+  const share = dialog.getByRole("button", { name: "Share annotation" });
+  const draft = "测".repeat(170) + "OK";
+  await input.fill(draft + "!");
+  await expect(share).toBeDisabled();
+  await input.fill(draft);
+  await expect(share).toBeEnabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("session.annotations", {
+      error: { code: "HOST_BUSY", message: "Temporary error", retryable: true },
+    }),
+  );
+  await dialog.getByRole("button", { name: "Refresh annotations" }).click();
+  await expect(dialog).toContainText("Could not load annotations");
+  await expect(dialog).not.toContainText("Outdated note");
+  await expect(input).toHaveValue(draft);
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Discard draft" }).click();
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.some(
+        ({ actionId }) => actionId === "session.annotate",
+      ),
+    ),
+  ).toBe(false);
+});
+
+test("read-only session annotations refresh after expiry and disappear on revocation", async ({
+  page,
+}) => {
+  const { hex, menu } = await receive(page, true);
+  async function setPeerNote(text: string) {
+    await page.evaluate((value) => {
+      window.workbenchFixture.sessionAnnotations = [
+        { actorId: "remote-reader", eventSeq: "3", text: value },
+      ];
+    }, text);
+  }
+  await setPeerNote("Earlier note");
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  await expect(dialog).toContainText("Earlier note");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Share annotation" }),
+  ).toHaveCount(0);
+  await setPeerNote("Replacement note");
+  await dialog.getByRole("button", { name: "Refresh annotations" }).click();
+  await expect(dialog).toContainText("Replacement note");
+  await expect(dialog).not.toContainText("Earlier note");
+  await revokeRead(page);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Replacement note")).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        ({ actionId }) => actionId === "session.annotate",
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("revoking access after selecting bytes disables confirmation", async ({
   page,
 }) => {

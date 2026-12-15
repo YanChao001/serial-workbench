@@ -148,6 +148,45 @@ impl StreamHub {
             .ok_or_else(crate::transfer_readback::retry_unavailable)
     }
 
+    pub(crate) fn session_annotations(&self, target: &Target) -> HostResult<SessionAnnotations> {
+        let source = self.target_source(target)?;
+        let mut state = source.state.lock().map_err(|_| busy())?;
+        Ok(SessionAnnotations {
+            items: state.live_annotations()?.iter().cloned().collect(),
+        })
+    }
+
+    pub(crate) fn annotate_session(
+        &self,
+        target: &Target,
+        actor_id: &Id,
+        params: SessionAnnotateParams,
+    ) -> HostResult<()> {
+        const MAX_ANNOTATIONS: usize = 64;
+        params.validate()?;
+        let source = self.target_source(target)?;
+        let mut state = source.state.lock().map_err(|_| busy())?;
+        // 原始事件序号连续且只从头淘汰，同一把锁内检查范围即可。
+        let oldest = state.oldest();
+        let next = state.next;
+        let notes = state.live_annotations()?;
+        if params.event_seq.get() < oldest {
+            return Err(expired(&source, oldest));
+        }
+        if params.event_seq.get() >= next {
+            return Err(invalid());
+        }
+        if notes.len() == MAX_ANNOTATIONS {
+            notes.pop_front();
+        }
+        notes.push_back(SessionAnnotation {
+            actor_id: actor_id.clone(),
+            event_seq: params.event_seq,
+            text: params.text,
+        });
+        Ok(())
+    }
+
     fn target_source(&self, target: &Target) -> HostResult<Arc<SourceInner>> {
         target.validate()?;
         if target.host_id != self.inner.identity.host_id || target.kind.as_str() != "session" {
@@ -544,6 +583,58 @@ mod capture_cursor_tests {
             Some(SessionEndReason::Closed)
         );
     }
+    #[tokio::test]
+    async fn annotations_follow_retained_events_and_end_with_the_source() {
+        let h = Harness::new().await;
+        let target = h.open("annotated").await;
+        let streams = h.host.streams();
+        let actor = Id::try_from("observer").unwrap();
+        let note = |seq: u64, text: &str| {
+            streams.annotate_session(
+                &target,
+                &actor,
+                SessionAnnotateParams {
+                    event_seq: seq.into(),
+                    text: text.into(),
+                },
+            )
+        };
+        h.send(&target).await;
+        let source = StreamSource(streams.target_source(&target).unwrap());
+        let first = source.0.state.lock().unwrap().oldest();
+        let next = source.0.state.lock().unwrap().next;
+        assert!(next > first + 1);
+        assert_eq!(note(next, "future").unwrap_err().code, "INVALID_ARGUMENT");
+        for i in 0..65 {
+            note(first, &i.to_string()).unwrap();
+        }
+        let notes = streams.session_annotations(&target).unwrap().items;
+        assert_eq!(notes.len(), 64);
+        assert_eq!(notes[0].text, "1");
+        assert_eq!(notes[63].actor_id, actor);
+        note(first + 1, "retained").unwrap();
+        source.0.state.lock().unwrap().ring.pop_front();
+        assert_eq!(note(first, "expired").unwrap_err().code, "CURSOR_EXPIRED");
+        let notes = streams.session_annotations(&target).unwrap().items;
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].text, "retained");
+        let mut old = target.clone();
+        old.session_epoch = Some(0.into());
+        assert_eq!(
+            streams.session_annotations(&old).unwrap_err().code,
+            "EPOCH_MISMATCH"
+        );
+        source.fail(HostError::new("HOST_IO", "test")).unwrap();
+        assert_eq!(
+            streams.session_annotations(&target).unwrap_err().code,
+            "EPOCH_MISMATCH"
+        );
+        assert_eq!(
+            note(first + 1, "closed").unwrap_err().code,
+            "EPOCH_MISMATCH"
+        );
+    }
+
     #[tokio::test]
     async fn capture_cursor_tracks_committed_events_and_rejects_old_epoch() {
         let h = Harness::new().await;

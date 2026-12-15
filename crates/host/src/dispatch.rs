@@ -1829,6 +1829,21 @@ impl Host {
                     self.inner.sessions.queue_status(&query.target).await?,
                 ))
             }
+            BuiltinAction::SessionAnnotations => {
+                let _: EmptyParams = decode(&query.params)?;
+                let streams = self.inner.streams.clone();
+                let auth = self.inner.auth.clone();
+                let actor = actor.clone();
+                let target = query.target;
+                blocking(move || {
+                    auth.commit_authorized(&actor, &action.spec().permissions, &target, || {
+                        streams
+                            .session_annotations(&target)
+                            .map(QueryResult::SessionAnnotations)
+                    })
+                })
+                .await
+            }
             BuiltinAction::SessionMetrics => {
                 let _: EmptyParams = decode(&query.params)?;
                 self.inner
@@ -2263,6 +2278,7 @@ impl Host {
                 crate::capture_api::normalize(action, &call)?
             }
             action if action.is_document_action() => crate::documents::normalize(action, &call)?,
+            BuiltinAction::SessionAnnotate => normalize::<SessionAnnotateParams>(&call.params)?,
             BuiltinAction::HostShutdown => normalize::<EmptyParams>(&call.params)?,
             BuiltinAction::VirtualSerialPairCreate | BuiltinAction::VirtualSerialPairRelease => {
                 if call.lease_id.is_some() || call.expected_revision.is_some() {
@@ -2491,7 +2507,12 @@ impl Host {
                         let source_ref = firmware_source(action.action_id(), &accept_call.params)?;
                         accept_files.require_tool_firmware(&source_ref, &accept_actor, false)?;
                     }
-                    let stamp = if device_action && accept_call.target.kind.as_str() == "session" {
+                    let stamp = if action == BuiltinAction::SessionAnnotate {
+                        for permission in &action.spec().permissions {
+                            authority.require(permission, &accept_call.target)?;
+                        }
+                        authority.capture_session_write_grants(&accept_call.target)
+                    } else if device_action && accept_call.target.kind.as_str() == "session" {
                         if matches!(
                             action,
                             BuiltinAction::SessionTakeover | BuiltinAction::ToolHandoff
@@ -2802,6 +2823,7 @@ impl Host {
         let files = self.inner.files.clone();
         let devices = self.inner.devices.clone();
         let device_runtime = self.inner.device_runtime.clone();
+        let streams = self.inner.streams.clone();
         let operation_id = accepted.operation.operation_id.clone();
         let result = blocking(move || {
             let check = (|| {
@@ -2860,6 +2882,25 @@ impl Host {
                 return store.settle(&operation_id, outcome);
             }
             let result = (|| match action {
+                BuiltinAction::SessionAnnotate => {
+                    let params: SessionAnnotateParams = decode(&accepted.call.params)?;
+                    let event_seq = params.event_seq;
+                    let target = &accepted.call.target;
+                    auth.commit_authorized(
+                        &accepted.actor,
+                        &action.spec().permissions,
+                        target,
+                        || {
+                            if let Some(stamp) = &stamp {
+                                auth.validate_grants(stamp)?;
+                            }
+                            streams.annotate_session(target, accepted.actor.id(), params)
+                        },
+                    )?;
+                    Ok(ActionResult::SessionAnnotated(SessionAnnotationReceipt {
+                        event_seq,
+                    }))
+                }
                 BuiltinAction::VirtualSerialPairCreate
                 | BuiltinAction::VirtualSerialPairRelease => {
                     let runtime = device_runtime.ok_or_else(|| {

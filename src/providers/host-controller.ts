@@ -1187,7 +1187,7 @@ export function createHostWorkspace(
           }),
           waiting,
         );
-    const operation = await settleCommandAction(
+    const operation = await settleTargetAction(
       accepted,
       actionId,
       target,
@@ -1196,7 +1196,7 @@ export function createHostWorkspace(
     return commandWriteRevision(operation, revision);
   }
 
-  async function settleCommandAction(
+  async function settleTargetAction(
     accepted: Promise<Operation>,
     actionId: string,
     target: Target,
@@ -1242,7 +1242,7 @@ export function createHostWorkspace(
     const file = await pickFile("commandArchiveSource", waiting);
     waiting.throwIfAborted();
     if (!file) return false;
-    const operation = await settleCommandAction(
+    const operation = await settleTargetAction(
       userActions.applyDocumentIntent(connection.generation, {
         kind: "commandLibraryImport",
         workspaceId,
@@ -1268,7 +1268,7 @@ export function createHostWorkspace(
     if (!file) return false;
     const target = workspaceTarget(workspaceId);
     const actionId = "workspace.commands.export";
-    const operation = await settleCommandAction(
+    const operation = await settleTargetAction(
       connection.client.invoke(
         connection.buildCall(
           actionId,
@@ -1625,11 +1625,7 @@ export function createHostWorkspace(
       throw new ContractValidationError();
     return result.value;
   }
-  async function sessionMetrics(target: Target, signal?: AbortSignal) {
-    const waiting = signal
-      ? AbortSignal.any([signal, lifetime.signal])
-      : lifetime.signal;
-    waiting.throwIfAborted();
+  function requireSessionTarget(target: Target) {
     if (
       target.hostId !== connection.attachment.hostId ||
       target.kind !== "session" ||
@@ -1637,11 +1633,49 @@ export function createHostWorkspace(
       !target.sessionEpoch
     )
       throw new ContractValidationError();
-    const result = await connection.client.query(
-      connection.buildQuery("session.metrics", target, {}),
-      waiting,
+  }
+  async function sessionAnnotations(target: Target, signal?: AbortSignal) {
+    requireSessionTarget(target);
+    const result = await queryCurrent(
+      connection.buildQuery("session.annotations", target, {}),
+      signal,
     );
-    waiting.throwIfAborted();
+    if (result.kind !== "session_annotations")
+      throw new ContractValidationError();
+    return result.value.items;
+  }
+  async function annotateSession(
+    target: Target,
+    eventSeq: string,
+    text: string,
+  ) {
+    lifetime.signal.throwIfAborted();
+    requireSessionTarget(target);
+    const actionId = "session.annotate";
+    const call = connection.buildCall(
+      actionId,
+      target,
+      { eventSeq, text },
+      { executionMode: "independent" },
+    );
+    const operation = await settleTargetAction(
+      connection.client.invoke(call, lifetime.signal),
+      actionId,
+      target,
+      lifetime.signal,
+    );
+    if (
+      operation.result?.kind !== "session_annotated" ||
+      operation.result.value.eventSeq !== eventSeq
+    )
+      throw new ContractValidationError();
+  }
+  async function sessionMetrics(target: Target, signal?: AbortSignal) {
+    requireSessionTarget(target);
+    const result = await queryCurrent(
+      connection.buildQuery("session.metrics", target, {}),
+      signal,
+    );
     if (
       result.kind !== "session_metrics" ||
       result.value.sessionId !== target.id ||
@@ -1652,22 +1686,11 @@ export function createHostWorkspace(
     return result.value;
   }
   async function sessionInputs(target: Target, signal?: AbortSignal) {
-    const waiting = signal
-      ? AbortSignal.any([signal, lifetime.signal])
-      : lifetime.signal;
-    waiting.throwIfAborted();
-    if (
-      target.hostId !== connection.attachment.hostId ||
-      target.kind !== "session" ||
-      target.id !== target.sessionId ||
-      !target.sessionEpoch
-    )
-      throw new ContractValidationError();
-    const result = await connection.client.query(
+    requireSessionTarget(target);
+    const result = await queryCurrent(
       connection.buildQuery("session.inputs", target, {}),
-      waiting,
+      signal,
     );
-    waiting.throwIfAborted();
     if (
       result.kind !== "session_inputs" ||
       result.value.sessionId !== target.id ||
@@ -2741,6 +2764,8 @@ export function createHostWorkspace(
     credential,
     refresh,
     metrics,
+    sessionAnnotations,
+    annotateSession,
     sessionMetrics,
     sessionInputs,
     operationInput,

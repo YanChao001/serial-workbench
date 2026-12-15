@@ -238,6 +238,8 @@ pub enum BuiltinAction {
     DeviceOpen,
     SessionGet,
     SessionMetrics,
+    SessionAnnotations,
+    SessionAnnotate,
     SessionInputs,
     SessionClose,
     ToolHandoff,
@@ -271,7 +273,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 144] = [
+    pub const ALL: [Self; 146] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -385,6 +387,8 @@ impl BuiltinAction {
         Self::DeviceOpen,
         Self::SessionGet,
         Self::SessionMetrics,
+        Self::SessionAnnotations,
+        Self::SessionAnnotate,
         Self::SessionInputs,
         Self::SessionClose,
         Self::ToolHandoff,
@@ -511,6 +515,8 @@ impl BuiltinAction {
             Self::DeviceOpen => "device.open",
             Self::SessionGet => "session.get",
             Self::SessionMetrics => "session.metrics",
+            Self::SessionAnnotations => "session.annotations",
+            Self::SessionAnnotate => "session.annotate",
             Self::SessionInputs => "session.inputs",
             Self::SessionClose => "session.close",
             Self::ToolHandoff => "session.toolHandoff",
@@ -555,7 +561,10 @@ impl BuiltinAction {
     pub fn is_session_observation(self) -> bool {
         matches!(
             self,
-            Self::SessionMetrics | Self::SessionInputs | Self::TxQueueStatus
+            Self::SessionMetrics
+                | Self::SessionAnnotations
+                | Self::SessionInputs
+                | Self::TxQueueStatus
         )
     }
 
@@ -653,6 +662,7 @@ impl BuiltinAction {
     }
     fn build_spec(self, dialect: SchemaDialect) -> ActionSpec {
         let action = self.is_device_action()
+            || self == Self::SessionAnnotate
             || matches!(self, Self::Client(capability) if !capability.is_query())
             || self.is_document_action()
             || (self.is_capture_api()
@@ -771,6 +781,8 @@ impl BuiltinAction {
             Self::DeviceOpen => &["device"],
             Self::SessionGet
             | Self::SessionMetrics
+            | Self::SessionAnnotations
+            | Self::SessionAnnotate
             | Self::SessionInputs
             | Self::TransferFile
             | Self::TransferPaste
@@ -850,7 +862,10 @@ impl BuiltinAction {
             | Self::OperationInput
             | Self::OperationCancel
             | Self::SessionTakeover => Some("activity"),
-            Self::SessionGet | Self::DeviceOpen => Some("terminal"),
+            Self::SessionGet
+            | Self::DeviceOpen
+            | Self::SessionAnnotations
+            | Self::SessionAnnotate => Some("terminal"),
             Self::SessionTx | Self::SessionTxCredential => Some("send"),
             action if action.is_capture_api() => Some("capture"),
             _ => None,
@@ -890,11 +905,12 @@ impl BuiltinAction {
                     "workspace.modify"
                 } else if auth || self == Self::SessionTakeover {
                     "auth.manage"
-                } else if self.is_device_action() {
+                } else if self.is_device_action() || self == Self::SessionAnnotate {
                     "device.modify"
                 } else if matches!(
                     self,
                     Self::StreamCursor
+                        | Self::SessionAnnotations
                         | Self::FileRead
                         | Self::TransferReceiptsRead
                         | Self::TransferReadProgress
@@ -949,7 +965,10 @@ impl BuiltinAction {
                 result_ref: None,
             },
         };
-        if matches!(self, Self::TransferFile | Self::NodePackagesInstall) {
+        if matches!(
+            self,
+            Self::TransferFile | Self::NodePackagesInstall | Self::SessionAnnotate
+        ) {
             meta.permissions.push("content.read".into());
         }
         if self.is_session_observation() || self == Self::NodeViewAssetRead {
@@ -1378,6 +1397,13 @@ impl BuiltinAction {
             Self::SessionGet | Self::SessionClose => {
                 ActionSpec::of_with_dialect::<EmptyParams, SessionSnapshot>(meta, dialect)
             }
+            Self::SessionAnnotations => {
+                ActionSpec::of_with_dialect::<EmptyParams, SessionAnnotations>(meta, dialect)
+            }
+            Self::SessionAnnotate => ActionSpec::of_with_dialect::<
+                SessionAnnotateParams,
+                SessionAnnotationReceipt,
+            >(meta, dialect),
             Self::SessionMetrics => {
                 ActionSpec::of_with_dialect::<EmptyParams, SessionMetrics>(meta, dialect)
             }

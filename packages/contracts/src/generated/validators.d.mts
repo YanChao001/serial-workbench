@@ -307,6 +307,10 @@ import type {
   SerialBridgeStatus,
   SerialConfiguration,
   SerialToolRecipeList,
+  SessionAnnotateParams,
+  SessionAnnotation,
+  SessionAnnotationReceipt,
+  SessionAnnotations,
   SessionInputs,
   SessionMetrics,
   SessionSnapshot,
@@ -1251,6 +1255,18 @@ export declare function validateSerialConfiguration(
 export declare function validateSerialToolRecipeList(
   value: unknown,
 ): value is SerialToolRecipeList;
+export declare function validateSessionAnnotateParams(
+  value: unknown,
+): value is SessionAnnotateParams;
+export declare function validateSessionAnnotation(
+  value: unknown,
+): value is SessionAnnotation;
+export declare function validateSessionAnnotationReceipt(
+  value: unknown,
+): value is SessionAnnotationReceipt;
+export declare function validateSessionAnnotations(
+  value: unknown,
+): value is SessionAnnotations;
 export declare function validateSessionInputs(
   value: unknown,
 ): value is SessionInputs;
