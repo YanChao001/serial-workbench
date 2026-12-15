@@ -45,6 +45,7 @@ const packages = ["org.example", "org.example.motor"].map((id, index) => ({
   sourceVerified: true,
   executionApproved: true,
 }));
+const installed = vi.fn(async () => ({ revision: "1", packages }));
 const scripts = packages.map(({ id, version, archiveSha256 }) => ({
   actionId,
   packageId: id,
@@ -52,7 +53,7 @@ const scripts = packages.map(({ id, version, archiveSha256 }) => ({
   archiveSha256,
 }));
 vi.mock("@/features/plugins/node-management", () => ({
-  loadInstalledPlugins: async () => ({ revision: "1", packages }),
+  loadInstalledPlugins: () => installed(),
   readNodeInstallation: async ({
     id,
     archiveSha256,
@@ -69,7 +70,7 @@ vi.mock("@/features/plugins/node-management", () => ({
   }),
 }));
 
-it("keeps selections from two equally named signed packages with the same action ID", async () => {
+async function selectBothPackages() {
   render(
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <WorkspaceConfigurationExport
@@ -105,6 +106,30 @@ it("keeps selections from two equally named signed packages with the same action
     expect(checkbox).not.toBeChecked();
     fireEvent.click(checkbox);
   }
+}
+
+it("blocks a stale export after a package refresh until the user chooses how to proceed", async () => {
+  await selectBothPackages();
+  installed.mockResolvedValueOnce({
+    revision: "2",
+    packages: [{ ...packages[0]!, archiveSha256: "b".repeat(64) }],
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Choose signed scripts" }),
+  );
+  const warning = await screen.findByRole("alert");
+  expect(warning).toHaveTextContent("org.example, org.example.motor");
+  const preview = screen.getByRole("button", {
+    name: "Preview configuration package",
+  });
+  expect(preview).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Use saved scripts" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(preview).toBeEnabled();
+});
+
+it("keeps selections from two equally named signed packages with the same action ID", async () => {
+  await selectBothPackages();
   expect(exportConfiguration).not.toHaveBeenCalled();
   fireEvent.click(
     screen.getByRole("button", { name: "Preview configuration package" }),

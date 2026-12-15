@@ -1480,8 +1480,15 @@ export const zhCN = {
   "workbench.configuration.chooseScripts": "选择签名脚本",
   "workbench.configuration.choosePackage": "签名包",
   "workbench.configuration.noScripts": "此处没有受信任的脚本动作。",
-  "workbench.configuration.keepScripts": "文件将保留已保存的脚本和凭据引用。",
-  "workbench.configuration.selectedScripts": "已选择 {count} 项脚本引用",
+  "workbench.configuration.useSavedScripts": "沿用已保存脚本",
+  "workbench.configuration.omitScripts": "不含脚本",
+  "workbench.configuration.keepScripts":
+    "保留已保存的脚本和凭据引用。勾选动作会替换文件中的脚本列表。",
+  "workbench.configuration.noScriptReferences": "不包含脚本，保留凭据引用。",
+  "workbench.configuration.selectedScripts":
+    "文件仅引用所选的 {count} 个脚本动作，保留凭据引用。工作区不变。",
+  "workbench.configuration.staleScripts":
+    "以下包已变更或不可用（{packages}）。请沿用已保存脚本，或点「不含脚本」后重新选择。",
   "workbench.configuration.savePackage": "保存配置包",
   "workbench.configuration.previewPackage": "预览配置包",
   "workbench.configuration.unnamedWorkspace": "未命名工作区",
