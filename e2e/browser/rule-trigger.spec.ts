@@ -186,6 +186,36 @@ test("keeps an accepted cancellation pending until the Host supplies a terminal 
   await expect(stop).toBeHidden();
 });
 
+test("a file protocol lease blocks auto-replies but allows notification rules", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  const dialog = await openRule(page);
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const notification = await editor.inputValue();
+  await editor.clear();
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = "active";
+  });
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.responseExample"] })
+    .click();
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  await arm.click();
+  await expect(
+    dialog.getByText(/file protocol took exclusive control/),
+  ).toBeVisible();
+  expect(await invocations(page)).toHaveLength(0);
+  await editor.fill(notification);
+  await arm.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Rule matched and returned a notification.",
+  );
+  expect(await invocations(page)).toHaveLength(1);
+});
+
 test("refuses a stale Raw cursor without submitting a rule", async ({
   page,
 }) => {

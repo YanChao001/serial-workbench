@@ -3,6 +3,7 @@ import {
   commandSequenceMaxBytes,
   compileCommandSequence,
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
+import { nativeErrorCode } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import { commandVariablePattern } from "../../../packages/plugin-sdk/src/command-template";
 import { compileTestRows, type TestInputRow } from "./test-suite-data";
@@ -261,6 +262,7 @@ export function runTestSuite<Operation extends AcceptedCase>(
       }
       const start = performance.now();
       let startEventSeq: string | undefined;
+      let preflightReason = "scope_unverified";
       preparation = new AbortController();
       try {
         startEventSeq = await access.prepare(
@@ -270,6 +272,8 @@ export function runTestSuite<Operation extends AcceptedCase>(
         signal.throwIfAborted();
       } catch (error) {
         if (signal.aborted) throw error;
+        if (nativeErrorCode(error) === "FILE_PROTOCOL_CONFLICT")
+          preflightReason = "FILE_PROTOCOL_CONFLICT";
       } finally {
         preparation = undefined;
       }
@@ -278,7 +282,7 @@ export function runTestSuite<Operation extends AcceptedCase>(
           name: entry.name,
           source: entry.source,
           status: requested ? "skipped" : "unverified",
-          reason: requested ? "stop_requested" : "scope_unverified",
+          reason: requested ? "stop_requested" : preflightReason,
           elapsedMs: Math.max(0, Math.round(performance.now() - start)),
         });
         stopReason = requested ? "stop_requested" : "previous_case_incomplete";

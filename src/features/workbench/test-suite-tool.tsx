@@ -587,12 +587,16 @@ export function TestSuiteTool({
                       </span>
                     )}
                   </td>
-                  <td className="break-all py-1">
+                  <td className="wrap-anywhere py-1">
                     {t(`testSuite.status.${item.status}`)}
                     {item.reason && (
                       <>
                         {" "}
-                        <code className="text-xs">{item.reason}</code>
+                        {item.reason === "FILE_PROTOCOL_CONFLICT" ? (
+                          t("nativeError.fileProtocolConflict")
+                        ) : (
+                          <code className="text-xs">{item.reason}</code>
+                        )}
                       </>
                     )}
                     {item.operationId && (

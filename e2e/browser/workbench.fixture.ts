@@ -275,6 +275,7 @@ export type WorkbenchFixture = {
   automationCursorPosition: string;
   suiteConfigurationRevision?: string;
   calendarSessionRevision?: string;
+  automationProtocolLease?: "active" | "revoking";
   automationCursorScope?: string;
   automationObserveFailures: number;
   denyAutomationObservation?: boolean;
@@ -4254,6 +4255,19 @@ export async function seedWorkbenchFixture(
                     kind: "session",
                     value: {
                       ...currentSession,
+                      ...(fixture.automationProtocolLease && {
+                        lease: {
+                          kind: "file_protocol",
+                          state: fixture.automationProtocolLease,
+                          leaseId: "transfer",
+                          actorId: "sender",
+                          sessionId: currentSession.sessionId,
+                          sessionEpoch: currentSession.sessionEpoch,
+                          ownerOperationId: "operation",
+                          executionMode: "independent",
+                          expiresAtMonoNs: "5000",
+                        },
+                      }),
                       configurationRevision:
                         fixture.suiteConfigurationRevision ??
                         currentSession.configurationRevision,

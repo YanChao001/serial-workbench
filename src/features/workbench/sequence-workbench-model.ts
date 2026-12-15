@@ -4,6 +4,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { requireNoFileProtocol } from "./session-write";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { matchesSessionOperation, sameTarget } from "@/lib/host-target";
@@ -92,10 +93,11 @@ export async function readSequenceCursor(
   return String(next);
 }
 
-export async function readSuiteCaseCursor(
+export async function readAutomationCursor(
   connection: HostConnection,
   target: Target,
   configurationRevision: string,
+  effect: "send" | "notify" | "action",
   signal: AbortSignal,
 ) {
   const cursor = await readSequenceCursor(connection, target, signal);
@@ -113,7 +115,10 @@ export async function readSuiteCaseCursor(
     result.value.txGate !== "ready" ||
     result.value.configurationRevision !== configurationRevision
   )
-    throw new ContractValidationError("Suite session configuration changed");
+    throw new ContractValidationError(
+      "Automation session configuration changed",
+    );
+  if (effect === "send") requireNoFileProtocol(result.value);
   return cursor;
 }
 

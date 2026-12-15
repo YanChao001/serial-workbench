@@ -55,8 +55,9 @@ import {
   builtinCommandSequenceAction,
   commandSequenceAction,
   readSequenceCursor,
-  readSuiteCaseCursor,
+  readAutomationCursor,
 } from "./sequence-workbench-model";
+import { requireNoFileProtocol } from "./session-write";
 import { RepeatSendTool } from "./repeat-send-tool";
 import { CalendarScheduleTool } from "./calendar-schedule-tool";
 import { calendarActionIds } from "./calendar-tool-model";
@@ -926,6 +927,7 @@ export function WorkbenchTools({
                       current.value.revision !== session.revision
                     )
                       throw { code: "REVISION_CONFLICT" };
+                    requireNoFileProtocol(current.value);
                     return input;
                   },
                 }
@@ -950,11 +952,12 @@ export function WorkbenchTools({
                   scope: key,
                   invoke: host.invoke,
                   checkAction: host.checkAction,
-                  async prepare(definition, signal) {
-                    const startEventSeq = await readSuiteCaseCursor(
+                  async prepare(definition, effect, signal) {
+                    const startEventSeq = await readAutomationCursor(
                       connection,
                       access.target,
                       session.configurationRevision,
+                      effect,
                       signal,
                     );
                     const input: HostInvocation = {
@@ -1006,10 +1009,11 @@ export function WorkbenchTools({
                     invoke: host.invoke,
                     cancel: cursorAccess.cancel,
                     async prepareCase(definition, signal) {
-                      const startEventSeq = await readSuiteCaseCursor(
+                      const startEventSeq = await readAutomationCursor(
                         connection,
                         cursorAccess.target,
                         session.configurationRevision,
+                        "send",
                         signal,
                       );
                       await requireAllowed(
