@@ -108,6 +108,9 @@ export function workbenchToolLabels(t: Translate) {
   const devices: DeviceLibraryLabels = {
     onlineDevices: t("workbench.tools.onlineDevices"),
     deviceIdentity: t("workbench.tools.deviceIdentity"),
+    deviceSource: t("workbench.tools.deviceSource"),
+    portSerialNumber: t("workbench.tools.portSerialNumber"),
+    transportName: (transport) => t(`workbench.transport.${transport}`),
     offlineDevice: t("workbench.tools.offlineDevice"),
     noDevices: t("workbench.noDevices"),
     loading: t("common.loading"),

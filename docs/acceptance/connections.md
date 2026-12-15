@@ -42,6 +42,10 @@
 
 [真实 MCP 子进程](../../crates/mcp/tests/stdio_roundtrip.rs)在同一会话取得独占租约，普通发送不带租约 ID。排队 100 毫秒到期，操作返回 `interrupted`，发送结果为 `rejected` 与 `QUEUE_TIMEOUT`。1 秒后端写入预算未动用，接受与未知范围均为空。释放租约不会补发过期请求。再次明确发送时，虚拟后端只收到一次 `OK`。定向复验用 `sdk_stdio_queue_timeout_does_not_write_after_exclusive_lease_release`。
 
+## 设备信息来源（DIAG-03）
+
+设备库按当前条目的连接类型和 Host ID 标明来源。用两台主机的同名端口核对来源，切换设备时检查制造商和驱动随条目刷新。串口身份中的端口序列号、VID/PID 和拓扑路径来自枚举指纹。核对重绑时，两侧应使用相同的字段含义。USB 转串口适配器的序列号不能用来推断下游固件串号。完整 USB 树、固件查询与供电遥测仍待接入，电压和电流须有仪器测量依据。
+
 ## 端口枚举与友好名（CONN-01）
 
 在目标系统运行 `cargo test --locked -p serial-workbench-host --test serial_backend`。用两只同型号适配器核对 Host 只读枚举，并在配对的工作台分别选中两个端口，比较端口名、友好名称、制造商和驱动。Windows 以 `Win32_PnPEntity` 的端口名称、制造商及按设备实例连接的 `Win32_PnPSignedDriver` 提供商与版本作为独立来源。Linux 以 tty 对应的 sysfs 和 USB 祖先取值，macOS 读取 IOKit 注册表。

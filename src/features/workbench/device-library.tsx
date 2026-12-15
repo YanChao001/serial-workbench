@@ -53,6 +53,8 @@ export type DeviceLibraryLabels = Record<
   | "serialNumber"
   | "topologyPath"
   | "identityEvidence"
+  | "deviceSource"
+  | "portSerialNumber"
   | "recentConnections"
   | "favorites"
   | "noRecent"
@@ -74,6 +76,7 @@ export type DeviceLibraryLabels = Record<
   rebindTargetChanged: string;
   onlineDevices: string;
   deviceIdentity: string;
+  transportName: (transport: DeviceFingerprint["transport"]) => string;
   offlineDevice: string;
   noDevices: string;
   loading: string;
@@ -702,6 +705,10 @@ function DeviceSummary({
       )}
       <DeviceFacts
         rows={[
+          [
+            labels.deviceSource,
+            `${labels.transportName(device.fingerprint.transport)} · ${device.hostId}`,
+          ],
           [labels.manufacturer, device.manufacturer],
           [labels.driver, device.driver],
         ]}
@@ -760,17 +767,23 @@ function identityRows(
   fingerprint: DeviceFingerprint,
   labels: DeviceLibraryLabels,
 ) {
+  const serial = fingerprint.transport === "serial";
   const evidence =
     fingerprint.transport === "virtual"
       ? labels.virtualDevice
       : {
-          serialNumber: labels.serialIdentity,
+          serialNumber: serial
+            ? labels.portSerialNumber
+            : labels.serialIdentity,
           topology: labels.topologyIdentity,
           unreliable: labels.unknownIdentity,
         }[fingerprint.evidence];
   return [
     [labels.identityEvidence, evidence],
-    [labels.serialNumber, fingerprint.serialNumber],
+    [
+      serial ? labels.portSerialNumber : labels.serialNumber,
+      fingerprint.serialNumber,
+    ],
     [labels.usbVid, fingerprint.vid?.toString(16).padStart(4, "0")],
     [labels.usbPid, fingerprint.pid?.toString(16).padStart(4, "0")],
     [labels.topologyPath, fingerprint.topologyPath],

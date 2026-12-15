@@ -167,7 +167,12 @@ it("shows the selected port's friendly name and reported metadata, with readable
   const detail = within(
     screen.getByRole("dialog", { name: deviceLabels.deviceIdentity }),
   );
+  expect(screen.getByText("serial · host")).toBeVisible();
   expect(detail.getByText("serial-42")).toBeVisible();
+  expect(
+    detail.getByText(deviceLabels.portSerialNumber, { selector: "dt" }),
+  ).toBeVisible();
+  expect(detail.queryByText(deviceLabels.serialIdentity)).toBeNull();
   expect(detail.getByText("usb/1/2")).toBeVisible();
   expect(detail.queryByRole("textbox")).not.toBeInTheDocument();
   fireEvent.keyDown(document, { key: "Escape" });
