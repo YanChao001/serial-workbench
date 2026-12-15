@@ -2436,6 +2436,10 @@ export const en = {
     "Host {host} · Session {session} · Epoch {epoch}",
   "trustedScript.output": "Script output",
   "trustedScript.stop": "Stop",
+  "trustedScript.reading": "Reading script output…",
+  "trustedScript.readAgain": "Read output again",
+  "trustedScript.failure": "Script error",
+  "trustedScript.returnValue": "Return value",
   "trustedScript.readError": "The script result could not be read.",
   "trustedScript.sourceChanged":
     "The source changed. Review and confirm the script again.",

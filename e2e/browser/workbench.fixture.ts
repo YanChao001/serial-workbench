@@ -279,6 +279,7 @@ export type WorkbenchFixture = {
   automationProtocolLease?: "active" | "revoking";
   automationCursorScope?: string;
   automationObserveFailures: number;
+  automationReadFailures: number;
   denyAutomationObservation?: boolean;
   finishAutomationCancellation: () => void;
   automationRuleReplyHeld: "preflight" | "admission" | "cancelCheck" | null;
@@ -1798,6 +1799,7 @@ export async function seedWorkbenchFixture(
       },
       automationCursorPosition: "0",
       automationObserveFailures: 0,
+      automationReadFailures: 0,
       emitRuleOperation(markMatched = false) {
         if (!automationOperation?.actionId.endsWith(".rule"))
           throw new Error("Expected published rule");
@@ -2335,15 +2337,28 @@ export async function seedWorkbenchFixture(
                     },
                   },
             };
-            automationFile = JSON.stringify(
-              window.confirmedFrameCodec
-                ? await window.confirmedFrameCodec(intent)
-                : {
-                    kind: "completed",
-                    logs: ["echo"],
-                    value: { bytes: "00 FF" },
-                  },
-            );
+            const scriptOutput = window.confirmedFrameCodec
+              ? await window.confirmedFrameCodec(intent)
+              : {
+                  kind: "completed",
+                  logs: ["echo"],
+                  value: { bytes: "00 FF" },
+                };
+            if (
+              !held &&
+              scriptOutput &&
+              typeof scriptOutput === "object" &&
+              "kind" in scriptOutput &&
+              scriptOutput.kind === "failed"
+            ) {
+              automationOperation.state = "failed";
+              automationOperation.error = {
+                code: "SCRIPT_EXECUTION_FAILED",
+                message: "Script execution failed",
+                retryable: false,
+              };
+            }
+            automationFile = JSON.stringify(scriptOutput);
             return automationOperation;
           }
           const nativeSequence = command === "host_connection_sequence_intent";
@@ -4450,6 +4465,17 @@ export async function seedWorkbenchFixture(
                 query.actionId === "file.read" &&
                 query.target.id === automationOperation.operationId
               ) {
+                if (fixture.automationReadFailures > 0) {
+                  fixture.automationReadFailures--;
+                  return {
+                    ok: false,
+                    error: {
+                      code: "HOST_BUSY",
+                      message: "Read busy",
+                      retryable: true,
+                    },
+                  };
+                }
                 const bytes = new TextEncoder().encode(automationFile);
                 const digest = new Uint8Array(
                   await crypto.subtle.digest("SHA-256", bytes),

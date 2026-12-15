@@ -57,7 +57,7 @@ type Draft = {
   breakpoints: number[];
 };
 type Confirmation = { scope: { key: string }; intent: LocalScriptIntent };
-type Result = { operationId: string; text: string };
+type Result = { logs: string[]; failed: boolean; text: string };
 const initial: Draft = { source: "", language: "js", breakpoints: [] };
 const encoder = new TextEncoder();
 
@@ -65,7 +65,7 @@ async function readResult(
   operation: Operation,
   read: HostContextValue["readFile"],
   signal: AbortSignal,
-) {
+): Promise<Result> {
   const reference =
     operation.result?.kind === "reference"
       ? operation.result.value.resultRef
@@ -92,10 +92,94 @@ async function readResult(
   )
     throw new ContractValidationError("Invalid script logs");
   if (result.kind === "failed" && typeof result.message === "string")
-    return [...logs, result.message].join("\n");
+    return {
+      logs,
+      failed: true,
+      text:
+        typeof result.code === "string" && result.code
+          ? result.code + "\n" + result.message
+          : result.message,
+    };
   if (result.kind !== "completed" || !Object.hasOwn(result, "value"))
     throw new ContractValidationError("Invalid script result");
-  return [...logs, JSON.stringify(result.value, null, 2)].join("\n");
+  return { logs, failed: false, text: JSON.stringify(result.value, null, 2) };
+}
+
+function ScriptOutput({
+  operation,
+  read,
+}: {
+  operation: Operation;
+  read: HostContextValue["readFile"];
+}) {
+  const { t } = useI18n();
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<Result | null>();
+  const load = useEffectEvent(async (signal: AbortSignal) => {
+    try {
+      const value = await readResult(operation, read, signal);
+      if (!signal.aborted) setResult(value);
+    } catch {
+      if (!signal.aborted) setResult(null);
+    }
+  });
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [attempt]);
+  if (result === undefined)
+    return (
+      <p className="text-sm text-muted-foreground">
+        {t("trustedScript.reading")}
+      </p>
+    );
+  if (!result)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="alert">{t("trustedScript.readError")}</p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setResult(undefined);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {t("trustedScript.readAgain")}
+        </Button>
+      </div>
+    );
+  const label = t(
+    result.failed ? "trustedScript.failure" : "trustedScript.returnValue",
+  );
+  return (
+    <div className="grid min-w-0 gap-1 text-xs">
+      {result.logs.length > 0 && (
+        <>
+          <h4 className="font-medium">{t("scriptEditor.log")}</h4>
+          <ol
+            aria-label={t("scriptEditor.log")}
+            tabIndex={0}
+            className="max-h-[20dvh] list-decimal overflow-auto rounded-md border py-1 ps-8 pe-2 font-mono wrap-anywhere whitespace-pre-wrap"
+          >
+            {result.logs.map((line, index) => (
+              <li key={index}>{line}</li>
+            ))}
+          </ol>
+        </>
+      )}
+      <h4 className="font-medium">{label}</h4>
+      <pre
+        aria-label={label}
+        tabIndex={0}
+        className="max-h-[30dvh] overflow-auto rounded-md border p-2 wrap-anywhere whitespace-pre-wrap"
+      >
+        {result.text}
+      </pre>
+    </div>
+  );
 }
 
 export default function TrustedScriptTool({
@@ -133,8 +217,6 @@ export default function TrustedScriptTool({
   const [debugIntent, setDebugIntent] = useState<LocalScriptIntent>();
   const [busy, setBusy] = useState<"preparing" | "submitting">();
   const [stopping, setStopping] = useState<string>();
-  const [result, setResult] = useState<Result>();
-  const [readFailure, setReadFailure] = useState<string>();
   const [error, setError] = useState<unknown>();
   const [stopError, setStopError] = useState<{
     id: string;
@@ -277,22 +359,6 @@ export default function TrustedScriptTool({
     void observe(controller.signal);
     return () => controller.abort();
   }, [waitingId]);
-
-  const load = useEffectEvent(async (key: string, signal: AbortSignal) => {
-    if (!operation) return;
-    try {
-      const text = await readResult(operation, read, signal);
-      if (!signal.aborted) setResult({ operationId: key, text });
-    } catch {
-      if (!signal.aborted) setReadFailure(key);
-    }
-  });
-  useEffect(() => {
-    if (!resultKey) return;
-    const controller = new AbortController();
-    void load(resultKey, controller.signal);
-    return () => controller.abort();
-  }, [resultKey]);
 
   function update(next: Draft) {
     setDraft(next);
@@ -584,13 +650,8 @@ export default function TrustedScriptTool({
               {nativeErrorText(operation.error, t)}
             </p>
           )}
-          {resultKey && result?.operationId === resultKey && (
-            <pre className="max-h-[30dvh] overflow-auto rounded-md border p-2 text-xs wrap-anywhere whitespace-pre-wrap">
-              {result.text}
-            </pre>
-          )}
-          {resultKey && readFailure === resultKey && (
-            <p role="alert">{t("trustedScript.readError")}</p>
+          {resultKey && (
+            <ScriptOutput key={resultKey} operation={operation} read={read} />
           )}
         </section>
       )}
