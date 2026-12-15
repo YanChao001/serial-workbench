@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Operation, Target } from "@serial-workbench/contracts";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { SuiteResponseFault } from "./suite-response-fault";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
@@ -122,6 +123,7 @@ export function TestSuiteTool({
   const id = useId();
   const { definition, saved } = draft;
   const [progress, setProgress] = useState<TestSuiteReport>();
+  const [simulate, setSimulate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [fileBusy, setFileBusy] = useState(false);
@@ -180,6 +182,7 @@ export function TestSuiteTool({
     const lifetime = scope.current?.signal;
     if (
       !lifetime ||
+      simulate ||
       !access ||
       !actionId ||
       !parsed.suite ||
@@ -504,7 +507,16 @@ export function TestSuiteTool({
           {t("testSuite.dataExample")}
         </Button>
         <Button
+          variant="outline"
+          aria-pressed={simulate}
+          disabled={busy || fileBusy || (!simulate && !parsed.suite)}
+          onClick={() => setSimulate(!simulate)}
+        >
+          {t("responseFault.title")}
+        </Button>
+        <Button
           disabled={
+            simulate ||
             !access ||
             !actionId ||
             !parsed.suite ||
@@ -522,6 +534,14 @@ export function TestSuiteTool({
           </Button>
         )}
       </div>
+      {simulate && parsed.suite && (
+        <SuiteResponseFault
+          key={definition}
+          suite={parsed.suite}
+          disabled={fileBusy}
+          onSave={(json) => void save("response-fault.json", json)}
+        />
+      )}
       {csvCases.length > 0 && (
         <details>
           <summary>{t("testSuite.csvInputs")}</summary>

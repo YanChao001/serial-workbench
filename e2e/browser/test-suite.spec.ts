@@ -40,6 +40,141 @@ async function suiteCalls(page: Page) {
   );
 }
 
+test("Chinese offline simulation uses the expanded CSV row without opening a port", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "zh" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "工作区菜单", exact: true })
+    .press("ArrowDown");
+  await page.getByRole("menuitem", { name: "测试套件", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "测试套件", exact: true });
+  await dialog.getByRole("button", { name: "载入数据驱动示例" }).click();
+  await dialog.getByRole("button", { name: "离线应答错误注入" }).click();
+  const panel = dialog.getByRole("group", { name: "离线应答错误注入" });
+  await expect(panel).toContainText("+0 ms · 52");
+  await panel.getByRole("combobox", { name: "应答样本" }).click();
+  await page.getByRole("option", { name: /第 2 轮/ }).click();
+  await expect(panel).toContainText("+0 ms · 55");
+  await panel.getByRole("button", { name: "导出异常样本" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  const [file] = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports,
+  );
+  expect(JSON.parse(file!.content)).toMatchObject({
+    round: 2,
+    source: { kind: "csv", row: 3 },
+    expectedHex: "54",
+    frames: [{ atMs: 0, hex: "55" }],
+  });
+  await expect(dialog.getByRole("button", { name: "运行套件" })).toBeDisabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  expect(await suiteCalls(page)).toEqual([]);
+});
+
+test("offline response faults preview the selected case without dispatching the suite", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  const dialog = await openSuite(page);
+  const suite = dialog.getByRole("textbox", {
+    name: "Test suite definition (JSON)",
+  });
+  const step = {
+    kind: "send",
+    hex: "01",
+    expect: { hex: "A5 01 02 00 A6", timeoutMs: 50 },
+  };
+  const definition = JSON.stringify({
+    version: 1,
+    name: "Bench",
+    cases: [
+      { name: "Skipped", skip: true, sequence: { version: 1, steps: [step] } },
+      { name: "Sensor", sequence: { version: 1, steps: [step] } },
+    ],
+  });
+  await suite.fill(definition);
+  const run = dialog.getByRole("button", { name: "Run suite", exact: true });
+  const toggle = dialog.getByRole("button", {
+    name: "Offline response faults",
+  });
+  await expect(run).toBeEnabled();
+  await toggle.click();
+  await expect(run).toBeDisabled();
+  const preview = dialog.getByRole("group", {
+    name: "Offline response faults",
+  });
+  await expect(
+    preview.getByRole("combobox", { name: "Response sample" }),
+  ).toContainText("Sensor");
+  await expect(preview).toContainText("+0 ms · A4 01 02 00 A6");
+  const bit = preview.getByRole("spinbutton", { name: /Bit \(/ });
+  await bit.fill("8");
+  await expect(preview.getByRole("alert")).toBeVisible();
+  await expect(
+    preview.getByRole("button", { name: "Export fault sample" }),
+  ).toHaveCount(0);
+  await bit.fill("7");
+  await expect(preview).toContainText("+0 ms · 25 01 02 00 A6");
+  async function choose(name: string) {
+    await preview.getByRole("combobox", { name: "Fault type" }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  }
+  await choose("Invert checksum byte");
+  await expect(preview).toContainText("+0 ms · A5 01 02 00 59");
+  await choose("Drop reply");
+  await expect(preview.getByRole("status")).toHaveText(
+    "Timed out without a reply",
+  );
+  await expect(preview.getByRole("listitem")).toHaveCount(0);
+  await choose("Duplicate reply");
+  await expect(preview.getByRole("listitem")).toHaveCount(2);
+  await choose("Delay reply");
+  await expect(preview.getByRole("status")).toHaveText(
+    "Reply arrives after the timeout",
+  );
+  await preview.getByRole("spinbutton").fill("50");
+  await expect(preview.getByRole("status")).toHaveText(
+    "One reply within the timeout",
+  );
+  await preview.getByRole("button", { name: "Export fault sample" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  const [file] = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports,
+  );
+  expect(file?.name).toBe("response-fault.json");
+  expect(JSON.parse(file!.content)).toMatchObject({
+    kind: "offline-response-fault",
+    case: "Sensor",
+    round: 2,
+    step: 1,
+    expectedHex: "A5 01 02 00 A6",
+    fault: { kind: "delay", milliseconds: 50 },
+    frames: [{ atMs: 50, hex: "A5 01 02 00 A6" }],
+    outcome: "matched",
+  });
+  await expect(suite).toHaveValue(definition);
+  await expect(run).toBeDisabled();
+  await toggle.click();
+  await expect(run).toBeEnabled();
+  expect(await suiteCalls(page)).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("the workbench runs ordered cases and exports reports and trends from two actual runs", async ({
   page,
 }) => {
