@@ -204,6 +204,11 @@ it("uses explicit CSV timing, preserves a cancelled selection, and displays exac
   expect(screen.getByText("BREAK")).toBeInTheDocument();
   expect(screen.getByText("Start bit")).toBeInTheDocument();
   expect(screen.getByText("Stop bit 1")).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("switch", { name: "List only anomalies in this segment" }),
+  );
+  expect(screen.getByText("BREAK")).toBeInTheDocument();
+  expect(screen.queryByText("0x53")).toBeNull();
 });
 
 it("rejects a result from another Host before reading its file", async () => {

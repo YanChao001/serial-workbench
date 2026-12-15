@@ -2531,6 +2531,10 @@ export const en = {
   "workbench.uart.pending.decode": "Decoding UART…",
   "workbench.uart.timeline": "Source tick timeline",
   "workbench.uart.clock": "{tick} / {divisor} fs per tick",
+  "workbench.uart.anomalyCount": "Anomalies: {count} of {total} events",
+  "workbench.uart.onlyAnomalies": "List only anomalies in this segment",
+  "workbench.uart.noAnomalies":
+    "No frame errors, BREAKs or glitches in this channel for this segment.",
   "workbench.uart.noEvents": "No UART frames or line events in this channel.",
   "workbench.uart.next": "Next segment",
   "workbench.uart.frame": "Frame",

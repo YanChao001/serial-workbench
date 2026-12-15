@@ -67,6 +67,8 @@
 
 ## 离线 UART 波形包（DIAG-08）
 
+**按段定位异常。** 帧摘要直接显示错误原因。开启「仅列出本段异常」后，列表保留错误帧、BREAK 和毛刺，每个事件只计一次，时间轴仍显示全部事件。用[双向 CSV 和 VCD](../../e2e/browser/uart-waveform.spec.ts)核对 17 个事件中只列出 RX 末尾截断帧，展开可查第 1781 个采样点。切换筛选不重新解码。无异常时仍可翻段，按原游标从 48 帧继续到余下 8 帧。
+
 `swb.reference.uart-waveform.inspect` 接收 `format` 和原文件的 `captureBase64`。选 `csv` 时另传十进制字符串 `sampleRateHz`。支持 VCD 的一位数字变量、分层作用域、位索引和 `s` 至 `fs` 的 timescale，以及带表头的数字 CSV。按样本导出时首列用 `Sample Number`、`Sample Index` 或 `Sample`。按数字状态变化导出时首列用 `Time [s]`，支持精确十进制秒。保留 CSV 采样编号缺口、VCD 停止采集区间及 `X/Z`。单次输入上限为 384 KiB。
 
 `swb.reference.uart-waveform.decode` 在相同输入上增加 `rx`、`tx` 中至少一个通道名，以及 `uart`。`baud` 为十进制字符串，数据位可选 5–8，校验支持无、奇、偶、mark、space，停止位支持 `"1"`、`"1.5"`、`"2"`，`inverted` 控制极性。结果按方向报告起始位、数据位、校验位和停止位的采样 tick，并区分 BREAK、毛刺、校验或停止位错误、未知和截断。时钟描述中的每 tick 时长是 `tickFs / tickDivisor` 飞秒。每路最多返回 48 个区间，续页向同一输入传相应的 `rxAfter` 或 `txAfter`，值为上一页的 `nextTick`。

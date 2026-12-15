@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useId, useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/providers/i18n";
 import type { MessageKey } from "@/i18n/zh-CN";
 import type {
@@ -18,10 +19,13 @@ function position(tick: string, first: bigint, span: bigint) {
   return Number(((BigInt(tick) - first) * 10_000n) / span) / 100;
 }
 
+function isAnomaly(event: WaveformEvent) {
+  return event.kind !== "frame" || event.errors.length > 0;
+}
+
 function eventColor(event: WaveformEvent) {
   if (event.kind === "break") return "bg-destructive";
-  if (event.kind === "glitch" || event.errors.length)
-    return "bg-muted-foreground";
+  if (isAnomaly(event)) return "bg-muted-foreground";
   return "bg-primary";
 }
 
@@ -42,11 +46,17 @@ export function UartWaveformResult({
 }) {
   const { t } = useI18n();
   const label = useId();
+  const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const lanes = [
     { direction: "RX", name: rx, lane: page.rx },
     { direction: "TX", name: tx, lane: page.tx },
   ];
   const events = [...(page.rx?.events ?? []), ...(page.tx?.events ?? [])];
+  const rows = lanes.map(({ direction, name, lane }) => ({
+    direction,
+    name,
+    events: onlyAnomalies ? lane?.events.filter(isAnomaly) : lane?.events,
+  }));
   let first = events.length
     ? BigInt(events[0]!.startTick)
     : BigInt(clock.startTick);
@@ -119,44 +129,67 @@ export function UartWaveformResult({
             ),
         )}
       </div>
-      {lanes.map(
-        ({ direction, name, lane }) =>
-          lane && (
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <label className="flex items-center gap-2">
+          <Switch
+            checked={onlyAnomalies}
+            onCheckedChange={setOnlyAnomalies}
+            aria-describedby={label + "-count"}
+          />
+          {t("workbench.uart.onlyAnomalies")}
+        </label>
+        <span
+          aria-live="polite"
+          id={label + "-count"}
+          className="text-muted-foreground tabular-nums"
+        >
+          {t("workbench.uart.anomalyCount", {
+            count: events.filter(isAnomaly).length,
+            total: events.length,
+          })}
+        </span>
+      </div>
+      {rows.map(
+        ({ direction, name, events: visible }) =>
+          visible && (
             <section
               key={direction}
               className="min-w-0 space-y-1"
               aria-label={direction}
             >
               <h4 className="break-all text-sm font-medium">
-                {direction} {name}
+                {name && name.toUpperCase() !== direction
+                  ? `${direction} · ${name}`
+                  : direction}
               </h4>
-              {lane.events.length ? (
+              {visible.length ? (
                 <ul className="divide-y rounded-md border text-sm">
-                  {lane.events.map((event) => (
+                  {visible.map((event) => (
                     <li key={event.startTick} className="min-w-0 px-2 py-1">
                       <details>
-                        <summary className="cursor-pointer break-all focus-visible:outline-ring">
+                        <summary className="cursor-pointer wrap-anywhere focus-visible:outline-ring">
                           <span className="font-mono font-medium">
                             {eventName(event)}
                           </span>{" "}
                           <span className="font-mono text-xs text-muted-foreground">
                             {event.startTick}–{event.endTick}
                           </span>
+                          {event.kind === "frame" &&
+                            event.errors.map((error) => (
+                              <span
+                                key={error}
+                                className="block text-xs text-destructive"
+                              >
+                                {t(frameErrors[error]!)}
+                              </span>
+                            ))}
                         </summary>
                         {event.kind === "frame" && (
                           <>
-                            {event.errors.length > 0 ? (
-                              <ul className="py-1 text-xs text-destructive">
-                                {event.errors.map((error) => (
-                                  <li key={error}>{t(frameErrors[error]!)}</li>
-                                ))}
-                              </ul>
-                            ) : (
-                              parity && (
-                                <p className="py-1 text-xs">
-                                  {t("workbench.uart.parityValid")}
-                                </p>
-                              )
+                            {parity && !event.errors.length && (
+                              <p className="py-1 text-xs">
+                                {t("workbench.uart.parityValid")}
+                              </p>
                             )}
                             <ol className="flex flex-wrap gap-1 py-1">
                               {event.bits.map((bit, index) => (
@@ -193,7 +226,11 @@ export function UartWaveformResult({
                 </ul>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {t("workbench.uart.noEvents")}
+                  {t(
+                    onlyAnomalies
+                      ? "workbench.uart.noAnomalies"
+                      : "workbench.uart.noEvents",
+                  )}
                 </p>
               )}
             </section>
