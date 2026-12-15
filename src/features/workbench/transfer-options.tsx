@@ -36,6 +36,7 @@ import type {
 } from "@/providers/host-context";
 
 import { useToolActionAvailability } from "./use-tool-action-availability";
+import { transferPacing } from "./transfer-pacing";
 import { useTransferFileDrop } from "./use-transfer-file-drop";
 import type { ObserveFileTransfer } from "./use-manual-send-recording";
 import { useBrowserFileDrop } from "./use-browser-file-drop";
@@ -69,6 +70,7 @@ export type TransferOptionsLabels = Record<
   basic: string;
   advanced: string;
   fileSize: string;
+  pacing: (chunks: string, delayMs: string) => string;
   operationText: OperationText;
   browserFile: {
     unavailable: string;
@@ -225,14 +227,22 @@ function TransferOptionsForm({
     (!isHandoff || length > 0n) &&
     offset + length <= total &&
     offset + length <= U64_MAX;
-  const validOptions =
-    chunk !== undefined &&
-    chunk > 0n &&
-    rate !== undefined &&
-    rate > 0n &&
-    interval !== undefined &&
-    wait !== undefined &&
-    wait > 0n;
+  // 与 Host validate_pacing 和 DurationMs 保持一致，在上传或提交前提示越界参数。
+  const validChunk = chunk !== undefined && chunk > 0n && chunk <= 16_384n;
+  const validRate = rate !== undefined && rate > 0n && rate <= 16_777_216n;
+  const validInterval = interval !== undefined && interval <= 2_147_483_647n;
+  const validWait = wait !== undefined && wait > 0n && wait <= 2_147_483_647n;
+  const validOptions = validChunk && validRate && validInterval && validWait;
+  const invalidFields: Partial<Record<keyof TransferDraft, boolean>> = {
+    chunkBytes: !validChunk,
+    bytesPerSecond: !validRate,
+    interChunkMs: !validInterval,
+    writeWaitMs: !validWait,
+  };
+  const pacing =
+    validRange && validOptions
+      ? transferPacing(length, chunk, rate, interval)
+      : undefined;
   const desktopSample = useDesktopTransferSample(
     source,
     validRange ? offset : undefined,
@@ -415,6 +425,7 @@ function TransferOptionsForm({
         <span>{labels[field]}</span>
         <Input
           inputMode="numeric"
+          aria-invalid={invalidFields[field]}
           value={draft[field] ?? ""}
           onChange={(event) =>
             setDraft((current) => ({ ...current, [field]: event.target.value }))
@@ -584,12 +595,21 @@ function TransferOptionsForm({
               )}
             </div>
           </fieldset>
-          {sourceName && !validOptions && (
-            <p role="status">{labels.invalidTransferOptions}</p>
-          )}
           {!isBrowser && desktopPreview}
         </TabsContent>
       </Tabs>
+      {!validOptions ? (
+        <p role="status" className="text-sm text-destructive">
+          {labels.invalidTransferOptions}
+        </p>
+      ) : pacing ? (
+        <p
+          role="status"
+          className="text-sm tabular-nums text-muted-foreground wrap-anywhere"
+        >
+          {labels.pacing(String(pacing.chunks), String(pacing.delayMs))}
+        </p>
+      ) : null}
       {current && (
         <>
           <output role="status">
