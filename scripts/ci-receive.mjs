@@ -87,12 +87,15 @@ export function inputTiming(sample, browser) {
     checkTaskSplit(all, before, from, first.atMs - start, end - first.atMs);
   }
   if (work) {
+    if (work.dispatchTimingVersion !== undefined)
+      assert.equal(work.dispatchTimingVersion, 1);
     // 输入区间只记录非零耗时。复用末批读取的交集校验，兼容旧收据。
     for (const [phase, elapsed] of [
       [work.queue, queueMs],
       [work.afterDelivery, nextFrameMs - deliveredMs],
     ]) {
       if (!phase) continue;
+      if (work.dispatchTimingVersion === 1) checkDispatch(phase, elapsed);
       checkFollow({
         elapsed,
         layout: phase.layout ?? 0,
@@ -173,6 +176,33 @@ function checkIntersection(elapsed, left, right, overlap) {
   assert(Number.isFinite(overlap) && overlap >= 0);
   assert(overlap <= Math.min(left, right) + 1e-6);
   assert(left + right - overlap <= elapsed + 1e-6);
+}
+
+// 旧收据只有各自总时长，无法从总时长还原派发和主帧的交集。
+function checkDispatch(
+  {
+    dispatch = 0,
+    frameTask = 0,
+    layout = 0,
+    shapeText = 0,
+    dispatchLayout = 0,
+    dispatchShape = 0,
+    frameTaskShape = 0,
+    dispatchFrameShape = 0,
+  },
+  elapsed,
+) {
+  for (const value of [dispatch, frameTask, layout, shapeText])
+    assert(Number.isFinite(value) && value >= 0 && value <= elapsed + 1e-6);
+  checkIntersection(elapsed, dispatch, layout, dispatchLayout);
+  checkIntersection(elapsed, dispatch, shapeText, dispatchShape);
+  checkIntersection(elapsed, frameTask, shapeText, frameTaskShape);
+  checkIntersection(
+    shapeText,
+    dispatchShape,
+    frameTaskShape,
+    dispatchFrameShape,
+  );
 }
 
 function checkReceiveShape(timing, elapsed) {

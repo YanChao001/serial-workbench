@@ -402,6 +402,19 @@ export function summarizeReceiveTrace(
     groups.get("shapeText"),
   );
   groups.set("forcedShape", forcedShape);
+  // 派发可嵌在主帧中，保留共有的整形区间。只统计时间交集，不推断触发来源。
+  const dispatch = groups.get("dispatch");
+  const frameTaskShape = intersectSpans(
+    groups.get("frameTask"),
+    groups.get("shapeText"),
+  );
+  groups.set("dispatchLayout", intersectSpans(dispatch, groups.get("layout")));
+  groups.set(
+    "dispatchShape",
+    intersectSpans(dispatch, groups.get("shapeText")),
+  );
+  groups.set("frameTaskShape", frameTaskShape);
+  groups.set("dispatchFrameShape", intersectSpans(dispatch, frameTaskShape));
   // 只保留按键与编辑事件类型，不保存键值、正文或跟踪参数。
   const keydowns = groups.get("keydown");
   for (const type of editEvents) {
@@ -518,6 +531,7 @@ export function summarizeReceiveTrace(
     );
     const firstWrite = writes.find(({ atMs }) => atMs >= deliveredMs);
     sample.mainThreadMs = {
+      dispatchTimingVersion: 1,
       ...(appends.length && { appends: writes }),
       ...(queuedWrite && {
         queueBeforeAppend: windowMs(eventMs, queuedWrite.atMs),
