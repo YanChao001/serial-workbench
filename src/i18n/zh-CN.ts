@@ -2667,6 +2667,8 @@ export const zhCN = {
   "commandSequence.completed": "命令序列已完成。",
   "commandSequence.progress": "已完成 {count} 步",
   "commandSequence.submitting": "正在向 Host 提交序列…",
+  "commandSequence.writeStopped":
+    "序列已停止，本次写入未重试。再次发送前请核对设备状态。",
   "commandSequence.receipts": "写入回执",
   "commandSequence.stoppedAt": "停止位置 {path}",
   "commandSequence.rxRange": "接收字节 [{start}, {end})",

@@ -60,6 +60,27 @@ function previewFrame(
   return byte.toString(16).padStart(2, "0");
 }
 
+// Store only the assertion, never the request bytes, file bindings or credential references.
+export function sequenceAssertions(steps: readonly SequencePreviewStep[]) {
+  const assertions = new Map<
+    string,
+    { response: Uint8Array; timeoutMs: number }
+  >();
+  function collect(items: readonly SequencePreviewStep[]) {
+    for (const step of items) {
+      if (step.kind !== "send" || !step.expect) continue;
+      const { bytes, timeoutMs, retry, onMatch, onTimeout } = step.expect;
+      assertions.set(step.path, { response: bytes, timeoutMs });
+      for (const attempt of retry)
+        assertions.set(attempt.path, { response: attempt.response, timeoutMs });
+      if (onMatch) collect(onMatch);
+      if (onTimeout) collect(onTimeout);
+    }
+  }
+  collect(steps);
+  return assertions;
+}
+
 export function inspectSequenceDraft(definition: string): SequenceDraft {
   if (
     definition.length > commandSequenceMaxBytes ||

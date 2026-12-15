@@ -538,6 +538,7 @@ export async function seedWorkbenchFixture(
       firstScriptCompletes?: boolean;
       delayAutomationCheck?: number;
       sequenceRetry?: boolean;
+      sequenceWriteUnconfirmed?: boolean;
       connectionReport?: { steps: unknown[]; [key: string]: unknown };
       sequenceSuiteOutcomes?: ("passed" | "failed" | "written")[];
     };
@@ -3773,6 +3774,20 @@ export async function seedWorkbenchFixture(
                       byteStart: "2",
                       byteEnd: "8",
                     },
+                  });
+                }
+                if (sequence && automation.sequenceWriteUnconfirmed) {
+                  automationFile = JSON.stringify({
+                    outcome: "transmit_unconfirmed",
+                    completedSteps: 0,
+                    stoppedAt: "$.steps[0]",
+                    attempts: [
+                      {
+                        path: "$.steps[0]",
+                        operationId: "sequence-tx-1",
+                        outcome: "transmit_unconfirmed",
+                      },
+                    ],
                   });
                 }
                 if (suite) {
