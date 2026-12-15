@@ -1,3 +1,4 @@
+import { FieldColumnsSummary } from "./field-columns-summary";
 import { useId } from "react";
 import type {
   TerminalMode,
@@ -67,6 +68,12 @@ export function WorkspaceConfigurationSummary({
             ? t("workbench.tools.compactPanel")
             : `${panelHeight} px`}
         </p>
+        {workspace.layout.fieldColumns && (
+          <p>
+            {t("workbench.columns.title")} ·{" "}
+            <FieldColumnsSummary columns={workspace.layout.fieldColumns} />
+          </p>
+        )}
       </details>
       {workspace.views.length > 0 && (
         <div className="grid min-w-0 gap-1">

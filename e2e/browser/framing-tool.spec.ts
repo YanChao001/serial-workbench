@@ -26,6 +26,7 @@ async function openVerifiedFrame(
   page: Page,
   bytes = [0xaa, 24, 24],
   script?: ActionSpec,
+  prepareWorkspace?: () => Promise<void>,
 ) {
   const hex = bytes
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -94,6 +95,7 @@ async function openVerifiedFrame(
     automation: script ? { action: script, state: "ready" } : undefined,
   });
   await page.goto("./#/");
+  await prepareWorkspace?.();
   await page
     .getByRole("button", { name: "Open Virtual serial", exact: true })
     .click();
@@ -208,6 +210,86 @@ test("a verified session frame populates a codec or inserts at the cursor withou
       actionId,
     ),
   ).toEqual({ native: [], generic: [] });
+});
+
+test("workspace field columns survive reload and apply to a live table", async ({
+  page,
+}) => {
+  const { dialog } = await openVerifiedFrame(
+    page,
+    undefined,
+    undefined,
+    async () => {
+      await page
+        .getByRole("button", { name: "Workspace", exact: true })
+        .click();
+      const editor = page.getByRole("dialog", {
+        name: "Workspace",
+        exact: true,
+      });
+      await editor.getByText("Field table columns", { exact: true }).click();
+      const width = editor.getByRole("textbox", { name: "Value width (px)" });
+      await width.fill("192");
+      await editor.getByRole("checkbox", { name: "Show unit" }).click();
+      expect(
+        await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+      ).toEqual([]);
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              window.workbenchFixture.workspaceWrites.at(-1)?.layout
+                .fieldColumns,
+          ),
+        )
+        .toEqual({ valueWidth: 192, hideUnit: true });
+      await expect(
+        editor.getByText("Workspace saved", { exact: true }),
+      ).toBeVisible();
+      await page.reload();
+    },
+  );
+  await dialog.getByLabel(en["workbench.fields.definition"]).fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 3,
+      fields: [
+        {
+          id: "temperature",
+          kind: "integer",
+          byteOffset: 1,
+          width: 1,
+          order: "big",
+          unit: "°C",
+        },
+      ],
+    }),
+  );
+  await dialog
+    .getByRole("button", { name: en["workbench.fieldTable.follow"] })
+    .click();
+  const table = dialog.getByRole("table", {
+    name: en["workbench.fieldTable.title"],
+  });
+  await expect(
+    table.getByRole("rowheader", { name: "temperature" }),
+  ).toBeVisible();
+  await expect(
+    table.getByRole("columnheader", { name: "Unit", exact: true }),
+  ).toHaveCount(0);
+  await expect(table).not.toContainText("°C");
+  await expect(table).toContainText(en["workbench.fieldTable.complete"]);
+  const value = table.getByRole("columnheader", { name: "Value", exact: true });
+  for (const width of [420, 1280]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect
+      .poll(async () => (await value.boundingBox())?.width)
+      .toBeCloseTo(192, 0);
+  }
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("structured field table follows verified frames, reports quality and drops the source after a gap", async ({

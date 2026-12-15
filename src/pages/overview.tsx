@@ -19,6 +19,7 @@ import {
 } from "@serial-workbench/contracts";
 import { useI18n } from "@/providers/i18n";
 import { useHost } from "@/providers/host-context";
+import { FieldColumnsContext } from "@/features/workbench/field-columns";
 import { WorkspaceLayout } from "@/features/workbench/workspace-layout";
 import {
   sameWorkspace,
@@ -955,41 +956,48 @@ export default function Overview({
               firmwareTask={firmwareTask}
             />
           ) : (
-            <WorkbenchTools
-              key={context.sequenceRecording?.revision}
-              tool={tool}
-              context={context}
-              host={host}
-              base={workspaceBase}
-              draft={workspaceDraft ?? workspaceBase?.document.value}
-              onChange={setWorkspaceDraft}
-              onCancelOperation={cancelWorkbenchOperation}
-              onAcknowledged={(result) => {
-                if (acknowledge(result))
-                  setWorkspaceDrafts((current) => {
-                    if (
-                      !sameWorkspace(
-                        current[workspaceScope],
-                        result.document.value,
+            <FieldColumnsContext
+              value={
+                (workspaceDraft ?? workspaceBase?.document.value)?.layout
+                  .fieldColumns
+              }
+            >
+              <WorkbenchTools
+                key={context.sequenceRecording?.revision}
+                tool={tool}
+                context={context}
+                host={host}
+                base={workspaceBase}
+                draft={workspaceDraft ?? workspaceBase?.document.value}
+                onChange={setWorkspaceDraft}
+                onCancelOperation={cancelWorkbenchOperation}
+                onAcknowledged={(result) => {
+                  if (acknowledge(result))
+                    setWorkspaceDrafts((current) => {
+                      if (
+                        !sameWorkspace(
+                          current[workspaceScope],
+                          result.document.value,
+                        )
                       )
-                    )
-                      return current;
-                    const next = { ...current };
-                    delete next[workspaceScope];
-                    return next;
-                  });
-              }}
-              onLoaded={(result) => {
-                acknowledge(
-                  result,
-                  {
-                    key: renderIdentity.key,
-                    generation: renderIdentity.generation,
-                  },
-                  true,
-                );
-              }}
-            />
+                        return current;
+                      const next = { ...current };
+                      delete next[workspaceScope];
+                      return next;
+                    });
+                }}
+                onLoaded={(result) => {
+                  acknowledge(
+                    result,
+                    {
+                      key: renderIdentity.key,
+                      generation: renderIdentity.generation,
+                    },
+                    true,
+                  );
+                }}
+              />
+            </FieldColumnsContext>
           )
         }
         onCloseSession={async (sessionId, sessionEpoch, signal) => {

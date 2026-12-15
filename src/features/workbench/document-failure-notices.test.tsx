@@ -16,6 +16,7 @@ import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { createTranslator } from "../../i18n/translate";
 import { en } from "../../i18n/en";
 import { WorkspaceEditor } from "./workspace-editor";
+import { I18nContext } from "@/providers/i18n-context";
 import { DeviceLibrary } from "./device-library";
 import { OperationFailureNotices } from "./operation-failure-notices";
 import { workbenchToolLabels } from "./tool-labels";
@@ -75,12 +76,14 @@ it("shares a verified workspace-save failure with the permanent observer while l
         operations={operations}
         text={labels.operationText}
       />
-      <WorkspaceEditor
-        base={workspace()}
-        labels={editorLabels}
-        onSave={save}
-        onExport={exportConfiguration}
-      />
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        <WorkspaceEditor
+          base={workspace()}
+          labels={editorLabels}
+          onSave={save}
+          onExport={exportConfiguration}
+        />
+      </I18nContext.Provider>
     </StrictMode>
   );
   const view = render(content([running]));

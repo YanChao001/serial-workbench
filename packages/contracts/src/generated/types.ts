@@ -2178,6 +2178,28 @@ export type FavoritesSaveParams = {
   bindingIds: Id[];
 };
 
+export type FieldColumns = FieldColumns_Serialize | FieldColumns_Deserialize;
+
+export type FieldColumns_Deserialize = {
+  nameWidth?: number;
+  valueWidth?: number;
+  unitWidth?: number;
+  qualityWidth?: number;
+  detailsWidth?: number;
+  hideUnit?: boolean;
+  hideDetails?: boolean;
+};
+
+export type FieldColumns_Serialize = {
+  nameWidth?: number;
+  valueWidth?: number;
+  unitWidth?: number;
+  qualityWidth?: number;
+  detailsWidth?: number;
+  hideUnit?: boolean;
+  hideDetails?: boolean;
+};
+
 export type FieldStatus = "applied" | "rejected" | "unknown";
 
 export type FileMetadata = FileMetadata_Serialize | FileMetadata_Deserialize;
@@ -3567,6 +3589,7 @@ export type LayoutTemplate_Deserialize = {
   sidebarWidthCustom?: boolean;
   panelHeight: number;
   panelHeightCustom?: boolean;
+  fieldColumns?: FieldColumns_Deserialize;
 };
 
 export type LayoutTemplate_Serialize = {
@@ -3574,6 +3597,7 @@ export type LayoutTemplate_Serialize = {
   sidebarWidthCustom?: boolean;
   panelHeight: number;
   panelHeightCustom?: boolean;
+  fieldColumns?: FieldColumns_Serialize;
 };
 
 export type Lease = {
