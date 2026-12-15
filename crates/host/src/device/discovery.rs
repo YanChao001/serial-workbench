@@ -44,7 +44,8 @@ impl DeviceDirectory {
                         &b.device_id,
                     ))
                 });
-                let mut matches: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+                // 提供方的临时 ID 可能重复。匹配和回填都使用本轮排序后的行号。
+                let mut matches: BTreeMap<usize, Vec<Id>> = BTreeMap::new();
                 let mut previous = BTreeMap::<_, Vec<_>>::new();
                 let mut remembered_ids = BTreeSet::new();
                 for old in &self.snapshot.devices {
@@ -56,11 +57,11 @@ impl DeviceDirectory {
                 }
                 {
                     let mut candidates_by_serial = BTreeMap::<_, Vec<_>>::new();
-                    for candidate in &devices {
+                    for (index, candidate) in devices.iter().enumerate() {
                         candidates_by_serial
                             .entry((&candidate.host_id, serial_number(&candidate.fingerprint)))
                             .or_default()
-                            .push(candidate);
+                            .push((index, candidate));
                     }
 
                     let remembered = self.snapshot.devices.iter().chain(
@@ -82,19 +83,20 @@ impl DeviceDirectory {
                             .chain(candidates_by_serial.get(&(&old.host_id, None)))
                             .flatten()
                             .copied();
-                        if let Some(id) = IdentityMatcher::match_exact(&old.fingerprint, candidates)
+                        if let Some(index) =
+                            IdentityMatcher::match_exact(&old.fingerprint, candidates)
                         {
                             matches
-                                .entry(id.clone())
+                                .entry(index)
                                 .or_default()
                                 .push(old.device_id.clone());
                         }
                     }
                 }
                 let mut used = BTreeSet::new();
-                for device in &mut devices {
+                for (index, device) in devices.iter_mut().enumerate() {
                     let prior = matches
-                        .get(&device.device_id)
+                        .get(&index)
                         .and_then(|ids| match ids.as_slice() {
                             [id] if !used.contains(id) => Some(id.clone()),
                             _ => None,

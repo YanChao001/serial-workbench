@@ -33,13 +33,13 @@ impl IdentityMatcher {
 
     pub(super) fn match_exact<'a>(
         saved: &DeviceFingerprint,
-        candidates: impl Iterator<Item = &'a DeviceDescriptor>,
-    ) -> Option<&'a Id> {
+        candidates: impl Iterator<Item = (usize, &'a DeviceDescriptor)>,
+    ) -> Option<usize> {
         let mut plausible =
-            candidates.filter(|candidate| plausible_identity(saved, &candidate.fingerprint));
-        let candidate = plausible.next()?;
+            candidates.filter(|(_, candidate)| plausible_identity(saved, &candidate.fingerprint));
+        let (index, candidate) = plausible.next()?;
         (plausible.next().is_none() && exact_evidence(saved, &candidate.fingerprint))
-            .then_some(&candidate.device_id)
+            .then_some(index)
     }
 }
 fn plausible_identity(saved: &DeviceFingerprint, found: &DeviceFingerprint) -> bool {
