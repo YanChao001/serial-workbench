@@ -2441,6 +2441,17 @@ export const en = {
   "workbench.uart.error.unknown": "Unknown signal within frame",
   "workbench.uart.error.truncated": "Capture ended before frame completion",
   "workbench.tools.liveComparison": "Compare live sessions",
+  "liveCompare.timeline": "Device timeline",
+  "timeline.follow": "Follow latest",
+  "timeline.cursor": "RX cursor",
+  "timeline.noMatch": "No matching RX",
+  "timeline.help":
+    "RX activity by source clock. Move a slider by record to compare within the same clock. Red marks a gap or configuration change.",
+  "timeline.expired":
+    "Pinned RX is outside the current window. Choose another record or follow latest.",
+  "timeline.separate": "Separate clocks",
+  "timeline.offset": "Offset {estimate} · error {error}",
+  "timeline.unknown": "unknown",
   "liveCompare.rule": "Scroll alignment",
   "liveCompare.mode.time": "By time",
   "liveCompare.mode.event": "By event number",

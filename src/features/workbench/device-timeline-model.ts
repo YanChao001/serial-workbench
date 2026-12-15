@@ -1,0 +1,99 @@
+import { breaksReceiveTiming } from "@/lib/stream-source";
+import {
+  liveReceiveRows,
+  type ReceiveComparisonRow,
+} from "./live-session-comparison-model";
+
+type Sample = Extract<ReceiveComparisonRow, { kind: "rx" }>;
+type Axis = { start: bigint; end: bigint };
+
+export function timelineSegment(rows: ReceiveComparisonRow[]) {
+  const samples: Sample[] = [];
+  let start = 0;
+  for (const [index, row] of rows.entries()) {
+    if (row.kind !== "rx") continue;
+    const previous = samples.at(-1);
+    if (
+      previous &&
+      (previous.clock !== row.clock ||
+        breaksReceiveTiming(previous.event.time, row.event.time, undefined))
+    ) {
+      samples.length = 0;
+      start = index;
+    }
+    samples.push(row);
+  }
+  return { rows: rows.slice(start), samples, restarted: start > 0 };
+}
+
+export type TimelineLane = {
+  identity: string;
+  label: string;
+  source: Parameters<typeof liveReceiveRows>[1] | undefined;
+  items: Parameters<typeof liveReceiveRows>[0];
+  trimmed: boolean;
+  unavailable: boolean;
+};
+
+const windowSize = 2048;
+export function timelineTracks(lanes: TimelineLane[]) {
+  const axes = new Map<string, Axis>();
+  const tracks = lanes.map((lane) => {
+    const segment = timelineSegment(
+      lane.source
+        ? liveReceiveRows(lane.items.slice(-windowSize), lane.source)
+        : [],
+    );
+    const first = segment.samples[0];
+    const last = segment.samples.at(-1);
+    const axis =
+      first && last
+        ? (axes.get(first.clock) ?? { start: first.time, end: last.time })
+        : undefined;
+    if (first && last && axis) {
+      if (first.time < axis.start) axis.start = first.time;
+      if (last.time > axis.end) axis.end = last.time;
+      axes.set(first.clock, axis);
+    }
+    return {
+      ...lane,
+      ...segment,
+      axis,
+      trimmed:
+        lane.trimmed || lane.items.length > windowSize || segment.restarted,
+    };
+  });
+  return tracks.map((track) => ({
+    ...track,
+    independent: axes.size > 1,
+    plot: track.axis && activityPlot(track.rows, track.axis),
+  }));
+}
+
+const columns = 256;
+export function column(time: bigint, axis: Axis) {
+  const span = axis.end - axis.start;
+  return span === 0n
+    ? 0
+    : Number(((time - axis.start) * BigInt(columns - 1)) / span);
+}
+
+// 每列只标记接收活动。边界落在下一条 RX 处，末尾缺口由文字提示。
+function activityPlot(rows: ReceiveComparisonRow[], axis: Axis) {
+  const active = new Set<number>();
+  const boundaries = new Set<number>();
+  let boundary = false;
+  for (const row of rows) {
+    if (row.kind !== "rx") {
+      boundary = true;
+      continue;
+    }
+    const x = column(row.time, axis);
+    active.add(x);
+    if (boundary) boundaries.add(x);
+    boundary = false;
+  }
+  const path = (points: Set<number>) =>
+    Array.from(points, (x) => "M" + (x + 0.5) + " 0v20").join("");
+  return { active: path(active), boundaries: path(boundaries) };
+}
