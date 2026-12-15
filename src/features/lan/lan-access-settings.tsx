@@ -60,7 +60,82 @@ function samePeer(left: LanPeer, right: LanPeer) {
 }
 
 function shareKey(target: Target) {
-  return JSON.stringify([target.kind, target.id, target.sessionEpoch]);
+  return JSON.stringify([
+    target.hostId,
+    target.kind,
+    target.id,
+    target.sessionEpoch,
+  ]);
+}
+
+function SessionCollaborators({
+  sessions,
+  peers,
+  onSelect,
+  disabled,
+}: {
+  sessions: SharedSession[];
+  peers: LanAccessResult["peers"];
+  onSelect: (peer: LanPeer) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const grants = new Map<string, { peer: LanPeer; share: LanShare }[]>();
+  for (const { peer, shares } of peers) {
+    for (const share of shares) {
+      if (share.target.kind !== "session") continue;
+      const key = shareKey(share.target);
+      const entries = grants.get(key) ?? [];
+      entries.push({ peer, share });
+      grants.set(key, entries);
+    }
+  }
+  const shared = sessions.filter(({ key }) => grants.has(key));
+  if (!shared.length) return null;
+  return (
+    <section
+      className="min-w-0 space-y-2 border-t pt-4"
+      aria-label={t("lanAccess.collaborators")}
+    >
+      <h3 className="text-sm font-medium">{t("lanAccess.collaborators")}</h3>
+      <p className="text-xs text-muted-foreground">
+        {t("lanAccess.grantsHint")}
+      </p>
+      {shared.map(({ key, label }) => (
+        <div key={key} className="min-w-0 space-y-1">
+          <h4 className="text-sm font-medium [overflow-wrap:anywhere]">
+            {label}
+          </h4>
+          <ul>
+            {grants.get(key)?.map(({ peer, share }) => (
+              <li
+                className="flex flex-wrap items-center gap-2 py-1 text-xs"
+                key={peer.hostId}
+              >
+                <bdi className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]">
+                  {peer.hostId}
+                </bdi>
+                <span>
+                  {t(`lanAccess.${share.access}`)}
+                  {share.recording && <> · {t("lanAccess.recording")}</>}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled}
+                  aria-label={t("lanAccess.managePeer", { name: peer.hostId })}
+                  onClick={() => onSelect(peer)}
+                >
+                  {t("lanAccess.editPeer")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
 }
 
 export function LanAccessSettings() {
@@ -142,7 +217,7 @@ function LanAccessRow({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<
-    "lanAccess.copied" | "lanAccess.saved"
+    "lanAccess.copied" | "lanAccess.saved" | "lanAccess.pairingChanged"
   >();
   const busy = useRef(false);
   const mounted = useRef(false);
@@ -197,7 +272,7 @@ function LanAccessRow({
 
   async function apply(
     work: (instance: string) => Promise<LanAccessResult>,
-    saved = false,
+    saved?: "shares" | "unpair",
   ) {
     if (!generation || busy.current) return;
     busy.current = true;
@@ -208,6 +283,15 @@ function LanAccessRow({
       const next = await work(generation);
       if (!mounted.current) return;
       setAccess(next);
+      if (
+        saved === "shares" &&
+        pairing &&
+        !next.peers.some((item) => samePeer(item.peer, pairing.peer))
+      ) {
+        clearPeer();
+        setNotice("lanAccess.pairingChanged");
+        return;
+      }
       if (saved) {
         setChoices(new Map());
         setSessionRecording(new Map());
@@ -254,6 +338,7 @@ function LanAccessRow({
     void apply(async (instance) => {
       const current = await hostLanAccess(instance, { kind: "status" });
       const existing = current.peers.find((item) => samePeer(item.peer, peer));
+      if (pairing && !existing) return current;
       const shares = new Map<string, LanShare>(
         existing?.shares.map((share) => [shareKey(share.target), share]),
       );
@@ -297,16 +382,23 @@ function LanAccessRow({
       });
       if (mounted.current) nextFocus.current = "change";
       return next;
-    }, true);
+    }, "shares");
   }
 
-  function clearPeer() {
-    nextFocus.current = "peer";
-    setPeerText("");
+  function selectPeer(value: string) {
+    const entered = readLanInvitation(value)?.peer;
+    if (entered && access?.peers.some(({ peer }) => samePeer(peer, entered)))
+      nextFocus.current = "change";
+    setPeerText(value);
     setChoices(new Map());
     setSessionRecording(new Map());
     setRecordingChoices(new Map());
     setNotice(undefined);
+  }
+
+  function clearPeer() {
+    nextFocus.current = "peer";
+    selectPeer("");
   }
 
   function unpairPeer() {
@@ -318,7 +410,7 @@ function LanAccessRow({
       });
       if (mounted.current) clearPeer();
       return next;
-    }, true);
+    }, "unpair");
   }
 
   return (
@@ -410,10 +502,23 @@ function LanAccessRow({
                   {t("lanAccess.copy")}
                 </Button>
               </div>
+              {!peerText && (
+                <SessionCollaborators
+                  sessions={sessions}
+                  peers={access.peers}
+                  disabled={pending}
+                  onSelect={(selected) => selectPeer(JSON.stringify(selected))}
+                />
+              )}
               <div className="grid gap-2 border-t pt-4">
                 {pairing ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm">{t("lanAccess.paired")}</span>
+                    <div className="min-w-0 text-sm">
+                      <span>{t("lanAccess.paired")}</span>
+                      <bdi className="block font-mono [overflow-wrap:anywhere]">
+                        {pairing.peer.hostId}
+                      </bdi>
+                    </div>
                     <Button
                       ref={changePeer}
                       size="sm"
@@ -435,21 +540,7 @@ function LanAccessRow({
                       maxLength={768}
                       value={peerText}
                       disabled={pending}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        const entered = readLanInvitation(value)?.peer;
-                        if (
-                          entered &&
-                          access.peers.some(({ peer }) =>
-                            samePeer(peer, entered),
-                          )
-                        )
-                          nextFocus.current = "change";
-                        setPeerText(value);
-                        setChoices(new Map());
-                        setSessionRecording(new Map());
-                        setNotice(undefined);
-                      }}
+                      onChange={(event) => selectPeer(event.target.value)}
                     />
                     {peerText && !peer && (
                       <p className="text-sm text-muted-foreground">

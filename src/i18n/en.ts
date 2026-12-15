@@ -1162,6 +1162,13 @@ export const en = {
     "Paste the complete pairing information copied from the other computer.",
   "lanAccess.pairInstruction":
     "Confirm this information came from the other computer before pairing. You can also choose what to share.",
+  "lanAccess.collaborators": "Session permissions",
+  "lanAccess.grantsHint":
+    "Saved permissions for open sessions. A listed peer may be offline or waiting for control.",
+  "lanAccess.managePeer": "Edit permissions for {name}",
+  "lanAccess.editPeer": "Edit",
+  "lanAccess.pairingChanged":
+    "The pairing changed. Check the peer before pairing again.",
   "lanAccess.paired": "Paired with this computer",
   "lanAccess.changePeer": "Change peer",
   "lanAccess.noOpenSession":
