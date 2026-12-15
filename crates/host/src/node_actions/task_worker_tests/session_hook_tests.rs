@@ -70,6 +70,7 @@ async fn native_node_task_session_hooks_follow_actual_virtual_epoch_and_release_
         "callback refused",
     );
 
+    // 同一任务先读到回显，再释放并重开读取器，第二次跟随才等待真实断开。
     let watch = fixture.invoke(&fixture.client, call("follow")).await;
     wait_worker_event(&events, "follow-rx", 1).await;
     wait_worker_event(&events, "follow-tx", 1).await;
@@ -94,6 +95,7 @@ async fn native_node_task_session_hooks_follow_actual_virtual_epoch_and_release_
             .any(|entry| entry["kind"] == "tx" && entry["outcome"] == "accepted")
     );
     assert!(entries[3]["position"].is_string(), "{answer:?}");
+    assert_eq!(read_events(&events).matches("matched").count(), 1);
     assert_eq!(read_events(&events).matches("follow-end").count(), 1);
     let _profile = fixture.finish().await;
     eprintln!(
@@ -111,9 +113,19 @@ export function register(context) {
     const {sessionId, sessionEpoch, mode} = call.params;
     const observations = [];
     try {
-      await task.streams.followSession({
-        sessionId, sessionEpoch, startEventSeq:"1", maxEvents:"1", maxBytes:"32768"
-      }, {
+      const params = {sessionId, sessionEpoch, startEventSeq:"1", maxEvents:"1", maxBytes:"32768"};
+      if (mode === "follow") {
+        await task.streams.followSession(params, {
+          async onReceive(event, { stop }) {
+            await Promise.resolve();
+            if (Buffer.from(event.payload.bytesBase64, "base64").toString("utf8") === "session-hook-echo") stop();
+          },
+          onError() { throw new Error("unexpected source gap"); },
+          onDisconnect() { throw new Error("stop must not disconnect"); }
+        });
+        marker("matched");
+      }
+      await task.streams.followSession(params, {
         onConnect(event) {
           observations.push({kind:"open", position:event.eventSeq});
         },

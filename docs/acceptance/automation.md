@@ -305,4 +305,4 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 有序会话钩子
 
-按[签名运行时](./extensions.md#签名运行时与-sdk)准备资源后，运行 `cargo test --locked -p serial-workbench-host --lib native_node_task_session_hooks_ -- --ignored --nocapture`。签名任务通过 Virtual Echo 核对原代次的打开、实际 RX、最终 TX 回执与关闭，并在回调失败时验证 reader 名额释放。运行 `cargo test --locked -p serial-workbench-host --test session_lifecycle --test stream_budget` 覆盖底层故障、未结算 TX、撤权重授与旧代次的收尾。 `node --test scripts/node-backend-cancellation.test.mjs` 复验迟到页、租约释放及缺口续读。
+按[签名运行时](./extensions.md#签名运行时与-sdk)准备资源后，运行 `cargo test --locked -p serial-workbench-host --lib native_node_task_session_hooks_ -- --ignored --nocapture`。签名任务通过 Virtual Echo 核对原代次的打开、实际 RX、最终 TX 回执与关闭。首次收到 17 字节回显后主动停止，同一任务再次从序号 1 跟随，仅真实关闭触发一次断开。回调失败时单独核对任务仍运行且读取器名额已释放。运行 `cargo test --locked -p serial-workbench-host --test session_lifecycle --test stream_budget` 覆盖底层故障、未结算 TX、撤权重授与旧代次的收尾。 `node --test scripts/node-backend-cancellation.test.mjs` 复验迟到页、租约释放及缺口续读。另核对混合代次页整页拒绝、嵌套跟随返回 `HOST_BUSY`、旧回调停止请求失效、同页停止后不再交付以及缺口两侧的半帧不会拼接。

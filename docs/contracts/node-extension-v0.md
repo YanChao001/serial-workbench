@@ -277,6 +277,8 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 
 `onConnect` 对留存范围中的真实打开事件触发一次，`onReceive` 交付 RX 事件，`onSend` 交付带已知和未知范围的最终 TX 回执。已发布的 TX 意图尚无结算时，流不提前通知断开。`onError` 交付源缺口、留存过期、遗失的 TX 结算证据及底层故障。插件收到缺口后先丢弃未完成的解析状态，回调完成后 SDK 才沿获准游标继续。收到真实终态时，故障和结算缺口先于 `onDisconnect`。撤权、取消及回调错误结束跟随并释放读取者。它们不被当作会话断开。
 
+`onConnect`、`onReceive` 和 `onSend` 的第二参数提供 `stop()`，仅本次回调有效。重复调用无额外效果。回调成功返回且任务仍有效时，跳过本页后续事件和终态，沿用 `close_session_events` 释放读取器后结束本次跟随。不会关闭会话、触发合成的 `onDisconnect` 或取消父任务。回调失败、取消和释放失败仍按原错误路径处理。
+
 后台动作调用 `task.streams.publishDerived({sources,quality,unit?,value})` 发布 JSON 值，数字允许小数。Host 核对每个来源范围属于同一个精确会话代次及留存原始事件，并生成 `parserId`（实际动作 ID）、`parserVersion`（实际登记包版本）与 `configurationDigest`（应用默认值等规范化后的动作入参 JSON 的 SHA-256，键按序编码）。发布和提交时复核会话 `content.read` 及任务授权。最多八个来源区间，合计最多引用 100 个事件。带字节范围时必须给出方向，`complete` 不能跨越源缺口或与 `gap|partial|unknown` 并用。
 
 派生发布单独使用四个在途名额和 32 KiB 请求帧。控制帧优先，Raw 与派生回复交替获得发送机会。提交成功返回 `{operationId,position}`，运行任务取消时仅未提交的发布失效，已留存的数据可由有权读者继续分页。派生读取见 [原始事件与独立 reader](./stream-and-operations-v0.md#原始事件与独立-reader)。
