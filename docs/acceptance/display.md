@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [ANSI 历史与搜索](#ansi-历史与搜索term-15term-16) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
 
 [长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
 
@@ -25,6 +25,14 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts --workers=1` 核对明暗主题的基本色、索引色、真彩色、光标移动、备用屏幕和缺口重置。
 
 [跨视图接收](https://github.com/YanChao001/serial-workbench/pull/654)先在 ANSI 下开启键盘发送，接收 `ESC[31mA CR B ESC[`，屏幕显示红色 B。切到 HEX，焦点留在 HEX，偏移 0 的 10 字节仍含被覆盖的 A。继续接收 `32mC ESC[0mD`，核对合并行完整的 19 字节。切回 ANSI 后应显示红色 B、绿色 C 和默认色 D。整个过程只订阅一次，键盘发送恢复关闭，按键不产生写入。此处空格仅用于分隔示意，ESC、CR 各占一个字节。
+
+## ANSI 历史与搜索（TERM-15、TERM-16）
+
+[浏览器验收](https://github.com/YanChao001/serial-workbench/pull/657)用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI history|ANSI screen search"`。
+
+- **回滚。** 上限默认 3,000 行，允许 0 到 50,000。设为 12,500 后接收 12,000 行，分别跳到第 6,001 行、首行和末尾。冻结期间继续接收，恢复后显示新增行。搜索首行后把上限降到 10，核对淘汰提示、旧结果失效和重新搜索无匹配。切换备用屏幕检查当前范围。刷新后恢复上限，新会话不带入旧屏幕。磁盘录制从录制列表单独打开。
+- **查找。** 屏幕搜索连接软折行，保留硬换行边界。正则匹配后用 Enter、Shift+Enter 和前后按钮循环跳转。Esc 清除高亮并把焦点还给入口。重新打开保留查询。切换备用屏幕后旧高亮消失，被覆盖的文本仍可从原始字节搜索找到。
+- **晚结果。** 用 `pnpm exec vitest run ansi-search-controls stream-search-client client-settings` 核对查询变更、关闭面板和更换终端后的取消、选区归属及回滚偏好边界。旧任务迟到时不得滚动当前屏幕或覆盖新匹配。
 
 ## 不可信终端序列（SEC-08）
 

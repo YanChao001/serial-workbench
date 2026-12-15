@@ -29,6 +29,10 @@ async function openAnsi(
       : {},
   });
   await page.goto("./#/");
+  return showAnsi(page);
+}
+
+async function showAnsi(page: Page) {
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   await expect
     .poll(() =>
@@ -546,9 +550,21 @@ test("ANSI history jumps across retained lines and keeps receiving while frozen"
   await receive.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(ansi.rows).toContainText("DURING-FREEZE");
 
+  const search = ansi.viewer.locator(".workbench-ansi-search");
+  await search.locator("summary").click();
+  const input = search.getByRole("textbox");
+  const results = search.locator('[aria-live="polite"]');
+  await input.fill("L00001");
+  await input.press("Enter");
+  await expect(results).toHaveText("1/1");
+  await expect(ansi.rows).toContainText("L00001");
   await limit.fill("10");
   await apply.click();
   await expect(summary).toContainText("Earlier lines unavailable");
+  await expect(results).toContainText("Screen changed");
+  await input.press("Enter");
+  await expect(results).toContainText("No matches");
+  await input.press("Escape");
   await history.getByRole("button", { name: "First retained line" }).click();
   await expect(ansi.rows).not.toContainText("L00001");
   await history.getByRole("button", { name: "Latest retained lines" }).click();
@@ -562,6 +578,21 @@ test("ANSI history jumps across retained lines and keeps receiving while frozen"
     "Alternate screen",
   );
   await expect(ansi.rows).toContainText("DURING-FREEZE");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.clientStateWrites.at(-1)?.preferences
+            .ansiScrollbackLines,
+      ),
+    )
+    .toBe(10);
+  await page.reload();
+  const restored = await showAnsi(page);
+  await expect(
+    restored.viewer.locator(".workbench-ansi-history summary"),
+  ).toContainText("Scrollback limit 10");
+  await expect(restored.rows).not.toContainText("DURING-FREEZE");
 });
 
 test("ANSI screen search highlights rendered results and leaves overwritten bytes searchable", async ({
@@ -577,6 +608,7 @@ test("ANSI screen search highlights rendered results and leaves overwritten byte
   const input = search.getByRole("textbox", { name: "Search ANSI screen" });
   const submit = search.getByRole("button", { name: "Search ANSI screen" });
   const status = search.locator('[aria-live="polite"]');
+  await expect(input).toBeFocused();
   await input.fill("ERASE-ME");
   await submit.click();
   await expect(status).toContainText("No matches");
@@ -593,6 +625,22 @@ test("ANSI screen search highlights rendered results and leaves overwritten byte
   await expect(status).toHaveText("1/2");
   const highlights = ansi.terminal.locator(".xterm-selection > div");
   await expect(highlights.first()).toBeVisible();
+  await input.press("Enter");
+  await expect(status).toHaveText("2/2");
+  await input.press("Enter");
+  await expect(status).toHaveText("1/2");
+  await input.press("Shift+Enter");
+  await expect(status).toHaveText("2/2");
+  await input.press("Escape");
+  await expect(search.locator("summary")).toBeFocused();
+  await expect(highlights).toHaveCount(0);
+  await search.locator("summary").press("Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("X[0-9]{2}");
+  await input.press("Shift+Enter");
+  await expect(status).toHaveText("2/2");
+  await input.press("Enter");
+  await expect(status).toHaveText("1/2");
   await search.getByRole("button", { name: "Next match" }).click();
   await expect(status).toHaveText("2/2");
   await search.getByRole("button", { name: "Previous match" }).click();

@@ -57,6 +57,8 @@ export function AnsiSearchControls({
   labels: WorkbenchLabels;
 }) {
   const id = useId();
+  const summary = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [regex, setRegex] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -117,7 +119,7 @@ export function AnsiSearchControls({
     });
   }
 
-  async function search() {
+  async function search(backward = false) {
     if (!terminal || !isCurrent(terminal) || !query) return;
     discard();
     const lines = readAnsiSearchLines(terminal);
@@ -148,7 +150,10 @@ export function AnsiSearchControls({
       }
       current.matches = result.matches;
       current.truncated = result.truncated;
-      showMatch(current, 0);
+      showMatch(
+        current,
+        backward && result.matches.length ? result.matches.length - 1 : 0,
+      );
     } catch (error) {
       if (job.current !== current || !isCurrent(terminal)) return;
       job.current = undefined;
@@ -186,10 +191,24 @@ export function AnsiSearchControls({
     <details
       className="workbench-ansi-search"
       onToggle={(event) => {
-        if (!event.currentTarget.open) discard();
+        if (event.currentTarget.open) input.current?.focus();
+        else discard();
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Escape" ||
+          event.nativeEvent.isComposing ||
+          !event.currentTarget.open
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        discard();
+        event.currentTarget.open = false;
+        summary.current?.focus();
       }}
     >
-      <summary>{labels.ansiSearch}</summary>
+      <summary ref={summary}>{labels.ansiSearch}</summary>
       <form
         className="workbench-ansi-controls"
         onSubmit={(event) => {
@@ -201,8 +220,22 @@ export function AnsiSearchControls({
           {labels.ansiSearch}
         </Label>
         <Input
+          ref={input}
           id={id}
           className="w-48"
+          onKeyDown={(event) => {
+            if (
+              event.key !== "Enter" ||
+              event.nativeEvent.isComposing ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey
+            )
+              return;
+            event.preventDefault();
+            if (results?.count) step(event.shiftKey ? -1 : 1);
+            else if (visible?.kind !== "searching") void search(event.shiftKey);
+          }}
           value={query}
           maxLength={MAX_ANSI_SEARCH_QUERY}
           onChange={(event) => {
@@ -243,6 +276,8 @@ export function AnsiSearchControls({
           size="sm"
           variant="outline"
           disabled={!results?.count}
+          aria-keyshortcuts="Shift+Enter"
+          title="Shift+Enter"
           onClick={() => step(-1)}
         >
           {labels.searchPrevious}
@@ -252,6 +287,8 @@ export function AnsiSearchControls({
           size="sm"
           variant="outline"
           disabled={!results?.count}
+          aria-keyshortcuts="Enter"
+          title="Enter"
           onClick={() => step(1)}
         >
           {labels.ansiSearchNext}
