@@ -116,6 +116,7 @@ impl TransmissionService {
         &self,
         target: &Target,
     ) -> HostResult<FileProtocolCheckpoint> {
+        self.devices.session(target)?;
         self.runtime(target)?.capture_file_protocol(None)
     }
 
@@ -152,6 +153,61 @@ pub(crate) fn file_protocol_task_required() -> HostError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn late_epoch_lookup_preserves_new_file_protocol_ownership() {
+        let h = crate::test_support::Harness::new().await;
+        let old = h.open("file-protocol-epoch").await;
+        let service = TransmissionService::new(h.host.devices().clone());
+        let lease = Id::try_from("current-lease").unwrap();
+        let owner = Id::try_from("current-owner").unwrap();
+        let stale = Id::try_from("previous-lease").unwrap();
+        let previous = service.runtime(&old).unwrap();
+        previous
+            .start_file_protocol(&stale, &owner, &service.file_protocol_order)
+            .unwrap();
+        let closed = h.action(&old, "session.close", serde_json::json!({})).await;
+        assert_eq!(
+            closed.state,
+            serial_workbench_core::OperationState::Succeeded
+        );
+        let current = h.open("file-protocol-epoch").await;
+        assert_eq!(old.id, current.id);
+        assert_eq!(
+            current.session_epoch,
+            Some(old.session_epoch.unwrap().checked_next().unwrap())
+        );
+        // 新代两次发送之间只有调度表保留运行状态。
+        service
+            .runtime(&current)
+            .unwrap()
+            .start_file_protocol(&lease, &owner, &service.file_protocol_order)
+            .unwrap();
+        service
+            .runtime(&old)
+            .unwrap()
+            .finish_file_protocol(&stale)
+            .unwrap();
+        drop(previous);
+        let mut future = current.clone();
+        future.session_epoch = Some(current.session_epoch.unwrap().checked_next().unwrap());
+        for wrong in [&old, &future] {
+            assert!(
+                matches!(service.capture_file_protocol_task(wrong), Err(error) if error.code == "EPOCH_MISMATCH")
+            );
+        }
+        assert!(
+            matches!(service.capture_file_protocol_task(&current), Err(error) if error.code == "FILE_PROTOCOL_CONFLICT")
+        );
+        assert_eq!(service.runtimes.lock().unwrap().len(), 1);
+        service
+            .runtime(&current)
+            .unwrap()
+            .finish_file_protocol(&lease)
+            .unwrap();
+        assert!(service.capture_file_protocol_task(&current).is_ok());
+        h.host.shutdown().await.unwrap();
+    }
 
     #[test]
     fn completed_file_protocol_still_blocks_old_work_that_reaches_the_session_late() {

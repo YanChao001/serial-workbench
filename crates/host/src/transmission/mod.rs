@@ -805,7 +805,8 @@ impl TransmissionService {
         let epoch = target.session_epoch.ok_or_else(invalid)?;
         let mut runtimes = self.runtimes.lock().map_err(|_| invalid())?;
         runtimes.retain(|(id, old), runtime| {
-            (id == &target.id && *old == epoch)
+            // 迟到的旧代操作只能回收更早的代次，不能清掉新代两次写入间的独占状态。
+            (id == &target.id && *old >= epoch)
                 || Arc::strong_count(runtime) > 1
                 || (id != &target.id && !runtime.closing.load(Ordering::SeqCst))
         });

@@ -12,6 +12,8 @@
 
 ## 文件协议独占会话（XFER-10）
 
+[换代回归](../../crates/host/src/transmission/file_protocol.rs)用受控后端关闭再重开同一会话。在独立的发送调度表中模拟旧代收尾晚于新代取得独占。即使新代两次发送之间只剩调度表持有状态，旧代释放也不能让其他任务通过。旧代和未发生的代次均返回 `EPOCH_MISMATCH`，当前代次在独占期间返回 `FILE_PROTOCOL_CONFLICT`，由本代释放后才允许新任务进入。运行 `cargo test --locked -p serial-workbench-host --lib late_epoch_lookup_preserves_new_file_protocol_ownership`。自动重连和实机拔插另验。
+
 Windows 候选 `6d6e54a` 使用固定 Node 26.13.0、签名测试包、Host IPC 和 Virtual Echo。独立 Raw 分页核对 RX、TX 各 12 字节。旧循环达到冲突终态，同键查询返回原操作，显式新操作才追加发送。取消父任务后留存过期租约，同会话可发出新字节。21 项 Host 调度、27 项会话和文件发送、80 项定向 Vitest、5 项无头 Chromium、Host 契约及原生绑定通过。本机命令输出和散列见 `.cache/file-protocol-lease/candidate-receipt.json`。 [交付 PR #127](https://github.com/YanChao001/serial-workbench/pull/127)
 
 用固定 Node 运行时在隔离的 Host profile 安装并授权签名测试包。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_file_protocol_lease -- --ignored --nocapture`。同一会话的普通身份只能操作通用租约，签名任务通过 `lease.acquire` 得到活动 `file_protocol` 租约。用同一身份的其他根操作尝试复用租约，核对写入、续租和释放均失败。核对携带转换参数的写入拒绝，协议写入 `00 0A 0A FF` 由独立客户端从 Raw 的 TX 和 RX 逐字节对照。
