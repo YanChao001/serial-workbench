@@ -3,7 +3,7 @@ import type { DerivedReadResult } from "@serial-workbench/contracts";
 import { windowStatistics } from "./window-statistics.ts";
 
 const limit = 128;
-type Point = { position: string; voltage: number };
+type Point = { position: string; voltage: number; bytes?: string };
 
 export class VoltageWindow {
   readonly #points: Point[] = [];
@@ -60,7 +60,15 @@ export class VoltageWindow {
         truncated = true;
         break;
       }
-      incoming.push({ position: sample.position, voltage: sample.value });
+      const { sources } = sample.provenance;
+      const source = sources.length === 1 ? sources[0] : undefined;
+      incoming.push({
+        position: sample.position,
+        voltage: sample.value,
+        bytes: source
+          ? "[" + source.byteStart + ", " + source.byteEnd + ")"
+          : undefined,
+      });
     }
     if (!incoming.length) return false;
     incoming.reverse();

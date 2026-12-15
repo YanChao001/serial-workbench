@@ -9,7 +9,11 @@ import {
 import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
 
 function point(position, value, unit = "V") {
-  return { position: String(position), value, provenance: { unit } };
+  return {
+    position: String(position),
+    value,
+    provenance: { unit, sources: [] },
+  };
 }
 
 function fixture(t) {
