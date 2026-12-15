@@ -91,6 +91,92 @@ export async function expectRawBytes(page: Page, bytes: Buffer) {
   return expectedSha256;
 }
 
+type FrameProgress = { deliveries: number; codeUnits: number };
+
+// 先保存每帧的长度，收取结束后沿实际交付边界流式解码，避免热路径复制全文。
+export function receiveBacklog(
+  bytes: Uint8Array,
+  samples: {
+    framesMs: number[];
+    frameProgress: FrameProgress[];
+    deliveries: { elapsedMs: number; throughBytes: number }[];
+    controls: { action: string; deliveredMs: number }[];
+    fullPayloadMs?: number;
+    fullPayloadNextFrameMs?: number;
+  },
+) {
+  const { framesMs, frameProgress, deliveries, controls } = samples;
+  const freeze = controls.find((c) => c.action === "Freeze")?.deliveredMs;
+  const resume = controls.find((c) => c.action === "Resume")?.deliveredMs;
+  if (
+    freeze === undefined ||
+    resume === undefined ||
+    !(freeze >= 0 && resume >= freeze) ||
+    !frameProgress.length ||
+    frameProgress.length + 1 !== framesMs.length ||
+    framesMs.at(-2) !== samples.fullPayloadMs ||
+    framesMs.at(-1) !== samples.fullPayloadNextFrameMs
+  )
+    throw new Error("Incomplete receive frame timeline");
+  const peaks: Record<"live" | "frozen" | "resumed", number | null> = {
+    live: null,
+    frozen: null,
+    resumed: null,
+  };
+  const decoder = new TextDecoder();
+  let offset = 0;
+  let arrived = 0;
+  let count = 0;
+  let shown = 0;
+  for (const [i, frame] of frameProgress.entries()) {
+    const time = framesMs[i]!;
+    if (
+      !Number.isFinite(time) ||
+      time < (framesMs[i - 1] ?? 0) ||
+      !Number.isInteger(frame.deliveries) ||
+      frame.deliveries < count ||
+      frame.deliveries > deliveries.length ||
+      (deliveries[frame.deliveries]?.elapsedMs ?? Infinity) < time
+    )
+      throw new Error("Inconsistent receive delivery count at frame " + i);
+    while (count < frame.deliveries) {
+      const { throughBytes, elapsedMs } = deliveries[count]!;
+      if (
+        !Number.isInteger(throughBytes) ||
+        throughBytes <= offset ||
+        throughBytes > bytes.length ||
+        !(
+          elapsedMs >= (deliveries[count - 1]?.elapsedMs ?? 0) &&
+          elapsedMs <= time
+        )
+      )
+        throw new Error("Invalid receive delivery " + count);
+      arrived += decoder.decode(bytes.subarray(offset, throughBytes), {
+        stream: true,
+      }).length;
+      offset = throughBytes;
+      count++;
+    }
+    if (
+      !Number.isInteger(frame.codeUnits) ||
+      frame.codeUnits < shown ||
+      frame.codeUnits > arrived
+    )
+      throw new Error("Invalid receive text length at frame " + i);
+    shown = frame.codeUnits;
+    if (!count) continue;
+    const phase = time < freeze ? "live" : time < resume ? "frozen" : "resumed";
+    peaks[phase] = Math.max(peaks[phase] ?? 0, arrived - shown);
+  }
+  if (
+    count !== deliveries.length ||
+    offset !== bytes.length ||
+    shown !== arrived
+  )
+    throw new Error("Receive backlog did not drain");
+  return peaks;
+}
+
 type ReceiveOptions = {
   items?: unknown[];
   ready?: () => void;
@@ -264,6 +350,7 @@ export async function checkSlowReceive(
         characterData: true,
       });
       const framesMs: number[] = [];
+      const frameProgress: FrameProgress[] = [];
       const textProgress: { elapsedMs: number; codeUnits: number }[] = [];
       let fullPayloadMs: number | undefined;
       let fullPayloadNextFrameMs: number | undefined;
@@ -276,8 +363,14 @@ export async function checkSlowReceive(
         }
         if (firstTextMs !== undefined && firstTextFrameMs === undefined)
           firstTextFrameMs = now;
+        const payload = document.querySelector(payloadSelector);
+        let codeUnits = 0;
+        for (let node = payload?.firstChild; node; node = node.nextSibling) {
+          if (node instanceof Text) codeUnits += node.length;
+        }
+        frameProgress.push({ deliveries: deliveries.length, codeUnits });
         if (count() === totalChunks) {
-          const text = document.querySelector(payloadSelector)?.textContent;
+          const text = payload?.textContent;
           if (text != null && textProgress.at(-1)?.codeUnits !== text.length)
             textProgress.push({ elapsedMs: now, codeUnits: text.length });
           if (text === expected) fullPayloadMs = now;
@@ -365,6 +458,7 @@ export async function checkSlowReceive(
             resumeFocus,
             tailControls,
             framesMs,
+            frameProgress,
             textProgress,
             ...(traceTextChanges && { textChangesMs }),
             firstTextMs,
@@ -545,7 +639,12 @@ export async function checkSlowReceive(
       ).length,
       ...samples,
     };
-    await options.report?.(report);
+    try {
+      if (rawSha256)
+        report.peakBacklogCodeUnits = receiveBacklog(bytes, samples);
+    } finally {
+      await options.report?.(report);
+    }
   }
   expect(samples.discontinuity).toBe(false);
   expect(samples.firstTextMs).toBeDefined();

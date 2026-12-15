@@ -6,7 +6,11 @@ import {
   overlapMs,
   preRenderWindow,
 } from "../e2e/paired-browser-rendering-trace.mjs";
-import { chunkBytes, receiveBytes } from "../e2e/browser/receive-view.ts";
+import {
+  chunkBytes,
+  receiveBacklog,
+  receiveBytes,
+} from "../e2e/browser/receive-view.ts";
 
 function checkTaskSplit(all, left, right, leftMs, rightMs) {
   assert(all && left && right);
@@ -489,6 +493,14 @@ export function checkReceive(
     checkReceiveShape(receiveShapeMs, fullPayloadMs - first);
   if (browser.receiveWriteFrames !== undefined)
     checkWriteFrames(browser, source);
+  if (
+    browser.frameProgress !== undefined ||
+    browser.peakBacklogCodeUnits !== undefined
+  )
+    assert.deepEqual(
+      browser.peakBacklogCodeUnits,
+      receiveBacklog(source, browser),
+    );
   const lastBatchMs = {
     text: fullPayloadMs - last.elapsedMs,
     nextFrame: fullPayloadNextFrameMs - last.elapsedMs,
@@ -543,6 +555,9 @@ export function checkReceive(
   }
   return {
     payloadKind: kind,
+    ...(browser.peakBacklogCodeUnits && {
+      peakBacklogCodeUnits: browser.peakBacklogCodeUnits,
+    }),
     firstBatchMs,
     lastBatchMs,
     ...(receiveShapeMs !== undefined && { receiveShapeMs }),
