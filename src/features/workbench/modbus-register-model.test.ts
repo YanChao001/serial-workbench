@@ -85,6 +85,10 @@ test("register word layouts round-trip known wire values", () => {
   expect(encodeRegisterValue("1.5", float)).toEqual([0, 0x3fc0]);
   expect(decodeRegisterValue([0, 0x8000], float)).toBe(-0);
   expect(encodeRegisterValue("1e40", float)).toBeUndefined();
+  expect(encodeRegisterValue("1e-50", float)).toBeUndefined();
+  expect(encodeRegisterValue("-1E-999", float)).toBeUndefined();
+  expect(encodeRegisterValue("-0.00e-50", float)).toEqual([0, 0x8000]);
+  expect(encodeRegisterValue("1e-45", float)).toEqual([1, 0]);
 });
 
 test("range selection uses one-based input, whole variables and the correct function codes", () => {

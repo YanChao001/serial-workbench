@@ -135,11 +135,14 @@ export function encodeRegisterValue(input: string, draft: RegisterDraft) {
   const bytes = new Uint8Array(order.length);
   const data = new DataView(bytes.buffer);
   if (draft.format === "f32") {
+    const rounded = Math.fround(value);
     if (
       !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text) ||
-      !Number.isFinite(Math.fround(value))
+      !Number.isFinite(rounded)
     )
       return undefined;
+    // Number itself may already have rounded a nonzero significand to zero.
+    if (rounded === 0 && /^[^eE]*[1-9]/.test(text)) return undefined;
     data.setFloat32(0, value);
   } else {
     const [min, max] = integerBounds[draft.format];
