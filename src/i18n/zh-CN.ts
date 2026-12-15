@@ -3415,6 +3415,13 @@ export const zhCN = {
   "sessionTemplate.chooseDevice": "请先在工作台选择设备。",
   "sessionTemplate.modbusMissing":
     "请安装或启用 Modbus Slave 插件，然后返回此模板。",
+  "sessionTemplate.returnModbus": "返回 Modbus 从机模板",
+  "sessionTemplate.manageOnHost": "请在主机端安装或启用此插件，再返回模板。",
+  "sessionTemplate.checkModbus":
+    "请在插件详情中核对执行授权和启用状态，再返回模板。",
+  "sessionTemplate.installModbus":
+    "点击「安装插件」选择对应的插件包，启用后返回模板。",
+  "sessionTemplate.modbusDetails": "Modbus 从机详情",
   "sessionTemplate.managePlugins": "管理插件",
   "sessionTemplate.ineligible": "请为此模板选择串口、PTY 或虚拟串口。",
   "sessionTemplate.opened": "端口已按这些线路参数打开。",

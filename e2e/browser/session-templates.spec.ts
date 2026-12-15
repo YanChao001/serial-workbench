@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
@@ -261,7 +260,11 @@ test("an available Modbus slave action permits opening with the template without
   );
   if (!validateNodePackageManifest(manifest))
     throw new Error("Invalid Modbus slave manifest");
-  const [action] = manifest.contributes.actions;
+  const action = manifest.contributes.actions.find(
+    (entry) =>
+      entry.actionId === "swb.reference.modbus.slave.serve" &&
+      entry.targetKinds.includes("session"),
+  );
   if (!action) throw new Error("Missing Modbus slave action");
 
   await seedWorkbenchFixture(page, {
@@ -270,22 +273,38 @@ test("an available Modbus slave action permits opening with the template without
       baudRate: "19200",
       parity: "even",
     },
-    framing: {
-      action,
-      initiallyUnavailable: true,
-      page: {
-        fileRef: {
+    plugin: {
+      sessionAction: action.actionId,
+      archive: {
+        reference: {
+          kind: "file",
+          id: "reference-modbus-slave",
           hostId: "workbench-gui-host",
-          kind: "plugin_result",
-          id: "not-read",
-          revision: "1",
         },
-        offset: "0",
-        nextOffset: "0",
-        totalBytes: "0",
-        bytesBase64: "",
-        fingerprint: createHash("sha256").update("").digest("hex"),
-        atEnd: true,
+        name: "modbus-slave.zip",
+        length: "4096",
+        mime: "application/zip",
+      },
+      source: {
+        source: "Workbench",
+        keyId: "modbus-signing",
+        publicKey: [
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        ],
+        publicKeySha256: "b".repeat(64),
+        approved: true,
+      },
+      installation: {
+        manifest,
+        archiveSha256: "a".repeat(64),
+        verifiedSource: {
+          source: "Workbench",
+          keyId: "modbus-signing",
+          publicKeySha256: "b".repeat(64),
+        },
+        enabled: false,
+        executionTrust: null,
       },
     },
   });
@@ -300,11 +319,81 @@ test("an available Modbus slave action permits opening with the template without
     page.getByRole("heading", { name: "Plugins", exact: true }),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
-  await page.evaluate(() => window.workbenchFixture.registerFramingAction());
+  const back = page.getByRole("button", { name: "Return to Modbus slave" });
+  await expect(back).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/#\/$/);
-  await openTemplates(page);
-  await selectTemplate(page, "Modbus slave");
+  await expect(
+    dialog.getByRole("combobox", { name: "Session template", exact: true }),
+  ).toHaveText("Modbus slave");
+  await expect(open).toBeDisabled();
+  await dialog.getByRole("link", { name: "Manage plugins" }).click();
+  await page
+    .getByRole("button", { name: "Install plugin", exact: true })
+    .click();
+  const installer = page.getByRole("dialog", { name: "Install plugin" });
+  await installer.getByRole("combobox", { name: "Plugin source" }).click();
+  await page.getByRole("option", { name: "Workbench", exact: true }).click();
+  await installer.getByRole("button", { name: "Choose plugin file" }).click();
+  await page
+    .getByRole("button", { name: "Trust this plugin", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Trust this plugin" })
+    .getByRole("button", { name: "Trust this plugin" })
+    .click();
+  await page.getByRole("button", { name: "Enable", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Enable", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: /Modbus Slave.*Enabled/ }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toMatchObject([
+    {
+      kind: "install",
+      expectedRevision: "0",
+      params: {
+        source: {
+          kind: "trusted",
+          source: "Workbench",
+          keyId: "modbus-signing",
+        },
+      },
+    },
+    {
+      kind: "confirmExecutionTrust",
+      expectedRevision: "1",
+      params: { id: manifest.id },
+    },
+    {
+      kind: "setEnabled",
+      expectedRevision: "2",
+      params: { id: manifest.id, enabled: true },
+    },
+  ]);
+  await page.getByRole("button", { name: "Modbus slave details" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Modbus Slave" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.screenshot({
+    path: info.outputPath("template-plugin-enabled.png"),
+  });
+  await back.click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(
+    dialog.getByRole("combobox", { name: "Session template", exact: true }),
+  ).toHaveText("Modbus slave");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   await expect(dialog.getByText("19200 / 8E1")).toBeVisible();
   await expect(open).toBeEnabled();
   const start = dialog.getByRole("button", { name: "Start slave" });

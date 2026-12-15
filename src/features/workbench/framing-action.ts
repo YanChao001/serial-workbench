@@ -4,8 +4,9 @@ import {
   marketProtocolLearningAction,
   protocolLearningAction,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
+import { modbusSlavePackage } from "./session-templates";
 
-export const modbusSlaveAction = "swb.reference.modbus.slave.serve";
+export const modbusSlaveAction = `${modbusSlavePackage}.serve`;
 
 export function supportsModbusSlave(catalog: readonly ActionSpec[]) {
   return supportsSessionAction(catalog, modbusSlaveAction);

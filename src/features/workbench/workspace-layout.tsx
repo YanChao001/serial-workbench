@@ -79,6 +79,7 @@ import { useLanRecordingOperations } from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
 import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
+import { TemplateReturn } from "./template-return";
 import type { SessionTemplateConnection } from "./session-template-tool";
 import type { BroadcastMemory } from "./broadcast-send-tool";
 import { getPlatform } from "@/lib/platform";
@@ -334,7 +335,8 @@ type WorkbenchPanel =
   | "logs"
   | "sendHistory"
   | "previousEpoch";
-type WorkbenchEntry = WorkbenchPanel | "inspectLoss" | "inspectRecovery";
+type WorkbenchEntry =
+  WorkbenchPanel | "inspectLoss" | "inspectRecovery" | "resumeModbus";
 const workbenchDialogSizes: Partial<
   Record<WorkbenchPanel, WorkbenchDialogSize>
 > = {
@@ -933,12 +935,18 @@ export function WorkspaceLayout({
     );
   }, [choiceScope, state.devices]);
   const [entry, setDialog] = useState<WorkbenchEntry | null>(null);
+  const [templateReturn, setTemplateReturn] = useState<{
+    key: string;
+    scope: string;
+  }>();
   const dialog =
-    entry === "inspectLoss"
-      ? "diagnostics"
-      : entry === "inspectRecovery"
-        ? "captureTools"
-        : entry;
+    entry === "resumeModbus"
+      ? "sessionTemplates"
+      : entry === "inspectLoss"
+        ? "diagnostics"
+        : entry === "inspectRecovery"
+          ? "captureTools"
+          : entry;
   const [reviewDeviceBindingId, setReviewDeviceBindingId] = useState<string>();
   const [confirmedRebind, setConfirmedRebind] = useState<{
     scope: string;
@@ -3298,6 +3306,16 @@ export function WorkspaceLayout({
           />
         </Suspense>
       ) : null}
+      {templateReturn && (
+        <TemplateReturn
+          entryKey={templateReturn.key}
+          onFinish={(returned) => {
+            setTemplateReturn(undefined);
+            if (returned && !dialog && templateReturn.scope === choiceScope)
+              showDialog("resumeModbus");
+          }}
+        />
+      )}
       <WorkbenchCommands catalog={state.catalog} bindings={commandBindings} />
       <WorkbenchConnection
         recovery={connectionRecovery}
@@ -4528,7 +4546,11 @@ export function WorkspaceLayout({
                         opening: opening === deviceId,
                         open: (configuration) =>
                           void open(deviceId, undefined, configuration),
-                        close: () => setDialog(null),
+                        resumeModbus: entry === "resumeModbus",
+                        close: (key) => {
+                          setTemplateReturn({ key, scope: choiceScope });
+                          setDialog(null);
+                        },
                       }
                     : undefined,
                 onConfigurationChange: (value) =>

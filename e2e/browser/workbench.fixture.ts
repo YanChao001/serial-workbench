@@ -155,7 +155,6 @@ export type WorkbenchFixture = {
   ) => void;
   setExperimentRecordingReadable: (readable: boolean, notify: boolean) => void;
   setNodeThemes: (themes: FixtureNodeThemes) => void;
-  registerFramingAction: () => void;
   dropTransferFile: (x: number, y: number, generation?: string) => number;
   transferDropClaims: string[];
   setTransferProgress: (
@@ -495,7 +494,6 @@ export async function seedWorkbenchFixture(
       peerOperations?: boolean;
       action: ActionSpec;
       page: FileReadResult;
-      initiallyUnavailable?: boolean;
       dependencies?: Operation["dependencies"];
     };
     definitionFiles?: DefinitionFileFixture[];
@@ -522,6 +520,7 @@ export async function seedWorkbenchFixture(
       installation: NodePackageInstallation;
       source?: NodePackageSourceKey;
       initiallyInstalled?: boolean;
+      sessionAction?: string;
       additionalInstalled?: NodePackageSummary[];
       market?: {
         first: NodeMarketSearchResult;
@@ -771,7 +770,7 @@ export async function seedWorkbenchFixture(
         catalogVersion: "1",
         items: [
           ...workbenchCatalog,
-          ...(framing && !framing.initiallyUnavailable ? [framing.action] : []),
+          ...(framing ? [framing.action] : []),
           ...(automation ? [automation.action] : []),
           ...extraActions,
         ],
@@ -1500,19 +1499,6 @@ export async function seedWorkbenchFixture(
       },
       setNodeThemes(next) {
         themes = next;
-        catalogChanged();
-      },
-      registerFramingAction() {
-        const catalog = hostQueryResults["catalog.list"].value;
-        if (
-          !framing ||
-          catalog.items.some(
-            (entry) => entry.actionId === framing.action.actionId,
-          )
-        )
-          return;
-        catalog.items.push(framing.action);
-        catalog.catalogVersion = "2";
         catalogChanged();
       },
       browserTakeoverDecisions: [],
@@ -2806,6 +2792,34 @@ export async function seedWorkbenchFixture(
                 if (intent.kind === "revokeExecutionTrust") {
                   pluginSummary.executionApproved = false;
                   pluginSummary.enabled = false;
+                }
+              }
+              if (
+                plugin.sessionAction &&
+                pluginSummary.id === plugin.installation.manifest.id
+              ) {
+                const action =
+                  plugin.installation.manifest.contributes.actions.find(
+                    (item) =>
+                      item.actionId === plugin.sessionAction &&
+                      item.targetKinds.includes("session"),
+                  );
+                if (!action) throw new Error("Missing fixture session action");
+                const catalog = hostQueryResults["catalog.list"].value;
+                const index = catalog.items.findIndex(
+                  (item) => item.actionId === action.actionId,
+                );
+                const available =
+                  pluginSummary.enabled &&
+                  pluginSummary.executionApproved &&
+                  pluginSummary.sourceVerified;
+                if (available !== index >= 0) {
+                  if (available) catalog.items.push(action);
+                  else catalog.items.splice(index, 1);
+                  catalog.catalogVersion = String(
+                    Number(catalog.catalogVersion) + 1,
+                  );
+                  catalogChanged();
                 }
               }
               const revision = String(++pluginRevision);

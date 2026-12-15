@@ -17,7 +17,16 @@ import { session } from "./test-fixtures";
 
 afterEach(cleanup);
 
-it.each(["blocked", "different", "fingerprint", "unmount", "unchanged"])(
+it.each([
+  "blocked",
+  "different",
+  "fingerprint",
+  "unmount",
+  "unchanged",
+  "plugin-unmount",
+  "plugin-found",
+  "plugin-return",
+])(
   "rechecks the template destination after a deferred confirmation (%s)",
   async (change) => {
     let resolve!: (allowed: boolean) => void;
@@ -42,24 +51,33 @@ it.each(["blocked", "different", "fingerprint", "unmount", "unchanged"])(
       close: vi.fn(),
     };
     const configuration = session().configuration;
-    const panel = (connection: SessionTemplateConnection) => (
+    const leaving = change.startsWith("plugin-");
+    const panel = (
+      connection: SessionTemplateConnection,
+      available = false,
+    ) => (
       <MemoryRouter>
         <I18nContext.Provider
           value={{ language: "en", t: createTranslator(en) }}
         >
           <SessionTemplateTool
-            connection={connection}
+            connection={{ ...connection, resumeModbus: leaving }}
             configuration={configuration}
-            modbusAvailable={false}
+            modbusAvailable={available}
             beforeReplace={beforeReplace}
           />
         </I18nContext.Provider>
       </MemoryRouter>
     );
     const view = render(panel(initial));
-    fireEvent.click(screen.getByRole("button", { name: "Open with template" }));
+    fireEvent.click(
+      leaving
+        ? screen.getByRole("link", { name: "Manage plugins" })
+        : screen.getByRole("button", { name: "Open with template" }),
+    );
     expect(beforeReplace).toHaveBeenCalledOnce();
-    if (change === "unmount") view.unmount();
+    if (change === "unmount" || change === "plugin-unmount") view.unmount();
+    if (change === "plugin-found") view.rerender(panel(initial, true));
     if (change === "blocked") {
       view.rerender(panel({ ...initial, canOpen: false }));
       view.rerender(panel(initial));
@@ -84,5 +102,8 @@ it.each(["blocked", "different", "fingerprint", "unmount", "unchanged"])(
     if (change === "unchanged") view.rerender(panel({ ...initial }));
     await act(async () => resolve(true));
     expect(open).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0);
+    expect(initial.close).toHaveBeenCalledTimes(
+      change === "plugin-return" ? 1 : 0,
+    );
   },
 );
