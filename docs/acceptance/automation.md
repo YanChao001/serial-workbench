@@ -280,9 +280,10 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 - 字节偏移从 0 开始，位号 0 指最低位。选择「反转校验字节」时默认末字节，也可指定其他位置，将该字节与 FF 异或。校验字段位置由用户确认。
 - 丢失应答产生零帧，重复应答产生两份独立帧。延迟用相对写入时间表示，等于超时值仍在时限内，超过才标记迟到。
 - 在原套件选择「载入异常样本」。接受不超过 16 KiB 的 UTF-8 JSON，重算帧和结果，再核对套件名、用例、轮次、步骤、来源行、预期应答和超时。核对失败保留原预览。
-- 用 `pnpm replay:response ./response-fault.json` 离线回放。内存对端按相对时间向自动化应答匹配器提供帧。核对模拟结果 `simulated`、匹配结果 `observed`、迟到标记 `lateResponse` 和未消费帧数 `remainingFrames`（重复应答应剩一帧）。`recovery` 记录新会话收到正常应答的结果。文件无效或任一结果不符时命令以非零状态退出。
+- 用 `pnpm replay:response ./response-fault.json` 离线回放。内存对端按相对时间向自动化应答匹配器提供帧。核对模拟结果 `simulated`、匹配结果 `observed`、迟到标记 `lateResponse` 和未消费帧数 `remainingFrames`（重复应答应剩一帧）。`sameSessionRecovery` 从上次匹配游标继续，`sameSessionSource` 标明新请求命中的实际事件与字节半开区间。两字节重复样本的两份旧应答占 `0..4`，恢复必须命中 `4..6`。`recovery` 另验新会话从偏移 0 收到正常应答。文件无效或任一结果不符时命令以非零状态退出。
 - 用 `node --test scripts/response-fault*.test.mjs scripts/replay-response.test.mjs scripts/command-sequence.test.mjs` 回归，用 `pnpm test:ui e2e/browser/test-suite.spec.ts --workers=1` 核对中文 CSV 行、窄窗、原稿不变及零发送。
-- 原生 CI 用 `native_automation_response_faults` 将同一份 [五轮样本](../../scripts/fixtures/response-faults.json) 送入签名参考插件与 Host 虚拟对端联测。核对 `native-faults.log`、原始 RX 和迟到来源。重复应答占用字节区间 `6..10`，同会话新请求的正常应答必须来自 `10..12`。独立进程对端、真实设备恢复和仪器线级故障另验。
+- 原生 CI 用 `native_automation_response_faults` 将同一份 [五轮样本](../../scripts/fixtures/response-faults.json) 送入签名参考插件与 Host 虚拟对端联测。核对 `native-faults.log`、原始 RX 和迟到来源。重复应答占用字节区间 `6..10`，同会话新请求的正常应答必须来自 `10..12`。[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874187)、[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874178) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874155) 的签名参考包日志均确认五轮结果与恢复范围。
+- [独立进程对端](../../scripts/response-fault-peer.test.mjs)用同一条管道实等丢帧超时和 800 ms 迟到，逐轮比对原始字节。重复应答按字节拆分时，匹配第一份后余两字节。合为一块时，严格匹配器报告 `unexpected_response`。两种分块都只能用新应答 `10..12` 恢复。真实设备恢复和仪器线级故障另验。
 
 ## 参数化与数据驱动（AUTO-09）
 
