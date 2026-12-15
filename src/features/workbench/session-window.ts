@@ -1,0 +1,104 @@
+import { createContext, useContext, useEffect, useRef } from "react";
+import type { SessionSnapshot } from "@serial-workbench/contracts";
+import { notifyMessage } from "@/lib/notifications";
+import { openSessionWindow, type SessionWindowRequest } from "@/lib/tauri";
+import type { HostContextValue } from "@/providers/host-context";
+import { useI18n } from "@/providers/i18n";
+import type { SessionTab } from "./session-tabs";
+
+type Host = Pick<HostContextValue, "connection" | "state">;
+type Visit = {
+  request: SessionWindowRequest;
+  finish: (accepted: boolean) => void;
+};
+export const SessionWindowContext = createContext<Visit | null | undefined>(
+  undefined,
+);
+
+function localSession({ state, connection }: Host, id?: string) {
+  if (
+    !id ||
+    state.status !== "ready" ||
+    !connection ||
+    connection.browser ||
+    connection.lanRoute
+  )
+    return;
+  const snapshot = state.sessions.find((s) => s.sessionId === id);
+  if (
+    snapshot?.state !== "open" ||
+    state.replaySessionEpochs?.get(id) === snapshot.sessionEpoch
+  )
+    return;
+  return snapshot;
+}
+export function resolveWindowTarget(
+  host: Host,
+  { target }: SessionWindowRequest,
+) {
+  const attachment = host.connection?.attachment;
+  if (
+    !attachment ||
+    attachment.hostId !== target.hostId ||
+    attachment.instanceEpoch !== target.instanceEpoch
+  )
+    return;
+  const session = localSession(host, target.sessionId);
+  return session?.sessionEpoch === target.sessionEpoch ? session : undefined;
+}
+
+export function useSessionWindow(
+  host: Host,
+  selected: SessionTab | undefined,
+  show: (s: SessionSnapshot) => void,
+  ready: boolean,
+  blocked: boolean,
+) {
+  const visit = useContext(SessionWindowContext);
+  const { t } = useI18n();
+  const attempted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!visit || !ready) return;
+    const { request, finish } = visit;
+    const session = resolveWindowTarget(host, request);
+    if (!session || blocked) return finish(false);
+    if (!selected?.captureRef && selected?.sessionId === session.sessionId)
+      return finish(true);
+    if (attempted.current === request.requestId) return finish(false);
+    attempted.current = request.requestId;
+    show(session);
+  }, [visit, ready, blocked, host, selected, show]);
+
+  const { connection } = host;
+  if (
+    visit === undefined ||
+    !connection ||
+    connection.browser ||
+    connection.lanRoute
+  )
+    return;
+  const { hostId, instanceEpoch } = connection.attachment;
+  function target(tab: SessionTab) {
+    const session = !tab.captureRef && localSession(host, tab.sessionId);
+    if (session)
+      return {
+        hostId,
+        instanceEpoch,
+        sessionId: session.sessionId,
+        sessionEpoch: session.sessionEpoch,
+      };
+  }
+  return {
+    label: t("workbench.openSessionWindow"),
+    canOpen: (tab: SessionTab) => !!target(tab),
+    scope: (tab: SessionTab) =>
+      JSON.stringify([connection.generation, target(tab)]),
+    open(tab: SessionTab) {
+      const value = target(tab);
+      if (value)
+        void openSessionWindow(value).catch(() =>
+          notifyMessage("error", t("workbench.sessionWindowFailed")),
+        );
+    },
+  };
+}

@@ -155,6 +155,7 @@ export type WorkbenchFixture = {
   ) => void;
   setExperimentRecordingReadable: (readable: boolean, notify: boolean) => void;
   setNodeThemes: (themes: FixtureNodeThemes) => void;
+  offerSessionWindow: (payload: unknown) => number;
   dropTransferFile: (x: number, y: number, generation?: string) => number;
   transferDropClaims: string[];
   setTransferProgress: (
@@ -322,6 +323,10 @@ type DefinitionFileFixture = {
 declare global {
   interface Window {
     workbenchFixture: WorkbenchFixture;
+    sessionWindowCommand: (
+      command: string,
+      args: Record<string, unknown>,
+    ) => Promise<void>;
   }
 }
 const fixtureSession = session();
@@ -422,7 +427,8 @@ export async function seedWorkbenchFixture(
     device,
     secondDevice,
     watchDeviceDirectory = false,
-    watchSessionChanges = false,
+    existingSessionEpoch,
+    watchSessionChanges = existingSessionEpoch !== undefined,
     plugin,
     pendingTakeover,
     lanOwner,
@@ -486,6 +492,7 @@ export async function seedWorkbenchFixture(
     device?: DeviceDescriptor;
     secondDevice?: DeviceDescriptor;
     watchDeviceDirectory?: boolean;
+    existingSessionEpoch?: string;
     watchSessionChanges?: boolean;
     pendingTakeover?: BrowserTakeoverRequest;
     lanOwner?: { hostId: string; address: string; observedMonoNs?: string };
@@ -861,9 +868,11 @@ export async function seedWorkbenchFixture(
     appVersion: "0.1.0",
     desktop: desktopStatus,
     windowGeometry: geometry,
+    existingSessionEpoch,
     watchSessionChanges,
     openedSession: {
       ...fixtureSession,
+      sessionEpoch: existingSessionEpoch ?? fixtureSession.sessionEpoch,
       deviceId: device?.deviceId ?? fixtureSession.deviceId,
       readOnly,
       configuration: openedConfiguration ?? fixtureSession.configuration,
@@ -927,6 +936,7 @@ export async function seedWorkbenchFixture(
       appVersion,
       desktop,
       windowGeometry,
+      existingSessionEpoch,
       watchSessionChanges,
       openedSession,
       secondSession,
@@ -1335,6 +1345,7 @@ export async function seedWorkbenchFixture(
           payload: hostAttachment.generation,
         });
     }
+    const sessionWindowListeners = new Set<number>();
     const dropListeners = new Set<number>();
     let experimentRecordingReadable = true;
     let devicePosition = 0;
@@ -1350,6 +1361,8 @@ export async function seedWorkbenchFixture(
         sessionEpoch: openedSession.sessionEpoch,
       },
     };
+    if (existingSessionEpoch !== undefined)
+      hostQueryResults["state.scopes"].value.scopes.push(sessionScope);
     function stateCursor(scopeId: string, position: number | string): Cursor {
       const { hostId, instanceEpoch } = hostAttachment.attachment;
       return { hostId, instanceEpoch, scopeId, position: String(position) };
@@ -1454,6 +1467,11 @@ export async function seedWorkbenchFixture(
       setExperimentRecordingReadable(readable, notify) {
         experimentRecordingReadable = readable;
         if (notify) catalogChanged();
+      },
+      offerSessionWindow(payload) {
+        for (const id of sessionWindowListeners)
+          callbacks.get(id)?.({ event: "app://session-window", id, payload });
+        return sessionWindowListeners.size;
       },
       transferDropClaims: [],
       dropTransferFile(x, y, generation = hostAttachment.generation) {
@@ -1988,6 +2006,7 @@ export async function seedWorkbenchFixture(
       __TAURI_EVENT_PLUGIN_INTERNALS__: {
         unregisterListener: (_event: string, id: number) => {
           catalogListeners.delete(id);
+          sessionWindowListeners.delete(id);
           dropListeners.delete(id);
           return callbacks.delete(id);
         },
@@ -2343,7 +2362,15 @@ export async function seedWorkbenchFixture(
             };
           }
           switch (command) {
+            case "open_session_window":
+            case "confirm_session_window":
+              return window.sessionWindowCommand(command, args);
             case "plugin:event|listen":
+              if (
+                args.event === "app://session-window" &&
+                typeof args.handler === "number"
+              )
+                sessionWindowListeners.add(args.handler);
               if (
                 args.event === "app://host-catalog-changed" &&
                 typeof args.handler === "number"

@@ -1782,6 +1782,9 @@ export const en = {
     "The saved channels do not match this definition. Paste a replacement or remove the binding.",
   "workbench.chartEditor.channels": "Choose 1–{count} chart channels",
   "workbench.chartEditor.remove": "Remove chart binding",
+  "workbench.openSessionWindow": "Open in another window",
+  "workbench.sessionWindowFailed":
+    "Could not open this session in the other window. The original tab is unchanged.",
   "workbench.tools.recheckDependencies": "Recheck dependencies",
   "workbench.tools.previewImport": "Preview changes",
   "workbench.tools.added": "Added",

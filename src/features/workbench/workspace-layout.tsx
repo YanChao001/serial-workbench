@@ -93,6 +93,7 @@ import {
   builtinRfc2217PackageId,
   builtinRfc2217ProviderId,
 } from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
+import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
 import {
@@ -1843,6 +1844,13 @@ export function WorkspaceLayout({
     },
     [state.devices, state.sessions, draftStore, initialWorkspace],
   );
+  const windowAction = useSessionWindow(
+    host,
+    selectedTab,
+    showObservedSession,
+    draftsReady,
+    Boolean(dialog || opening || editing),
+  );
   const showDialog = useCallback(
     (
       next: WorkbenchEntry,
@@ -3381,6 +3389,7 @@ export function WorkspaceLayout({
         }
         viewTabs={
           <SessionTabs
+            windowAction={windowAction}
             onEmptyFocus={focusConnection}
             tabs={orderedTabs}
             selected={selected}

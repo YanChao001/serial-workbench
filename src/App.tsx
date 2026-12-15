@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useExternalLinks } from "@/hooks/use-external-links";
 import { useRevealWindow } from "@/hooks/use-reveal-window";
 import { useDesktopContextMenu } from "@/hooks/use-desktop-context-menu";
+import { SessionWindowProvider } from "@/features/workbench/session-window-provider";
 import { AppShell } from "@/layouts/app-shell";
 import { I18nProvider } from "@/providers/i18n";
 import { SettingsProvider } from "@/providers/settings";
@@ -88,7 +89,9 @@ export default function App() {
                               element={
                                 <XyCaptureProvider>
                                   <RecoveryGate>
-                                    <AppShell />
+                                    <SessionWindowProvider>
+                                      <AppShell />
+                                    </SessionWindowProvider>
                                   </RecoveryGate>
                                 </XyCaptureProvider>
                               }

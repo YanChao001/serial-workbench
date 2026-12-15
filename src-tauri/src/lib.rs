@@ -34,6 +34,7 @@ mod node_view;
 mod platform_settings;
 mod recovery;
 mod redaction;
+mod session_window;
 mod storage;
 mod system_commands;
 mod transfer_drop;
@@ -120,6 +121,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .invoke_system(include_str!("ipc-transport.js"))
         .manage(desktop::DesktopState::default())
+        .manage(session_window::SessionWindows::default())
         .manage(lifecycle::LifecycleState::default())
         .manage(system_commands::ActivationInbox::default());
     let builder = media_protocol::register_protocol(builder);
