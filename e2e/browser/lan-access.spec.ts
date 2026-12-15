@@ -13,6 +13,102 @@ import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
+test("LAN session permissions separate observers and operators and respect unpairing in another window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 420, height: 780 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    drafts: { unconnected: "Local draft" },
+    workspace: {
+      ...defaults.workspace,
+      captures: [
+        {
+          hostId: "workbench-gui-host",
+          kind: "capture",
+          id: "team-log",
+          revision: "2",
+        },
+      ],
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+  await page.goto("./#/settings?focus=lanAccess");
+  await page.getByRole("button", { name: "Manage sharing" }).click();
+  const panel = page.getByRole("dialog", { name: "LAN sharing" });
+  const input = panel.getByLabel(en["lanAccess.peer"]);
+  const change = panel.getByRole("button", { name: "Change peer" });
+  const control = panel.getByRole("combobox", { name: "Virtual serial" });
+  const observer = { hostId: "scope-viewer", fingerprint: "b".repeat(64) };
+  const operator = { hostId: "scope-writer", fingerprint: "c".repeat(64) };
+  await input.fill(
+    JSON.stringify({ hostId: "abandoned", fingerprint: "d".repeat(64) }),
+  );
+  await panel.getByRole("combobox", { name: "Recording team-log" }).click();
+  await page.getByRole("option", { name: "View only · Version 2" }).click();
+  for (const [peer, choice] of [
+    [observer, "View only"],
+    [operator, "View and operate"],
+  ] as const) {
+    await input.fill(JSON.stringify(peer));
+    await control.click();
+    await page.getByRole("option", { name: choice, exact: true }).click();
+    await panel.getByRole("button", { name: "Trust and pair" }).click();
+    await expect(change).toBeFocused();
+    await change.click();
+    await expect(input).toBeFocused();
+  }
+  const list = panel.getByRole("region", { name: "Session permissions" });
+  await expect(
+    list.getByRole("heading", { name: "Virtual serial" }),
+  ).toBeVisible();
+  const row = (name: string) =>
+    list.getByRole("listitem").filter({ hasText: name });
+  await expect(row(observer.hostId)).toContainText("View only");
+  await expect(row(operator.hostId)).toContainText("View and operate");
+  await expect(panel).not.toContainText(observer.fingerprint);
+  await expect(panel).not.toContainText(operator.fingerprint);
+  const saved = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.lanCommands
+        .filter((item) => item.kind === "setShares")
+        .map((item) => item.shares.map((share) => share.target.kind)),
+    );
+  expect(await saved()).toEqual([["session"], ["session"]]);
+  await row(operator.hostId).getByRole("button").click();
+  await expect(change).toBeFocused();
+  await expect(control).toContainText("View and operate");
+  await control.click();
+  await page.getByRole("option", { name: "View only", exact: true }).click();
+  await panel.getByRole("button", { name: "Save sharing" }).click();
+  await expect(change).toBeFocused();
+  await change.click();
+  await expect(row(operator.hostId)).toContainText("View only");
+  await row(observer.hostId).getByRole("button").click();
+  await control.click();
+  await page.getByRole("option", { name: "View and operate" }).click();
+  await page.evaluate(
+    (id) => window.workbenchFixture.removeLanPeer(id),
+    observer.hostId,
+  );
+  await panel.getByRole("button", { name: "Save sharing" }).click();
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .getByText(en["lanAccess.pairingChanged"]),
+  ).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(row(observer.hostId)).toHaveCount(0);
+  await expect(row(operator.hostId)).toBeVisible();
+  expect(await saved()).toHaveLength(3);
+});
+
 test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   page,
 }, info) => {

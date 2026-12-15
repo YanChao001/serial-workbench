@@ -167,6 +167,7 @@ export type WorkbenchFixture = {
   ) => number;
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
   lanCommands: LanAccessParams[];
+  removeLanPeer: (hostId: string) => void;
   setLanRecordingAllowed: (allowed: boolean) => void;
   failLanRecording: (reason?: "queue" | "manifest") => void;
   finishLanRecording: () => void;
@@ -1556,6 +1557,12 @@ export async function seedWorkbenchFixture(
       },
       browserTakeoverDecisions: [],
       lanCommands: [],
+      removeLanPeer(hostId) {
+        lanAccess = {
+          ...lanAccess,
+          peers: lanAccess.peers.filter(({ peer }) => peer.hostId !== hostId),
+        };
+      },
       copiedLanInfo: [],
       lanSwitches: [],
       rawSubscriptions: [],

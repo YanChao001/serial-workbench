@@ -1071,6 +1071,12 @@ export const zhCN = {
   "lanAccess.invalidPeer": "请粘贴对端刚复制的完整配对信息。",
   "lanAccess.pairInstruction":
     "确认信息来自对端电脑后配对。可同时选择共享权限。",
+  "lanAccess.collaborators": "会话共享权限",
+  "lanAccess.grantsHint":
+    "显示已打开会话的授权。对端可能离线或仍在等待控制权。",
+  "lanAccess.managePeer": "编辑 {name} 的权限",
+  "lanAccess.editPeer": "编辑",
+  "lanAccess.pairingChanged": "配对已变更，请核对对端后重新配对。",
   "lanAccess.paired": "已与该电脑配对",
   "lanAccess.changePeer": "更换对端",
   "lanAccess.noOpenSession": "在工作台连接串口后，可在这里选择共享范围。",
