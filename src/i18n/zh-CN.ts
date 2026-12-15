@@ -649,6 +649,7 @@ export const zhCN = {
   "workbench.mixedSendUseHex": "用作 HEX 草稿",
   "workbench.mixedSendDraftChanged":
     "发送草稿已变更。请重新打开混合输入以使用当前草稿。",
+  "workbench.finalBytes": "最终发送字节（HEX）",
   "workbench.sendChecksum": "发送校验",
   "workbench.preprocessTitle": "发送前预处理",
   "workbench.preprocessEnabled": "启用预处理",

@@ -26,6 +26,14 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 [跨视图接收](https://github.com/YanChao001/serial-workbench/pull/654)先在 ANSI 下开启键盘发送，接收 `ESC[31mA CR B ESC[`，屏幕显示红色 B。切到 HEX，焦点留在 HEX，偏移 0 的 10 字节仍含被覆盖的 A。继续接收 `32mC ESC[0mD`，核对合并行完整的 19 字节。切回 ANSI 后应显示红色 B、绿色 C 和默认色 D。整个过程只订阅一次，键盘发送恢复关闭，按键不产生写入。此处空格仅用于分隔示意，ESC、CR 各占一个字节。
 
+## 接收换行与发送行尾（TERM-08）
+
+在 ANSI 终端的显示选项中切换 LF 回到首列。向同一会话输入 `AB\n` 和跨行长文本，第二行首个字符应在第 1 列与第 3 列之间切换。屏幕按宽度折行，切回 HEX 仍逐字节等于原始输入。显示设置不改变发送草稿、行尾或[原始录制](./io.md)。
+
+发送区打开“发送校验”查看最终发送字节。每页 64 字节，默认显示末页。用草稿 `A` 分别选择 CR、LF 和 CRLF，预览与实际提交依次为 `41 0D`、`41 0A`、`41 0D 0A`。启用校验后核对编码、行尾和校验字节的顺序，范围无效时撤下预览。翻页不修改草稿或触发发送。
+
+[软件验收](https://github.com/YanChao001/serial-workbench/pull/661)用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts e2e/browser/command-library.spec.ts --workers=1 -g "ANSI soft wrapping|ANSI screen interprets|predefined commands expand"`。分页、UTF-16LE 与无效范围用 `pnpm exec vitest run send-panel.test.tsx send-checksum.test.ts text-encoding.test.ts`。独立设备接收留待实机验证。
+
 ## 本地回显与彩色导出（TERM-09、TERM-13）
 
 [同会话验收](https://github.com/YanChao001/serial-workbench/pull/658)用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI local echo|across theme changes"`，编辑和长度边界用 `pnpm exec vitest run ansi-local-echo ansi-keyboard`。
