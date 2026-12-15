@@ -3140,6 +3140,12 @@ export const zhCN = {
   "workbench.fields.role.checksum": "校验",
   "workbench.fields.role.plain": "未分类",
   "workbench.fields.byteRange": "字节 [{start}, {end})",
+  "workbench.busLoad.metric": "趋势指标",
+  "workbench.busLoad.trend": "总线负载趋势",
+  "workbench.busLoad.noRate": "无法计算速率",
+  "workbench.busLoad.legend": "— 无数据 · 底线表示零值",
+  "workbench.busLoad.precision":
+    "源时间刻度比窗口更粗，请选择更长的间隔。当前仅显示观测计数。",
   "workbench.busLoad.title": "总线负载",
   "workbench.busLoad.interval": "窗口宽度",
   "workbench.busLoad.milliseconds": "{ms} ms",

@@ -2946,7 +2946,7 @@ test("the workbench scans only visible receive data through the Host action and 
 
 test("bus load marks earlier windows as uncovered after moving to the next frame page", async ({
   page,
-}) => {
+}, info) => {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -3107,6 +3107,20 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
       has: page.getByRole("rowheader", { name: range, exact: true }),
     });
   await expect(row("0–100").getByRole("cell").nth(3)).toHaveText("1,270");
+  const trend = bus.getByRole("group", { name: "Bus load trend" });
+  const bars = trend.getByRole("button");
+  await expect(bars).toHaveCount(6);
+  await expect(bars.first()).toHaveAccessibleName(
+    "0–100 ms · RX (B/s) · 1,270",
+  );
+  await bars.first().press("ArrowRight");
+  await expect(bars.nth(1)).toBeFocused();
+  await expect(bars.nth(1)).toHaveAccessibleName("100–200 ms · RX (B/s) · 30");
+  await bus.getByRole("combobox", { name: "Trend metric" }).click();
+  await page.getByRole("option", { name: "Frames/s", exact: true }).click();
+  await expect(bars.first()).toHaveAccessibleName(
+    "0–100 ms · Frames/s · 1,270",
+  );
   await page.evaluate(
     (data) => window.workbenchFixture.setFramingResult(data),
     file({ frames: frames.slice(128), incompleteBytes: 0 }),
@@ -3130,6 +3144,18 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
     await expect(row(interval).getByRole("cell").nth(3)).toHaveText("—");
   }
   await expect(row("500–600").getByRole("cell").last()).toHaveText("Partial");
+  await expect(bars.first()).toHaveAccessibleName(/Rate unavailable/);
+  await expect(bars.nth(2)).toHaveAccessibleName("200–300 ms · Frames/s · 10");
+  await bars.nth(2).click();
+  await expect(bars.nth(2)).toHaveAttribute("aria-pressed", "true");
+  await expect(bars.nth(3)).toHaveAccessibleName(/Rate unavailable/);
+  await page.mouse.move(0, 0);
+  await expect(bars.first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(bars.first().locator("span")).toHaveCSS("height", "1px");
+  expect(
+    (await bars.nth(2).locator("span").boundingBox())?.height,
+  ).toBeGreaterThan(40);
+  await bus.screenshot({ path: info.outputPath("bus-trend.png") });
   const length = dialog.getByLabel(en["workbench.framing.fixedLength"], {
     exact: true,
   });

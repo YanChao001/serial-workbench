@@ -6,7 +6,13 @@ import {
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
-import { busIntervals, busLoad, type BusInterval } from "./bus-load-model";
+import { BusTrend } from "./bus-trend";
+import {
+  busIntervals,
+  busLoad,
+  busRates,
+  type BusInterval,
+} from "./bus-load-model";
 import type { FramingInspection } from "./framing-anomalies-model";
 
 export function BusLoad({
@@ -39,7 +45,14 @@ export function BusLoad({
     style: "percent",
     maximumFractionDigits: 1,
   });
-  const factor = BigInt(1000 / interval);
+  const rows = model?.buckets.map((bucket) => ({
+    bucket,
+    range:
+      number.format(bucket.offsetMs) +
+      "–" +
+      number.format(bucket.offsetMs + BigInt(interval)),
+    rates: busRates(bucket, interval, model.hasCodec),
+  }));
   const observedBytes = (bytes: bigint) =>
     bytes
       ? t("workbench.busLoad.observedBytes", { bytes: number.format(bytes) })
@@ -73,7 +86,7 @@ export function BusLoad({
               }))}
             />
           </div>
-          {model ? (
+          {model && rows ? (
             <>
               <p className="wrap-anywhere text-muted-foreground">
                 {t("workbench.busLoad.clock", {
@@ -98,6 +111,24 @@ export function BusLoad({
                   {t("workbench.busLoad.noDefinition")}
                 </p>
               ) : null}
+              {model.resolutionTooCoarse ? (
+                <p role="status">{t("workbench.busLoad.precision")}</p>
+              ) : (
+                <BusTrend
+                  key={
+                    model.clock +
+                    ":" +
+                    model.origin +
+                    ":" +
+                    interval +
+                    ":" +
+                    rows[0]?.range
+                  }
+                  rows={rows}
+                  number={number}
+                  percent={percent}
+                />
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full text-start tabular-nums">
                   <thead className="bg-muted/40 text-muted-foreground">
@@ -124,42 +155,35 @@ export function BusLoad({
                     </tr>
                   </thead>
                   <tbody>
-                    {model.buckets.map((bucket) => (
+                    {rows.map(({ bucket, range, rates }) => (
                       <tr key={String(bucket.offsetMs)} className="border-t">
                         <th
                           scope="row"
                           className="px-2 py-1.5 text-start font-medium"
                         >
-                          {number.format(bucket.offsetMs)}–
-                          {number.format(bucket.offsetMs + BigInt(interval))}
+                          {range}
                         </th>
                         <td className="px-2 py-1.5">
-                          {bucket.complete
-                            ? number.format(bucket.receivedBytes * factor)
+                          {rates.received !== undefined
+                            ? number.format(rates.received)
                             : observedBytes(bucket.receivedBytes)}
                         </td>
                         <td className="px-2 py-1.5">
-                          {bucket.complete
-                            ? number.format(bucket.acceptedBytes * factor)
+                          {rates.accepted !== undefined
+                            ? number.format(rates.accepted)
                             : observedBytes(bucket.acceptedBytes)}
                         </td>
                         <td className="px-2 py-1.5">
                           {number.format(bucket.unknownBytes)}
                         </td>
                         <td className="px-2 py-1.5">
-                          {bucket.framesComplete
-                            ? number.format(
-                                BigInt(bucket.parsedFrames) * factor,
-                              )
+                          {rates.frames !== undefined
+                            ? number.format(rates.frames)
                             : "—"}
                         </td>
                         <td className="px-2 py-1.5">
-                          {model.hasCodec &&
-                          bucket.framesComplete &&
-                          bucket.parsedFrames
-                            ? percent.format(
-                                bucket.failedFrames / bucket.parsedFrames,
-                              )
+                          {rates.errors !== undefined
+                            ? percent.format(rates.errors)
                             : "—"}
                         </td>
                         <td className="px-2 py-1.5">

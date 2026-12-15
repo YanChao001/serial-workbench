@@ -3440,6 +3440,12 @@ export const en = {
   "workbench.fields.role.checksum": "Checksum",
   "workbench.fields.role.plain": "Unclassified",
   "workbench.fields.byteRange": "Bytes [{start}, {end})",
+  "workbench.busLoad.metric": "Trend metric",
+  "workbench.busLoad.trend": "Bus load trend",
+  "workbench.busLoad.noRate": "Rate unavailable",
+  "workbench.busLoad.legend": "— unavailable · baseline = zero",
+  "workbench.busLoad.precision":
+    "The source clock is coarser than this window. Choose a longer interval. Only observed counts are shown.",
   "workbench.busLoad.title": "Bus load",
   "workbench.busLoad.interval": "Window width",
   "workbench.busLoad.milliseconds": "{ms} ms",

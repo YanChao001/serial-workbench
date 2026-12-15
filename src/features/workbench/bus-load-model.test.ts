@@ -1,7 +1,7 @@
 import type { RawEvent, StreamItem, Target } from "@serial-workbench/contracts";
 import { expect, test } from "vitest";
 import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
-import { busLoad } from "./bus-load-model";
+import { busLoad, busRates } from "./bus-load-model";
 import { framingSourceItems } from "./framing-model";
 
 const target: Target = {
@@ -147,6 +147,19 @@ test("bus windows count confirmed TX once and separate RX, invalid frames and pa
     },
     { offsetMs: 200n, complete: false, framesComplete: false },
   ]);
+  expect(
+    model?.buckets.map((bucket) => busRates(bucket, 100, true)),
+  ).toStrictEqual([
+    { received: 30n, accepted: 20n, frames: 10n, errors: 0 },
+    { received: 30n, accepted: 0n, frames: 10n, errors: 1 },
+    {
+      received: undefined,
+      accepted: undefined,
+      frames: undefined,
+      errors: undefined,
+    },
+  ]);
+  expect(busRates(model!.buckets[1]!, 100, false).errors).toBeUndefined();
 });
 
 test("retention gaps and unavailable frame provenance leave rates unverified without shifting clocks", () => {
@@ -410,4 +423,49 @@ test("a sliding inspection only retains intersecting reader reports and never in
   expect(
     busLoad({ target, items: slid, frames: [] }, 100)?.buckets,
   ).toMatchObject([{ complete: false, gaps: new Set(), receivedBytes: 1n }]);
+});
+
+test("identical redelivery counts once but conflicting event identities or bytes invalidate the window", () => {
+  const first = rx(1, 0, 0, [1, 2]);
+  const end = rx(2, 100, 2, [3]);
+  const measure = (...items: StreamItem[]) =>
+    busLoad({ target, items: [...items, end], frames: [] }, 100);
+  expect(measure(first, rx(1, 0, 0, [1, 2]))?.buckets[0]).toMatchObject({
+    receivedBytes: 2n,
+    complete: true,
+  });
+  if (first.kind !== "source") throw Error("Expected RX");
+  const other = source({ ...first.event, instanceEpoch: "4" });
+  expect(measure(other, first)).toBeUndefined();
+  expect(measure(first, other)).toBeUndefined();
+  expect(measure(first, rx(1, 0, 0, [2, 1]))).toBeUndefined();
+});
+
+test("coarse source ticks retain byte counts without inventing short-window rates", () => {
+  const first = rx(1, 0, 0, [1, 2]);
+  if (first.kind !== "source") throw Error("Expected RX");
+  first.event.time.precision.resolutionNs = "100000000";
+  const inspection = {
+    target,
+    items: [first, rx(2, 0, 2, [3]), rx(3, 100, 3, [4])],
+    frames: [frame],
+    endEventSeq: "4",
+  };
+  const fine = busLoad(inspection, 10, codec);
+  expect(fine?.resolutionTooCoarse).toBe(true);
+  expect(fine?.buckets[0]).toMatchObject({
+    receivedBytes: 3n,
+    parsedFrames: 1,
+  });
+  expect(fine?.buckets.every((b) => !b.complete && !b.framesComplete)).toBe(
+    true,
+  );
+  const matching = busLoad(inspection, 100, codec);
+  expect(matching?.resolutionTooCoarse).toBe(false);
+  expect(matching?.buckets[0]).toMatchObject({
+    complete: true,
+    framesComplete: true,
+    receivedBytes: 3n,
+    parsedFrames: 1,
+  });
 });
