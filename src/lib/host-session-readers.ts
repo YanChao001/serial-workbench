@@ -153,6 +153,7 @@ export function createSessionReaders(
       new ReceiveHistoryBuffer(undefined, { preserveSource: true });
     let historyChanged = false;
     let latestReaderGap: HostStreamView["latestReaderGap"];
+    let latestSourceGap: HostStreamView["latestSourceGap"];
     let historyHidden =
       nativeErrorCode(resume?.view.error) === "PERMISSION_DENIED";
     const entry = {
@@ -222,6 +223,7 @@ export function createSessionReaders(
           ...resume.view,
           sourceSubscriptionId: undefined,
           latestReaderGap: undefined,
+          latestSourceGap: undefined,
         }
       : {
           items: [],
@@ -238,6 +240,9 @@ export function createSessionReaders(
           ...view,
           items: history.items(),
           sourceItems: history.sourceItems(),
+          latestSourceGap: view.sourceSubscriptionId
+            ? latestSourceGap
+            : undefined,
           latestReaderGap: view.sourceSubscriptionId
             ? latestReaderGap
             : undefined,
@@ -265,6 +270,7 @@ export function createSessionReaders(
         ...view,
         sourceSubscriptionId: undefined,
         latestReaderGap: undefined,
+        latestSourceGap: undefined,
         previousEpoch: undefined,
       };
       publish();
@@ -323,6 +329,7 @@ export function createSessionReaders(
         error: error instanceof Error ? error : new Error(String(error)),
         sourceSubscriptionId: undefined,
         latestReaderGap: undefined,
+        latestSourceGap: undefined,
         previousEpoch: undefined,
       };
       previousEpoch = undefined;
@@ -513,7 +520,10 @@ export function createSessionReaders(
               batch.previousCursor.position !== last.position
             )
               throw failure("CURSOR_EXPIRED", "Raw stream cursor gap");
+            let sourceGap: HostStreamView["latestSourceGap"];
             for (const item of batch.items) {
+              if (item.kind === "source" && item.event.kind === "gap")
+                sourceGap = item.event;
               const identity = item.kind === "source" ? item.event : item.gap;
               if (
                 identity.sessionId !== session.sessionId ||
@@ -525,6 +535,7 @@ export function createSessionReaders(
             }
             commitGap();
             latestReaderGap = history.append(batch.items) ?? latestReaderGap;
+            latestSourceGap = sourceGap ?? latestSourceGap;
             last = batch.cursor;
             resumeCursor = last;
             historyChanged = true;
@@ -638,6 +649,7 @@ export function createSessionReaders(
         sourceItems: snapshot.sourceItems ?? history.sourceItems(),
         sourceSubscriptionId: channel.subscriptionId,
         latestReaderGap,
+        latestSourceGap,
         previousEpoch,
       };
       publish();

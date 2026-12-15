@@ -3827,6 +3827,12 @@ export const zhCN = {
   "workbench.guide.currentEncoding": "当前接收编码",
   "workbench.guide.detectedEncoding": "候选编码",
   "workbench.guide.applyEncoding": "使用编码并查看文本",
+  "workbench.guide.latestSourceGap": "当前订阅最近一次源缺口（事件序号）",
+  "workbench.guide.backendLoss": "采集端丢失",
+  "workbench.guide.networkLoss": "网络丢失",
+  "workbench.guide.redactedGap": "数据已脱敏",
+  "workbench.guide.purgedGap": "队列已清空",
+  "workbench.guide.unknownLoss": "来源缺口原因未知",
   "workbench.guide.latestReaderGap": "当前订阅最近一次读取缺口（事件序号）",
   "workbench.guide.nextEvent": "下一个事件序号",
   "workbench.guide.readerGapDetected":
@@ -3890,7 +3896,7 @@ export const zhCN = {
   "workbench.diagnostics.streamFailed":
     "接收已停止，当前已显示的数据仍保留。检查会话访问权限或重新连接设备后恢复接收。",
   "workbench.diagnostics.gapDetected":
-    "接收记录存在数据缺失。可查看运行状态，检查接收速率和队列是否达到限制。",
+    "原始数据流中有缺口。请核对原因，统计仅包括当前留存的记录。",
   "workbench.operation.connect": "连接设备",
   "workbench.operation.saveSettings": "保存设置",
   "workbench.operation.authorize": "确认访问权限",

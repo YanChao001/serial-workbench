@@ -1,5 +1,7 @@
 import type {
   ReaderGap,
+  SourceGap,
+  SourceGapReason,
   SessionSnapshot,
   StreamItem,
   DeviceDescriptor,
@@ -28,6 +30,12 @@ import {
   type reconnectStatusLabels,
 } from "./reconnect-status";
 
+function sourceGapExtent(gap: SourceGap, labels: DiagnosticLabels) {
+  const range = gap.missingByteRange;
+  if (!gap.knownExtent || !range || BigInt(range.end) < BigInt(range.start))
+    return labels.unknownGapBytes;
+  return `${range.direction.toUpperCase()} ${BigInt(range.end) - BigInt(range.start)} B [${range.start}, ${range.end})`;
+}
 function describeBytes(value: GapBytes, labels: DiagnosticLabels) {
   if (!value.known) return labels.unknownGapBytes;
   const bytes = `RX ${value.rx} B · TX ${value.tx} B`;
@@ -95,6 +103,7 @@ export type DiagnosticLabels = Record<
   | "distribution"
   | "applyEncoding"
   | "latestReaderGap"
+  | "latestSourceGap"
   | "nextEvent"
   | "readerGapDetected"
   | "readerGapBytes"
@@ -125,6 +134,7 @@ export type DiagnosticLabels = Record<
       string
     >
   > & {
+    sourceGapReasons: Record<SourceGapReason, string>;
     reconnectStates: ReturnType<typeof reconnectStatusLabels>;
     parser: {
       framingPage: string;
@@ -152,6 +162,7 @@ export type DiagnosticPanelProps = {
   sourceHostId?: string;
   sourceInstanceEpoch?: string;
   latestReaderGap?: ReaderGap;
+  latestSourceGap?: import("@/providers/host-context").HostStreamView["latestSourceGap"];
   framing?: FramingSummary;
   slave?: SlaveSummary;
   onApplyEncoding?: (value: TextEncoding) => void;
@@ -161,9 +172,7 @@ export type DiagnosticPanelProps = {
   onReviewBinding?: () => void;
 };
 
-function connectionCause(
-  code: string | undefined,
-): keyof Omit<DiagnosticLabels, "reconnectStates" | "parser"> {
+function connectionCause(code: string | undefined) {
   switch (code) {
     case "DEVICE_BUSY":
     case "PORT_BUSY":
@@ -259,6 +268,7 @@ export function DiagnosticPanel({
   sourceHostId,
   sourceInstanceEpoch,
   latestReaderGap,
+  latestSourceGap,
   framing,
   slave,
   onApplyEncoding,
@@ -278,15 +288,23 @@ export function DiagnosticPanel({
   const configurationRevision = session?.configurationRevision;
   const streamCode = nativeErrorCode(streamError);
   const streamPermissionDenied = streamCode === "PERMISSION_DENIED";
-  const latest =
-    !streamPermissionDenied &&
-    latestReaderGap &&
-    latestReaderGap.hostId === sourceHostId &&
-    latestReaderGap.instanceEpoch === sourceInstanceEpoch &&
-    latestReaderGap.sessionId === sessionId &&
-    latestReaderGap.sessionEpoch === sessionEpoch
-      ? latestReaderGap
+  function currentGap<
+    T extends Pick<
+      ReaderGap,
+      "hostId" | "instanceEpoch" | "sessionId" | "sessionEpoch"
+    >,
+  >(gap?: T) {
+    return !streamPermissionDenied &&
+      gap &&
+      gap.hostId === sourceHostId &&
+      gap.instanceEpoch === sourceInstanceEpoch &&
+      gap.sessionId === sessionId &&
+      gap.sessionEpoch === sessionEpoch
+      ? gap
       : undefined;
+  }
+  const latest = currentGap(latestReaderGap);
+  const source = currentGap(latestSourceGap);
   const scopedItems = useMemo(() => {
     if (streamPermissionDenied || !sessionId || !sessionEpoch) return [];
     return items.filter((item) => {
@@ -326,7 +344,7 @@ export function DiagnosticPanel({
     () => (mode === "loss" ? retainedGapBytes(gaps) : undefined),
     [mode, gaps],
   );
-  const hasGap = gaps.length > 0 || !!latest;
+  const hasGap = gaps.length > 0 || !!latest || !!source;
   const showReports =
     session?.state === "open" && !streamError && !!(framing || slave);
   const parserIssue =
@@ -565,7 +583,7 @@ export function DiagnosticPanel({
               : streamError
                 ? labels.streamFailed
                 : hasGap
-                  ? readerGaps === gaps.length
+                  ? !source && readerGaps === gaps.length
                     ? labels.readerGapDetected
                     : labels.gapDetected
                   : session
@@ -593,6 +611,16 @@ export function DiagnosticPanel({
                   <div>
                     <dt>{labels.sourceGapBytes}</dt>
                     <dd>{describeBytes(bytes.source, labels)}</dd>
+                  </div>
+                )}
+                {source && (
+                  <div>
+                    <dt>{labels.latestSourceGap}</dt>
+                    <dd>
+                      {source.eventSeq} ·{" "}
+                      {labels.sourceGapReasons[source.payload.reason]} ·{" "}
+                      {sourceGapExtent(source.payload, labels)}
+                    </dd>
                   </div>
                 )}
                 {latest && (
