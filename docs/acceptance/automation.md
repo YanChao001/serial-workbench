@@ -215,7 +215,7 @@ recorded_send_2                   recorded_send_2
 
 完整重绑验收须从实际传输入口录制，另存并重开，将另一份满足范围的文件选入同一槽位。确认前用独立 Raw 核对零写入，显式运行后核对文件写入子任务、偏移和三个实际分块。另验缺文件、文件长度不足、版本过期、关闭后晚结果和中途取消。原生选择器、配对文件交接、系统密钥及实物线路按各自路径取证。
 
-签名 Host 回执专项复用固定 Node 资源根 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。文件来源无读取权时，序列在接纳前返回 `PERMISSION_DENIED`。授权后以同一会话执行 `FE`、文件范围、`FD`，查询父子记录和 768 字节接纳回执，再从独立 Raw 按游标读完所有页，逐字节核对两个普通发送和三个文件分块。第二次执行在源授权有效时查询前一序列的文件回执，期望 `PERMISSION_DENIED`。再在本次文件子任务回执交付前撤权，核对原文件子任务终态仍为成功，父任务以 `PERMISSION_DENIED` 停止，尾部 `F1` 的发送未接纳。
+签名 Host 回执专项复用固定 Node 资源根 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。文件来源无读取权时，序列在接纳前返回 `PERMISSION_DENIED`。授权后以同一会话执行 `FE`、文件范围、`FD`，查询父子记录和 768 字节接纳回执，再从独立 Raw 按游标读完所有页，逐字节核对两个普通发送和三个文件分块。第二次执行在源授权有效时查询前一序列的文件回执，期望 `PERMISSION_DENIED`。再在本次文件子任务回执交付前撤权，核对原文件子任务终态仍为成功，父任务以 `PERMISSION_DENIED` 停止，尾部 `F1` 的发送未接纳。
 
 实际配对录制和重绑沿用 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。同源 Host 相邻放置固定 Node 资源。独立 CLI 从录制前的游标核对浏览器预览零 TX，显式发送后同一操作留下三个分块。停止录制后下载 `manual-file-range-sequence.json`，重新导入并核对偏移、长度、时序和文件槽。编辑时添加第二槽和首尾字节。分别选择两份替换文件，核对预览没有任何上传或 TX。用键盘显式运行，检查只有一次 `begin`、`append`、`seal` 和 `submitSequence`，后者与内部调用共用请求 ID。独立 Raw 逐字节核对 `FE`、第一槽 `[1, 769)` 的三个分块、第二槽 `[5, 517)` 的两个分块和 `FD`。`manual-recording-receipt.json` 保留事件号、操作 ID、范围、分块长度和 SHA-256。完整配对套件通过时，`receipt.json` 同时记录 Host 的正常退出结果。
 
@@ -283,7 +283,7 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 选择确认后从任务回执核对原始 `00 FF`、TX 操作 ID、日志及真实终态。从独立 Raw 连接对照 TX 回执和 RX。打开另一个会话后提交旧修订，检查拒绝且原会话无新增发送。运行带长延时的脚本，等 worker 已开始后请求停止，等真实退出后核对 `liveWorkers=0` 与零后续写入。撤权后按相同场景核对已有任务收回及后续调用被拒绝。宽窄窗分别验证关闭后草稿与任务归属、待确认的提示、焦点返回和不同会话的晚结果。
 
-在 `SWB_NODE_RUNTIME_TEST_ROOT` 指向经过验证的发行资源目录时，运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。该用例断言相同请求键重放仍为原操作，持久输入仅保留源码摘要，取消和撤权均实际回收 worker，独立 Raw 没有后续写入，同时拒绝该 Raw 读取者取得脚本结果正文。运行 `node --test scripts/trusted-script-worker.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs` 复查源码摘要、失败日志、worker 终态、任务 Raw 通道与归档。无头工作台复验使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts --workers=1`。Lua/Python 与外部适配器按 M5 的专用运行时另行验收。
+在 `SWB_NODE_RUNTIME_TEST_ROOT` 指向经过验证的发行资源目录时，运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。该用例断言相同请求键重放仍为原操作，持久输入仅保留源码摘要，取消和撤权均实际回收 worker，独立 Raw 没有后续写入，同时拒绝该 Raw 读取者取得脚本结果正文。运行 `node --test scripts/trusted-script-worker.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs` 复查源码摘要、失败日志、worker 终态、任务 Raw 通道与归档。无头工作台复验使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts --workers=1`。Lua/Python 与外部适配器按 M5 的专用运行时另行验收。
 
 ## 脚本编辑器（AUTO-02）
 
@@ -307,6 +307,6 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 在已授权会话打开「运行脚本 → 会话事件」，输入正整数起始事件序号，选择连接、接收、发送或断开，错误处理必选。插入仅限空稿，可以一次撤销。核对源码并确认运行后，模板只观察事件，最多记录 32 条详情。所选连接、接收和发送累计 32 次或事件流结束时返回统计。若只选错误和断开，可手动停止任务。日志随最终结果展示，按原操作标注主机、会话和代次。
 
-用 `pnpm test:browser e2e/browser/trusted-script-tool.spec.ts` 核对中英文、无效序号、非空禁用、撤销与显式确认。`node --test scripts/node-backend-cancellation.test.mjs` 将两种编辑器模板送入受管 worker，核对打开、RX、TX 结算、缺口、后端故障和终态。另验回调内读取后停止、异常释放和取消。固定 Node 下运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture`，经已确认脚本核对 Virtual Echo 的打开代次、`00 FF` 回显和已接纳回执。
+用 `pnpm test:browser e2e/browser/trusted-script-tool.spec.ts` 核对中英文、无效序号、非空禁用、撤销与显式确认。`node --test scripts/node-backend-cancellation.test.mjs` 将两种编辑器模板送入受管 worker，核对打开、RX、TX 结算、缺口、后端故障和终态。另验回调内读取后停止、异常释放和取消。固定 Node 下运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture`，经已确认脚本核对 Virtual Echo 的打开代次、`00 FF` 回显和已接纳回执。
 
 按[签名运行时](./extensions.md#签名运行时与-sdk)准备资源后，运行 `cargo test --locked -p serial-workbench-host --lib native_node_task_session_hooks_ -- --ignored --nocapture`。签名任务通过 Virtual Echo 核对原代次的打开、实际 RX、最终 TX 回执与关闭。首次收到 17 字节回显后主动停止，同一任务再次从序号 1 跟随，仅真实关闭触发一次断开。回调失败时单独核对任务仍运行且读取器名额已释放。运行 `cargo test --locked -p serial-workbench-host --test session_lifecycle --test stream_budget` 覆盖底层故障、未结算 TX、撤权重授与旧代次的收尾。 `node --test scripts/node-backend-cancellation.test.mjs` 复验迟到页、租约释放及缺口续读。另核对混合代次页整页拒绝、嵌套跟随返回 `HOST_BUSY`、旧回调停止请求失效、同页停止后不再交付以及缺口两侧的半帧不会拼接。
