@@ -43,7 +43,7 @@ export function SessionWindowProvider({ children }: { children: ReactNode }) {
     if (
       !resolveWindowTarget(host, request) ||
       document.querySelector(
-        '[role="dialog"][aria-modal="true"],[role="alertdialog"]',
+        '[role="dialog"][aria-modal="true"]:not([data-state="closed"]),[role="alertdialog"]:not([data-state="closed"])',
       )
     )
       return finish(false);

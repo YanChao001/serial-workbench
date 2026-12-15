@@ -141,6 +141,18 @@ describe("dialog focus recovery", () => {
     );
   });
 
+  it.each([true, false])(
+    "exposes modal semantics only for a modal dialog (%s)",
+    async (modal) => {
+      const user = userEvent.setup();
+      render(<Example modal={modal} />);
+      await user.click(screen.getByRole("button", { name: "Open editor" }));
+      expect(screen.getByRole("dialog").getAttribute("aria-modal")).toBe(
+        modal ? "true" : null,
+      );
+    },
+  );
+
   it("keeps the outside click destination for a nonmodal dialog", async () => {
     const user = userEvent.setup();
     render(<Example modal={false} />);
