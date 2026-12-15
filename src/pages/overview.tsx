@@ -20,11 +20,13 @@ import {
 import { useI18n } from "@/providers/i18n";
 import { useHost } from "@/providers/host-context";
 import { WorkspaceLayout } from "@/features/workbench/workspace-layout";
-import { sameWorkspace } from "@/features/workbench/workspace-model";
+import {
+  sameWorkspace,
+  workspaceSidebarWidth,
+} from "@/features/workbench/workspace-model";
 import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
-import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/lib/settings-model";
-import { restoreSidebarWidth, sidebarWidthFields } from "@/lib/client-settings";
+import { sidebarWidthFields } from "@/lib/client-settings";
 import { workbenchLayoutLabels } from "@/features/workbench/layout-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
@@ -129,20 +131,10 @@ export default function Overview({
     workspaceBase &&
     workspaceBase.document.revision !== "0" &&
     !workspaceBase.document.value.archived
-      ? restoreSidebarWidth(
-          workspaceBase.document.value.layout.sidebarWidth,
-          workspaceBase.document.value.layout.sidebarWidthCustom,
-        )
+      ? workspaceSidebarWidth(workspaceBase.document.value.layout)
       : undefined;
   useLayoutEffect(() => {
-    setWorkspaceSidebarWidth?.(
-      savedSidebarWidth === undefined
-        ? undefined
-        : Math.min(
-            SIDEBAR_MAX_WIDTH,
-            Math.max(SIDEBAR_MIN_WIDTH, savedSidebarWidth),
-          ),
-    );
+    setWorkspaceSidebarWidth?.(savedSidebarWidth);
     return () => setWorkspaceSidebarWidth?.(undefined);
   }, [
     identityKey,

@@ -39,6 +39,7 @@ const configuration: WorkspaceConfiguration = {
   workspace: {
     ...defaults.workspace,
     name: "Imported bench",
+    layout: { sidebarWidth: 184, panelHeight: 192 },
     bindings: [
       {
         bindingId: "meter",
@@ -548,6 +549,14 @@ test("exports a selected command and previews a configuration package before app
   });
   await workspace.getByRole("button", { name: "Preview changes" }).click();
   await expect(workspace.getByText("Quick commands to add (1)")).toBeVisible();
+  const layoutSummary = workspace
+    .locator("summary")
+    .filter({ hasText: /· Layout$/ });
+  await layoutSummary.click();
+  await expect(
+    workspace.getByText(/Restored sidebar width 144 px/),
+  ).toBeVisible();
+  await layoutSummary.click();
   await expect(
     workspace.getByRole("button", { name: "Change input" }),
   ).toBeVisible();

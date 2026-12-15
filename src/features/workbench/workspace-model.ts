@@ -7,8 +7,21 @@ import type {
   WorkspaceDocument,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
+import {
+  restoreSidebarWidth,
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+} from "@/lib/client-settings";
 import type { SessionTab } from "./session-tabs";
 import { resolveViewDevice } from "./view-device";
+
+export function workspaceSidebarWidth(layout: WorkspaceDocument["layout"]) {
+  const width = restoreSidebarWidth(
+    layout.sidebarWidth,
+    layout.sidebarWidthCustom,
+  );
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
+}
 
 /** 旧工作区的默认高度表示紧凑布局，只有手动选中相同数值时才需要额外标记。 */
 export function restorePanelHeight(layout: WorkspaceDocument["layout"]) {

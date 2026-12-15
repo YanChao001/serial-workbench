@@ -1735,7 +1735,7 @@ export const en = {
   "workbench.tools.sendMode": "Send format",
   "workbench.tools.text": "Text",
   "workbench.tools.hex": "HEX",
-  "workbench.tools.sidebarWidth": "Saved sidebar width",
+  "workbench.tools.sidebarWidth": "Restored sidebar width",
   "workbench.tools.panelHeight": "Saved panel height",
   "workbench.tools.compactPanel": "Automatic (compact)",
   "workbench.tools.save": "Save",

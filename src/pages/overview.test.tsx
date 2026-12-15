@@ -403,7 +403,9 @@ describe("Serial Workbench 首页", () => {
     );
     fireEvent.click(await screen.findByRole("menuitem", { name: "Tasks" }));
     const dialog = screen.getByRole("dialog", { name: "Tasks" });
-    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    const cancel = await within(dialog).findByRole("button", {
+      name: "Cancel",
+    });
     expect(dialog).not.toHaveTextContent("private-task-id");
     expect(dialog).not.toHaveTextContent("auth.authorize");
     fireEvent.click(cancel);

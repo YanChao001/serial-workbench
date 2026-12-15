@@ -1609,7 +1609,7 @@ export const zhCN = {
   "workbench.tools.sendMode": "发送格式",
   "workbench.tools.text": "文本",
   "workbench.tools.hex": "HEX",
-  "workbench.tools.sidebarWidth": "保存的侧栏宽度",
+  "workbench.tools.sidebarWidth": "恢复后的侧栏宽度",
   "workbench.tools.panelHeight": "保存的面板高度",
   "workbench.tools.compactPanel": "自动（紧凑）",
   "workbench.tools.save": "保存",

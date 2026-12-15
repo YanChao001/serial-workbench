@@ -6,7 +6,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
-import { restorePanelHeight } from "./workspace-model";
+import { restorePanelHeight, workspaceSidebarWidth } from "./workspace-model";
 
 export function WorkspaceConfigurationSummary({
   hostId,
@@ -60,8 +60,9 @@ export function WorkspaceConfigurationSummary({
           {format} v{version} · {t("workbench.tools.layout")}
         </summary>
         <p>
-          {t("workbench.tools.sidebarWidth")} {workspace.layout.sidebarWidth} px
-          · {t("workbench.tools.panelHeight")}{" "}
+          {t("workbench.tools.sidebarWidth")}{" "}
+          {workspaceSidebarWidth(workspace.layout)} px ·{" "}
+          {t("workbench.tools.panelHeight")}{" "}
           {panelHeight === undefined
             ? t("workbench.tools.compactPanel")
             : `${panelHeight} px`}
