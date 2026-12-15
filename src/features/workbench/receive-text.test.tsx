@@ -327,6 +327,29 @@ describe("ReceiveText staged append", () => {
     },
   );
 
+  it("only stages a short continuation with dense control characters", () => {
+    const queue = nativeTaskQueue();
+    const dense = "\x0e\x1f".repeat(64).padEnd(4096, "x");
+    const { container, update } = renderPayload(dense);
+    expect(container.textContent).toBe(dense);
+    const prefix = dense + "\x0e".repeat(127).padEnd(4096, "x");
+    update(prefix);
+    expect(container.textContent).toBe(prefix);
+    const next = prefix + dense.slice(0, -1);
+    update(next);
+    expect(container.textContent).toBe(next);
+    expect(queue.hasWork()).toBe(false);
+    update(next + dense);
+    expect(container.textContent).toBe(next);
+    queue.paint();
+    expect(container.textContent).toBe(next + dense.slice(0, 2048));
+    const task = queue.nextTask();
+    expect(task.priority).toBe("user-visible");
+    act(task.run);
+    expect(container.textContent).toBe(next + dense);
+    expect(queue.hasWork()).toBe(false);
+  });
+
   it("appends short user-visible chunks to an existing row at CRLF boundaries", () => {
     const queue = nativeTaskQueue();
     const props = {

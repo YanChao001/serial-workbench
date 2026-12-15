@@ -190,6 +190,22 @@ import {
   type HistoryStreamItem,
 } from "@/lib/receive-history";
 
+// Chromium 的 Selection.toString() 会省略正文末尾的换行。仅对单个纯文本正文读取原范围，
+// 跨行选择仍由浏览器补行间分隔，HEX 仍使用字节选区。
+function plainPayloadSelection(root: HTMLElement, selection: Selection | null) {
+  if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  const node = range.commonAncestorContainer;
+  const payload = node instanceof Text ? node.parentElement : node;
+  if (
+    payload instanceof Element &&
+    root.contains(payload) &&
+    payload.matches(".workbench-payload:not([data-hex-source])") &&
+    !payload.childElementCount
+  )
+    return range.toString();
+}
+
 function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
@@ -1670,7 +1686,10 @@ export function StreamView({
         : undefined;
     return {
       anchor: source && streamEventBookmark(source),
-      text: selectionInView && !error ? selected?.toString() : undefined,
+      text:
+        selectionInView && !error
+          ? (plainPayloadSelection(root, selected) ?? selected?.toString())
+          : undefined,
     };
   }
 
@@ -2697,6 +2716,23 @@ export function StreamView({
             tabIndex={0}
             ref={viewport}
             className="workbench-stream-log app-scroll-region"
+            onCopy={(event) => {
+              if (
+                event.defaultPrevented ||
+                !event.clipboardData ||
+                showAnsi ||
+                error ||
+                showMapped
+              )
+                return;
+              const root = event.currentTarget;
+              const selection = root.ownerDocument.getSelection();
+              const text = plainPayloadSelection(root, selection);
+              if (!text?.endsWith("\n") || text === selection?.toString())
+                return;
+              event.clipboardData.setData("text/plain", text);
+              event.preventDefault();
+            }}
             style={
               hexFont
                 ? ({ "--workbench-hex-font": hexFont } as CSSProperties)
