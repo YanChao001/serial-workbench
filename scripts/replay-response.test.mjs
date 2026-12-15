@@ -32,11 +32,22 @@ async function checkReplay(input, outcome, observed) {
   assert.equal(report.observed, observed);
   assert.equal(report.lateResponse, outcome === "late");
   assert.equal(report.remainingFrames, outcome === "duplicate" ? 1 : 0);
+  const end = input.frames.reduce(
+    (sum, { hex }) => sum + hex.split(" ").length,
+    0,
+  );
+  assert.equal(report.sameSessionRecovery, "matched");
+  assert.equal(report.sameSessionSource.sessionEpoch, "1");
+  assert.equal(report.sameSessionSource.byteStart, String(end));
+  assert.equal(
+    report.sameSessionSource.byteEnd,
+    String(end + input.expectedHex.split(" ").length),
+  );
   assert.equal(report.recovery, "matched");
   assert.equal(report.ok, true);
 }
 
-test("replays the native response fixtures and recovers in a clean session", async () => {
+test("replays native faults and verifies recovery in both the original and a clean session", async () => {
   const samples = JSON.parse(
     readFileSync(
       new URL("./fixtures/response-faults.json", import.meta.url),
@@ -100,6 +111,17 @@ test("CLI reports unconsumed duplicate and rejects inconsistent or oversized fil
     observed: "matched",
     remainingFrames: 1,
     lateResponse: false,
+    sameSessionRecovery: "matched",
+    sameSessionSource: {
+      hostId: "offline",
+      sessionId: "replay",
+      sessionEpoch: "1",
+      direction: "rx",
+      eventStart: "7",
+      eventEnd: "8",
+      byteStart: "4",
+      byteEnd: "6",
+    },
     recovery: "matched",
     ok: true,
   });
