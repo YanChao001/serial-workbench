@@ -173,6 +173,26 @@ async function readResult(
         typeof frame.operationId !== "string"
       )
         throw new ContractValidationError("Invalid loopback frame");
+      const { bitErrors, comparedBits, latencyNs } = frame;
+      let measurement;
+      if (
+        state === "compared" &&
+        bitErrors !== undefined &&
+        comparedBits !== undefined &&
+        latencyNs !== undefined
+      ) {
+        if (
+          !nonnegative(bitErrors) ||
+          !Number.isInteger(bitErrors) ||
+          // The 16-byte marker identifies the run, seed and sequence.
+          comparedBits !== (frameBytes - 16) * 8 ||
+          bitErrors > comparedBits ||
+          frame.receivedBytes !== frameBytes ||
+          !nonnegative(latencyNs)
+        )
+          throw new ContractValidationError("Invalid loopback comparison");
+        measurement = { bitErrors, comparedBits, latencyMs: latencyNs / 1e6 };
+      }
       const source = frame.source;
       if (
         source !== undefined &&
@@ -183,6 +203,7 @@ async function readResult(
         throw new ContractValidationError("Invalid loopback source");
       return {
         state,
+        measurement,
         sequence: index + 1,
         receivedBytes: frame.receivedBytes,
         operationId: frame.operationId,
@@ -426,6 +447,13 @@ export function LoopbackTool({
         )}
         {report && (
           <div className="grid gap-2">
+            <p className="wrap-anywhere select-text text-xs">
+              {t("loopback.run", {
+                tag: report.runTag,
+                seed: report.seed,
+                bytes: report.frameBytes,
+              })}
+            </p>
             <dl className="workbench-form-fields tabular-nums">
               <div className="workbench-form-row">
                 <dt>{t("loopback.sent")}</dt>
@@ -493,6 +521,15 @@ export function LoopbackTool({
                               start: frame.source.byteStart,
                               end: frame.source.byteEnd,
                             })}
+                        {frame.measurement && (
+                          <div className="tabular-nums text-foreground">
+                            {t("loopback.measurement", {
+                              errors: number(frame.measurement.bitErrors),
+                              bits: number(frame.measurement.comparedBits),
+                              ms: number(frame.measurement.latencyMs),
+                            })}
+                          </div>
+                        )}
                         <div className="font-mono">
                           {pair
                             ? t("loopback.crc", {

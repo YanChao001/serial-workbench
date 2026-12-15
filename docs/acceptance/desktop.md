@@ -73,6 +73,8 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 打开 Virtual Echo 会话，从工作区菜单进入「环回自检」。检查端口和虚拟来源、帧数、每帧字节数、种子、等待时间和发送总量。启动前核对没有测试 TX，运行后按源会话和实际任务检查每帧 TX 回执、RX 字节范围、误码位与比较位、吞吐和往返延迟。回环标记包含种子、序号和本次运行标识。吞吐使用首帧发送意图至最后一帧完整返回的 Host 单调时钟区间。误码率以通过标记核验的实际比较负载位数为分母。写入量只累计完整确认的帧，查询各帧的操作回执可见部分或未知写入。
 
 - **软件。** 运行 `node --test scripts/loopback-test.test.mjs scripts/product-automation.test.mjs`，核对拆段、位翻转、标记错误、缺字节、超时、缺口、配置变化、部分写和取消。运行 `pnpm test:ui e2e/browser/loopback-tool.spec.ts --workers=1` 检查中英文宽窄窗、预览、接线确认与停止后的真实终态。原生签名集合中的 `native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes` 同时运行 Virtual Echo，自检四帧、256 个确认发送字节和 1,536 个比较位，并检查权限、来源和会话 revision 拒绝。
+- **LINE-15。** [逐帧对照](../../scripts/loopback-test.test.mjs)按 24 字节一帧，扣除 16 字节标记，两帧各比较 64 位。只翻转第二帧 4 位，帧详情应分别为 0/64、4/64，合计 4/128，往返各 20 ms，吞吐 400 B/s。没有逐帧测量时不从汇总反推。
+- **DIAG-01。** [工作台](../../e2e/browser/loopback-tool.spec.ts)确认启动前无写入，运行标识、种子和帧长跟随报告，后续编辑不改旧结果。Virtual Echo 原生作业均记录 4 帧、256 B、1,536 个比较位、0 误码，并核对延迟和吞吐。候选 `a7792a62` 覆盖 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612772)、[macOS ARM](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612977) 和 [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612724)，[Ubuntu](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054663) 使用 `5502ef12`。这些记录仅证明该用例。
 - **实体 TX/RX。** 在独立设备上按端口的电平与引脚定义短接该端口 TX/RX。记下设备、线路配置、精确候选和实际接线，打开对应端口后确认接线再运行。记录同种子多帧的接收范围、误码、吞吐、往返延迟与测试期间的真实回执。移除短接后重新发起，核对超时和缺字节提示。停止测试时以任务终态和最后一笔实际写入回执确认结束。虚拟回环和无头实体端口夹具的结果各保留其来源。
 - **发行。** 用精确发行候选离线安装，核对首方自动化的签名摘要、首次启动及重启后的动作登记、0.1.6 升级前驱与既有启用意图。分别保存已验的虚拟与实体结果。
 

@@ -2471,6 +2471,9 @@ export const en = {
   "loopback.repeated": "Identical to an earlier echo",
   "loopback.unverified": "Insufficient raw data to check the full frame",
   "loopback.details": "Show frame details",
+  "loopback.run": "Run {tag} · Seed {seed} · {bytes} B per frame",
+  "loopback.measurement":
+    "Errors / compared bits {errors} / {bits} · Round-trip {ms} ms",
   "loopback.frame": "Frame {number}, {bytes} B received, {outcome}",
   "loopback.range": "RX bytes [{start}, {end})",
   "loopback.start": "Run self-test",
