@@ -173,6 +173,17 @@ test("uses one transaction, follows split echo across pages, and counts payload 
   assert.equal(result.comparedFrames, 2);
   assert.equal(result.comparedBits, 128);
   assert.equal(result.bitErrors, 4);
+  assert.deepEqual(
+    result.frames.map(({ bitErrors, comparedBits, latencyNs }) => [
+      bitErrors,
+      comparedBits,
+      latencyNs,
+    ]),
+    [
+      [0, 64, 20000000],
+      [4, 64, 20000000],
+    ],
+  );
   assert.equal(result.bitErrorRate, 4 / 128);
   assert.equal(result.throughputBytesPerSecond, 400);
   assert.deepEqual(result.latencyNs, {

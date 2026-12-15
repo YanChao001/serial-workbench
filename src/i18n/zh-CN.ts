@@ -2285,6 +2285,9 @@ export const zhCN = {
   "loopback.repeated": "与先前回显完全相同",
   "loopback.unverified": "原始记录不足，无法核对整帧",
   "loopback.details": "查看每帧详情",
+  "loopback.run": "运行标识 {tag} · 种子 {seed} · 每帧 {bytes} B",
+  "loopback.measurement":
+    "误码位／已比较位 {errors} / {bits} · 往返延迟 {ms} ms",
   "loopback.frame": "第 {number} 帧，接收 {bytes} B，{outcome}",
   "loopback.range": "RX 字节 [{start}, {end})",
   "loopback.start": "启动自检",

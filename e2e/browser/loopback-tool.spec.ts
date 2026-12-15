@@ -86,8 +86,16 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await expect(dialog.getByText("Loopback measurement complete")).toBeVisible();
   await expect(dialog.getByText("0 / 1,536")).toBeVisible();
   await expect(dialog.getByText("12,800 B/s")).toBeVisible();
-  await expect(dialog.getByText("5 ms")).toBeVisible();
+  await expect(dialog.getByText("5 ms", { exact: true })).toBeVisible();
   await dialog.getByText("Show frame details").click();
+  await expect(
+    dialog.getByText("Errors / compared bits 0 / 384 · Round-trip 5 ms", {
+      exact: true,
+    }),
+  ).toHaveCount(4);
+  await expect(
+    dialog.getByText("Run ab1234567890cdef · Seed 1 · 64 B per frame"),
+  ).toBeVisible();
   await expect(
     dialog.getByText("RX bytes [10, 74)", { exact: false }),
   ).toBeVisible();

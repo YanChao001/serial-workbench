@@ -33,7 +33,7 @@ const completed: Operation = {
   result: { kind: "reference", value: { resultRef: fileRef } },
 };
 
-function setup() {
+function setup(includeMeasurements = true) {
   vi.stubGlobal("crypto", webcrypto);
   const bytes = Buffer.from(
     JSON.stringify({
@@ -44,8 +44,8 @@ function setup() {
       frameBytes: 64,
       sentBytes: 64,
       comparedBits: 384,
-      bitErrors: 0,
-      bitErrorRate: 0,
+      bitErrors: 4,
+      bitErrorRate: 4 / 384,
       throughputBytesPerSecond: 12800,
       latencyNs: { mean: 5000000 },
       frames: [
@@ -54,6 +54,9 @@ function setup() {
           outcome: "compared",
           operationId: "tx",
           receivedBytes: 64,
+          ...(includeMeasurements
+            ? { bitErrors: 4, comparedBits: 384, latencyNs: 5000000 }
+            : {}),
         },
       ],
     }),
@@ -96,6 +99,31 @@ afterEach(() => {
 });
 
 const start = () => screen.getByRole("button", { name: en["loopback.start"] });
+
+it("keeps the original run settings and attributes bit flips to the compared frame", async () => {
+  const { view } = setup();
+  render(view([completed]));
+  await screen.findByText(en["loopback.outcome.completed"]);
+  fireEvent.change(screen.getByLabelText(en["loopback.field.seed"]), {
+    target: { value: "42" },
+  });
+  expect(
+    screen.getByText("Run ab1234567890cdef · Seed 1 · 64 B per frame"),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByText(en["loopback.details"]));
+  expect(
+    screen.getByText("Errors / compared bits 4 / 384 · Round-trip 5 ms"),
+  ).toBeVisible();
+});
+
+it("keeps the summary without inferring per-frame measurements from it", async () => {
+  const { view } = setup(false);
+  render(view([completed]));
+  await screen.findByText(en["loopback.outcome.completed"]);
+  fireEvent.click(screen.getByText(en["loopback.details"]));
+  expect(screen.getByText("4 / 384")).toBeVisible();
+  expect(screen.queryByText(/Round-trip .* ms/)).not.toBeInTheDocument();
+});
 
 it("retains the last report when a new test is refused before admission", async () => {
   const { access, view } = setup();
