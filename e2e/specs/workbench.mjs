@@ -230,33 +230,20 @@ async function selectVirtual() {
         ),
       };
     }, list);
-  // Popper takes over focus after positioning. Navigate from its actual state.
+  // Discovery may insert options while the list is open. Never confirm a cached index.
   await browser.waitUntil(
     async () => {
       const { focused, target } = await selection();
-      return focused >= 0 && target >= 0;
+      if (focused < 0 || target < 0) return false;
+      if (focused === target) return true;
+      await browser.keys(focused < target ? Key.ArrowDown : Key.ArrowUp);
+      return false;
     },
     {
-      timeoutMsg:
-        "The device list did not open with a focused option and virtual:echo",
+      interval: 100,
+      timeoutMsg: "The virtual:echo option did not receive keyboard focus",
     },
   );
-  const { focused, target } = await selection();
-  const direction = focused < target ? Key.ArrowDown : Key.ArrowUp;
-  const step = focused < target ? 1 : -1;
-  for (let index = focused; index !== target; index += step) {
-    await browser.keys(direction);
-    await browser.waitUntil(
-      async () => (await selection()).focused === index + step,
-      { timeoutMsg: "The device option did not receive keyboard focus" },
-    );
-  }
-  const option = await $(
-    "//*[@role='option'][normalize-space()='virtual:echo']",
-  );
-  await browser.waitUntil(() => option.isFocused(), {
-    timeoutMsg: "The virtual:echo option did not receive keyboard focus",
-  });
   await browser.keys(Key.Enter);
   const value = choose.$("[data-slot='select-value']");
   await browser.waitUntil(
