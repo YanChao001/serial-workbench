@@ -1362,6 +1362,8 @@ export const zhCN = {
   "workbench.tools.topologyIdentity": "USB 接口位置",
   "workbench.tools.unknownIdentity": "无法唯一识别",
   "workbench.tools.virtualDevice": "虚拟回环设备",
+  "workbench.tools.deviceSource": "来源 · 主机",
+  "workbench.tools.portSerialNumber": "端口序列号",
   "workbench.tools.deviceInformation": "设备信息",
   "workbench.tools.manufacturer": "制造商",
   "workbench.tools.usbVid": "USB VID",

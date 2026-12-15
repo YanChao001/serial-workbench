@@ -201,6 +201,15 @@ for (const { width, language, words } of [
     await expect(panel).toContainText(device.description);
     await expect(panel).toContainText(device.manufacturer);
     await expect(panel).toContainText(device.driver);
+    await expect(
+      panel.getByText(words["workbench.tools.deviceSource"], { exact: true }),
+    ).toBeVisible();
+    await expect(
+      panel.getByText(
+        `${words["workbench.transport.serial"]} · ${device.hostId}`,
+        { exact: true },
+      ),
+    ).toBeVisible();
     const identityName = words["workbench.tools.deviceIdentity"];
     const identity = panel.getByRole("button", { name: identityName });
     await identity.click();

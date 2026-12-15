@@ -1471,6 +1471,8 @@ export const en = {
   "workbench.tools.topologyIdentity": "USB port location",
   "workbench.tools.unknownIdentity": "Cannot uniquely identify",
   "workbench.tools.virtualDevice": "Virtual loopback device",
+  "workbench.tools.deviceSource": "Source · Host",
+  "workbench.tools.portSerialNumber": "Port serial number",
   "workbench.tools.deviceInformation": "Device information",
   "workbench.tools.manufacturer": "Manufacturer",
   "workbench.tools.usbVid": "USB VID",

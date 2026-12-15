@@ -7,6 +7,9 @@ import { session } from "./test-fixtures";
 export const deviceLabels = {
   onlineDevices: "Online devices",
   deviceIdentity: "Device identity",
+  deviceSource: "Source · Host",
+  portSerialNumber: "Port serial number",
+  transportName: (transport: string) => transport,
   offlineDevice: "Offline device",
   noDevices: "No online devices",
   loading: "Loading",
