@@ -1653,6 +1653,8 @@ export const zhCN = {
     "已保存的通道与定义不匹配。请粘贴新定义或移除绑定。",
   "workbench.chartEditor.channels": "选择 1 至 {count} 个图表通道",
   "workbench.chartEditor.remove": "移除图表绑定",
+  "workbench.openSessionWindow": "在另一窗口打开",
+  "workbench.sessionWindowFailed": "无法在另一窗口打开此会话。原标签保持不变。",
   "workbench.tools.recheckDependencies": "重新检查依赖",
   "workbench.tools.previewImport": "预览变更",
   "workbench.tools.added": "新增",

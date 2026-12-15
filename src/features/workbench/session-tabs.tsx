@@ -1,4 +1,11 @@
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
+import type { PointerEvent, ReactElement } from "react";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type {
   DeviceDescriptor,
@@ -33,7 +40,138 @@ export type SessionTabStatus = {
   state: "connected" | "pending" | "disconnected";
   label: string;
 };
+type WindowAction = {
+  label: string;
+  canOpen: (tab: SessionTab) => boolean;
+  open: (tab: SessionTab) => void;
+  scope?: (tab: SessionTab) => string;
+};
+
+function WindowTab({
+  tab,
+  action,
+  children,
+}: {
+  tab: SessionTab;
+  action: WindowAction;
+  children: ReactElement;
+}) {
+  const enabled = action.canOpen(tab);
+  const scope = action.scope?.(tab);
+  const menuValid = useRef(false);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const suppressClick = useRef(false);
+
+  // 同一标签可能在手势或菜单期间重新连接。旧操作即使切回原目标也不能恢复。
+  useLayoutEffect(() => {
+    return () => {
+      menuValid.current = false;
+      if (drag.current) suppressClick.current = true;
+      drag.current = null;
+    };
+  }, [enabled, scope, tab.sessionId, tab.source?.session.sessionEpoch]);
+
+  function moved(event: PointerEvent) {
+    const start = drag.current;
+    return (
+      start?.id === event.pointerId &&
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8
+    );
+  }
+  function cancel(event: PointerEvent) {
+    if (drag.current?.id === event.pointerId) drag.current = null;
+  }
+
+  return (
+    <ContextMenu
+      onOpenChange={(open) => {
+        menuValid.current = open && enabled;
+        drag.current = null;
+      }}
+    >
+      <ContextMenuTrigger
+        asChild
+        aria-haspopup="menu"
+        onKeyDownCapture={(event) => {
+          if (event.key === "Escape") drag.current = null;
+          if (
+            event.defaultPrevented ||
+            event.nativeEvent.isComposing ||
+            event.repeat ||
+            (event.key !== "ContextMenu" &&
+              !(event.shiftKey && event.key === "F10"))
+          )
+            return;
+          event.preventDefault();
+          const bounds = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              clientX: bounds.left,
+              clientY: bounds.bottom,
+            }),
+          );
+        }}
+        onPointerDown={(event) => {
+          suppressClick.current = false;
+          drag.current = null;
+          if (!enabled || event.button !== 0 || event.pointerType !== "mouse")
+            return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+          };
+        }}
+        onPointerMove={(event) => {
+          if (moved(event)) suppressClick.current = true;
+        }}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
+        onPointerUp={(event) => {
+          if (drag.current?.id !== event.pointerId) return;
+          const dragged = moved(event);
+          drag.current = null;
+          if (!dragged || event.button !== 0) return;
+          suppressClick.current = true;
+          const { clientX: x, clientY: y } = event;
+          if (
+            (x < 0 ||
+              y < 0 ||
+              x >= window.innerWidth ||
+              y >= window.innerHeight) &&
+            action.canOpen(tab)
+          )
+            action.open(tab);
+        }}
+        onClickCapture={(event) => {
+          // 捕获指针后浏览器可能仍向原标签发送 click，保留键盘激活。
+          if (suppressClick.current && event.detail > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem
+          disabled={!enabled}
+          onSelect={() => {
+            if (menuValid.current && action.canOpen(tab)) action.open(tab);
+          }}
+        >
+          {action.label}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 export function SessionTabs({
+  windowAction,
   tabs,
   selected,
   panelId,
@@ -46,6 +184,7 @@ export function SessionTabs({
   onClose,
   onEmptyFocus,
 }: {
+  windowAction?: WindowAction;
   tabs: readonly SessionTab[];
   selected?: string;
   panelId: string;
@@ -104,7 +243,7 @@ export function SessionTabs({
         {tabs.map((tab, index) => {
           const label = names.get(tab.id);
           const connection = status(tab);
-          return (
+          const button = (
             <Button
               variant={tab.id === selected ? "secondary" : "outline"}
               size="sm"
@@ -182,6 +321,13 @@ export function SessionTabs({
               {tab.view?.pinned && <PinIcon aria-hidden="true" />}
               <span className="min-w-0 truncate">{label}</span>
             </Button>
+          );
+          return windowAction ? (
+            <WindowTab key={tab.id} tab={tab} action={windowAction}>
+              {button}
+            </WindowTab>
+          ) : (
+            button
           );
         })}
       </div>

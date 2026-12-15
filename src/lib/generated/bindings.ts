@@ -496,6 +496,14 @@ export const commands = {
     ),
   openSecondaryWindow: () =>
     typedError<null, NativeError>(__TAURI_INVOKE("open_secondary_window")),
+  openSessionWindow: (target: SessionWindowTarget) =>
+    typedError<null, NativeError>(
+      __TAURI_INVOKE("open_session_window", { target }),
+    ),
+  confirmSessionWindow: (requestId: string, accepted: boolean) =>
+    typedError<null, NativeError>(
+      __TAURI_INVOKE("confirm_session_window", { requestId, accepted }),
+    ),
   completeFrontendStartup: () =>
     typedError<null, NativeError>(__TAURI_INVOKE("complete_frontend_startup")),
   getWindowGeometry: () =>
@@ -6385,6 +6393,18 @@ export type SessionSnapshot_Serialize = {
 
 export type SessionState =
   "closed" | "opening" | "open" | "disconnected" | "closing";
+
+export type SessionWindowRequest = {
+  requestId: string;
+  target: SessionWindowTarget;
+};
+
+export type SessionWindowTarget = {
+  hostId: Id;
+  instanceEpoch: U64;
+  sessionId: Id;
+  sessionEpoch: U64;
+};
 
 export type SettingsDocumentResult =
   SettingsDocumentResult_Serialize | SettingsDocumentResult_Deserialize;

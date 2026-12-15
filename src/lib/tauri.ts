@@ -837,6 +837,28 @@ export function onHostCatalogChanged(
   return onNativeEvent("app://host-catalog-changed", handler);
 }
 
+import type {
+  SessionWindowRequest,
+  SessionWindowTarget,
+} from "./generated/bindings";
+export type { SessionWindowRequest };
+export function onSessionWindow(
+  handler: (request: SessionWindowRequest) => void,
+) {
+  return onNativeEvent("app://session-window", handler);
+}
+export async function openSessionWindow(target: SessionWindowTarget) {
+  await callNative((commands) => commands.openSessionWindow(target));
+}
+export async function confirmSessionWindow(
+  requestId: string,
+  accepted: boolean,
+) {
+  await callNative((commands) =>
+    commands.confirmSessionWindow(requestId, accepted),
+  );
+}
+
 export async function openSecondaryWindow(): Promise<void> {
   await callNative((commands) => commands.openSecondaryWindow());
 }

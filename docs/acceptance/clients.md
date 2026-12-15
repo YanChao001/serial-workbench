@@ -91,6 +91,12 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
 
+## 跨窗查看会话（SESS-01）
+
+- 在本机在线标签上右键或按 Shift+F10，选择「在另一窗口打开」。目标窗口即使停在设置页，也应切到工作台并选中该会话。源标签和未发草稿保留，两窗均无额外连接、发送或断开。
+- 拖出窗口并松开鼠标应得到相同结果。取消、捕获丢失、拖动中重连均不触发定位。目标会话已换代时拒绝请求，源窗提示失败。离线、回放、录制文件和远端会话不提供跨窗操作。
+- 自动验证见 `session-tabs.test.tsx`、`session-window.spec.ts` 和 Rust 的 `session_window`、`window_geometry` 测试。原生待验：双向拖出、已有窗口聚焦、关闭次窗后继续收发、异缩放双屏及移除显示器后重开。配对浏览器另验共享 Host。
+
 ## 会话标签（SESS-04）
 
 1. 在含三个视图的工作区选中第二个，修改名称、颜色与图标，勾选「置顶标签」并保存。标签移到前面，选中项、设备与草稿保持不变。名称能区分视图，读屏可读出置顶状态。

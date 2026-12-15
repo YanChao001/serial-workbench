@@ -68,6 +68,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             host_bridge::host_raw_unsubscribe,
             host_bridge::host_delivery_ack,
             commands::open_secondary_window,
+            crate::session_window::open_session_window,
+            crate::session_window::confirm_session_window,
             commands::complete_frontend_startup,
             commands::get_window_geometry,
             commands::set_window_size,
@@ -97,6 +99,7 @@ pub fn builder() -> Builder<tauri::Wry> {
         .typ::<crate::updater::UpdateProgress>()
         .typ::<crate::lifecycle::LifecycleRequest>()
         .typ::<crate::transfer_drop::TransferDrop>()
+        .typ::<crate::session_window::SessionWindowRequest>()
 }
 
 pub fn export(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
