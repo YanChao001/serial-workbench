@@ -198,6 +198,11 @@ Windows 已通过受控对端验证。Unix 两平台、管道签名安装与工�
 
 脚本按[固定 Node 验证入口](../testing.md#持续集成)准备运行时，运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script -- --ignored --test-threads=1`。同一份脚本分别通过 Virtual Echo 和随包 TCP 会话发送 `00 FF`。虚拟回环返回原字节，独立 TCP 对端返回 `81`。核对脚本读回、收发钩子、日志、会话代次和 TX 回执，关闭 TCP 会话后对端须读到 EOF。Windows 已通过，两条路径都不枚举系统串口。
 
+录制与回读共用同一组断言。独立对端接收包含零字节和 `FF` 的请求，返回不同的二进制响应。封存后验证容器完整、源连续、无未结操作，再通过 `replay.read` 逐项对照实时 Raw 的 RX、发送意图及 TX 回执，保留事件序号、时间和原始分块。
+
+- 固定 Node 环境运行 `cargo test --locked -p serial-workbench-host --test capture_api_host bundled_tcp_replays_the_original_binary_exchange -- --ignored`。Windows 已通过随包 TCP 与独立回环对端联测。
+- Unix 运行 `cargo test --locked -p serial-workbench-host --test capture_api_host pty_capture_replays_binary_exchange`。测试只打开本次新建的 PTY。已通过 Linux x64 交叉检查，Linux 和 macOS 原生运行待验。
+
 ## 在线配置恢复（CONN-16）
 
 [线路控制回归](../../src/features/workbench/session-controls.test.tsx)中分别模拟 DTR 请求开、实际关和 RTS 请求关、实际开。手动控制应提示一次「未应用」，回执保留请求值、实际值和 Host 的确认状态。值一致时不提示。再对照[无头批次](./automation.md#无头批次与退出契约auto-11auto-17)核对电平不符后零追加发送。

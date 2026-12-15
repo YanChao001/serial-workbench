@@ -29,6 +29,12 @@ mod physical_replay_controls;
 mod polynomial_calibration_host;
 #[path = "support/protocol_learning_browser.rs"]
 mod protocol_learning_browser;
+#[cfg(unix)]
+#[path = "support/pty_capture.rs"]
+mod pty_capture;
+#[cfg(unix)]
+#[path = "support/pty_endpoint.rs"]
+mod pty_endpoint;
 #[path = "support/replay_search_host.rs"]
 mod replay_search_host;
 #[cfg(windows)]
