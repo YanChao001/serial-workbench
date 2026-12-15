@@ -163,6 +163,7 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
 // 每页同步推进样本、统计和确认。画布只在下一帧读取最新窗口，不缓存派生页。
 let pendingFrame: number | undefined;
 const render = () => {
+  if (state === "stopped") return;
   pendingFrame ??= requestAnimationFrame(() => {
     pendingFrame = undefined;
     try {
@@ -260,14 +261,7 @@ function renderLocale(locale: ViewLocale) {
 
 const observer = new ResizeObserver(render);
 observer.observe(plot);
-window.addEventListener(
-  "pagehide",
-  () => {
-    observer.disconnect();
-    if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
-  },
-  { once: true },
-);
+window.addEventListener("pagehide", stopReading, { once: true });
 const view = connectDerivedView({
   onSession() {},
   onLocale: renderLocale,
