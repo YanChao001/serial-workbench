@@ -136,6 +136,10 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 命令库归档（IO-07）
 
+在 33 条命令的组中分别验证第二页首条移到第一页首条、第一页末条移到组尾。每页只读 32 条摘要，打开命令才读取正文。拖放到另一命令前或另一组时，等写入回执后再刷新列表。原位放置不发起写入。另一窗口改名引起冲突后，重新加载应清除旧的移动选择。
+
+[Linux 存储与 IPC 测试](https://github.com/YanChao001/serial-workbench/actions/runs/49545847933/job/152586665955)覆盖跨页顺序、满盘和回执缺失时事务回滚、权限及版本冲突。[Windows 原生桌面](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152651541616)已核对单组单条归档的导入导出和焦点归还。
+
 从桌面命令库导出 `.swb-commands.jsonl`，再导入另一个工作区，核对分组、顺序、正文、备注、编码和行尾。目标已有相同 ID 时，确认原命令仍能读取，导入副本位于自己的分组。取消文件选择后复查命令库 revision。用截断文件、已存在的导出路径和过期 revision 核对失败。用满盘夹具复查导入事务回滚，原有记录和 revision 仍可读取。
 
 运行 `cargo test --locked -p serial-workbench-host --test shared_documents_host command_archives` 核对真实 IPC 和落盘。存储用例 `cargo test --locked -p serial-workbench-host --lib command_archive` 对照跨页顺序和失败回滚。`pnpm test:ui e2e/browser/command-library.spec.ts` 使用无头浏览器核对选择、取消和终态刷新。Windows 原生桌面门禁使用同一应用窗口的打开与保存对话框，核对导入后列表、导出归档的正文、备注、编码和行尾。保存路径的写入授权可读取导出终态，读取归档正文仍需独立文件授权。该作业保留 `command-archive-roundtrip.json`，记录对话框归属、焦点归还、归档 revision、文件字节数和摘要。
