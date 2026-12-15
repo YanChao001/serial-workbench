@@ -697,6 +697,41 @@ test("write timing groups ordered writes at their first observed frame and bound
   }
 });
 
+test("post-write intervals exclude the next write and respect overlapping frame bounds", () => {
+  const { host, browser } = fixture(false);
+  const timing = writeTiming();
+  const writes = timing.receiveWriteFrames.flatMap((entry) => entry.writes);
+  const read = () => checkReceive(host, { ...browser, ...timing }, false);
+  // [5,10) 包含已知帧 [6,10) 和一毫秒未采样窗口。[20,30) 落在无布局帧。
+  const spans = [
+    [5, 0, 0],
+    [10, 4, 3],
+    [19, 2, 1],
+    [30, 0, 0],
+    [34, 0, 0],
+    [50, 15.9, 15.9],
+  ];
+  for (const [i, [untilMs, layoutMs, shapeMs]] of spans.entries())
+    writes[i].afterWrite = { untilMs, layoutMs, shapeMs };
+  read();
+  for (const [i, change] of [
+    [0, { layoutMs: 1 }],
+    [1, { layoutMs: 3 }],
+    [1, { shapeMs: 4.1 }],
+    [2, { untilMs: 20 }],
+    [3, { shapeMs: 1 }],
+    [5, { layoutMs: 15 }],
+    [5, { shapeMs: NaN }],
+  ]) {
+    const saved = writes[i].afterWrite;
+    writes[i].afterWrite = { ...saved, ...change };
+    assert.throws(read);
+    writes[i].afterWrite = saved;
+  }
+  delete writes[2].afterWrite;
+  assert.throws(read);
+});
+
 test("write timing rejects missing observations, misplaced writes and impossible scheduling", () => {
   const { host, browser } = fixture(false);
   const timing = writeTiming();

@@ -508,6 +508,7 @@ test("write frames distinguish timer takeover and retain partial progress on tim
       writes: [
         {
           path: "initial",
+          afterWrite: { untilMs: 7, layoutMs: 0, shapeMs: 0 },
           startMs: 3,
           atMs: 4,
           offset: 0,
@@ -517,6 +518,7 @@ test("write frames distinguish timer takeover and retain partial progress on tim
         },
         {
           path: "frame",
+          afterWrite: { untilMs: 1009, layoutMs: 3, shapeMs: 0 },
           startMs: 7,
           atMs: 8,
           offset: 4,
@@ -534,6 +536,11 @@ test("write frames distinguish timer takeover and retain partial progress on tim
       writes: [
         {
           path: "user-visible",
+          afterWrite: {
+            untilMs: 1030,
+            layoutMs: 1016 - 1010.05,
+            shapeMs: 1012 - 1010.05,
+          },
           startMs: 1009,
           atMs: 1010.05,
           offset: 10,
@@ -548,6 +555,7 @@ test("write frames distinguish timer takeover and retain partial progress on tim
   const pending = read(true);
   assert.equal(pending.pendingReceiveScheduleMs, 9);
   assert.equal(pending.receiveWriteFrames.length, 1);
+  assert.equal(pending.receiveWriteFrames[0].writes[0].afterWrite, undefined);
   assert.equal(pending.receiveLagMs, undefined);
   const late = read(
     true,
