@@ -253,7 +253,9 @@ IO-11 和 XFER-03 共用工作区菜单中的「文件传输」和 Host 的 `tra
 
 **分块节流（LINE-12）。** 在「高级」修改块大小、每秒速率、块间隔和写入等待。超过 Host 范围时标出错误并禁用发送。普通和高级页显示分块数及预计节流等待，不计上传、排队、设备读写或确认时间。首块无需等待，后续每块取补足该块字节所需时间与块间隔的较大值，尾块按实际长度计算。以 10 字节、每块 4 字节、每秒 8 字节、间隔 300 毫秒为例，三块共等待约 800 毫秒（500 + 300）。一字节一块时按字节节流，多字节字符的间隔另验。
 
-用 `pnpm exec vitest run transfer-pacing transfer-options` 和 `pnpm test:ui e2e/browser/transfer-progress.spec.ts --workers=1` 核对范围、参数上限、尾块和显式发送。[Linux Host 测试](https://github.com/YanChao001/serial-workbench/actions/runs/49545847933/job/152586665955)分别验证单块额度、尾块等待、取消唤醒和发送者轮转。仍需联测节流取消后的排队顺序。
+用 `pnpm exec vitest run transfer-pacing transfer-options` 和 `pnpm test:ui e2e/browser/transfer-progress.spec.ts --workers=1` 核对范围、参数上限、尾块和显式发送。[Linux Host 测试](https://github.com/YanChao001/serial-workbench/actions/runs/49545847933/job/152586665955)分别验证单块额度、尾块等待、取消唤醒和发送者轮转。
+
+用 `cargo test --locked -p serial-workbench-host --lib paced_paste_cancellation` 联测取消和轮转。A 粘贴 5 字节，首块 `01 02` 确认后，依次排入 A1、A2、B1、B2。冻结模拟时钟并取消粘贴，原任务应为 `Cancelled`，已接纳 2 字节、未知 0 字节。四次普通发送均应成功，对端依次收到 `21 11 22 12`（B1、A1、B2、A2），无需推进 700 毫秒间隔。
 
 运行 `cargo test --locked -p serial-workbench-host --lib transmission::file_transfer::` 核对速率、首块额度和块间隔。回执、取消及源修订复用上面的 `file_transfer` 集成测试。真实配对选区按[文件交接专项](./lan.md#真实配对工作台专项)打开生产工作台，用独立 Raw 读端对照实际发送的范围。工作台应按 Host 回执呈现已接纳写入。裸流设备确认来自独立对端，在 Host 回执中保持未确认。
 
