@@ -410,6 +410,7 @@ for (const lineEnd of ["\n", ""]) {
       },
     );
     expect(lengths[0]).toBe(first.length);
+    expect(lengths[1]).toBe(first.length + 4096);
     for (const [index, end] of lengths.entries()) {
       if (index > 0)
         expect(end - lengths[index - 1]!).toBeLessThanOrEqual(12288);
