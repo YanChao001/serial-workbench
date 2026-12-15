@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  publishSessionChange,
   seedWorkbenchFixture,
   waitForAutomationCancellation,
 } from "./workbench.fixture";
@@ -9,8 +10,6 @@ import {
   repeatSendAction,
 } from "../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
-import type { SessionSnapshot } from "@serial-workbench/contracts";
-import { session } from "../../src/features/workbench/test-fixtures";
 
 const action = referenceAutomation.contributes.actions.find(
   (entry) => entry.actionId === repeatSendAction,
@@ -124,25 +123,6 @@ test("scheduled send previews the full draft and submits explicit independent Ho
   await expect(draft).toHaveValue("PING");
 });
 
-async function publish(
-  page: Page,
-  revision: number,
-  change: Partial<SessionSnapshot> = {},
-) {
-  await expect
-    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
-    .toBe(true);
-  expect(
-    await page.evaluate(
-      (value) =>
-        window.workbenchFixture.publishSession(
-          JSON.parse(value) as SessionSnapshot,
-        ),
-      JSON.stringify({ ...session(), revision: String(revision), ...change }),
-    ),
-  ).toBe(1);
-}
-
 test("scheduled send discards late approval across TX gates and protocol leases", async ({
   page,
 }) => {
@@ -167,13 +147,13 @@ test("scheduled send discards late approval across TX gates and protocol leases"
         ).length,
       builtinRepeatSendAction,
     );
-  await publish(page, 2, { txGate: "configuration_pending" });
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
   await expect(start).toBeDisabled();
   await expect(
     dialog.getByText("Connection parameters need confirmation"),
   ).toBeVisible();
   for (const state of ["active", "revoking"] as const) {
-    await publish(page, state === "active" ? 3 : 4, {
+    await publishSessionChange(page, state === "active" ? 3 : 4, {
       lease: {
         kind: "file_protocol",
         state,
@@ -191,17 +171,17 @@ test("scheduled send discards late approval across TX gates and protocol leases"
     ).toBeVisible();
     await expect(start).toBeDisabled();
   }
-  await publish(page, 5);
+  await publishSessionChange(page, 5);
   await start.click();
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.automationCheckHeld),
     )
     .toBe(true);
-  await publish(page, 6, { txGate: "control_unknown" });
+  await publishSessionChange(page, 6, { txGate: "control_unknown" });
   const paused = dialog.getByText("Outcome unknown. Sending paused.");
   await expect(paused).toBeVisible();
-  await publish(page, 7);
+  await publishSessionChange(page, 7);
   await expect(paused).toBeHidden();
   await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
   await expect(dialog.getByRole("status")).toContainText(
@@ -233,7 +213,7 @@ test("scheduled send recovers the accepted task on reopening and waits for actua
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  await publish(page, 2, { txGate: "control_unknown" });
+  await publishSessionChange(page, 2, { txGate: "control_unknown" });
   await openSchedule(page);
   await expect(
     dialog.getByText("Outcome unknown. Sending paused."),

@@ -391,6 +391,25 @@ export async function waitForAutomationCancellation(
     .toBe(true);
 }
 
+export async function publishSessionChange(
+  page: Page,
+  revision: number,
+  change: Partial<SessionSnapshot> = {},
+) {
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+    .toBe(true);
+  expect(
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(value) as SessionSnapshot,
+        ),
+      JSON.stringify({ ...session(), revision: String(revision), ...change }),
+    ),
+  ).toBe(1);
+}
+
 export async function seedWorkbenchFixture(
   page: Page,
   {
