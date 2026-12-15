@@ -770,7 +770,7 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     "CAPTURE UNBOUND SAVED",
     "DEVICE EDIT KEPT",
   ]);
-  await expect(panel(page)).toContainText("reader_overflow");
+  await expect(panel(page)).toContainText("Reader queue overflow");
   const informationTrigger = panel(page).getByRole("button", {
     name: "Recording · Expand",
     exact: true,

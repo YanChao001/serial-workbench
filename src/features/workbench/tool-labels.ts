@@ -1,3 +1,4 @@
+import { gapReasonLabels } from "./gap-reasons";
 import type { Translate } from "@/i18n/translate";
 import type { SessionControlsLabels } from "./session-controls";
 import type { DeviceLibraryLabels } from "./device-library";
@@ -387,13 +388,7 @@ export function workbenchToolLabels(t: Translate) {
     distribution: t("workbench.encodingEvidenceGuess"),
     applyEncoding: t("workbench.guide.applyEncoding"),
     latestSourceGap: t("workbench.guide.latestSourceGap"),
-    sourceGapReasons: {
-      backend_loss: t("workbench.guide.backendLoss"),
-      network_loss: t("workbench.guide.networkLoss"),
-      redacted: t("workbench.guide.redactedGap"),
-      purge: t("workbench.guide.purgedGap"),
-      source_unknown: t("workbench.guide.unknownLoss"),
-    },
+    gapReasons: gapReasonLabels(t),
     latestReaderGap: t("workbench.guide.latestReaderGap"),
     nextEvent: t("workbench.guide.nextEvent"),
     readerGapDetected: t("workbench.guide.readerGapDetected"),

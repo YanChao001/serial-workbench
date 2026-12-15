@@ -1,3 +1,4 @@
+import { gapReasonLabels } from "./gap-reasons";
 import type { Translate } from "../../i18n/translate";
 
 export function captureProvenanceLabels(t: Translate) {
@@ -19,6 +20,7 @@ export function captureProvenanceLabels(t: Translate) {
     closed: t("workbench.captureProvenance.closed"),
     lifecycle: t("workbench.captureProvenance.lifecycle"),
     control: t("workbench.captureProvenance.control"),
+    gapReasons: gapReasonLabels(t),
     gap: t("workbench.captureProvenance.gap"),
     missingEvents: t("workbench.captureProvenance.missingEvents"),
     bytes: t("workbench.captureProvenance.bytes"),

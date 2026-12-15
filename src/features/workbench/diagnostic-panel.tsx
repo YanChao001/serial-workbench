@@ -2,6 +2,7 @@ import type {
   ReaderGap,
   SourceGap,
   SourceGapReason,
+  ReaderGapReason,
   SessionSnapshot,
   StreamItem,
   DeviceDescriptor,
@@ -134,7 +135,7 @@ export type DiagnosticLabels = Record<
       string
     >
   > & {
-    sourceGapReasons: Record<SourceGapReason, string>;
+    gapReasons: Record<ReaderGapReason | SourceGapReason, string>;
     reconnectStates: ReturnType<typeof reconnectStatusLabels>;
     parser: {
       framingPage: string;
@@ -618,7 +619,7 @@ export function DiagnosticPanel({
                     <dt>{labels.latestSourceGap}</dt>
                     <dd>
                       {source.eventSeq} ·{" "}
-                      {labels.sourceGapReasons[source.payload.reason]} ·{" "}
+                      {labels.gapReasons[source.payload.reason]} ·{" "}
                       {sourceGapExtent(source.payload, labels)}
                     </dd>
                   </div>
@@ -627,7 +628,7 @@ export function DiagnosticPanel({
                   <>
                     <div>
                       <dt>{labels.latestReaderGap}</dt>
-                      <dd>{`${latest.reason} [${latest.missingEventRange.start}, ${latest.missingEventRange.end})`}</dd>
+                      <dd>{`${labels.gapReasons[latest.reason]} [${latest.missingEventRange.start}, ${latest.missingEventRange.end})`}</dd>
                     </div>
                     <div>
                       <dt>{labels.nextEvent}</dt>
