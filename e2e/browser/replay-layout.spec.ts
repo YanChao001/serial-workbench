@@ -1422,6 +1422,18 @@ test("read-only replay copies selected bytes and locates the recorded event with
   const log = panel.getByRole("log", { name: "Receive", exact: true });
   const row = log.locator('[data-offset="1"] [data-hex-source]');
   await expect(row).toHaveText("42 43 44 45");
+  const draft = page.getByRole("textbox", {
+    name: en["workbench.draft"],
+    exact: true,
+  });
+  await draft.fill("AT");
+  await draft.press("Control+Enter");
+  await expect(draft).toHaveValue("AT");
+  for (const name of [en["workbench.send"], en["workbench.sendFile"]]) {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAccessibleDescription(en["workbench.readOnly"]);
+  }
   const menu = page.getByRole("menu", { name: "Receive actions" });
   async function selectMiddleBytes() {
     await expect(menu).toBeHidden();
