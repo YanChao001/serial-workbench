@@ -766,23 +766,55 @@ export function workbenchChecks() {
     );
     const toolbar = ".workbench-receive-toolbar";
     const original = await $(toolbar + " [role=radio][aria-checked=true]");
-    await clickEnabled(toolbar + " button[aria-label='Display options']");
+    const display = toolbar + " button[aria-label='Display options']";
+    await clickEnabled(display);
     await click(dialogButton("ANSI terminal"));
     await browser.keys(Key.Escape);
     await $(".workbench-display-options").waitForExist({ reverse: true });
+    await browser.waitUntil(() => $(display).isFocused(), {
+      timeoutMsg: "Display options did not return focus to its trigger",
+    });
     const keyboard = byText("label", "Send keyboard input").$("[role=switch]");
     await keyboard.waitForEnabled();
     assert.equal(await keyboard.getAttribute("aria-checked"), "false");
-    const input = $(".workbench-ansi-view .xterm-helper-textarea");
+    const input = ".workbench-ansi-view .xterm-helper-textarea";
+    const waitForInput = async (step) => {
+      // Updating the stream may replace xterm's textarea. Observe the current node.
+      const readFocus = () =>
+        browser.execute((selector) => {
+          const field = document.querySelector(selector);
+          const active = document.activeElement;
+          return {
+            attached: !!field,
+            readonly: field?.getAttribute("aria-readonly"),
+            focused: !!field && active === field,
+            tag: active?.tagName,
+            className: active?.className,
+          };
+        }, input);
+      try {
+        await browser.waitUntil(async () => {
+          const state = await readFocus();
+          return state.focused && state.readonly === "false";
+        });
+      } catch (cause) {
+        const checked = await keyboard.getAttribute("aria-checked");
+        throw new Error(
+          `ANSI focus after ${step}: checked=${checked} ${JSON.stringify(await readFocus())}`,
+          { cause },
+        );
+      }
+    };
     try {
+      await $(input).waitForExist();
       await keyboard.click();
-      await browser.waitUntil(() => input.isFocused());
+      await waitForInput("enabling keyboard input");
       const { read } = await virtualEchoRawProbe();
       await browser.keys(Key.ArrowUp);
       await browser.keys(Key.F1);
       await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
       await closeShortcutHelp();
-      await browser.waitUntil(() => input.isFocused());
+      await waitForInput("closing shortcut help");
       await browser.keys(Key.F2);
       await browser.keys([Key.Control, "a"]);
       await browser.keys([Key.Alt, "x"]);
