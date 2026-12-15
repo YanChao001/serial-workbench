@@ -120,7 +120,7 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 - 在本机在线标签上右键或按 Shift+F10，选择「在另一窗口打开」。目标窗口即使停在设置页，也应切到工作台并选中该会话。源标签和未发草稿保留，两窗均无额外连接、发送或断开。若目标窗有模态弹窗，拒绝定位，保留原页面、输入和焦点。关闭弹窗后允许重新请求。
 - 拖出窗口并松开鼠标应得到相同结果。取消、捕获丢失、拖动中重连均不触发定位。目标会话已换代时拒绝请求，源窗提示失败。离线、回放、录制文件和远端会话不提供跨窗操作。
 - [目标会话稍晚出现](https://github.com/YanChao001/serial-workbench/pull/666)时，先打开设置窗口，再让同一 Host 的会话目录包含目标。首次请求只刷新一次，不重新枚举串口。由原生端每 300 ms 重投同号请求，按最新 Host 与会话代次核对，最多等待 12 秒。刷新回调本身不导航。确认只应发生一次。换代、已关闭、回放或模态弹窗仍拒绝。
-- 自动验证见 `session-tabs.test.tsx`、`session-window.spec.ts` 和 Rust 的 `session_window`、`window_geometry` 测试。原生 `fresh` 阶段在 Virtual Echo 双视图保存后，由 WebView 派发 Shift+F10 打开菜单，核对已有设置窗口切换、会话代次、零写入和关闭次窗后源草稿可用。待原生 CI 复验，物理键盘、双向拖出、已有窗口聚焦、异缩放双屏及移除显示器后重开另验。配对浏览器另验共享 Host。
+- 自动验证见 `session-tabs.test.tsx`、`session-window.spec.ts` 和 Rust 的 `session_window`、`window_geometry` 测试。原生 `fresh` 阶段在 Virtual Echo 双视图保存后，由 WebView 派发 Shift+F10 打开菜单，核对已有设置窗口切换、会话代次、零写入和关闭次窗后源草稿可用。[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49608098097) 和 [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49608105673) 的跨窗步骤已通过。物理键盘、双向拖出、已有窗口聚焦、异缩放双屏及移除显示器后重开另验。配对浏览器另验共享 Host。
 
 ## 会话标签（SESS-04）
 
