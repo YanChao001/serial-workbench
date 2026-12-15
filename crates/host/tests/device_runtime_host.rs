@@ -1161,14 +1161,10 @@ async fn reconnect_fixture_observed(
     (f, peer, probe, gate)
 }
 
-#[tokio::test]
-async fn reconnect_interrupts_file_and_requires_explicit_restart_before_queued_tx() {
-    let (f, peer, probe, reopen) = reconnect_fixture().await;
-    f.authorize(&f.client, &["content.read"]);
-    let old = open_bound_serial(&f).await;
+fn transfer_source(f: &Fixture) -> ObjectRef {
     let path = f._dir.path().join("transfer.bin");
     std::fs::write(&path, [0, 10, 255, 1]).unwrap();
-    let source = serial_workbench_host::files::FileService::new(
+    serial_workbench_host::files::FileService::new(
         f.store.clone(),
         f.auth.clone(),
         f.store.identity().unwrap(),
@@ -1180,23 +1176,159 @@ async fn reconnect_interrupts_file_and_requires_explicit_restart_before_queued_t
         },
         &f.operator,
     )
-    .unwrap();
-    let request = |target: &Target, interval: &str| {
-        let RpcRequest::Invoke(mut call) = Fixture::invoke_request(
-            &f.client,
-            target,
-            "transfer.file",
-            json!({
-                "sourceRef": source, "offset": "0", "length": "4", "chunkBytes": "2",
-                "bytesPerSecond": "1000000", "interChunkMs": interval, "writeWaitMs": "3000"
-            }),
-            None,
-        ) else {
-            unreachable!()
-        };
-        call.execution_mode = Some(ExecutionMode::Independent);
-        RpcRequest::Invoke(call)
+    .unwrap()
+}
+
+fn file_request(f: &Fixture, source: &ObjectRef, target: &Target, interval: &str) -> RpcRequest {
+    let RpcRequest::Invoke(mut call) = Fixture::invoke_request(
+        &f.client,
+        target,
+        "transfer.file",
+        json!({
+            "sourceRef": source, "offset": "0", "length": "4", "chunkBytes": "2",
+            "bytesPerSecond": "1000000", "interChunkMs": interval, "writeWaitMs": "3000"
+        }),
+        None,
+    ) else {
+        unreachable!()
     };
+    call.execution_mode = Some(ExecutionMode::Independent);
+    RpcRequest::Invoke(call)
+}
+
+#[tokio::test]
+async fn disconnect_during_file_write_keeps_unknown_range_until_explicit_reopen() {
+    let (f, peer, probe, reopen) = reconnect_fixture().await;
+    f.authorize(&f.client, &["content.read"]);
+    let old = open_bound_serial(&f).await;
+    // 后端只在断线取消后交还首块，首字节确定接纳、次字节结果未知。
+    probe
+        .write_completes_on_cancel
+        .store(true, Ordering::SeqCst);
+    let writing = Arc::new(Gate::default());
+    probe.steps.lock().unwrap().push_back(support::WriteStep {
+        accepted: 1,
+        unknown: true,
+        gate: Some(writing.clone()),
+        advance_ms: 1,
+    });
+    let RpcResult::Operation(started) = success(
+        f.client
+            .request(file_request(&f, &transfer_source(&f), &old, "0"))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("missing transfer")
+    };
+    writing.entered().await;
+    peer.try_send(None).unwrap();
+    let done = f.wait(&started.operation).await;
+    assert_eq!(done.state, OperationState::Unknown, "{done:?}");
+    let Some(ActionResult::FileTransfer(result)) = &done.result else {
+        panic!("missing transfer result")
+    };
+    assert_eq!(result.requested, 4.into());
+    assert_eq!(result.accepted, 1.into());
+    assert_eq!(result.unknown, 1.into());
+    let raw = f.client.connect_raw().await.unwrap();
+    let reference = &result.receipts_ref;
+    let query = f.query(
+        &f.target("transfer_receipts", reference.id.as_str()),
+        "transfer.receiptsRead",
+        json!({"receiptsRef":reference,"startOrdinal":"0","maxReceipts":"2","maxBytes":"50000"}),
+    );
+    let RpcResult::Query(QueryResult::FileTransferReceipts(receipts)) =
+        success(raw.request(RpcRequest::Query(query)).await.unwrap())
+    else {
+        panic!("receipt page")
+    };
+    drop(raw);
+    assert!(receipts.sealed);
+    assert_eq!(receipts.count, 1.into());
+    let receipt = &receipts.receipts[0].receipt;
+    assert_eq!(
+        receipt.accepted_ranges,
+        [ByteRange {
+            start: 0.into(),
+            end: 1.into()
+        }]
+    );
+    assert_eq!(
+        receipt.unknown_ranges,
+        [ByteRange {
+            start: 1.into(),
+            end: 2.into()
+        }]
+    );
+    let stopped = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let QueryResult::Session(snapshot) = f.read(&old, "session.get").await else {
+                panic!("session")
+            };
+            if snapshot
+                .reconnect
+                .as_ref()
+                .is_some_and(|status| status.state == ReconnectState::Stopped)
+            {
+                break snapshot;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("automatic reopen must stop on unknown write");
+    assert_eq!(stopped.tx_gate, TxGate::ControlUnknown);
+    assert_eq!(
+        stopped.reconnect.unwrap().last_error.unwrap().code,
+        "CONTROL_UNKNOWN"
+    );
+    assert!(!reopen.entered.load(Ordering::SeqCst));
+    reopen.release();
+    let device = f.target("device", stopped.device_id.as_str());
+    let opened = f
+        .invoke(
+            &device,
+            "device.open",
+            json!({"configuration":stopped.configuration}),
+            None,
+        )
+        .await;
+    let Some(ActionResult::Opened(current)) = opened.result else {
+        panic!("explicit reopen: {opened:?}")
+    };
+    assert_eq!(current.session_id, old.id);
+    assert_eq!(
+        current.session_epoch,
+        old.session_epoch.unwrap().checked_next().unwrap()
+    );
+    assert_eq!(f.wait(&started.operation).await, done);
+    assert_eq!(probe.writes.lock().unwrap().len(), 1);
+    assert_eq!(probe.writes.lock().unwrap()[0].1, [0, 10]);
+    let target = Target {
+        session_epoch: Some(current.session_epoch),
+        ..old
+    };
+    let fresh = f
+        .invoke(
+            &target,
+            "session.tx",
+            json!({"bytesBase64":"CQ==","writeWaitMs":"1000"}),
+            None,
+        )
+        .await;
+    assert_eq!(support::receipt(&fresh).outcome, TxOutcome::Accepted);
+    assert_eq!(probe.writes.lock().unwrap().len(), 2);
+    assert_eq!(probe.writes.lock().unwrap()[1].1, [9]);
+    f.finish().await;
+}
+
+#[tokio::test]
+async fn reconnect_interrupts_file_and_requires_explicit_restart_before_queued_tx() {
+    let (f, peer, probe, reopen) = reconnect_fixture().await;
+    f.authorize(&f.client, &["content.read"]);
+    let old = open_bound_serial(&f).await;
+    let source = transfer_source(&f);
+    let request = |target: &Target, interval: &str| file_request(&f, &source, target, interval);
     let bytes = || {
         probe
             .writes
