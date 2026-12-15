@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { $, browser } from "@wdio/globals";
+import { Key } from "webdriverio";
+import {
+  checkGlobalSendRaw,
+  rawRxBytes,
+  virtualEchoRawProbe,
+} from "../global-send.mjs";
+import { language, navigate, ready } from "../helpers.mjs";
+import {
+  codecDigest,
+  codecLocators,
+  frameHex,
+} from "../script-codec-scenario.ts";
+import { byText, click, dialogButton } from "./reference-plugin.mjs";
+import { openTool, openVirtual, sendDraft } from "./workbench.mjs";
+
+describe("native session frame decoding", () => {
+  it("confirms the exact selected frame and returns the decoded reading without another send", async () => {
+    await ready();
+    await language("en");
+    await navigate("/");
+    await openVirtual();
+    const { session, read } = await virtualEchoRawProbe();
+    const bytes = Buffer.from(frameHex.replaceAll(" ", ""), "hex");
+    await click(
+      byText("*[@role='radio']", "HEX", "//*[@data-panel-id='send']"),
+    );
+    await sendDraft().setValue(frameHex);
+    await click($("button[aria-label='Send']"));
+    await browser.waitUntil(async () => rawRxBytes(await read()).equals(bytes));
+    const sample = await read();
+    checkGlobalSendRaw(sample, bytes);
+    const rx = sample.events.filter(({ kind }) => kind === "rx");
+    const first = rx[0];
+    const last = rx.at(-1);
+    const range = `Bytes ${first.payload.byteStart} to ${last.payload.byteEnd} (exclusive), events ${first.eventSeq} to ${BigInt(last.eventSeq) + 1n} (exclusive)`;
+
+    await openTool("Protocol framing");
+    const length = $(codecLocators.length);
+    await length.waitForDisplayed();
+    await length.setValue(String(bytes.length));
+    await click(dialogButton("Scan frames"));
+    await byText("span", range, codecLocators.frame).waitForDisplayed();
+    await click(byText("button", "Use in script", codecLocators.frame));
+    await byText(
+      "button",
+      "Selected for script",
+      codecLocators.frame,
+    ).waitForDisplayed();
+    await browser.keys(Key.Escape);
+    await $("[role=dialog]").waitForExist({ reverse: true });
+
+    await openTool("Run script");
+    await byText("span", range, "//*[@role='dialog']").waitForDisplayed();
+    const menu = dialogButton("Insert snippet");
+    if (await menu.isDisplayed()) {
+      await click(menu);
+      await click(byText("*[@role='menuitem']", "Frame codec"));
+    } else {
+      await click(dialogButton("Frame codec"));
+    }
+    await browser.waitUntil(() =>
+      browser.execute(
+        () => window.getSelection()?.toString() === "encode(2, -300)",
+      ),
+    );
+    await click(dialogButton("Insert session frame"));
+    await click(dialogButton("Review and run…"));
+    const digest = $(codecLocators.confirm + "//code");
+    await digest.waitForDisplayed();
+    assert.equal(await digest.getText(), codecDigest);
+    await click(byText("button", "Run script", codecLocators.confirm));
+    await byText(
+      "*[@role='status']",
+      "Completed",
+      "//*[@role='dialog']",
+    ).waitForDisplayed();
+    const output = $(codecLocators.output + "//pre");
+    await output.waitForDisplayed();
+    const [hex, ...json] = (await output.getProperty("textContent")).split(
+      "\n",
+    );
+    assert.equal(hex, frameHex.toLowerCase());
+    assert.deepEqual(JSON.parse(json.join("\n")), { channel: 1, reading: 2 });
+    assert.ok(
+      (await $(codecLocators.output).getText()).includes(
+        `Session ${session.sessionId} · Epoch ${session.sessionEpoch}`,
+      ),
+    );
+    checkGlobalSendRaw(await read(), bytes);
+  });
+});

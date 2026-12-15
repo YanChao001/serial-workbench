@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { Worker } from "node:worker_threads";
 import { createHash } from "node:crypto";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
@@ -22,7 +24,96 @@ import {
 } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
+import {
+  codecDigest,
+  codecLocators,
+  codecSource,
+  frameHex,
+} from "../script-codec-scenario";
 import { openVerifiedFrame } from "./verified-frame.fixture";
+
+test("the selected frame reaches the managed worker and returns its decoded result", async ({
+  page,
+}) => {
+  await page.exposeFunction("confirmedFrameCodec", async (intent: unknown) => {
+    // 仅执行事先确定的样例。页面提交的内容只用来核对确认意图。
+    const sample = {
+      language: "js",
+      source: codecSource,
+      sourceSha256: codecDigest,
+    };
+    expect(intent).toMatchObject(sample);
+    const worker = new Worker(
+      new URL(
+        "../../crates/host/src/node_backend/script-worker.mjs",
+        import.meta.url,
+      ),
+      { workerData: sample },
+    );
+    try {
+      const [result] = await once(worker, "message");
+      expect(result).toEqual({
+        kind: "completed",
+        logs: ["a5 01 02 00 a6"],
+        value: { channel: 1, reading: 2 },
+      });
+      return result;
+    } finally {
+      await worker.terminate();
+    }
+  });
+  const script: unknown = builtinAutomation.contributes.actions.find(
+    (entry) => entry.actionId === "swb.builtin.automation.script",
+  );
+  if (!validateActionSpec(script))
+    throw new Error("Missing signed script action");
+  const { dialog } = await openVerifiedFrame(
+    page,
+    frameHex.split(" ").map((byte) => Number.parseInt(byte, 16)),
+    { script, fixedOnly: true },
+  );
+  const range = "Bytes 0 to 5 (exclusive), events 3 to 4 (exclusive)";
+  await expect(page.locator(codecLocators.length)).toHaveValue("5");
+  const frame = page.locator(codecLocators.frame);
+  await expect(frame.locator("span").filter({ hasText: range })).toBeVisible();
+  await frame.getByRole("button", { name: "Use in script" }).click();
+  await expect(
+    frame.getByRole("button", { name: "Selected for script" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole("button", { name: en["workbench.tools.more"] })
+    .press("ArrowDown");
+  await page.getByRole("menuitem", { name: "Run script", exact: true }).click();
+  const tool = page.getByRole("dialog", { name: "Run script", exact: true });
+  await expect(tool.getByText(range, { exact: true })).toBeVisible();
+  await tool
+    .getByRole("button", { name: "Insert snippet", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Frame codec", exact: true })
+    .click();
+  await tool.getByRole("button", { name: "Insert session frame" }).click();
+  await tool.getByRole("button", { name: "Review and run…" }).click();
+  const confirmation = page.locator(codecLocators.confirm);
+  await expect(confirmation.locator("code")).toHaveText(codecDigest);
+  await confirmation
+    .getByRole("button", { name: "Run script", exact: true })
+    .click();
+  await expect(tool.getByRole("status")).toHaveText("Completed");
+  const output = page.locator(codecLocators.output);
+  await expect(output).toContainText("Session session · Epoch 1");
+  await expect(output.locator("pre")).toHaveText(
+    'a5 01 02 00 a6\n{\n  "channel": 1,\n  "reading": 2\n}',
+  );
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.workbenchFixture.confirmedScripts),
+  ).toMatchObject([{ language: "js", sourceSha256: codecDigest }]);
+});
 
 test("a verified session frame populates a codec or inserts at the cursor without execution", async ({
   page,

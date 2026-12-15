@@ -322,6 +322,9 @@ type DefinitionFileFixture = {
 declare global {
   interface Window {
     workbenchFixture: WorkbenchFixture;
+    confirmedFrameCodec?: (
+      intent: import("../../src/lib/tauri").LocalScriptIntent,
+    ) => Promise<unknown>;
     sessionWindowCommand: (
       command: string,
       args: Record<string, unknown>,
@@ -2300,11 +2303,15 @@ export async function seedWorkbenchFixture(
                     },
                   },
             };
-            automationFile = JSON.stringify({
-              kind: "completed",
-              logs: ["echo"],
-              value: { bytes: "00 FF" },
-            });
+            automationFile = JSON.stringify(
+              window.confirmedFrameCodec
+                ? await window.confirmedFrameCodec(intent)
+                : {
+                    kind: "completed",
+                    logs: ["echo"],
+                    value: { bytes: "00 FF" },
+                  },
+            );
             return automationOperation;
           }
           const nativeSequence = command === "host_connection_sequence_intent";
