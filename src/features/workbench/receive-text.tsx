@@ -50,6 +50,9 @@ function appendReceiveText(element: HTMLSpanElement, suffix: string) {
 const RECEIVE_TEXT_FIRST_SLICE = 2048;
 const RECEIVE_TEXT_TAIL_SLICE = 12288;
 const RECEIVE_TEXT_STREAM_SLICE = 4096;
+const RECEIVE_TEXT_MERGE_TAIL = 256;
+const MAX_BACKGROUND_APPEND =
+  RECEIVE_TEXT_TAIL_SLICE + RECEIVE_TEXT_FIRST_SLICE + RECEIVE_TEXT_MERGE_TAIL;
 
 // 短续段只在前半段已有完整行时让出输入机会，避免为长单行重复整形。
 function shortContinuationEnd(text: string, offset: number) {
@@ -111,7 +114,8 @@ function receiveSliceEnd(text: string, offset: number, slice: number) {
   let end = newline < 0 ? boundary : boundary + newline;
   // CRLF 已由上面的换行查找覆盖。行内切分不能拆开代理对。
   if (text.codePointAt(end - 1)! > 0xffff) end++;
-  return slice !== RECEIVE_TEXT_FIRST_SLICE && text.length - end <= 256
+  return slice !== RECEIVE_TEXT_FIRST_SLICE &&
+    text.length - end <= RECEIVE_TEXT_MERGE_TAIL
     ? text.length
     : end;
 }
@@ -273,10 +277,12 @@ export const ReceiveText = memo(function ReceiveText({
         );
       appendThrough(end);
       state.followAfterAppend();
-      // 后台任务可能在同一帧连续执行。首个续段之后先让浏览器排版并处理输入。
-      const waitForFrame = slice === RECEIVE_TEXT_TAIL_SLICE;
+      // 首屏后仍需多次后台写入时，缩短首个续段，避免大批排版挡住输入。
+      const first = slice === RECEIVE_TEXT_FIRST_SLICE;
+      const waitForFrame = priority === "background" && !first;
       slice =
-        priority === "user-visible"
+        priority === "user-visible" ||
+        (first && state.target.length - end > MAX_BACKGROUND_APPEND)
           ? RECEIVE_TEXT_STREAM_SLICE
           : RECEIVE_TEXT_TAIL_SLICE;
       if (

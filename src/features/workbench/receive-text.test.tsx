@@ -271,11 +271,18 @@ describe("ReceiveText staged append", () => {
         act(() => vi.advanceTimersByTime(999));
         expect(container.textContent).toBe(shown);
         if (action === "replace") update("OK");
-        act(() => vi.advanceTimersByTime(1001));
+        act(() => vi.advanceTimersByTime(1));
+        if (action === "timeout") {
+          expect(queue.hasFrame()).toBe(true);
+          expect(followAfterAppend).toHaveBeenCalledTimes(3);
+          expect(container.textContent!.length).toBeGreaterThan(shown!.length);
+          expect(container.textContent!.length).toBeLessThan(input.length);
+        }
+        act(() => vi.advanceTimersByTime(1000));
         expect(queue.hasWork()).toBe(false);
         expect(container.textContent).toBe(action === "replace" ? "OK" : input);
         expect(followAfterAppend).toHaveBeenCalledTimes(
-          action === "replace" ? 2 : 3,
+          action === "replace" ? 2 : 4,
         );
       } finally {
         vi.useRealTimers();
@@ -481,6 +488,30 @@ describe("ReceiveText staged append", () => {
       expect(followAfterAppend).toHaveBeenCalledTimes(
         initial ? 2 : tail > 256 ? 4 : 3,
       );
+    },
+  );
+
+  it.each([
+    [14592, 12288],
+    [14593, 4096],
+  ])(
+    "shortens the first background append only for a multi-part backlog of %i",
+    (remaining, budget) => {
+      const queue = nativeTaskQueue();
+      const first = "a\u0001".repeat(1024);
+      const text = first + "x".repeat(remaining);
+      const { container } = renderPayload(text);
+      queue.paint();
+      expect(container.textContent).toBe(first);
+      const task = queue.tasks.shift()!;
+      expect(task.priority).toBe("background");
+      act(task.run);
+      expect(container.textContent).toBe(text.slice(0, 2048 + budget));
+      expect(queue.hasFrame()).toBe(true);
+      expect(queue.tasks).toHaveLength(0);
+      act(queue.nextTask().run);
+      expect(container.textContent).toBe(text);
+      expect(queue.hasWork()).toBe(false);
     },
   );
 
