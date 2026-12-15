@@ -805,41 +805,38 @@ export function workbenchChecks() {
         );
       }
     };
-    try {
-      await $(input).waitForExist();
-      await keyboard.click();
-      await waitForInput("enabling keyboard input");
-      const { read } = await virtualEchoRawProbe();
-      await browser.keys(Key.ArrowUp);
-      await browser.keys(Key.F1);
-      await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
-      await closeShortcutHelp();
-      await waitForInput("closing shortcut help");
-      await browser.keys(Key.F2);
-      await browser.keys([Key.Control, "a"]);
-      await browser.keys([Key.Alt, "x"]);
+    await $(input).waitForExist();
+    await keyboard.click();
+    await waitForInput("enabling keyboard input");
+    const { read } = await virtualEchoRawProbe();
+    await browser.keys(Key.ArrowUp);
+    await browser.keys(Key.F1);
+    await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
+    await closeShortcutHelp();
+    await waitForInput("closing shortcut help");
+    await browser.keys(Key.F2);
+    await browser.keys([Key.Control, "a"]);
+    await browser.keys([Key.Alt, "x"]);
 
-      const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
-      await browser.waitUntil(
-        async () => rawRxBytes(await read()).length >= expected.length,
-        { timeoutMsg: "Virtual Echo did not return the ANSI key sequence" },
-      );
-      const page = await read();
-      const tx = page.events.filter(({ kind }) => kind === "tx");
-      assert.deepEqual(
-        Buffer.concat(
-          tx.map(({ payload }) => {
-            assert.equal(payload.outcome, "accepted");
-            return Buffer.from(payload.bytesBase64, "base64");
-          }),
-        ),
-        expected,
-      );
-      assert.deepEqual(rawRxBytes(page), expected);
-    } finally {
-      await click(original);
-      await input.waitForExist({ reverse: true });
-    }
+    const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
+    await browser.waitUntil(
+      async () => rawRxBytes(await read()).length >= expected.length,
+      { timeoutMsg: "Virtual Echo did not return the ANSI key sequence" },
+    );
+    const page = await read();
+    const tx = page.events.filter(({ kind }) => kind === "tx");
+    assert.deepEqual(
+      Buffer.concat(
+        tx.map(({ payload }) => {
+          assert.equal(payload.outcome, "accepted");
+          return Buffer.from(payload.bytesBase64, "base64");
+        }),
+      ),
+      expected,
+    );
+    assert.deepEqual(rawRxBytes(page), expected);
+    await click(original);
+    await $(input).waitForExist({ reverse: true });
     assert.equal(await sendDraft().getValue(), "UNSENT AFTER RESTART");
   });
 
