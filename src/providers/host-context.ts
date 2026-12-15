@@ -417,13 +417,26 @@ export type HostContextValue = {
   ): Promise<Operation>;
   decideBrowserTakeover?(id: string, approve: boolean): Promise<void>;
   invoke(input: HostInvocation, signal?: AbortSignal): Promise<Operation>;
-  watchSession(sessionId: string, listener: () => void): () => void;
+  watchSession(
+    sessionId: string,
+    listener: () => void,
+    expectedEpoch?: string,
+  ): () => void;
   setReceiveIdleMs?(
     sessionId: string,
     sessionEpoch: string,
     value: ReceiveIdleMs,
   ): void;
 };
+export type LocalTimelineSource = Pick<HostContextValue, "watchSession"> & {
+  state: HostState;
+  attachment: { hostId: string; instanceEpoch: string };
+  generation: string;
+};
+export const LocalTimelineContext = createContext<
+  LocalTimelineSource | undefined
+>(undefined);
+
 export const HostContext = createContext<HostContextValue | null>(null);
 export function useHost(): HostContextValue {
   const value = useContext(HostContext);

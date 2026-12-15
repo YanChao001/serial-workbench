@@ -39,29 +39,31 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
         >
           {t("timeline.follow")}
         </Button>
-        {lanes.map(({ identity, label }) => {
-          const visible = !hidden.includes(identity);
-          return (
-            <Button
-              key={identity}
-              size="sm"
-              className="min-w-0 max-w-full"
-              variant={visible ? "secondary" : "outline"}
-              aria-pressed={visible}
-              disabled={visible && tracks.length === 1}
-              onClick={() => {
-                if (pin?.identity === identity) setPin(undefined);
-                setHidden(
-                  visible
-                    ? [...hidden, identity]
-                    : hidden.filter((item) => item !== identity),
-                );
-              }}
-            >
-              <span className="truncate">{label}</span>
-            </Button>
-          );
-        })}
+        {lanes
+          .filter((lane) => !lane.local)
+          .map(({ identity, label }) => {
+            const visible = !hidden.includes(identity);
+            return (
+              <Button
+                key={identity}
+                size="sm"
+                className="min-w-0 max-w-full"
+                variant={visible ? "secondary" : "outline"}
+                aria-pressed={visible}
+                disabled={visible && tracks.length === 1}
+                onClick={() => {
+                  if (pin?.identity === identity) setPin(undefined);
+                  setHidden(
+                    visible
+                      ? [...hidden, identity]
+                      : hidden.filter((item) => item !== identity),
+                  );
+                }}
+              >
+                <span className="truncate">{label}</span>
+              </Button>
+            );
+          })}
       </div>
       <p className="text-muted-foreground">
         {lanes.length ? t("timeline.help") : t("liveCompare.needSessions")}

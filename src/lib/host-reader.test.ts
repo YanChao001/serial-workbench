@@ -765,6 +765,24 @@ describe("Raw history across automatic reconnect", () => {
     }
   });
 
+  it("drops fixed timeline watches before opening a replacement epoch", async () => {
+    const h = await setupReader();
+    const { sessionId: id, sessionEpoch: epoch } = h.session;
+    const read = () => h.workspace.getSnapshot().state.streams.get(id);
+    const stop = h.workspace.watchSession(id, () => {}, epoch);
+    try {
+      await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-0"));
+      h.updateSession(reopened(h.session));
+      expect(read()).toBeUndefined();
+      const stale = h.workspace.watchSession(id, () => {}, epoch);
+      expect(h.native.rawRequest).toHaveBeenCalledTimes(1);
+      stale();
+    } finally {
+      stop();
+      h.workspace.dispose();
+    }
+  });
+
   it("publishes the first small RX immediately on a new session epoch", async () => {
     const h = await setupReader();
     const id = h.session.sessionId;

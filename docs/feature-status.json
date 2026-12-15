@@ -2683,7 +2683,10 @@
       "scopeNote": "",
       "software": {
         "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/606"]
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/606",
+          "https://github.com/YanChao001/serial-workbench/pull/607"
+        ]
       },
       "hardware": {
         "status": "not-started",

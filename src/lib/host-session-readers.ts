@@ -82,6 +82,7 @@ export function createSessionReaders(
   onConfirmedSession?: (session: SessionSnapshot) => void,
 ) {
   let disposed = false;
+  const fixedEpoch = new WeakSet<() => void>();
   const readers = new Map<
     string,
     {
@@ -645,12 +646,17 @@ export function createSessionReaders(
     })().catch(failRemoteRequest);
     return entry;
   }
-  function watch(session: SessionSnapshot, listener: () => void): () => void {
+  function watch(
+    session: SessionSnapshot,
+    listener: () => void,
+    currentEpochOnly = false,
+  ): () => void {
     const sessionId = session.sessionId;
     if (disposed) return () => {};
     const notify = () => listener();
     const existing = readers.get(sessionId);
     const entry = existing ?? startReader(session, new Set());
+    if (currentEpochOnly) fixedEpoch.add(notify);
     entry.listeners.add(notify);
     return () => {
       const current = readers.get(sessionId);
@@ -719,6 +725,8 @@ export function createSessionReaders(
       reader.controller.abort();
       readers.delete(session.sessionId);
       onUpdate(session.sessionId, undefined);
+      for (const notify of reader.listeners)
+        if (fixedEpoch.has(notify)) reader.listeners.delete(notify);
       if (reader.listeners.size > 0)
         startReader(session, reader.listeners, undefined, previousEpoch);
     },

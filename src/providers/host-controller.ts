@@ -2608,8 +2608,20 @@ export function createHostWorkspace(
       lifetime.signal,
     );
   }
-  function watchSession(sessionId: string, listener: () => void): () => void {
-    return readers.watch(sessionById(sessionId), listener);
+  function watchSession(
+    sessionId: string,
+    listener: () => void,
+    expectedEpoch?: string,
+  ): () => void {
+    if (expectedEpoch === undefined)
+      return readers.watch(sessionById(sessionId), listener);
+    const session = state.sessions.find(
+      (item) =>
+        item.sessionId === sessionId &&
+        item.sessionEpoch === expectedEpoch &&
+        item.state === "open",
+    );
+    return session ? readers.watch(session, listener, true) : () => {};
   }
   const readableCommandLibrary: CommandLibraryAccess = {
     owner: JSON.stringify([
