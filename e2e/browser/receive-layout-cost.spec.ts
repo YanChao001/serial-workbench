@@ -1,5 +1,11 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Page,
+  type Browser,
+  type TestInfo,
+} from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -121,8 +127,8 @@ async function displayBurst(
   );
 }
 
-async function openReceiveFixture(page: Page) {
-  await page.setViewportSize({ width: 1240, height: 760 });
+async function openReceiveFixture(page: Page, width = 1240) {
+  await page.setViewportSize({ width, height: 760 });
   await seedWorkbenchFixture(page, {
     language: "en",
     sharedSettings: {
@@ -447,7 +453,78 @@ test("copying a cross-node RX selection after append preserves CRLF and combinin
   expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
     selected,
   );
-  await log.press("Shift+F10");
+  await expectCopyAsText(page, selected);
+});
+
+test("backward selection survives staged RX and the closing CRLF", async ({
+  page,
+}) => {
+  await openReceiveFixture(page, 760);
+  const selected = "tail-123";
+  const first = "A\x01B!".repeat(510) + selected;
+  const text = first + "C\x02D!".repeat(4096) + "\r\n";
+  const bytes = Buffer.from(text);
+  await page.getByRole("log").focus();
+  const result = await page.evaluate(
+    ({ item, payloadSelector, first, text, selected }) =>
+      new Promise<boolean>((resolve, reject) => {
+        let tail: Text | undefined;
+        const selection = document.getSelection()!;
+        const observer = new MutationObserver(() => {
+          const payload = document.querySelector(payloadSelector);
+          if (!payload?.textContent) return;
+          if (!tail) {
+            if (
+              payload.textContent !== first ||
+              !(payload.lastChild instanceof Text)
+            ) {
+              observer.disconnect();
+              reject(new Error("Expected the unfinished first RX slice"));
+              return;
+            }
+            tail = payload.lastChild;
+            selection.setBaseAndExtent(
+              tail,
+              tail.length,
+              tail,
+              tail.length - selected.length,
+            );
+          }
+          if (payload.textContent.length >= text.length) {
+            observer.disconnect();
+            resolve(
+              payload.textContent === text &&
+                selection.anchorNode === tail &&
+                selection.focusNode === tail &&
+                selection.anchorOffset === first.length &&
+                selection.focusOffset === first.length - selected.length &&
+                selection.toString() === selected,
+            );
+          }
+        });
+        observer.observe(document.body, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+        window.workbenchFixture.emitRaw([item]);
+      }),
+    {
+      item: receiveBurstItem(bytes, 0),
+      payloadSelector,
+      first,
+      text,
+      selected,
+    },
+  );
+  expect(result).toBe(true);
+  await expectReceiveFollowing(page);
+  await expectCopyAsText(page, selected);
+  await expectRawBytes(page, bytes);
+});
+
+async function expectCopyAsText(page: Page, selected: string) {
+  await page.getByRole("log").press("Shift+F10");
   await page.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
   await page.getByRole("menuitem", { name: "Text", exact: true }).click();
   await expect
@@ -455,13 +532,22 @@ test("copying a cross-node RX selection after append preserves CRLF and combinin
       page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
     )
     .toBe(selected);
-});
+}
 
-test("receiving three fixed-frame bursts preserves typing, pointer input, and raw bytes", async ({
-  browser,
-  page,
-}, info) => {
-  await openReceiveFixture(page);
+// 跟踪会改变输入事件创建时间，导致浏览器内测得的排队时间偏短。
+const receiveTimingTest = test.extend({ trace: "off", screenshot: "off" });
+
+for (const width of [1240, 760]) {
+  receiveTimingTest(
+    `receiving three fixed-frame bursts preserves typing, pointer input, and raw bytes at ${width}px`,
+    async ({ browser, page }, info) => {
+      await openReceiveFixture(page, width);
+      await measureBurstInput(page, browser, info);
+    },
+  );
+}
+
+async function measureBurstInput(page: Page, browser: Browser, info: TestInfo) {
   const draft = page.locator(".workbench-draft");
   const bounds = await draft.boundingBox();
   if (!bounds) throw new Error("Expected the visible send draft");
@@ -486,6 +572,9 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
     return performance.now() - sent;
   };
 
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const finish = await startRenderingMeasurement(cdp);
   const display = page.evaluate(
     async ({ items, expected, payloadSelector }) => {
       const draft = document.querySelector(".workbench-draft");
@@ -572,6 +661,8 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
       roundTrip(() => page.keyboard.press("q")),
       roundTrip(() => page.mouse.click(bounds.x + 6, bounds.y + 6)),
     ]);
+  const rendering = await finish();
+  await cdp.detach();
   expect(displayed.firstPayloadMs).toBeDefined();
   expect(displayed.key.eventMs).toBeGreaterThanOrEqual(
     displayed.firstPayloadMs!,
@@ -583,6 +674,9 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
   await expectReceiveFollowing(page);
   expect(await selectReceivePayload(page)).toBe(expected);
 
+  const payloadWidth = await page
+    .locator(payloadSelector)
+    .evaluate((element) => element.getBoundingClientRect().width);
   const rawSha256 = await expectRawBytes(page, bytes);
   const report = {
     platform: process.platform,
@@ -590,6 +684,8 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
     viewport: page.viewportSize(),
     bytes: bytes.length,
     rawSha256,
+    payloadWidth,
+    rendering,
     keyboardRoundTripMs,
     pointerRoundTripMs,
     ...displayed,
@@ -602,14 +698,12 @@ test("receiving three fixed-frame bursts preserves typing, pointer input, and ra
     body: JSON.stringify(report),
     contentType: "application/json",
   });
-});
+}
 
-const slowViewTest = test.extend({ trace: "off", screenshot: "off" });
-
-slowViewTest(
+receiveTimingTest(
   "slow receive view keeps editing, freeze and resume live during continuous delivery",
   async ({ browser, page }, info) => {
-    slowViewTest.setTimeout(60_000);
+    receiveTimingTest.setTimeout(60_000);
     await openReceiveFixture(page);
     const bytes = binaryBytes();
     const items = Array.from({ length: bytes.length / chunkBytes }, (_, i) =>

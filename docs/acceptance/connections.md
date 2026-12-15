@@ -138,7 +138,7 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 自动重连（CONN-07）
 
-**块内断线。** 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host disconnect_during_file_write` 验证首块写入未返回就断线。原客户端经 Raw IPC 查到一条封存回执，已接纳范围为 `[0, 1)`，未知范围为 `[1, 2)`，余下两字节未提交。会话以 `CONTROL_UNKNOWN` 停止自动重连。显式重开只接受新请求，不能修改旧操作终态。此项已加入 `connection-presets` 的第六项 Host 检查，先前五项的四目标记录不覆盖此项。
+**块内断线。** 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host disconnect_during_file_write` 验证首块写入未返回就断线。原客户端经 Raw IPC 查到一条封存回执，已接纳范围为 `[0, 1)`，未知范围为 `[1, 2)`，余下两字节未提交。会话以 `CONTROL_UNKNOWN` 停止自动重连。显式重开只接受新请求，不能修改旧操作终态。[四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49448109746)在 `f67c6d74` 逐目标通过 23 项身份、6 项 Host、9 项重连、232 项组件和 46 项浏览器检查。各目标的 `host.log` 均含首块后及块内断线两项。
 
 **文件中断与手动发送。** [Host IPC 测试](../../crates/host/tests/device_runtime_host.rs)用受控端口分两块发送 `00 0A FF 01`。首块后断线，旧回执须保留 2 字节已接纳、0 字节未知。自动重开后拒绝旧代请求，未发出的 `FF 01` 不得补发。显式重发时在首块写入期间提交手动字节 `09`，后端写入顺序须为 `00 0A | 00 0A FF 01 | 09`。[四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49441839324)已在 `3294815b` 核对每个目标的 23 项身份、5 项 Host、9 项重连、232 项组件和 46 项浏览器测试。`host.log` 包含文件中断和原始流订阅换代。
 
