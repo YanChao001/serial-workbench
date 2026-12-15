@@ -467,12 +467,18 @@ test("ANSI inserts session shell settings and leaves execution to the terminal E
   const rows = shell.getByRole("spinbutton", { name: "Rows" });
   const cols = shell.getByRole("spinbutton", { name: "Columns" });
   await rows.fill("37");
+  await cols.fill("65536");
+  await expect(insert).toBeDisabled();
   await cols.fill("112");
-  expect(await sent()).toBe("");
-  await insert.click();
 
   const override =
     "export TERM=screen-256color COLORTERM=truecolor LINES=37 COLUMNS=112";
+  await expect(shell.locator("code")).toHaveText(override);
+  await term.press("Enter");
+  await expect(term).toBeFocused();
+  expect(await sent()).toBe("");
+  await insert.click();
+  await expect(shell.getByRole("status")).toContainText("Command queued");
   await expect(shell.getByRole("status")).toContainText(override);
   await expect(ansi.input).toBeFocused();
   await expect.poll(sent).toBe(override);
@@ -483,6 +489,7 @@ test("ANSI inserts session shell settings and leaves execution to the terminal E
   await page.getByRole("option", { name: "Monochrome" }).click();
   await rows.fill("");
   await cols.fill("");
+  await expect(shell.getByRole("status")).toContainText("Preview");
   await insert.click();
   const actual = (await shell.locator("code").textContent()) ?? "";
   expect(actual).toContain(

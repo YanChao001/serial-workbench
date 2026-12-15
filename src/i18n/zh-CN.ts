@@ -937,7 +937,7 @@ export const zhCN = {
   "workbench.ansiLinks": "终端链接",
   "workbench.ansiShell": "POSIX shell 终端设置",
   "workbench.ansiShellHint":
-    "在空的 POSIX shell 提示符处插入命令，核对后按 Enter。行列留空时使用当前屏幕尺寸。",
+    "仅在空的 POSIX shell 提示符处使用。插入时发送命令，不附加回车。行列留空时跟随屏幕。",
   "workbench.ansiShellColor": "颜色能力",
   "workbench.ansiShellMono": "单色",
   "workbench.ansiShellBasic": "基本 ANSI 颜色",
@@ -946,6 +946,7 @@ export const zhCN = {
   "workbench.ansiShellRows": "行数",
   "workbench.ansiShellColumns": "列数",
   "workbench.ansiShellInsert": "插入 shell 设置命令",
+  "workbench.ansiShellPreview": "命令预览",
   "workbench.ansiShellQueued": "命令已进入发送队列。",
   "workbench.ansiScrollback": "ANSI 历史",
   "workbench.ansiScrollbackLimit": "回滚行数上限",

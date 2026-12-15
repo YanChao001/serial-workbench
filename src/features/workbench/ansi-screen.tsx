@@ -712,11 +712,13 @@ export default function AnsiScreen({
             key={keyboardScope}
             disabled={pasteBlocksKeys || !history}
             labels={labels}
-            size={() => active.current?.terminal}
+            size={history?.snapshot}
             insert={(command) => {
               const terminal = active.current?.terminal;
               if (
                 !terminal ||
+                terminal.rows !== history?.snapshot.rows ||
+                terminal.cols !== history.snapshot.cols ||
                 pasteBlocksKeys ||
                 !writer.current?.enqueue(new TextEncoder().encode(command))
               )
