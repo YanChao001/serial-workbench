@@ -21,7 +21,7 @@ function fixture(t) {
   const append = (samples) => {
     const mutations = new window.MutationObserver(() => {});
     mutations.observe(table, { childList: true });
-    trace.append(
+    const changed = trace.append(
       { samples, nextPosition: samples.at(-1).position },
       table,
       reading,
@@ -38,7 +38,9 @@ function fixture(t) {
         reading(voltage),
       ]),
     );
-    return changes.flatMap((change) => [...change.addedNodes]);
+    const added = changes.flatMap((change) => [...change.addedNodes]);
+    assert.equal(changed, added.length > 0);
+    return added;
   };
   const summary = () => trace.statistics();
   return { table, trace, append, summary };
