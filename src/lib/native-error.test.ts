@@ -29,7 +29,7 @@ describe("native error presentation", () => {
         },
         createTranslator(zhCN),
       ),
-    ).toBe("串口操作结果未确认，请重新连接后重试。");
+    ).toBe("串口操作结果未确认。请核对设备状态，重新连接后再决定是否重试。");
   });
   it("explains a busy serial device without exposing backend wording", () => {
     expect(

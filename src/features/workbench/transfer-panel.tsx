@@ -9,6 +9,7 @@ import type { WorkbenchToolContext } from "./workspace-layout";
 import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
 import { readSequenceCursor } from "./sequence-workbench-model";
 import { operationText } from "./operation-text";
+import { canWriteSession } from "./session-write";
 import { sendWaitMs } from "./send-wait";
 import {
   TransferOptions,
@@ -117,7 +118,7 @@ export default function TransferPanel({
   const key = `${attachmentKey}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
   const unavailable =
     !ready || !target || context.isReplay || session?.state !== "open";
-  const writeDisabled = unavailable || session.readOnly;
+  const writeDisabled = unavailable || !canWriteSession(session);
   const streamDisabled =
     unavailable || session.capabilities.semantics !== "stream";
   const streamWriteDisabled = writeDisabled || streamDisabled;
@@ -278,6 +279,11 @@ export default function TransferPanel({
           context.writeWaitMode,
         )}
         disabled={writeDisabled}
+        writeNotice={
+          session?.txGate === "control_unknown"
+            ? t("workbench.controlUnknown")
+            : undefined
+        }
         browserFile={host.browserFile}
         lanFileTransfer={host.lanFileTransfer}
         observeTransfer={context.observeFileTransfer}

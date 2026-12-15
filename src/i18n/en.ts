@@ -1080,8 +1080,7 @@ export const en = {
   "workbench.closing": "Closing",
   "workbench.ready": "Ready",
   "workbench.configurationPending": "Connection parameters need confirmation",
-  "workbench.controlUnknown":
-    "Control state unknown; inspect connection parameters",
+  "workbench.controlUnknown": "Outcome unknown. Sending paused.",
   "workbench.queued": "Queued",
   "workbench.running": "Running",
   "workbench.cancelRequested": "Cancellation requested",
@@ -1230,6 +1229,9 @@ export const en = {
   "workbench.acceptedBytes": "Bytes accepted by backend",
   "workbench.unknownBytes": "Bytes with unknown outcome",
   "workbench.unacceptedBytes": "Bytes not accepted by backend",
+  "workbench.transferSourceRange": "Source bytes",
+  "workbench.transferUnknownHint":
+    "Transfer outcome unknown. Check which bytes the device received before resending to avoid duplicate writes.",
   "workbench.peerUnconfirmed": "No device acknowledgement provided",
   "workbench.peerConfirmed": "Device acknowledged",
   "workbench.sessionMetrics": "Serial session",
@@ -3843,7 +3845,7 @@ export const en = {
   "nativeError.controlNotApplied":
     "The line command was not sent. Try again when the connection is ready.",
   "nativeError.controlUnknown":
-    "The serial operation outcome is unconfirmed. Reconnect before trying again.",
+    "Serial operation outcome unknown. Check the device and reconnect before deciding whether to retry.",
   "nativeError.devRuntimeMismatch":
     "The development backend has changed. Stop the previous service, then restart.",
   "nativeError.readerOverflow":

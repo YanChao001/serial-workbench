@@ -1,9 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { SessionSnapshot } from "@serial-workbench/contracts";
+import { session } from "../../src/features/workbench/test-fixtures";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-async function openSerial(page: Page) {
+async function openSerial(page: Page, watchSessionChanges = false) {
   await seedWorkbenchFixture(page, {
+    watchSessionChanges,
     transferSource: {
       reference: {
         hostId: "workbench-gui-host",
@@ -98,6 +101,45 @@ test("closing a loading transfer panel keeps the draft and only attaches drop ha
       };
     }),
   ).toEqual({ claims: [], picks: [], sends: [] });
+});
+
+test("a closed TX gate blocks file sends despite existing authorization", async ({
+  page,
+}) => {
+  await openSerial(page, true);
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+    .toBe(true);
+  const dialog = await openFileTransfer(page);
+  await dialog.getByRole("button", { name: "Select source file" }).click();
+  const send = dialog.getByRole("button", { name: "Send file", exact: true });
+  await expect(send).toBeEnabled();
+  const snapshot: SessionSnapshot = {
+    ...session(),
+    revision: "2",
+    txGate: "control_unknown",
+  };
+  expect(
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(value) as SessionSnapshot,
+        ),
+      JSON.stringify(snapshot),
+    ),
+  ).toBe(1);
+  await expect(send).toBeDisabled();
+  await expect(
+    dialog.getByText("Outcome unknown. Sending paused."),
+  ).toBeVisible();
+  await expect(dialog.getByText("payload.bin", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        ({ actionId }) => actionId === "transfer.file",
+      ),
+    ),
+  ).toHaveLength(0);
 });
 
 test("file transfer follows Host byte evidence and explicitly cancels the same operation", async ({

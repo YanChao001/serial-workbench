@@ -44,9 +44,7 @@ const page = (
         bytesBase64: "QQ==",
         byteStart: offset,
         byteEnd: (BigInt(offset) + 1n).toString(),
-        acceptedRanges: [
-          { start: offset, end: (BigInt(offset) + 1n).toString() },
-        ],
+        acceptedRanges: [{ start: "0", end: "1" }],
         unknownRanges: [],
         peerAcknowledged: false,
       },
@@ -132,10 +130,11 @@ it("localizes receipt outcomes and retains exact ranges in explicit details with
   const result = { ...page("4096", false), count: "1", nextOrdinal: "1" };
   result.receipts[0]!.receipt = {
     ...result.receipts[0]!.receipt,
-    outcome: "partial",
+    outcome: "unknown",
     bytesBase64: "QUI=",
-    byteEnd: "4098",
-    unknownRanges: [{ start: "4097", end: "4098" }],
+    byteStart: "9007199254740993",
+    byteEnd: "9007199254740995",
+    unknownRanges: [{ start: "1", end: "2" }],
     backendError: {
       code: "IO",
       message: "private/backend/path",
@@ -150,7 +149,12 @@ it("localizes receipt outcomes and retains exact ranges in explicit details with
     fireEvent.click(screen.getByRole("button", { name: labels.receipt })),
   );
   expect(
-    screen.getByText(`${labels.partial} [4096, 4098)`),
+    screen.getByText(`${labels.unknown} [9007199254740993, 9007199254740995)`),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      `${labels.unknownBytes}: TX [9007199254740994, 9007199254740995) · ${labels.operationText.transfer.sourceRange} [4097, 4098)`,
+    ),
   ).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("private/backend/path");
   expect(
@@ -166,9 +170,9 @@ it("localizes receipt outcomes and retains exact ranges in explicit details with
   expect(value).toMatchObject({
     sourceOffset: "4096",
     receipt: {
-      byteStart: "4096",
-      byteEnd: "4098",
-      unknownRanges: [{ start: "4097", end: "4098" }],
+      byteStart: "9007199254740993",
+      byteEnd: "9007199254740995",
+      unknownRanges: [{ start: "1", end: "2" }],
       backendError: { code: "IO", retryable: false },
     },
   });
