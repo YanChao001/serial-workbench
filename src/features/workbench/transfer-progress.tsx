@@ -221,6 +221,9 @@ function TransferProgressView({
           </>
         )}
       </dl>
+      {operation.state === "unknown" && (
+        <p role="status">{labels.unknownHint}</p>
+      )}
       {result && (
         <p>
           {result.peerAcknowledged

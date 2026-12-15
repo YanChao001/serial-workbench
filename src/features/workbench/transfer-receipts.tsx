@@ -12,6 +12,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { absoluteByteRange } from "./tx-byte-range";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchLabels } from "./labels";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -216,11 +217,18 @@ function TransferReceiptsView({
                   />
                 </PopoverContent>
               </Popover>
-              {receipt.unknownRanges.map((range) => (
-                <p key={range.start}>
-                  {labels.unknownBytes}: [{range.start}, {range.end})
-                </p>
-              ))}
+              {receipt.unknownRanges.map((range) => {
+                const tx = absoluteByteRange(BigInt(receipt.byteStart), range);
+                const source = absoluteByteRange(BigInt(sourceOffset), range);
+                return (
+                  <p key={range.start}>
+                    {labels.unknownBytes}: TX [{tx.start.toString()},{" "}
+                    {tx.end.toString()}) ·{" "}
+                    {labels.operationText.transfer.sourceRange} [
+                    {source.start.toString()}, {source.end.toString()})
+                  </p>
+                );
+              })}
               {receipt.backendError && (
                 <p>
                   {labels.operationText.failure(

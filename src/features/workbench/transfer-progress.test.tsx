@@ -111,6 +111,20 @@ it("retains confirmed and unknown bytes when cancellation settles and ignores th
   expect(screen.queryByLabelText(copy.eta)).not.toBeInTheDocument();
 });
 
+it("explains an unknown terminal outcome even if the last stored byte count was zero", () => {
+  const copy = labels.operationText.transfer;
+  const view = render(
+    <TransferProgress operation={transfer("100")} labels={copy} />,
+  );
+  expect(screen.queryByText(copy.unknownHint)).not.toBeInTheDocument();
+  view.rerender(
+    <TransferProgress
+      operation={transfer("100", { state: "unknown" })}
+      labels={copy}
+    />,
+  );
+  expect(screen.getByText(copy.unknownHint)).toBeInTheDocument();
+});
 it("shows unknown historical read evidence and resumes sampling after a transient failure", async () => {
   vi.useFakeTimers();
   const current = transfer("100");

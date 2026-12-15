@@ -138,7 +138,7 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 自动重连（CONN-07）
 
-**文件中断与手动发送。** [Host IPC 测试](../../crates/host/tests/device_runtime_host.rs)用受控端口分两块发送 `00 0A FF 01`。首块后断线，旧回执须保留 2 字节已接纳、0 字节未知。自动重开后拒绝旧代请求，未发出的 `FF 01` 不得补发。显式重发时在首块写入期间提交手动字节 `09`，后端写入顺序须为 `00 0A | 00 0A FF 01 | 09`。四目标 `connection-presets` 的 `host.log` 同时核对原始流订阅换代。
+**文件中断与手动发送。** [Host IPC 测试](../../crates/host/tests/device_runtime_host.rs)用受控端口分两块发送 `00 0A FF 01`。首块后断线，旧回执须保留 2 字节已接纳、0 字节未知。自动重开后拒绝旧代请求，未发出的 `FF 01` 不得补发。显式重发时在首块写入期间提交手动字节 `09`，后端写入顺序须为 `00 0A | 00 0A FF 01 | 09`。[四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49441839324)已在 `3294815b` 核对每个目标的 23 项身份、5 项 Host、9 项重连、232 项组件和 46 项浏览器测试。`host.log` 包含文件中断和原始流订阅换代。
 
 **重开期间撤权。** [设备运行时测试](../../crates/host/tests/device_runtime.rs)暂停第二次打开，撤销后立即重授设备修改权限，订阅原会话，再放行打开。旧授权已失效，首条会话更新须直接为已停止（`PERMISSION_DENIED`），尝试一次，保留原代次，两个句柄关闭，零写入。修复前曾先报等待重试。可恢复的打开失败仍从失败时起算退避。[四目标 `connection-presets`](https://github.com/YanChao001/serial-workbench/actions/runs/49280627751) 在 `71a14c06` 上通过。各目标的 `reconnect.log` 均已核对 7 个用例，包括撤权重授、最后一次失败与清理失败。
 

@@ -994,7 +994,7 @@ export const zhCN = {
   "workbench.closing": "正在关闭",
   "workbench.ready": "就绪",
   "workbench.configurationPending": "连接参数待确认",
-  "workbench.controlUnknown": "控制线状态未知，请检查连接参数",
+  "workbench.controlUnknown": "操作结果未确认，发送已暂停",
   "workbench.queued": "排队中",
   "workbench.running": "执行中",
   "workbench.cancelRequested": "已请求取消",
@@ -1130,6 +1130,9 @@ export const zhCN = {
   "workbench.acceptedBytes": "后端已接受字节",
   "workbench.unacceptedBytes": "后端未接纳字节",
   "workbench.unknownBytes": "结果未知字节",
+  "workbench.transferSourceRange": "源字节",
+  "workbench.transferUnknownHint":
+    "传输结果未确认。重发前请核对设备已收到的范围，避免重复写入。",
   "workbench.peerUnconfirmed": "设备确认未提供",
   "workbench.peerConfirmed": "设备已确认",
   "workbench.sessionMetrics": "串口会话",
@@ -3500,7 +3503,8 @@ export const zhCN = {
     "资源容量已达上限，请检查运行状态并释放不再使用的资源后重试。",
   "nativeError.writeTimeout": "发送等待超时，请查看发送详情后决定是否重试。",
   "nativeError.controlNotApplied": "控制线命令尚未发送，请等连接就绪后重试。",
-  "nativeError.controlUnknown": "串口操作结果未确认，请重新连接后重试。",
+  "nativeError.controlUnknown":
+    "串口操作结果未确认。请核对设备状态，重新连接后再决定是否重试。",
   "nativeError.devRuntimeMismatch":
     "开发后端版本已更新，请停止旧服务后重新启动。",
   "nativeError.readerOverflow":

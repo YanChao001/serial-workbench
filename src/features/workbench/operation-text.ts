@@ -8,6 +8,8 @@ export type TransferProgressLabels = Record<
   | "readBytes"
   | "acceptedBytes"
   | "unknownBytes"
+  | "unknownHint"
+  | "sourceRange"
   | "peerConfirmed"
   | "peerUnconfirmed"
   | "rate"
@@ -154,6 +156,8 @@ export function operationText(
       readBytes: t("workbench.transferProgress.readBytes"),
       acceptedBytes: t("workbench.acceptedBytes"),
       unknownBytes: t("workbench.unknownBytes"),
+      unknownHint: t("workbench.transferUnknownHint"),
+      sourceRange: t("workbench.transferSourceRange"),
       peerConfirmed: t("workbench.peerConfirmed"),
       peerUnconfirmed: t("workbench.peerUnconfirmed"),
     },

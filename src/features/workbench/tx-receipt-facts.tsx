@@ -1,4 +1,5 @@
 import type { ByteRange, TxReceipt } from "@serial-workbench/contracts";
+import { absoluteByteRange } from "./tx-byte-range";
 import type { WorkbenchLabels } from "./labels";
 
 /** 接纳范围、未知范围与设备确认分别保留，不用操作成功替代传输事实。 */
@@ -11,10 +12,7 @@ export function TxReceiptFacts({
 }) {
   const start = BigInt(receipt.byteStart);
   const end = BigInt(receipt.byteEnd);
-  const streamRange = (range: ByteRange) => ({
-    start: start + BigInt(range.start),
-    end: start + BigInt(range.end),
-  });
+  const streamRange = (range: ByteRange) => absoluteByteRange(start, range);
   // Wire ranges are relative to this operation. The UI uses the TX stream's
   // offsets for every row so that the numbers can be compared and located.
   const accepted = receipt.acceptedRanges.map(streamRange);

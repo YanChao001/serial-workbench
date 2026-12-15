@@ -490,7 +490,7 @@ export const labels: WorkbenchLabels = {
   closing: "Closing",
   ready: "Ready",
   configurationPending: "Connection parameters need confirmation",
-  controlUnknown: "Control state unknown; inspect connection parameters",
+  controlUnknown: "Outcome unknown. Sending paused.",
   queued: "Queued",
   running: "Running",
   cancelRequested: "Cancellation requested",

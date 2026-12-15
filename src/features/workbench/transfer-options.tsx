@@ -103,6 +103,7 @@ export type TransferOptionsProps = {
   labels: TransferOptionsLabels;
   writeWaitMs: string;
   disabled?: boolean;
+  writeNotice?: string;
   operations?: readonly Operation[];
   readTransferProgress?: TransferReadProgressReader;
   initialDraft?: TransferDraft;
@@ -129,6 +130,7 @@ function TransferOptionsForm({
   labels,
   writeWaitMs,
   disabled,
+  writeNotice,
   initialDraft,
   pickSource,
   pickDroppedSource,
@@ -532,7 +534,7 @@ function TransferOptionsForm({
               {selectionError && (
                 <p role="alert">{browserLabels.invalidFile}</p>
               )}
-              {(!allowed || disabled) && (
+              {!writeNotice && (!allowed || disabled) && (
                 <p className="text-sm text-muted-foreground">
                   {browserLabels.unavailable}
                 </p>
@@ -628,6 +630,7 @@ function TransferOptionsForm({
       {browserProgress?.kind === "submitting" && (
         <p role="status">{browserLabels.submitting}</p>
       )}
+      {writeNotice && <p role="status">{writeNotice}</p>}
       {feedback && <p role="status">{feedback}</p>}
       {needsReceipt && !action.busy && (
         <p role="status">{browserLabels.receiptPending}</p>
