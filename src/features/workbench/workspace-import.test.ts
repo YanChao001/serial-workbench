@@ -1,7 +1,7 @@
 import { DEFAULT_CLIENT_PREFERENCES } from "@/lib/client-settings";
 import { expect, it } from "vitest";
 import type { WorkspaceDocument } from "@serial-workbench/contracts";
-import { diffWorkspaceImport } from "./workspace-import";
+import { diffWorkspaceImport, panelLayoutMessage } from "./workspace-import";
 import { restorePanelHeight, withPanelHeight } from "./workspace-model";
 
 function document(): WorkspaceDocument {
@@ -93,6 +93,49 @@ it("compares sidebar docking while treating legacy layouts as left-docked", () =
     { ...entry, before: true, after: false },
   ]);
   expect(withPanelHeight(right.layout, 270).sidebarRight).toBe(true);
+});
+it("normalizes legacy panel layout and previews docking and visibility independently", () => {
+  const legacy = document();
+  const candidate = document();
+  candidate.layout.sendDock = "bottom";
+  candidate.layout.collapsedPanel = "none";
+  expect(diffWorkspaceImport(legacy, candidate)).toEqual([]);
+  expect(panelLayoutMessage(legacy.layout, "sendDock")).toBe(
+    "workbench.panels.bottom",
+  );
+  expect(panelLayoutMessage(legacy.layout, "collapsedPanel")).toBe(
+    "workbench.panels.both",
+  );
+  candidate.layout.sendDock = "left";
+  const dock = {
+    section: "layout",
+    key: "sendDock",
+    kind: "changed",
+    before: "bottom",
+    after: "left",
+  };
+  expect(diffWorkspaceImport(legacy, candidate)).toEqual([dock]);
+  candidate.layout.collapsedPanel = "receive";
+  expect(diffWorkspaceImport(legacy, candidate)).toEqual([
+    dock,
+    {
+      section: "layout",
+      key: "collapsedPanel",
+      kind: "changed",
+      before: "none",
+      after: "receive",
+    },
+  ]);
+  expect(panelLayoutMessage(candidate.layout, "sendDock")).toBe(
+    "workbench.panels.left",
+  );
+  expect(panelLayoutMessage(candidate.layout, "collapsedPanel")).toBe(
+    "workbench.panels.collapseReceive",
+  );
+  candidate.layout.collapsedPanel = "send";
+  expect(panelLayoutMessage(candidate.layout, "collapsedPanel")).toBe(
+    "workbench.panels.collapseSend",
+  );
 });
 it("distinguishes a compact workspace from an explicit height of 240 pixels", () => {
   const compact = document();

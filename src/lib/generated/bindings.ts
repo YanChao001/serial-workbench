@@ -1930,6 +1930,8 @@ export type ClosedResult = {
   closed: true;
 };
 
+export type CollapsedPanel = "none" | "send" | "receive";
+
 export type CommandDraft = CommandDraft_Serialize | CommandDraft_Deserialize;
 
 export type CommandDraft_Deserialize = {
@@ -4089,6 +4091,8 @@ export type LayoutTemplate_Deserialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
   sidebarRight?: boolean;
+  sendDock?: SendDock;
+  collapsedPanel?: CollapsedPanel;
   panelHeight: number;
   panelHeightCustom?: boolean;
   fieldColumns?: FieldColumns_Deserialize;
@@ -4098,6 +4102,8 @@ export type LayoutTemplate_Serialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
   sidebarRight?: boolean;
+  sendDock?: SendDock;
+  collapsedPanel?: CollapsedPanel;
   panelHeight: number;
   panelHeightCustom?: boolean;
   fieldColumns?: FieldColumns_Serialize;
@@ -6184,6 +6190,8 @@ export type SelectedFileResource_Serialize = {
   mime: string;
   length: U64;
 };
+
+export type SendDock = "bottom" | "top" | "left" | "right";
 
 export type SendHistoryPin = {
   hostId: Id;

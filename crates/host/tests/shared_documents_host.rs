@@ -1240,6 +1240,8 @@ async fn legacy_workspace_preview_requires_a_fresh_revision_after_a_layout_edit(
     let mut custom = legacy.clone();
     custom.layout.sidebar_width_custom = true;
     custom.layout.sidebar_right = true;
+    custom.layout.send_dock = SendDock::Right;
+    custom.layout.collapsed_panel = CollapsedPanel::Receive;
     custom.layout.panel_height_custom = true;
     let mut custom = json!(custom);
     custom["layout"]["fieldColumns"] = json!({
@@ -1253,7 +1255,10 @@ async fn legacy_workspace_preview_requires_a_fresh_revision_after_a_layout_edit(
     assert_eq!(stale.error.unwrap().code, "REVISION_CONFLICT");
     let saved = current().await;
     assert_eq!(saved["document"]["revision"], "1");
-    assert_eq!(saved["document"]["value"]["layout"]["sidebarRight"], true);
+    let layout = &saved["document"]["value"]["layout"];
+    assert_eq!(layout["sidebarRight"], true);
+    assert_eq!(layout["sendDock"], "right");
+    assert_eq!(layout["collapsedPanel"], "receive");
     assert_eq!(saved["document"]["value"], custom);
     let exported = export().await;
     assert_eq!(

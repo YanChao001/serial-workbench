@@ -1,0 +1,181 @@
+import { expect, test, type Page } from "@playwright/test";
+import { defaults } from "./json-fixtures";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
+
+const wide = { width: 1360, height: 820 };
+const panelButton = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+
+async function openBench(page: Page, right = false) {
+  await page.setViewportSize(wide);
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    workspace: {
+      ...defaults.workspace,
+      name: "Panel bench",
+      layout: {
+        ...defaults.workspace.layout,
+        ...(right ? { sendDock: "right" as const } : {}),
+      },
+    },
+  });
+  await page.goto("./#/");
+  await expect(panelButton(page, "Send panel layout")).toBeVisible();
+}
+
+async function choose(page: Page, panel: "Send" | "Receive", action: string) {
+  await panelButton(page, panel + " panel layout").press("Enter");
+  const role = action.startsWith("Dock ") ? "menuitemradio" : "menuitem";
+  await page.getByRole(role, { name: action, exact: true }).press("Enter");
+}
+
+async function expectSendAt(
+  page: Page,
+  side: "top" | "bottom" | "left" | "right",
+) {
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const send = page.getByRole("region", { name: "Send", exact: true });
+  await expect(receive).toBeInViewport();
+  await expect(send).toBeInViewport();
+  await expect
+    .poll(async () => {
+      const rx = await receive.boundingBox();
+      const tx = await send.boundingBox();
+      if (!rx || !tx) return;
+      if (tx.x + tx.width <= rx.x + 1) return "left";
+      if (rx.x + rx.width <= tx.x + 1) return "right";
+      if (tx.y + tx.height <= rx.y + 1) return "top";
+      if (rx.y + rx.height <= tx.y + 1) return "bottom";
+    })
+    .toBe(side);
+}
+
+async function expectNoSend(page: Page) {
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+}
+
+test("keyboard panel docking restores a saved collapse and reset clears both preferences", async ({
+  page,
+}) => {
+  await openBench(page);
+  await expectSendAt(page, "bottom");
+  await page.locator(".workbench-draft-frame").evaluate((frame) => {
+    frame.style.height = "132px";
+  });
+  await choose(page, "Send", "Dock on right");
+  const save = panelButton(page, "Save current layout");
+  const layout = () =>
+    page.evaluate(() => window.workbenchFixture.workspaceWrites.at(-1)?.layout);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  await save.click();
+  await expect.poll(layout).toMatchObject({
+    sendDock: "right",
+    panelHeight: defaults.workspace.layout.panelHeight,
+  });
+  await expectSendAt(page, "right");
+  await choose(page, "Send", "Collapse send panel");
+  const expand = panelButton(page, "Expand send panel");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await expect(expand).toBeFocused();
+  await expect(draft).toBeHidden();
+  expect(await layout()).not.toHaveProperty("collapsedPanel");
+  await save.click();
+  await expect
+    .poll(layout)
+    .toMatchObject({ sendDock: "right", collapsedPanel: "send" });
+  await expectNoSend(page);
+  await page.reload();
+  await expect(draft).toBeHidden();
+  await expand.press("Space");
+  await expect(panelButton(page, "Send panel layout")).toBeFocused();
+  await expectSendAt(page, "right");
+  await choose(page, "Receive", "Reset panel layout");
+  await expectSendAt(page, "bottom");
+  await save.click();
+  await expect.poll(layout).toBeDefined();
+  const reset = await layout();
+  expect(reset).not.toHaveProperty("sendDock");
+  expect(reset).not.toHaveProperty("collapsedPanel");
+  await expectNoSend(page);
+});
+
+test("dragging a live panel preserves the send draft and receives data while collapsed", async ({
+  page,
+}) => {
+  await openBench(page);
+  await panelButton(page, "Open Virtual serial").click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("unsent sample");
+  const panels = await page.locator(".workbench-panels").boundingBox();
+  if (!panels) throw Error("Missing receive and send panels");
+  await panelButton(page, "Receive panel layout").hover();
+  await page.mouse.down();
+  await page.mouse.move(
+    panels.x + panels.width - 8,
+    panels.y + panels.height / 2,
+    { steps: 5 },
+  );
+  await expect(page.locator('[data-panel-drop="right"]')).toBeVisible();
+  await page.mouse.up();
+  await expectSendAt(page, "left");
+  await choose(page, "Receive", "Collapse receive panel");
+  const log = page.getByRole("log", { name: "Receive", exact: true });
+  await expect(panelButton(page, "Expand receive panel")).toBeVisible();
+  await expect(log).toBeHidden();
+  await expect(draft).toHaveValue("unsent sample");
+  const incoming: unknown[] = workbenchStreamItems().filter(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  expect(
+    await page.evaluate(
+      (items) => window.workbenchFixture.emitRaw(items),
+      incoming,
+    ),
+  ).toBe(1);
+  await panelButton(page, "Expand receive panel").click();
+  await expect(log).toContainText("OK");
+  await expectSendAt(page, "left");
+  await choose(page, "Send", "Dock at top");
+  await expectSendAt(page, "top");
+  await choose(page, "Send", "Collapse send panel");
+  await expect(draft).toBeHidden();
+  await panelButton(page, "Expand send panel").click();
+  await expect(draft).toHaveValue("unsent sample");
+  await expectNoSend(page);
+});
+
+test("panel layout adapts to a narrow viewport without replacing the other window's dock", async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await openBench(page, true);
+  await openBench(other, true);
+  await expectSendAt(page, "right");
+  await expectSendAt(other, "right");
+  await page.setViewportSize({ width: 420, height: 680 });
+  await expectSendAt(page, "bottom");
+  await expect(panelButton(page, "Send")).toBeInViewport({ ratio: 1 });
+  await choose(other, "Send", "Dock at top");
+  await expectSendAt(other, "top");
+  await page.setViewportSize(wide);
+  await expectSendAt(page, "right");
+  await expectSendAt(other, "top");
+  for (const current of [page, other]) {
+    expect(
+      await current.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+    await expectNoSend(current);
+  }
+});

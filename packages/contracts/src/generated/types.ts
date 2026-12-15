@@ -1434,6 +1434,8 @@ export type ClosedResult = {
   closed: true;
 };
 
+export type CollapsedPanel = "none" | "send" | "receive";
+
 export type CommandDraft = CommandDraft_Serialize | CommandDraft_Deserialize;
 
 export type CommandDraft_Deserialize = {
@@ -3588,6 +3590,8 @@ export type LayoutTemplate_Deserialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
   sidebarRight?: boolean;
+  sendDock?: SendDock;
+  collapsedPanel?: CollapsedPanel;
   panelHeight: number;
   panelHeightCustom?: boolean;
   fieldColumns?: FieldColumns_Deserialize;
@@ -3597,6 +3601,8 @@ export type LayoutTemplate_Serialize = {
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
   sidebarRight?: boolean;
+  sendDock?: SendDock;
+  collapsedPanel?: CollapsedPanel;
   panelHeight: number;
   panelHeightCustom?: boolean;
   fieldColumns?: FieldColumns_Serialize;
@@ -6675,6 +6681,8 @@ export type ScriptDebugVariable = {
   type: ScriptDebugValueType;
   preview: string;
 };
+
+export type SendDock = "bottom" | "top" | "left" | "right";
 
 export type SerialBridgeParams =
   SerialBridgeParams_Serialize | SerialBridgeParams_Deserialize;
