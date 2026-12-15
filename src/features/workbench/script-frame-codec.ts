@@ -1,8 +1,10 @@
+export const frameCodecSample = "encode(2, -300)";
+
 export function frameCodecSource(language: "js" | "ts") {
   const typed = language === "ts";
   return scriptSource(
     typed,
-    "encode(2, -300)",
+    frameCodecSample,
     `// A5 | channel (u8) | reading (i16 LE) | XOR
 function checksum(bytes${typed ? ": Uint8Array" : ""}) {
   return bytes.subarray(0, 4).reduce((sum, byte) => sum ^ byte, 0);

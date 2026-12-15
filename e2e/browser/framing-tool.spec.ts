@@ -55,6 +55,24 @@ test("a verified session frame populates a codec or inserts at the cursor withou
   await editor.press("Control+z");
   await expect(editor).toHaveText("");
 
+  await tool
+    .getByRole("button", { name: "Insert snippet", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Frame codec", exact: true })
+    .click();
+  await expect(editor).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => window.getSelection()?.toString()))
+    .toBe("encode(2, -300)");
+  await insert.click();
+  await expect(editor).toContainText("const bytes = " + literal + ";");
+  await expect(editor).toContainText("return decode(bytes)");
+  await editor.press("Control+z");
+  await expect(editor).toContainText("const bytes = encode(2, -300);");
+  await editor.press("Control+z");
+  await expect(editor).toHaveText("");
+
   const prefix = "export default () => ";
   await editor.fill(prefix + "null;");
   await editor.press("Control+End");
