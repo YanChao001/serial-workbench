@@ -196,12 +196,14 @@ Windows 已通过受控对端验证。Unix 两平台、管道签名安装与工�
 
 文件回放用 `e2e/browser/replay-layout.spec.ts` 核对只读边界。读取后仍可编辑草稿，Ctrl+Enter 保留草稿且不写入，发送与发送文件按钮说明只读原因。可以复制和定位原始字节。检查没有发起连接或写请求。向独立目标重放另见 `replay-transmit.spec.ts`。
 
-脚本按[固定 Node 验证入口](../testing.md#持续集成)准备运行时，运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script -- --ignored --test-threads=1`。同一份脚本分别通过 Virtual Echo、随包 TCP 和 Unix 私有 PTY 会话发送 `00 FF`。虚拟回环返回原字节，独立 TCP 和 PTY 对端返回 `81`。核对脚本读回、收发钩子、日志、会话代次和 TX 回执，关闭 TCP 会话后对端须读到 EOF。Windows 已通过虚拟回环和 TCP 联测。PTY 与录制回读复用同一非阻塞主端，已通过 Linux x64 交叉检查，待 Unix 运行。三条路径均不枚举系统串口。
+脚本按[固定 Node 验证入口](../testing.md#持续集成)准备运行时，运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script -- --ignored --test-threads=1`。同一份脚本分别通过 Virtual Echo、随包 TCP 和 Unix 私有 PTY 会话发送 `00 FF`。虚拟回环返回原字节，独立 TCP 和 PTY 对端返回 `81`。核对脚本读回、收发钩子、日志、会话代次和 TX 回执，关闭 TCP 会话后对端须读到 EOF。Windows 已通过虚拟回环和 TCP 联测。PTY 与录制回读复用同一非阻塞主端。三条路径均不枚举系统串口。
 
 录制与回读共用同一组断言。独立对端接收包含零字节和 `FF` 的请求，返回不同的二进制响应。封存后验证容器完整、源连续、无未结操作，再通过 `replay.read` 逐项对照实时 Raw 的 RX、发送意图及 TX 回执，保留事件序号、时间和原始分块。
 
 - 固定 Node 环境运行 `cargo test --locked -p serial-workbench-host --test capture_api_host bundled_tcp_replays_the_original_binary_exchange -- --ignored`。Windows 已通过随包 TCP 与独立回环对端联测。
-- Unix 运行 `cargo test --locked -p serial-workbench-host --test capture_api_host pty_capture_replays_binary_exchange`。测试只打开本次新建的 PTY。已通过 Linux x64 交叉检查，Linux 和 macOS 原生运行待验。
+- Unix 运行 `cargo test --locked -p serial-workbench-host --test capture_api_host pty_capture_replays_binary_exchange`。测试只打开本次新建的 PTY。
+
+候选 `5502ef12` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054663) 与 [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054591) 均通过私有 PTY 录制回读和用户脚本收发。核对日志时，普通测试轮跳过脚本用例，固定 Node 轮的 `native_node_signed_user_script_uses_private_pty_session` 才是执行结果。[macOS Apple Silicon Rust 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054517) 未分配到运行器，整轮门禁未通过。后续候选需单独确认两项测试均实际运行。
 
 ## 在线配置恢复（CONN-16）
 
