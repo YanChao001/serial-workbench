@@ -126,14 +126,32 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   ).toBeVisible();
   const rx = dialog.getByRole("region", { name: "RX", exact: true });
   const tx = dialog.getByRole("region", { name: "TX", exact: true });
+  await expect(rx.getByRole("heading")).toHaveText("RX");
+  await expect(tx.getByRole("heading")).toHaveText("TX");
   await expect(rx.locator("summary")).toHaveCount(10);
   await expect(tx.locator("summary")).toHaveCount(7);
   await expect(rx.getByText("58–232", { exact: true })).toBeVisible();
   await expect(tx.getByText("500–674", { exact: true })).toBeVisible();
+  const filter = dialog.getByRole("switch", {
+    name: "List only anomalies in this segment",
+  });
+  await expect(rx.locator("summary").last()).toContainText(
+    "Capture ended before frame completion",
+  );
+  await expect(filter).toHaveAccessibleDescription("Anomalies: 1 of 17 events");
+  await filter.press("Space");
+  await filter.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("uart-filtered.png") });
+  await expect(rx.locator("summary")).toHaveCount(1);
+  await expect(tx.locator("summary")).toHaveCount(0);
+  await expect(tx.getByText(/No frame errors/)).toBeVisible();
   await rx.getByText("1617–1786", { exact: true }).click();
   await expect(
     rx.getByText("Capture ended before frame completion"),
   ).toBeVisible();
+  await expect(rx.getByText("1 @ 1781", { exact: true })).toBeVisible();
+  await filter.click();
+  await expect(tx.locator("summary")).toHaveCount(7);
   await expect(rx.getByText("1 @ 1781", { exact: true })).toBeVisible();
   expect(
     calls.map(({ actionId, params }) => [actionId, params.sampleRateHz]),
@@ -178,7 +196,16 @@ test("imports measured VCD and follows the exact continuation after 48 parity-ch
     name: "Next segment",
     exact: true,
   });
+  const filter = dialog.getByRole("switch", {
+    name: "List only anomalies in this segment",
+  });
+  await filter.click();
+  await expect(filter).toHaveAccessibleDescription("Anomalies: 0 of 48 events");
+  await expect(tx.locator("summary")).toHaveCount(0);
   await next.click();
+  await expect(filter).toHaveAccessibleDescription("Anomalies: 0 of 8 events");
+  await expect(filter).toBeChecked();
+  await filter.click();
   await expect(tx.locator("summary")).toHaveCount(8);
   await expect(tx.locator("summary").last()).toContainText("0x0A");
   await expect(next).toHaveCount(0);
