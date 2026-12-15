@@ -56,6 +56,13 @@ function fixture(t) {
     });
   executable("sudo", 'exec "$@"\n');
   executable(
+    "dpkg-query",
+    `[[ "$1" == -W && "$2" == '-f=\${Status}' && "$3" == libatomic1 ]] || exit 2
+[[ -n "$TEST_ATOMIC_STATUS" ]] || exit 1
+printf '%s' "$TEST_ATOMIC_STATUS"
+`,
+  );
+  executable(
     "apt-get",
     `printf 'apt:%s' "$DEBIAN_FRONTEND" >> "$TEST_LOG"
 printf '\\t%s' "$@" >> "$TEST_LOG"
@@ -76,6 +83,7 @@ done
     `printf 'timeout' >> "$TEST_LOG"
 printf '\\t%s' "$1" "$2" "$3" >> "$TEST_LOG"
 printf '\\n' >> "$TEST_LOG"
+[[ "$4" == apt-get && "$DEBIAN_FRONTEND" == noninteractive ]] || exit 2
 [[ "$TEST_TIMEOUT_FAILURE" == 0 ]] || exit "$TEST_TIMEOUT_FAILURE"
 shift 3
 exec "$@"
@@ -99,6 +107,7 @@ exec "$@"
           TEST_DOWNLOAD_FAILURE: "0",
           TEST_INDEX_FAILURE: "0",
           TEST_TIMEOUT_FAILURE: "0",
+          TEST_ATOMIC_STATUS: "",
           ...env,
         },
         encoding: "utf8",
@@ -267,6 +276,34 @@ for (const mode of ["rust", "native", "native-wss", "wayland"]) {
         apt[1].filter((arg) => arg !== "--download-only"),
         apt[2].filter((arg) => arg !== "--no-download"),
       );
+    },
+  );
+}
+
+for (const status of ["install ok installed", "install ok unpacked"]) {
+  test(
+    `Linux dependencies handle libatomic1 state: ${status}`,
+    { skip: skipReason },
+    (t) => {
+      const f = fixture(t);
+      const result = f.run(
+        'install_linux_dependencies rust "$3"',
+        [posix(f.apt)],
+        {
+          TEST_ATOMIC_STATUS: status,
+        },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      const steps = f
+        .commands()
+        .filter((command) => command.includes("install"));
+      assert.equal(steps.length, 2);
+      for (const command of steps) {
+        assert.equal(
+          command.includes("libatomic1"),
+          status !== "install ok installed",
+        );
+      }
     },
   );
 }

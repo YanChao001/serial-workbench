@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly -a ci_apt_command=(sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+readonly -a ci_apt_get=(apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+readonly -a ci_apt_command=(sudo env DEBIAN_FRONTEND=noninteractive "${ci_apt_get[@]}")
 
 prefer_ubuntu_archive() {
   local apt_directory="${1:-/etc/apt}"
@@ -33,7 +34,7 @@ prepare_linux_index() {
 install_linux_dependencies() {
   local mode="${1:-}"
   local apt_directory="${2:-/etc/apt}"
-  local packages=(build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libatomic1 patchelf)
+  local packages=(build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf)
   case "$mode" in
     rust) ;;
     native|native-fixture|native-wss)
@@ -57,10 +58,14 @@ install_linux_dependencies() {
       ;;
     *) echo "Usage: bash scripts/ci-linux-deps.sh rust|native|native-fixture|native-wss|wayland" >&2; return 2 ;;
   esac
+  # 显式升级已有的 libatomic1 会连带下载同版本 GCC 工具链。缺包时仍由 APT 解析依赖。
+  if [[ "$(dpkg-query -W -f='${Status}' libatomic1 2>/dev/null)" != "install ok installed" ]]; then
+    packages+=(libatomic1)
+  fi
   prepare_linux_index "$apt_directory"
   echo "APT download started: $(date -u +%FT%TZ)"
   # 只限下载墙钟；失败不进入 dpkg，安装复用已验证归档且不再访问网络。
-  timeout --signal=TERM --kill-after=10s 480s "${ci_apt_command[@]}" install -y --no-install-recommends --download-only "${packages[@]}"
+  sudo env DEBIAN_FRONTEND=noninteractive timeout --signal=TERM --kill-after=10s 480s "${ci_apt_get[@]}" install -y --no-install-recommends --download-only "${packages[@]}"
   echo "APT install started: $(date -u +%FT%TZ)"
   "${ci_apt_command[@]}" install -y --no-install-recommends --no-download "${packages[@]}"
   echo "APT preparation completed: $(date -u +%FT%TZ)"
