@@ -15,6 +15,23 @@ import {
 import type { SessionTab } from "./session-tabs";
 import { resolveViewDevice } from "./view-device";
 
+export type PanelLayout = {
+  dock: NonNullable<WorkspaceDocument["layout"]["sendDock"]>;
+  collapsed: NonNullable<WorkspaceDocument["layout"]["collapsedPanel"]>;
+};
+
+export function withPanelLayout(
+  document: WorkspaceDocument,
+  { dock, collapsed }: PanelLayout,
+): WorkspaceDocument {
+  const layout = { ...document.layout };
+  if (dock === "bottom") delete layout.sendDock;
+  else layout.sendDock = dock;
+  if (collapsed === "none") delete layout.collapsedPanel;
+  else layout.collapsedPanel = collapsed;
+  return { ...document, layout };
+}
+
 export function withSidebarDock(
   document: WorkspaceDocument,
   right: boolean,

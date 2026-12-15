@@ -60,7 +60,11 @@ import { FieldColumnsEditor, type InvalidWidths } from "./field-columns-editor";
 import { FieldColumnsSummary } from "./field-columns-summary";
 import { stateScopeKey } from "@/lib/host-scope";
 import { receiveEncodingFor } from "@/lib/text-encoding";
-import { diffWorkspaceImport, workspaceImportHeader } from "./workspace-import";
+import {
+  diffWorkspaceImport,
+  panelLayoutMessage,
+  workspaceImportHeader,
+} from "./workspace-import";
 import { WorkspaceConfigurationSummary } from "./workspace-configuration-summary";
 import { WorkspaceConfigurationExport } from "./workspace-configuration-export";
 import {
@@ -668,6 +672,9 @@ function WorkspaceEditorDraft({
     if (item.key === "$order") return labels.order ?? "Order";
     if (item.section === "layout") {
       if (item.key === "fieldColumns") return t("workbench.columns.title");
+      if (item.key === "sendDock") return t("workbench.panels.send");
+      if (item.key === "collapsedPanel")
+        return t("workbench.panels.visibility");
       if (item.key === "sidebarRight") return t("workbench.sidebarDock");
       if (item.key === "sidebarWidth") return labels.sidebarWidth;
       if (item.key === "panelHeight") return labels.panelHeight;
@@ -1364,6 +1371,22 @@ function WorkspaceEditorDraft({
                                   }[item.kind]}
                               </span>
                             </div>
+                            {item.section === "layout" &&
+                              (item.key === "sendDock" ||
+                                item.key === "collapsedPanel") && (
+                                <p>
+                                  {t(
+                                    panelLayoutMessage(draft.layout, item.key),
+                                  )}{" "}
+                                  →{" "}
+                                  {t(
+                                    panelLayoutMessage(
+                                      candidate.layout,
+                                      item.key,
+                                    ),
+                                  )}
+                                </p>
+                              )}
                             {item.section === "layout" &&
                               item.key === "sidebarRight" && (
                                 <p>

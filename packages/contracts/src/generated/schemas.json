@@ -1182,6 +1182,10 @@
           "required": ["geometry", "maximized", "fullscreen"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandLibraryRevision": {
           "additionalProperties": false,
           "properties": {
@@ -1738,6 +1742,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -1748,6 +1755,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -2822,6 +2832,10 @@
           "maximum": 9007199254740991,
           "minimum": -9007199254740991,
           "type": "integer"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         },
         "SerialConfiguration": {
           "additionalProperties": false,
@@ -16510,6 +16524,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "DataBits": {
           "enum": ["5", "6", "7", "8"],
           "type": "string"
@@ -16760,6 +16778,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -16770,6 +16791,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -16852,6 +16876,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {
@@ -17082,6 +17110,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "DataBits": {
           "enum": ["5", "6", "7", "8"],
           "type": "string"
@@ -17278,6 +17310,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -17288,6 +17323,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -17370,6 +17408,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {
@@ -24377,6 +24419,10 @@
           "required": ["closed"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandDraft": {
           "additionalProperties": false,
           "properties": {
@@ -25967,6 +26013,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -25977,6 +26026,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -30175,6 +30227,10 @@
           "required": ["name", "type", "preview"],
           "type": "object"
         },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
+        },
         "SerialBridgeParams": {
           "oneOf": [
             {
@@ -33219,6 +33275,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "FieldColumns": {
           "additionalProperties": false,
           "properties": {
@@ -33255,9 +33315,16 @@
             }
           },
           "type": "object"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         }
       },
       "properties": {
+        "collapsedPanel": {
+          "$ref": "#/definitions/CollapsedPanel"
+        },
         "fieldColumns": {
           "$ref": "#/definitions/FieldColumns"
         },
@@ -33268,6 +33335,9 @@
         },
         "panelHeightCustom": {
           "type": "boolean"
+        },
+        "sendDock": {
+          "$ref": "#/definitions/SendDock"
         },
         "sidebarRight": {
           "type": "boolean"
@@ -42681,6 +42751,10 @@
           "required": ["geometry", "maximized", "fullscreen"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandLibraryRevision": {
           "additionalProperties": false,
           "properties": {
@@ -43253,6 +43327,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -43263,6 +43340,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -44373,6 +44453,10 @@
           "maximum": 9007199254740991,
           "minimum": -9007199254740991,
           "type": "integer"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         },
         "SerialConfiguration": {
           "additionalProperties": false,
@@ -46340,6 +46424,10 @@
             }
           ]
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "ConfigureParams": {
           "additionalProperties": false,
           "properties": {
@@ -46611,6 +46699,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -46621,6 +46712,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -46869,6 +46963,10 @@
           "maximum": 9007199254740991,
           "minimum": -9007199254740991,
           "type": "integer"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         },
         "SerialConfiguration": {
           "additionalProperties": false,
@@ -49310,6 +49408,10 @@
           "required": ["geometry", "maximized", "fullscreen"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandLibraryRevision": {
           "additionalProperties": false,
           "properties": {
@@ -49882,6 +49984,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -49892,6 +49997,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -51100,6 +51208,10 @@
           "maximum": 9007199254740991,
           "minimum": -9007199254740991,
           "type": "integer"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         },
         "SerialConfiguration": {
           "additionalProperties": false,
@@ -55679,6 +55791,10 @@
           "required": ["closed"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandDraft": {
           "additionalProperties": false,
           "properties": {
@@ -56994,6 +57110,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -57004,6 +57123,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -59414,6 +59536,10 @@
               "type": "object"
             }
           ]
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         },
         "SerialConfiguration": {
           "additionalProperties": false,
@@ -70596,6 +70722,10 @@
           "required": ["closed"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandDraft": {
           "additionalProperties": false,
           "properties": {
@@ -72015,6 +72145,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -72025,6 +72158,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -75582,6 +75718,10 @@
           },
           "required": ["name", "type", "preview"],
           "type": "object"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         },
         "SerialBridgePeerStatus": {
           "additionalProperties": false,
@@ -82507,6 +82647,10 @@
           "required": ["closed"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandDraft": {
           "additionalProperties": false,
           "properties": {
@@ -83926,6 +84070,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -83936,6 +84083,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -87435,6 +87585,10 @@
           },
           "required": ["name", "type", "preview"],
           "type": "object"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
         },
         "SerialBridgePeerStatus": {
           "additionalProperties": false,
@@ -101041,6 +101195,10 @@
           "required": ["closed"],
           "type": "object"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandDraft": {
           "additionalProperties": false,
           "properties": {
@@ -102960,6 +103118,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -102970,6 +103131,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -107168,6 +107332,10 @@
           "required": ["name", "type", "preview"],
           "type": "object"
         },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
+          "type": "string"
+        },
         "SerialBridgeParams": {
           "oneOf": [
             {
@@ -109583,6 +109751,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "DataBits": {
           "enum": ["5", "6", "7", "8"],
           "type": "string"
@@ -109714,6 +109886,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -109724,6 +109899,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -109788,6 +109966,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {
@@ -110095,6 +110277,10 @@
           "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$",
           "type": "string"
         },
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "CommandDraft": {
           "additionalProperties": false,
           "properties": {
@@ -110291,6 +110477,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -110301,6 +110490,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -110436,6 +110628,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {
@@ -110751,6 +110947,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "DataBits": {
           "enum": ["5", "6", "7", "8"],
           "type": "string"
@@ -110882,6 +111082,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -110892,6 +111095,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -110956,6 +111162,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {
@@ -111160,6 +111370,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "DataBits": {
           "enum": ["5", "6", "7", "8"],
           "type": "string"
@@ -111291,6 +111505,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -111301,6 +111518,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -111365,6 +111585,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {
@@ -111794,6 +112018,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "DataBits": {
           "enum": ["5", "6", "7", "8"],
           "type": "string"
@@ -111925,6 +112153,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -111935,6 +112166,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -111999,6 +112233,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {
@@ -112213,6 +112451,10 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "CollapsedPanel": {
+          "enum": ["none", "send", "receive"],
+          "type": "string"
+        },
         "DataBits": {
           "enum": ["5", "6", "7", "8"],
           "type": "string"
@@ -112344,6 +112586,9 @@
         "LayoutTemplate": {
           "additionalProperties": false,
           "properties": {
+            "collapsedPanel": {
+              "$ref": "#/definitions/CollapsedPanel"
+            },
             "fieldColumns": {
               "$ref": "#/definitions/FieldColumns"
             },
@@ -112354,6 +112599,9 @@
             },
             "panelHeightCustom": {
               "type": "boolean"
+            },
+            "sendDock": {
+              "$ref": "#/definitions/SendDock"
             },
             "sidebarRight": {
               "type": "boolean"
@@ -112418,6 +112666,10 @@
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SendDock": {
+          "enum": ["bottom", "top", "left", "right"],
           "type": "string"
         },
         "SerialConfiguration": {

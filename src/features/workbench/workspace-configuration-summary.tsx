@@ -7,6 +7,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
+import { panelLayoutMessage } from "./workspace-import";
 import { restorePanelHeight, workspaceSidebarWidth } from "./workspace-model";
 
 export function WorkspaceConfigurationSummary({
@@ -74,6 +75,14 @@ export function WorkspaceConfigurationSummary({
               ? "workbench.dockRight"
               : "workbench.dockLeft",
           )}
+        </p>
+        <p>
+          {t("workbench.panels.send")} ·{" "}
+          {t(panelLayoutMessage(workspace.layout, "sendDock"))}
+        </p>
+        <p>
+          {t("workbench.panels.visibility")} ·{" "}
+          {t(panelLayoutMessage(workspace.layout, "collapsedPanel"))}
         </p>
         {workspace.layout.fieldColumns && (
           <p>

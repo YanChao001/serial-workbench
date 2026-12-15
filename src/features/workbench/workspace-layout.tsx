@@ -109,6 +109,7 @@ import {
   builtinWebsocketProviderId,
 } from "../../../packages/plugin-sdk/examples/reference-websocket/endpoint";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
+import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { Button } from "@/components/ui/button";
 import { supportsFraming, supportsModbusSlave } from "./framing-action";
@@ -139,6 +140,7 @@ import {
   restorePanelHeight,
   sameJsonValue,
   sameWorkspace,
+  type PanelLayout,
   withPanelHeight,
   workspaceViewNames,
 } from "./workspace-model";
@@ -616,6 +618,7 @@ export type WorkspaceLayoutProps = {
     | "learning"
   >;
   initialWorkspace?: WorkspaceDocument;
+  onPanelLayoutChange?: (layout: PanelLayout) => void;
   savedWorkspace?: WorkspaceDocument;
   preserveWorkspacePresets?: boolean;
   initialDrafts?: Readonly<Record<string, string>>;
@@ -680,6 +683,7 @@ export function WorkspaceLayout({
   host,
   labels,
   initialWorkspace,
+  onPanelLayoutChange,
   savedWorkspace,
   preserveWorkspacePresets,
   initialDrafts = {},
@@ -2997,9 +3001,11 @@ export function WorkspaceLayout({
     const frame = workbenchRoot.current?.querySelector<HTMLElement>(
       ".workbench-draft-frame",
     );
-    const resizedHeight = frame?.style.height
-      ? frame.closest(".workbench-send")?.getBoundingClientRect().height
-      : undefined;
+    const resizedHeight =
+      frame?.style.height &&
+      !getComputedStyle(frame).getPropertyValue("--workbench-draft-stretched")
+        ? frame.closest(".workbench-send")?.getBoundingClientRect().height
+        : undefined;
     const value =
       resizedHeight && resizedHeight > 0
         ? {
@@ -3299,6 +3305,32 @@ export function WorkspaceLayout({
       return;
     showDialog(next);
   }
+  const changePanels =
+    !isCapture && !isReplay && !isReplayPeer ? onPanelLayoutChange : undefined;
+  const dock = changePanels
+    ? (initialWorkspace?.layout.sendDock ?? "bottom")
+    : "bottom";
+  const collapsed = changePanels
+    ? (initialWorkspace?.layout.collapsedPanel ?? "none")
+    : "none";
+  const panelHandle = (panel: "receive" | "send") =>
+    changePanels && (
+      <PanelDockHandle
+        panel={panel}
+        dock={dock}
+        collapsed={collapsed}
+        scope={receiveViewKey}
+        onChange={(dock, collapsed) => {
+          changePanels({ dock, collapsed });
+          if (collapsed === panel)
+            requestAnimationFrame(() =>
+              workbenchRoot.current
+                ?.querySelector<HTMLButtonElement>(".workbench-panel-restore")
+                ?.focus(),
+            );
+        }}
+      />
+    );
   const panelFallback = <p role="status">{t("common.loading")}</p>;
   const panelStyle =
     panelHeight !== undefined
@@ -3663,451 +3695,491 @@ export function WorkspaceLayout({
       </WorkbenchNotice>
 
       <div
-        className="workbench-editor"
-        data-surface="transparent"
-        id={sessionPanelId}
-        role={selectedTab ? "tabpanel" : undefined}
-        aria-labelledby={
-          selectedTab ? `${sessionPanelId}-tab-${selectedTabIndex}` : undefined
-        }
+        className="workbench-panels"
+        data-send-dock={dock}
+        data-collapsed-panel={collapsed}
       >
-        {selectedTab?.captureRef ? (
-          <Suspense
-            key={captureScope + selectedTab.id}
-            fallback={panelFallback}
+        {collapsed !== "none" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="workbench-panel-restore"
+            onClick={() => {
+              changePanels?.({ dock, collapsed: "none" });
+              requestAnimationFrame(() =>
+                workbenchRoot.current
+                  ?.querySelector<HTMLButtonElement>(
+                    '[data-dock-handle="' + collapsed + '"]',
+                  )
+                  ?.focus(),
+              );
+            }}
           >
-            <CaptureTailPanel
-              reference={selectedTab.captureRef}
-              scopeKey={captureScope}
-              ready={!disabled}
-              read={readCaptureTail}
-              watchActions={watchAvailableActions}
-              labels={labels}
+            {t(
+              collapsed === "send"
+                ? "workbench.panels.expandSend"
+                : "workbench.panels.expandReceive",
+            )}
+          </Button>
+        )}
+        <div
+          className="workbench-editor"
+          data-surface="transparent"
+          id={sessionPanelId}
+          role={selectedTab ? "tabpanel" : undefined}
+          aria-labelledby={
+            selectedTab
+              ? `${sessionPanelId}-tab-${selectedTabIndex}`
+              : undefined
+          }
+        >
+          {selectedTab?.captureRef ? (
+            <Suspense
+              key={captureScope + selectedTab.id}
+              fallback={panelFallback}
+            >
+              <CaptureTailPanel
+                reference={selectedTab.captureRef}
+                scopeKey={captureScope}
+                ready={!disabled}
+                read={readCaptureTail}
+                watchActions={watchAvailableActions}
+                labels={labels}
+                terminalSettings={terminalSettings}
+                presentationLabels={presentationLabels}
+              />
+            </Suspense>
+          ) : isReplayPeer && replayPeer && target ? (
+            <Suspense
+              fallback={panelFallback}
+              key={JSON.stringify([
+                nativeOwnershipKey,
+                target.id,
+                target.sessionEpoch,
+              ])}
+            >
+              <ReplayPeerPanel
+                target={target}
+                recordingName={selectedTab?.recordingName ?? labels.replay}
+                closed={session?.state === "closed"}
+                access={replayPeer}
+              />
+            </Suspense>
+          ) : isReplay && replay && session ? (
+            <Suspense
+              key={`${session.sessionId}:${session.sessionEpoch}`}
+              fallback={panelFallback}
+            >
+              <ReplayPanel
+                {...replay}
+                recordingName={
+                  selectedTab?.recordingName ||
+                  selectedTab?.view?.name ||
+                  labels.replay
+                }
+                searchEncoding={receiveEncoding ?? undefined}
+                highlightRules={highlightRules}
+                onHighlightRulesChange={setHighlightRules}
+                terminalSettings={terminalSettings}
+                presentationLabels={presentationLabels}
+                session={session}
+                labels={labels}
+                disabled={disabled || session.state !== "open"}
+                remoteAccess={
+                  lanConnection && {
+                    hostId: lanConnection.attachment.hostId,
+                    watchActions: watchAvailableActions,
+                  }
+                }
+                comparison={
+                  labels.replayComparison
+                    ? {
+                        label: labels.replayComparison(comparison.count),
+                        count: comparison.count,
+                        stage: (side, sample) =>
+                          comparison.stage(session, side, sample),
+                        open: comparison.show,
+                      }
+                    : undefined
+                }
+              />
+            </Suspense>
+          ) : (
+            <StreamView
+              allowTerminalLinks={!isReplay && !isCapture}
+              panelHandle={panelHandle("receive")}
+              toolbarStatus={
+                historyScope && (
+                  <>
+                    <span className="workbench-toolbar-spacer" />
+                    <WorkbenchIconButton
+                      label={t("workbench.reconnect.history")}
+                      onClick={(event) => {
+                        setOpenedHistory(historyScope);
+                        showDialog("previousEpoch", event.currentTarget);
+                      }}
+                    >
+                      <HistoryIcon aria-hidden="true" />
+                    </WorkbenchIconButton>
+                  </>
+                )
+              }
+              mappedReceive={
+                receiveRules && toolLabels?.mappedReceive
+                  ? { rules: receiveRules, label: toolLabels.mappedReceive }
+                  : undefined
+              }
+              key={receiveViewKey}
+              reading={
+                session?.state === "open" && !isCapture && !isReplay
+                  ? {
+                      positions: readingPositions,
+                      scope: receiveViewKey,
+                      sessionId: session.sessionId,
+                    }
+                  : undefined
+              }
+              items={items}
+              chartSourceItems={sourceItems}
+              chartReveal={currentChartLink?.reveal}
+              bookmarks={receiveBookmarks.get(bookmarkScope) ?? []}
+              onBookmarksChange={(value) =>
+                setReceiveBookmarks((current) => {
+                  const next = new Map(current);
+                  next.delete(bookmarkScope);
+                  if (value.length) next.set(bookmarkScope, value);
+                  const oldest = next.keys().next().value;
+                  if (next.size > 24 && oldest !== undefined)
+                    next.delete(oldest);
+                  return next;
+                })
+              }
+              contextSender={
+                historyDestination && session && !disabled
+                  ? {
+                      scope: JSON.stringify([bookmarkScope, session.revision]),
+                      port: historyDestination.port,
+                      send: (bytes, signal) =>
+                        submitManualBytes(bytes, signal, session.revision),
+                      wait: host.waitForOperation,
+                    }
+                  : undefined
+              }
+              onChartSelection={
+                renderTool &&
+                toolLabels?.framing &&
+                receiveScope &&
+                session?.state === "open" &&
+                !disabled
+                  ? (selection, trigger) => {
+                      setChartLink({ scope: receiveScope, selection });
+                      showDialog("framing", trigger);
+                    }
+                  : undefined
+              }
+              mode={
+                viewModes[selected ?? "unconnected"]?.receiveMode ??
+                selectedTab?.view?.receiveMode
+              }
+              onReceiveModeChange={(mode) =>
+                changeViewFormat({ receiveMode: mode })
+              }
+              encoding={receiveEncoding}
+              sendEncoding={sendEncoding}
+              keyboard={
+                historyDestination && host.connection && session
+                  ? {
+                      scope: JSON.stringify([
+                        captureOwnerScope,
+                        target,
+                        session.configurationRevision,
+                        writeWaitMode,
+                      ]),
+                      send: async (bytes, signal) => {
+                        const admitted = await submitBytes(bytes, signal);
+                        return host.waitForOperation(admitted, signal);
+                      },
+                      paste,
+                    }
+                  : undefined
+              }
+              onEncodingChange={(value) =>
+                changeViewFormat({ receiveEncoding: value })
+              }
+              initialMode={selectedTab?.view?.receiveMode}
               terminalSettings={terminalSettings}
               presentationLabels={presentationLabels}
-            />
-          </Suspense>
-        ) : isReplayPeer && replayPeer && target ? (
-          <Suspense
-            fallback={panelFallback}
-            key={JSON.stringify([
-              nativeOwnershipKey,
-              target.id,
-              target.sessionEpoch,
-            ])}
-          >
-            <ReplayPeerPanel
-              target={target}
-              recordingName={selectedTab?.recordingName ?? labels.replay}
-              closed={session?.state === "closed"}
-              access={replayPeer}
-            />
-          </Suspense>
-        ) : isReplay && replay && session ? (
-          <Suspense
-            key={`${session.sessionId}:${session.sessionEpoch}`}
-            fallback={panelFallback}
-          >
-            <ReplayPanel
-              {...replay}
-              recordingName={
-                selectedTab?.recordingName ||
-                selectedTab?.view?.name ||
-                labels.replay
+              labels={labels}
+              error={stream?.error}
+              trimmed={
+                stream?.removed
+                  ? historyTrimmedAfter(stream.removed, marker)
+                  : !!stream?.trimmed && !marker
               }
-              searchEncoding={receiveEncoding ?? undefined}
+              historyLimits={receiveHistory}
+              onHistoryLimitsChange={onReceiveHistoryChange}
+              receiveIdleMs={stream?.receiveIdleMs}
               highlightRules={highlightRules}
               onHighlightRulesChange={setHighlightRules}
-              terminalSettings={terminalSettings}
-              presentationLabels={presentationLabels}
-              session={session}
-              labels={labels}
-              disabled={disabled || session.state !== "open"}
-              remoteAccess={
-                lanConnection && {
-                  hostId: lanConnection.attachment.hostId,
-                  watchActions: watchAvailableActions,
-                }
+              onReceiveIdleMsChange={
+                session?.state === "open" && host.setReceiveIdleMs
+                  ? (value) =>
+                      host.setReceiveIdleMs?.(
+                        session.sessionId,
+                        session.sessionEpoch,
+                        value,
+                      )
+                  : undefined
               }
-              comparison={
-                labels.replayComparison
+              onOpenCapture={(trigger) => showDialog("capture", trigger)}
+              onOpenActivity={() => showDialog("activity")}
+              onInspectMetrics={
+                state.status === "ready" &&
+                !isReplay &&
+                !isCapture &&
+                session?.state === "open" &&
+                !isClosing(session) &&
+                target &&
+                target.hostId === host.connection?.attachment.hostId &&
+                readMetrics &&
+                readSessionMetrics &&
+                catalog.some((spec) => spec.actionId === "host.metrics") &&
+                catalog.some((spec) => spec.actionId === "session.metrics")
+                  ? (trigger) => showDialog("metrics", trigger)
+                  : undefined
+              }
+              onClearView={() =>
+                setClearThrough((current) =>
+                  new Map(current).set(selected ?? "", [
+                    {
+                      source: historySource,
+                      position: historyPosition(
+                        stream?.items ?? [],
+                        stream?.removed,
+                      ),
+                    },
+                    ...(previousClear ? [previousClear] : []),
+                  ]),
+                )
+              }
+              captureActive={
+                lanConnection
+                  ? remoteCapture.operations.some((operation) =>
+                      isOperationActive(operation.state),
+                    )
+                  : state.operations.some(
+                      (value) =>
+                        value.actionId === "capture.start" &&
+                        value.state === "running",
+                    )
+              }
+              displayLabels={
+                toolLabels
                   ? {
-                      label: labels.replayComparison(comparison.count),
-                      count: comparison.count,
-                      stage: (side, sample) =>
-                        comparison.stage(session, side, sample),
-                      open: comparison.show,
+                      displayOptions: toolLabels.displayOptions,
+                      clearView: toolLabels.clearView,
                     }
                   : undefined
               }
             />
-          </Suspense>
-        ) : (
-          <StreamView
-            allowTerminalLinks={!isReplay && !isCapture}
-            toolbarStatus={
-              historyScope && (
-                <>
-                  <span className="workbench-toolbar-spacer" />
-                  <WorkbenchIconButton
-                    label={t("workbench.reconnect.history")}
-                    onClick={(event) => {
-                      setOpenedHistory(historyScope);
-                      showDialog("previousEpoch", event.currentTarget);
+          )}
+        </div>
+        <WorkspaceDraftRegistration
+          drafts={draftStore}
+          label={labels.draft}
+          save={saveDrafts}
+        />
+        {!isReplayPeer && (
+          <CheckedSendPanel
+            draftReadOnly={!draftsReady}
+            formatError={formatError}
+            deviceName={
+              state.devices.find(
+                (value) => value.deviceId === session?.deviceId,
+              )?.systemName
+            }
+            readOnly={isCapture}
+            disconnectedReason={
+              selectedTab?.view && !session && !boundDevice
+                ? labels.bindingUnavailable
+                : undefined
+            }
+            onSaveDrafts={
+              onSaveDrafts
+                ? () => void act((signal) => saveDrafts(signal))
+                : undefined
+            }
+            key={draftKey}
+            draftCaption={isCapture ? labels.unconnectedDraft : undefined}
+            commandLibrary={commandLibrary}
+            draftActions={
+              <>
+                {panelHandle("send")}
+                {credential && (
+                  <CredentialSendControl
+                    key={JSON.stringify([
+                      nativeOwnershipKey,
+                      target?.id,
+                      target?.sessionEpoch,
+                    ])}
+                    destination={credentialDestination}
+                    credential={{
+                      save: credential.save,
+                      send: (intent, signal) =>
+                        recording.observeCredential(
+                          intent.params.writeWaitMs,
+                          () => credential.send(intent, signal),
+                        ),
                     }}
-                  >
-                    <HistoryIcon aria-hidden="true" />
-                  </WorkbenchIconButton>
-                </>
+                    wait={host.waitForOperation}
+                  />
+                )}
+                {renderTool && toolLabels?.manualRecording && (
+                  <ManualRecordingControls
+                    labels={toolLabels.manualRecording}
+                    recording={recording}
+                    available={!!recordingScope && !!historyDestination}
+                    onReview={(definition, trigger) => {
+                      showDialog("commandSequence", trigger);
+                      setSequenceRecording({
+                        revision: ++recordingRevision.current,
+                        definition,
+                      });
+                      recording.discard();
+                    }}
+                  />
+                )}
+                {isCapture && (
+                  <>
+                    {(hasUnboundDraft ||
+                      !state.devices.length ||
+                      state.devicesStale) && (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <WorkbenchIconButton
+                            label={
+                              hasUnboundDraft
+                                ? `${labels.unconnectedDraft} · ${toolLabels?.saveCurrentLayout ?? labels.saveDrafts} · ${labels.expand}`
+                                : `${labels.unconnectedDraft} · ${labels.expand}`
+                            }
+                            tooltip={
+                              hasUnboundDraft
+                                ? (unboundDraftMessage ??
+                                  labels.bindingUnavailable)
+                                : undefined
+                            }
+                          >
+                            {hasUnboundDraft ? (
+                              <LockKeyholeIcon aria-hidden="true" />
+                            ) : (
+                              <InfoIcon aria-hidden="true" />
+                            )}
+                          </WorkbenchIconButton>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          align="end"
+                          aria-label={labels.unconnectedDraft}
+                          className="max-h-[min(24rem,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-2rem)] overflow-auto"
+                        >
+                          <PopoverTitle>{labels.unconnectedDraft}</PopoverTitle>
+                          {hasUnboundDraft && (
+                            <p role="status">
+                              {unboundDraftMessage ?? labels.bindingUnavailable}
+                            </p>
+                          )}
+                          {!state.devices.length && (
+                            <p role="status">{labels.noDevices}</p>
+                          )}
+                          {state.devicesStale && (
+                            <p role="status">
+                              {toolLabels?.deviceListStale ??
+                                labels.unavailable}
+                            </p>
+                          )}
+                        </PopoverContent>
+                      </Popover>
+                    )}
+                  </>
+                )}
+              </>
+            }
+            initialMode={selectedTab?.view?.sendMode}
+            mode={controlledSendMode}
+            onSendModeChange={(mode) =>
+              usesUnconnectedDraft
+                ? setUnboundSendMode(mode)
+                : changeViewFormat({ sendMode: mode })
+            }
+            encoding={sendEncoding}
+            onEncodingChange={(value) =>
+              usesUnconnectedDraft
+                ? setUnboundSendEncoding(value)
+                : changeViewFormat({ sendEncoding: value })
+            }
+            terminalSettings={terminalSettings}
+            presentationLabels={
+              toolLabels
+                ? {
+                    customLineEnding: toolLabels.customLineEnding,
+                    customLineEndingHex: toolLabels.customLineEndingHex,
+                  }
+                : undefined
+            }
+            session={session}
+            closing={isClosing(session)}
+            permissionAllowed={sendAllowed}
+            access={sendAccess}
+            target={target}
+            writeWaitMode={writeWaitMode}
+            watchActions={watchActions}
+            allowShortcut={collapsed !== "send" && !dialog && !promptDevice}
+            drafts={draftStore}
+            draftKey={draftKey}
+            labels={labels}
+            operations={state.operations}
+            preprocessDraftOwners={preprocessDraftOwners}
+            preprocessScope={nativeOwnershipKey}
+            preprocessQuery={preprocessQuery}
+            viewSend={viewSend}
+            waitForSend={host.waitForOperation}
+            holdSend={
+              collapsed !== "send" && writableViewScope && target
+                ? {
+                    scope: writableViewScope,
+                    target,
+                  }
+                : undefined
+            }
+            sendRemap={sendRules}
+            onClearSendRemap={() => setAppliedSend(undefined)}
+            onSend={(bytes, signal, source, expectedRevision) =>
+              submitManualBytes(
+                bytes,
+                signal,
+                expectedRevision ?? (source ? session?.revision : undefined),
+                source,
               )
             }
-            mappedReceive={
-              receiveRules && toolLabels?.mappedReceive
-                ? { rules: receiveRules, label: toolLabels.mappedReceive }
-                : undefined
-            }
-            key={receiveViewKey}
-            reading={
-              session?.state === "open" && !isCapture && !isReplay
-                ? {
-                    positions: readingPositions,
-                    scope: receiveViewKey,
-                    sessionId: session.sessionId,
-                  }
-                : undefined
-            }
-            items={items}
-            chartSourceItems={sourceItems}
-            chartReveal={currentChartLink?.reveal}
-            bookmarks={receiveBookmarks.get(bookmarkScope) ?? []}
-            onBookmarksChange={(value) =>
-              setReceiveBookmarks((current) => {
-                const next = new Map(current);
-                next.delete(bookmarkScope);
-                if (value.length) next.set(bookmarkScope, value);
-                const oldest = next.keys().next().value;
-                if (next.size > 24 && oldest !== undefined) next.delete(oldest);
-                return next;
-              })
-            }
-            contextSender={
-              historyDestination && session && !disabled
-                ? {
-                    scope: JSON.stringify([bookmarkScope, session.revision]),
-                    port: historyDestination.port,
-                    send: (bytes, signal) =>
-                      submitManualBytes(bytes, signal, session.revision),
-                    wait: host.waitForOperation,
-                  }
-                : undefined
-            }
-            onChartSelection={
-              renderTool &&
-              toolLabels?.framing &&
-              receiveScope &&
-              session?.state === "open" &&
-              !disabled
-                ? (selection, trigger) => {
-                    setChartLink({ scope: receiveScope, selection });
-                    showDialog("framing", trigger);
-                  }
-                : undefined
-            }
-            mode={
-              viewModes[selected ?? "unconnected"]?.receiveMode ??
-              selectedTab?.view?.receiveMode
-            }
-            onReceiveModeChange={(mode) =>
-              changeViewFormat({ receiveMode: mode })
-            }
-            encoding={receiveEncoding}
-            sendEncoding={sendEncoding}
-            keyboard={
-              historyDestination && host.connection && session
-                ? {
-                    scope: JSON.stringify([
-                      captureOwnerScope,
-                      target,
-                      session.configurationRevision,
-                      writeWaitMode,
-                    ]),
-                    send: async (bytes, signal) => {
-                      const admitted = await submitBytes(bytes, signal);
-                      return host.waitForOperation(admitted, signal);
-                    },
-                    paste,
-                  }
-                : undefined
-            }
-            onEncodingChange={(value) =>
-              changeViewFormat({ receiveEncoding: value })
-            }
-            initialMode={selectedTab?.view?.receiveMode}
-            terminalSettings={terminalSettings}
-            presentationLabels={presentationLabels}
-            labels={labels}
-            error={stream?.error}
-            trimmed={
-              stream?.removed
-                ? historyTrimmedAfter(stream.removed, marker)
-                : !!stream?.trimmed && !marker
-            }
-            historyLimits={receiveHistory}
-            onHistoryLimitsChange={onReceiveHistoryChange}
-            receiveIdleMs={stream?.receiveIdleMs}
-            highlightRules={highlightRules}
-            onHighlightRulesChange={setHighlightRules}
-            onReceiveIdleMsChange={
-              session?.state === "open" && host.setReceiveIdleMs
-                ? (value) =>
-                    host.setReceiveIdleMs?.(
-                      session.sessionId,
-                      session.sessionEpoch,
-                      value,
+            onSendFile={
+              onSendFile &&
+              !disabled &&
+              !isReplay &&
+              !isCapture &&
+              session?.state === "open"
+                ? () =>
+                    void choose((signal) =>
+                      onSendFile(session.sessionId, signal),
                     )
                 : undefined
             }
-            onOpenCapture={(trigger) => showDialog("capture", trigger)}
-            onOpenActivity={() => showDialog("activity")}
-            onInspectMetrics={
-              state.status === "ready" &&
-              !isReplay &&
-              !isCapture &&
-              session?.state === "open" &&
-              !isClosing(session) &&
-              target &&
-              target.hostId === host.connection?.attachment.hostId &&
-              readMetrics &&
-              readSessionMetrics &&
-              catalog.some((spec) => spec.actionId === "host.metrics") &&
-              catalog.some((spec) => spec.actionId === "session.metrics")
-                ? (trigger) => showDialog("metrics", trigger)
-                : undefined
+            fileBusy={choosing}
+            onOpenTransfer={
+              renderTool ? () => showDialog("transfer") : undefined
             }
-            onClearView={() =>
-              setClearThrough((current) =>
-                new Map(current).set(selected ?? "", [
-                  {
-                    source: historySource,
-                    position: historyPosition(
-                      stream?.items ?? [],
-                      stream?.removed,
-                    ),
-                  },
-                  ...(previousClear ? [previousClear] : []),
-                ]),
-              )
-            }
-            captureActive={
-              lanConnection
-                ? remoteCapture.operations.some((operation) =>
-                    isOperationActive(operation.state),
-                  )
-                : state.operations.some(
-                    (value) =>
-                      value.actionId === "capture.start" &&
-                      value.state === "running",
-                  )
-            }
-            displayLabels={
-              toolLabels
-                ? {
-                    displayOptions: toolLabels.displayOptions,
-                    clearView: toolLabels.clearView,
-                  }
-                : undefined
-            }
+            transferLabel={toolLabels?.transfer}
           />
         )}
       </div>
-      <WorkspaceDraftRegistration
-        drafts={draftStore}
-        label={labels.draft}
-        save={saveDrafts}
-      />
-      {!isReplayPeer && (
-        <CheckedSendPanel
-          draftReadOnly={!draftsReady}
-          formatError={formatError}
-          deviceName={
-            state.devices.find((value) => value.deviceId === session?.deviceId)
-              ?.systemName
-          }
-          readOnly={isCapture}
-          disconnectedReason={
-            selectedTab?.view && !session && !boundDevice
-              ? labels.bindingUnavailable
-              : undefined
-          }
-          onSaveDrafts={
-            onSaveDrafts
-              ? () => void act((signal) => saveDrafts(signal))
-              : undefined
-          }
-          key={draftKey}
-          draftCaption={isCapture ? labels.unconnectedDraft : undefined}
-          commandLibrary={commandLibrary}
-          draftActions={
-            <>
-              {credential && (
-                <CredentialSendControl
-                  key={JSON.stringify([
-                    nativeOwnershipKey,
-                    target?.id,
-                    target?.sessionEpoch,
-                  ])}
-                  destination={credentialDestination}
-                  credential={{
-                    save: credential.save,
-                    send: (intent, signal) =>
-                      recording.observeCredential(
-                        intent.params.writeWaitMs,
-                        () => credential.send(intent, signal),
-                      ),
-                  }}
-                  wait={host.waitForOperation}
-                />
-              )}
-              {renderTool && toolLabels?.manualRecording && (
-                <ManualRecordingControls
-                  labels={toolLabels.manualRecording}
-                  recording={recording}
-                  available={!!recordingScope && !!historyDestination}
-                  onReview={(definition, trigger) => {
-                    showDialog("commandSequence", trigger);
-                    setSequenceRecording({
-                      revision: ++recordingRevision.current,
-                      definition,
-                    });
-                    recording.discard();
-                  }}
-                />
-              )}
-              {isCapture && (
-                <>
-                  {(hasUnboundDraft ||
-                    !state.devices.length ||
-                    state.devicesStale) && (
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <WorkbenchIconButton
-                          label={
-                            hasUnboundDraft
-                              ? `${labels.unconnectedDraft} · ${toolLabels?.saveCurrentLayout ?? labels.saveDrafts} · ${labels.expand}`
-                              : `${labels.unconnectedDraft} · ${labels.expand}`
-                          }
-                          tooltip={
-                            hasUnboundDraft
-                              ? (unboundDraftMessage ??
-                                labels.bindingUnavailable)
-                              : undefined
-                          }
-                        >
-                          {hasUnboundDraft ? (
-                            <LockKeyholeIcon aria-hidden="true" />
-                          ) : (
-                            <InfoIcon aria-hidden="true" />
-                          )}
-                        </WorkbenchIconButton>
-                      </PopoverTrigger>
-                      <PopoverContent
-                        align="end"
-                        aria-label={labels.unconnectedDraft}
-                        className="max-h-[min(24rem,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-2rem)] overflow-auto"
-                      >
-                        <PopoverTitle>{labels.unconnectedDraft}</PopoverTitle>
-                        {hasUnboundDraft && (
-                          <p role="status">
-                            {unboundDraftMessage ?? labels.bindingUnavailable}
-                          </p>
-                        )}
-                        {!state.devices.length && (
-                          <p role="status">{labels.noDevices}</p>
-                        )}
-                        {state.devicesStale && (
-                          <p role="status">
-                            {toolLabels?.deviceListStale ?? labels.unavailable}
-                          </p>
-                        )}
-                      </PopoverContent>
-                    </Popover>
-                  )}
-                </>
-              )}
-            </>
-          }
-          initialMode={selectedTab?.view?.sendMode}
-          mode={controlledSendMode}
-          onSendModeChange={(mode) =>
-            usesUnconnectedDraft
-              ? setUnboundSendMode(mode)
-              : changeViewFormat({ sendMode: mode })
-          }
-          encoding={sendEncoding}
-          onEncodingChange={(value) =>
-            usesUnconnectedDraft
-              ? setUnboundSendEncoding(value)
-              : changeViewFormat({ sendEncoding: value })
-          }
-          terminalSettings={terminalSettings}
-          presentationLabels={
-            toolLabels
-              ? {
-                  customLineEnding: toolLabels.customLineEnding,
-                  customLineEndingHex: toolLabels.customLineEndingHex,
-                }
-              : undefined
-          }
-          session={session}
-          closing={isClosing(session)}
-          permissionAllowed={sendAllowed}
-          access={sendAccess}
-          target={target}
-          writeWaitMode={writeWaitMode}
-          watchActions={watchActions}
-          allowShortcut={!dialog && !promptDevice}
-          drafts={draftStore}
-          draftKey={draftKey}
-          labels={labels}
-          operations={state.operations}
-          preprocessDraftOwners={preprocessDraftOwners}
-          preprocessScope={nativeOwnershipKey}
-          preprocessQuery={preprocessQuery}
-          viewSend={viewSend}
-          waitForSend={host.waitForOperation}
-          holdSend={
-            writableViewScope && target
-              ? {
-                  scope: writableViewScope,
-                  target,
-                }
-              : undefined
-          }
-          sendRemap={sendRules}
-          onClearSendRemap={() => setAppliedSend(undefined)}
-          onSend={(bytes, signal, source, expectedRevision) =>
-            submitManualBytes(
-              bytes,
-              signal,
-              expectedRevision ?? (source ? session?.revision : undefined),
-              source,
-            )
-          }
-          onSendFile={
-            onSendFile &&
-            !disabled &&
-            !isReplay &&
-            !isCapture &&
-            session?.state === "open"
-              ? () =>
-                  void choose((signal) => onSendFile(session.sessionId, signal))
-              : undefined
-          }
-          fileBusy={choosing}
-          onOpenTransfer={renderTool ? () => showDialog("transfer") : undefined}
-          transferLabel={toolLabels?.transfer}
-        />
-      )}
       <WorkbenchDialog
         open={!!promptDevice}
         scopeKey={transportScope}

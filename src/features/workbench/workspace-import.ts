@@ -27,6 +27,29 @@ export function workspaceImportHeader(json: string): {
   return { kind: "workspace" };
 }
 
+function panelLayout({
+  sendDock = "bottom",
+  collapsedPanel = "none",
+}: WorkspaceDocument["layout"]) {
+  return { sendDock, collapsedPanel };
+}
+
+export function panelLayoutMessage(
+  layout: WorkspaceDocument["layout"],
+  field: "sendDock" | "collapsedPanel",
+) {
+  const { sendDock, collapsedPanel } = panelLayout(layout);
+  if (field === "sendDock") return `workbench.panels.${sendDock}` as const;
+  switch (collapsedPanel) {
+    case "receive":
+      return "workbench.panels.collapseReceive";
+    case "send":
+      return "workbench.panels.collapseSend";
+    case "none":
+      return "workbench.panels.both";
+  }
+}
+
 export type WorkspaceImportChange = {
   section: Exclude<keyof WorkspaceDocument, "archived">;
   key: string;
@@ -100,6 +123,10 @@ export function diffWorkspaceImport(
     restorePanelHeight(draft.layout),
     restorePanelHeight(candidate.layout),
   );
+  const currentPanels = panelLayout(draft.layout);
+  const nextPanels = panelLayout(candidate.layout);
+  for (const key of ["sendDock", "collapsedPanel"] as const)
+    compare("layout", key, currentPanels[key], nextPanels[key]);
   function columns({ layout }: WorkspaceDocument) {
     const {
       hideUnit = false,

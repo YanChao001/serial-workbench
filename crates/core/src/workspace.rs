@@ -8,6 +8,29 @@ pub use configuration::*;
 
 pub const DEFAULT_SIDEBAR_WIDTH: u16 = 144;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum SendDock {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum CollapsedPanel {
+    #[default]
+    None,
+    Send,
+    Receive,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LayoutTemplate {
@@ -18,6 +41,12 @@ pub struct LayoutTemplate {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[specta(optional)]
     pub sidebar_right: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    #[specta(optional)]
+    pub send_dock: SendDock,
+    #[serde(default, skip_serializing_if = "is_default")]
+    #[specta(optional)]
+    pub collapsed_panel: CollapsedPanel,
     pub panel_height: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[specta(optional)]
@@ -183,6 +212,8 @@ impl Default for WorkspaceDocument {
                 sidebar_width: DEFAULT_SIDEBAR_WIDTH.into(),
                 sidebar_width_custom: false,
                 sidebar_right: false,
+                send_dock: SendDock::Bottom,
+                collapsed_panel: CollapsedPanel::None,
                 panel_height: 240,
                 panel_height_custom: false,
                 field_columns: None,
@@ -300,6 +331,40 @@ mod tests {
         ] {
             layout["fieldColumns"] = columns;
             assert!(serde_json::from_value::<LayoutTemplate>(layout.clone()).is_err());
+        }
+    }
+
+    #[test]
+    fn panel_docking_round_trips_without_changing_legacy_layouts() {
+        use super::{CollapsedPanel, SendDock};
+        use serde_json::json;
+
+        let legacy = json!({"sidebarWidth": 144, "panelHeight": 240});
+        let layout: LayoutTemplate = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(layout.send_dock, SendDock::Bottom);
+        assert_eq!(layout.collapsed_panel, CollapsedPanel::None);
+        for dock in ["bottom", "top", "left", "right"] {
+            for collapsed in ["none", "send", "receive"] {
+                let mut input = legacy.clone();
+                input["sendDock"] = json!(dock);
+                input["collapsedPanel"] = json!(collapsed);
+                let parsed: LayoutTemplate = serde_json::from_value(input).unwrap();
+                let mut expected = legacy.clone();
+                if dock != "bottom" {
+                    expected["sendDock"] = json!(dock);
+                }
+                if collapsed != "none" {
+                    expected["collapsedPanel"] = json!(collapsed);
+                }
+                assert_eq!(serde_json::to_value(parsed).unwrap(), expected);
+            }
+        }
+        for key in ["sendDock", "collapsedPanel"] {
+            for invalid in [json!(null), json!(1), json!("both"), json!(false)] {
+                let mut input = legacy.clone();
+                input[key] = invalid;
+                assert!(serde_json::from_value::<LayoutTemplate>(input).is_err());
+            }
         }
     }
 

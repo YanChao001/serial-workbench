@@ -337,6 +337,7 @@ export type StreamViewProps = {
   initialMode?: "text" | "hex";
   items: readonly HistoryStreamItem[];
   labels: WorkbenchLabels;
+  panelHandle?: ReactNode;
   toolbarStatus?: ReactNode;
   error?: Error | null;
   trimmed?: boolean;
@@ -369,6 +370,7 @@ export function StreamView({
   onHighlightRulesChange,
   items,
   labels,
+  panelHandle,
   toolbarStatus,
   error,
   trimmed,
@@ -2055,6 +2057,7 @@ export function StreamView({
           }}
         />
         {toolbarStatus ?? <span className="workbench-toolbar-spacer" />}
+        {panelHandle}
         <StreamLocationPopover
           labels={labels}
           showNumbers={showRecordNumbers}

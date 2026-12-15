@@ -25,6 +25,8 @@ import {
   sameWorkspace,
   workspaceSidebarWidth,
   withSidebarDock,
+  withPanelLayout,
+  type PanelLayout,
 } from "@/features/workbench/workspace-model";
 import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
@@ -181,18 +183,23 @@ export default function Overview({
   // 拖动只覆盖当前窗口的停靠边，继续接收其他窗口提交的新布局。
   const [dockEdit, setDockEdit] = useState<{
     selection: number;
-    right: boolean;
+    right?: boolean;
+    panels?: PanelLayout;
   }>();
   const selection = renderIdentity.generation;
-  const localSide =
-    dockEdit?.selection === selection ? dockEdit.right : undefined;
+  const localDock = dockEdit?.selection === selection ? dockEdit : undefined;
   const documentSource = workspaceDraft ?? workspaceBase?.document.value;
-  const activeDocument = useMemo(
-    () =>
-      localSide === undefined || !documentSource
+  const activeDocument = useMemo(() => {
+    if (!documentSource || !localDock) return documentSource;
+    const sided =
+      localDock.right === undefined
         ? documentSource
-        : withSidebarDock(documentSource, localSide),
-    [documentSource, localSide],
+        : withSidebarDock(documentSource, localDock.right);
+    return localDock.panels ? withPanelLayout(sided, localDock.panels) : sided;
+  }, [documentSource, localDock]);
+  const changePanels = useCallback(
+    (panels: PanelLayout) => setDockEdit({ ...localDock, selection, panels }),
+    [localDock, selection],
   );
   const setWorkspaceDraft = useCallback(
     (value: WorkspaceDocument, expected?: WorkspaceDocument) => {
@@ -215,10 +222,10 @@ export default function Overview({
     const right = activeDocument.layout.sidebarRight === true;
     setDock({
       right,
-      move: () => setDockEdit({ selection, right: !right }),
+      move: () => setDockEdit({ ...localDock, selection, right: !right }),
     });
     return () => setDock(undefined);
-  }, [activeDocument, setDock, selection]);
+  }, [activeDocument, setDock, selection, localDock]);
   const terminal = settings?.settings.terminal ?? defaults.settings.terminal;
   const currentHost = useRef(host);
   currentHost.current = host;
@@ -914,6 +921,9 @@ export default function Overview({
         formatError={(error) => nativeErrorText(error, t)}
         unboundDraftMessage={t("workbench.unboundDraft")}
         initialWorkspace={activeDocument}
+        onPanelLayoutChange={
+          activeDocument && !activeDocument.archived ? changePanels : undefined
+        }
         savedWorkspace={workspaceBase?.document.value}
         preserveWorkspacePresets={workspaceDraft !== undefined}
         workspaceKey={workspaceScope}
