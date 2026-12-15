@@ -858,6 +858,28 @@ export function workbenchChecks() {
     });
     assert.deepEqual(rawRxBytes(await read()), Buffer.from("\x1b[A", "ascii"));
     await waitForInput("native ArrowUp");
+    if (process.platform === "darwin") {
+      // Only record routing metadata for the fixed Option+X probe in the isolated runner.
+      await browser.execute((selector) => {
+        const field = document.querySelector(selector);
+        const observe = (event) => {
+          if (event.code !== "KeyX" || !event.isTrusted) return;
+          field.removeEventListener("keydown", observe, true);
+          field.dataset.optionX = JSON.stringify({
+            alt: event.altKey,
+            ctrl: event.ctrlKey,
+            keyCode: event.keyCode,
+            composing: event.isComposing,
+            prevented: event.defaultPrevented,
+          });
+        };
+        field.addEventListener("keydown", observe, true);
+        setTimeout(
+          () => field.removeEventListener("keydown", observe, true),
+          15000,
+        );
+      }, input);
+    }
     assert.ok(await sendAnsiKeys("AnsiSequence"));
 
     const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
@@ -868,7 +890,7 @@ export function workbenchChecks() {
     } catch (cause) {
       const received = rawRxBytes(await read()).toString("hex");
       throw new Error(
-        `Virtual Echo ANSI RX: ${received}, expected ${expected.toString("hex")}`,
+        `Virtual Echo ANSI RX: ${received}, expected ${expected.toString("hex")}, Option+X: ${await $(input).getAttribute("data-option-x")}`,
         { cause },
       );
     }

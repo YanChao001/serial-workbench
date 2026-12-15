@@ -327,16 +327,31 @@ struct GlobalSendProbe {
             guard let source = CGEventSource(stateID: .combinedSessionState) else {
                 throw ProbeError("Cannot create the native keyboard event source.")
             }
-            func stroke(_ key: Int, _ flags: CGEventFlags) throws {
+            func stroke(_ key: Int, _ flags: CGEventFlags, modifier: Int? = nil) throws {
                 guard let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: true),
                       let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: false) else {
                     throw ProbeError("Cannot create the ANSI keyboard event pair.")
                 }
-                // Modifiers belong to this pair only. Never leave a separate modifier pressed.
                 down.flags = flags
                 up.flags = flags
                 guard isForeground(), !IsSecureEventInputEnabled() else {
                     throw ProbeError("The owned workbench cannot receive ANSI input.")
+                }
+                // Match a physical chord, including the flagsChanged pair.
+                var releaseModifier: CGEvent?
+                defer { releaseModifier?.post(tap: .cgSessionEventTap) }
+                if let modifier {
+                    guard let press = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(modifier), keyDown: true),
+                          let release = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(modifier), keyDown: false) else {
+                        throw ProbeError("Cannot create the ANSI modifier pair.")
+                    }
+                    press.type = .flagsChanged
+                    release.type = .flagsChanged
+                    press.flags = flags
+                    release.flags = []
+                    press.post(tap: .cgSessionEventTap)
+                    releaseModifier = release
+                    guard isForeground() else { throw ProbeError("The owned workbench lost foreground.") }
                 }
                 down.post(tap: .cgSessionEventTap)
                 up.post(tap: .cgSessionEventTap)
@@ -345,8 +360,8 @@ struct GlobalSendProbe {
                 try stroke(kVK_UpArrow, [.maskSecondaryFn, .maskNumericPad])
             } else {
                 try stroke(kVK_F2, .maskSecondaryFn)
-                try stroke(kVK_ANSI_A, .maskControl)
-                try stroke(kVK_ANSI_X, .maskAlternate)
+                try stroke(kVK_ANSI_A, .maskControl, modifier: kVK_Control)
+                try stroke(kVK_ANSI_X, .maskAlternate, modifier: kVK_Option)
             }
             guard isForeground() else { throw ProbeError("The owned workbench lost foreground.") }
         }
