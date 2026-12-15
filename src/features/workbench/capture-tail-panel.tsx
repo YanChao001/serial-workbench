@@ -9,7 +9,7 @@ import type {
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { ToolbarStatus } from "@/components/toolbar-status";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -183,6 +183,8 @@ export function CaptureTailPanel({
       ? (errors[result.code] ??
         labels.operationText.failure(result.code || undefined))
       : undefined;
+  const incomplete =
+    value?.state === "incomplete" ? labels.captureStates.incomplete : undefined;
   const toolbarStatus = value ? (
     <ToolbarStatus>
       {value.mode === "redacted" && <span>{labels.captureRedacted}</span>}
@@ -191,8 +193,8 @@ export function CaptureTailPanel({
           {labels.containerComplete}: {labels.captureNo}
         </span>
       )}
-      {value.containerComplete && value.state === "incomplete" ? (
-        <span role="status">{labels.captureStates.incomplete}</span>
+      {value.containerComplete && incomplete ? (
+        <span role="status">{incomplete}</span>
       ) : null}
       {unknownTx && (
         <span role="status" aria-label={unknownTx}>
@@ -203,8 +205,14 @@ export function CaptureTailPanel({
         <PopoverTrigger asChild>
           <WorkbenchIconButton
             label={labels.captureTail + " · " + labels.expand}
+            aria-description={incomplete}
+            tooltip={incomplete && incomplete + " · " + labels.expand}
           >
-            <ChevronDown aria-hidden="true" />
+            {incomplete ? (
+              <TriangleAlert aria-hidden="true" />
+            ) : (
+              <ChevronDown aria-hidden="true" />
+            )}
           </WorkbenchIconButton>
         </PopoverTrigger>
         <PopoverContent

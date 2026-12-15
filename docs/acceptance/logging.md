@@ -179,7 +179,7 @@ cargo test --offline --locked -p serial-workbench-host --test startup_main calen
 
 ### 隔离原生桌面恢复
 
-仅在隔离原生环境或安排好的前台时段运行 `pnpm e2e:build --with-node-runtime` 和 `pnpm test:e2e --interactive --skip-build --session-crash`。该阶段先保存包含录制引用的默认工作区，等待六字节收发进入同步前缀，武装定时发送并终止本次启动的 Host。使用同一 profile 启动 Host 和桌面，由工作台首次加载默认工作区。核对新 Host 代次、原修订、只读标签、录制未完成、HEX 原字节和发送禁用。
+仅在隔离原生环境或安排好的前台时段运行 `pnpm e2e:build --with-node-runtime` 和 `pnpm test:e2e --interactive --skip-build --session-crash`。该阶段先保存包含录制引用的默认工作区，等待六字节收发进入同步前缀，武装定时发送并终止本次启动的 Host。使用同一 profile 启动 Host 和桌面，由工作台首次加载默认工作区。核对新 Host 代次、原修订和只读标签。未完成录制的详情按钮应显示警示图标。窄窗下摘要可截断，打开详情应能读到“录制未完成”。按 Escape 收起后核对 HEX 原字节和发送禁用。
 
 超过旧时隙和宽限期后，以只读方式核对操作账本中没有新增设备打开、发送或恢复副本操作，旧任务保持 `unknown` 且没有子任务。核对原件清单、索引和数据卷的摘要，并保留 `crash-seed.json`、`native-session-crash.json`、原生截图与日志。四目标里程碑的原生桌面作业执行本专项，产物不含隔离 profile。
 

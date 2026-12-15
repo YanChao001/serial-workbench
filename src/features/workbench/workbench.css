@@ -2900,6 +2900,10 @@
   overflow: hidden;
 }
 
+.workbench-capture-tail .desktop-toolbar-status {
+  min-inline-size: var(--app-toolbar-control-size);
+}
+
 .workbench-capture-empty {
   position: absolute;
   inset: var(--app-toolbar-row-height) 0 0;

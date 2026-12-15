@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Key } from "webdriverio";
 import { browser, $ } from "@wdio/globals";
 import { ready } from "../helpers.mjs";
 import { hostQuery, hostRawQuery, nativeValue } from "../settings.mjs";
@@ -76,12 +77,27 @@ describe("Crash recovery on the real desktop", () => {
           (await recordingTab.getAttribute("aria-selected")) === "true",
         { timeoutMsg: "The interrupted recording tab was not selected" },
       );
-      await byText("*[@role='status']", incomplete, panelPath).waitForDisplayed(
-        {
-          timeoutMsg:
-            "The recording did not reach the incomplete read-only state",
-        },
+      // Narrow toolbars can ellipsize the summary. Verify the full visible state in its details.
+      await byText("*[@role='status']", incomplete, panelPath).waitForExist();
+      await click(
+        $(
+          panelSelector +
+            ' [data-slot="toolbar-status"] button[aria-description=' +
+            JSON.stringify(incomplete) +
+            "]",
+        ),
       );
+      const detail = byText(
+        "dd",
+        incomplete,
+        "//*[@role='dialog' and @aria-label=" + recordingName + "]",
+      );
+      await detail.waitForDisplayed({
+        timeoutMsg:
+          "The recording did not reach the incomplete read-only state",
+      });
+      await browser.keys(Key.Escape);
+      await detail.waitForExist({ reverse: true });
       await browser.waitUntil(
         async () => {
           const button = hex();
@@ -149,7 +165,11 @@ describe("Crash recovery on the real desktop", () => {
           ),
           statuses: Array.from(
             panel?.querySelectorAll("[role=status], [role=alert]") ?? [],
-            (status) => status.textContent?.trim(),
+            (status) => ({
+              text: status.textContent?.trim(),
+              width: status.getBoundingClientRect().width,
+              height: status.getBoundingClientRect().height,
+            }),
           ),
         };
       }, panelSelector);
