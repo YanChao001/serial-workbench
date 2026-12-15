@@ -10,6 +10,7 @@ import {
   tcpHostPattern,
   type TcpRole,
 } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
+import { parseTcpPort } from "./tcp-port";
 
 const initial = { role: "client" as TcpRole, host: defaultTcpHost, port: "" };
 
@@ -52,12 +53,11 @@ export function TcpConnectionParameters({
   const { role } = fields;
   const listening = role === "server";
   const host = fields.host.trim();
-  const port = Number(fields.port);
+  const port = parseTcpPort(fields.port);
   const hostValid =
     tcpHostPattern.test(host) && (!listening || isListeningAddress(host));
-  const portValid = /^\d{1,5}$/.test(fields.port) && port > 0 && port <= 65_535;
   const hostInvalid = attempted && !hostValid;
-  const portInvalid = attempted && !portValid;
+  const portInvalid = attempted && port === undefined;
   const button = listening
     ? opening
       ? t("tcpConnection.starting")
@@ -85,7 +85,7 @@ export function TcpConnectionParameters({
     if (opening) return;
     setAttempted(true);
     if (!hostValid) addressInput.current?.focus();
-    else if (!portValid) portInput.current?.focus();
+    else if (port === undefined) portInput.current?.focus();
     else onSubmit({ role, host, port });
   }
 
