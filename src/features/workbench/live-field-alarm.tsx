@@ -1,4 +1,4 @@
-import { useContext, useId, useState } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,11 @@ export function useLiveFieldAlarm(
   });
   const [tray, setTray] = useState(false);
   const background = useContext(SettingsContext)?.settings.runInBackground;
+  // 监测跨设置变更持续运行，每次提醒读取最新已提交的后台偏好。
+  const backgroundEnabled = useRef(background);
+  useLayoutEffect(() => {
+    backgroundEnabled.current = background;
+  }, [background]);
   const [history, setHistory] = useState<{
     field: string;
     alarm: AlarmSnapshot;
@@ -79,7 +84,12 @@ export function useLiveFieldAlarm(
       const count = alarm.total - last;
       last = alarm.total;
       setHistory({ field: rule.field, alarm });
-      if (!tray || !background || pending || performance.now() < nextNotice)
+      if (
+        !tray ||
+        !backgroundEnabled.current ||
+        pending ||
+        performance.now() < nextNotice
+      )
         return;
       const raised = alarm.events.slice(0, count).find((event) => event.active);
       if (!raised) return;
