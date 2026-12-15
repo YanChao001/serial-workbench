@@ -117,6 +117,15 @@ internal static class TerminalPickerWindow
             }
 
             uint pid;
+            if (args.Length == 2 && (args[1] == "AnsiUp" || args[1] == "AnsiSequence"))
+            {
+                if (Environment.GetEnvironmentVariable("STARTER_E2E_PHASE") != "fresh" ||
+                    Environment.GetEnvironmentVariable("STARTER_E2E_APP_PID") != args[0] ||
+                    !uint.TryParse(args[0], out pid) || pid == 0)
+                    throw new ArgumentException("Expected the application PID of the fresh desktop test.");
+                DriveAnsi(pid, args[1]);
+                return 0;
+            }
             if (args.Length >= 3 && args[1].StartsWith("Zoom", StringComparison.Ordinal))
             {
                 long handle;
@@ -266,6 +275,26 @@ internal static class TerminalPickerWindow
     {
         using (var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)))
             writer.WriteLine(new JavaScriptSerializer().Serialize(receipt));
+    }
+
+    private static void DriveAnsi(uint pid, string action)
+    {
+        const ushort up = 0x26, f2 = 0x71, control = 0x11, alt = 0x12;
+        const uint extended = 1;
+        // Keep all key releases in the same input batch as their modifiers.
+        var keys = action == "AnsiUp"
+            ? new[] { Key(up, 0, extended), Key(up, 0, extended | KeyUp) }
+            : new[] {
+                Key(f2, 0, 0), Key(f2, 0, KeyUp),
+                Key(control, 0, 0), Key('A', 0, 0), Key('A', 0, KeyUp), Key(control, 0, KeyUp),
+                Key(alt, 0, 0), Key('X', 0, 0), Key('X', 0, KeyUp), Key(alt, 0, KeyUp),
+            };
+        IntPtr window = GetForegroundWindow();
+        if (!BelongsTo(window, pid) || !IsWindowVisible(window) || !IsWindowEnabled(window) ||
+            WindowClass(window) == "#32770" || GetForegroundWindow() != window)
+            throw new InvalidOperationException("The workbench must already be in the foreground.");
+        SendKeys(keys);
+        WriteReceipt(new { owner = pid, action });
     }
 
     private static void DriveZoom(uint pid, IntPtr window, string[] args)

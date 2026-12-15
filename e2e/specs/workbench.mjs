@@ -36,6 +36,44 @@ const execute = promisify(execFile);
 
 export const tcpConnectionName = "TCP connection";
 
+async function sendAnsiKeys(action) {
+  const pid = Number(process.env.STARTER_E2E_APP_PID);
+  assert.ok(Number.isSafeInteger(pid) && pid > 0);
+  assert.equal(process.env.STARTER_E2E_PHASE, "fresh");
+  assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  if (process.platform === "linux") {
+    assert.equal(process.env.SWB_E2E_X11_GLOBAL_SEND, "1");
+    const xdo = async (...args) =>
+      (await execute("xdotool", args, { timeout: 5000 })).stdout.trim();
+    const window = await xdo("getactivewindow");
+    assert.equal(Number(await xdo("getwindowpid", window)), pid);
+    const keys = action === "AnsiUp" ? ["Up"] : ["F2", "ctrl+a", "alt+x"];
+    for (const key of keys) {
+      assert.equal(await xdo("getactivewindow"), window);
+      await xdo("key", key);
+    }
+    return true;
+  }
+  const helper = process.env.SWB_E2E_GLOBAL_SEND_HELPER;
+  assert.ok(helper, "Expected the isolated desktop keyboard helper");
+  const { stdout } = await execute(helper, [String(pid), action], {
+    windowsHide: true,
+    timeout: 15000,
+  });
+  const receipt = JSON.parse(stdout);
+  assert.equal(receipt.owner, pid);
+  assert.equal(receipt.action, action);
+  if (process.platform === "darwin") {
+    if (receipt.canPost === false || receipt.secureInput === true) {
+      console.warn("ANSI native keyboard unavailable", receipt);
+      return false;
+    }
+    assert.equal(receipt.returnedFocus, true);
+  }
+  return true;
+}
+
 export async function connectTcp(port) {
   const dialog = "//*[@role='dialog']";
   await click($(".workbench-device-select"));
@@ -760,7 +798,7 @@ export function workbenchChecks() {
     await saveDrafts();
   });
 
-  it("routes focused ANSI keys to Virtual Echo and keeps F1 in the workbench", async () => {
+  it("routes focused ANSI keys to Virtual Echo and keeps F1 in the workbench", async function () {
     await browser.waitUntil(
       async () => (await streamPayloadState("M1B-NATIVE-TX")).rxRows > 0,
     );
@@ -809,20 +847,44 @@ export function workbenchChecks() {
     await keyboard.click();
     await waitForInput("enabling keyboard input");
     const { read } = await virtualEchoRawProbe();
+    // The embedded WebDriver dispatches synthetic DOM keys. They must not reach TX.
     await browser.keys(Key.ArrowUp);
     await browser.keys(Key.F1);
     await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
     await closeShortcutHelp();
     await waitForInput("closing shortcut help");
-    await browser.keys(Key.F2);
-    await browser.keys([Key.Control, "a"]);
-    await browser.keys([Key.Alt, "x"]);
+    const restore = async () => {
+      await click(original);
+      await $(input).waitForExist({ reverse: true });
+      assert.equal(await sendDraft().getValue(), "UNSENT AFTER RESTART");
+    };
+    assert.deepEqual((await read()).events, []);
+    if (
+      process.env.GITHUB_ACTIONS !== "true" ||
+      !(await sendAnsiKeys("AnsiUp"))
+    ) {
+      await restore();
+      return this.skip();
+    }
+    await browser.waitUntil(async () => rawRxBytes(await read()).length >= 3, {
+      timeoutMsg: "Virtual Echo did not receive native ArrowUp",
+    });
+    assert.deepEqual(rawRxBytes(await read()), Buffer.from("\x1b[A", "ascii"));
+    await waitForInput("native ArrowUp");
+    assert.ok(await sendAnsiKeys("AnsiSequence"));
 
     const expected = Buffer.from("\x1b[A\x1bOQ\x01\x1bx", "ascii");
-    await browser.waitUntil(
-      async () => rawRxBytes(await read()).length >= expected.length,
-      { timeoutMsg: "Virtual Echo did not return the ANSI key sequence" },
-    );
+    try {
+      await browser.waitUntil(
+        async () => rawRxBytes(await read()).length >= expected.length,
+      );
+    } catch (cause) {
+      const received = rawRxBytes(await read()).toString("hex");
+      throw new Error(
+        `Virtual Echo ANSI RX: ${received}, expected ${expected.toString("hex")}`,
+        { cause },
+      );
+    }
     const page = await read();
     const tx = page.events.filter(({ kind }) => kind === "tx");
     assert.deepEqual(
@@ -835,9 +897,7 @@ export function workbenchChecks() {
       expected,
     );
     assert.deepEqual(rawRxBytes(page), expected);
-    await click(original);
-    await $(input).waitForExist({ reverse: true });
-    assert.equal(await sendDraft().getValue(), "UNSENT AFTER RESTART");
+    await restore();
   });
 
   fileDropChecks(openTool);

@@ -311,11 +311,68 @@ final class GlobalSendPeer: NSObject, NSApplicationDelegate {
 @main
 struct GlobalSendProbe {
     @MainActor
+    private static func ansi(_ args: [String], env: [String: String]) throws {
+        guard env["RUNNER_ENVIRONMENT"] == "github-hosted", env["STARTER_E2E_PHASE"] == "fresh",
+              args.count == 2, args[0] == env["STARTER_E2E_APP_PID"],
+              let pid = Int32(args[0]), pid > 0, ["AnsiUp", "AnsiSequence"].contains(args[1]) else {
+            throw ProbeError("Expected the isolated workbench PID and a fixed ANSI action.")
+        }
+        let action = args[1]
+        let canPost = CGPreflightPostEventAccess()
+        let secureInput = IsSecureEventInputEnabled()
+        func isForeground() -> Bool {
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        }
+        if canPost && !secureInput {
+            guard let source = CGEventSource(stateID: .combinedSessionState) else {
+                throw ProbeError("Cannot create the native keyboard event source.")
+            }
+            func stroke(_ key: Int, _ flags: CGEventFlags) throws {
+                guard let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: true),
+                      let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: false) else {
+                    throw ProbeError("Cannot create the ANSI keyboard event pair.")
+                }
+                // Modifiers belong to this pair only. Never leave a separate modifier pressed.
+                down.flags = flags
+                up.flags = flags
+                guard isForeground(), !IsSecureEventInputEnabled() else {
+                    throw ProbeError("The owned workbench cannot receive ANSI input.")
+                }
+                down.post(tap: .cgSessionEventTap)
+                up.post(tap: .cgSessionEventTap)
+            }
+            if action == "AnsiUp" {
+                try stroke(kVK_UpArrow, [.maskSecondaryFn, .maskNumericPad])
+            } else {
+                try stroke(kVK_F2, .maskSecondaryFn)
+                try stroke(kVK_ANSI_A, .maskControl)
+                try stroke(kVK_ANSI_X, .maskAlternate)
+            }
+            guard isForeground() else { throw ProbeError("The owned workbench lost foreground.") }
+        }
+        let receipt: [String: Any] = [
+            "applicationPid": pid, "owner": pid, "action": action, "returnedFocus": isForeground(),
+            "canPost": canPost, "secureInput": secureInput,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: receipt)
+        FileHandle.standardOutput.write(data + Data([10]))
+    }
+
+    @MainActor
     static func main() {
         let env = ProcessInfo.processInfo.environment
         guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_OS"] == "macOS" else {
             FileHandle.standardError.write(Data("The native probe requires the independent macOS CI desktop.\n".utf8))
             exit(1)
+        }
+        if CommandLine.arguments.count > 1 {
+            do {
+                try ansi(Array(CommandLine.arguments.dropFirst()), env: env)
+                return
+            } catch {
+                FileHandle.standardError.write(Data("\(error)\n".utf8))
+                exit(1)
+            }
         }
         let application = NSApplication.shared
         let peer = GlobalSendPeer()
