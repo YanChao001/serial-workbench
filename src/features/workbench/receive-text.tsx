@@ -37,18 +37,28 @@ const RECEIVE_TEXT_FIRST_SLICE = 2048;
 const RECEIVE_TEXT_TAIL_SLICE = 12288;
 const RECEIVE_TEXT_STREAM_SLICE = 4096;
 
+// 短续段只在前半段已有完整行时让出输入机会，避免为长单行重复整形。
+function shortContinuationEnd(text: string, offset: number) {
+  const newline = text.slice(offset, offset + 1024).indexOf("\n");
+  return newline < 0 ? undefined : offset + newline + 1;
+}
+
 export function shouldStageReceiveText(text: string, offset: number) {
   const pending = text.length - offset;
   if (pending < 8192) {
     // 仅提前分段已有正文中密集的 C0 控制字符。短首包、普通文本和零散乱码仍同步显示。
-    if (offset === 0 || pending < 3072) return false;
+    if (offset === 0 || pending < RECEIVE_TEXT_FIRST_SLICE) return false;
     for (let start = offset; start < offset + 2048; start += 1024) {
       let controls = 0;
       for (let i = start; i < start + 1024; i++) {
         const code = text.charCodeAt(i);
         if (code >= 0x0e && code <= 0x1f) {
           controls++;
-          if (controls >= 128) return true;
+          if (controls >= 128)
+            return (
+              pending >= 3072 ||
+              shortContinuationEnd(text, offset) !== undefined
+            );
         }
       }
     }
@@ -70,6 +80,14 @@ export function shouldStageReceiveText(text: string, offset: number) {
 }
 
 function receiveSliceEnd(text: string, offset: number, slice: number) {
+  if (
+    offset &&
+    slice === RECEIVE_TEXT_FIRST_SLICE &&
+    text.length - offset < 3072
+  ) {
+    const end = shortContinuationEnd(text, offset);
+    if (end !== undefined) return end;
+  }
   const boundary = offset + slice;
   if (boundary >= text.length) return text.length;
   // 只在接下来的 2,048 个码元内找行尾，避免稀疏换行让单次追加吞下全部积压。
