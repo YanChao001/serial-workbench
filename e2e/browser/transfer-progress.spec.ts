@@ -41,6 +41,58 @@ async function openFileTransfer(page: Page) {
   });
 }
 
+test("file pacing previews partial chunks and rejects Host limits before sending", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 460, height: 700 });
+  await openSerial(page);
+  const dialog = await openFileTransfer(page);
+  await dialog.getByRole("button", { name: "Select source file" }).click();
+  const send = dialog.getByRole("button", { name: "Send file", exact: true });
+  await expect(
+    dialog.getByText("Chunks: 1 · Estimated pacing delay: 0 ms (excludes I/O)"),
+  ).toBeVisible();
+  await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  const field = (name: string) => dialog.getByLabel(name, { exact: true });
+  for (const [label, max, desired] of [
+    ["Chunk size (bytes)", 16384, "4"],
+    ["Bytes per second", 16777216, "8"],
+    ["Chunk interval (ms)", 2147483647, "300"],
+    ["Write wait (ms)", 2147483647, "1000"],
+  ] as const) {
+    await field(label).fill(String(max + 1));
+    await expect(field(label)).toHaveAttribute("aria-invalid", "true");
+    await expect(send).toBeDisabled();
+    await expect(dialog.getByText(/Estimated pacing delay/)).toHaveCount(0);
+    await field(label).fill(String(max));
+    await expect(send).toBeEnabled();
+    await field(label).fill(desired);
+  }
+  const pace = dialog.getByText(
+    "Chunks: 3 · Estimated pacing delay: 800 ms (excludes I/O)",
+  );
+  await expect(pace).toBeVisible();
+  await dialog.getByRole("tab", { name: "General", exact: true }).click();
+  await expect(pace).toBeVisible();
+  const operations = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((call) => call.actionId === "transfer.file")
+        .map((call) => call.params),
+    );
+  expect(await operations()).toEqual([]);
+  await send.click();
+  await expect.poll(operations).toEqual([
+    expect.objectContaining({
+      length: "10",
+      chunkBytes: "4",
+      bytesPerSecond: "8",
+      interChunkMs: "300",
+      writeWaitMs: "1000",
+    }),
+  ]);
+});
+
 test("closing a loading transfer panel keeps the draft and only attaches drop handling on reopen", async ({
   page,
 }) => {

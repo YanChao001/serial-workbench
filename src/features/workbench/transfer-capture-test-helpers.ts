@@ -43,6 +43,8 @@ export const toolLabels = {
   preview: "Range preview",
   sendFile: "Send file",
   invalidRange: "Enter a valid range within the selected file",
+  pacing: (chunks: string, delayMs: string) =>
+    `Chunks: ${chunks} · Pacing: ${delayMs} ms`,
   invalidTransferOptions:
     "Check the chunk size, rate, interval and write wait.",
   browserFile: {

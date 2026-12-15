@@ -137,6 +137,7 @@ it("previews and sends a LAN range with its original offset and pacing, then rel
       screen.getByLabelText("Beginning of selected bytes"),
     ).toHaveTextContent("5: 05 06 07");
   });
+  expect(screen.getByText("Chunks: 2 · Pacing: 9 ms")).toBeVisible();
   expect(readSample).toHaveBeenLastCalledWith("17", "5", "3");
   expect(send).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Send file" }));
