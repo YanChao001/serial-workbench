@@ -461,6 +461,50 @@ test("a transient status read failure leaves task observation and stopping avail
   );
 });
 
+test("protocol ownership acquired during sequence approval blocks dispatch until explicit retry", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", delayAutomationCheck: 1 },
+  });
+  await selectSerial(page);
+  const dialog = await openSequence(page);
+  await dialog.getByRole("button", { name: "Load example" }).click();
+  const editor = dialog.getByRole("textbox", {
+    name: "Sequence definition (JSON)",
+  });
+  const definition = await editor.inputValue();
+  const run = dialog.getByRole("button", { name: "Run sequence" });
+  const submitted = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      builtinCommandSequenceAction,
+    );
+  await run.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = "active";
+    window.workbenchFixture.releaseAutomationCheck();
+  });
+  await expect(dialog.getByRole("status")).toContainText(
+    /file protocol took exclusive control/,
+  );
+  await expect(editor).toHaveValue(definition);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationProtocolLease = undefined;
+  });
+  expect(await submitted()).toBe(0);
+  await run.click();
+  await expect.poll(submitted).toBe(1);
+});
+
 test("a cursor for another Raw scope cannot start a sequence", async ({
   page,
 }) => {

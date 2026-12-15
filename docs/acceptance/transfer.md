@@ -12,7 +12,11 @@
 
 ## 文件协议独占会话（XFER-10）
 
-**自动化任务启动前复查。** 用 `pnpm test:ui calendar-schedule.spec.ts rule-trigger.spec.ts test-suite.spec.ts repeat-send.spec.ts --workers=2`。保持工作台的会话可写，仅在提交前的 `session.get` 结果加上活动或正在释放的文件协议租约。日历发送、自动应答和测试套件都应零提交。纯通知规则仍可武装，其他动作保留各自的授权和 Host 仲裁。套件当前用例记为未核验，后续用例跳过。JUnit 和 HTML 保留 `FILE_PROTOCOL_CONFLICT`，不写入后端原始错误文本。[定时发送](./io.md#定时与循环发送io-09)另用会话推送验证授权等待中的变化。
+**自动化任务启动前复查。** 运行 `pnpm test:ui calendar-schedule.spec.ts rule-trigger.spec.ts test-suite.spec.ts repeat-send.spec.ts command-sequence.spec.ts loopback-tool.spec.ts trusted-script-tool.spec.ts --workers=2`。在授权等待期间让 Host 取得独占或开始释放，保持工作台旧快照可写。授权返回后重新查询 `session.get`，核对会话代次、会话与配置修订、可写状态及租约。命令序列、回环、日历发送、规则和测试套件遇冲突均不提交。当前规则动作声明 `device.modify`，[Host 按动作检查独占](../../crates/host/src/node_actions.rs)，纯通知也不能启动。释放后须主动重试。
+
+- 浏览器文件序列在上传封存后复查，失败时丢弃上传，不留下待恢复的提交。用 `pnpm test browser-file-transfer` 验证清理和回执恢复。
+- 脚本收到独占状态后关闭旧确认并保留草稿，释放后重新审阅。[定时发送](./io.md#定时与循环发送io-09)另查授权期间的会话推送。
+- 套件当前用例记为未核验，后续用例跳过。JUnit 和 HTML 保留 `FILE_PROTOCOL_CONFLICT`，不写入后端原始错误文本。
 
 [换代回归](../../crates/host/src/transmission/file_protocol.rs)用受控后端关闭再重开同一会话。在独立的发送调度表中模拟旧代收尾晚于新代取得独占。即使新代两次发送之间只剩调度表持有状态，旧代释放也不能让其他任务通过。旧代和未发生的代次均返回 `EPOCH_MISMATCH`，当前代次在独占期间返回 `FILE_PROTOCOL_CONFLICT`，由本代释放后才允许新任务进入。运行 `cargo test --locked -p serial-workbench-host --lib late_epoch_lookup_preserves_new_file_protocol_ownership`。自动重连和实机拔插另验。
 

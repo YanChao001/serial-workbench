@@ -7,6 +7,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   TOOL_EXIT_UNCONFIRMED: "nativeError.toolExitUnconfirmed",
   SERIAL_DRIVER_BLOCKED: "workbench.diagnostics.driverBlocked",
   REBIND_TARGET_CHANGED: "workbench.tools.rebindTargetChanged",
+  AUTOMATION_SESSION_CHANGED: "nativeError.automationSessionChanged",
   FILE_PROTOCOL_CONFLICT: "nativeError.fileProtocolConflict",
   READBACK_EVIDENCE_UNAVAILABLE: "workbench.readback.notAvailable",
   READBACK_RETRY_UNAVAILABLE: "workbench.readback.retryUnavailable",
