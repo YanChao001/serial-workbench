@@ -1336,6 +1336,11 @@ test("connection preflight checks reconnect identity and serializes components o
   assert.ok(host);
   assert.ok(
     host.includes(
+      "disconnect_during_file_write_keeps_unknown_range_until_explicit_reopen",
+    ),
+  );
+  assert.ok(
+    host.includes(
       "host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replaying_tx",
     ),
   );
@@ -1345,7 +1350,7 @@ test("connection preflight checks reconnect identity and serializes components o
     ),
   );
   assert.ok(
-    step.includes('5 passed; 0 failed; 0 ignored;\' "$output/host.log"'),
+    step.includes('6 passed; 0 failed; 0 ignored;\' "$output/host.log"'),
   );
   const reconnect = step.match(
     /--test device_runtime -- --exact([\s\S]*?)--test-threads=1 2>&1 \| tee "\$output\/reconnect\.log"/,

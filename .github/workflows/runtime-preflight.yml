@@ -272,9 +272,10 @@ jobs:
             host_favorites_and_rebind_share_document_cas_and_preserve_binding_preferences \
             rebind_compares_the_confirmed_port_and_fingerprint_before_saving \
             host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replaying_tx \
+            disconnect_during_file_write_keeps_unknown_range_until_explicit_reopen \
             reconnect_interrupts_file_and_requires_explicit_restart_before_queued_tx \
             --test-threads=1 2>&1 | tee "$output/host.log"
-          grep -F 'test result: ok. 5 passed; 0 failed; 0 ignored;' "$output/host.log"
+          grep -F 'test result: ok. 6 passed; 0 failed; 0 ignored;' "$output/host.log"
           cargo test --locked -p serial-workbench-host --test device_runtime -- --exact \
             reassigned_device_id_requires_rebind_even_after_the_duplicate_disappears \
             duplicate_serial_requires_review_but_explicit_open_can_keep_the_original_device_id \
