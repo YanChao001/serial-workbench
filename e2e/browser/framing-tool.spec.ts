@@ -1347,7 +1347,13 @@ test("the live RTU slave retains the CRC failure and confirmed reply with their 
   await verifyLiveSlave(page, "rtu");
 });
 
-async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu") {
+test("the live ASCII slave confirms the complete LRC and CRLF frame", async ({
+  page,
+}) => {
+  await verifyLiveSlave(page, "ascii");
+});
+
+async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -1401,28 +1407,35 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu") {
       source: { ...source, byteStart: "10", byteEnd: "18" },
     });
   }
-  const write = Buffer.from(
+  const wire = Buffer.from(
     encodeModbusFrame(transport, "request", {
       unitId: 1,
       ...(transport === "tcp" && { transactionId: 21 }),
       pdu: { functionCode: 6, address: 1, value: 258 },
     }),
-  ).toString("base64");
+  );
+  if (transport === "ascii")
+    expect(wire).toEqual(Buffer.from(":010600010102F5\r\n"));
+  const write = wire.toString("base64");
+  const startByte = transport === "rtu" ? 18 : 10;
+  const endByte = startByte + wire.length;
   processed.push({
     status: "replied",
     requestBase64: write,
     responseBase64: write,
     tx: { operationId: "slave-reply", confirmed: true },
     time,
-    source:
-      transport === "rtu"
-        ? { ...source, eventStart: "5", byteStart: "18", byteEnd: "26" }
-        : { ...source, byteStart: "10", byteEnd: "22" },
+    source: {
+      ...source,
+      ...(transport === "rtu" && { eventStart: "5" }),
+      byteStart: String(startByte),
+      byteEnd: String(endByte),
+    },
   });
   const encoded = Buffer.from(
     JSON.stringify({
       reason: "request_limit",
-      receivedBytes: transport === "rtu" ? 16 : 12,
+      receivedBytes: endByte - 10,
       pendingFrame: false,
       model: {
         unitId: 1,
@@ -1503,7 +1516,7 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu") {
     );
   }
   await expect(
-    rows.filter({ hasText: transport === "rtu" ? "[18, 26)" : "[10, 22)" }),
+    rows.filter({ hasText: `[${startByte}, ${endByte})` }),
   ).toContainText(en["workbench.modbusServer.live.txConfirmed"]);
   await slave
     .getByText(en["workbench.modbusServer.current"], { exact: true })
