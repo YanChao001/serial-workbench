@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [本地回显与彩色导出](#本地回显与彩色导出term-09term-13) · [ANSI 历史与搜索](#ansi-历史与搜索term-15term-16) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
+[HEX 格式与数值解释](#hex-格式与数值解释disp-02disp-03) · [ANSI 与原始字节](#ansi-与原始字节disp-06) · [ANSI 基础序列](#ansi-基础序列term-01) · [接收换行与发送行尾](#接收换行与发送行尾term-08) · [本地回显与彩色导出](#本地回显与彩色导出term-09term-13) · [ANSI 历史与搜索](#ansi-历史与搜索term-15term-16) · [不可信终端序列](#不可信终端序列sec-08) · [接收区右键操作](#接收区右键操作ux-08) · [文本高亮规则](#文本高亮规则disp-07) · [协议字节分色](#协议字节分色disp-08) · [静默分帧](#静默分帧disp-09) · [接收选区导出](#接收选区导出disp-20) · [长记录翻页](#长记录翻页disp-15perf-06)
 
 [长帧折叠](#长帧折叠disp-19) · [接收视图冻结](#接收视图冻结disp-11) · [查找与过滤的录制一致性](#查找与过滤的录制一致性disp-12) · [多格式复制](#多格式复制disp-13) · [行号、包号与原事件定位](#行号包号与原事件定位disp-14)
 
@@ -25,6 +25,12 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts --workers=1` 核对明暗主题的基本色、索引色、真彩色、光标移动、备用屏幕和缺口重置。
 
 [跨视图接收](https://github.com/YanChao001/serial-workbench/pull/654)先在 ANSI 下开启键盘发送，接收 `ESC[31mA CR B ESC[`，屏幕显示红色 B。切到 HEX，焦点留在 HEX，偏移 0 的 10 字节仍含被覆盖的 A。继续接收 `32mC ESC[0mD`，核对合并行完整的 19 字节。切回 ANSI 后应显示红色 B、绿色 C 和默认色 D。整个过程只订阅一次，键盘发送恢复关闭，按键不产生写入。此处空格仅用于分隔示意，ESC、CR 各占一个字节。
+
+## ANSI 基础序列（TERM-01）
+
+[固定屏幕回归](https://github.com/YanChao001/serial-workbench/pull/664)分别整包输入和跨 ESC、CSI 参数切成七段。切块时先确认第 4 行显示 `old`，再清屏。清除默认制表位并在第 5 列设位，首行应为 `A   B`。保存光标与红色属性、跨行移动、覆盖并擦除行尾后，第二行显示红色 `RS` 和恢复默认颜色的句点，第三行只剩 `X!`，第四行为空。切到 HEX 逐字节核对原始 RX，包含已擦除的文字和全部控制序列。全程无发送。
+
+运行 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts --workers=1 -g "ANSI fixed screen|ANSI soft wrapping|ANSI and HEX|ANSI screen interprets"`。全屏应用及尺寸事件重放按 TERM-02 单独验收。
 
 ## 接收换行与发送行尾（TERM-08）
 
