@@ -252,7 +252,14 @@ pub fn complete_frontend_startup(window: tauri::WebviewWindow) -> NativeResult<(
         .and_then(|()| window.set_focus())
         .map_err(|error| {
             NativeError::operation(ErrorCode::WindowError, "Cannot reveal ready window", error)
-        })
+        })?;
+    // macOS 将窗口前置与指定键盘响应视图分开处理。只在首次显示时聚焦内容，
+    // 避免再次激活已有窗口时抢走插件或其他控件的焦点。
+    #[cfg(target_os = "macos")]
+    window.as_ref().set_focus().map_err(|error| {
+        NativeError::operation(ErrorCode::WindowError, "Cannot focus ready webview", error)
+    })?;
+    Ok(())
 }
 
 /// 保留首帧显示兜底；用户已关闭的窗口不会再次打开。

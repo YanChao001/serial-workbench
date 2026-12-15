@@ -193,9 +193,22 @@ export async function checkSessionDrag(xdo, focusMainWindow, sendDraft) {
         await $(
           ".workbench-tablist [role='tab'][aria-selected='true'] [data-session-state='connected']",
         ).waitForDisplayed();
-        await browser.waitUntil(() =>
-          browser.execute(() => document.hasFocus()),
-        );
+        try {
+          await browser.waitUntil(() =>
+            browser.execute(() => document.hasFocus()),
+          );
+        } catch (cause) {
+          const state = await browser.execute(() => ({
+            focused: document.hasFocus(),
+            visibility: document.visibilityState,
+            active: document.activeElement?.tagName,
+            role: document.activeElement?.getAttribute("role"),
+          }));
+          throw new Error(
+            "Secondary focus: " + JSON.stringify({ drag, state }),
+            { cause },
+          );
+        }
         const secondId =
           platform === "x11" ? await ownedWindow(xdo, pid) : undefined;
         if (secondId) assert.notEqual(secondId, id);
