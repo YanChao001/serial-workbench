@@ -6,6 +6,10 @@ import {
   voltageFormats,
   voltageScale,
 } from "../packages/plugin-sdk/examples/reference-chart/voltage-scale.ts";
+import {
+  voltageCycles,
+  channelStatistics,
+} from "../packages/plugin-sdk/examples/reference-chart/voltage-cycles.ts";
 import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
 
 function point(position, value, unit = "V") {
@@ -212,4 +216,35 @@ test("exactly 128 valid samples keep the initial gap until the next valid sample
   );
   assert.equal(trace.firstPosition, 204n);
   assert.equal(trace.samples.at(-1).position, "331");
+});
+
+test("interleaved windows retain phase across 64-bit gaps and partial cycles", () => {
+  for (const count of [2, 3, 4]) {
+    const width = BigInt(count);
+    const origin = 9007199254740993n * width;
+    const positions = [
+      origin + 2n,
+      origin + width + 1n,
+      origin + width * 3n + 1n,
+    ];
+    const cycles = voltageCycles(
+      positions.map((position, index) => ({
+        position: String(position),
+        voltage: index + 1,
+      })),
+      count,
+    );
+    assert.deepEqual(
+      cycles.map((c) => c.position),
+      [9007199254740994n, 9007199254740995n, 9007199254740997n],
+    );
+    assert.equal(cycles[0].readings[0], undefined);
+    assert.equal(cycles[0].readings[1].voltage, 1);
+    const stats = (i) =>
+      channelStatistics(cycles, count, i, positions[0], positions[2]);
+    assert.equal(stats(0).metrics.average, 2.5);
+    assert.equal(stats(0).missingCount, 1n);
+    assert.equal(stats(1).missingCount, 2n);
+    if (count > 2) assert.equal(stats(2).validCount, 0);
+  }
 });

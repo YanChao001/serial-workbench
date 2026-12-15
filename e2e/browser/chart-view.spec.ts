@@ -654,6 +654,28 @@ for (const load of [shippedChart, unsignedChart]) {
         .poll(starts)
         .toEqual(expired ? [true, true, false] : [true, false, false, false]);
       await path.dispose();
+      if (candidate) {
+        await view.locator("#channels").selectOption("2");
+        await view.locator("#follow").click();
+        await expect(view.locator("#readout")).toContainText(
+          "CH1 #3 · 0.000001 V · 字节 [9007199254741006, 9007199254741015)",
+        );
+        await expect(view.locator("#readout")).toContainText(
+          "CH2 #4 · -0.000002 V · 字节 [9007199254741015, 9007199254741025)",
+        );
+        await view.locator("#statistics-label").click();
+        await view.locator("#channel-stats").selectOption("1");
+        await expect(stats.last()).toHaveText(
+          expired ? "1 / 2 (50%)" : "0 / 2 (0%)",
+        );
+        await expect(stats.first()).toHaveText(
+          expired ? "-0.000002 V" : "-0.25 V",
+        );
+        await view.locator("#cursor").press("Home");
+        await expect(view.locator("#readout")).toContainText(
+          expired ? "CH2 —" : "CH2 #2",
+        );
+      }
     });
   }
 }
@@ -697,6 +719,82 @@ test("shipped chart acknowledges both pages and retains a visible sample gap acr
   );
   await expect.poll(segments).toEqual(expected);
   await path.dispose();
+});
+
+test("interleaved ramp and sine share a cursor without shifting the missing channel", async ({
+  page,
+}, info) => {
+  const { sample, read, payloads, open, pulls } = await chartFixture(page);
+  const batch = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const position = first + i;
+      const group = Math.ceil(position / 2);
+      const reading = sample(
+        String(position),
+        position % 2 ? group : Math.round(10 * Math.sin((group * Math.PI) / 4)),
+      );
+      const source = reading.provenance.sources[0]!;
+      source.byteStart = String((position - 1) * 8);
+      source.byteEnd = String(position * 8);
+      return reading;
+    });
+  // 第 10 组只保留 CH1。跨页后第 21 个位置必须仍归入 CH1。
+  payloads.push(read("0", "0", batch(1, 19)), read("19", "20", batch(21, 20)));
+  const view = await open();
+  const frame = page.locator('iframe[title="Plugin view"]');
+  await frame.evaluate((element) => {
+    element.style.width = "420px";
+    element.style.height = "620px";
+  });
+  const follow = view.locator("#follow");
+  const cursor = view.locator("#cursor");
+  const readout = view.locator("#readout");
+  const plot = view.locator("#plot");
+  await expect(view.locator("#values tr")).toHaveCount(39);
+  const probe = await holdPlot(plot);
+  const path = await recordPlot(plot);
+  const draw = async (count: number) => {
+    await probe.evaluate((p) => p.flush());
+    return path.evaluate((commands, n) => commands.splice(0).slice(-n), count);
+  };
+  await view.locator("#channels").selectOption("2");
+  const points = await draw(39);
+  expect(points.flatMap((p, i) => (p.start ? [i] : []))).toEqual([0, 20, 29]);
+  const ramp = points.slice(0, 20);
+  const sine = points.slice(20);
+  expect(sine.map((p) => p.x)).toEqual(
+    ramp.filter((_, i) => i !== 9).map((p) => p.x),
+  );
+  expect(ramp[0]!.y).toBeGreaterThan(ramp.at(-1)!.y);
+  expect(sine[1]!.y).toBeCloseTo(ramp[9]!.y);
+  await follow.click();
+  await expect(cursor).toHaveAttribute("max", "19");
+  await cursor.press("Home");
+  for (let i = 0; i < 9; i++) await cursor.press("ArrowRight");
+  await expect(cursor).toHaveValue("9");
+  await expect(readout).toContainText(/CH1.*#19.*10 V.*CH2.*—/);
+  await cursor.press("ArrowRight");
+  await expect(readout).toContainText(/CH1.*#21.*11 V.*CH2.*#22.*7 V/);
+  await view.locator("#zoom").selectOption("16");
+  const zoomed = await draw(31);
+  expect(zoomed.flatMap((p, i) => (p.start ? [i] : []))).toEqual([0, 16, 23]);
+  await expect(cursor).toHaveValue("10");
+  expect(
+    await view.locator("html").evaluate((el) => el.scrollWidth),
+  ).toBeLessThanOrEqual(420);
+  await frame.screenshot({ path: info.outputPath("interleaved-420.png") });
+  const before = pulls();
+  payloads.push(read("40", "40", batch(41, 2)));
+  await expect.poll(pulls).toBeGreaterThanOrEqual(before + 2);
+  await expect(readout).toContainText(/#21.*#22/);
+  await follow.click();
+  await expect(cursor).toBeDisabled();
+  const resumed = await draw(41);
+  expect(resumed.flatMap((p, i) => (p.start ? [i] : []))).toEqual([0, 21, 30]);
+  await follow.click();
+  await expect(readout).toContainText(/CH1.*#41.*21 V.*CH2.*#42/);
+  await path.dispose();
+  await probe.dispose();
 });
 
 test("candidate chart keeps paused readings through eviction and resumes the newest samples", async ({
