@@ -354,6 +354,8 @@ struct GlobalSendProbe {
                     guard isForeground() else { throw ProbeError("The owned workbench lost foreground.") }
                 }
                 down.postToPid(pid)
+                // Use the same single press duration as the foreground shortcut probe.
+                Thread.sleep(forTimeInterval: 0.12)
                 up.postToPid(pid)
             }
             if action == "AnsiUp" {
