@@ -142,6 +142,7 @@ Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows
 
 | 预检目标                                                                    | 复验范围与附加条件                                                                                                                                                 |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `linux-terminal`                                                            | Ubuntu 22.04 上用无头 Chromium 验证 [Vim、htop、menuconfig 和独立回放](./acceptance/display.md#全屏与尺寸回放term-02)，不启动桌面矩阵。                            |
 | `linux-desktop`                                                             | Ubuntu 22.04 X11 与 Ubuntu 26.04 KDE Wayland v1/v2。                                                                                                               |
 | `file-drop`                                                                 | 四目标真实系统文件拖放和命令槽，X11 使用 2 倍缩放。 [文件拖放](./acceptance/transfer.md#文件拖放发送io-18)                                                         |
 | `device-tls`                                                                | 四目标原生 WSS。单独复验 Windows 对话框或同配置恢复时，选 `x86_64-pc-windows-msvc` 并加选 `device_tls_e2e=true`。                                                  |

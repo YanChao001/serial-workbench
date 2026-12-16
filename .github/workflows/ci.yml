@@ -132,6 +132,7 @@ on:
           - device-tls
           - macos-input
           - wayland-global-send
+          - linux-terminal
         required: true
       native_preflight_chart:
         description: 原生预检只运行签名图表和实际窗口场景
@@ -183,8 +184,8 @@ jobs:
           retention-days: 7
 
   browser-smoke:
-    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench }}
-    name: 浏览器生产构建冒烟与无障碍
+    if: ${{ (!inputs.native_preflight || inputs.native_preflight_target == 'linux-terminal') && !inputs.runtime_preflight && !inputs.paired_workbench }}
+    name: ${{ inputs.native_preflight && 'Linux 终端全屏应用预检' || '浏览器生产构建冒烟与无障碍' }}
     runs-on: ubuntu-22.04
     # 双 worker 全量回归另留构建和上传时间，单例超时由 Playwright 控制。
     timeout-minutes: 32
@@ -205,14 +206,23 @@ jobs:
         run: |
           source scripts/ci-linux-deps.sh
           prepare_linux_index
-          if ! command -v vim >/dev/null; then
-            "${ci_apt_command[@]}" install -y --no-install-recommends vim
-          fi
+          "${ci_apt_command[@]}" install -y --no-install-recommends --no-upgrade vim htop kconfig-frontends-nox
           vim --version
+          htop --version
+          command -v kconfig-mconf
+          command -v script
           pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm exec playwright test
+      - name: 验证全屏应用或完整浏览器场景
         env:
           SWB_TEST_VIM: "1"
+          SWB_TEST_CURSES: "1"
+          TERMINAL_ONLY: ${{ inputs.native_preflight }}
+        run: |
+          if [[ "$TERMINAL_ONLY" == "true" ]]; then
+            pnpm exec playwright test e2e/browser/ansi-interactions.spec.ts -g 'Vim|htop|menuconfig|ANSI replay follows'
+          else
+            pnpm exec playwright test
+          fi
       - name: 保留浏览器截图与失败 trace
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1133,7 +1143,7 @@ jobs:
       conflicting_preflight: ${{ inputs.native_preflight }}
 
   native-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal'
     name: 原生全场景预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
@@ -1408,6 +1418,7 @@ jobs:
             ${{ inputs.native_preflight_target == 'linux-desktop' && format('{0},{1}', needs.native-preflight.result, needs.wayland-global-send-preflight.result)
             || inputs.native_preflight_target == 'macos-input' && needs.macos-input-preflight.result
             || inputs.native_preflight_target == 'wayland-global-send' && needs.wayland-global-send-preflight.result
+            || inputs.native_preflight_target == 'linux-terminal' && needs.browser-smoke.result
             || needs.native-preflight.result }}
         run: node --input-type=module -e "if (process.env.NATIVE_PREFLIGHT_RESULT.split(',').some(result => result !== 'success')) process.exit(1)"
       - name: 记录预检范围

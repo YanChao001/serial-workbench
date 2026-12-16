@@ -46,11 +46,16 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI replay follows|ANSI reports local"` 核对备用屏、固定标题与滚动区、恢复主屏、调整窗口、缺口及零发送。用 `pnpm exec vitest run stream-long-record.test.ts` 核对跨批次多字节字符、事件上限和原始范围。浏览器用例在独立页面将实际导出文本交给 `asciinema-player` 3.19.0，按录制时间核对缩放前后的行列、备用屏标题、滚动区末行和退出后的主屏。播放器仅用于测试。Vim 交互见下节，htop 与 menuconfig 仍待验证。
 
+在隔离的 Linux 环境安装 `htop`、`kconfig-frontends-nox` 和提供 `script` 的 util-linux，运行 `SWB_TEST_CURSES=1 pnpm test:ui e2e/browser/ansi-interactions.spec.ts -g "htop|menuconfig"`。也可用[原生预检](../testing.md#原生预检)的 `linux-terminal` 同时检查 Vim 和独立回放。
+
+- htop 只显示自身进程。按 `h` 打开帮助，空格返回，按 `q` 退出并恢复主屏。
+- menuconfig 读取测试目录中的单项 Kconfig。按 `y` 启用选项，连续按两次 Esc 后确认保存，核对勾选状态、配置文件与主屏。两个应用均按工作台初始行列启动，不覆盖运行中 PTY 缩放。
+
 ### Vim、鼠标与链接（TERM-02、TERM-11）
 
 设置 `SWB_TEST_VIM=1` 后运行 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/capture-tail.spec.ts --workers=1 -g "real Vim|negotiated mouse|OSC 8"`。Windows 使用 Git 自带的 `C:/Program Files/Git/usr/bin/vim.exe`，Linux 完整浏览器任务准备并启用 Vim。未启用时跳过真实编辑器用例。
 
-[独立 Vim 对端](../../e2e/browser/vim-peer.ts)通过管道读取工作台发出的按键和鼠标报告。按当前行列启动空白编辑器，在备用屏点击第三行，用 `rZ` 改首字符，按 `G` 跳到第 80 行，退出后恢复原屏。只转发逐字节核对过的输入。此场景只验证初始行列与交互，运行中调整 PTY 尺寸另验。
+[独立 Vim 对端](../../e2e/browser/terminal-peer.ts)通过管道读取工作台发出的按键和鼠标报告。按当前行列启动空白编辑器，在备用屏点击第三行，用 `rZ` 改首字符，按 `G` 跳到第 80 行，退出后恢复原屏。只转发逐字节核对过的输入。此场景只验证初始行列与交互，运行中调整 PTY 尺寸另验。
 
 鼠标须经对端协商、用户开启并聚焦。模拟点击、失焦点击和按修饰键选区不得发送。实时 OSC 8 只响应显式激活并走宿主外链入口，录制中的链接保持纯文本。
 

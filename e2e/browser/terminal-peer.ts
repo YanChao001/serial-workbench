@@ -42,6 +42,45 @@ export function startVim(
       },
     },
   );
+  return connectPeer(page, peer, feed);
+}
+
+export function startCurses(
+  page: Page,
+  application: "htop" | "menuconfig",
+  cwd: string,
+  cols: string,
+  rows: string,
+  feed: (text: string) => Promise<void>,
+) {
+  // Keep the PTY and all application state inside the isolated Linux test.
+  const command =
+    application === "htop" ? "exec htop -p $$" : "exec kconfig-mconf Kconfig";
+  const peer = spawn(
+    "script",
+    ["-qefc", 'stty rows "$LINES" cols "$COLUMNS" && ' + command, "/dev/null"],
+    {
+      cwd,
+      timeout: 20000,
+      env: {
+        PATH: process.env.PATH,
+        SHELL: "/bin/sh",
+        HOME: cwd,
+        LC_ALL: "C.UTF-8",
+        TERM: "xterm-256color",
+        LINES: rows,
+        COLUMNS: cols,
+      },
+    },
+  );
+  return connectPeer(page, peer, feed);
+}
+
+function connectPeer(
+  page: Page,
+  peer: import("node:child_process").ChildProcessWithoutNullStreams,
+  feed: (text: string) => Promise<void>,
+) {
   let error = "",
     pending = "",
     output = "";
@@ -77,9 +116,19 @@ export function startVim(
     );
   let consumed = 0;
   async function forward(
-    expected: "\x1b[<0;1;3M\x1b[<0;1;3m" | "rZ" | "G" | ":qa!\r",
+    expected:
+      | "\x1b[<0;1;3M\x1b[<0;1;3m"
+      | "rZ"
+      | "G"
+      | ":qa!\r"
+      | "h"
+      | " "
+      | "q"
+      | "y"
+      | "\x1b\x1b"
+      | "\r",
   ) {
-    // Only the exact expected keyboard or mouse bytes may reach the editor.
+    // Only the exact expected keyboard or mouse bytes may reach the application.
     await expect
       .poll(async () => (await sent()).subarray(consumed))
       .toEqual(Buffer.from(expected));
