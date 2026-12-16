@@ -17,6 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { buildE2E, readE2EBuildReceipt, root } from "./build.mjs";
 import {
   waitForSuiteHost,
+  probeSuiteCatalog,
   waitForSuiteHostExit,
   serveSuiteHostRestarts,
 } from "./suite-host.mjs";
@@ -61,12 +62,7 @@ let hostRun = 0;
 let firmwarePeer;
 const cancellation = new AbortController();
 const interrupt = () => cancellation.abort(new Error("桌面测试已中断"));
-async function hostCommand(
-  args,
-  name,
-  signal = AbortSignal.timeout(15000),
-  env = suiteEnv,
-) {
+function startHostCommand(args, name, env) {
   const command = spawnOwned(
     suiteCli,
     [...args, "--profile", env.SWB_PROFILE, "--json"],
@@ -77,8 +73,20 @@ async function hostCommand(
     },
   );
   owned.push(command);
-  await waitOwned(command, signal);
-  await stopOwned(command);
+  return command;
+}
+async function checkSuiteCatalog(host, name, env) {
+  await probeSuiteCatalog(
+    host,
+    env.SWB_PROFILE,
+    AbortSignal.any([cancellation.signal, AbortSignal.timeout(15000)]),
+    (attempt) =>
+      startHostCommand(
+        ["catalog"],
+        attempt ? `${name}-retry-${attempt}` : name,
+        env,
+      ),
+  );
 }
 async function startSuiteHost(retiredPid) {
   const ownedMacosPty = Boolean(suiteEnv.SWB_FIRMWARE_E2E_MACOS_PTY);
@@ -106,15 +114,13 @@ async function startSuiteHost(retiredPid) {
     cancellation.signal,
     retiredPid,
   );
-  await hostCommand(
-    ["catalog"],
-    "host-ready",
-    AbortSignal.any([cancellation.signal, AbortSignal.timeout(15000)]),
-  );
+  await checkSuiteCatalog(suiteHost, "host-ready", suiteEnv);
 }
 async function stopSuiteHost(host = suiteHost, env = suiteEnv, name = "host") {
   await waitForSuiteHost(host, env.SWB_PROFILE, AbortSignal.timeout(2000));
-  await hostCommand(["host", "stop"], `${name}-stop`, undefined, env);
+  const command = startHostCommand(["host", "stop"], `${name}-stop`, env);
+  await waitOwned(command, AbortSignal.timeout(15000));
+  await stopOwned(command);
   await waitForSuiteHostExit(host);
 }
 try {
@@ -604,12 +610,7 @@ try {
       lanCallerEnv.SWB_PROFILE,
       cancellation.signal,
     );
-    await hostCommand(
-      ["catalog"],
-      "caller-host-ready",
-      AbortSignal.any([cancellation.signal, AbortSignal.timeout(15000)]),
-      lanCallerEnv,
-    );
+    await checkSuiteCatalog(lanCaller, "caller-host-ready", lanCallerEnv);
   }
   const hostDiscovery = () =>
     JSON.parse(

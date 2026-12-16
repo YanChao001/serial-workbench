@@ -533,16 +533,32 @@ internal static class TerminalPickerWindow
         var observation = Stopwatch.StartNew();
         IntPtr edit = IntPtr.Zero;
         IntPtr button = IntPtr.Zero;
-        do
+        // The shell can replace the filename edit during initialization. Observe the
+        // same controls twice before sending input, without activating another window.
+        bool stable = false;
+        while (observation.Elapsed.TotalSeconds < 5)
         {
-            edit = FileNameEdit(dialog, pid, save, suggestedFileName);
-            button = GetDlgItem(dialog, ConfirmButtonId);
-            if (edit != IntPtr.Zero && BelongsTo(button, pid) && WindowClass(button) == "Button") break;
-            button = IntPtr.Zero;
+            if (!BelongsTo(dialog, pid) || !BelongsTo(owner, pid) || GetWindow(dialog, OwnerWindow) != owner)
+                throw new InvalidOperationException("The " + action + " dialog changed ownership.");
+            IntPtr foreground = GetForegroundWindow();
+            if (foreground != IntPtr.Zero && foreground != dialog && foreground != owner)
+                throw new InvalidOperationException("Another window took focus before " + action + ".");
+            IntPtr currentEdit = FileNameEdit(dialog, pid, save, suggestedFileName);
+            IntPtr currentButton = GetDlgItem(dialog, ConfirmButtonId);
+            bool ready = foreground == dialog && GetForegroundWindow() == dialog &&
+                BelongsTo(currentEdit, pid) && IsChild(dialog, currentEdit) && IsWindowEnabled(currentEdit) &&
+                BelongsTo(currentButton, pid) && WindowClass(currentButton) == "Button";
+            if (ready && currentEdit == edit && currentButton == button)
+            {
+                stable = true;
+                break;
+            }
+            edit = ready ? currentEdit : IntPtr.Zero;
+            button = ready ? currentButton : IntPtr.Zero;
             Thread.Sleep(50);
-        } while (observation.Elapsed.TotalSeconds < 5 && GetForegroundWindow() == dialog);
-        if (button == IntPtr.Zero)
-            throw new InvalidOperationException("Missing filename edit or confirmation button. Native inputs: " + NativeInputControls(dialog, pid));
+        }
+        if (!stable)
+            throw new InvalidOperationException("The owned " + action + " dialog did not settle. Native inputs: " + NativeInputControls(dialog, pid));
 
         if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner || !BelongsTo(edit, pid))
             throw new InvalidOperationException("The owned " + action + " dialog lost foreground focus before entering the path.");

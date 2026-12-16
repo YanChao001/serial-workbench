@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { waitOwned } from "./process.mjs";
+import { stopOwned, waitOwned } from "./process.mjs";
 
 /** discovery 只用于核对本轮持有的 PID；就绪还必须通过 CLI 的正常认证。 */
 export async function waitForSuiteHost(host, profile, signal, retiredPid) {
@@ -27,6 +27,43 @@ export async function waitForSuiteHost(host, profile, signal, retiredPid) {
     await delay(50, undefined, { signal });
   }
   throw new Error("Owned Host discovery did not become ready");
+}
+
+// 目录读取期间内置动作可能完成注册。只在同一 Host 上重新发起只读查询。
+export async function probeSuiteCatalog(host, profile, signal, start) {
+  for (let attempt = 0; ; attempt++) {
+    await waitForSuiteHost(host, profile, signal);
+    const command = start(attempt);
+    let output = "";
+    command.child.stdout.setEncoding("utf8").on("data", (text) => {
+      // 成功目录可能很大，仅保留完整的小型错误回执。
+      if (output !== null)
+        output = output.length + text.length <= 4096 ? output + text : null;
+    });
+    try {
+      await waitOwned(command, signal);
+      return;
+    } catch (error) {
+      if (
+        !output ||
+        signal.aborted ||
+        command.child.exitCode !== 4 ||
+        attempt >= 2
+      )
+        throw error;
+      let reply;
+      try {
+        reply = JSON.parse(output);
+      } catch {
+        throw error;
+      }
+      if (reply?.ok !== false || reply.error?.code !== "CATALOG_CHANGED")
+        throw error;
+    } finally {
+      await stopOwned(command);
+    }
+    await delay(100, undefined, { signal });
+  }
 }
 
 export async function waitForSuiteHostExit(host, signal) {
