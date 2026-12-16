@@ -41,6 +41,7 @@ import {
   workspaceViewNames,
 } from "./workspace-model";
 import { resolveRecentDevice } from "./connection-presets";
+import { SerialTopology } from "./serial-topology";
 import { formatSerialLine } from "./serial-configuration";
 
 export type DeviceLibraryLabels = Record<
@@ -52,6 +53,7 @@ export type DeviceLibraryLabels = Record<
   | "usbPid"
   | "serialNumber"
   | "topologyPath"
+  | "serialTopology"
   | "identityEvidence"
   | "deviceSource"
   | "portSerialNumber"
@@ -458,6 +460,17 @@ function LibraryContent({
                 key={`${selectedDevice.hostId}:${selectedDevice.deviceId}`}
                 device={selectedDevice}
                 labels={labels}
+              />
+            )}
+            {selectedDevice && !devicesStale && (
+              <SerialTopology
+                key={selectedDevice.hostId}
+                devices={devices}
+                selected={selectedDevice}
+                label={labels.serialTopology}
+                onSelect={(device) =>
+                  setActiveDevice(`${device.hostId}:${device.deviceId}`)
+                }
               />
             )}
           </div>

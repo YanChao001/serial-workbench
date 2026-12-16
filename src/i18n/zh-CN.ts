@@ -1432,6 +1432,7 @@ export const zhCN = {
   "workbench.tools.usbVid": "USB VID",
   "workbench.tools.usbPid": "USB PID",
   "workbench.tools.serialNumber": "序列号",
+  "workbench.tools.serialTopology": "串口拓扑",
   "workbench.tools.topologyPath": "拓扑路径",
   "workbench.tools.identityEvidence": "身份依据",
   "workbench.tools.deviceIdentity": "设备身份",

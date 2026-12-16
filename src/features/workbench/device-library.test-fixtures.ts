@@ -27,6 +27,7 @@ export const deviceLabels = {
   usbPid: "USB PID",
   serialNumber: "Serial number",
   topologyPath: "Topology path",
+  serialTopology: "Serial port topology",
   identityEvidence: "Identity evidence",
   recentConnections: "Recent connections",
   favorites: "Favorites",

@@ -1557,6 +1557,7 @@ export const en = {
   "workbench.tools.usbVid": "USB VID",
   "workbench.tools.usbPid": "USB PID",
   "workbench.tools.serialNumber": "Serial number",
+  "workbench.tools.serialTopology": "Serial port topology",
   "workbench.tools.topologyPath": "Topology path",
   "workbench.tools.identityEvidence": "Identity evidence",
   "workbench.tools.deviceIdentity": "Device identity",
