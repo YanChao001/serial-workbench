@@ -115,7 +115,7 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 启用后台运行和托盘提醒，武装通知规则后关闭面板。在桌面设置关闭后台运行，再让对端触发规则。核对应用内消息和重开面板后的 RX 范围，托盘状态应为已跳过，原生通知请求应为零。保留后台运行时复验只请求一次。
 
-工具窗先列目标会话，再给规则编辑器。定义错误紧随编辑器，成功验证后在操作按钮前展示条件、效果和时限。载入、保存、武装与停止共用工具窗小尺寸。宽窗按钮并排，窄窗自然换行。接纳、武装、取消与结果放在独立状态区，长操作标识和通知消息在区内换行。显式武装时将初始状态带入可见范围，键盘焦点留在原来的控件。命令效果使用当前 Host 目录的动作类型和目标。在宽窄窗都把未登记、不能从会话执行或应改用专用效果的提示紧贴定义字段。错误沿用主题语义色和现有字号，自然换行并关联键盘焦点。在可用命令点击武装后，沿用下方任务状态区反馈当前授权结果。编辑和保存仍可继续，窄窗按钮依旧按空间换行。
+工具窗先列目标会话，再给规则编辑器。定义错误紧随编辑器，成功验证后在操作按钮前展示条件、效果和时限。载入、保存、武装与停止共用工具窗小尺寸。宽窗按钮并排，窄窗自然换行。接纳、武装、取消与结果放在独立状态区，长操作标识和通知消息在区内换行。显式武装时将初始状态带入可见范围，键盘焦点留在原来的控件。命令预览列出具体动作 ID，按当前 Host 目录核对类型和目标。正则语法错误、定长帧未声明 `startAtBoundary: true`、通知为空或效果含多余字段时，禁止武装。在宽窄窗都把未登记、不能从会话执行或应改用专用效果的提示紧贴定义字段。错误沿用主题语义色和现有字号，自然换行并关联键盘焦点。在可用命令点击武装后，沿用下方任务状态区反馈当前授权结果。编辑和保存仍可继续，窄窗按钮依旧按空间换行。
 
 ```text
 宽窗                                  窄窗
@@ -134,7 +134,9 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 分别在权限预检和 Host 接纳回执期间停止。预检中止后没有派发请求，已派发时等待确切的操作标识再申请取消。关闭面板后切到设置，等候通知并重开面板核对来源。再验证任务结果早于接纳回执到达，以及关闭面板时已发起的取消继续结算。
 
-定向软件验证使用 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs` 和 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1`。隔离原生环境沿用随包自动化首次登记与重启专项，真实设备与发行分别收集独立证据。
+定向软件验证使用 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs` 和 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1`。内存 SQLite 测试对端按 Host、会话和代次回查写入。转交期间重复武装只写一行，模拟拒权后行数不变。
+
+将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向已验证的运行时资源目录，运行 `cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture --test-threads=1`。两个独立授权客户端在同一会话武装同一条件，第二方自行读取 `already_armed`，首方命中 6 字节 `ALARM\n`，确认 `ACK\n` 写入回执归属原规则和原会话。
 
 带固定 Node 布局的生产 Host 使用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。在配对浏览器武装规则后关闭面板，确认放弃未保存的定义。向 Virtual Echo 发送带起始换行的 `RULE:BENCH` 行，重开面板查看同一任务和命令序列回执。用 CLI 核对两个操作的共同根、会话代次、规则命中的 11 字节来源，以及序列一次写出并匹配的 `RULE:ACK`。将 `workspace.save` 设为规则效果，核对 420 像素宽窗提示目标不支持，武装按钮不可用，WebSocket 没有发送该规则，工作区内容和修订保持一致。浏览器夹具还验证未登记和保留动作的提示、精确会话参数的 Host 预检、拒权后保留草稿，以及修正定义时清除旧反馈。`receipt.json` 的 `ruleCommand` 保留配对证据。单独的写库插件、实机对端和发行安装仍按本项验收。
 
