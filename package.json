@@ -122,6 +122,7 @@
     "@wdio/mocha-framework": "^9.32.0",
     "@wdio/spec-reporter": "^9.32.0",
     "ajv": "^8.0.0",
+    "asciinema-player": "3.19.0",
     "esbuild": "0.28.2",
     "eslint": "^10.13.0",
     "eslint-plugin-react-hooks": "^7.1.1",
