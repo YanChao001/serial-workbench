@@ -3984,6 +3984,8 @@ export const en = {
   "workbench.alarm.consecutive": "Consecutive samples",
   "workbench.alarm.hint":
     "Only new frames count, even when the chart is paused. Trigger at or above the limit. Recover below the limit at or below the limit minus hysteresis. Both require consecutive valid samples.",
+  "workbench.alarm.missingField":
+    "Select the {field} channel again or choose another monitored field and check the threshold.",
   "workbench.alarm.invalid":
     "Select a field and enter a limit, nonnegative hysteresis and 1–10,000 consecutive samples.",
   "workbench.alarm.tray":

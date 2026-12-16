@@ -3639,6 +3639,8 @@ export const zhCN = {
   "workbench.alarm.consecutive": "连续样本数",
   "workbench.alarm.hint":
     "仅监测启动后的新帧，暂停看图时继续监测。连续达到上限即报警。恢复需连续低于上限且不高于上限减滞回值。",
+  "workbench.alarm.missingField":
+    "请重新勾选通道 {field}，或改选监测字段并核对上限。",
   "workbench.alarm.invalid":
     "请选择字段，填写上限、非负滞回值和 1 至 10,000 的整数样本数。",
   "workbench.alarm.tray":
