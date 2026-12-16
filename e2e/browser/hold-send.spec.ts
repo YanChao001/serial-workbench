@@ -276,6 +276,11 @@ test("a released hold keeps its pending receipt and distinguishes unknown bytes 
   await expect(button).toBeFocused();
   await page.keyboard.up("Space");
   await expect(busy).toBeDisabled();
+  await page.clock.runFor(200);
+  await expect(busy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  expect(await calls()).toHaveLength(2);
   await details.click();
   await expect(receipt).toContainText("manual-tx-2");
   await expect(receipt).toContainText("Queued");

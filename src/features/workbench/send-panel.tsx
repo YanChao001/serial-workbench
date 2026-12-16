@@ -48,6 +48,7 @@ import {
   WorkbenchNotice,
 } from "./workbench-notice";
 import { matchesOperationUpdate } from "@/lib/host-target";
+import { isMacOS } from "@/lib/platform";
 import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorCode } from "@/lib/native-error";
 import { formatByteSize } from "./metric-format";
@@ -1189,7 +1190,7 @@ export function SendPanel({
             ref={draftInput}
             id={`${id}-draft`}
             spellCheck={false}
-            aria-keyshortcuts={lineInput ? "Enter" : undefined}
+            aria-keyshortcuts={`${lineInput ? "Enter " : ""}${isMacOS() ? "Meta" : "Control"}+Enter`}
             placeholder={lineInput ? labels.lineHint : undefined}
             data-surface="transparent"
             onValueChange={(value) => {
@@ -1270,11 +1271,9 @@ export function SendPanel({
           aria-busy={hold.holding || busy || undefined}
           aria-describedby={`${id}-send-reason`}
           data-holding={hold.holding || undefined}
+          aria-disabled={(busy && !hold.holding) || undefined}
           disabled={
-            disabled ||
-            preview.invalid ||
-            !preview.prepared?.byteLength ||
-            (busy && !hold.holding)
+            disabled || preview.invalid || !preview.prepared?.byteLength
           }
         >
           {hold.holding ? (
