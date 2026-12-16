@@ -149,7 +149,7 @@ await task.streams.followSession(params, {
 
 连接扩展在 manifest 的 `contributes.transports` 声明设备目标及权限。后台使用 `context.transports.register(actionId, open)` 登记，`open({ params, signal })` 返回实际连接。Host 为连接管理会话代次、收发及 Raw 游标。处理器按 `maxBytes` 与 `waitMs` 拉取输入，空数组表示本次等待没有数据，`null` 表示输入结束。写入返回已确认接纳的连续前缀字节数。关闭函数应可重复调用，并等待底层资源实际关闭。[TCP 参考包](./examples/reference-transport/)支持连接或监听单个对端。
 
-[本机管道参考包](./examples/reference-pipe/)只连接已有对端。调用 `reference.pipe.transport` 时仅传 `endpoint`。Windows 填管道短名（如 `swb-demo`），由插件添加本机管道前缀。Linux 和 macOS 填 Unix 域流套接字绝对路径（如 `/tmp/swb-demo/peer`）。使用自己控制的对端。插件不创建监听器，也不删除对端文件。
+[本机管道参考包](./examples/reference-pipe/)只连接已有对端。加载后在工作台选择「本机管道」，输入 Host 所在计算机的端点，不需要填写 JSON 或串口参数。调用 `reference.pipe.transport` 时仅传 `endpoint`。Windows 填管道短名（如 `swb-demo`），由插件添加本机管道前缀。Linux 和 macOS 填 Unix 域流套接字绝对路径（如 `/tmp/swb-demo/peer`）。使用自己控制的对端。插件不创建监听器，也不删除对端文件。
 
 运行 `pnpm plugin-sdk:fixture` 构建示例。打包时将 `.cache/plugin-sdk/examples/reference-pipe/main.js` 作为清单指定的 `dist/main.mjs`。运行 `node --test scripts/reference-pipe.test.mjs` 可直接验证参考实现，无需安装插件。
 

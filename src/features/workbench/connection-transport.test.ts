@@ -33,6 +33,18 @@ it("does not report placeholder capabilities or reuse another target's session",
     );
   }
 });
+it("offers a pipe form only for the declared transport and package", () => {
+  const pipe = {
+    ...device,
+    driver: "reference.pipe",
+    systemName: "reference.pipe.transport",
+  };
+  expect(transportFormFor(pipe)?.title).toBe("pipeConnection.title");
+  expect(hasSerialSettings(pipe)).toBe(false);
+  expect(transportFormFor({ ...pipe, driver: "other" })).toBeUndefined();
+  expect(transportFormFor({ ...pipe, systemName: "other" })).toBeUndefined();
+});
+
 it("keeps the initial RFC 2217 parameters only for the matching provider and package", () => {
   const rfc = {
     ...device,
