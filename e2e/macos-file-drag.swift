@@ -98,8 +98,16 @@ struct MacFileDrag {
                   x.isFinite, y.isFinite, endX.isFinite, abs(endX - x) > 14 else {
                 fail("Expected the isolated foreground workbench PID and a horizontal tab drag.")
             }
+            // WebDriver clicks do not move the system pointer. Restore it after mouse-up
+            // so resizing the workbench cannot leave it hovering over the tab toolbar.
+            guard let original = CGEvent(source: nil)?.location,
+                  let restore = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                                        mouseCursorPosition: original, mouseButton: .left) else {
+                fail("Could not preserve the pointer position.")
+            }
             dragPointer(from: CGPoint(x: x, y: y), to: CGPoint(x: endX, y: y),
                         beginOffset: endX < x ? -14 : 14)
+            restore.post(tap: .cgSessionEventTap)
             print("session-drag-complete")
             return
         }

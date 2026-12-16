@@ -761,8 +761,42 @@ export function workbenchChecks() {
     await browser.waitUntil(() => waitField.isFocused(), {
       timeoutMsg: "Read wait did not receive focus after configuration",
     });
+    await browser.execute(() => {
+      const dialog = document.querySelector("[role=dialog]");
+      const layers = () =>
+        document.querySelectorAll("[role=tooltip], [role=listbox], [role=menu]")
+          .length;
+      dialog.dataset.layersBeforeEscape = String(layers());
+      window.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.key !== "Escape") return;
+          queueMicrotask(() => {
+            dialog.dataset.escape = JSON.stringify({
+              prevented: event.defaultPrevented,
+              layers: layers(),
+            });
+          });
+        },
+        { capture: true, once: true },
+      );
+    });
     await browser.keys(Key.Escape);
-    await $("[role=dialog]").waitForExist({ reverse: true });
+    try {
+      await $("[role=dialog]").waitForExist({ reverse: true });
+    } catch (cause) {
+      const state = await browser.execute(() =>
+        [...document.querySelectorAll("[role=dialog]")].map((dialog) => ({
+          state: dialog.dataset.state,
+          before: dialog.dataset.layersBeforeEscape,
+          escape: dialog.dataset.escape,
+          focused: document.hasFocus(),
+        })),
+      );
+      throw new Error("Configuration Escape: " + JSON.stringify(state), {
+        cause,
+      });
+    }
     await openTool("Control lines and receipts");
     await $(
       "//*[@role='tab'][starts-with(normalize-space(), 'Receipt (')]",
