@@ -109,6 +109,42 @@ it("adds files in selection order and requires unique wire names before explicit
   );
 });
 
+it("shows exact file and batch overages and rechecks the remaining selection", async () => {
+  const full = Array.from({ length: 4 }, (_, i) =>
+    file(String(i), i + ".bin", "67108864"),
+  );
+  const { user, host } = fixture(ymodemSend, [
+    ...full,
+    file("extra", "extra.bin", "1"),
+    file("large", "large.bin", "67108865"),
+    file("bad", "bad.bin", "?"),
+  ]);
+  const add = screen.getByRole("button", { name: "Add file" });
+  const start = screen.getByRole("button", { name: "Send batch with YMODEM" });
+  for (const _file of full) await user.click(add);
+  expect(start).toBeEnabled();
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "4 of 32 files, 268,435,456 B",
+  );
+  await user.click(add);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "268,435,457 B (1 B over limit)",
+  );
+  expect(start).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Remove extra.bin" }));
+  expect(start).toBeEnabled();
+  await user.click(add);
+  expect(screen.getByText("67,108,865 B (1 B over limit)")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Remove 0.bin" }));
+  await user.click(screen.getByRole("button", { name: "Remove 1.bin" }));
+  expect(start).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Remove large.bin" }));
+  await user.click(add);
+  expect(screen.getByRole("status")).toHaveTextContent("Size unavailable");
+  expect(start).toBeDisabled();
+  expect(host.invoke).not.toHaveBeenCalled();
+});
+
 it("binds the folder on explicit receive and displays earlier saves after cancellation", async () => {
   const directory = file("folder", "Downloads", "0");
   const saved = file("saved", "done.bin", "3");

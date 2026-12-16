@@ -31,6 +31,10 @@ test("YMODEM submits two ordered sources only after a valid explicit start", asy
   await add.click();
   const names = panel.getByRole("textbox", { name: "Name on peer" });
   await expect(names).toHaveCount(2);
+  await expect(
+    panel.getByRole("status").filter({ hasText: "2 of 32 files" }),
+  ).toContainText("1,025 B");
+  await expect(panel.getByRole("listitem").nth(1)).toContainText("0 B");
   await expect(names.nth(0)).toHaveValue("payload.bin");
   await expect(names.nth(1)).toHaveAttribute("aria-invalid", "true");
   await expect(start).toBeDisabled();
@@ -77,9 +81,26 @@ test("YMODEM chooses a scoped save folder in the Chinese dark narrow workbench",
     language: "zh",
     theme: "dark",
     batchDirectory: directory,
+    batchSources: [
+      transferFile(
+        "oversize",
+        "firmware-revision-2026-test-image.bin",
+        "67108865",
+      ),
+    ],
   });
   await dialog.getByRole("tab", { name: "YMODEM" }).click();
   const panel = dialog.getByRole("tabpanel", { name: "YMODEM" });
+  await panel.getByRole("button", { name: "添加文件" }).click();
+  await expect(panel.getByRole("listitem")).toContainText(
+    "67,108,865 B（超出 1 B）",
+  );
+  await expect(
+    panel.getByRole("button", { name: "用 YMODEM 批量发送" }),
+  ).toBeDisabled();
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
   const receive = panel.getByRole("radio", { name: "接收", exact: true });
   await panel
     .getByRole("radio", { name: "发送", exact: true })
@@ -106,7 +127,7 @@ test("YMODEM chooses a scoped save folder in the Chinese dark narrow workbench",
         actionId.endsWith(".ymodem-receive"),
       ),
     })),
-  ).toEqual({ choice: ["protocolDirectory"], submitted: [] });
+  ).toEqual({ choice: ["source", "protocolDirectory"], submitted: [] });
   await start.click();
   await expect
     .poll(() =>
