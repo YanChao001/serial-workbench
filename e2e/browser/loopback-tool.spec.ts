@@ -15,6 +15,17 @@ const spec = builtinAutomation.contributes.actions.find(
 if (!validateActionSpec(spec))
   throw new Error("Missing signed loopback action");
 const capabilities = session().capabilities;
+const virtualParams = {
+  source: "virtual_echo",
+  frameBytes: 64,
+  count: 4,
+  seed: 1,
+  timeoutMs: 500,
+  wired: false,
+  startEventSeq: expect.any(String),
+  configurationRevision: "1",
+  sessionRevision: expect.any(String),
+};
 
 async function openLoopback(page: Page, title: string) {
   const menu = page.getByRole("button", {
@@ -182,17 +193,61 @@ test("virtual loopback runs three independent rounds from one explicit start", a
   for (const [round, call] of calls.entries()) {
     expect(call.target).toEqual(calls[0]!.target);
     expect(call.executionMode).toBe("independent");
-    expect(call.params).toMatchObject({
-      source: "virtual_echo",
-      frameBytes: 64,
-      count: 4,
-      seed: 1,
-      wired: false,
-      configurationRevision: "1",
+    expect(call.params).toEqual({
+      ...virtualParams,
       sessionRevision: String(1 + 3 * round),
     });
-    expect(call.params).not.toHaveProperty("rounds");
   }
+});
+
+test("virtual loopback stops between rounds and can restart with a shorter interval", async ({
+  page,
+}, info) => {
+  const { dialog } = await openVirtualLoopback(page);
+  await page.setViewportSize({ width: 420, height: 570 });
+  const rounds = dialog.getByRole("spinbutton", { name: "Test rounds" });
+  const interval = dialog.getByRole("spinbutton", {
+    name: "Round interval (s)",
+  });
+  const start = dialog.getByRole("button", { name: "Run self-test" });
+  await expect(interval).toBeHidden();
+  await rounds.fill("2");
+  await expect(interval).toHaveValue("0");
+  for (const invalid of ["-1", "0.5", "3601"]) {
+    await interval.fill(invalid);
+    await expect(start).toBeDisabled();
+  }
+  await interval.fill("3600");
+  await expect(start).toBeEnabled();
+  await interval.fill("60");
+  await start.click();
+  await expect(
+    dialog.getByText("Waiting 60 s before round 2."),
+  ).toBeInViewport();
+  await expect(
+    dialog.getByRole("button", { name: "Stop", exact: true }),
+  ).toBeInViewport();
+  const complete = dialog.getByText("Loopback measurement complete");
+  await expect(complete).toBeHidden();
+  await dialog.screenshot({ path: info.outputPath("interval.png") });
+  expect(await starts(page)).toHaveLength(1);
+  await dialog.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(start).toBeEnabled({ timeout: 2000 });
+  await expect(dialog.getByText(/Series ended early/)).toBeVisible();
+  expect(await starts(page)).toHaveLength(1);
+
+  await expect(complete).toBeHidden();
+  await interval.fill("1");
+  await start.click();
+  await expect(dialog.getByText(/Rounds completed 2 \/ 2/)).toBeVisible();
+  await expect(complete).toBeVisible();
+  const calls = await starts(page);
+  expect(calls).toHaveLength(3);
+  for (const [index, call] of calls.entries())
+    expect(call.params).toEqual({
+      ...virtualParams,
+      sessionRevision: String(1 + 3 * index),
+    });
 });
 
 for (const interrupt of ["stop", "configuration", "revision"] as const) {

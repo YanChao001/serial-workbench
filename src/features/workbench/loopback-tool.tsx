@@ -5,6 +5,7 @@ import {
   type StreamItem,
   type Target,
 } from "@serial-workbench/contracts";
+import { delayWithSignal } from "@serial-workbench/host-client";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
 import {
   matchesSessionOperation,
@@ -22,7 +23,7 @@ import type {
   HostInvocation,
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { formatByteSize } from "./metric-format";
+import { formatByteSize, formatElapsedTime } from "./metric-format";
 import { reviewLoopback } from "./loopback-review";
 
 export const loopbackAction = "swb.builtin.automation.loopback";
@@ -225,8 +226,9 @@ type Round = Pick<
   | "bitErrors"
   | "latencyMs"
   | "throughputBytesPerSecond"
->;
+> & { elapsedMs: number };
 const maxRounds = 100;
+const maxInterval = 3600;
 
 export function LoopbackTool({
   access,
@@ -239,6 +241,9 @@ export function LoopbackTool({
 }) {
   const { t, language } = useI18n();
   const [draft, setDraft] = useState<Record<Field, string>>(initial);
+  const [intervalDraft, setIntervalDraft] = useState("0");
+  const [waitingRound, setWaitingRound] = useState<number>();
+  const intervalRequest = useRef<AbortController | null>(null);
   const [roundDraft, setRoundDraft] = useState("1");
   const [series, setSeries] = useState<{ total: number; rows: Round[] }>();
   const [samples, setSamples] = useState<Record<string, string>>({});
@@ -253,6 +258,7 @@ export function LoopbackTool({
   const [notice, setNotice] = useState<{
     error: unknown;
     cancelled?: boolean;
+    nextRound?: boolean;
   }>();
   const [result, setResult] = useState<{ id: string; report: Result }>();
   const startRequest = useRef<AbortController | null>(null);
@@ -260,6 +266,7 @@ export function LoopbackTool({
   useEffect(
     () => () => {
       sampleRequest.current?.abort();
+      intervalRequest.current?.abort();
       startRequest.current?.abort();
       stopRequest.current?.abort();
     },
@@ -339,7 +346,10 @@ export function LoopbackTool({
     return () => controller.abort();
   }, [id, submitted]);
   useEffect(() => {
-    if (!access) stopRequested.current = true;
+    if (!access) {
+      stopRequested.current = true;
+      intervalRequest.current?.abort();
+    }
   }, [access]);
 
   const settings = {
@@ -362,11 +372,16 @@ export function LoopbackTool({
   const badRounds =
     virtual &&
     (!/^[0-9]+$/.test(roundDraft) || rounds < 1 || rounds > maxRounds);
+  const multiRound = virtual && !badRounds && rounds > 1;
+  const interval = multiRound ? Number(intervalDraft) : 0;
+  const badInterval =
+    multiRound && (!/^[0-9]+$/.test(intervalDraft) || interval > maxInterval);
   const busy = running || active;
   const canStart =
     access &&
     !busy &&
     !badRounds &&
+    !badInterval &&
     !invalid &&
     !durationInvalid &&
     (!physical || wired);
@@ -386,6 +401,7 @@ export function LoopbackTool({
   const number = (value: number | null) =>
     value === null ? t("loopback.notMeasured") : formatter.format(value);
 
+  const incompleteSeries = series && series.rows.length < series.total;
   const readings = Object.values(samples);
   const peak = readings.reduce<string | undefined>(
     (max, value) =>
@@ -405,6 +421,7 @@ export function LoopbackTool({
     setNotice(undefined);
     setInterrupting(false);
     setRunning(true);
+    const startedAt = performance.now();
     const rows: Round[] = [];
     const ids = new Set<string>();
     let readMetrics = access.metrics;
@@ -431,7 +448,8 @@ export function LoopbackTool({
         const input = await access.prepare(
           { ...settings, wired: physical && wired },
           signal,
-          round > 0,
+          // 上次测试也会取得并释放租约，显式重启时同样需要刷新虚拟会话版本。
+          round > 0 || (virtual && submitted !== undefined),
         );
         signal.throwIfAborted();
         if (stopRequested.current) break;
@@ -485,6 +503,7 @@ export function LoopbackTool({
             "Inconsistent loopback series report",
           );
         rows.push({
+          elapsedMs: Math.floor(performance.now() - startedAt),
           runTag,
           sentBytes,
           comparedBits,
@@ -495,9 +514,24 @@ export function LoopbackTool({
         setSeries({ total: rounds, rows: [...rows] });
         void sampleMemory(runTag);
         if (stopRequested.current) break;
+        if (interval && round + 1 < rounds) {
+          // 只取消轮间等待。已接纳的操作仍按原任务回执结算。
+          const pause = new AbortController();
+          intervalRequest.current = pause;
+          setWaitingRound(round + 2);
+          try {
+            await delayWithSignal(interval * 1000, pause.signal);
+          } catch (error) {
+            if (!pause.signal.aborted) throw error;
+          } finally {
+            intervalRequest.current = null;
+            if (!signal.aborted) setWaitingRound(undefined);
+          }
+          if (stopRequested.current || signal.aborted) break;
+        }
       }
     } catch (error) {
-      if (!signal.aborted) setNotice({ error });
+      if (!signal.aborted) setNotice({ error, nextRound: rows.length > 0 });
     } finally {
       if (startRequest.current === request) startRequest.current = null;
       if (!signal.aborted) {
@@ -510,6 +544,7 @@ export function LoopbackTool({
   function stop() {
     stopRequested.current = true;
     setInterrupting(true);
+    intervalRequest.current?.abort();
     if (!starting && active && operation) void cancel(operation);
   }
 
@@ -575,6 +610,23 @@ export function LoopbackTool({
               />
             </label>
           )}
+          {multiRound && (
+            <label className="workbench-form-row">
+              <span>{t("loopback.interval")}</span>
+              <Input
+                type="number"
+                min={0}
+                max={maxInterval}
+                step={1}
+                value={intervalDraft}
+                disabled={busy}
+                aria-invalid={badInterval || undefined}
+                onChange={(event) =>
+                  setIntervalDraft(event.currentTarget.value)
+                }
+              />
+            </label>
+          )}
         </div>
         {physical && (
           <label className="flex items-start gap-2">
@@ -589,6 +641,10 @@ export function LoopbackTool({
         {badRounds ? (
           <p role="status">
             {t("loopback.invalid", { min: 1, max: maxRounds })}
+          </p>
+        ) : badInterval ? (
+          <p role="status">
+            {t("loopback.invalid", { min: 0, max: maxInterval })}
           </p>
         ) : invalid ? (
           <p role="status">
@@ -606,7 +662,14 @@ export function LoopbackTool({
             })}
           </p>
         )}
-        {virtual && rounds > 1 && <p>{t("loopback.seriesHint")}</p>}
+        {multiRound && <p>{t("loopback.seriesHint")}</p>}
+        {interval > 0 && !badInterval && (
+          <p>
+            {t("loopback.waitTotal", {
+              time: formatElapsedTime(String((rounds - 1) * interval * 1000)),
+            })}
+          </p>
+        )}
         {series && (
           <div className="grid gap-1 tabular-nums">
             <p role="status">
@@ -649,6 +712,10 @@ export function LoopbackTool({
                 >
                   {series.rows.map((row) => (
                     <li key={row.runTag}>
+                      {t("loopback.elapsed", {
+                        time: formatElapsedTime(String(row.elapsedMs)),
+                      })}{" "}
+                      ·{" "}
                       {t("loopback.roundRow", {
                         tag: row.runTag,
                         errors: row.bitErrors,
@@ -666,9 +733,6 @@ export function LoopbackTool({
                   ))}
                 </ol>
               </details>
-            )}
-            {!running && series.rows.length < series.total && (
-              <p>{t("loopback.seriesEnded")}</p>
             )}
           </div>
         )}
@@ -779,6 +843,11 @@ export function LoopbackTool({
           </div>
         )}
       </div>
+      {waitingRound && (
+        <p role="status">
+          {t("loopback.waiting", { seconds: interval, round: waitingRound })}
+        </p>
+      )}
       {starting && <p role="status">{t("loopback.starting")}</p>}
       {active && (
         <p role="status">
@@ -797,15 +866,18 @@ export function LoopbackTool({
         <p role="status" className="wrap-anywhere">
           {notice.cancelled
             ? t("loopback.cancelled")
-            : series?.rows.length &&
-                !running &&
-                series.rows.length < series.total &&
+            : notice.nextRound &&
                 nativeErrorCode(notice.error) === "AUTOMATION_SESSION_CHANGED"
               ? t("loopback.nextRoundChanged")
               : nativeErrorText(notice.error, t)}
         </p>
       )}
-      {report && <p role="status">{t(`loopback.outcome.${report.outcome}`)}</p>}
+      {incompleteSeries && !running && (
+        <p role="status">{t("loopback.seriesEnded")}</p>
+      )}
+      {report && (!incompleteSeries || report.outcome !== "completed") && (
+        <p role="status">{t(`loopback.outcome.${report.outcome}`)}</p>
+      )}
       <div className="workbench-tool-footer">
         <Button type="button" onClick={() => void start()} disabled={!canStart}>
           {t("loopback.start")}
@@ -816,7 +888,7 @@ export function LoopbackTool({
           onClick={stop}
           disabled={
             (!active && (!running || rounds === 1 || interrupting)) ||
-            !access?.cancel ||
+            (!access?.cancel && !waitingRound) ||
             (stopping !== undefined && stopping === id) ||
             operation?.state === "cancel_requested"
           }

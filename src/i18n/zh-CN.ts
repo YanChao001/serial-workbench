@@ -2373,6 +2373,10 @@ export const zhCN = {
   "loopback.duration": "帧数乘以每帧等待时间须在 15 秒以内。",
   "loopback.nextRoundChanged": "会话已变化或暂不可写，下一轮未提交。",
   "loopback.rounds": "测试轮数",
+  "loopback.interval": "轮间等待（秒）",
+  "loopback.waitTotal": "累计等待 {time}，不含测试用时。",
+  "loopback.waiting": "等待 {seconds} 秒后开始第 {round} 轮。",
+  "loopback.elapsed": "累计用时 {time}",
   "loopback.seriesHint":
     "逐轮核对报告后再启动下一轮。关闭面板后不再启动新一轮，已受理的任务仍可继续执行。",
   "loopback.roundProgress": "已完成 {done} / {total} 轮",
