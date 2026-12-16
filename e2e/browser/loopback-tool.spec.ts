@@ -3,6 +3,7 @@ import { validateActionSpec } from "../../packages/contracts/src/generated/valid
 import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import {
+  observations,
   seedWorkbenchFixture,
   waitForAutomationCancellation,
 } from "./workbench.fixture";
@@ -35,6 +36,13 @@ const starts = (page: Page) =>
     actionId,
   );
 
+const hostSamples = (page: Page) =>
+  page.evaluate(() =>
+    window.workbenchFixture.queryInputs.filter(
+      (query) => query.actionId === "host.metrics",
+    ),
+  );
+
 const openVirtualLoopback = async (
   page: Page,
   delayAutomationCheck?: number,
@@ -47,6 +55,7 @@ const openVirtualLoopback = async (
       fingerprint: { transport: "virtual", evidence: "unreliable" },
       capabilities,
     },
+    observations,
     automation: { action: spec, state: "ready", delayAutomationCheck },
   });
   await page.goto("./#/");
@@ -109,6 +118,7 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await expect(
     dialog.getByText("Insufficient raw data to check the full frame"),
   ).toHaveCount(4);
+  expect(await hostSamples(page)).toHaveLength(0);
   await dialog.screenshot({ path: info.outputPath("loopback-wide.png") });
   expect(await starts(page)).toEqual([
     expect.objectContaining({
@@ -136,15 +146,32 @@ test("virtual loopback runs three independent rounds from one explicit start", a
   await expect(rounds).toHaveValue("1");
   await rounds.fill("3");
   await expect(dialog.getByText("The test will send 768 B.")).toBeVisible();
+  expect(await hostSamples(page)).toHaveLength(0);
   expect(await starts(page)).toHaveLength(0);
   await dialog.getByRole("button", { name: "Run self-test" }).click();
   await expect(dialog.getByText(/Rounds completed 3 \/ 3/)).toBeVisible();
+  await expect(
+    dialog.getByText(/Host RSS.*rounds sampled.*104\.86 MB/),
+  ).toBeVisible();
+  const samples = await hostSamples(page);
+  expect(samples.length).toBeGreaterThan(0);
+  expect(samples.length).toBeLessThanOrEqual(3);
+  for (const { target } of samples)
+    expect(target).toEqual({
+      hostId: observations.hostMetrics.hostId,
+      kind: "host",
+      id: observations.hostMetrics.hostId,
+    });
   await dialog
     .getByText("Completed rounds · 768 B sent · 0 / 4608 bit errors")
     .click();
   const history = dialog.locator("details[open] li");
   await expect(history).toHaveCount(3);
   await expect(history.first()).toContainText("ab1234567890cdef");
+  await expect(history.first().getByText("Host RSS 104.86 MB")).toHaveAttribute(
+    "title",
+    observations.hostMetrics.rssBytes,
+  );
   await expect(history.last()).toContainText("ab1234567890cdf1");
   await expect(
     dialog.getByText("Run ab1234567890cdf1 · Seed 1 · 64 B per frame"),

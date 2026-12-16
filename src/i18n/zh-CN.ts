@@ -2376,6 +2376,10 @@ export const zhCN = {
   "loopback.roundProgress": "已完成 {done} / {total} 轮",
   "loopback.roundSummary":
     "已完成轮次 · 发送 {bytes} B · 误码 {errors} / {bits} 位",
+  "loopback.memoryTrend":
+    "Host 常驻内存 · 已采样 {count}/{total} 轮 · 首次 {first} → 末次 {last} · 采样峰值 {peak}",
+  "loopback.noMemorySamples": "暂无 Host 常驻内存样本。",
+  "loopback.memoryRow": "Host 常驻内存 {value}",
   "loopback.roundRow":
     "{tag} · 误码 {errors} / {bits} · 平均延迟（ms）{latency} · 吞吐（B/s）{rate}",
   "loopback.seriesEnded": "连续测试提前结束，不再启动后续轮次。",

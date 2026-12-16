@@ -39,14 +39,18 @@ const completed: Operation = {
   result: { kind: "reference", value: { resultRef: fileRef } },
 };
 
-function setup(includeMeasurements = true) {
+function setup(
+  includeMeasurements = true,
+  runTag = "ab1234567890cdef",
+  operationId = queued.operationId,
+) {
   vi.stubGlobal("crypto", webcrypto);
   const bytes = Buffer.from(
     JSON.stringify({
       outcome: "completed",
       source: "virtual_echo",
       seed: 1,
-      runTag: "ab1234567890cdef",
+      runTag,
       frameBytes: 64,
       sentBytes: 64,
       comparedBits: 384,
@@ -67,7 +71,11 @@ function setup(includeMeasurements = true) {
       ],
     }),
   );
+  const ref = { ...fileRef, id: operationId };
   const access = {
+    metrics: vi
+      .fn<(signal: AbortSignal) => Promise<{ rssBytes: string }>>()
+      .mockResolvedValue({ rssBytes: "1000000" }),
     target: queued.target,
     instanceEpoch: "1",
     source: "virtual_echo" as const,
@@ -78,11 +86,15 @@ function setup(includeMeasurements = true) {
       executionMode: "independent" as const,
       params: {},
     }),
-    invoke: vi.fn(async () => queued),
+    invoke: vi.fn(async (): Promise<Operation> => ({ ...queued, operationId })),
     cancel: vi.fn(async () => {}),
-    waitForOperation: vi.fn(async () => completed),
+    waitForOperation: vi.fn(async (): Promise<Operation> => ({
+      ...completed,
+      operationId,
+      result: { kind: "reference", value: { resultRef: ref } },
+    })),
     readFile: vi.fn(async () => ({
-      fileRef,
+      fileRef: ref,
       offset: "0",
       nextOffset: String(bytes.length),
       totalBytes: String(bytes.length),
@@ -189,6 +201,59 @@ function configureSeries() {
     target: { value: "3" },
   });
 }
+
+function seriesSetup() {
+  const { access, view } = setup();
+  for (let index = 1; index <= 3; index++) {
+    const round = setup(
+      true,
+      String(index).padStart(16, "0"),
+      "round-" + index,
+    ).access;
+    access.invoke.mockImplementationOnce(round.invoke);
+    access.waitForOperation.mockImplementationOnce(round.waitForOperation);
+    access.readFile.mockImplementationOnce(round.readFile);
+  }
+  const screenView = render(view([]));
+  configureSeries();
+  return { ...screenView, access };
+}
+
+it("shows the sampled peak separately from the first and last completed rounds", async () => {
+  const { access } = seriesSetup();
+  for (const rssBytes of ["2000000", "9000000", "3000000"])
+    access.metrics.mockResolvedValueOnce({ rssBytes });
+  fireEvent.click(start());
+  await screen.findByText(
+    /Host RSS · 3\/3 rounds sampled · First 2.00 MB → Last 3.00 MB · Sample peak 9.00 MB/,
+  );
+  expect(access.metrics).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the series running after metrics permission is denied without repeating the query", async () => {
+  const { access } = seriesSetup();
+  access.metrics.mockRejectedValueOnce({ code: "PERMISSION_DENIED" });
+  fireEvent.click(start());
+  await screen.findByText("Rounds completed 3 / 3");
+  expect(screen.getByText(en["loopback.noMemorySamples"])).toBeVisible();
+  expect(access.metrics).toHaveBeenCalledOnce();
+});
+
+it("never queues slow observations or attaches their replies to another series", async () => {
+  const { access } = seriesSetup();
+  const pending = pendingReply<{ rssBytes: string }>();
+  access.metrics.mockReturnValueOnce(pending.promise);
+  fireEvent.click(start());
+  await screen.findByText("Rounds completed 3 / 3");
+  expect(access.metrics).toHaveBeenCalledOnce();
+  fireEvent.click(start());
+  await screen.findByText(en["loopback.seriesEnded"]);
+  expect(access.metrics.mock.calls[0]![0].aborted).toBe(true);
+  pending.resolve({ rssBytes: "99000000" });
+  await pending.promise;
+  await screen.findByText(/Host RSS · 1\/1 rounds sampled · First 1.00 MB/);
+  expect(screen.queryByText(/99.00 MB/)).not.toBeInTheDocument();
+});
 
 it("stops before the next admission when the first result is still loading", async () => {
   const { access, view } = setup();

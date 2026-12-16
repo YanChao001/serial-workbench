@@ -22,6 +22,7 @@ import type {
   HostInvocation,
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
+import { formatByteSize } from "./metric-format";
 import { reviewLoopback } from "./loopback-review";
 
 export const loopbackAction = "swb.builtin.automation.loopback";
@@ -50,6 +51,7 @@ type Access = Pick<
   port: string;
   source: LoopbackSource;
   instanceEpoch: string;
+  metrics?: (signal: AbortSignal) => Promise<{ rssBytes: string }>;
   prepare(
     params: Settings & { wired: boolean },
     signal: AbortSignal,
@@ -239,6 +241,8 @@ export function LoopbackTool({
   const [draft, setDraft] = useState<Record<Field, string>>(initial);
   const [roundDraft, setRoundDraft] = useState("1");
   const [series, setSeries] = useState<{ total: number; rows: Round[] }>();
+  const [samples, setSamples] = useState<Record<string, string>>({});
+  const sampleRequest = useRef<AbortController | null>(null);
   const [running, setRunning] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
   const stopRequested = useRef(false);
@@ -255,6 +259,7 @@ export function LoopbackTool({
   const stopRequest = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
+      sampleRequest.current?.abort();
       startRequest.current?.abort();
       stopRequest.current?.abort();
     },
@@ -381,6 +386,13 @@ export function LoopbackTool({
   const number = (value: number | null) =>
     value === null ? t("loopback.notMeasured") : formatter.format(value);
 
+  const readings = Object.values(samples);
+  const peak = readings.reduce<string | undefined>(
+    (max, value) =>
+      max === undefined || BigInt(value) > BigInt(max) ? value : max,
+    undefined,
+  );
+
   async function start() {
     if (!canStart || !access || startRequest.current) return;
     const request = new AbortController();
@@ -395,6 +407,23 @@ export function LoopbackTool({
     setRunning(true);
     const rows: Round[] = [];
     const ids = new Set<string>();
+    let readMetrics = access.metrics;
+    // Only one observation in flight. A slow Host must never delay the next write.
+    async function sampleMemory(runTag: string) {
+      if (!readMetrics || sampleRequest.current) return;
+      const controller = new AbortController();
+      sampleRequest.current = controller;
+      try {
+        const { rssBytes } = await readMetrics(controller.signal);
+        if (!controller.signal.aborted)
+          setSamples((previous) => ({ ...previous, [runTag]: rssBytes }));
+      } catch (error) {
+        if (nativeErrorCode(error) === "PERMISSION_DENIED")
+          readMetrics = undefined;
+      } finally {
+        if (sampleRequest.current === controller) sampleRequest.current = null;
+      }
+    }
     try {
       for (let round = 0; round < rounds; round++) {
         signal.throwIfAborted();
@@ -411,8 +440,12 @@ export function LoopbackTool({
         if (!matches(accepted, access.target) || ids.has(accepted.operationId))
           throw new ContractValidationError("Unexpected loopback admission");
         ids.add(accepted.operationId);
-        if (!round)
+        if (!round) {
+          sampleRequest.current?.abort();
+          sampleRequest.current = null;
+          setSamples({});
           setSeries(rounds > 1 ? { total: rounds, rows: [] } : undefined);
+        }
         setResult(undefined);
         setSubmitted(accepted);
         setStarting(false);
@@ -460,6 +493,7 @@ export function LoopbackTool({
           throughputBytesPerSecond,
         });
         setSeries({ total: rounds, rows: [...rows] });
+        void sampleMemory(runTag);
         if (stopRequested.current) break;
       }
     } catch (error) {
@@ -582,6 +616,19 @@ export function LoopbackTool({
               })}
             </p>
             {!!series.rows.length && (
+              <p className="text-xs text-muted-foreground wrap-anywhere">
+                {readings.length
+                  ? t("loopback.memoryTrend", {
+                      count: readings.length,
+                      total: series.rows.length,
+                      first: formatByteSize(readings[0]),
+                      last: formatByteSize(readings.at(-1)),
+                      peak: formatByteSize(peak),
+                    })
+                  : t("loopback.noMemorySamples")}
+              </p>
+            )}
+            {!!series.rows.length && (
               <details>
                 <summary className="cursor-pointer">
                   {t("loopback.roundSummary", {
@@ -609,6 +656,12 @@ export function LoopbackTool({
                         latency: number(row.latencyMs),
                         rate: number(row.throughputBytesPerSecond),
                       })}
+                      {" · "}
+                      <span title={samples[row.runTag]}>
+                        {t("loopback.memoryRow", {
+                          value: formatByteSize(samples[row.runTag]),
+                        })}
+                      </span>
                     </li>
                   ))}
                 </ol>

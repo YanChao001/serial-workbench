@@ -131,6 +131,8 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 [配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查逐轮递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
 
+**连续回环内存观察（AUTO-10）。** 在上面的三轮测试中核对 Host 常驻内存的采样轮数、首次值、末次值和样本最大值。展开汇总查看逐轮读数，悬停核对原始字节。采样来自当前 Host 实例的 `host.metrics`，表示整个 Host 进程的 RSS，不含独立 Node 进程。单轮不查询。每个完整轮次后尝试一次，前次仍在读取时跳过，缺样显示「—」。拒权后本次连续测试不再查询，收发和停止保持可用。配对浏览器回执的 `memory` 与 `runTags` 按轮对齐，缺样记为 `null`。短测峰值仅表示已采样轮次的最大值，72 小时长稳另验。
+
 **短测复核（AUTO-10）。** 在报告中展开帧详情，用本轮种子、运行标识和序号核对 TX 与 RX 的 CRC-32。仅在当前订阅保留了同会话、同配置的完整发送意图、确认回执和返回字节时计入。重复回显必须逐字节匹配本轮先前已确认的帧。测试缺口、超时、切换代次和历史淘汰时应显示无法核对，不能推算丢包或改写任务终态。运行 `pnpm exec vitest run loopback-review`。长稳验收另核对[资源趋势和退出](./host.md#长稳证据perf-08)。
 
 打开 Virtual Echo 会话，从工作区菜单进入「环回自检」。检查端口和虚拟来源、帧数、每帧字节数、种子、等待时间和发送总量。启动前核对没有测试 TX，运行后按源会话和实际任务检查每帧 TX 回执、RX 字节范围、误码位与比较位、吞吐和往返延迟。回环标记包含种子、序号和本次运行标识。吞吐使用首帧发送意图至最后一帧完整返回的 Host 单调时钟区间。误码率以通过标记核验的实际比较负载位数为分母。写入量只累计完整确认的帧，查询各帧的操作回执可见部分或未知写入。

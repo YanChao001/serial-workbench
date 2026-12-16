@@ -88,6 +88,16 @@ try {
     return match[1];
   });
   assert.equal(new Set(runTags).size, 3);
+  await expect(
+    tool.getByText(/Host RSS · [1-3]\/3 rounds sampled/),
+  ).toBeVisible();
+  const memory = await history.evaluateAll((rows) =>
+    rows.map((row) => row.querySelector("span[title]")?.title ?? null),
+  );
+  assert.ok(memory.some((bytes) => bytes !== null));
+  for (const bytes of memory) {
+    if (bytes !== null) assert.ok(BigInt(bytes) > 0n);
+  }
   assert.equal(calls.length, 3);
   assert.equal(new Set(calls.map((call) => call.requestId)).size, 3);
   let cursor = 0n;
@@ -112,7 +122,7 @@ try {
   }
   await writeFile(
     join(output, "browser-receipt.json"),
-    JSON.stringify({ calls, runTags }, null, 2) + "\n",
+    JSON.stringify({ calls, runTags, memory }, null, 2) + "\n",
     { flag: "wx" },
   );
 } finally {
