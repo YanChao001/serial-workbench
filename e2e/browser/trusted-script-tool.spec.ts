@@ -502,9 +502,37 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await page.evaluate(() => window.workbenchFixture.releaseDebugAck?.());
   await expect(step).toBeEnabled();
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
-  await expect(dialog.getByRole("region", { name: "Variables" })).toContainText(
-    "16",
+  const variables = dialog.getByRole("region", { name: "Variables" });
+  const filter = dialog.getByRole("searchbox", {
+    name: "Filter variables by name",
+  });
+  await expect(variables).toContainText("16");
+  await expect(variables).toContainText("2 / 2");
+  const stackHeading = dialog.getByRole("heading", { name: "Call stack" });
+  const variablesHeading = variables.getByRole("heading", {
+    name: "Variables",
+  });
+  await expect(stackHeading).toBeVisible();
+  await expect(variablesHeading).toBeVisible();
+  expect((await variablesHeading.boundingBox())!.y).toBeCloseTo(
+    (await stackHeading.boundingBox())!.y,
+    0,
   );
+  await expect(variables.getByText("value", { exact: true })).toBeVisible();
+  await filter.fill("16");
+  await expect(variables).toContainText("No matching variables");
+  await expect(variables).not.toContainText("next");
+  await expect(variables).toContainText("0 / 2");
+  await filter.fill(" Ex ");
+  await expect(variables).toContainText("1 / 2");
+  await expect(variables.getByText("value", { exact: true })).toBeHidden();
+  await expect(variables).not.toContainText("No matching variables");
+  await expect(variables).toContainText("next");
+  await expect(variables).toContainText("number");
+  await expect(variables).toContainText("16");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.debugCommands),
+  ).toEqual([{ action: "stepInto", revision: "2" }]);
   const caller = dialog.getByRole("button", { name: "run · 3:3", exact: true });
   await caller.click();
   await expect(caller).toHaveAttribute("aria-pressed", "true");
@@ -515,9 +543,10 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await expect(dialog.getByRole("status")).toHaveText(
     "Paused on line 4. Viewing caller variables at line 3.",
   );
-  await expect(dialog.getByRole("region", { name: "Variables" })).toContainText(
-    "14",
-  );
+  await expect(filter).toHaveValue("");
+  await expect(variables).toContainText("count");
+  await expect(variables).toContainText("14");
+  await expect(variables).not.toContainText("next");
   await dialog.getByRole("button", { name: "Go to line 3, column 3" }).click();
   await expect(editor).toBeFocused();
   await expect(editor.locator(".script-paused-line")).toContainText(
@@ -544,7 +573,7 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await expect(
     dialog.getByRole("button", { name: "Stop", exact: true }),
   ).toBeFocused();
-  await expect(dialog.getByRole("region", { name: "Variables" })).toBeHidden();
+  await expect(variables).toBeHidden();
   expect(
     await page.evaluate(() => window.workbenchFixture.debugCommands),
   ).toEqual([
@@ -587,6 +616,9 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await expect(dialog.getByRole("status")).toHaveText(callerStatus);
   await expect(variables).toContainText("14");
   await expect(dialog.getByRole("button", { name: /定位至第/ })).toBeHidden();
+  const filter = variables.getByRole("searchbox", { name: "按名称筛选变量" });
+  await filter.fill("COUNT");
+  await expect(variables).toContainText("1 / 1");
 
   await page.evaluate(() => {
     window.workbenchFixture.debugDenied = true;
@@ -600,6 +632,7 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
     window.workbenchFixture.debugDenied = false;
   });
   await expect(variables).toContainText("14");
+  await expect(filter).toHaveValue("");
 
   await page.evaluate(() => {
     window.workbenchFixture.holdNextDebugRead = true;

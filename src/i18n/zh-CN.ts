@@ -2324,6 +2324,8 @@ export const zhCN = {
   "scriptDebug.variables": "变量",
   "scriptDebug.anonymous": "匿名函数",
   "scriptDebug.frame": "{name} · {line}:{column}",
+  "scriptDebug.filterVariables": "按名称筛选变量",
+  "scriptDebug.noMatchingVariables": "没有匹配的变量",
   "scriptDebug.noVariables": "此调用帧没有变量。",
   "scriptDebug.noValue": "不可用",
   "scriptDebug.unavailable": "此脚本调试会话已不可用。",

@@ -2524,6 +2524,8 @@ export const en = {
   "scriptDebug.variables": "Variables",
   "scriptDebug.anonymous": "Anonymous",
   "scriptDebug.frame": "{name} · {line}:{column}",
+  "scriptDebug.filterVariables": "Filter variables by name",
+  "scriptDebug.noMatchingVariables": "No matching variables",
   "scriptDebug.noVariables": "No variables in this frame.",
   "scriptDebug.noValue": "Unavailable",
   "scriptDebug.unavailable": "The script debug session is no longer available.",

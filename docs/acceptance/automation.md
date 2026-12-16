@@ -323,6 +323,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 使用已授权的 Virtual Echo，在同一源码编辑器设定断点并显式调试。选择带类型声明和本地函数的 TS 示例。核对命中行与原稿一致，单步进入后选择调用者栈帧查看变量。状态区同时标明执行暂停行和变量所属调用行，重开工具后仍能区分。调用栈以 `aria-current="location"` 标记执行帧，`aria-pressed` 标记正在查看的帧。切换帧、继续或换代后重发旧指令，检查旧暂停不可修改。普通配对客户端和共享同一串口的其他业务身份不能读取或控制该调试会话。
 
+在变量区核对名称、类型与值预览。筛选只在当前帧已返回的变量名中匹配，忽略大小写和首尾空白。用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts --workers=1` 核对双变量快照。输入值 `16` 时显示 0 / 2，输入 `Ex` 时只显示 `next`（number，16）。查看调用者时清空筛选，显示 `count`（14）。核对筛选不追加调试命令。当前 Node 调试器每帧最多返回 24 个变量，计数仅覆盖快照。
+
 暂停期间由独立客户端验证串口流可读，由另一插件验证激活和查询可完成。先运行一次普通脚本，再重复调试，覆盖 Inspector 会话编号与实际线程 ID 分离。核对进程只使用内部 Inspector 会话。在发送语句前的断点请求取消或撤权，观察真实退出、`liveWorkers=0` 和独立 Raw 零新增写入。源码摘要、会话代次、后续输出与停止均保留实际操作归属。重开工具时只能恢复仍属于当前会话和身份的任务视图。
 
 运行 `node --test scripts/node-backend-cancellation.test.mjs scripts/trusted-script-worker.test.mjs scripts/product-automation.test.mjs` 复查生产 Node 启动器、相邻任务、栈帧、取消和签名归档。在 `node-backend-cancellation.test.mjs` 中核对生产调试器从第 7 行进入 `compute`，查看调用者后拒绝旧版本，单步越过嵌套调用停在第 5 行，`count` 为 16。单步退出回到第 8 行，继续前脚本没有读取 Raw，继续后只读一次，取消路径不读取。固定原生运行时用 [AUTO-01 签名 Host 命令](#用户脚本运行auto-01) 复验普通脚本、实际暂停中独立业务身份读取 Raw、取消及撤权后的 worker 回收。运行 `cargo test --locked -p serial-workbench-host --lib queued_debug_snapshot_requires_its_business_actor_at_delivery`，核对已经排队的快照在业务撤权后返回拒绝。外部语言按 M5 对应运行时另验。
