@@ -395,20 +395,35 @@ test("color schemes preview before applying and export only portable settings", 
     .toMatchObject({ accent: "custom", customAccent: "#33AADD" });
   await page.reload();
   await expect(root).toHaveClass(/\bdark\b/);
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export colors" }).click();
-  const result = await download;
-  expect(result.suggestedFilename()).toBe("workbench-colors.json");
-  expect(JSON.parse(await readFile(await result.path(), "utf8"))).toEqual({
-    ...colors,
-    accent: "#33AADD",
-  });
-  await choose({ ...colors, theme: "system", accent: "rose" });
+  async function exported() {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export colors" }).click();
+    const result = await download;
+    expect(result.suggestedFilename()).toBe("workbench-colors.json");
+    return JSON.parse(await readFile(await result.path(), "utf8")) as unknown;
+  }
+  expect(await exported()).toEqual({ ...colors, accent: "#33AADD" });
+  const system = { ...colors, theme: "system", accent: "rose" };
+  await choose(system);
   await apply.click();
   await expect(root).toHaveAttribute("data-accent", "rose");
   await expect
     .poll(() => savedAccent(page))
     .toMatchObject({ accent: "rose", customAccent: "#33AADD" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveClass(/\bdark\b/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(root).not.toHaveClass(/\bdark\b/);
+  await page.reload();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveClass(/\bdark\b/);
+  expect(await exported()).toEqual(system);
+  const light = { ...colors, theme: "light", accent: "blue" };
+  await choose(light);
+  await apply.click();
+  await expect(root).not.toHaveClass(/\bdark\b/);
+  await expect(root).toHaveAttribute("data-accent", "blue");
+  expect(await exported()).toEqual(light);
 });
 
 test("custom accent normalizes, survives reload and preset switching, and cancels invalid drafts", async ({
@@ -551,6 +566,30 @@ test("the in-app color picker follows theme surfaces and corner preferences on a
   expect(themeSurfaces.size).toBe(2);
 });
 
+async function checkPrimaryContrast(page: Page, color: string, theme: string) {
+  const primary = page.getByRole("button", {
+    name: "Reset preferences",
+    exact: true,
+  });
+  await expect(primary).toBeVisible();
+  await page.mouse.move(1, 1);
+  const normal = await primaryButtonContrast(primary);
+  await primary.hover();
+  const hover = await primaryButtonContrast(primary);
+  for (const [state, sample] of [
+    ["normal", normal],
+    ["hover", hover],
+  ] as const) {
+    expect(sample.backgroundImage).toBe("none");
+    expect(sample.background[3], "primary background is opaque").toBe(255);
+    expect(
+      sample.ratio,
+      `${color} ${theme} ${state}: ${JSON.stringify(sample)}`,
+    ).toBeGreaterThanOrEqual(4.5);
+  }
+  return { normal, hover };
+}
+
 test("every preset remains selectable on a narrow page and has distinct light and dark colors", async ({
   page,
 }) => {
@@ -584,6 +623,7 @@ test("every preset remains selectable on a narrow page and has distinct light an
         .toBe(accent);
       const color = await primaryPixel(page);
       colors.add(color);
+      await checkPrimaryContrast(page, accent, theme);
       if (theme === "light") lightColors.set(accent, color);
       else
         expect(color, `${accent} adjusts to the dark theme`).not.toBe(
@@ -623,26 +663,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(tokens[0]).not.toBe(tokens[1]);
       await expectNoPageOverflow(page);
       await page.goto("./#/settings");
-      const primary = page.getByRole("button", {
-        name: "Reset preferences",
-        exact: true,
-      });
-      await expect(primary).toBeVisible();
-      await page.mouse.move(1, 1);
-      const normal = await primaryButtonContrast(primary);
-      await primary.hover();
-      const hover = await primaryButtonContrast(primary);
-      for (const [state, sample] of [
-        ["normal", normal],
-        ["hover", hover],
-      ] as const) {
-        expect(sample.backgroundImage).toBe("none");
-        expect(sample.background[3], "primary background is opaque").toBe(255);
-        expect(
-          sample.ratio,
-          `${color} ${theme} ${state}: ${JSON.stringify(sample)}`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
+      const { normal, hover } = await checkPrimaryContrast(page, color, theme);
       await expectNoPageOverflow(page);
       await testInfo.attach("custom-accent-contrast", {
         body: JSON.stringify({ color, theme, tokens, normal, hover }, null, 2),
