@@ -483,7 +483,8 @@ describe("native ASCII and Kermit file transfers and readback", () => {
     const sketch = inside(dialog, "button", "Save Arduino sketch");
     const peerPath = join(output, "swb-example-peer.mjs");
     const sketchPath = join(output, "SwbExample.ino");
-    const saved = inside(dialog, "*[@role='status']", "Example file saved.");
+    const saved = () =>
+      inside(dialog, "*[@role='status']", "Example file saved.");
     const idle = () =>
       browser.waitUntil(
         async () =>
@@ -495,7 +496,7 @@ describe("native ASCII and Kermit file transfers and readback", () => {
     const cancel = await chooseFile(simulator, "Cancel", "");
     await idle();
     assert.ok(!existsSync(peerPath) && !existsSync(sketchPath));
-    assert.equal(await saved.isExisting(), false);
+    assert.equal(await saved().isExisting(), false);
     const peer = await chooseFile(
       simulator,
       "Save",
@@ -503,7 +504,7 @@ describe("native ASCII and Kermit file transfers and readback", () => {
       basename(peerPath),
     );
     await idle();
-    await saved.waitForDisplayed();
+    await saved().waitForDisplayed();
     assert.ok(existsSync(peerPath) && !existsSync(sketchPath));
     const sketchSave = await chooseFile(
       sketch,
@@ -512,7 +513,7 @@ describe("native ASCII and Kermit file transfers and readback", () => {
       basename(sketchPath),
     );
     await idle();
-    await saved.waitForDisplayed();
+    await saved().waitForDisplayed();
     assert.ok(existsSync(sketchPath));
     await browser.keys(Key.Escape);
     await $(dialog).waitForDisplayed({ reverse: true });

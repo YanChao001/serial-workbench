@@ -67,8 +67,13 @@ export function SampleProject({
     }
   }
 
-  async function save(artifact: SampleProjectArtifact) {
+  async function save(
+    artifact: SampleProjectArtifact,
+    trigger: HTMLButtonElement,
+  ) {
     if (saveInFlight.current) return;
+    // WebKit 点击按钮时可能保留上一控件的焦点。打开系统窗口前先确定返回位置。
+    trigger.focus({ preventScroll: true });
     saveInFlight.current = true;
     setSaving(true);
     setSaveOutcome(undefined);
@@ -87,6 +92,9 @@ export function SampleProject({
     } finally {
       saveInFlight.current = false;
       setSaving(false);
+      if (trigger.isConnected && document.activeElement === document.body) {
+        trigger.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -191,7 +199,7 @@ export function SampleProject({
           variant="outline"
           aria-disabled={saving}
           className="aria-disabled:opacity-50"
-          onClick={() => void save("peer")}
+          onClick={(event) => void save("peer", event.currentTarget)}
         >
           {t("sessionProject.savePeer")}
         </Button>
@@ -202,7 +210,7 @@ export function SampleProject({
             variant="outline"
             aria-disabled={saving}
             className="aria-disabled:opacity-50"
-            onClick={() => void save("arduinoSketch")}
+            onClick={(event) => void save("arduinoSketch", event.currentTarget)}
           >
             {t("sessionProject.saveArduino")}
           </Button>
