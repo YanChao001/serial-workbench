@@ -21,6 +21,7 @@ const TERMINAL: &str = "swb.reference.terminal";
 const CHART: &str = "swb.reference.chart";
 const FIRST: &str = "paired-terminal-before-close\n";
 const AFTER_LOCALE: &str = "paired-terminal-after-locale\n";
+const WHILE_STOPPED: &str = "paired-terminal-while-stopped\n";
 const SECOND: &str = "paired-terminal-while-closed\n";
 const THIRD: &str = "paired-terminal-after-revoke\n";
 
@@ -457,7 +458,8 @@ async fn run_signed_view(reference: &str, package: &str) {
         .arg(repository.join("e2e/paired-browser-terminal.mjs"))
         .arg(&output)
         .arg(reference);
-    if std::env::var("SWB_TEST_BROWSER_LEGACY_VIEW").as_deref() == Ok("1") {
+    let legacy = std::env::var("SWB_TEST_BROWSER_LEGACY_VIEW").as_deref() == Ok("1");
+    if legacy {
         command.arg("legacy");
     }
     let mut child = command
@@ -475,12 +477,13 @@ async fn run_signed_view(reference: &str, package: &str) {
             "url": entry.url, "pairingCode": entry.pairing_code,
             "target": session, "instanceEpoch": ordinary.attachment().instance_epoch,
             "archiveSha256": signed.archive_sha256, "first": FIRST, "second": SECOND,
-            "afterLocale": AFTER_LOCALE,
+            "afterLocale": AFTER_LOCALE, "whileStopped": WHILE_STOPPED,
         })
         .to_string(),
     )
     .await;
 
+    let mut while_stopped = None;
     let terminal;
     let proof;
     if chart {
@@ -521,6 +524,11 @@ async fn run_signed_view(reference: &str, package: &str) {
         stage(&mut events, "LOCALE_CHANGED").await;
         let after_locale = echo(&ordinary, &raw, &session, AFTER_LOCALE).await;
         send(&mut input, "POST_LOCALE_DATA_WRITTEN").await;
+        if !legacy {
+            stage(&mut events, "READER_STOPPED").await;
+            while_stopped = Some(echo(&ordinary, &raw, &session, WHILE_STOPPED).await);
+            send(&mut input, "STOPPED_MARKER_WRITTEN").await;
+        }
         stage(&mut events, "VIEW_CLOSED").await;
         let second = echo(&ordinary, &raw, &session, SECOND).await;
         send(&mut input, "SECOND_MARKER_WRITTEN").await;
@@ -567,6 +575,21 @@ async fn run_signed_view(reference: &str, package: &str) {
         receipt["first"] = json!(first);
         receipt["second"] = json!(second);
         receipt["afterLocale"] = json!(after_locale);
+        if let Some(operation) = while_stopped {
+            let chromium: Value = serde_json::from_slice(
+                &std::fs::read(output.join("browser-terminal-receipt.json")).unwrap(),
+            )
+            .unwrap();
+            let stopped = &chromium["stoppedReader"];
+            assert_eq!(chromium["archiveSha256"], receipt["archiveSha256"]);
+            assert_eq!(chromium["target"], receipt["target"]);
+            assert_eq!(stopped["retained"], true);
+            assert_eq!(
+                stopped["replayedRxBase64"],
+                STANDARD.encode([FIRST, AFTER_LOCALE, WHILE_STOPPED, SECOND].concat())
+            );
+            receipt["whileStopped"] = json!(operation);
+        }
     }
     if let Some(ChartProof {
         operation,
