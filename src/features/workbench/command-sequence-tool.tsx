@@ -790,6 +790,16 @@ export function CommandSequenceTool({
     }
   }
 
+  function clearSequenceFile({ name, definition }: SequenceInputSelection) {
+    setSequenceFiles((previous) => {
+      if (previous?.definition !== definition || !previous.sources.has(name))
+        return previous;
+      const sources = new Map(previous.sources);
+      sources.delete(name);
+      return { definition, sources };
+    });
+  }
+
   function keepSequenceFile(
     selection: SequenceInputSelection,
     file: SelectedFileResource | File,
@@ -798,6 +808,7 @@ export function CommandSequenceTool({
     const length =
       "reference" in file ? (parseU64(file.length) ?? 0n) : BigInt(file.size);
     if (length < minimum) {
+      clearSequenceFile(selection);
       setSequenceFileError({
         ...selection,
         message: t("commandSequence.sequenceFileSmall", {
@@ -854,11 +865,13 @@ export function CommandSequenceTool({
         throw new ContractValidationError();
       keepSequenceFile(selection, selected, minimum);
     } catch (error) {
-      if (isCurrent())
+      if (isCurrent()) {
+        clearSequenceFile(selection);
         setSequenceFileError({
           ...selection,
           message: nativeErrorText(error, t),
         });
+      }
     } finally {
       if (sequenceSelection.current === selection)
         sequenceSelection.current = undefined;
@@ -1160,18 +1173,43 @@ export function CommandSequenceTool({
                 <div key={name} className="grid min-w-0 gap-1">
                   <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                     <span className="font-mono wrap-anywhere">{name}</span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-disabled={!canChooseSequenceFile || busy}
-                      aria-label={t("commandSequence.bindSequenceFile", {
-                        name,
-                      })}
-                      onClick={() => void bindSequenceFile(name, minimum)}
-                    >
-                      {t("workbench.tools.chooseConfigurationFile")}
-                    </Button>
+                    <div className="flex flex-wrap gap-1">
+                      {currentFiles?.has(name) && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t("commandSequence.unbindSequenceFile", {
+                            name,
+                          })}
+                          aria-disabled={busy}
+                          onClick={(event) => {
+                            if (busy || fileRequest.current || command.current)
+                              return;
+                            sequenceSelection.current = undefined;
+                            const choose =
+                              event.currentTarget.nextElementSibling;
+                            clearSequenceFile({ name, definition });
+                            if (choose instanceof HTMLButtonElement)
+                              choose.focus();
+                          }}
+                        >
+                          {t("commandSequence.unbindFile")}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-disabled={!canChooseSequenceFile || busy}
+                        aria-label={t("commandSequence.bindSequenceFile", {
+                          name,
+                        })}
+                        onClick={() => void bindSequenceFile(name, minimum)}
+                      >
+                        {t("workbench.tools.chooseConfigurationFile")}
+                      </Button>
+                    </div>
                   </div>
                   <p className="text-muted-foreground wrap-anywhere">
                     {currentFiles?.has(name)
