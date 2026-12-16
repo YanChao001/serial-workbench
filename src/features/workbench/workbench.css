@@ -2184,6 +2184,12 @@
 .workbench-dialog-body:has(.workbench-tool-form-fixed) {
   overflow: hidden;
 }
+.workbench-dialog-body:has(
+  > .workbench-tool-form-fixed[data-panel-id="session-controls"]
+) {
+  display: flex;
+  flex-direction: column;
+}
 .workbench-dialog-body .workbench-tool-form-fixed {
   height: 100%;
 }

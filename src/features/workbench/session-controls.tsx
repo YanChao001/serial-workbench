@@ -78,6 +78,8 @@ export type SessionControlsLabels = Record<
   | "flowOwnsLine"
   | "breakDuration"
   | "finiteBreak"
+  | "stopBreak"
+  | "stoppingBreak"
   | "purgeDirection"
   | "purgeScope"
   | "purge"
@@ -236,7 +238,7 @@ function ControlsForm({
   const [direction, setDirection] = useState<PurgeParams["direction"]>("both");
   const [scope, setScope] = useState<PurgeParams["scope"]>("both");
   const [locallyBusy, setBusy] = useState(false);
-  const [configurationId, setConfigurationId] = useState<string>();
+  const [submittedId, setSubmittedId] = useState<string>();
   const [lineReceipts, setLineReceipts] = useState<
     Partial<Record<ControlParams["line"], ControlReceipt>>
   >({});
@@ -315,8 +317,12 @@ function ControlsForm({
         )
       : [];
   // 取消只针对本面板接纳的操作，恢复依据当前配置修订，也适用于其他客户端的更改。
-  const submittedOperation = configurations.find(
-    (entry) => entry.operationId === configurationId,
+  const submittedOperation = sessionOperations.find(
+    (entry) =>
+      entry.operationId === submittedId &&
+      entry.executionHostId === actionTarget?.hostId &&
+      entry.actionId ===
+        (mode === "controls" ? "session.break" : "session.configure"),
   );
   const showRecovery = mode === "parameters" && pendingConfiguration && !busy;
   const pendingReceipt = showRecovery
@@ -474,7 +480,10 @@ function ControlsForm({
         [action.params.line]: undefined,
       }));
     }
-    if (action.actionId === "session.configure") setConfigurationId(undefined);
+    const trackTerminal =
+      action.actionId === "session.configure" ||
+      action.actionId === "session.break";
+    setSubmittedId(undefined);
     setError(undefined);
     try {
       const operation = await invoke(
@@ -487,19 +496,18 @@ function ControlsForm({
         combined,
       );
       combined.throwIfAborted();
-      if (action.actionId === "session.configure")
-        setConfigurationId(operation.operationId);
+      if (trackTerminal) setSubmittedId(operation.operationId);
       else if (operation.error)
         throw {
           code: operation.error.code,
           operationId: operation.operationId,
           executionHostId: operation.executionHostId,
         };
-      // 配置的 unknown 终态仍带逐字段回执，不能让默认的成功等待提前抛出。
+      // 取消接纳后仍要等清线或配置的真实终态。
       const terminal = await waitForOperation(
         operation,
         combined,
-        action.actionId === "session.configure" ? "terminal" : "succeeded",
+        trackTerminal ? "terminal" : "succeeded",
       );
       combined.throwIfAborted();
       if (
@@ -515,7 +523,7 @@ function ControlsForm({
       )
         throw { code: "INVALID_OPERATION_RESULT" };
       if (
-        action.actionId === "session.configure" &&
+        trackTerminal &&
         terminal.state === "cancelled" &&
         (!terminal.error || terminal.error.code === "CANCELLED")
       )
@@ -639,11 +647,36 @@ function ControlsForm({
   const receipts = sessionOperations.slice(0, 12);
   // 历史回执继续可读；只有本次用户请求的失败属于当前故障。
   const fault = error;
+  const cancelAction = onCancelOperation &&
+    submittedOperation &&
+    isOperationActive(submittedOperation.state) && (
+      <OperationActions
+        operation={submittedOperation}
+        watchActions={watchActions}
+        disabled={disabled}
+        labels={{
+          operation:
+            mode === "controls" ? labels.finiteBreak : labels.configuration,
+          cancel:
+            mode === "controls" ? labels.stopBreak : labels.cancelConfiguration,
+          cancelRequested:
+            mode === "controls"
+              ? labels.stoppingBreak
+              : labels.operationText.states.cancel_requested,
+        }}
+        formatError={labels.failure}
+        onCancel={(_, signal) => onCancelOperation(submittedOperation, signal)}
+      />
+    );
   return (
     <section
       aria-label={labels.sessionControls}
       data-panel-id="session-controls"
-      className="workbench-tool-form"
+      className={
+        mode === "controls"
+          ? "workbench-tool-form workbench-tool-form-fixed"
+          : "workbench-tool-form"
+      }
       aria-busy={busy}
     >
       <h2 className="sr-only">{labels.sessionControls}</h2>
@@ -976,28 +1009,13 @@ function ControlsForm({
           </Tabs>
         )}
       </div>
+      {mode === "controls" && cancelAction && (
+        <div className="workbench-tool-footer">{cancelAction}</div>
+      )}
       {mode === "parameters" &&
         (configurable || dirty || submittedOperation) && (
           <div className="workbench-tool-footer">
-            {onCancelOperation &&
-              submittedOperation &&
-              isOperationActive(submittedOperation.state) && (
-                <OperationActions
-                  operation={submittedOperation}
-                  watchActions={watchActions}
-                  disabled={disabled}
-                  labels={{
-                    operation: labels.configuration,
-                    cancel: labels.cancelConfiguration,
-                    cancelRequested:
-                      labels.operationText.states.cancel_requested,
-                  }}
-                  formatError={labels.failure}
-                  onCancel={(_, signal) =>
-                    onCancelOperation(submittedOperation, signal)
-                  }
-                />
-              )}
+            {cancelAction}
             <Button
               size="sm"
               variant="outline"

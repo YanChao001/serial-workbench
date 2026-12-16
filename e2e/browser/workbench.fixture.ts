@@ -222,6 +222,7 @@ export type WorkbenchFixture = {
     release: () => void;
   };
   sessionInputSample?: SessionInputs;
+  breakOperation?: Operation;
   sessionMetricsSample?: SessionMetrics | "denied";
   hostMetricsSample?: HostMetrics;
   deniedRawSessions: string[];
@@ -3296,6 +3297,68 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (call.actionId === "session.break" && observationProfile) {
+                  if (
+                    currentSession.readOnly ||
+                    call.target.sessionId !== currentSession.sessionId ||
+                    call.target.sessionEpoch !== currentSession.sessionEpoch ||
+                    call.expectedRevision !== currentSession.revision ||
+                    call.executionMode !== "interactive" ||
+                    call.params.durationMs !== "60000"
+                  )
+                    throw new Error("Unexpected finite BREAK");
+                  const operationId = "fixture-break";
+                  fixture.breakOperation = {
+                    ...sentOperation,
+                    operationId,
+                    rootOperationId: operationId,
+                    requestId: call.requestId,
+                    executionMode: call.executionMode,
+                    actionId: call.actionId,
+                    target: call.target,
+                    state: "running",
+                    revision: "1",
+                    result: undefined,
+                    settledAt: undefined,
+                  };
+                  return {
+                    ok: true,
+                    result: { operation: fixture.breakOperation },
+                  };
+                }
+                if (
+                  call.actionId === "operation.cancel" &&
+                  fixture.breakOperation?.state === "running" &&
+                  call.target.kind === "operation" &&
+                  call.target.id === fixture.breakOperation.operationId
+                ) {
+                  fixture.breakOperation = {
+                    ...fixture.breakOperation,
+                    state: "cancel_requested",
+                    revision: "2",
+                  };
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId: "cancel-break",
+                        rootOperationId: "cancel-break",
+                        actionId: call.actionId,
+                        target: call.target,
+                        requestId: call.requestId,
+                        executionMode: call.executionMode,
+                        result: {
+                          kind: "cancellation_requested",
+                          value: {
+                            operationId: call.target.id,
+                            state: "cancel_requested",
+                          },
+                        },
+                      },
+                    },
+                  };
+                }
                 if (call.actionId === "session.control" && observationProfile) {
                   const { line, value } = call.params;
                   if (
@@ -4423,6 +4486,18 @@ export async function seedWorkbenchFixture(
               const query = request.params;
               fixture.hostQueries.push(query.actionId);
               fixture.queryInputs.push(query);
+              if (
+                query.actionId === "operation.get" &&
+                fixture.breakOperation &&
+                query.params.operationId === fixture.breakOperation.operationId
+              )
+                return {
+                  ok: true,
+                  result: {
+                    kind: "operation",
+                    value: { operation: fixture.breakOperation },
+                  },
+                };
               if (
                 query.actionId === "operation.get" &&
                 deferredManualSend &&

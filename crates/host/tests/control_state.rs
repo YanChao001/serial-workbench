@@ -972,6 +972,39 @@ async fn partial_configuration_closes_gate_until_full_confirmed_configuration() 
     h.host.shutdown().await.unwrap();
 }
 #[tokio::test]
+async fn cancelling_active_break_clears_once_before_reopening_tx() {
+    let h = support::Harness::new().await;
+    let target = h.open("break-cancel").await;
+    let pulse = h
+        .invoke(h.call(
+            &target,
+            "session.break",
+            serde_json::json!({"durationMs":"60000"}),
+        ))
+        .await;
+    support::until(|| h.probe.break_asserted.load(Ordering::SeqCst)).await;
+    assert_eq!(
+        h.host.devices().snapshot(&target).await.unwrap().tx_gate,
+        TxGate::ControlUnknown
+    );
+    h.cancel(&pulse).await;
+    let done = h.wait(&pulse.operation_id).await;
+    assert_eq!(done.state, OperationState::Cancelled);
+    let Some(ActionResult::Break(receipt)) = done.result else {
+        panic!("Expected both BREAK transitions");
+    };
+    assert_eq!(receipt.assert.status, ControlStatus::Confirmed);
+    assert_eq!(receipt.clear.status, ControlStatus::Confirmed);
+    assert_eq!(h.probe.clear_count.load(Ordering::SeqCst), 1);
+    assert!(!h.probe.break_asserted.load(Ordering::SeqCst));
+    let cleared = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(cleared.control_state, ControlState::Clear);
+    assert_eq!(cleared.tx_gate, TxGate::Ready);
+    assert_eq!(h.write_count(), 0);
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn break_clear_failure_isolates_transmission_and_prevents_reopen() {
     let h = support::Harness::new().await;
     let target = h.open("break").await;

@@ -41,6 +41,90 @@ function openReceipts() {
   });
 }
 
+it("stops only this panel's BREAK and waits for the cleared terminal receipt", async () => {
+  const admitted: Operation = {
+    ...operation("local-break"),
+    target,
+    actionId: "session.break",
+    state: "running",
+  };
+  const invoke = vi.fn().mockResolvedValue(admitted);
+  const onCancelOperation = vi.fn().mockResolvedValue(undefined);
+  let finish!: (value: Operation) => void;
+  const waitForOperation = vi.fn(
+    () =>
+      new Promise<Operation>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const content = (operations: Operation[]) => (
+    <SessionControls
+      mode="controls"
+      session={session()}
+      target={target}
+      operations={operations}
+      labels={controlLabels}
+      invoke={invoke}
+      onCancelOperation={onCancelOperation}
+      watchActions={allowControlActions}
+      waitForOperation={waitForOperation}
+    />
+  );
+  const other = { ...admitted, operationId: "another-client" };
+  const view = render(content([other]));
+  const stop = () =>
+    screen.queryByRole("button", { name: controlLabels.stopBreak });
+  expect(stop()).not.toBeInTheDocument();
+  view.rerender(content([]));
+  const send = screen.getByRole("button", { name: controlLabels.finiteBreak });
+  fireEvent.click(send);
+  await waitFor(() =>
+    expect(waitForOperation).toHaveBeenCalledWith(
+      admitted,
+      expect.any(AbortSignal),
+      "terminal",
+    ),
+  );
+  view.rerender(content([other, admitted]));
+  fireEvent.click(stop()!);
+  await screen.findByText(controlLabels.stoppingBreak);
+  expect(onCancelOperation).toHaveBeenCalledWith(
+    admitted,
+    expect.any(AbortSignal),
+  );
+  expect(stop()).toBeDisabled();
+  expect(send).toBeDisabled();
+  expect(
+    screen.queryByText(controlLabels.operationText.states.cancelled),
+  ).not.toBeInTheDocument();
+  const cleared: Operation = {
+    ...admitted,
+    state: "cancelled",
+    revision: "3",
+    result: {
+      kind: "break",
+      value: {
+        assert: { status: "confirmed", at: "2026-11-08T01:00:00Z" },
+        clear: { status: "confirmed", at: "2026-11-08T01:00:01Z" },
+      },
+    },
+  };
+  await act(async () => finish(cleared));
+  view.rerender(content([cleared]));
+  expect(stop()).not.toBeInTheDocument();
+  expect(send).toBeEnabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(
+    screen.getByText(controlLabels.operationText.states.cancelled),
+  ).toBeVisible();
+  openReceipts();
+  expect(
+    within(screen.getByLabelText(controlLabels.breakReceipt)).getAllByText(
+      controlLabels.confirmed,
+    ),
+  ).toHaveLength(2);
+});
+
 it("holds control buttons until the admitted operation actually finishes", async () => {
   const accepted = {
     ...operation(),

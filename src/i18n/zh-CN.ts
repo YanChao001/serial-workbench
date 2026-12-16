@@ -1343,6 +1343,8 @@ export const zhCN = {
   "workbench.tools.waitingLine": "正在等待设备确认{action}。",
   "workbench.tools.flowOwnsLine": "该控制线由流控管理",
   "workbench.tools.breakDuration": "BREAK 时长（毫秒）",
+  "workbench.tools.stoppingBreak": "已请求停止，等待 BREAK 清线结果。",
+  "workbench.tools.stopBreak": "停止 BREAK",
   "workbench.tools.finiteBreak": "发送定时 BREAK",
   "workbench.tools.purgeDirection": "清理方向",
   "workbench.tools.purgeScope": "清理范围",
