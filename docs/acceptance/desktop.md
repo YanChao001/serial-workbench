@@ -30,7 +30,9 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 的两项无头用例通过。终端用例运行实际 `shell.js`，收到首个快照请求后暂缓响应，切换壳语言再释放，在同一 iframe 核对插件语言和后续 Raw。另有 18 项词典和插件视图单测通过。
 
-[四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。仍需在 Wry 加载期间切换语言，验证就绪时使用最后一次保存的值。
+[四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。
+
+加载期间切换语言用 `--terminal-automated` 的首次打开场景。仅在测试构建暂缓壳脚本，按视图 ID 等到 `e2e_terminal_shell_waiting`。主窗保存中文后放行，核对同一视图的 `e2e_node_view_locale` 先为 `zh-CN`，切回英文后为 `en`，再核对原始字节摘要与关窗释放。超时或关窗应中止等待。
 
 工作台接收历史、缺失数据诊断和录制来源共用中英文缺口原因。切换语言后核对原缺失区间与搜索焦点。裁剪历史后当前订阅保留诊断，切换订阅后清除。原始事件与录制文件保留契约中的原因代码。
 
