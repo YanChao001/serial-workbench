@@ -3071,12 +3071,7 @@ impl Host {
         if published.as_ref() == Some(&state) {
             return Ok(());
         }
-        self.inner.projections.commit(
-            &id("host.operations"),
-            id("operations.changed"),
-            state.clone(),
-            state.clone(),
-        )?;
+        self.inner.projections.commit_operations(state.clone())?;
         *published = Some(state);
         Ok(())
     }
