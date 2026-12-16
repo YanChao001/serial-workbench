@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { xmodemExample } from "./xmodem-peer.mjs";
 
+// Keep the two AppKit input rows visible regardless of earlier screenshots and receipts.
+export function zmodemInputDirectory(output, platform) {
+  return platform === "macos" ? join(output, "zmodem-picker-inputs") : output;
+}
+
 export function verifyZmodem(output, candidate, platform) {
   const receipt = JSON.parse(
     readFileSync(join(output, "zmodem-receipt.json"), "utf8"),
@@ -22,7 +27,10 @@ export function verifyZmodem(output, candidate, platform) {
     ["restart", "restart", "Save"],
     ["auto", "auto", "Save"],
   ]) {
-    const path = resolve(output, "zmodem-" + file + ".bin");
+    const path = resolve(
+      action === "Open" ? zmodemInputDirectory(output, platform) : output,
+      "zmodem-" + file + ".bin",
+    );
     const evidence = receipt.picker[key];
     assert.equal(evidence.path, path);
     assert.equal(evidence.action, action);
