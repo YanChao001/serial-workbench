@@ -83,6 +83,8 @@ export const en = {
   "plugins.product.modbusSlave.name": "Modbus Slave",
   "plugins.product.modbusSlave.description": "Simulate a Modbus slave",
   "plugins.installed": "Installed",
+  "plugins.selectionChanged":
+    "The plugin or connection changed. Select the plugin again.",
   "plugins.empty": "No plugins installed yet",
   "plugins.install": "Install plugin",
   "plugins.installDescription":

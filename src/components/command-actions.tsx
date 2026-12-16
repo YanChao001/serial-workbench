@@ -1,5 +1,6 @@
 import { Command, defaultFilter } from "cmdk";
 import { useState } from "react";
+import { PluginCommands } from "@/features/plugins/plugin-commands";
 import { SearchIcon } from "lucide-react";
 import { commandAvailable, type CommandGroup } from "@/commands/types";
 import { formatShortcut } from "@/commands/shortcuts";
@@ -11,6 +12,7 @@ const GROUPS: Array<{ id: CommandGroup; labelKey: DictKey }> = [
   { id: "appearance", labelKey: "commands.groupAppearance" },
   { id: "window", labelKey: "commands.groupWindow" },
   { id: "tools", labelKey: "commands.groupTools" },
+  { id: "plugins", labelKey: "nav.plugins" },
   { id: "help", labelKey: "commands.groupHelp" },
 ];
 
@@ -50,6 +52,7 @@ export default function CommandActions({
       label={t("commands.title")}
       className="flex flex-col"
     >
+      <PluginCommands />
       <div className="flex items-center border-b px-3 py-1 pr-10">
         <div className="relative flex min-w-0 flex-1">
           <SearchIcon
@@ -105,7 +108,7 @@ export default function CommandActions({
                       {command.label ?? t(command.labelKey)}
                     </span>
                     {command.unavailableReason || command.description ? (
-                      <span className="block text-xs text-muted-foreground">
+                      <span className="block wrap-anywhere text-xs text-muted-foreground">
                         {command.unavailableReason ?? command.description}
                       </span>
                     ) : null}

@@ -139,7 +139,10 @@ export type ReplayLayoutFixture = {
   >;
 };
 type FixtureExtensionReply =
-  | Extract<QueryResult, { kind: "extension" | "lan_recordings" }>
+  | Extract<
+      QueryResult,
+      { kind: "extension" | "lan_recordings" | "node_packages" }
+    >
   | { error: HostError };
 
 export type WorkbenchFixture = {

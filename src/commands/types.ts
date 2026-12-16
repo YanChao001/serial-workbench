@@ -3,7 +3,7 @@ import type { MessageKey as DictKey } from "@/i18n/zh-CN";
 import type { Shortcut } from "./shortcuts";
 
 export type CommandGroup =
-  "navigation" | "appearance" | "window" | "help" | "tools";
+  "navigation" | "appearance" | "window" | "help" | "tools" | "plugins";
 
 export type AppCommand = {
   id: string;

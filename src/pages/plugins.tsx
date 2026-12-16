@@ -173,6 +173,19 @@ const PluginManager = memo(function PluginManager({
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const location = useLocation();
   const [active, setActive] = useState<{ entry: string; id: string | null }>();
+  const request: unknown = location.state;
+  const requestedPlugin =
+    active?.entry !== location.key &&
+    request &&
+    typeof request === "object" &&
+    "pluginId" in request &&
+    typeof request.pluginId === "string" &&
+    "pluginArchive" in request &&
+    typeof request.pluginArchive === "string" &&
+    "pluginGeneration" in request &&
+    typeof request.pluginGeneration === "string"
+      ? request
+      : undefined;
   const activeId =
     active?.entry === location.key
       ? active.id
@@ -198,8 +211,8 @@ const PluginManager = memo(function PluginManager({
     // Each reader uses one slot of the Host's shared package read budget.
     const installed = await loadInstalledPlugins(connection, signal);
     const sources = await loadPluginSources(connection, signal);
-    return { installed, sources };
-  }, [connection]);
+    return { installed, sources, entry: location.key };
+  }, [connection, location.key]);
   const { data, error, loading, reload } = useNativeResource(
     load,
     connection.browser ? true : undefined,
@@ -230,7 +243,20 @@ const PluginManager = memo(function PluginManager({
     [installed?.packages, installedQuery, language, t],
   );
   const sources = data?.sources;
-  const activeItem = installed?.packages.find((item) => item.id === activeId);
+  const activeItem = requestedPlugin
+    ? installed?.packages.find(
+        (item) =>
+          data?.entry === location.key &&
+          requestedPlugin.pluginGeneration === connection.generation &&
+          item.id === requestedPlugin.pluginId &&
+          item.archiveSha256 === requestedPlugin.pluginArchive,
+      )
+    : installed?.packages.find((item) => item.id === activeId);
+  useEffect(() => {
+    if (!requestedPlugin) return;
+    setTab("installed");
+    if (activeItem) setActive({ entry: location.key, id: activeItem.id });
+  }, [requestedPlugin, activeItem, location.key]);
   const approved = sources?.keys.filter(({ approved }) => approved) ?? [];
   const selectedSource = approved.find(
     (key) => sourceIdentity(key) === sourceChoice,
@@ -461,6 +487,12 @@ const PluginManager = memo(function PluginManager({
 
   return (
     <div className="min-w-0 space-y-3">
+      {requestedPlugin &&
+        data?.entry === location.key &&
+        installed &&
+        !loading &&
+        !error &&
+        !activeItem && <p role="status">{t("plugins.selectionChanged")}</p>}
       {fromTemplate && (
         <section className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
           <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
