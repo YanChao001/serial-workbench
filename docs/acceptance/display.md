@@ -67,7 +67,7 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 [写入状态](https://github.com/YanChao001/serial-workbench/pull/669)只在当前授权下收到成功的 TX 接受回执时更新。Host 写入成功不能证明对端已重排。关闭后再开启相同尺寸，旧回执不能点亮新状态。按键与尺寸混合写入时，部分成功仍停止键盘发送。用 `pnpm exec vitest run ansi-keyboard.test.ts` 和 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "reports local window"` 复验。另用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "full-screen peer"` 验证约定的对端。测试只从实际发送流读取行列，回传备用屏标题与等宽页脚，核对初始、缩小、放大及退出备用屏后的内容。
 
-Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)把三份报告按顺序应用到同一个私有伪终端，从另一端读回尺寸。需要 Python 3，其他系统只跑受控对端。此处由测试对端翻译 CSI，收到字符尺寸查询只说明对端请求这次回复。原生 PTY 能力探测、尺寸更新和真实全屏程序重排仍须分别验证。
+Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)把三份报告按顺序应用到同一个私有伪终端，从另一端读回尺寸。需要 Python 3，其他系统只跑受控对端。此处由测试对端翻译 CSI，收到字符尺寸查询只说明对端请求这次回复。[Linux 预检](https://github.com/YanChao001/serial-workbench/actions/runs/49734753669) 用同一夹具的 `--vim` 模式启动真实 Vim。工作台初次上报、缩小和放大后，核对倒数第二行状态栏中 Vim 自己读取的 `&columns` 与 `&lines`，退出后恢复主屏。用 `linux-terminal` 复验。Host 直接调整[受管配对](../architecture.md#虚拟串口对conn-11)的能力探测和控制仍待接入。
 
 ## 键盘映射（TERM-04）
 
