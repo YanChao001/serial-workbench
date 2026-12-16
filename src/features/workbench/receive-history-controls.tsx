@@ -7,7 +7,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { ReceiveHistory } from "@/lib/receive-history";
+import {
+  MAX_SOURCE_EVENTS,
+  type ReceiveHistory,
+  type ReceiveHistoryUsage,
+} from "@/lib/receive-history";
 import type { WorkbenchLabels } from "./labels";
 
 const MIB = 1024 * 1024;
@@ -16,10 +20,12 @@ const BYTE_OPTIONS = [1, 2, 4, 8, 16].map((size) => size * MIB);
 
 export function ReceiveHistoryControls({
   value,
+  usage,
   onChange,
   labels,
 }: {
   value: Readonly<ReceiveHistory>;
+  usage?: ReceiveHistoryUsage;
   onChange: (value: ReceiveHistory) => void;
   labels: WorkbenchLabels;
 }) {
@@ -73,6 +79,26 @@ export function ReceiveHistoryControls({
           </SelectContent>
         </Select>
       </div>
+      {usage && (
+        <dl className="grid gap-1 text-xs tabular-nums">
+          <div className="flex flex-wrap justify-between gap-x-2">
+            <dt>{labels.historyDisplayUsage}</dt>
+            <dd>
+              {usage.records.toLocaleString()} /{" "}
+              {value.maxRecords.toLocaleString()} ·{" "}
+              {usage.displayBytes.toLocaleString()} B
+            </dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-x-2">
+            <dt>{labels.historySourceUsage}</dt>
+            <dd>
+              {usage.sourceEvents.toLocaleString()} /{" "}
+              {MAX_SOURCE_EVENTS.toLocaleString()} ·{" "}
+              {usage.sourceBytes.toLocaleString()} B
+            </dd>
+          </div>
+        </dl>
+      )}
       <p className="text-muted-foreground text-xs">{labels.historyHint}</p>
     </fieldset>
   );

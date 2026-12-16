@@ -204,6 +204,8 @@ export type WorkbenchLabels = {
   | "historyRetention"
   | "historyRecords"
   | "historyCapacity"
+  | "historyDisplayUsage"
+  | "historySourceUsage"
   | "historyHint"
   | "historyTrimmed"
   | "sourceTrimmed"

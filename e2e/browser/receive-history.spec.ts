@@ -2514,6 +2514,21 @@ test("source retention warns without dropping merged text and resets on clear", 
   ).toHaveCount(0);
   const log = page.getByRole("log");
   await expect(log.locator(".workbench-payload")).toHaveText(/^Ax{16383}Z$/);
+  const options = page.getByRole("button", {
+    name: en["workbench.tools.displayOptions"],
+    exact: true,
+  });
+  await options.click();
+  const usage = page.getByRole("group", {
+    name: en["workbench.historyRetention"],
+  });
+  await expect(usage.getByRole("definition").first()).toHaveText(
+    /^1 \/ [\d,]+ · 16,385 B$/,
+  );
+  await expect(usage.getByRole("definition").last()).toHaveText(
+    "16,384 / 16,384 · 16,384 B",
+  );
+  await page.keyboard.press("Escape");
   await page
     .getByRole("button", { name: en["workbench.tools.clearView"], exact: true })
     .click();
@@ -2741,7 +2756,23 @@ for (const sample of [
     );
     await expect(log).not.toContainText("packet-1510");
     await options.click();
+    const usage = page.getByRole("group", {
+      name: words["workbench.historyRetention"],
+    });
+    await expect(usage.getByRole("definition").first()).toHaveText(
+      "1,510 / 5,000 · 18,120 B",
+    );
     await choose(page, words["workbench.historyRecords"], "100");
+    await expect(usage.getByRole("definition").first()).toHaveText(
+      "100 / 100 · 1,200 B",
+    );
+    await expect(usage.getByRole("definition").last()).toHaveText(
+      "1,510 / 16,384 · 18,120 B",
+    );
+    await usage.scrollIntoViewIfNeeded();
+    await usage.screenshot({
+      path: info.outputPath("receive-cache-usage.png"),
+    });
     await options.click();
     await expect(log).not.toContainText("packet-0001");
     await expect(log).toContainText("packet-1401");

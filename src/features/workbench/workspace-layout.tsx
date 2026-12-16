@@ -4029,6 +4029,9 @@ export function WorkspaceLayout({
                   ? historyTrimmedAfter(stream.removed, marker)
                   : !!stream?.trimmed && !marker
               }
+              historyUsage={
+                isCapture || isReplay ? undefined : stream?.historyUsage
+              }
               historyLimits={receiveHistory}
               onHistoryLimitsChange={onReceiveHistoryChange}
               receiveIdleMs={stream?.receiveIdleMs}

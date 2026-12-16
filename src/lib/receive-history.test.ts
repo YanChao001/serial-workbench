@@ -547,6 +547,30 @@ it("preserves explicit message boundaries and the send intent timestamp in displ
   expect(history.items().at(-1)?.displayTime).toEqual(sentAt);
 });
 
+it("reports independent display and source usage for receipts and live limit changes", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 10, maxBytes: 20 },
+    { preserveSource: true },
+  );
+  history.append([txItem("tx_intent"), txItem("tx")]);
+  const initial = history.usage();
+  expect(initial).toEqual({
+    records: 1,
+    displayBytes: 5,
+    sourceEvents: 2,
+    sourceBytes: 10,
+  });
+  history.append([record(3, 8, true, 0)]);
+  history.setLimits({ maxRecords: 1, maxBytes: 6 });
+  expect(history.usage()).toEqual({
+    records: 1,
+    displayBytes: 6,
+    sourceEvents: 1,
+    sourceBytes: 6,
+  });
+  expect(initial.sourceBytes).toBe(10);
+});
+
 it("publishes only valid changed limits and releases its subscriptions", () => {
   const listener = vi.fn();
   const unsubscribe = subscribeReceiveHistoryLimits(listener);

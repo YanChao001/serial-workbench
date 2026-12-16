@@ -194,6 +194,7 @@ import {
   historyAfter,
   historyTxRecordKey,
   type ReceiveHistory,
+  type ReceiveHistoryUsage,
   type ReceiveIdleMs,
   type HistoryStreamItem,
 } from "@/lib/receive-history";
@@ -321,6 +322,7 @@ export type StreamReadings = Map<
 export type StreamViewProps = {
   reading?: { positions: StreamReadings; scope: string; sessionId: string };
   keyboard?: AnsiKeyboardTarget;
+  historyUsage?: ReceiveHistoryUsage;
   historyLimits?: Readonly<ReceiveHistory>;
   onHistoryLimitsChange?: (value: ReceiveHistory) => void;
   receiveIdleMs?: ReceiveIdleMs;
@@ -372,6 +374,7 @@ export type StreamViewProps = {
 export function StreamView({
   keyboard,
   historyLimits,
+  historyUsage,
   onHistoryLimitsChange,
   receiveIdleMs,
   onReceiveIdleMsChange,
@@ -2593,6 +2596,7 @@ export function StreamView({
             </p>
             {onHistoryLimitsChange && (
               <ReceiveHistoryControls
+                usage={historyUsage}
                 value={historyLimits ?? DEFAULT_RECEIVE_HISTORY}
                 onChange={onHistoryLimitsChange}
                 labels={labels}
@@ -3074,6 +3078,9 @@ export function StreamView({
               <span
                 className="workbench-stream-retention"
                 role="status"
+                aria-description={
+                  trimmed ? labels.historyHint : labels.sourceTrimmedHint
+                }
                 title={trimmed ? labels.historyHint : labels.sourceTrimmedHint}
               >
                 {trimmed ? labels.historyTrimmed : labels.sourceTrimmed}

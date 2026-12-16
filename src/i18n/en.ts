@@ -1146,8 +1146,10 @@ export const en = {
   "workbench.historyRetention": "Display retention",
   "workbench.historyRecords": "Maximum display records",
   "workbench.historyCapacity": "Cache limit",
+  "workbench.historyDisplayUsage": "Display records",
+  "workbench.historySourceUsage": "Source events",
   "workbench.historyHint":
-    "Each port has its own limits. Continuous reads less than 100 ms apart form one display record. Capacity counts RX and TX data bytes, with receipts counted once. Oldest content is removed at either limit. Record to keep the full history.",
+    "Each session has two caches. Each drops its oldest data when its count or byte limit is exceeded. Only the display merges reads by idle gap and counts a send and its receipt once. Clearing the view keeps cached data. Record to keep the full history.",
   "workbench.sourceTrimmed": "Source cache trimmed",
   "workbench.sourceTrimmedHint":
     "Older events have left the local source cache. Merged text can still be visible. Record the session to retain the original events.",
