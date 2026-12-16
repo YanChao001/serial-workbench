@@ -1,4 +1,7 @@
 import { useId, useRef, useState } from "react";
+import { formatHex } from "@serial-workbench/host-client";
+import { Checkbox } from "@/components/ui/checkbox";
+import { encodeTextSend } from "@/lib/text-encoding";
 import vectors from "../../../resources/examples/workbench/vectors.json";
 import peerSource from "../../../resources/examples/workbench/swb-example-peer.mjs?raw";
 import sketchSource from "../../../resources/examples/workbench/SwbExample.ino?raw";
@@ -28,7 +31,11 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
   const [portText, setPortText] = useState(String(defaultPort));
   const port = parseTcpPort(portText);
   const example = vectors[project];
-  const format = example.format === "hex" ? "HEX" : t("sessionProject.crlf");
+  const [wire, setWire] = useState(false);
+  const format =
+    example.format === "hex" || wire
+      ? t("sessionProject.hex")
+      : t("sessionProject.crlf");
   const saveInFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveOutcome, setSaveOutcome] = useState<"saved" | "downloading">();
@@ -65,6 +72,15 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
       <h3 id={headingId} className="font-medium">
         {t("sessionProject.title")}
       </h3>
+      {example.format === "text" && (
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={wire}
+            onCheckedChange={(value) => setWire(value === true)}
+          />
+          {t("sessionProject.wire")}
+        </label>
+      )}
       <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2">
         {(["request", "response"] as const).map((field) => (
           <div
@@ -76,7 +92,18 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
             <dd className="grid min-w-0 gap-1">
               <span className="text-muted-foreground">{format}</span>
               <CodeBlock
-                code={example[field]}
+                code={
+                  wire && example.format === "text"
+                    ? formatHex(
+                        encodeTextSend(
+                          example[field],
+                          "text",
+                          { kind: "crlf" },
+                          "utf-8",
+                        ),
+                      )
+                    : example[field]
+                }
                 language="text"
                 className="min-w-0 whitespace-pre-wrap wrap-anywhere p-1"
               />

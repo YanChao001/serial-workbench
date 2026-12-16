@@ -4195,6 +4195,8 @@ export const en = {
   "sessionProject.title": "Run the example",
   "sessionProject.request": "Request",
   "sessionProject.response": "Expected response",
+  "sessionProject.wire": "Show bytes including CRLF (HEX)",
+  "sessionProject.hex": "HEX without extra line ending",
   "sessionProject.crlf": "Text with CRLF line ending",
   "sessionProject.port": "Simulator port",
   "sessionProject.simulator":
