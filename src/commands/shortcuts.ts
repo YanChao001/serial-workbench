@@ -7,6 +7,7 @@ export type Shortcut = {
   alt?: boolean;
   shift?: boolean;
   allowInEditable?: boolean;
+  allowInTerminal?: boolean;
 };
 
 export const SEND_EDITOR_SHORTCUT: Shortcut = {
@@ -118,7 +119,11 @@ export function shortcutClaimsKey(
     (useMeta ? event.metaKey : event.ctrlKey) === !!shortcut.primary &&
     !(useMeta ? event.ctrlKey : event.metaKey) &&
     !isComposingOrAltGraph(event) &&
-    (shortcut.allowInEditable || !isEditableTarget(event.target))
+    (shortcut.allowInEditable ||
+      !isEditableTarget(event.target) ||
+      (!!shortcut.allowInTerminal &&
+        event.target instanceof Element &&
+        !!event.target.closest(".workbench-ansi-screen")))
   );
 }
 

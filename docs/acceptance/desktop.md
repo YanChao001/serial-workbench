@@ -101,11 +101,13 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 按 F1、从帮助菜单选择“键盘快捷键”，或在快捷操作中选择同名命令。用 `pnpm test:ui e2e/browser/smoke.spec.ts` 核对搜索焦点、按键与文本联合过滤、收发工作台的文本和 HEX 发送模式，以及 Escape 后的焦点恢复。注册命令共享按键时，速查显示冲突提示。发送快捷键仅在发送编辑区生效。
 
-在速查中修改快速操作、设置、侧栏或全屏的绑定。核对冲突提示、应用新绑定、重新加载、取消与恢复默认键位。F1、Escape 和会话发送键沿用固定作用域。
+在速查中修改快速操作、设置、侧栏、全屏或上一个/下一个视图的绑定。核对冲突提示、应用新绑定、重新加载、取消与恢复默认键位。F1、Escape 和会话发送键沿用固定作用域。
 
 ## 视图切换（UX-02）
 
-按 Ctrl+K 打开快捷操作，选择「上一个视图」或「下一个视图」。只有一个视图时隐藏两项。用三个视图置顶中间一项，从置顶标签向前切到末尾，再向后回到置顶项。核对焦点、各自的发送草稿和连接状态，切换不能触发发送、重连或关闭会话。用 `pnpm test:ui e2e/browser/workbench-command-search.spec.ts e2e/browser/workspace-workflow.spec.ts -g "quick actions|pinning a renamed"` 复验。
+按 `Shift+F8` 切到上一个视图，按 `F8` 切到下一个。焦点应移到目标标签。发送草稿和其他普通输入框保留焦点，弹窗内不切换背景视图。开启 ANSI 键盘发送时，单视图也不能把绑定键发给设备。在设置页用 F1 改键，核对重载后新键占用、旧键释放，不能与另一方向或发送键冲突。
+
+按 Ctrl+K 打开快捷操作，选择「上一个视图」或「下一个视图」。只有一个视图时隐藏两项。用三个视图置顶中间一项，从置顶标签向前切到末尾，再向后回到置顶项。核对焦点、各自的发送草稿和连接状态，切换不能触发发送、重连或关闭会话。用 `pnpm test:ui e2e/browser/workbench-command-search.spec.ts e2e/browser/workspace-workflow.spec.ts -g "quick actions|pinning a renamed|ANSI input"` 复验。
 
 ## 桌面诊断包（DIAG-06）
 

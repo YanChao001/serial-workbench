@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { formatShortcut } from "@/commands/shortcuts";
-import { commandAvailable } from "@/commands/types";
+import { shortcutAvailable } from "@/commands/types";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -30,10 +30,10 @@ export function AnsiKeyHelp({ label }: { label: string }) {
 function KeyMappings() {
   const { t } = useI18n();
   const context = useContext(CommandsContext);
-  const reserved = context?.commands.filter(commandAvailable).flatMap(
+  const reserved = context?.commands.filter(shortcutAvailable).flatMap(
     (command) =>
       command.shortcuts
-        ?.filter((key) => key.allowInEditable)
+        ?.filter((key) => key.allowInEditable || key.allowInTerminal)
         .map((key) => (
           <li
             key={command.id + formatShortcut(key)}

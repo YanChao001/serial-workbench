@@ -17,11 +17,16 @@ export type AppCommand = {
   keywordKeys?: readonly DictKey[];
   shortcuts?: readonly Shortcut[];
   rebindable?: boolean;
+  viewShortcut?: boolean;
   defaultShortcut?: Shortcut;
   unavailableReason?: string;
   available?: () => boolean;
   run: () => void | Promise<unknown>;
 };
+
+export function shortcutAvailable(command: AppCommand): boolean {
+  return !!command.viewShortcut || commandAvailable(command);
+}
 
 export function commandAvailable(command: AppCommand): boolean {
   return !command.unavailableReason && (command.available?.() ?? true);

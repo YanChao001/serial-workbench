@@ -4,10 +4,14 @@ import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-test("Ctrl+K opens a workbench tool from ANSI input without sending keys", async ({
-  page,
-}) => {
-  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+async function openAnsiInput(page: Page, multiple = false) {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    shortcutOverrides: multiple
+      ? { "next-view": { key: "F7", primary: false, shift: false, alt: false } }
+      : undefined,
+  });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   await expect
@@ -15,12 +19,50 @@ test("Ctrl+K opens a workbench tool from ANSI input without sending keys", async
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
     )
     .toBe(1);
+  if (multiple) await quickActions(page)("New view");
   const receive = page.getByRole("region", { name: "Receive", exact: true });
   await receive.getByRole("button", { name: "Display options" }).click();
   await page.getByRole("button", { name: "ANSI terminal" }).click();
   await page.keyboard.press("Escape");
   const terminal = page.getByRole("region", { name: "ANSI terminal" });
   await terminal.getByRole("switch", { name: "Send keyboard input" }).click();
+  await expect(terminal.locator(".xterm-helper-textarea")).toBeFocused();
+  return terminal;
+}
+
+test("remapped view shortcuts switch from ANSI input without sending or escaping a dialog", async ({
+  page,
+}) => {
+  await openAnsiInput(page, true);
+  const tabs = page.getByRole("tab");
+  await expect(tabs).toHaveCount(2);
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("F7");
+  await expect(tabs.first()).toBeFocused();
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("F8");
+  await expect(tabs.first()).toBeFocused();
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await help
+    .getByRole("button", { name: "Change shortcut for Next view" })
+    .focus();
+  await page.keyboard.press("F7");
+  await expect(help).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tabs.first()).toBeFocused();
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("Ctrl+K opens a workbench tool from ANSI input without sending keys", async ({
+  page,
+}) => {
+  const terminal = await openAnsiInput(page);
+  await page.keyboard.press("F8");
+  await page.keyboard.press("Shift+F8");
   await expect(terminal.locator(".xterm-helper-textarea")).toBeFocused();
 
   await page.keyboard.press("Control+k");
@@ -165,10 +207,13 @@ test("quick actions create and close the selected view while preserving the orig
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(draft).toHaveValue("");
   await draft.fill("second draft");
-  await command("Next view");
+  await draft.press("F8");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("second draft");
+  await command("Next view", true, "F8");
   await expect(tabs.first()).toBeFocused();
   await expect(draft).toHaveValue("keep this draft");
-  await command("Previous view");
+  await command("Previous view", true, "Shift+F8");
   await expect(tabs.nth(1)).toBeFocused();
   await expect(draft).toHaveValue("second draft");
   await command("Close view");

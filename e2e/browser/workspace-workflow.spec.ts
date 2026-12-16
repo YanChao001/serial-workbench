@@ -825,15 +825,38 @@ test("pinning a renamed view preserves its active panel and restores tab order w
   await expect(tabs).toHaveText(pinnedOrder);
   await expectActive("Pinned Sensor");
   const command = quickActions(page);
-  await command("Previous view");
+  await command("Previous view", true, "Shift+F8");
   await expectActive("Monitor");
   await expect(tabs.last()).toBeFocused();
-  await command("Next view");
+  await command("Next view", true, "F8");
   await expectActive("Pinned Sensor");
   await tabs.first().press("ArrowRight");
   await expectActive("Controller");
   await tabs.nth(1).press("ArrowLeft");
   await expectActive("Pinned Sensor");
+
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("SENSOR COMMAND");
+  await tabs.first().press("Shift+F8");
+  await expectActive("Monitor");
+  await expect(tabs.last()).toBeFocused();
+  await expect(draft).toHaveValue("");
+  await draft.fill("MONITOR COMMAND");
+  await tabs.last().press("F8");
+  await expectActive("Pinned Sensor");
+  await expect(tabs.first()).toBeFocused();
+  await expect(draft).toHaveValue("SENSOR COMMAND");
+  await page.keyboard.press("Shift+F8");
+  await expect(draft).toHaveValue("MONITOR COMMAND");
+  await page.keyboard.press("F8");
+  await expectActive("Pinned Sensor");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        ({ actionId }) => actionId === "session.tx",
+      ),
+    ),
+  ).toEqual([]);
 
   await page.reload();
   await expect(tabs).toHaveText(pinnedOrder);
