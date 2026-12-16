@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -263,6 +264,90 @@ test("ANSI soft wrapping and LF conversion preserve RX and independent send endi
       .toEqual(expected);
   }
   await expectOriginalRx(page, payload);
+});
+
+test("ANSI full-screen peer redraws from the reported size after shrink and grow", async ({
+  page,
+}) => {
+  const ansi = await openAnsi(page);
+  const lines = ansi.rows.locator(":scope > div");
+  const summary = ansi.viewer.locator(".workbench-ansi-history summary");
+  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  await ansi.feed("MAIN\x1b[?1049h\x1b[?25l");
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  expect(await writes()).toEqual([]);
+  await ansi.viewer
+    .getByRole("switch", { name: "Send CSI window size" })
+    .click();
+
+  // Parse the agreed stream independently of TX chunk boundaries and local geometry.
+  const frames: string[] = [];
+  const stream = async () =>
+    Buffer.concat(
+      (await writes()).map((chunk) => Buffer.from(chunk, "base64")),
+    );
+  async function redraw() {
+    await expect
+      .poll(
+        async () => (await stream()).toString("latin1").split("t").length - 1,
+      )
+      .toBe(frames.length + 1);
+    const reports = (await stream()).toString("latin1").split("\x1b[8;");
+    expect(reports.shift()).toBe("");
+    expect(reports).toHaveLength(frames.length + 1);
+    const size = reports.at(-1)!.match(/^([1-9]\d{0,4});([1-9]\d{0,4})t$/);
+    if (!size) throw new Error("Invalid CSI window size");
+    const rows = Number(size[1]),
+      cols = Number(size[2]);
+    expect(rows).toBeGreaterThan(3);
+    expect(cols).toBeGreaterThan(16);
+    expect(cols).toBeLessThan(1000);
+    frames.push(cols + " " + rows);
+    const title = "STATUS " + cols + "x" + rows;
+    const footer = "[" + "-".repeat(cols - 2) + "]";
+    await ansi.feed("\x1b[2J\x1b[H" + title + "\x1b[" + rows + ";1H" + footer);
+    await expect(summary).toContainText(cols + " × " + rows);
+    await expect(lines).toHaveCount(rows);
+    await expect(lines.first()).toHaveText(title);
+    await expect(lines.last()).toHaveText(footer);
+    return { cols, rows };
+  }
+  const initial = await redraw();
+  await page.setViewportSize({ width: 950, height: 650 });
+  const small = await redraw();
+  expect(small.cols).toBeLessThan(initial.cols);
+  expect(small.rows).toBeLessThan(initial.rows);
+  await page.setViewportSize({ width: 1240, height: 900 });
+  const large = await redraw();
+  expect(large.cols).toBeGreaterThan(small.cols);
+  expect(large.rows).toBeGreaterThan(small.rows);
+  await ansi.feed("\x1b[?25h\x1b[?1049l");
+  await expect(ansi.rows).toContainText("MAIN");
+  await expect(ansi.rows).not.toContainText("STATUS");
+  const all = await stream();
+  expect(all.toString("latin1")).toBe(
+    frames
+      .map((frame) => {
+        const [width, height] = frame.split(" ");
+        return "\x1b[8;" + height + ";" + width + "t";
+      })
+      .join(""),
+  );
+  if (process.platform === "linux") {
+    const peer = spawnSync(
+      "python3",
+      ["-I", "-B", "scripts/fixtures/ansi-size-peer.py"],
+      {
+        input: all,
+        encoding: "utf8",
+        timeout: 5000,
+      },
+    );
+    expect(peer.status, peer.error?.message ?? peer.stderr).toBe(0);
+    expect(peer.stdout.trim().split("\n")).toEqual(frames);
+  }
 });
 
 test("ANSI reports local window sizes only after explicit session consent", async ({
