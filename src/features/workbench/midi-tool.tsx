@@ -1,11 +1,5 @@
-import { useId, useRef, useState } from "react";
-import {
-  formatHex,
-  HexInputError,
-  parseHex,
-} from "@serial-workbench/host-client";
+import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableHeader,
@@ -15,14 +9,13 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { useI18n, type DictKey } from "@/providers/i18n";
-import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
   decodeMidi,
   MidiError,
   midiLimits,
   type MidiMessage,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/midi";
-import { byteSpan, FrameSamplePicker } from "./frame-sample-picker";
+import { HexSampleTool } from "./hex-sample-tool";
 import type { FramingFrame } from "./framing-model";
 import { protocolSamples } from "./protocol-samples";
 
@@ -46,7 +39,6 @@ const kinds: Partial<Record<number, DictKey>> = {
   0xfe: "workbench.midi.sensing",
   0xff: "workbench.midi.reset",
 };
-const textLimit = midiLimits.bytes * 4;
 
 function MidiRow({
   message,
@@ -100,93 +92,29 @@ export default function MidiTool({
   frames: readonly FramingFrame[];
 }) {
   const { t } = useI18n();
-  const id = useId();
-  const input = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
-  const [result, setResult] = useState<MidiMessage[]>();
-  const [issue, setIssue] = useState<HexInputError | MidiError | "textLimit">();
-  function change(value: string) {
-    setResult(undefined);
-    setIssue(undefined);
-    setText(value);
-  }
-  useUnsavedWork({
-    id,
-    label: t("workbench.midi.title"),
-    dirty: text !== "",
-    discard: () => change(""),
-    retainAfterUnmount: false,
-  });
-  function locate(start: number, end: number) {
-    input.current?.focus();
-    input.current?.setSelectionRange(start, end);
-  }
-  function parse() {
-    setIssue(undefined);
-    setResult(undefined);
-    if (text.length > textLimit) {
-      setIssue("textLimit");
-      return;
-    }
-    try {
-      setResult(decodeMidi(parseHex(text)));
-    } catch (error) {
-      if (error instanceof HexInputError) locate(error.start, error.end);
-      else if (error instanceof MidiError)
-        locate(...byteSpan(text, error.offset, error.offset + 1));
-      else throw error;
-      setIssue(error);
-    }
-  }
   return (
-    <div className="mt-2 space-y-2 text-sm">
-      <FrameSamplePicker
-        frames={frames}
-        limit={midiLimits.bytes}
-        text={text}
-        change={change}
-      />
-      <label className="grid gap-1">
-        {t("workbench.midi.input")}
-        <Textarea
-          className="min-h-20 font-mono text-xs"
-          value={text}
-          ref={input}
-          spellCheck={false}
-          aria-invalid={!!issue}
-          aria-describedby={id + (issue ? "-error" : "-help")}
-          onChange={(event) => change(event.target.value)}
-        />
-      </label>
-      <p className="text-xs text-muted-foreground" id={id + "-help"}>
-        {t("workbench.midi.help", midiLimits)}
-      </p>
-      {issue && (
-        <p role="alert" id={id + "-error"} className="text-xs text-destructive">
-          {issue === "textLimit"
-            ? t("workbench.escape.textLimit", { textLimit })
-            : issue instanceof HexInputError
-              ? t("workbench.escape.hex")
-              : t(`workbench.midi.error.${issue.code}`, {
-                  offset: issue.offset,
-                })}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={parse}>
-          {t("workbench.midi.parse")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!!text}
-          onClick={() => change(protocolSamples.midi)}
-        >
-          {t("workbench.midi.example")}
-        </Button>
-      </div>
-      {result && (
+    <HexSampleTool
+      frames={frames}
+      title={t("workbench.midi.title")}
+      inputLabel={t("workbench.midi.input")}
+      help={t("workbench.midi.help", midiLimits)}
+      parseLabel={t("workbench.midi.parse")}
+      exampleLabel={t("workbench.midi.example")}
+      sample={protocolSamples.midi}
+      limit={midiLimits.bytes}
+      decode={decodeMidi}
+      describe={(error) =>
+        error instanceof MidiError
+          ? {
+              offset: error.offset,
+              message: t(`workbench.midi.error.${error.code}`, {
+                offset: error.offset,
+              }),
+            }
+          : undefined
+      }
+    >
+      {(result, locate) => (
         <>
           <p className="text-xs text-muted-foreground">
             {t("workbench.midi.legend")}
@@ -209,9 +137,7 @@ export default function MidiTool({
                   <MidiRow
                     key={message.start}
                     message={message}
-                    locate={() =>
-                      locate(...byteSpan(text, message.start, message.end))
-                    }
+                    locate={() => locate(message.start, message.end)}
                   />
                 ))}
               </TableBody>
@@ -219,6 +145,6 @@ export default function MidiTool({
           </div>
         </>
       )}
-    </div>
+    </HexSampleTool>
   );
 }

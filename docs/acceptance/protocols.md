@@ -8,7 +8,7 @@
 
 [协议学习模式](#协议学习模式proto-12fut-05) · [字段标定](#字段标定proto-16) · [Modbus 报文模板](#modbus-报文模板proto-04proto-20) · [Modbus 从站模拟](#modbus-从站模拟proto-17proto-20) · [Modbus 主站事务参考动作](#modbus-主站事务参考动作proto-09proto-17proto-20)
 
-[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [协议模板目录](#协议模板目录proto-04) · [MIDI 1.0](#midi-10-字节流proto-04) · [SLIP 与 DLE](#slip-与-dleproto-04) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
+[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [协议模板目录](#协议模板目录proto-04) · [DMX512 与 S.Bus](#dmx512-与-sbusproto-04) · [MIDI 1.0](#midi-10-字节流proto-04) · [SLIP 与 DLE](#slip-与-dleproto-04) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
 
 ## 通用分帧（PROTO-01）
 
@@ -367,7 +367,16 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 离线模板无需连接硬件。会话分析需要原始读取权限，主站事务和在线从站还需要可写会话与对应插件动作。缺少条件时可预览示例。入口可用性随当前会话更新，执行仍由目标工具和 Host 核验。
 
-用 `pnpm exec vitest run protocol-samples` 校验示例，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "protocol template catalog|passive TCP trace"` 核对组合筛选、键盘导航、草稿、撤权和零发送。DMX512 和 S.Bus 仍待接入。
+用 `pnpm exec vitest run protocol-samples` 校验示例，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "protocol template catalog|passive TCP trace"` 核对组合筛选、键盘导航、草稿、撤权和零发送。
+
+## DMX512 与 S.Bus（PROTO-04）
+
+在目录选择协议，使用内置示例、粘贴 HEX 或导入已分好的单帧。点击通道行的字节按钮可定位原文。百分比按编码满量程计算，未做设备校准。两个模板均只读，不驱动设备。
+
+- [DMX512](https://tsp.esta.org/tsp/documents/docs/ANSI%20E1.11%20-%202024.pdf) 由采集端根据 BREAK 和 MAB 确定边界，输入零起始码和 1–512 个数据槽。每组显示 32 个通道。核对满帧末槽、切回短帧及拒绝非零起始码。原始 HEX 无法验证线路时序。
+- [经典 S.Bus](https://github.com/bolderflight/sbus/blob/main/README.md) 用支持反相的接口按 100000 8E2 采集，输入还原后的 25 字节，首尾为 `0F` 和 `00`。核对 16 路 11 位值、两路开关、丢帧和失控保护标志。拒绝保留位及不支持的尾码，不覆盖 S.Bus2 遥测。
+
+用 `pnpm exec vitest run channel-frame protocol-samples` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "DMX512|S.Bus"` 复验。线路和设备互通留到 T12 实测。
 
 ## MIDI 1.0 字节流（PROTO-04）
 

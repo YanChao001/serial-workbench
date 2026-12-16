@@ -3587,6 +3587,43 @@ export const en = {
   "workbench.modbusServer.result.broadcast":
     "Broadcast write applied without a response.",
   "workbench.modbusServer.result.replied": "The simulated server replied.",
+  "workbench.channels.dmx": "DMX512 levels",
+  "workbench.channels.sbus": "S.Bus channels",
+  "workbench.channels.input": "Channel frame (HEX)",
+  "workbench.channels.parse": "Decode channels",
+  "workbench.channels.results": "Channel values",
+  "workbench.channels.example": "Use channel example",
+  "workbench.channels.count": "{count} channels",
+  "workbench.channels.lost": "Frame lost flag set",
+  "workbench.channels.noLoss": "Frame lost flag clear",
+  "workbench.channels.failsafe": "Failsafe flag set",
+  "workbench.channels.noFail": "Failsafe flag clear",
+  "workbench.channels.group": "Channel range",
+  "workbench.channels.channel": "Channel",
+  "workbench.channels.value": "Raw value",
+  "workbench.channels.level": "Full scale",
+  "workbench.channels.bytes": "Bytes",
+  "workbench.channels.locate":
+    "Locate channel {channel}, bytes [{start}, {end})",
+  "workbench.channels.help.dmx":
+    "One packet after BREAK and MAB. Include start code 00 and 1–512 slots. Values are relative to 255. Line timing requires a DMX interface.",
+  "workbench.channels.help.sbus":
+    "One classic 25-byte S.Bus frame after signal inversion. Channels 1–16 use 11 bits, 17–18 are digital. Percentages use raw full scale, not calibrated travel.",
+  "workbench.channels.error.dmxLength":
+    "Expected 2–513 bytes. Check offset {offset}.",
+  "workbench.channels.error.startCode":
+    "Only null start code 00 is supported at offset {offset}.",
+  "workbench.channels.error.sbusLength":
+    "Expected 25 bytes. Check offset {offset}.",
+  "workbench.channels.error.header": "Expected header 0F at offset {offset}.",
+  "workbench.channels.error.footer":
+    "Classic S.Bus requires footer 00 at offset {offset}.",
+  "workbench.channels.error.flags":
+    "Reserved flag bits set at offset {offset}.",
+  "workbench.catalog.description.dmx":
+    "Inspect 1–512 data slots in a DMX512 packet with start code 00.",
+  "workbench.catalog.description.sbus":
+    "Inspect 18 channels and frame loss and failsafe flags in classic SBUS.",
   "workbench.midi.title": "MIDI 1.0 byte stream",
   "workbench.midi.input": "MIDI stream (HEX)",
   "workbench.midi.parse": "Decode MIDI",
