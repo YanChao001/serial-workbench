@@ -3,6 +3,7 @@ import {
   formatShortcut,
   matchesShortcut,
   shortcutClaimsKey,
+  shortcutFromEvent,
 } from "./shortcuts";
 
 describe("application shortcuts", () => {
@@ -37,6 +38,26 @@ describe("application shortcuts", () => {
     }
     expect(formatShortcut(shortcut, false)).toBe("Ctrl+K");
     expect(formatShortcut(shortcut, true)).toBe("⌘K");
+  });
+
+  it("leaves AltGr input to the editor while preserving explicit Ctrl+Alt bindings", () => {
+    const binding = { key: "q", primary: true, alt: true, shift: false };
+    const shortcut = { ...binding, allowInEditable: true };
+    const editor = document.createElement("textarea");
+    const event = new KeyboardEvent("keydown", {
+      key: "q",
+      ctrlKey: true,
+      altKey: true,
+    });
+    editor.dispatchEvent(event);
+    expect(shortcutFromEvent(event, false)).toEqual(binding);
+    expect(matchesShortcut(event, shortcut, false)).toBe(true);
+    vi.spyOn(event, "getModifierState").mockImplementation(
+      (key) => key === "AltGraph",
+    );
+    expect(shortcutFromEvent(event, false)).toBeUndefined();
+    expect(shortcutClaimsKey(event, shortcut, false)).toBe(false);
+    expect(matchesShortcut(event, shortcut, false)).toBe(false);
   });
 
   it("reserves a held shortcut without executing the command again", () => {
