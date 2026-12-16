@@ -64,6 +64,10 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 在速查中修改快速操作、设置、侧栏或全屏的绑定。核对冲突提示、应用新绑定、重新加载、取消与恢复默认键位。F1、Escape 和会话发送键沿用固定作用域。
 
+## 视图切换（UX-02）
+
+按 Ctrl+K 打开快捷操作，选择「上一个视图」或「下一个视图」。只有一个视图时隐藏两项。用三个视图置顶中间一项，从置顶标签向前切到末尾，再向后回到置顶项。核对焦点、各自的发送草稿和连接状态，切换不能触发发送、重连或关闭会话。用 `pnpm test:ui e2e/browser/workbench-command-search.spec.ts e2e/browser/workspace-workflow.spec.ts -g "quick actions|pinning a renamed"` 复验。
+
 ## 桌面诊断包（DIAG-06）
 
 NET-08 与 SEC-05 的 Windows 无头回归使用合成 PFX、PIN 和私钥字段。修复前，脱敏和保存用例均复现凭据残留。修复后使用正式日志尾部采集、共用脱敏和原子写入，实际读取保存的 JSON，核对预览字节、公开 SHA-256 指纹和普通失败说明。PIN、PFX、私钥 Base64 与 PEM 正文均未出现。脱敏和诊断各 5 项通过。收据在 `.cache/device-tls/` 的 `tls-diagnostics-before-low-debug.log`、`tls-redaction-after.log` 和 `tls-diagnostics-after.log`。首次编译命中 Windows 页文件错误，复验对桌面和 Host 两个包设置了 `profile.test.package.*.debug=0`。
