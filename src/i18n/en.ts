@@ -4479,6 +4479,28 @@ export const en = {
   "workbench.guide.connectionProblem": "Cannot open port",
   "workbench.guide.encodingProblem": "Garbled text",
   "workbench.guide.lossProblem": "Missing data",
+  "workbench.guide.symbolsProblem": "Firmware crash decoder",
+  "symbols.help":
+    "Decode locally with a little-endian ELF32 executable (≤64 MiB). The text record (≤16 KiB) starts with the ELF SHA-256 followed by 1–256 linked addresses such as 0x1014, separated by whitespace. No upload.",
+  "symbols.elf": "Firmware ELF",
+  "symbols.record": "Crash record",
+  "symbols.decode": "Verify and decode",
+  "symbols.report":
+    "Check the SHA-256 and hexadecimal addresses in the record.",
+  "symbols.size": "Choose an ELF up to 64 MiB and a record up to 16 KiB.",
+  "symbols.image":
+    "Unsupported or damaged ELF. Use an uncompressed little-endian ELF32 executable.",
+  "symbols.read": "Unable to read files or start the decoder.",
+  "symbols.mismatch": "ELF digest mismatch. Choose the matching build.",
+  "symbols.expected": "Record SHA-256",
+  "symbols.unknown": "Unknown",
+  "symbols.missing": "No line table. Only function symbols are available.",
+  "symbols.unsupported":
+    "Cannot read the line table. Use DWARF 2–4 for source lines.",
+  "symbols.count": "Addresses: {count}",
+  "symbols.address": "Address",
+  "symbols.function": "Function + offset",
+  "symbols.location": "Source line",
   "workbench.guide.disconnectProblem": "Disconnected",
   "workbench.guide.noOpenFailure": "No failed open is recorded for this port.",
   "workbench.guide.currentEncoding": "Current receive encoding",

@@ -12,27 +12,27 @@
 
 知道需求编号时，可从[编号索引](./README.md#按需求编号找文档)同时查阅需求、界面和专项。
 
-| 专项                                            | 覆盖内容                                                   |
-| ----------------------------------------------- | ---------------------------------------------------------- |
-| [串口连接与设备](./acceptance/connections.md)   | 端口枚举、热插拔、设备身份、重连、时序与虚拟串口           |
-| [客户端与工作区](./acceptance/clients.md)       | 原生桌面、本机 HTTP、配置包、工作区恢复与会话模板          |
-| [浏览器配对与局域网](./acceptance/lan.md)       | 配对、接管、双 Host、共享录制、远程文件与多客户端写入      |
-| [网络传输与系统身份](./acceptance/network.md)   | 串口桥、TCP、UDP、WebSocket、TLS 与 RFC 2217               |
-| [插件与市场](./acceptance/extensions.md)        | 签名运行时、SDK、市场安装、终端、图表与自动化参考包        |
-| [自动化与脚本](./acceptance/automation.md)      | 无头批次、命令序列、规则、定时任务、脚本与测试报告         |
-| [收发与命令库](./acceptance/io.md)              | 字符重映射、热键、粘贴、循环发送、命令库、历史、校验与广播 |
-| [界面与诊断](./acceptance/desktop.md)           | 托盘、示例、主题、语言、快捷键、诊断包、环回与故障向导     |
-| [Host 负载与契约](./acceptance/host.md)         | 六个软件场景、签名解析器、背压、数据库恢复与 M3 契约冻结   |
-| [日志与录制](./acceptance/logging.md)           | 日志导出、分卷、磁盘保护、原始字节、会话恢复与独立格式校验 |
-| [回放与脱敏](./acceptance/replay.md)            | 回放控制、交互模拟、离线夹具、发送保护、搜索与日志脱敏     |
-| [协议解析与报文](./acceptance/protocols.md)     | 分帧、字段、预处理、CRC、学习、标定、Modbus、NMEA 与 AT    |
-| [文件传输与设备文件](./acceptance/transfer.md)  | 文件协议、传后校验、MicroPython、传输进度与文件拖放        |
-| [固件烧录](./acceptance/firmware.md)            | esptool、AVRDUDE、BOSSA、USB DFU、OpenOCD、交还与市场整理  |
-| [接收视图与终端](./acceptance/display.md)       | 终端序列、右键、分色、导出、翻页、折叠、过滤与复制         |
-| [百万条归档与回放性能](./acceptance/archive.md) | 大缓冲、滚动、搜索、并行录制与实时建档                     |
-| [数据分析与导出](./acceptance/analysis.md)      | 统计、频谱、跨源 XY、离线 UART、CSV 与 MDF4                |
-| [实时图表与接收性能](./acceptance/charts.md)    | 降采样、字节联动、Raw 派发、连续接收与长帧                 |
-| [安装、升级与发行](./acceptance/release.md)     | 套件切换、系统安装、最低平台、实机与长稳                   |
+| 专项                                            | 覆盖内容                                                                |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| [串口连接与设备](./acceptance/connections.md)   | 端口枚举、热插拔、设备身份、重连、时序与虚拟串口                        |
+| [客户端与工作区](./acceptance/clients.md)       | 原生桌面、本机 HTTP、配置包、工作区恢复与会话模板                       |
+| [浏览器配对与局域网](./acceptance/lan.md)       | 配对、接管、双 Host、共享录制、远程文件与多客户端写入                   |
+| [网络传输与系统身份](./acceptance/network.md)   | 串口桥、TCP、UDP、WebSocket、TLS 与 RFC 2217                            |
+| [插件与市场](./acceptance/extensions.md)        | 签名运行时、SDK、市场安装、终端、图表与自动化参考包                     |
+| [自动化与脚本](./acceptance/automation.md)      | 无头批次、命令序列、规则、定时任务、脚本与测试报告                      |
+| [收发与命令库](./acceptance/io.md)              | 字符重映射、热键、粘贴、循环发送、命令库、历史、校验与广播              |
+| [界面与诊断](./acceptance/desktop.md)           | 托盘、示例、主题、语言、快捷键、诊断包、环回与故障向导                  |
+| [Host 负载与契约](./acceptance/host.md)         | 六个软件场景、签名解析器、背压、数据库恢复与 M3 契约冻结                |
+| [日志与录制](./acceptance/logging.md)           | 日志导出、分卷、磁盘保护、原始字节、会话恢复与独立格式校验              |
+| [回放与脱敏](./acceptance/replay.md)            | 回放控制、交互模拟、离线夹具、发送保护、搜索与日志脱敏                  |
+| [协议解析与报文](./acceptance/protocols.md)     | 分帧、字段、预处理、CRC、学习、标定、Modbus、NMEA 与 AT                 |
+| [文件传输与设备文件](./acceptance/transfer.md)  | 文件协议、传后校验、MicroPython、传输进度与文件拖放                     |
+| [固件诊断与烧录](./acceptance/firmware.md)      | 离线符号解码、esptool、AVRDUDE、BOSSA、USB DFU、OpenOCD、交还与市场整理 |
+| [接收视图与终端](./acceptance/display.md)       | 终端序列、右键、分色、导出、翻页、折叠、过滤与复制                      |
+| [百万条归档与回放性能](./acceptance/archive.md) | 大缓冲、滚动、搜索、并行录制与实时建档                                  |
+| [数据分析与导出](./acceptance/analysis.md)      | 统计、频谱、跨源 XY、离线 UART、CSV 与 MDF4                             |
+| [实时图表与接收性能](./acceptance/charts.md)    | 降采样、字节联动、Raw 派发、连续接收与长帧                              |
+| [安装、升级与发行](./acceptance/release.md)     | 套件切换、系统安装、最低平台、实机与长稳                                |
 
 ## 如何判读记录
 
