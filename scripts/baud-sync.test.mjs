@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import Ajv from "ajv";
+import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
+import manifest from "../packages/plugin-sdk/examples/reference-baud-sync/manifest.json" with { type: "json" };
+import { register } from "../packages/plugin-sdk/examples/reference-baud-sync/main.ts";
+
+const action = "swb.market.baud-sync.measure";
+const [spec] = manifest.contributes.actions;
+const ajv = new Ajv();
+const handlers = new Map();
+register({ actions: { register: (id, handler) => handlers.set(id, handler) } });
+
+async function measure(
+  text,
+  options = {},
+  signal = new AbortController().signal,
+) {
+  const params = {
+    sourceRef: { hostId: "h", kind: "file", id: "f", revision: "1" },
+    channel: "RX",
+    inverted: false,
+    format: "csv",
+    sampleRateHz: "1843200",
+    captureBase64: Buffer.from(text).toString("base64"),
+    ...options,
+  };
+  if (params.format === "vcd") delete params.sampleRateHz;
+  assert.ok(ajv.validate(spec.inputSchema, params), ajv.errorsText());
+  const result = await handlers.get(action)({ params }, { signal });
+  assert.ok(ajv.validate(spec.outputSchema, result), ajv.errorsText());
+  return result;
+}
+
+const sync = (width, frames = 2) =>
+  ("0".repeat(width) + "1".repeat(width)).repeat(5 * frames);
+const idle = "1".repeat(32);
+function csv(bits, gap = -1) {
+  const rows = ["Sample,RX,TX"];
+  for (let i = 0; i < bits.length; i++)
+    if (i !== gap) rows.push([i, bits[i], 1].join(","));
+  return rows.join("\n");
+}
+
+test("baud sync exposes a file-scoped measurement action", () => {
+  assert.ok(validateNodePackageManifest(manifest));
+  assert.equal(spec.actionId, action);
+  assert.deepEqual(spec.targetKinds, ["file"]);
+  assert.deepEqual(spec.permissions, ["content.read"]);
+  assert.equal(handlers.size, 1);
+});
+
+test("two adjacent 8N1 sync bytes identify the sample rate ratio on the selected lane", async () => {
+  for (const baud of [9600, 115200]) {
+    const width = 1843200 / baud;
+    const text = csv(idle + sync(width));
+    const result = await measure(text);
+    assert.equal(result.status, "detected");
+    assert.equal(result.baud, String(baud));
+    assert.equal(result.frames, 2);
+    assert.equal(result.startTick, String(idle.length));
+    assert.equal(
+      (await measure(text, { channel: "TX" })).status,
+      "insufficient",
+    );
+  }
+});
+
+test("inverted VCD preserves the exact source tick above Number precision", async () => {
+  const base = 9007199254740993n;
+  const rows = [
+    "$timescale 100 ns $end",
+    "$scope module probe $end",
+    "$var wire 1 ! RX $end",
+    "$upscope $end",
+    "$enddefinitions $end",
+    "#0",
+    "0!",
+  ];
+  for (let i = 0; i < 20; i++)
+    rows.push("#" + (base + BigInt(i * 100)), i % 2 ? "0!" : "1!");
+  rows.push("#" + (base + 2000n));
+  const result = await measure(rows.join("\n"), {
+    format: "vcd",
+    channel: "probe.RX",
+    inverted: true,
+  });
+  assert.equal(result.status, "detected");
+  assert.equal(result.baud, "100000");
+  assert.equal(result.startTick, String(base));
+  assert.equal(result.frames, 2);
+});
+
+test("a lone byte, a gap, undersampling or an incomplete stop bit cannot establish sync", async () => {
+  for (const text of [
+    csv(idle + sync(16, 1)),
+    csv(idle + sync(16), 140),
+    csv(idle + sync(4)),
+    csv(idle + sync(16).slice(0, -10)),
+    csv(idle + sync(16).slice(0, -1)),
+  ]) {
+    assert.equal((await measure(text)).status, "insufficient");
+  }
+});
+
+test("nonintegral samples per bit preserve the measured rate without rounding to a preset", async () => {
+  const samples = Array.from({ length: 210 }, (_, i) =>
+    String(Math.floor((i * 2) / 21) % 2),
+  ).join("");
+  const result = await measure(csv(idle + samples + idle), {
+    sampleRateHz: "1000000",
+  });
+  assert.equal(result.status, "detected");
+  assert.equal(result.baud, "95000");
+});
+test("conflicting sync trains do not silently select one rate", async () => {
+  const result = await measure(csv(idle + sync(16) + idle + sync(32) + idle));
+  assert.equal(result.status, "ambiguous");
+});
+
+test("cancelled measurement does not return a baud candidate", async () => {
+  await assert.rejects(measure(csv(idle + sync(16)), {}, AbortSignal.abort()), {
+    name: "AbortError",
+  });
+});

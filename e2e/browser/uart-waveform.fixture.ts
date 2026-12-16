@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 import { buildSync } from "esbuild";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import type {
+  ActionSpec,
   Call,
   FileReadResult,
   ObjectRef,
@@ -14,7 +15,7 @@ import type {
   RpcRequest,
 } from "../../packages/contracts/src/generated/types";
 import { operation } from "../../src/features/workbench/test-fixtures";
-import { referenceWaveform } from "./json-fixtures";
+import { baudSyncManifest, referenceWaveform } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 export const uartWaveformActions = referenceWaveform.contributes.actions.map(
@@ -63,6 +64,15 @@ async function loadBuiltinWaveform() {
     digest(readFileSync(new URL("uart-waveform.zip", resources))),
     descriptor.archiveSha256,
   );
+  const handlers = new Map<string, WaveformHandler>();
+  await registerModule(contents, handlers);
+  return handlers;
+}
+
+async function registerModule(
+  contents: Uint8Array,
+  handlers: Map<string, WaveformHandler>,
+) {
   const module = (await import(
     `data:text/javascript;base64,${Buffer.from(contents).toString("base64")}`
   )) as {
@@ -70,19 +80,32 @@ async function loadBuiltinWaveform() {
       actions: { register(id: string, handler: WaveformHandler): void };
     }): void;
   };
-  const handlers = new Map<string, WaveformHandler>();
   module.register({
     actions: { register: (id, handler) => handlers.set(id, handler) },
   });
-  return handlers;
 }
 
 /** 用隔离桥接回执驱动生产工作台。分析走签名归档摘要对应的实际模块。 */
 export async function seedMeasuredUartWorkbench(
   page: Page,
-  capture: { name: string; captureBase64: string },
+  capture: { name: string; captureBase64: string; baudSync?: boolean },
 ) {
   const handlers = await loadBuiltinWaveform();
+  const extraActions: ActionSpec[] = [...uartWaveformActions];
+  if (capture.baudSync) {
+    const spec = baudSyncManifest.contributes.actions[0];
+    if (!validateActionSpec(spec)) throw new Error("Invalid baud action");
+    extraActions.push(spec);
+    const built = buildSync({
+      entryPoints: ["packages/plugin-sdk/examples/reference-baud-sync/main.ts"],
+      bundle: true,
+      write: false,
+      platform: "node",
+      format: "esm",
+      target: "node26",
+    });
+    await registerModule(built.outputFiles[0]!.contents, handlers);
+  }
   const hostId = "workbench-gui-host";
   const source = { hostId, id: "logic-source", kind: "file", revision: "1" };
   const calls: Call[] = [];
@@ -102,7 +125,7 @@ export async function seedMeasuredUartWorkbench(
   );
   await seedWorkbenchFixture(page, {
     sidebarCollapsed: true,
-    extraActions: uartWaveformActions,
+    extraActions,
     transferSource: {
       reference: source,
       name: capture.name,

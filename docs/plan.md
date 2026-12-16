@@ -77,7 +77,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  188 |     39 |     17 |    0 |      0 |
+| 软件 |  188 |     40 |     16 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -215,9 +215,9 @@ LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实
 | PROTO-12 与 FUT-05 共用推断包，CONN-13 的 BLE 部分与 NET-12 共用适配 | 选样编辑与推断证据、通用连接与具体特征读写   |
 | VIZ-12 与 AUTO-16 共用工程清单和导入预览                             | 图表绑定与缺包恢复、团队文件的版本和权限     |
 
-**11 项暂缓新增投入。** 出现下列条件时只重评对应场景，现有实现继续维护。
+**10 项暂缓新增投入。** 出现下列条件时只重评对应场景，现有实现继续维护。
 
-- 缺少设备或样本。CONN-17 先证明可无扰旁路，LINE-13、DIAG-04 先有测量依据，VIZ-07—09 分别等 IMU、轨迹图源和图像流样本。
+- 缺少设备或样本。CONN-17 先证明可无扰旁路，DIAG-04 先有测量依据，VIZ-07—09 分别等 IMU、轨迹图源和图像流样本。
 - 缺少明确的使用场景。PROTO-15 等状态模型，PROTO-18 等多解析器对比需求，UX-11 等需要整套数据随程序迁移的场景。
 - 规模扩张尚早。XFER-09 等单机稳定且有多工位需求。NET-10 等实际选定数据库或网关后，先验一条链路，再定其余适配顺序。
 
@@ -265,7 +265,7 @@ M0–M6 描述能力归属和验收阶段。Host RPC 1.0 已合入，公开 SDK�
 | 协议分析       | 复用[分帧与字段](./acceptance/protocols.md#通用分帧proto-01)。[PROTO-04 模板目录](./acceptance/protocols.md#协议模板目录proto-04)已通过软件验收，线路与设备互通留到 T12。[PROTO-09 多在途时序](./acceptance/protocols.md#多在途请求时序proto-09)已通过。[PROTO-13 样本回放](./acceptance/automation.md#离线应答错误注入proto-13)已验证同会话恢复。PROTO-08/10/11/14/17/20 已通过软件验收。PROTO-15 等状态模型。                                                                                                                                                                                                                                                  |
 | 脚本与插件     | 先验证 AUTO-13/14、SEC-03/07/09 的授权、事件与资源回收。AUTO-02 编辑器与 AUTO-05 断言已通过软件验收。先验 AUTO-01 执行和取消，再按需加 AUTO-03/04 调试与录制。AUTO-07/08 核对重复触发和休眠。PROTO-06 脚本编解码先测单个解析器，再做 PROTO-18 多解析器隔离。                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 图表与仪器     | 先用 VIZ-16 从 VIZ-01 折线回到原字节，再核对 VIZ-02/10 的连续性、负载来源和显示性能。VIZ-03/14 复用字段和事件，VIZ-07—09 分别用姿态、轨迹和图像样本。VIZ-15 多设备同屏和 FUT-09 仪器联动先明确 PERF-11 的时钟来源与偏差。                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 线路与设备     | LINE-15、DIAG-01 已通过虚拟环回软件验收，待实体短接。LINE-09 需方向控制接线，LINE-13 区分轮试与硬件测量，LINE-14 [驱动报告](./acceptance/connections.md#线路错误统计line-14)已通过软件验收，待实机对照后汇总 DIAG-04。DIAG-08 离线解码已通过，实采另验。CONN-13 与 NET-12 已接入 [BLE UART 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)，Windows 已验证 Host 安装、服务发现和跨分片连续收发。下一步按平台核对 BLE 后端与断连重连，SPP 和网络透传分开验。CONN-14 直连、CONN-17 旁路分别验证后端能力。                                                                                                                                            |
+| 线路与设备     | LINE-15、DIAG-01 已通过虚拟环回软件验收，待实体短接。LINE-09 需方向控制接线，LINE-13 已有连续同步串样本，转按需，先用[离线波形测量](./acceptance/connections.md#同步串波特率测量line-13)，后验在线轮试和实采，LINE-14 [驱动报告](./acceptance/connections.md#线路错误统计line-14)已通过软件验收，待实机对照后汇总 DIAG-04。DIAG-08 离线解码已通过，实采另验。CONN-13 与 NET-12 已接入 [BLE UART 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)，Windows 已验证 Host 安装、服务发现和跨分片连续收发。下一步按平台核对 BLE 后端与断连重连，SPP 和网络透传分开验。CONN-14 直连、CONN-17 旁路分别验证后端能力。                                       |
 | 传输与烧录     | [XFER-10 独占与交还](./acceptance/transfer.md#文件协议独占会话xfer-10)已通过软件验收。XFER-01 续核同版 Host 与桌面收据、ZMODEM 续传与自动接收。AUTO-18 用两种独立配方在同版 Host 与桌面验证通用交接，再选 [XFER-07 单工具配方](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)做真板和分发验证。XFER-08 逐型号验证引导时序。XFER-09 批量执行只接入已验证终态和交还的单设备配方。DIAG-07 [离线固件解码](./acceptance/firmware.md#离线固件解码diag-07)已验证 RISC-V ELF32 的摘要、函数和源行。[ESP 回溯适配](./acceptance/firmware.md#esp-回溯转换diag-07)已用模拟地址对联通通用解码。下一步核验签名包安装、实际 ESP 同版样本与通用模块随包交付。 |
 | 网络与协作     | AUTO-12 先对照[本机 HTTP](./acceptance/clients.md#本机-http-控制)与 CLI、MCP，再核对 WebSocket 和 TCP。NET-02 补系统权限，NET-04/05 在选定服务后分别验授权与积压。NET-10 先用一个数据库或网关验证重试与去重。FUT-06 [共享会话、定向接管与多人标注](./acceptance/lan.md#协作调试fut-06)通过软件验收，随 T11 复验真实双机。                                                                                                                                                                                                                                                                                                                                        |
 | 外部 AI 与市场 | 先验证 FUT-04、SEC-12 的读写范围和撤权，再用 FUT-03 验人工接管，按需补 FUT-01/02 解析草案和日志诊断。公开分发前按 SEC-10 区分完整性与身份校验，核对 [FUT-07 市场](./acceptance/extensions.md#fut-07-software-acceptance)的发布者、安装、升级与撤销。                                                                                                                                                                                                                                                                                                                                                                                                             |

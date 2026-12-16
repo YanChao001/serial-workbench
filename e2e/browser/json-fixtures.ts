@@ -24,6 +24,10 @@ export const referenceAutomation = requireFixture(
   "../../packages/plugin-sdk/examples/reference-automation/manifest.json",
 ) as typeof import("../../packages/plugin-sdk/examples/reference-automation/manifest.json");
 
+export const baudSyncManifest = requireFixture(
+  "../../packages/plugin-sdk/examples/reference-baud-sync/manifest.json",
+) as typeof import("../../packages/plugin-sdk/examples/reference-baud-sync/manifest.json");
+
 export const referenceWaveform = requireFixture(
   "../../packages/plugin-sdk/examples/reference-uart-waveform/manifest.json",
 ) as typeof import("../../packages/plugin-sdk/examples/reference-uart-waveform/manifest.json");

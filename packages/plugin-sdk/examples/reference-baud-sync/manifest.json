@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.market.baud-sync",
+  "version": "0.1.0",
+  "displayName": "UART Sync Baud",
+  "description": "Measure the line rate of adjacent 8N1 0x55 frames in a digital capture",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      {
+        "permissions": ["content.read"],
+        "targetKinds": ["file"]
+      }
+    ],
+    "executionPurposes": ["uart-baud-measurement"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.market.baud-sync.measure",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "type": "string",
+              "enum": ["vcd", "csv"]
+            },
+            "captureBase64": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 524288
+            },
+            "sourceRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                }
+              },
+              "required": ["hostId", "id", "kind", "revision"],
+              "additionalProperties": false
+            },
+            "sampleRateHz": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            },
+            "channel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "inverted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "format",
+            "captureBase64",
+            "channel",
+            "inverted",
+            "sourceRef"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": ["detected", "insufficient", "ambiguous"]
+            },
+            "baud": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "frames": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 40000
+            },
+            "startTick": {
+              "type": "string",
+              "pattern": "^-?[0-9]{1,36}$"
+            },
+            "endTick": {
+              "type": "string",
+              "pattern": "^-?[0-9]{1,36}$"
+            }
+          },
+          "required": ["status"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["file"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench"
+        }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

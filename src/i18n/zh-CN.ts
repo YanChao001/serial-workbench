@@ -2410,6 +2410,16 @@ export const zhCN = {
   "workbench.uart.sampleRate": "采样率（Hz）",
   "workbench.uart.inspect": "读取通道",
   "workbench.uart.skipChannel": "跳过此方向",
+  "workbench.uart.measure": "测量波特率",
+  "workbench.uart.measureHint":
+    "{channel} · 需至少两个连续的 8N1 同步字节 0x55。",
+  "workbench.uart.detected":
+    "约 {baud} 波特 · {frames} 帧同步串 · 边沿 {start}–{end}",
+  "workbench.uart.applyBaud": "应用到解码",
+  "workbench.uart.insufficient":
+    "同步证据不足，请核对反相设置和采样率，每位至少 8 个采样点。",
+  "workbench.uart.ambiguous": "检测到多个速率，请选择单一速率的采样段。",
+  "workbench.uart.pending.measure": "正在测量同步串边沿…",
   "workbench.uart.baud": "波特率",
   "workbench.uart.dataBits": "数据位",
   "workbench.uart.parity": "校验",
