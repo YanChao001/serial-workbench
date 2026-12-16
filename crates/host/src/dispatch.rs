@@ -577,12 +577,12 @@ impl Host {
         &self.inner.projections
     }
     #[cfg(test)]
-    pub(crate) async fn with_native_test_clock(
+    pub(crate) async fn with_virtual_test_clock(
         store: Store,
         auth: AuthService,
         clock: Arc<dyn Clock>,
     ) -> HostResult<Self> {
-        Self::initialize(store, auth, clock, DeviceSource::Native, None, None).await
+        Self::initialize(store, auth, clock, DeviceSource::VirtualOnly, None, None).await
     }
     #[cfg(test)]
     pub(crate) fn hold_next_session_dispatch(

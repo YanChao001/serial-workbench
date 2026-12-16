@@ -91,14 +91,18 @@ async fn submit(client: &HostClient, call: Call) -> Operation {
     result.operation
 }
 
-async fn operation(client: &HostClient, accepted: &Operation) -> Operation {
-    let target = Target {
+fn operation_target(accepted: &Operation) -> Target {
+    Target {
         host_id: accepted.execution_host_id.clone(),
         kind: ResourceKind::try_from("operation").unwrap(),
         id: accepted.operation_id.clone(),
         session_id: None,
         session_epoch: None,
-    };
+    }
+}
+
+async fn operation(client: &HostClient, accepted: &Operation) -> Operation {
+    let target = operation_target(accepted);
     let request = query(
         client.attachment(),
         "operation.get",
@@ -334,6 +338,58 @@ async fn verify_independent_readers_and_exclusive_lease<'a>(
     let lease = active_lease(owner, session, &acquired).await;
     assert_eq!(lease.kind, LeaseKind::Exclusive);
     assert_eq!(lease.actor_id, sibling.attachment().actor_id);
+    let withdrawn = submit(
+        selected,
+        tx(
+            selected,
+            session,
+            b"withdrawn",
+            ExecutionMode::Independent,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(
+        operation(selected, &withdrawn).await.state,
+        OperationState::Queued
+    );
+    let mut cancel = call(
+        selected,
+        "operation.cancel",
+        &operation_target(&withdrawn),
+        json!({"reason":"user"}),
+        ExecutionMode::Interactive,
+        None,
+    );
+    cancel.execution_mode = None;
+    let RpcResult::Operation(accepted) = success(
+        selected
+            .request(RpcRequest::OperationCancel(cancel))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("Expected a cancellation receipt");
+    };
+    assert_ne!(accepted.operation.operation_id, withdrawn.operation_id);
+    assert_eq!(
+        settled(selected, &accepted.operation).await.state,
+        OperationState::Succeeded
+    );
+    let stopped = settled(selected, &withdrawn).await;
+    let other_query = query(
+        sibling.attachment(),
+        "operation.get",
+        &operation_target(&accepted.operation),
+        json!({"operationId":accepted.operation.operation_id}),
+    );
+    assert!(matches!(
+        sibling.request(RpcRequest::OperationGet(other_query)).await.unwrap(),
+        RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"
+    ));
+    assert_eq!(stopped.state, OperationState::Cancelled);
+    assert_eq!(stopped.target, *session);
+    assert_eq!(stopped.actor_id, selected.attachment().actor_id);
+
     let waiting_frame = b"queued\0\xff\n";
     let waiting = submit(
         selected,
@@ -409,6 +465,7 @@ async fn verify_independent_readers_and_exclusive_lease<'a>(
         paused.read_echo(waiting_frame).await,
         flowing.read_echo(waiting_frame).await
     );
+    assert_eq!(operation(selected, &withdrawn).await, stopped);
     paused.close_subscription().await;
     flowing.close_subscription().await;
     println!(
@@ -726,12 +783,16 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
     let mut caller_server = HostServer::bind(caller_profile.path()).await.unwrap();
     let clock = Arc::new(ManualClock(0.into()));
     let owner =
-        Host::with_native_test_clock(owner_server.store(), owner_server.auth(), clock.clone())
+        Host::with_virtual_test_clock(owner_server.store(), owner_server.auth(), clock.clone())
             .await
             .unwrap();
-    let caller = Host::new(caller_server.store(), caller_server.auth())
-        .await
-        .unwrap();
+    let caller = Host::with_virtual_test_clock(
+        caller_server.store(),
+        caller_server.auth(),
+        Arc::new(crate::clock::SystemClock::new().unwrap()),
+    )
+    .await
+    .unwrap();
     let owner_endpoint = owner_server.lan_endpoint().unwrap();
     let caller_endpoint = caller_server.lan_endpoint().unwrap();
     let owner_peer = owner_endpoint.peer();
@@ -1012,9 +1073,13 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
     assert_ne!(original.actor_id, local_done.actor_id);
 
     let restarted_server = HostServer::bind(caller_profile.path()).await.unwrap();
-    let restarted_host = Host::new(restarted_server.store(), restarted_server.auth())
-        .await
-        .unwrap();
+    let restarted_host = Host::with_virtual_test_clock(
+        restarted_server.store(),
+        restarted_server.auth(),
+        Arc::new(crate::clock::SystemClock::new().unwrap()),
+    )
+    .await
+    .unwrap();
     let restarted = serve(restarted_server, restarted_host);
     let restored = remote.reconnect().await.unwrap();
     assert_eq!(restored.attachment().actor_id, remote.attachment().actor_id);

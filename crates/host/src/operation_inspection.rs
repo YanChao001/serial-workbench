@@ -107,7 +107,9 @@ impl Host {
                 if include_input || error.code != "PERMISSION_DENIED" {
                     return Err(error);
                 }
-                if allows_connection_sequence_tx_state(&auth, &store, &reader, &operation)? {
+                if allows_connection_sequence_tx_state(&auth, &store, &reader, &operation)?
+                    || allows_lan_cancel_state(&auth, &store, &reader, &operation)?
+                {
                     operation.error = None;
                     operation.progress = None;
                 } else if !allows_file_protocol_receive_state(
@@ -137,6 +139,30 @@ impl Host {
         })
         .await
     }
+}
+
+fn allows_lan_cancel_state(
+    auth: &AuthService,
+    store: &Store,
+    actor: &AuthenticatedActor,
+    receipt: &Operation,
+) -> HostResult<bool> {
+    if receipt.action_id.as_str() != "operation.cancel"
+        || receipt.target.kind.as_str() != "operation"
+        || receipt.actor_id != *actor.id()
+    {
+        return Ok(false);
+    }
+    let snapshot = auth.snapshot(actor)?;
+    if !snapshot.is_lan_peer() {
+        return Ok(false);
+    }
+    // LAN shares identify sessions, not the operation IDs targeted by cancellation.
+    let original = store.get(actor, &receipt.target.id)?;
+    Ok(original.execution_host_id == receipt.execution_host_id
+        && original.target.kind.as_str() == "session"
+        && snapshot.require("metadata.read", &original.target).is_ok()
+        && snapshot.require("device.modify", &original.target).is_ok())
 }
 
 fn allows_file_protocol_receive_state(
