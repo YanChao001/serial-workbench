@@ -441,6 +441,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   const cursor = chart.getByRole("slider", {
     name: en["workbench.fieldChart.cursor"],
   });
+  await expect(cursor).toHaveAttribute("aria-valuetext", /^Frame [\d,]+$/);
   await cursor.press("Home");
   await expect(cursor).toBeFocused();
   await expect(cursor).toHaveValue(String(count + tail - 1 - 4096));
@@ -646,6 +647,10 @@ test("live field chart rolls two million-point channels under an independent Raw
   await restartFromHistory();
   await cursor.press("ArrowRight");
   await expect(cursor).toHaveValue("1");
+  await expect(cursor).toHaveAttribute(
+    "aria-valuetext",
+    "Frame 2 · voltage 1 V · current 32,766 mA",
+  );
   await expect(
     chart.getByText("Events [3, 5) · Bytes [4, 8)", { exact: true }),
   ).toBeVisible();
