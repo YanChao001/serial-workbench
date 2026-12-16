@@ -860,22 +860,23 @@ export async function seedWorkbenchFixture(
             kind: "experiment_inspection",
             value: experiment,
           },
-          "node.packages.list": {
-            kind: "node_packages",
-            value: {
-              revision: "1",
-              packages: experiment.experiment.parsers.map((item) => ({
-                id: item.id,
-                version: item.version,
-                archiveSha256: item.archiveSha256,
-                enabled: true,
-                sourceVerified: true,
-                executionApproved: true,
-              })),
-            },
-          },
         }
       : {}),
+    "node.packages.list": {
+      kind: "node_packages",
+      value: {
+        revision: experiment ? "1" : "0",
+        packages:
+          experiment?.experiment.parsers.map((item) => ({
+            id: item.id,
+            version: item.version,
+            archiveSha256: item.archiveSha256,
+            enabled: true,
+            sourceVerified: true,
+            executionApproved: true,
+          })) ?? [],
+      },
+    },
   } satisfies Record<string, QueryResult>;
   const clientState = {
     formatVersion: "0.1",
