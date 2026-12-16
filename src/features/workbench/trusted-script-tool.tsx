@@ -287,6 +287,9 @@ export default function TrustedScriptTool({
       : undefined;
   const debugSource = active && operation.requestId === debugIntent?.requestId;
   const pausedFrame = pause?.frames[0];
+  const inspectedCaller = pause?.selectedFrame
+    ? pause.frames[pause.selectedFrame]
+    : undefined;
   const locateSource =
     debugSource &&
     draft.source === debugIntent?.source &&
@@ -298,7 +301,12 @@ export default function TrustedScriptTool({
   const debugStatus = debuggerState.waiting
     ? t("scriptDebug.waiting")
     : pausedFrame
-      ? t("scriptDebug.paused", { line: pausedFrame.line })
+      ? inspectedCaller
+        ? t("scriptDebug.inspectingCaller", {
+            line: pausedFrame.line,
+            caller: inspectedCaller.line,
+          })
+        : t("scriptDebug.paused", { line: pausedFrame.line })
       : inspecting &&
           (debuggerState.unavailable ||
             (debugSource && debuggerState.observed && !debuggerState.snapshot))

@@ -476,6 +476,13 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   const caller = dialog.getByRole("button", { name: "run · 3:3", exact: true });
   await caller.click();
   await expect(caller).toHaveAttribute("aria-pressed", "true");
+  await expect(caller).not.toHaveAttribute("aria-current", "location");
+  await expect(
+    dialog.getByRole("button", { name: "compute · 4:3" }),
+  ).toHaveAttribute("aria-current", "location");
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Paused on line 4. Viewing caller variables at line 3.",
+  );
   await expect(dialog.getByRole("region", { name: "Variables" })).toContainText(
     "14",
   );
@@ -537,9 +544,15 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await expect(dialog.getByRole("status")).toHaveText("暂停于第 3 行");
   const variables = dialog.getByRole("region", { name: "变量" });
   await expect(variables).toContainText("14");
+  await dialog.getByRole("button", { name: "单步进入", exact: true }).click();
+  await expect(dialog.getByRole("status")).toHaveText("暂停于第 4 行");
+  await dialog.getByRole("button", { name: "run · 3:3", exact: true }).click();
+  const callerStatus = "暂停于第 4 行，正在查看第 3 行调用者的变量。";
+  await expect(dialog.getByRole("status")).toHaveText(callerStatus);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await openTool(page, true);
+  await expect(dialog.getByRole("status")).toHaveText(callerStatus);
   await expect(variables).toContainText("14");
   await expect(dialog.getByRole("button", { name: /定位至第/ })).toBeHidden();
 

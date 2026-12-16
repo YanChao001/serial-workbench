@@ -2504,6 +2504,8 @@ export const en = {
   "scriptDebug.stepInto": "Step into",
   "scriptDebug.stepOut": "Step out",
   "scriptDebug.starting": "Starting debugger",
+  "scriptDebug.inspectingCaller":
+    "Paused on line {line}. Viewing caller variables at line {caller}.",
   "scriptDebug.paused": "Paused on line {line}",
   "scriptDebug.waiting": "Waiting for the debugger…",
   "scriptDebug.locate": "Go to line {line}, column {column}",

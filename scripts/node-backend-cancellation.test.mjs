@@ -330,12 +330,13 @@ async function runDebuggerTask(t, cancel) {
     "export default async ({ serial }: { serial: { read(sequence: string): Promise<unknown> } }) => {",
     "  const data = 14;",
     "  function compute(value: number) {",
-    "    const count = value + 2;",
+    "    const count = increment(value);",
     "    return count;",
     "  }",
     "  const count = compute(data);",
     '  return { count, received: await serial.read("17") };',
     "};",
+    "function increment(value: number) { return value + 2; }",
   ].join("\n");
   const sourceSha256 = createHash("sha256")
     .update("serial-workbench-script-v1\0ts\0")
@@ -375,6 +376,7 @@ async function runDebuggerTask(t, cancel) {
       let firstPause;
       let secondPause;
       let selectedPause;
+      let steppedOver;
       let adjacent = false;
       let backendAvailable = false;
       let rawReads = 0;
@@ -482,7 +484,7 @@ async function runDebuggerTask(t, cancel) {
               "14",
             );
             debug("14", "inspectFrame", secondPause, 1);
-          } else {
+          } else if (!selectedPause) {
             selectedPause = snapshot.revision;
             assert.equal(snapshot.selectedFrame, 1);
             assert.equal(
@@ -490,6 +492,30 @@ async function runDebuggerTask(t, cancel) {
               "14",
             );
             debug("15", "continue", secondPause);
+          } else if (!steppedOver) {
+            assert.ok(staleRejected && !cancel);
+            steppedOver = snapshot.revision;
+            assert.notEqual(steppedOver, selectedPause);
+            assert.equal(snapshot.selectedFrame, 0);
+            assert.equal(snapshot.frames[0].name, "compute");
+            assert.equal(snapshot.frames[0].line, 5);
+            assert.equal(
+              snapshot.variables.find(({ name }) => name === "count")?.preview,
+              "16",
+            );
+            debug("17", "stepOut", steppedOver);
+          } else {
+            assert.ok(!continued);
+            assert.notEqual(snapshot.revision, steppedOver);
+            assert.equal(snapshot.selectedFrame, 0);
+            assert.equal(snapshot.frames[0].line, 8);
+            assert.equal(
+              snapshot.variables.find(({ name }) => name === "count")?.preview,
+              "16",
+            );
+            assert.equal(rawReads, 0);
+            continued = true;
+            debug("18", "continue", snapshot.revision);
           }
         } else if (frame.kind === "registered" && frame.requestId === "10") {
           send({
@@ -515,10 +541,7 @@ async function runDebuggerTask(t, cancel) {
           assert.equal(frame.outcome, "REVISION_CONFLICT");
           staleRejected = true;
           if (cancel) send({ kind: "cancel_action", requestId: "2" });
-          else {
-            continued = true;
-            debug("16", "continue", selectedPause);
-          }
+          else debug("16", "stepOver", selectedPause);
         } else if (
           frame.requestId === "2" &&
           (frame.kind === "action_completed" ||

@@ -279,6 +279,7 @@ export function ScriptDebugDetails({
                   size="sm"
                   variant="ghost"
                   className="h-auto w-full justify-start whitespace-normal text-start wrap-anywhere font-mono aria-pressed:bg-accent"
+                  aria-current={index === 0 ? "location" : undefined}
                   aria-pressed={index === pause.selectedFrame}
                   aria-disabled={disabled}
                   onClick={() => {
