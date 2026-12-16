@@ -1,3 +1,5 @@
+#[path = "control_state/baud_trial.rs"]
+mod baud_trial;
 mod support;
 use serial_workbench_core::*;
 use std::sync::atomic::Ordering;

@@ -288,17 +288,21 @@ jobs:
             reconnect_stops_before_rebind_when_unpublished_cleanup_fails \
             --test-threads=1 2>&1 | tee "$output/reconnect.log"
           grep -F 'test result: ok. 9 passed; 0 failed; 0 ignored;' "$output/reconnect.log"
+          cargo test --locked -p serial-workbench-host --test control_state configuration_trial \
+            -- --include-ignored --test-threads=1 2>&1 | tee "$output/baud-trial.log"
+          grep -F 'test baud_trial::configuration_trial_workbench_recognizes_sync_and_restores ... ok' "$output/baud-trial.log"
           component_options=(--maxWorkers=2)
           # Intel Mac 上整段多视图交互曾轮流超过 5 秒。串行运行，保留每个用例的耗时。
           if [[ "$RUNTIME_TARGET" == "x86_64-apple-darwin" ]]; then
             component_options=(--maxWorkers=1 --testTimeout=15000 --reporter=verbose)
           fi
-          pnpm test src/features/workbench/connection- src/features/workbench/view-device.test.ts \
+          pnpm test src/features/workbench/connection- src/features/workbench/baud-trial \
+            src/features/workbench/view-device.test.ts \
             src/features/workbench/device-library.test.tsx src/features/workbench/workspace-layout.test.tsx \
             src/features/workbench/workspace-startup.test.tsx "${component_options[@]}" 2>&1 | tee "$output/components.log"
           pnpm test:browser e2e/browser/workspace-workflow.spec.ts e2e/browser/session-reconnect.spec.ts \
             e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
-            e2e/browser/connection-notice.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"
+            e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash

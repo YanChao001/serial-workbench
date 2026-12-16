@@ -1512,6 +1512,17 @@ test("connection preflight checks reconnect identity and serializes components o
       `grep -F 'test result: ok. 9 passed; 0 failed; 0 ignored;' "$output/reconnect.log"`,
     ),
   );
+  assert.match(
+    step,
+    /--test control_state configuration_trial[^]*?--include-ignored --test-threads=1.*baud-trial\.log/,
+  );
+  assert.ok(
+    step.includes(
+      "test baud_trial::configuration_trial_workbench_recognizes_sync_and_restores ... ok",
+    ),
+  );
+  assert.ok(step.includes("src/features/workbench/baud-trial"));
+  assert.ok(step.includes("e2e/browser/workbench-command-search.spec.ts"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,
