@@ -445,4 +445,70 @@ describe("native ASCII and Kermit file transfers and readback", () => {
       { flag: "wx" },
     );
   });
+
+  it("cancels and saves the bundled simulator and Arduino sketch from session templates", async () => {
+    assert.ok(isAbsolute(output));
+    await ready();
+    await language("en");
+    await navigate("/");
+    await openTool("Session templates");
+    await click(
+      $(
+        dialog +
+          "//button[@id=//label[normalize-space()='Session template']/@for]",
+      ),
+    );
+    await click(byText("*[@role='option']", "Arduino sample"));
+    const simulator = inside(dialog, "button", "Save simulator");
+    const sketch = inside(dialog, "button", "Save Arduino sketch");
+    const peerPath = join(output, "swb-example-peer.mjs");
+    const sketchPath = join(output, "SwbExample.ino");
+    const saved = inside(dialog, "*[@role='status']", "Example file saved.");
+    const idle = () =>
+      browser.waitUntil(
+        async () =>
+          (await simulator.getAttribute("aria-disabled")) !== "true" &&
+          (await sketch.getAttribute("aria-disabled")) !== "true",
+        { timeoutMsg: "Example export remained busy after the picker closed" },
+      );
+    assert.ok(!existsSync(peerPath) && !existsSync(sketchPath));
+    const cancel = await chooseFile(simulator, "Cancel", "");
+    await idle();
+    assert.ok(!existsSync(peerPath) && !existsSync(sketchPath));
+    assert.equal(await saved.isExisting(), false);
+    const peer = await chooseFile(
+      simulator,
+      "Save",
+      peerPath,
+      basename(peerPath),
+    );
+    await idle();
+    await saved.waitForDisplayed();
+    assert.ok(existsSync(peerPath) && !existsSync(sketchPath));
+    const sketchSave = await chooseFile(
+      sketch,
+      "Save",
+      sketchPath,
+      basename(sketchPath),
+    );
+    await idle();
+    await saved.waitForDisplayed();
+    assert.ok(existsSync(sketchPath));
+    await browser.keys(Key.Escape);
+    await $(dialog).waitForDisplayed({ reverse: true });
+    writeFileSync(
+      join(output, "example-export-receipt.json"),
+      JSON.stringify(
+        {
+          candidate: process.env.GITHUB_SHA,
+          platform: nativeFilePickerPlatform,
+          cancelledWithoutWrite: true,
+          picker: { cancel, peer, sketch: sketchSave },
+        },
+        null,
+        2,
+      ) + "\n",
+      { flag: "wx" },
+    );
+  });
 });

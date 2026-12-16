@@ -28,6 +28,8 @@ Arduino 发送 `READ` 加 CRLF，核对 `3.250` 及 CRLF。Arduino 真板上传�
 
 按[固定 Node 验证入口](../testing.md#持续集成)准备运行时，执行 `cargo test --locked -p serial-workbench-host --lib native_node_example_projects -- --ignored --test-threads=1`。Windows 已通过三个示例。每个示例独立启动随包对端，Host 仅接入虚拟设备和随包插件，通过 TCP 客户端打开随机环回端口。核对发送回执的会话和代次，封存录制后回读发送意图、实际发送和按序拼接的应答，逐字节比对模板，最后关闭会话并回收对端。此项不枚举系统串口。
 
+原生导出与[文件传输专项](../testing.md#完整候选)共用隔离窗口和系统保存框。启用 `desktop_e2e=true` 与 `file_transfer_e2e=true`，检查各平台的 `example-export-receipt.json`。取消后无文件和成功提示，保存对端和 Arduino 源码后焦点回到相应按钮，两个文件与候选源码逐字节相同。只有四目标实际通过后才登记原生导出验收。
+
 ## 已打开视图的语言切换（UX-13）
 
 用[签名终端和图表的配对浏览器场景](./lan.md#配对浏览器)暂缓首次 iframe 文档响应。在工作台切换语言后继续加载，核对 iframe 地址及视图首次接到数据后的 `lang`。在同一个已打开视图中中英文往返，再核对图表标题或终端无障碍名称、原输入仍在，以及同一读连接确认切换后的新数据。收据的 `localeDuringLoad` 和 `localeChanges` 分别记录加载及打开后的语言。使用已签发的 0.1.2 包复跑时设置 `SWB_TEST_BROWSER_LEGACY_VIEW=1`，核对工作台切换语言后，旧视图使用打开时的语言，原读流继续交付数据。

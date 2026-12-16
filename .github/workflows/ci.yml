@@ -30,7 +30,7 @@ on:
         type: boolean
         default: false
       file_transfer_e2e:
-        description: 完整检查时复验四目标的 Kermit、ASCII 和传后校验（XFER-02、XFER-05）
+        description: 完整检查或 file-drop 预检时复验文件传输、传后校验和示例导出（XFER-02、XFER-05、UX-09）
         type: boolean
         default: false
       device_files_e2e:
@@ -1161,6 +1161,7 @@ jobs:
       firmware_only: ${{ contains(fromJSON('["windows-firmware","linux-firmware","macos-firmware","linux-openocd","linux-usb-dfu"]'), inputs.native_preflight_target) }}
       linux_firmware_suite: ${{ fromJSON('{"linux-openocd":"openocd","linux-usb-dfu":"usb-dfu"}')[inputs.native_preflight_target] || 'tty0tty' }}
       recording_suite: ${{ inputs.native_preflight_target == 'linux-replay-readonly' && 'replay-readonly' || contains(fromJSON('["recorded-peer","replay-transmit","replay-readonly"]'), inputs.native_preflight_target) && inputs.native_preflight_target || endsWith(inputs.native_preflight_target, '-offline-fixture') && 'offline-fixture' || '' }}
+      file_transfer: ${{ inputs.native_preflight_target == 'file-drop' && inputs.file_transfer_e2e }}
       x11_hidpi: ${{ inputs.native_preflight_target == 'file-drop' && matrix.target == 'x86_64-unknown-linux-gnu' }}
       device_tls: ${{ inputs.native_preflight_target == 'device-tls' || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.desktop_e2e && inputs.device_tls_e2e) }}
       device_tls_only: ${{ inputs.native_preflight_target == 'device-tls' }}
