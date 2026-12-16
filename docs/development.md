@@ -124,6 +124,21 @@ swb_dir="$(mktemp -d)" && "$swb_cli" --profile "$swb_dir" catalog --json
 
 Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。相对路径绑定启动 cwd，变量和 `~` 保持原样。Windows 盘符相对或根相对路径会被拒绝。日志写 stderr，CLI JSON 和 MCP 协议写 stdout。`SWB_LOG_LEVEL` 的可用级别及默认值由[启动配置](../crates/ipc/src/startup_config.rs)维护，`serial-workbench-cli config show --json` 可在启动 Host 前预览本次 CLI 的脱敏配置来源。`startup.config.get` 查询已运行的 Host，两者可有不同启动参数。
 
+### 从 MCP 诊断实时日志
+
+1. 通过工具目录找到 `stream.read`。在获准的会话和代次内指定起始序号、事件数和字节上限。仅分析实际返回的 RX、TX 样本。遇到缺口或游标过期时先核对范围，不能据此断言设备漏发。
+2. 只读助手可直接向用户说明结果。写回共享批注还需同一会话的 `device.modify` 和 `content.read`，前者也允许设备操作。仅为阅读建议时保留只读权限。已获写权的助手用原会话目标调用 `session.annotate`，以下为事件 3 的示例参数。
+
+```json
+{
+  "eventSeq": "3",
+  "text": "SWB-DIAG/1 {\"cause\":\"可能缺少行尾\",\"steps\":[\"对照协议要求检查 TX 末尾是否有 0D 0A\"]}"
+}
+```
+
+3. 每条批注关联一个事件，`text` 含前缀最多 512 个 UTF-8 字节。填写一个可能原因和 1 至 5 条单行验证步骤。确认操作成功后，在工作区菜单打开诊断，选择「读取共享日志诊断」，按作者和事件展开「查看样本」。界面显示原字节区间及最多前 64 字节。也可在收发区右键打开会话批注，点建议跳回原事件。
+4. 批注对同一会话获准读取正文的客户端可见，作者由 Host 标识。建议来自外部客户端，需人工判断，不会触发发送。会话最多保留最近 64 条批注，样本过期后刷新列表。关闭会话后批注不再可用。
+
 ### 从 MCP 预览协议草案
 
 在当前可写会话上给外部助手授予 `content.read`，启用随包协议字段插件。让助手根据报文说明生成版本 1 的 JSON 或 YAML 字段定义，通过 `tools/list` 找到 `swb.reference.fields.decode`。启动时随包工具会分批注册。收到工具变更通知或 `CATALOG_CHANGED` 时从第一页重新发现。调用时用当前会话的完整 `target`（含 Host、会话 ID 和代次），把以下示例作为 `params`。其中样本为十六进制 `00 2A`，预期 `rpm` 为 42。

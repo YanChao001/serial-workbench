@@ -405,6 +405,91 @@ async function revokeRead(page: Page) {
   await expect(page.locator('[role="log"] [data-hex-source]')).toHaveCount(0);
 }
 
+test("shared log diagnoses disappear when a read-only viewer loses access", async ({
+  page,
+}) => {
+  await receive(page, true);
+  await page.evaluate(() =>
+    window.workbenchFixture.sessionAnnotations.push({
+      actorId: "assistant",
+      eventSeq: "3",
+      text: 'SWB-DIAG/1 {"cause":"Private sample","steps":["Inspect RX"]}',
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Troubleshooting", exact: true })
+    .click();
+  const guide = page.getByRole("dialog", { name: "Troubleshooting" });
+  await guide
+    .getByRole("button", { name: "Read shared log diagnoses" })
+    .click();
+  await guide.locator("summary").filter({ hasText: "assistant" }).click();
+  await expect(guide.getByText("Private sample")).toBeVisible();
+  await revokeRead(page);
+  await expect(page.getByText("Private sample")).toHaveCount(0);
+});
+
+test("shared log diagnosis inspects only its retained sample without sending", async ({
+  page,
+}) => {
+  const { hex, menu } = await receive(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.sessionAnnotations.push(
+      ...["3", "99"].map((eventSeq) => ({
+        actorId: "external-agent",
+        eventSeq,
+        text: 'SWB-DIAG/1 {"cause":"Possible echo","steps":["Compare RX with TX"]}',
+      })),
+      {
+        actorId: "guest",
+        eventSeq: "3",
+        text: 'SWB-DIAG/1 {"cause":"Malformed","steps":[]}',
+      },
+    );
+  });
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Troubleshooting", exact: true })
+    .click();
+  const guide = page.getByRole("dialog", { name: "Troubleshooting" });
+  await guide
+    .getByRole("button", { name: "Read shared log diagnoses" })
+    .click();
+  await expect(
+    guide.locator("summary").filter({ hasText: "external-agent" }),
+  ).toHaveCount(2);
+  await expect(guide.getByText(/Malformed/)).toHaveCount(0);
+  for (const seq of ["3", "99"]) {
+    const entry = guide
+      .locator("details")
+      .filter({ hasText: "Event " + seq + " ·" });
+    await entry.locator("summary").click();
+    await expect(entry.getByText("Compare RX with TX")).toBeVisible();
+    await entry.getByRole("button", { name: "Inspect sample" }).click();
+    if (seq === "3")
+      await expect(entry.locator("code")).toContainText("4F 4B 0D 0A");
+    else await expect(entry.locator("code")).toHaveCount(0);
+  }
+  await page.keyboard.press("Escape");
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  await expect(dialog.getByText(/Malformed/)).toBeVisible();
+  await dialog
+    .getByRole("button")
+    .filter({ hasText: "Event 3 · external-agent" })
+    .click();
+  await expect(dialog).toBeHidden();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("session annotations share and locate the source RX event without sending bytes", async ({
   page,
 }) => {

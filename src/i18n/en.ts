@@ -978,6 +978,11 @@ export const en = {
   "workbench.contextSendError":
     "The write could not be confirmed. Check the original operation before sending again.",
   "workbench.annotations": "Session annotations",
+  "workbench.diagnosisCause": "Possible cause",
+  "workbench.diagnosisSteps": "Suggested checks · manual only",
+  "workbench.diagnosisLoad": "Read shared log diagnoses",
+  "workbench.diagnosisEmpty": "No shared diagnoses in this session.",
+  "workbench.diagnosisSample": "Inspect sample",
   "workbench.annotationHint":
     "Anyone with access to this session can read these notes. Only the latest 64 are kept, until the source event expires or the session ends.",
   "workbench.annotationText": "Annotation",

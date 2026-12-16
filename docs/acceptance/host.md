@@ -57,6 +57,12 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 - `queued_debug_snapshot_requires_its_business_actor_at_delivery`、`queued_sensitive_event_is_denied_after_revoke_before_delivery` 和 `queued_delta_cannot_revive_after_revoke_and_reauthorize_before_writer_runs` 覆盖快照、事件和增量。重新授权不能恢复旧队列。
 - `file_read_reply_stops_writing_sensitive_bytes_after_revocation` 检查在途文件回复，`operation_metadata_uses_tx_backend_failure_code_without_revealing_content` 检查操作摘要仅披露允许的错误码。
 
+#### 实时日志诊断（FUT-02）
+
+- [MCP stdio](../../crates/mcp/tests/stdio_roundtrip.rs) 在虚拟会话读取已发送的 Hello，按 TX 事件序号提交建议，核对回执、原作者和正文。撤销正文权限后再读批注，工具不可用且不附带数据。Host [事件留存测试](../../crates/host/src/stream/mod.rs) 覆盖过期、未来序号、代次变化和容量淘汰。
+- [浏览器](../../e2e/browser/receive-context.spec.ts) 用受控批注核对 RX 样本、找不到的事件、普通文本回退、定位及零发送。验证步骤只作文字展示。两段测试独立运行。
+- [实时操作方法](../development.md#从-mcp-诊断实时日志)。待验已停止录制的脱敏样本、文件指纹变化和跨录制错引，尚未计入软件通过。
+
 #### 外部协议草案（FUT-01）
 
 按[调用示例](../development.md#从-mcp-预览协议草案)检查声明式草案。使用固定 Node 和 Virtual Echo，`SWB_NODE_RUNTIME_TEST_ROOT` 指向含 `runtime/` 的已验证运行时目录。

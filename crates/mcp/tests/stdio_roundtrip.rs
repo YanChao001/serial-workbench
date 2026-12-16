@@ -1146,11 +1146,39 @@ async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
     let read = sdk.call_tool(request.clone()).await.unwrap();
     assert_ne!(read.is_error, Some(true), "{read:?}");
     let read: StreamReadResult = serde_json::from_value(read.structured_content.unwrap()).unwrap();
-    assert!(read.events.iter().any(|event| matches!(&event.payload,
+    let sample = read.events.iter().find(|event| matches!(&event.payload,
         RawPayload::Tx(value) if value.operation_id == accepted.operation_id && value.bytes_base64.as_str() == "SGVsbG8="
-    )));
+    )).expect("Hello TX sample");
+    let diagnosis = r#"SWB-DIAG/1 {"cause":"Missing line ending","steps":["Check the terminator in the TX sample"]}"#;
+    let note = tool(
+        &sdk,
+        "session.annotate",
+        &session,
+        serde_json::json!({"eventSeq":sample.event_seq,"text":diagnosis}),
+        None,
+    ).await;
+    assert_ne!(note.is_error, Some(true), "{note:?}");
+    let note: Operation = serde_json::from_value(note.structured_content.unwrap()).unwrap();
+    assert!(matches!(
+        settled(&sdk, &host_target, &note).await.result,
+        Some(ActionResult::SessionAnnotated(value)) if value.event_seq == sample.event_seq
+    ));
+    let annotations = CallToolRequestParams::new("swb_session_x2E_annotations").with_arguments(
+        serde_json::json!({"target":session,"params":{}}).as_object().unwrap().clone(),
+    );
+    let result = sdk.call_tool(annotations.clone()).await.unwrap();
+    assert_ne!(result.is_error, Some(true), "{result:?}");
+    let notes: SessionAnnotations = serde_json::from_value(result.structured_content.unwrap()).unwrap();
+    assert_eq!(notes.items.len(), 1);
+    assert_eq!(notes.items[0].event_seq, sample.event_seq);
+    assert_eq!(notes.items[0].actor_id, ordinary.attachment().actor_id);
+    assert_eq!(notes.items[0].text, diagnosis);
     revoke_content(&session);
     expect_denied().await;
+    let error = sdk.call_tool(annotations).await.unwrap_err();
+    let rmcp::ServiceError::McpError(error) = error else { panic!("{error:?}") };
+    assert_eq!(error.code, rmcp::model::ErrorCode::METHOD_NOT_FOUND);
+    assert!(error.data.is_none());
     let close = tool(&sdk, "session.close", &session, serde_json::json!({}), None).await;
     let close: Operation = serde_json::from_value(close.structured_content.unwrap()).unwrap();
     assert_eq!(

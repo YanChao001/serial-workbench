@@ -26,6 +26,7 @@ import type {
   HostContextValue,
   HostInvocation,
 } from "@/providers/host-context";
+import { LogDiagnoses } from "./log-diagnoses";
 import { useI18n } from "@/providers/i18n";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { isRecord } from "@/lib/settings-model";
@@ -1346,6 +1347,30 @@ export function WorkbenchTools({
       : undefined;
   return (
     <div className="space-y-3">
+      {ready &&
+        !context.isReplay &&
+        activeStream &&
+        !activeStream.error &&
+        host.connection &&
+        context.target &&
+        context.session?.state === "open" &&
+        sessionId === context.session.sessionId &&
+        sessionEpoch === context.session.sessionEpoch &&
+        host.sessionAnnotations && (
+          <LogDiagnoses
+            key={JSON.stringify([
+              attachmentKey,
+              hostId,
+              sessionId,
+              sessionEpoch,
+              activeStream.sourceSubscriptionId,
+            ])}
+            read={host.sessionAnnotations}
+            target={context.target}
+            instanceEpoch={host.connection.attachment.instanceEpoch}
+            items={context.sourceItems ?? context.items}
+          />
+        )}
       <DiagnosticPanel
         {...context.diagnostic}
         framing={context.framingSummary?.value}
