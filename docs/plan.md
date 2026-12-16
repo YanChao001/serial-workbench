@@ -36,7 +36,7 @@
 
 **按依赖选任务。** 先按[持续开发目标](#持续开发目标)选择可交付功能，再按下表核对依赖，用[专项验收](./acceptance.md)确认已有覆盖。前置能力已满足时直接进入下一项。因本版范围或依赖调整顺序时，在任务中说明原因和前置验证结果。
 
-**手工录制复验。** [#817](https://github.com/YanChao001/serial-workbench/pull/817)（`test/paired-recording-receipt`）已通过 42 项工作流和管道测试。[四目标配对](https://github.com/YanChao001/serial-workbench/actions/runs/49849129712)使用 `55c7a0ef`，待逐平台核对 `paired/receipt.json` 的 `manualRecording` 和独立 Raw 写入。缺失时先看 `failure-receipt.json`，修复后重验，原 `--fut-08` 结果仅证明配对。
+**手工录制复验。** [#817](https://github.com/YanChao001/serial-workbench/pull/817)（`test/paired-recording-receipt`）已取得[三个目标的配对回执](./acceptance/automation.md#长文件范围的录制和重绑)。待核对 [Apple Silicon 补验](https://github.com/YanChao001/serial-workbench/actions/runs/49849129712)的 `manualRecording` 和独立 Raw 写入，再判定 AUTO-04 软件状态。
 
 **当前接续点。** 真实 Host、内存对端与无头浏览器已连通下列流程。
 
