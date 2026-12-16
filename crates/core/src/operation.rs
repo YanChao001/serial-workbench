@@ -114,6 +114,7 @@ pub enum ActionResult {
     Session(SessionSnapshot),
     SessionAnnotated(SessionAnnotationReceipt),
     Control(ControlReceipt),
+    TerminalSize(TerminalSizeReceipt),
     Lease(Lease),
     Takeover(TakeoverReceipt),
     Boundary(WaitBoundaryReceipt),

@@ -87,6 +87,7 @@ impl Drop for PortResource {
     }
 }
 struct UnixPort {
+    peer: Option<super::pty_pair::Peer>,
     #[cfg(target_os = "linux")]
     line_errors: Option<super::linux_line_errors::Monitor>,
     port: Option<Arc<PortResource>>,
@@ -97,6 +98,7 @@ pub(super) fn open(
     device: &DeviceDescriptor,
     config: &SerialConfiguration,
     claim: super::SerialClaim,
+    peer: Option<super::pty_pair::Peer>,
 ) -> BackendResult<Box<dyn super::NativePort>> {
     let path = CString::new(device.system_name.as_bytes())
         .map_err(|_| super::unsupported("Invalid discovered serial locator"))?;
@@ -142,6 +144,7 @@ pub(super) fn open(
         return Err(last_error());
     }
     let mut port = UnixPort {
+        peer,
         #[cfg(target_os = "linux")]
         line_errors: None,
         port: Some(Arc::new(PortResource::new(owned, claim, clear_exclusive))),
@@ -300,6 +303,12 @@ impl super::NativePort for UnixPort {
     fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
         let fd = self.fd()?;
         match command {
+            ControlCommand::TerminalSize(params) => self
+                .peer
+                .as_ref()
+                .ok_or_else(|| super::unsupported("A managed PTY pair is required"))?
+                .size(&self.resource()?.claim.claims, params)
+                .map(ControlResult::TerminalSize),
             ControlCommand::SetLine { line, value } => {
                 super::check_line(&self.configuration, line)?;
                 let bits = match line {
@@ -545,6 +554,7 @@ mod tests {
         ));
         (
             UnixPort {
+                peer: None,
                 #[cfg(target_os = "linux")]
                 line_errors: None,
                 port: Some(resource),

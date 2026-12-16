@@ -1,5 +1,7 @@
 //! Owns a pair of private OS terminals and bridges their masters in byte mode.
-use serial_workbench_core::{HostError, HostResult};
+use serial_workbench_core::{
+    BackendResult, HostError, HostResult, Id, TerminalSizeParams, TerminalSizeReceipt,
+};
 use std::{
     collections::VecDeque,
     ffi::{CStr, c_char},
@@ -9,7 +11,7 @@ use std::{
         fd::AsRawFd,
         unix::{fs::OpenOptionsExt, net::UnixStream},
     },
-    sync::{Arc, Weak},
+    sync::{Arc, Mutex, Weak},
     thread::{self, JoinHandle},
 };
 
@@ -44,7 +46,76 @@ pub(super) struct PtyPair {
 }
 
 pub(super) struct PtyPairGuard {
-    _terminals: Arc<[Terminal; 2]>,
+    terminals: Arc<[Terminal; 2]>,
+}
+
+// 仅在打开时按拓扑和路径解析一次。后续不能按可能复用的系统路径重开。
+pub(super) struct Peer {
+    pairs: Weak<Mutex<super::PtyPairs>>,
+    id: Id,
+    side: usize,
+}
+
+impl Peer {
+    pub(super) fn new(pairs: &Arc<Mutex<super::PtyPairs>>, id: &Id, local: usize) -> Self {
+        Self {
+            pairs: Arc::downgrade(pairs),
+            id: id.clone(),
+            side: 1 - local,
+        }
+    }
+
+    pub(super) fn size(
+        &self,
+        claims: &super::SerialClaims,
+        params: TerminalSizeParams,
+    ) -> BackendResult<TerminalSizeReceipt> {
+        let ended = || HostError::new("DEVICE_NOT_FOUND", "Virtual serial pair instance has ended");
+        let pairs = self.pairs.upgrade().ok_or_else(ended)?;
+        let pairs = pairs.lock().map_err(|_| super::reservation_unavailable())?;
+        let pair = pairs.entries.get(&self.id).ok_or_else(ended)?;
+        let hold = pair.hold().ok_or_else(ended)?;
+        // 与释放操作保持相同锁序，检查到读回期间对端不能被会话或工具接管。
+        let claims = claims
+            .lock()
+            .map_err(|_| super::reservation_unavailable())?;
+        let locator = super::SerialAddress::locator(pair.paths()[self.side].clone());
+        if claims.values().flatten().any(|item| item == &locator) {
+            return Err(super::device_busy().into());
+        }
+        let fd = hold.terminals[self.side].master.as_raw_fd();
+        let mut size = read_size(fd)?;
+        if let TerminalSizeParams::Resize { cols, rows } = params {
+            if !(1..=4096).contains(&cols) || !(1..=2048).contains(&rows) {
+                return Err(
+                    HostError::new("INVALID_ARGUMENT", "Invalid terminal dimensions").into(),
+                );
+            }
+            size.ws_col = cols;
+            size.ws_row = rows;
+            if unsafe { libc::ioctl(fd, libc::TIOCSWINSZ as _, &size) } < 0 {
+                return Err(super::unix::last_error());
+            }
+            size = read_size(fd)?;
+        }
+        Ok(TerminalSizeReceipt {
+            cols: size.ws_col,
+            rows: size.ws_row,
+        })
+    }
+}
+
+fn read_size(fd: i32) -> BackendResult<libc::winsize> {
+    let mut size = libc::winsize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    if unsafe { libc::ioctl(fd, libc::TIOCGWINSZ as _, &mut size) } < 0 {
+        return Err(super::unix::last_error());
+    }
+    Ok(size)
 }
 
 impl PtyPair {
@@ -88,7 +159,7 @@ impl PtyPair {
         }
         self.terminals
             .upgrade()
-            .map(|_terminals| PtyPairGuard { _terminals })
+            .map(|terminals| PtyPairGuard { terminals })
     }
 
     pub(super) fn stop(&mut self) -> HostResult<()> {

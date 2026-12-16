@@ -85,6 +85,7 @@ pub struct ConfigApplication {
 }
 #[derive(Debug, Clone)]
 pub enum ControlCommand {
+    TerminalSize(TerminalSizeParams),
     SetLine { line: ControlLine, value: bool },
     AssertBreak,
     ClearBreak,
@@ -94,6 +95,7 @@ pub enum ControlCommand {
 }
 #[derive(Debug, Clone)]
 pub enum ControlResult {
+    TerminalSize(TerminalSizeReceipt),
     Line {
         line: ControlLine,
         value: bool,

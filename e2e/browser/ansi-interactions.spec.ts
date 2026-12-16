@@ -11,6 +11,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { defaults } from "./json-fixtures";
 import {
+  fixtureDevice,
   publishSessionChange,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
@@ -417,6 +418,74 @@ test("real Vim negotiates mouse input, edits a row and returns to the main scree
   } finally {
     await vim.dispose();
   }
+});
+
+test("paired PTY resizes through session control without sending terminal bytes", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "en",
+    device: {
+      ...fixtureDevice,
+      fingerprint: {
+        transport: "pty",
+        evidence: "unreliable",
+        topologyPath: "swb-pty:fixture:0",
+      },
+    },
+  });
+  await page.goto("./#/");
+  const ansi = await showAnsi(page);
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) => call.actionId === "session.terminalSize",
+      ),
+    );
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  const resize = ansi.viewer.getByRole("switch", { name: "Resize paired PTY" });
+  const csi = ansi.viewer.getByRole("switch", { name: "Send CSI window size" });
+  await expect(resize).toBeEnabled();
+  expect(await calls()).toEqual([]);
+  await resize.click();
+  const confirmed = async () => {
+    const [cols, rows] = await terminalGeometry(ansi.viewer, ansi.rows);
+    await expect(ansi.viewer).toContainText(`Paired PTY: ${cols} × ${rows}`);
+    return { kind: "resize", cols: Number(cols), rows: Number(rows) };
+  };
+  const initial = await confirmed();
+  await expect(csi).not.toBeChecked();
+  await page.setViewportSize({ width: 950, height: 650 });
+  await expect
+    .poll(() => ansi.rows.locator(":scope > div").count())
+    .toBeLessThan(initial.rows);
+  const small = await confirmed();
+  expect(small.cols).toBeLessThan(initial.cols);
+  await resize.click();
+  await expect(resize).not.toBeChecked();
+  await page.setViewportSize({ width: 1240, height: 900 });
+  await expect
+    .poll(() => ansi.rows.locator(":scope > div").count())
+    .toBeGreaterThan(small.rows);
+  await delay(400);
+  const requests = await calls();
+  expect(requests.map((call) => call.params)).toEqual([
+    { kind: "probe" },
+    initial,
+    small,
+  ]);
+  for (const call of requests)
+    expect(call).toMatchObject({
+      expectedRevision: "1",
+      executionMode: "interactive",
+      target: { kind: "session", id: "session", sessionEpoch: "1" },
+    });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("real Vim redraws on a Linux PTY after each agreed CSI size report", async ({

@@ -346,7 +346,7 @@ declare global {
   }
 }
 const fixtureSession = session();
-const fixtureDevice: DeviceDescriptor = {
+export const fixtureDevice: DeviceDescriptor = {
   deviceId: "device",
   hostId: "workbench-gui-host",
   systemName: "Virtual serial",
@@ -3295,6 +3295,41 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (call.actionId === "session.terminalSize") {
+                  const { kind, cols, rows } = call.params;
+                  if (
+                    currentSession.readOnly ||
+                    call.target.sessionEpoch !== currentSession.sessionEpoch ||
+                    call.expectedRevision !== currentSession.revision ||
+                    (kind !== "probe" &&
+                      (kind !== "resize" ||
+                        typeof cols !== "number" ||
+                        typeof rows !== "number"))
+                  )
+                    throw new Error("Unexpected PTY control");
+                  const operationId = "pty-size-" + fixture.invocations.length;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        actionId: call.actionId,
+                        requestId: call.requestId,
+                        target: call.target,
+                        executionMode: call.executionMode,
+                        result: {
+                          kind: "terminal_size",
+                          value:
+                            kind === "probe"
+                              ? { cols: 0, rows: 0 }
+                              : { cols, rows },
+                        },
+                      },
+                    },
+                  };
+                }
                 if (call.actionId === "session.annotate") {
                   const { eventSeq, text } = call.params;
                   if (

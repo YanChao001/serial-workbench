@@ -662,6 +662,7 @@ export type ActionResult_Deserialize =
   | { kind: "session"; value: SessionSnapshot_Deserialize }
   | { kind: "session_annotated"; value: SessionAnnotationReceipt }
   | { kind: "control"; value: ControlReceipt_Deserialize }
+  | { kind: "terminal_size"; value: TerminalSizeReceipt }
   | { kind: "lease"; value: Lease }
   | { kind: "takeover"; value: TakeoverReceipt }
   | { kind: "boundary"; value: WaitBoundaryReceipt }
@@ -706,6 +707,7 @@ export type ActionResult_Serialize =
   | { kind: "session"; value: SessionSnapshot_Serialize }
   | { kind: "session_annotated"; value: SessionAnnotationReceipt }
   | { kind: "control"; value: ControlReceipt_Serialize }
+  | { kind: "terminal_size"; value: TerminalSizeReceipt }
   | { kind: "lease"; value: Lease }
   | { kind: "takeover"; value: TakeoverReceipt }
   | { kind: "boundary"; value: WaitBoundaryReceipt }
@@ -5300,6 +5302,7 @@ export type OperationInput_Deserialize =
   | { kind: "capture_start"; value: CaptureStartParams_Deserialize }
   | { kind: "configure"; value: ConfigureParams }
   | { kind: "control"; value: ControlParams }
+  | { kind: "terminal_size"; value: TerminalSizeParams_Deserialize }
   | { kind: "break"; value: BreakParams }
   | { kind: "client"; value: ClientEffectAction }
   | { kind: "settings_save"; value: SettingsSaveParams_Deserialize }
@@ -5321,6 +5324,7 @@ export type OperationInput_Serialize =
   | { kind: "capture_start"; value: CaptureStartParams_Serialize }
   | { kind: "configure"; value: ConfigureParams }
   | { kind: "control"; value: ControlParams }
+  | { kind: "terminal_size"; value: TerminalSizeParams_Serialize }
   | { kind: "break"; value: BreakParams }
   | { kind: "client"; value: ClientEffectAction }
   | { kind: "settings_save"; value: SettingsSaveParams_Serialize }
@@ -6921,6 +6925,23 @@ export type TerminalSettings_Serialize = {
   sendEncoding?: TextEncoding;
   lineEnding: LineEnding;
   typography?: TerminalTypography_Serialize;
+};
+
+export type TerminalSizeParams =
+  TerminalSizeParams_Serialize | TerminalSizeParams_Deserialize;
+
+export type TerminalSizeParams_Deserialize =
+  | ({ kind: "probe" } & { cols?: never; rows?: never })
+  | { kind: "resize"; cols: number; rows: number };
+
+export type TerminalSizeParams_Serialize =
+  | ({ kind: "probe" } & { cols?: never; rows?: never })
+  | { kind: "resize"; cols: number; rows: number };
+
+/**  Native readback can be zero before a PTY has been sized. */
+export type TerminalSizeReceipt = {
+  cols: number;
+  rows: number;
 };
 
 export type TerminalTypography =

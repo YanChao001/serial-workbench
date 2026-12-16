@@ -1294,6 +1294,7 @@ fn queued_action(action: &str) -> bool {
             | "session.txCredential"
             | "session.configure"
             | "session.control"
+            | "session.terminalSize"
             | "session.break"
             | "session.setReadOnly"
             | "tx.drain"

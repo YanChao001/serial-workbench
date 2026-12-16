@@ -256,6 +256,7 @@ pub enum BuiltinAction {
     SessionTxCredential,
     SessionConfigure,
     SessionControl,
+    SessionTerminalSize,
     SessionBreak,
     SessionSetReadOnly,
     SessionTakeover,
@@ -273,7 +274,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 146] = [
+    pub const ALL: [Self; 147] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -405,6 +406,7 @@ impl BuiltinAction {
         Self::SessionTxCredential,
         Self::SessionConfigure,
         Self::SessionControl,
+        Self::SessionTerminalSize,
         Self::SessionBreak,
         Self::SessionSetReadOnly,
         Self::SessionTakeover,
@@ -533,6 +535,7 @@ impl BuiltinAction {
             Self::SessionTxCredential => "session.txCredential",
             Self::SessionConfigure => "session.configure",
             Self::SessionControl => "session.control",
+            Self::SessionTerminalSize => "session.terminalSize",
             Self::SessionBreak => "session.break",
             Self::SessionSetReadOnly => "session.setReadOnly",
             Self::SessionTakeover => "session.takeover",
@@ -589,6 +592,7 @@ impl BuiltinAction {
                 | Self::SessionTxCredential
                 | Self::SessionConfigure
                 | Self::SessionControl
+                | Self::SessionTerminalSize
                 | Self::SessionBreak
                 | Self::SessionSetReadOnly
                 | Self::SessionTakeover
@@ -794,6 +798,7 @@ impl BuiltinAction {
             | Self::SessionTxCredential
             | Self::SessionConfigure
             | Self::SessionControl
+            | Self::SessionTerminalSize
             | Self::SessionBreak
             | Self::SessionSetReadOnly
             | Self::SessionTakeover
@@ -839,6 +844,7 @@ impl BuiltinAction {
             | Self::CommandLibraryExport => Some("workspace"),
             Self::SessionConfigure => Some("parameters"),
             Self::SessionControl
+            | Self::SessionTerminalSize
             | Self::SessionBreak
             | Self::SessionSetReadOnly
             | Self::SessionPurge
@@ -1421,6 +1427,10 @@ impl BuiltinAction {
             Self::SessionControl => {
                 ActionSpec::of_with_dialect::<ControlParams, ControlReceipt>(meta, dialect)
             }
+            Self::SessionTerminalSize => ActionSpec::of_with_dialect::<
+                TerminalSizeParams,
+                TerminalSizeReceipt,
+            >(meta, dialect),
             Self::SessionBreak => {
                 ActionSpec::of_with_dialect::<BreakParams, BreakReceipt>(meta, dialect)
             }

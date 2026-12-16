@@ -119,8 +119,12 @@ impl Transport for ControlTransport {
             ControlCommand::QueueStatus => ControlResult::Queue {
                 pending_bytes: self.0.pending_bytes.load(Ordering::SeqCst).into(),
             },
-            ControlCommand::ModemStatus => {
-                return Err(HostError::new("UNSUPPORTED_CAPABILITY", "No modem inputs").into());
+            ControlCommand::ModemStatus | ControlCommand::TerminalSize(_) => {
+                return Err(HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "Unsupported test transport control",
+                )
+                .into());
             }
         })
     }

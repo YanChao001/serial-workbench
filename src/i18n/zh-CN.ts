@@ -966,6 +966,10 @@ export const zhCN = {
   "workbench.ansiLocalEcho": "本地键入回显",
   "workbench.ansiLocalEchoHint": "本机输入。发送结果见活动。",
   "workbench.ansiMouse": "发送鼠标报告",
+  "workbench.ansiPtyResize": "调整配对 PTY 尺寸",
+  "workbench.ansiPtyWaiting": "正在检查配对 PTY 尺寸…",
+  "workbench.ansiPtySize": "配对 PTY：{cols} × {rows}",
+  "workbench.ansiPtyError": "尺寸调整已停止，请检查对端占用和权限。",
   "workbench.ansiSizeReport": "发送 CSI 窗口尺寸",
   "workbench.ansiSizeOnce": "发送一次尺寸",
   "workbench.ansiSizeQuery":

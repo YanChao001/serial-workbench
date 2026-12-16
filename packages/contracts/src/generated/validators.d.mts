@@ -354,6 +354,8 @@ import type {
   Target,
   TerminalMode,
   TerminalSettings,
+  TerminalSizeParams,
+  TerminalSizeReceipt,
   TerminalTypography,
   TextExportParams,
   Theme,
@@ -1387,6 +1389,12 @@ export declare function validateTerminalMode(
 export declare function validateTerminalSettings(
   value: unknown,
 ): value is TerminalSettings;
+export declare function validateTerminalSizeParams(
+  value: unknown,
+): value is TerminalSizeParams;
+export declare function validateTerminalSizeReceipt(
+  value: unknown,
+): value is TerminalSizeReceipt;
 export declare function validateTerminalTypography(
   value: unknown,
 ): value is TerminalTypography;

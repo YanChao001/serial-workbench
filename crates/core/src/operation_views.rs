@@ -144,6 +144,7 @@ pub enum OperationInput {
     CaptureStart(CaptureStartParams),
     Configure(ConfigureParams),
     Control(ControlParams),
+    TerminalSize(TerminalSizeParams),
     Break(BreakParams),
     Client(ClientEffectAction),
     SettingsSave(SettingsSaveParams),

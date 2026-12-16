@@ -740,6 +740,17 @@ impl Host {
                     authorization = Some(auth.snapshot(&actor)?);
                 }
                 if let Some(authorization) = &authorization {
+                    if action == BuiltinAction::SessionTerminalSize
+                        && (authorization.is_lan_peer()
+                            || actor.task().is_some()
+                            || actor.serial_bridge().is_some()
+                            || actor.mcp_client_id().is_some())
+                    {
+                        return Err(HostError::new(
+                            "PERMISSION_DENIED",
+                            "Terminal size requires a local interactive client",
+                        ));
+                    }
                     if matches!(
                         action,
                         BuiltinAction::StateScopes
@@ -1090,7 +1101,9 @@ impl Host {
                 "This action has no read-only permission check",
             ));
         }
-        if action == BuiltinAction::SessionTxCredential {
+        if action == BuiltinAction::SessionTxCredential
+            || (paired_browser && action == BuiltinAction::SessionTerminalSize)
+        {
             return Ok(ActionCheckResult {
                 action_id: params.action_id,
                 target: target.clone(),
@@ -2257,7 +2270,9 @@ impl Host {
         if replay_session
             && matches!(
                 action,
-                BuiltinAction::ToolHandoff | BuiltinAction::SessionTxCredential
+                BuiltinAction::ToolHandoff
+                    | BuiltinAction::SessionTxCredential
+                    | BuiltinAction::SessionTerminalSize
             )
         {
             return Err(HostError::new(
@@ -3236,6 +3251,14 @@ impl RequestHandler for Host {
                     }))
                 }
                 RpcRequest::Invoke(call) | RpcRequest::OperationCancel(call) => {
+                    if context.browser_stopped.is_some()
+                        && call.action_id.as_str() == BuiltinAction::SessionTerminalSize.action_id()
+                    {
+                        return Err(HostError::new(
+                            "PERMISSION_DENIED",
+                            "Terminal size requires a local interactive client",
+                        ));
+                    }
                     RpcResult::Operation(Box::new(OperationResult {
                         operation: host.invoke(&actor, call).await?,
                     }))
@@ -7136,6 +7159,38 @@ mod tests {
     async fn shutdown_action_waits_for_owned_jobs_before_releasing_instance_lock() {
         owned_admission_shutdown(false, true).await;
     }
+    #[tokio::test]
+    async fn terminal_size_requires_local_control_even_with_device_modify() {
+        let h = crate::test_support::Harness::new().await;
+        let target = h.open("terminal-size-control").await;
+        let params = ActionCheckParams {
+            action_id: id("session.terminalSize"),
+            params: object(serde_json::json!({"kind": "probe"})).unwrap(),
+        };
+        let mut mcp = h.actor.clone();
+        mcp.observe_as_mcp();
+        for (actor, browser, allowed) in [
+            (&h.actor, false, true),
+            (&h.actor, true, false),
+            (&mcp, false, false),
+        ] {
+            let check = h
+                .host
+                .check_action_connected(actor, &target, params.clone(), browser)
+                .await
+                .unwrap();
+            assert_eq!(check.allowed, allowed);
+        }
+        let mut call = h.call(
+            &target,
+            "session.terminalSize",
+            serde_json::json!({"kind":"probe"}),
+        );
+        call.expected_revision = Some(1.into());
+        let error = h.host.invoke(&mcp, call).await.unwrap_err();
+        assert_eq!(error.code, "PERMISSION_DENIED");
+    }
+
     #[tokio::test]
     async fn shutdown_rejects_ordinary_actor_and_settlement_failure_never_signals_stop() {
         let h = crate::test_support::Harness::new().await;
