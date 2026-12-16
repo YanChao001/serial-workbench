@@ -129,6 +129,7 @@ export function workbenchToolLabels(t: Translate) {
     usbPid: t("workbench.tools.usbPid"),
     serialNumber: t("workbench.tools.serialNumber"),
     topologyPath: t("workbench.tools.topologyPath"),
+    serialTopology: t("workbench.tools.serialTopology"),
     identityEvidence: t("workbench.tools.identityEvidence"),
     recentConnections: t("workbench.tools.recentConnections"),
     favorites: t("workbench.tools.favorites"),

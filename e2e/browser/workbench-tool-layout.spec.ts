@@ -157,7 +157,10 @@ for (const { width, language, words } of [
   test(`port metadata keeps device and identity details usable at ${width}px`, async ({
     page,
   }, info) => {
-    const topologyPath = "USB/" + "port-with-a-long-path/".repeat(8);
+    const topologyPath =
+      "/sys/devices/pci0000:00/usb1/" +
+      "port-with-a-long-path/".repeat(8) +
+      "ttyUSB0";
     const device = {
       deviceId: "serial-north",
       hostId: "workbench-gui-host",
@@ -210,6 +213,21 @@ for (const { width, language, words } of [
         { exact: true },
       ),
     ).toBeVisible();
+    const topology = panel.getByText(words["workbench.tools.serialTopology"], {
+      exact: true,
+    });
+    await topology.click();
+    const tree = topology.locator("xpath=parent::details");
+    await expect(tree.getByRole("button", { name: "COM4" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(tree.getByText("usb1", { exact: true })).toBeVisible();
+    expect(
+      await tree.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+    expect(await panel.boundingBox()).toEqual(rectangle);
+    await topology.click();
     const identityName = words["workbench.tools.deviceIdentity"];
     const identity = panel.getByRole("button", { name: identityName });
     await identity.click();

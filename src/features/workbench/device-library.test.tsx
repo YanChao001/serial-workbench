@@ -142,6 +142,64 @@ it("retains an unsubmitted rebind through CAS conflicts until the document is ac
   expect(onAcknowledged).toHaveBeenCalledWith(deviceRebound());
 });
 
+it.each([
+  [
+    "PCIROOT(0)#USBROOT(1)#USB(2)",
+    "PCIROOT(0)#USBROOT(1)#USB(3)",
+    "USBROOT(1)",
+  ],
+  [
+    "/sys/devices/pci/usb1/1-2/ttyUSB0",
+    "/sys/devices/pci/usb1/1-3/ttyUSB1",
+    "usb1",
+  ],
+  [
+    "IOService:/platform/USB@01/portA",
+    "IOService:/platform/USB@01/portB",
+    "USB@01",
+  ],
+])(
+  "browses shared serial branches on one Host without opening a port (%s)",
+  async (firstPath, secondPath, common) => {
+    const first = device();
+    const second = device("device-b");
+    first.fingerprint.topologyPath = firstPath;
+    second.fingerprint.topologyPath = secondPath;
+    const devices = [
+      first,
+      second,
+      { ...second, hostId: "remote", systemName: "foreign" },
+      { ...device("unknown"), systemName: "opaque" },
+    ];
+    const { rerender } = render(
+      <DeviceLibrary devices={devices} labels={deviceLabels} />,
+    );
+    const summary = screen.getByText(deviceLabels.serialTopology);
+    expect(screen.queryByText(common)).toBeNull();
+    fireEvent.click(summary);
+    const tree = within(summary.closest("details")!);
+    expect(await tree.findByText(common)).toBeVisible();
+    expect(tree.queryByText("foreign")).toBeNull();
+    expect(tree.queryByText("opaque")).toBeNull();
+    expect(tree.getByRole("button", { name: "COM9" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    fireEvent.click(tree.getByRole("button", { name: "COM2" }));
+    expect(screen.getByRole("heading", { name: "COM2" })).toBeVisible();
+    expect(tree.getByRole("button", { name: "COM2" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    rerender(<DeviceLibrary devices={[second]} labels={deviceLabels} />);
+    expect(tree.queryByText("COM9")).toBeNull();
+    rerender(
+      <DeviceLibrary devices={[second]} devicesStale labels={deviceLabels} />,
+    );
+    expect(screen.queryByText(deviceLabels.serialTopology)).toBeNull();
+  },
+);
+
 it("shows the selected port's friendly name and reported metadata, with readable identity details", () => {
   render(
     <DeviceLibrary
