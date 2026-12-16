@@ -70,11 +70,12 @@ export function useScriptDebug(
       return;
     const { signal } = controller;
     let projection: ScriptDebugSnapshot | undefined;
+    let absent = false;
     try {
       const reply = await rpc(operation, { kind: "inspect" }, signal);
       if (reply.kind === "snapshot") projection = reply.snapshot;
-    } catch {
-      // An ordinary execution and a removed debugger have the same inspect outcome.
+    } catch (failure) {
+      absent = nativeErrorCode(failure) === "SCRIPT_DEBUG_UNAVAILABLE";
     }
     if (signal.aborted || owner.inspectEpoch !== inspectEpoch) return;
     setObservation((known) => {
@@ -91,6 +92,7 @@ export function useScriptDebug(
           (known?.scope === observedScope && known.sawDebugger),
       };
     });
+    return absent;
   });
 
   useEffect(() => {
@@ -99,10 +101,13 @@ export function useScriptDebug(
     const owner = { scope, controller, inspectEpoch: 0 };
     watch.current = owner;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // 重开普通脚本也会探测调试器。连续缺席时降频，保留迟到的调试会话。
+    let misses = 0;
     const poll = async () => {
-      await inspect(owner);
-      if (!controller.signal.aborted)
-        timer = setTimeout(() => void poll(), 200);
+      const absent = await inspect(owner);
+      if (controller.signal.aborted) return;
+      misses = absent ? misses + 1 : 0;
+      timer = setTimeout(() => void poll(), misses >= 3 ? 2_000 : 200);
     };
     void poll();
     return () => {
