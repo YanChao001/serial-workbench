@@ -213,6 +213,7 @@ for (const check of [
   "repeatedQueryDidNotReopenTool",
   "pausedMcpStillEchoed",
   "requesterDisconnectClearedPendingWithoutRevokingMcp",
+  "remainingWindowReadSameSession",
 ]) {
   assert.equal(receipt.mcpFollow?.[check], true, check);
 }

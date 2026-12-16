@@ -1057,6 +1057,18 @@ try {
       window.open(location.href, "second-workbench");
     });
     const otherWindow = await popupEvent;
+    // 恢复布局后显式查看原会话，窗口关闭与断开设备分别验证。
+    await expect(
+      otherWindow.getByRole("tab", { name: "virtual:echo" }),
+    ).toBeVisible();
+    await otherWindow
+      .getByRole("button", { name: "Open virtual:echo", exact: true })
+      .click();
+    const otherSession = otherWindow.getByRole("button", {
+      name: /Close session/,
+    });
+    await expect(otherSession).toBeEnabled();
+    assert.deepEqual(await liveSession(), original);
     await otherWindow
       .getByRole("link", { name: "Settings", exact: true })
       .click();
@@ -1192,6 +1204,21 @@ try {
     await page.close();
     page = otherWindow;
     await expect.poll(pendingTakeover).toBeUndefined();
+    stage = "remaining-window-session";
+    await expect(page).toHaveURL(settingsRoute);
+    await page
+      .getByRole("link", { name: "Serial Workbench", exact: true })
+      .click();
+    await expect(otherSession).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Send draft" })).toHaveValue(
+      "",
+    );
+    await expect(
+      page
+        .locator('.workbench-stream-row[data-direction="rx"]')
+        .filter({ hasText: sent }),
+    ).toBeVisible();
+    assert.deepEqual(await liveSession(), original);
     const stillAllowed = await first("swb_action_x2E_check", original, {
       actionId: "session.tx",
       params: serial,
@@ -1253,6 +1280,7 @@ try {
             pausedMcpStillEchoed: true,
             browserRequestedControlOfSelectedPort: true,
             requesterDisconnectClearedPendingWithoutRevokingMcp: true,
+            remainingWindowReadSameSession: true,
           },
         }
       : {}),
