@@ -412,6 +412,7 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
     "macos",
+    "windows-and-macos",
   ]);
   assert.match(
     native,

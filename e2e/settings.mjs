@@ -10,6 +10,15 @@ export async function nativeValue(command, args, onFailure) {
   return reply.value;
 }
 
+export const documentFocused = () => browser.execute(() => document.hasFocus());
+
+export async function focusMainWindow() {
+  await nativeValue("plugin:window|set_focus", { label: "main" });
+  await browser.waitUntil(documentFocused, {
+    timeoutMsg: "The workbench did not take foreground focus",
+  });
+}
+
 export async function hostQuery(actionId, kind, id, params = {}, observed) {
   return queryOn("host_request", actionId, kind, id, params, observed);
 }

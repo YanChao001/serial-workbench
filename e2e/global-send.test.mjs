@@ -1,7 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { _setGlobal } from "@wdio/globals";
-import { globalSendRawReader, virtualEchoRawProbe } from "./global-send.mjs";
+import {
+  createSendTargetProbe,
+  globalSendRawReader,
+  virtualEchoRawProbe,
+} from "./global-send.mjs";
+
+test("a native press needs two observations of the latest enabled main target", () => {
+  const probe = createSendTargetProbe();
+  const trace = ["target: window=main revision=33 enabled=true"];
+  assert.equal(probe(trace).ready, false);
+  trace.push("target: window=main revision=34 enabled=false");
+  assert.equal(probe(trace).ready, false);
+  trace.push("target: window=main revision=35 enabled=true");
+  assert.equal(probe(trace).ready, false);
+  trace.push("target: window=main revision=36 enabled=true");
+  assert.equal(probe(trace).ready, false);
+  trace.push("target: window=main-2 revision=1 enabled=false");
+  assert.deepEqual(probe(trace), { line: trace[3], ready: true });
+  assert.equal(probe([]).ready, false);
+  assert.equal(probe(trace).ready, false);
+});
 
 test("the global send reader consumes the flat Raw RPC page after the exact source tail", async (t) => {
   const attachment = {

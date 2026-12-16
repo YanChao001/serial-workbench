@@ -21,6 +21,7 @@ import { fileDropChecks } from "./file-drop.mjs";
 import { checkSessionDrag } from "./session-drag.mjs";
 import {
   checkGlobalSendRaw,
+  createSendTargetProbe,
   globalSendRawReader,
   rawRxBytes,
   virtualEchoRawProbe,
@@ -29,6 +30,8 @@ import { sessionScopes } from "../session-scopes.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
 import {
   hostQuery,
+  documentFocused,
+  focusMainWindow,
   nativeValue,
   patchSettings,
   readSettings,
@@ -459,15 +462,6 @@ export async function disableGlobalSend() {
   await closeShortcutHelp();
 }
 
-const documentFocused = () => browser.execute(() => document.hasFocus());
-
-async function focusMainWindow() {
-  await nativeValue("plugin:window|set_focus", { label: "main" });
-  await browser.waitUntil(documentFocused, {
-    timeoutMsg: "The workbench did not take foreground focus",
-  });
-}
-
 async function checkWorkbenchForegroundSend(receipt, press, bytes) {
   await focusMainWindow();
   const read = await globalSendRawReader();
@@ -493,6 +487,24 @@ function readGlobalSendNativeTrace(directory) {
   return readFileSync(join(directory, "native.log"), "utf8")
     .split("\n")
     .filter((line) => line.includes("E2E global send "));
+}
+
+// 前一次发送可能触发权限预览刷新。等最新目标在相邻两次观察中保持同一授权版本。
+async function waitForSendTarget(directory, traceStart, receipt, field) {
+  const probe = createSendTargetProbe();
+  await browser.waitUntil(
+    () => {
+      const { line, ready } = probe(
+        readGlobalSendNativeTrace(directory).slice(traceStart),
+      );
+      receipt[field] = line;
+      return ready;
+    },
+    {
+      timeoutMsg:
+        "The native global send target did not stay enabled before " + field,
+    },
+  );
 }
 
 export async function checkTrayHiddenGlobalSend(receipt, press) {
@@ -1278,31 +1290,17 @@ export function workbenchChecks() {
             try {
               if (peer.canPost) {
                 try {
-                  await browser.waitUntil(
-                    () => {
-                      receipt.workbenchTarget = readGlobalSendNativeTrace(
-                        directory,
-                      )
-                        .slice(traceStart)
-                        .findLast((line) =>
-                          line.includes("target: window=main"),
-                        );
-                      return (
-                        receipt.workbenchTarget
-                          ?.trimEnd()
-                          .endsWith("enabled=true") ?? false
-                      );
-                    },
-                    {
-                      timeoutMsg:
-                        "The native global send target was not enabled after closing the dialog",
-                    },
-                  );
                   const pid = Number(process.env.STARTER_E2E_APP_PID);
                   assert.ok(Number.isSafeInteger(pid) && pid > 0);
                   await checkWorkbenchForegroundSend(
                     receipt,
                     async () => {
+                      await waitForSendTarget(
+                        directory,
+                        traceStart,
+                        receipt,
+                        "workbenchTarget",
+                      );
                       const posted = await command("press-workbench");
                       assert.equal(posted.foreground, true);
                       assert.equal(posted.foregroundPID, pid);
@@ -1350,6 +1348,12 @@ export function workbenchChecks() {
                   assert.equal(receipt.controlObserved.controlPresses, 1);
                   assert.equal(receipt.controlObserved.controlReleases, 1);
                 }
+                await waitForSendTarget(
+                  directory,
+                  traceStart,
+                  receipt,
+                  "crossAppTarget",
+                );
                 assert.equal((await command("press")).foreground, true);
                 receipt.inputPostedWithPeerForeground = true;
                 await browser.waitUntil(
@@ -1391,6 +1395,9 @@ export function workbenchChecks() {
               receipt.crossAppFailure =
                 error instanceof Error ? error.message : String(error);
               dispatchFailure ??= { error };
+            } finally {
+              receipt.nativeTrace =
+                readGlobalSendNativeTrace(directory).slice(traceStart);
             }
             try {
               await disableGlobalSend();

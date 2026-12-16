@@ -87,6 +87,8 @@
 
 ### 软件验收进展
 
+[四目标候选 `17b8c1e0`](https://github.com/YanChao001/serial-workbench/actions/runs/49720389001) 的 Apple Silicon 全局发送按键落在目标禁用期间，Windows 与 Intel Mac 恢复录制后单击详情未展开。用 `windows-and-macos` [原生预检](./testing.md#原生预检)核对目标授权、真实点击和展开状态，保留一次投递与只读零写入断言。
+
 UX-02 [双 Mac 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49716984268)通过。候选 `289f57bb` 在 Apple Silicon 与 Intel 上均验证 ANSI 输入时 F1 聚焦速查搜索框，单次原生 Esc 关闭弹窗，按键未发往串口。[运行状态转入故障排查的焦点修复](https://github.com/YanChao001/serial-workbench/pull/730)已通过本地浏览器复验。下次四目标验收覆盖合并后的版本。
 
 UX-01 [工作台命令搜索](./acceptance/clients.md#工作台命令搜索ux-01)软件验收通过。页面、设置、工作台工具、会话、录制和插件入口共用命令目录，权限或目标变化时撤销旧命令。后续新增入口随功能回归命令检索、焦点和终端零误发。
