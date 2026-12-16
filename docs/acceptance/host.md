@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[Host 软件场景](#host-软件验收) · [高吞吐短测](#受控高吞吐短测perf-01) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [长稳证据](#长稳证据perf-08) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
+[Host 软件场景](#host-软件验收) · [MCP 工具发现](#mcp-工具发现与调用fut-04) · [高吞吐短测](#受控高吞吐短测perf-01) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [长稳证据](#长稳证据perf-08) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
 
 ## Host 软件验收
 
@@ -38,6 +38,12 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 发生器在录制、读者及签名解析任务就绪后启动。验收核对发生器、快速 Raw 读者、解析器、回放的字节与 SHA-256，以及派生页的全部偏移范围、慢读者过期和恢复。逐秒校验派生留存和读页占用、峰值与限额；读页排空后确认读页占用归零，历史峰值与留存样本仍可观测。Node 运行在独立私有 Host，并由实际 CLI 停止该 Host，再确认 Node 进程退出。组合 RSS 采集 Host、验收客户端及实际 Node owner，辅助进程另行取证。原始包、派生样本、逐秒控制及队列遥测、录制和退出证据随报告留存。
 
 Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
+
+### MCP 工具发现与调用（FUT-04）
+
+运行 `cargo test --locked -p serial-workbench-mcp --test stdio_roundtrip`。官方 Rust SDK 通过 stdio 启动 MCP，临时 Host 只提供 Virtual Echo。两种客户端生命周期都要收到本身份的授权变化通知。完整授权时必须实际翻页，逐页核对工具名唯一、输入输出 schema 和游标。授权及撤权后分别与同一身份的 `catalog.list`（每页 75 项）对照全部动作与顺序。撤权后旧游标应返回 `CATALOG_CHANGED`，重新发现时发送工具消失。
+
+另验只读拒绝、授权收发与回执、显式取消部分配置后的回读和发送限制。取消等待不代表设备操作已停止。[已有 CI](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915) 覆盖内置工具 schema 解析及 Node 动态命令、查询和撤权。第三方产品客户端兼容性留在 M3 契约冻结前核对，正文访问范围按 SEC-12 单验。
 
 ### 受控高吞吐短测（PERF-01）
 

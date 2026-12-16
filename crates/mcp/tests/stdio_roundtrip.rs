@@ -1,5 +1,6 @@
 use rmcp::{
-    ClientHandler, ClientLifecycleMode, ClientServiceExt, ServiceExt, model::CallToolRequestParams,
+    ClientHandler, ClientLifecycleMode, ClientServiceExt, ServiceExt,
+    model::{CallToolRequestParams, PaginatedRequestParams},
     transport::TokioChildProcess,
 };
 use serial_workbench_client::{ConnectOptions, HostClient};
@@ -15,6 +16,95 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{mpsc, oneshot};
+
+async fn virtual_host(server: &HostServer) -> Host {
+    Host::with_runtime(
+        server.store(),
+        server.auth(),
+        Arc::new(SystemClock::new().unwrap()),
+        serial_workbench_host::device::DeviceService::virtual_opener(),
+    )
+    .await
+    .unwrap()
+}
+
+async fn all_tools(sdk: &rmcp::Peer<rmcp::RoleClient>) -> (Vec<rmcp::model::Tool>, Option<String>) {
+    let mut page = sdk.list_tools(None).await.unwrap();
+    let first_cursor = page.next_cursor.clone();
+    let mut tools = Vec::new();
+    let mut names = std::collections::HashSet::new();
+    let mut cursors = std::collections::HashSet::new();
+    loop {
+        assert!(!page.tools.is_empty());
+        for tool in page.tools {
+            assert!(names.insert(tool.name.clone()), "duplicate {}", tool.name);
+            assert!(
+                tool.input_schema.contains_key("properties"),
+                "{}",
+                tool.name
+            );
+            assert!(tool.output_schema.is_some(), "{}", tool.name);
+            tools.push(tool);
+        }
+        let Some(cursor) = page.next_cursor else {
+            break;
+        };
+        assert!(cursors.insert(cursor.clone()));
+        page = sdk
+            .list_tools(Some(
+                PaginatedRequestParams::default().with_cursor(Some(cursor)),
+            ))
+            .await
+            .unwrap();
+    }
+    (tools, first_cursor)
+}
+
+async fn check_host_catalog(
+    sdk: &rmcp::Peer<rmcp::RoleClient>,
+    target: &Target,
+    tools: &[rmcp::model::Tool],
+) {
+    // 独立按不同页长读取同一身份的 Host 目录，核对工具顺序和完整性。
+    let mut token = None;
+    let mut version = None;
+    let mut listed = tools.iter();
+    loop {
+        let params = CatalogListParams {
+            page_size: 75.into(),
+            page_token: token,
+            catalog_version: version,
+        };
+        let args = serde_json::json!({"target": target, "params": params});
+        let result = sdk
+            .call_tool(
+                CallToolRequestParams::new("swb_catalog_x2E_list")
+                    .with_arguments(args.as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        let page: CatalogListResult =
+            serde_json::from_value(result.structured_content.unwrap()).unwrap();
+        version = Some(page.catalog_version);
+        for item in page.items {
+            let tool = listed.next().expect("missing MCP tool");
+            assert_eq!(
+                tool.description
+                    .as_deref()
+                    .unwrap()
+                    .split_once(". ")
+                    .unwrap()
+                    .0,
+                item.action_id.as_str()
+            );
+        }
+        token = page.next_page_token;
+        if token.is_none() {
+            break;
+        }
+    }
+    assert!(listed.next().is_none());
+}
 
 struct Notifications(mpsc::Sender<()>);
 impl ClientHandler for Notifications {
@@ -123,7 +213,7 @@ async fn named_mcp_activity_retains_start_order_and_reuses_query_identity() {
         .unwrap();
     let store = server.store();
     let host_id = store.identity().unwrap().host_id;
-    let host = Host::new(store, auth.clone()).await.unwrap();
+    let host = virtual_host(&server).await;
     let (stop, done) = oneshot::channel();
     let handler = host.clone();
     let running = tokio::spawn(async move {
@@ -794,7 +884,7 @@ async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
     let operator = auth
         .authenticate_user_control(&id("test-local-user"), &control)
         .unwrap();
-    let host = Host::new(server.store(), auth.clone()).await.unwrap();
+    let host = virtual_host(&server).await;
     let (stop, done) = oneshot::channel();
     let handler = host.clone();
     let running = tokio::spawn(async move {
@@ -839,15 +929,14 @@ async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
     let checked = tokio::spawn(async move {
     let sdk = peer;
     let host_target = calls_target;
-    let listed = sdk.list_tools(None).await.unwrap();
+    let (listed, _) = all_tools(&sdk).await;
     assert!(
         listed
-            .tools
             .iter()
             .any(|value| value.name == "swb_session_x2E_tx")
     );
     // 同一个入口表覆盖每个可发现工具；不满足领域前置条件时仍返回可读业务结果。
-    for entry in &listed.tools {
+    for entry in &listed {
         let result = sdk
             .call_tool(
                 CallToolRequestParams::new(entry.name.clone()).with_arguments(
@@ -951,9 +1040,7 @@ async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
         }
     };
     let mut restarted = HostServer::bind(directory.path()).await.unwrap();
-    let restarted_host = Host::new(restarted.store(), restarted.auth())
-        .await
-        .unwrap();
+    let restarted_host = virtual_host(&restarted).await;
     let (stop, done) = oneshot::channel();
     let handler = restarted_host.clone();
     let running = tokio::spawn(async move {
@@ -1014,6 +1101,17 @@ async fn sdk_tool_changes_follow_this_actor_grants_before_first_tools_list() {
 }
 
 async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
+    let permissions: Vec<String> = [
+        "device.modify",
+        "content.read",
+        "workspace.modify",
+        "settings.modify",
+        "plugins.manage",
+        "code.execute",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
     let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let mut server = HostServer::bind(directory.path()).await.unwrap();
     let auth = server.auth();
@@ -1021,7 +1119,7 @@ async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
     let operator = auth
         .authenticate_user_control(&id("test-local-user"), &control)
         .unwrap();
-    let host = Host::new(server.store(), auth.clone()).await.unwrap();
+    let host = virtual_host(&server).await;
     let (stop, done) = oneshot::channel();
     let handler = host.clone();
     let running = tokio::spawn(async move {
@@ -1148,7 +1246,7 @@ async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
     let operator = auth
         .authenticate_user_control(&id("test-local-user"), &control)
         .unwrap();
-    let host = Host::new(server.store(), auth.clone()).await.unwrap();
+    let host = virtual_host(&server).await;
     let (stop, done) = oneshot::channel();
     let handler = host.clone();
     let running = tokio::spawn(async move {
@@ -1221,7 +1319,7 @@ async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
             &operator,
             AuthorizeParams {
                 client_id: id("serial-workbench-mcp"),
-                permissions: vec!["device.modify".into(), "content.read".into()],
+                permissions: permissions.clone(),
                 targets: vec![target.clone()],
                 expires_at: None,
             },
@@ -1233,19 +1331,16 @@ async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
         )
         .await
         .unwrap();
-        let allowed = sdk.list_tools(None).await.unwrap();
-        assert!(
-            allowed
-                .tools
-                .iter()
-                .any(|tool| tool.name == "swb_session_x2E_tx")
-        );
+        let (allowed, cursor) = all_tools(&sdk).await;
+        let cursor = cursor.expect("full grant must exercise pagination");
+        check_host_catalog(&sdk, &target, &allowed).await;
+        assert!(allowed.iter().any(|tool| tool.name == "swb_session_x2E_tx"));
         auth.revoke(
             &operator,
             RevokeParams {
                 actor_id: ordinary.attachment().actor_id.clone(),
-                permissions: vec!["device.modify".into(), "content.read".into()],
-                targets: vec![target],
+                permissions,
+                targets: vec![target.clone()],
             },
         )
         .unwrap();
@@ -1255,13 +1350,19 @@ async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
         )
         .await
         .unwrap();
-        let denied = sdk.list_tools(None).await.unwrap();
-        assert!(
-            !denied
-                .tools
-                .iter()
-                .any(|tool| tool.name == "swb_session_x2E_tx")
-        );
+        let stale = sdk
+            .list_tools(Some(
+                PaginatedRequestParams::default().with_cursor(Some(cursor)),
+            ))
+            .await
+            .unwrap_err();
+        let rmcp::ServiceError::McpError(error) = stale else {
+            panic!("{stale:?}")
+        };
+        assert_eq!(error.data.unwrap()["code"], "CATALOG_CHANGED");
+        let (denied, _) = all_tools(&sdk).await;
+        check_host_catalog(&sdk, &target, &denied).await;
+        assert!(!denied.iter().any(|tool| tool.name == "swb_session_x2E_tx"));
         if let Some(subscription) = &mut subscription {
             subscription.cancel().await.unwrap();
         }
@@ -1278,7 +1379,7 @@ async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
 async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
     let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let mut server = HostServer::bind(directory.path()).await.unwrap();
-    let host = Host::new(server.store(), server.auth()).await.unwrap();
+    let host = virtual_host(&server).await;
     let (stop, done) = oneshot::channel();
     let handler = host.clone();
     let running = tokio::spawn(async move {
@@ -1308,7 +1409,7 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
         .await
         .unwrap()
         .unwrap();
-    let listed = sdk.list_tools(None).await;
+    let (listed, _) = all_tools(sdk.peer()).await;
     let result = sdk
         .call_tool(
             CallToolRequestParams::new("swb_catalog_x2E_list").with_arguments(
@@ -1348,7 +1449,6 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
     running.await.unwrap().unwrap();
     assert!(after.is_ok());
     let invalid = invalid.unwrap();
-    let listed = listed.unwrap();
     assert_eq!(invalid.is_error, Some(true));
     assert!(invalid.structured_content.is_none());
     let error: HostError =
@@ -1357,16 +1457,10 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
     assert!(bad_cursor.is_err());
     assert!(
         listed
-            .tools
             .iter()
             .any(|tool| tool.name == "swb_catalog_x2E_list")
     );
-    assert!(
-        !listed
-            .tools
-            .iter()
-            .any(|tool| tool.name == "swb_session_x2E_tx")
-    );
+    assert!(!listed.iter().any(|tool| tool.name == "swb_session_x2E_tx"));
     let result = result.unwrap();
     assert_ne!(result.is_error, Some(true));
     let value = result.structured_content.unwrap();
