@@ -45,15 +45,22 @@ export function validShortcutBinding({
   );
 }
 
+// AltGr 在部分键盘布局上也会置位 Ctrl+Alt。录入与执行都要让出字符输入。
+function isComposingOrAltGraph(event: KeyboardEvent) {
+  return (
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.getModifierState("AltGraph")
+  );
+}
+
 export function shortcutFromEvent(
   event: KeyboardEvent,
   mac = isMacOS(),
 ): ShortcutBinding | undefined {
   if (
-    event.isComposing ||
-    event.keyCode === 229 ||
     event.repeat ||
-    event.getModifierState("AltGraph") ||
+    isComposingOrAltGraph(event) ||
     (mac ? event.ctrlKey : event.metaKey)
   )
     return;
@@ -101,8 +108,6 @@ export function shortcutClaimsKey(
 ): boolean {
   if (
     event.defaultPrevented ||
-    event.isComposing ||
-    event.keyCode === 229 ||
     event.key.toLowerCase() !== shortcut.key.toLowerCase() ||
     event.altKey !== !!shortcut.alt ||
     event.shiftKey !== !!shortcut.shift
@@ -112,6 +117,7 @@ export function shortcutClaimsKey(
   return (
     (useMeta ? event.metaKey : event.ctrlKey) === !!shortcut.primary &&
     !(useMeta ? event.ctrlKey : event.metaKey) &&
+    !isComposingOrAltGraph(event) &&
     (shortcut.allowInEditable || !isEditableTarget(event.target))
   );
 }

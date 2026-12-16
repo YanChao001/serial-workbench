@@ -268,6 +268,42 @@ test("shortcut edits reject conflicts and survive a reload", async ({
   await expect(palette.getByRole("combobox")).toBeFocused();
 });
 
+test("AltGr input does not invoke a custom Ctrl+Alt command", async ({
+  page,
+}) => {
+  await page.goto("./#/settings");
+  await expect(page.getByRole("main")).toBeVisible();
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const name = "Change shortcut for Quick actions";
+  await help.getByRole("button", { name }).click();
+  const capture = help.getByRole("textbox", { name });
+  await capture.press("Control+Alt+q");
+  await expect(capture).toHaveValue("Ctrl+Alt+Q");
+  await help.getByRole("button", { name: "Save", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const result = await page.evaluate(() => {
+    const event = new KeyboardEvent("keydown", {
+      key: "q",
+      ctrlKey: true,
+      altKey: true,
+      modifierAltGraph: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    return {
+      altGr: event.getModifierState("AltGraph"),
+      unconsumed: document.body.dispatchEvent(event),
+    };
+  });
+  expect(result).toEqual({ altGr: true, unconsumed: true });
+  await expect(palette).toBeHidden();
+  await page.keyboard.press("Control+Alt+q");
+  await expect(palette.getByRole("combobox")).toBeFocused();
+});
+
 test("F1 opens keyboard shortcut help from a focused control", async ({
   page,
 }) => {
