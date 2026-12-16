@@ -118,7 +118,7 @@ swb_dir="$(mktemp -d)" && "$swb_cli" --profile "$swb_dir" catalog --json
 
 在 MCP 客户端中把启动程序设为 `serial-workbench-mcp` 的实际路径，参数依次为 `--profile` 和目标 profile 的绝对路径。与桌面共用数据时填同一目录。通过 `tools/list` 查看当前身份可用的工具。MCP 的 stdout 只传输协议消息，取消工具等待后仍可用 `operation.cancel` 请求停止任务。
 
-本地用户通过 `authorize` 和 `revoke` 管理权限。普通请求使用自身身份。文件先经 `file.register` 登记，后续业务使用 ObjectRef。[权限与客户端](./contracts/host-v0.md#权限客户端与-lan) · [插件 SDK](../packages/plugin-sdk/README.md)
+本地用户通过 `authorize` 和 `revoke` 管理权限。普通请求使用自身身份。仅有 `device.modify` 时可以提交发送。要读取该次发送的输入、详细回执或原始流，还需对目标会话授予 `content.read`。撤销读取权后，查询旧回执也会被拒绝。遇到查询被拒绝时先核对权限，避免重复发送。文件先经 `file.register` 登记，后续业务使用 ObjectRef。[权限与客户端](./contracts/host-v0.md#权限客户端与-lan) · [插件 SDK](../packages/plugin-sdk/README.md)
 
 需要在同一 Host 上区分多个 MCP 客户端时，为各自的 MCP 配置追加 `--client-id <名称>`。名称用字母、数字及 `._:-`，作为该客户端的授权身份和工作台「活动」中的选择项。已有未命名的配置沿用 `serial-workbench-mcp`。新增名称首次连接按新身份注册，由本地用户按实际目标授权。
 

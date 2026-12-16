@@ -155,6 +155,7 @@ async fn metrics_are_shared_and_count_only_unique_final_accepted_and_unknown_ran
         before,
         "polling must not publish activity projections"
     );
+    let mut optional_receipts = Vec::new();
     let mut unknown_operation = None;
     for (accepted, unknown, expected_accepted, expected_unknown) in [
         (3, false, "3", "0"),
@@ -177,6 +178,13 @@ async fn metrics_are_shared_and_count_only_unique_final_accepted_and_unknown_ran
         if unknown {
             assert_eq!(settled.state, OperationState::Unknown);
             unknown_operation = Some(settled);
+        } else if settled.result.is_some() {
+            optional_receipts.push(ObjectRef {
+                host_id: settled.execution_host_id,
+                kind: ResourceKind::try_from("operation").unwrap(),
+                id: settled.operation_id,
+                revision: Some(settled.revision),
+            });
         }
         let duplicate = h.invoke(call).await;
         assert_eq!(duplicate.operation_id, operation.operation_id);
@@ -196,7 +204,15 @@ async fn metrics_are_shared_and_count_only_unique_final_accepted_and_unknown_ran
     assert_eq!(idle["frameCountsAvailable"], false);
     // 真实关闭允许退出，但历史 unknown TX、隔离标记和证据仍须保留。
     let unknown_operation = unknown_operation.unwrap();
-    let report = h.host.quiesce(ShutdownMode::CancelAndSettle).await.unwrap();
+    let mut report = h.host.quiesce(ShutdownMode::CancelAndSettle).await.unwrap();
+    // 回执已可查时，前两笔任务仍可能在收尾。每条可选证据只能匹配一次。
+    report.evidence_refs.retain(|reference| {
+        if let Some(index) = optional_receipts.iter().position(|item| item == reference) {
+            optional_receipts.swap_remove(index);
+            return false;
+        }
+        true
+    });
     assert_eq!(
         report,
         ShutdownReport {
