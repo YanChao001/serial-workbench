@@ -20,7 +20,7 @@ Windows、macOS 和 Linux 在独立桌面分开记录系统通知权限、启用
 
 未配置 Node 的 PATH 时，将命令开头的 `node` 换成随包 Node 的完整路径。应用资源根下的相对路径见[安装布局](../contracts/runtime-distribution.md#安装布局与启动)。Linux 使用随包 Node 时将同套运行时的 `lib` 目录加入 `LD_LIBRARY_PATH`。
 
-Arduino 和 AT 可勾选「显示含 CRLF 的原始字节（HEX）」。逐字节对照请求和预期应答，每行末尾均为 `0D 0A`。若按预览复制到 HEX 发送区，关闭额外行尾。切换模板会恢复默认显示。
+Arduino 和 AT 可勾选「显示含 CRLF 的原始字节（HEX）」。逐字节对照请求和预期应答，每行末尾均为 `0D 0A`。点请求或应答旁的复制按钮，得到完整 HEX 字节，文本预览下也包含 CRLF。粘贴到 HEX 发送区时关闭额外行尾。启动命令旁的复制按钮使用当前端口。端口无效时不提供命令。复制不修改草稿、不连接、不发送。切换模板会恢复默认显示。
 
 Arduino 发送 `READ` 加 CRLF，核对 `3.250` 及 CRLF。Arduino 真板上传随包 `SwbExample.ino` 后复验同一请求。AT 发送 `AT+CREG?` 加 CRLF，在 AT 工具核对回显、注册应答及 `OK`，真模组的注册值按实际状态解释。Modbus 发送 HEX `01 03 00 00 00 02 C4 0B`，关闭额外行尾，在分帧工具选 Modbus RTU 核对模拟应答 `01 03 04 12 34 00 2A 3F 5A`、CRC 和两个寄存器。实物使用对应站号、线路和可读地址，记录原始字节及实际寄存器值。
 

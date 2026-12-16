@@ -3824,9 +3824,12 @@ export const zhCN = {
   "sessionProject.title": "运行示例",
   "sessionProject.request": "请求",
   "sessionProject.response": "预期应答",
+  "sessionProject.copyRequest": "复制请求（HEX）",
+  "sessionProject.copyResponse": "复制预期应答（HEX）",
+  "sessionProject.copyCommand": "复制模拟器启动命令",
   "sessionProject.wire": "显示含 CRLF 的原始字节（HEX）",
   "sessionProject.hex": "HEX，不追加行尾",
-  "sessionProject.crlf": "文本，使用 CRLF 行尾",
+  "sessionProject.crlf": "文本 · 复制为含 CRLF 的 HEX",
   "sessionProject.port": "模拟对端端口",
   "sessionProject.prepareTcp": "预填 TCP 客户端参数",
   "sessionProject.simulator":

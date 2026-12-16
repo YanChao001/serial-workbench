@@ -153,7 +153,7 @@ test("an Arduino example prepares the bundled TCP client without opening or send
   expect(await sent()).toEqual([]);
 });
 
-test("text examples preview complete wire bytes without connecting or sending", async ({
+test("examples preview and copy complete wire bytes without connecting or sending", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, { language: "en" });
@@ -170,11 +170,19 @@ test("text examples preview complete wire bytes without connecting or sending", 
     name: en["sessionProject.wire"],
   });
   const value = (text: string) => example.getByText(text, { exact: true });
+  const copyRequest = example.getByRole("button", {
+    name: en["sessionProject.copyRequest"],
+  });
+  const copyResponse = example.getByRole("button", {
+    name: en["sessionProject.copyResponse"],
+  });
+  await copyRequest.press("Enter");
   await expect(wire).not.toBeChecked();
   await wire.press("Space");
   await expect(value("52 45 41 44 0D 0A")).toBeVisible();
   await expect(value("33 2E 32 35 30 0D 0A")).toBeVisible();
   await expect(value("READ")).toHaveCount(0);
+  await copyResponse.click();
   await wire.press("Space");
   await expect(value("READ")).toBeVisible();
   await expect(value("3.250")).toBeVisible();
@@ -185,14 +193,25 @@ test("text examples preview complete wire bytes without connecting or sending", 
   await expect(value("AT+CREG?")).toBeVisible();
   await wire.click();
   await expect(value("41 54 2B 43 52 45 47 3F 0D 0A")).toBeVisible();
-  await expect(
-    value(
-      "41 54 2B 43 52 45 47 3F 0D 0A 2B 43 52 45 47 3A 20 30 2C 31 0D 0A 4F 4B 0D 0A",
-    ),
-  ).toBeVisible();
+  const atReply =
+    "41 54 2B 43 52 45 47 3F 0D 0A 2B 43 52 45 47 3A 20 30 2C 31 0D 0A 4F 4B 0D 0A";
+  await expect(value(atReply)).toBeVisible();
+  await copyResponse.click();
   await selectTemplate(page, "Modbus RTU register read");
   await expect(wire).toHaveCount(0);
-  await expect(value("01 03 00 00 00 02 C4 0B")).toBeVisible();
+  const modbusRequest = "01 03 00 00 00 02 C4 0B";
+  await expect(value(modbusRequest)).toBeVisible();
+  await copyRequest.click();
+  await copyResponse.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+    .toEqual([
+      "52 45 41 44 0D 0A",
+      "33 2E 32 35 30 0D 0A",
+      atReply,
+      modbusRequest,
+      "01 03 04 12 34 00 2A 3F 5A",
+    ]);
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
@@ -218,8 +237,12 @@ test("the three runnable examples preview and save fixed artifacts without openi
   const port = example.getByRole("textbox", { name: "Simulator port" });
   await expect(port).toHaveValue("7411");
   await expect(example.getByText(/127\.0\.0\.1:7411/)).toBeVisible();
+  const copyCommand = example.getByRole("button", {
+    name: en["sessionProject.copyCommand"],
+  });
   for (const invalid of ["", "0", "65536", "12e3", "7411 extra"]) {
     await port.fill(invalid);
+    await expect(copyCommand).toHaveCount(0);
     await expect(port).toHaveAttribute("aria-invalid", "true");
     await expect(port).toHaveAccessibleDescription(
       en["tcpConnection.invalidPort"],
@@ -236,10 +259,18 @@ test("the three runnable examples preview and save fixed artifacts without openi
       exact: true,
     }),
   ).toBeVisible();
+  await copyCommand.click();
   await port.fill("7411");
   await expect(
     example.getByText("node swb-example-peer.mjs arduino", { exact: true }),
   ).toBeVisible();
+  await copyCommand.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+    .toEqual([
+      "node swb-example-peer.mjs arduino 6543",
+      "node swb-example-peer.mjs arduino",
+    ]);
   const savePeer = example.getByRole("button", { name: "Save simulator" });
   const saveSketch = example.getByRole("button", {
     name: "Save Arduino sketch",
