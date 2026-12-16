@@ -511,6 +511,7 @@ export const zhCN = {
   "workbench.devices": "设备",
   "workbench.refresh": "刷新",
   "workbench.open": "打开",
+  "workbench.focusAction": "定位到「{name}」",
   "workbench.openResetHint":
     "打开串口时，DTR 或 RTS 的变化可能使部分设备复位。",
   "workbench.opening": "正在打开",

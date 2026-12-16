@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from "@playwright/test";
+import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -115,29 +116,41 @@ test("searching for workspace export opens the file menu without writing a file"
   ).toEqual([]);
 });
 
+test("quick actions focus Open without connecting until the next Enter", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  const open = page.getByRole("button", {
+    name: "Open Virtual serial",
+    exact: true,
+  });
+  await expect(open).toBeEnabled();
+  const command = quickActions(page);
+  const name = "Focus: Open Virtual serial";
+  const opens = () => page.evaluate(() => window.workbenchFixture.connectCalls);
+  await command(name);
+  await expect(open).toBeFocused();
+  expect(await opens()).toEqual([]);
+
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+  await command(name, false);
+  expect(await opens()).toEqual(["device"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 async function openViewCommands(page: Page) {
   await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   const tabs = page.getByRole("tab");
   await expect(tabs).toHaveCount(1);
-  const palette = page.getByRole("dialog", { name: "Quick actions" });
-  async function command(name: string, available = true) {
-    await page.keyboard.press("Control+k");
-    const search = palette.getByRole("combobox");
-    await expect(search).toBeFocused();
-    await search.fill(name);
-    const result = palette.getByRole("option", { name, exact: true });
-    if (available) {
-      await expect(result).toHaveAttribute("aria-selected", "true");
-      await page.keyboard.press("Enter");
-    } else {
-      await expect(result).toHaveCount(0);
-      await page.keyboard.press("Escape");
-    }
-    await expect(palette).toBeHidden();
-  }
-  return { tabs, command };
+  return { tabs, command: quickActions(page) };
 }
 
 test("quick actions create and close the selected view while preserving the original draft", async ({

@@ -8,6 +8,7 @@ export type CommandsContextValue = {
   execute: (id: string) => Promise<boolean>;
   register: (commands: readonly AppCommand[]) => () => void;
   paletteOpen: boolean;
+  paletteReturnFocus?: { current: HTMLElement | null };
   shortcutHelp: boolean;
   changeShortcut?: (id: string, binding: ShortcutBinding) => void;
   globalSend?: ReturnType<typeof useGlobalSendShortcut>;
