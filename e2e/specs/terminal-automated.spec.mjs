@@ -13,7 +13,14 @@ import {
   openDiagnosticsReport,
   ready,
 } from "../helpers.mjs";
-import { hostQuery, nativeValue } from "../settings.mjs";
+import {
+  documentFocused,
+  focusMainWindow,
+  hostQuery,
+  nativeValue,
+  readSettings,
+} from "../settings.mjs";
+import { latestViewLocale } from "../terminal-locale.mjs";
 import { measuredCaptureInputs } from "../../scripts/test-fixtures/uart/capture.ts";
 import { openTool, openVirtual } from "./workbench.mjs";
 import {
@@ -202,23 +209,35 @@ async function waitEvent(predicate, timeoutMsg) {
   return match;
 }
 
-async function expectNativeLocale(view, locale) {
+const shellLog = () =>
+  readFileSync(file("terminal-automated/native.log"), "utf8");
+
+async function expectNativeLocale(view, locale, start) {
   await browser.waitUntil(
-    () =>
-      readFileSync(file("terminal-automated/native.log"), "utf8").includes(
-        `e2e_node_view_locale view=${view} locale=${locale}`,
-      ),
+    () => latestViewLocale(shellLog().slice(start), view) === locale,
     { timeoutMsg: `The current Wry shell did not apply ${locale}` },
   );
 }
 
 async function expectCommittedLanguage(language) {
   await browser.waitUntil(
+    async () => (await readSettings()).settings.language === language,
+    { timeoutMsg: `Settings did not persist ${language}` },
+  );
+  await browser.waitUntil(
     async () =>
       (await nativeValue("get_diagnostics_report")).configuration?.language ===
       language,
-    { timeoutMsg: `Desktop settings did not commit ${language}` },
+    { timeoutMsg: `Desktop platform settings did not apply ${language}` },
   );
+}
+
+async function changeTerminalLanguage(locale) {
+  if (!(await documentFocused())) await focusMainWindow();
+  const start = shellLog().length;
+  await language(locale);
+  await expectCommittedLanguage(locale);
+  return start;
 }
 
 async function openPlugin(label = "Open plugin") {
@@ -237,6 +256,7 @@ async function openWhileChangingLanguage() {
   const gate = file("hold-terminal-shell");
   writeFileSync(gate, "", { flag: "wx" });
   let view;
+  let start;
   try {
     view = await openPlugin();
     await browser.waitUntil(
@@ -247,15 +267,12 @@ async function openWhileChangingLanguage() {
       { timeoutMsg: "The first terminal shell did not pause before loading" },
     );
     await closePluginDetails();
-    await language("zh");
-    await expectCommittedLanguage("zh");
+    start = await changeTerminalLanguage("zh");
   } finally {
     unlinkSync(gate);
   }
-  await expectNativeLocale(view, "zh-CN");
-  await language("en");
-  await expectCommittedLanguage("en");
-  await expectNativeLocale(view, "en");
+  await expectNativeLocale(view, "zh-CN", start);
+  await expectNativeLocale(view, "en", await changeTerminalLanguage("en"));
   return view;
 }
 
@@ -463,12 +480,12 @@ describe("Signed terminal on the real desktop", () => {
     await expectAcknowledgedRx(second, beforeClose, whileClosed);
     await verifyWindowsZoom(second, true);
     await closePluginDetails();
-    await language("zh");
-    await expectCommittedLanguage("zh");
-    await expectNativeLocale(second, "zh-CN");
-    await language("en");
-    await expectCommittedLanguage("en");
-    await expectNativeLocale(second, "en");
+    await expectNativeLocale(
+      second,
+      "zh-CN",
+      await changeTerminalLanguage("zh"),
+    );
+    await expectNativeLocale(second, "en", await changeTerminalLanguage("en"));
     await send(afterReopen);
     await expectAcknowledgedRx(second, beforeClose, whileClosed, afterReopen);
 
