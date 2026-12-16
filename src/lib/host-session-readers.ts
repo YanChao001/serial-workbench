@@ -239,6 +239,7 @@ export function createSessionReaders(
         view = {
           ...view,
           items: history.items(),
+          historyUsage: history.usage(),
           sourceItems: history.sourceItems(),
           sourceRemoved: { ...history.sourceRemoved },
           latestSourceGap: view.sourceSubscriptionId
@@ -647,6 +648,7 @@ export function createSessionReaders(
       view = {
         ...snapshot,
         error: null,
+        historyUsage: snapshot.historyUsage ?? history.usage(),
         sourceItems: snapshot.sourceItems ?? history.sourceItems(),
         sourceSubscriptionId: channel.subscriptionId,
         latestReaderGap,

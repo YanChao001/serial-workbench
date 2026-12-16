@@ -14,6 +14,7 @@ import {
   streamSourceKey,
 } from "./stream-source";
 
+export type ReceiveHistoryUsage = ReturnType<ReceiveHistoryBuffer["usage"]>;
 export type { ReceiveHistory } from "./generated/bindings";
 export const DEFAULT_RECEIVE_HISTORY: Readonly<ReceiveHistory> =
   generatedDefaults.preferences.receiveHistory;
@@ -92,7 +93,7 @@ type Entry =
     }
   | { kind: "record"; item: HistoryStreamItem; size: number; txKey?: string };
 const SEGMENT_BYTES = 65536;
-const MAX_SOURCE_EVENTS = 16_384;
+export const MAX_SOURCE_EVENTS = 16_384;
 export const RECEIVE_IDLE_MS = [1, 5, 10, 20, 50, 100, 200, 500, 1000] as const;
 export type ReceiveIdleMs = (typeof RECEIVE_IDLE_MS)[number];
 export const DEFAULT_RECEIVE_IDLE_MS: ReceiveIdleMs = 100;
@@ -405,6 +406,16 @@ export class ReceiveHistoryBuffer {
     const changed = this.trim();
     return this.trimSources() || changed;
   }
+  // 使用与裁剪相同的计数器。原始队列和合并后的显示队列各自计费。
+  usage() {
+    return {
+      records: this.entries.length,
+      displayBytes: this.retainedBytes,
+      sourceEvents: this.sources.length,
+      sourceBytes: this.sourceBytes,
+    };
+  }
+
   setReceiveIdleMs(value: ReceiveIdleMs): boolean {
     if (this.receiveIdleMs === value) return false;
     this.receiveIdleMs = value;

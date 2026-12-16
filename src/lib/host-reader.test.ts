@@ -2180,6 +2180,7 @@ describe("Host raw reader owner", () => {
       });
       expect(read()?.sourceSubscriptionId).toBeUndefined();
       expect(read()?.sourceItems).toBeUndefined();
+      expect(read()?.historyUsage).toBeUndefined();
       expect(read()?.removed).toBeUndefined();
     };
     let release!: () => void;
@@ -2194,6 +2195,7 @@ describe("Host raw reader owner", () => {
       expect(read()?.sourceSubscriptionId).toBe(h.deliveries[0]?.id);
       const originalView = read();
       expect(originalView?.sourceItems).toHaveLength(1);
+      expect(originalView?.historyUsage?.sourceEvents).toBe(1);
       const original = vi.mocked(h.native.rawRequest).getMockImplementation()!;
       vi.mocked(h.native.rawRequest).mockResolvedValue(
         parseReply({
@@ -2249,6 +2251,7 @@ describe("Host raw reader owner", () => {
       await waitFor(() => expect(read()?.sourceSubscriptionId).toBe("raw-1"));
       expect(read()?.items).toEqual(originalView?.items);
       expect(read()?.sourceItems).toEqual(originalView?.sourceItems);
+      expect(read()?.historyUsage).toEqual(originalView?.historyUsage);
       h.batch(0, "1", "2");
       expect(read()?.items).toHaveLength(1);
       h.batch(1, "1", "2");

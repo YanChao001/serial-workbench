@@ -101,6 +101,7 @@ type DisplayHistory = {
   removed?: import("@/lib/receive-history").HistoryPosition;
 };
 export type HostStreamView = DisplayHistory & {
+  historyUsage?: import("@/lib/receive-history").ReceiveHistoryUsage;
   sourceSubscriptionId?: string;
   latestReaderGap?: import("@serial-workbench/contracts").ReaderGap;
   latestSourceGap?: Extract<
