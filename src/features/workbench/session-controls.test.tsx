@@ -96,6 +96,9 @@ it("holds control buttons until the admitted operation actually finishes", async
     screen.queryByText("Waiting for the device to confirm DTR on."),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "DTR on" })).toBeEnabled();
+  expect(
+    screen.getByRole("region", { name: controlLabels.lastLineReceipts }),
+  ).toHaveTextContent("DTR · Requested: On · Actual: On · Confirmed");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(getUserLog()).toEqual([]);
 });
@@ -137,6 +140,9 @@ it.each([
       ? "DTR · Requested: On (Not applied) · Actual: Off · Confirmed"
       : "RTS · Requested: Off (Not applied) · Actual: On · Confirmed";
     expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    expect(
+      screen.getByRole("region", { name: controlLabels.lastLineReceipts }),
+    ).toHaveTextContent(expected);
     expect(action).toBeEnabled();
     expect(props.invoke).toHaveBeenCalledOnce();
     view.rerender(

@@ -360,6 +360,21 @@ for (const readOnly of [false, true])
         ),
       )
       .toBeGreaterThanOrEqual(2);
+    await expect(inputs.getByLabel("CTS · Sampled changes")).toHaveText("0");
+    if (observations.inputs === "unsupported")
+      throw new Error("Expected modem inputs");
+    await page.evaluate((sample) => {
+      window.workbenchFixture.sessionInputSample = {
+        ...sample,
+        sampledMonoNs: "623456789",
+        cts: false,
+        cd: true,
+      };
+    }, observations.inputs);
+    await expect(inputs.getByLabel("CTS · Sampled changes")).toHaveText("1");
+    await expect(inputs.getByLabel("CD · Sampled changes")).toHaveText("1");
+    await expect(inputs.getByLabel("RI · Sampled changes")).toHaveText("0");
+    await expect(inputs.getByLabel("CTS", { exact: true })).toHaveText("Off");
     const requests = await page.evaluate(() =>
       window.workbenchFixture.queryInputs.filter(
         (q) => q.actionId === "session.inputs",
@@ -384,6 +399,31 @@ for (const readOnly of [false, true])
     await page.screenshot({
       path: info.outputPath(`inputs-readonly-${readOnly}.png`),
     });
+    if (!readOnly) {
+      const receipts = dialog.getByRole("region", {
+        name: en["workbench.tools.lastLineReceipts"],
+      });
+      await dialog.getByRole("button", { name: "DTR on", exact: true }).click();
+      await expect(receipts).toContainText(
+        "DTR · Requested: On · Effective: On · Confirmed",
+      );
+      await dialog
+        .getByRole("button", { name: "RTS off", exact: true })
+        .click();
+      await expect(receipts).toContainText(
+        "RTS · Requested: Off · Effective: Off · Confirmed",
+      );
+      await expect(receipts).toContainText("DTR · Requested: On");
+      await dialog
+        .getByRole("button", { name: "DTR off", exact: true })
+        .click();
+      await expect(receipts).toContainText(
+        "DTR · Requested: Off · Effective: Off · Confirmed",
+      );
+      await expect(receipts).not.toContainText("DTR · Requested: On");
+      await expect(receipts).toContainText("RTS · Requested: Off");
+      await dialog.screenshot({ path: info.outputPath("line-receipts.png") });
+    }
     await scan(page, '[role="dialog"]', info);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

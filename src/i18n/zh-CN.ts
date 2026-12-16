@@ -1238,6 +1238,9 @@ export const zhCN = {
   "workbench.lineRxOverflow": "接收缓冲区溢出",
   "workbench.lineBreakSignal": "BREAK 信号",
   "workbench.frameCounts": "会话累计帧数",
+  "workbench.tools.inputChanges": "采样变化次数",
+  "workbench.tools.inputChangeHint":
+    "采样中断或重新打开面板后从零计数。每 500 毫秒采样一次，可能漏掉短脉冲。",
   "workbench.tools.inputSignals": "实际输入采样",
   "workbench.tools.sampledAt": "采样时间",
   "workbench.tools.on": "已置位",
@@ -1331,6 +1334,7 @@ export const zhCN = {
     "发送已暂停。请核对各项参数后重新应用完整配置。全部确认后才能发送。",
   "workbench.tools.resetConfiguration": "还原参数",
   "workbench.tools.invalidConfiguration": "请输入有效范围内的正整数",
+  "workbench.tools.lastLineReceipts": "本面板最近的输出回执",
   "workbench.tools.controlLines": "控制线",
   "workbench.tools.dtrOn": "置位 DTR",
   "workbench.tools.dtrOff": "复位 DTR",

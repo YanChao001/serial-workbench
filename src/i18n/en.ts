@@ -1354,6 +1354,9 @@ export const en = {
   "workbench.lineRxOverflow": "RX buffer overflow",
   "workbench.lineBreakSignal": "Break signal",
   "workbench.frameCounts": "Session frame count",
+  "workbench.tools.inputChanges": "Sampled changes",
+  "workbench.tools.inputChangeHint":
+    "Counts reset after a gap or when you reopen this panel. Sampling every 500 ms can miss short pulses.",
   "workbench.tools.inputSignals": "Actual input samples",
   "workbench.tools.sampledAt": "Sampled at",
   "workbench.tools.on": "On",
@@ -1453,6 +1456,7 @@ export const en = {
   "workbench.tools.resetConfiguration": "Reset configuration",
   "workbench.tools.invalidConfiguration":
     "Enter positive integers within the supported range",
+  "workbench.tools.lastLineReceipts": "Last output receipts in this panel",
   "workbench.tools.controlLines": "Control lines",
   "workbench.tools.dtrOn": "DTR on",
   "workbench.tools.dtrOff": "DTR off",

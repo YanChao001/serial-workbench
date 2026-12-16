@@ -18,6 +18,76 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("counts changes per input only between consecutive successful samples", async () => {
+  vi.useFakeTimers();
+  const first = {
+    sessionId: target.sessionId!,
+    sessionEpoch: target.sessionEpoch!,
+    sampledAt: "2026-11-13T08:00:00Z",
+    sampledMonoNs: "1",
+    cts: false,
+    dsr: true,
+    ri: true,
+    cd: false,
+  };
+  const second = { ...first, sampledMonoNs: "2", cts: true, dsr: false };
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce({ ...second, sampledMonoNs: "3" })
+    .mockResolvedValueOnce({
+      ...first,
+      sampledMonoNs: "4",
+      dsr: false,
+      ri: false,
+      cd: true,
+    })
+    .mockRejectedValueOnce({ code: "BACKEND_IO" })
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce({ ...first, sessionEpoch: "2" });
+  const panel = (epoch: string) => (
+    <SessionInputSamples
+      target={{ ...target, sessionEpoch: epoch }}
+      read={read}
+      connected
+      labels={controlLabels}
+    />
+  );
+  const mounted = render(panel(first.sessionEpoch));
+  const values = () =>
+    ["CTS", "DSR", "RI", "CD"].map(
+      (line) =>
+        screen.getByLabelText(`${line} · ${controlLabels.inputChanges}`)
+          .textContent,
+    );
+  const tick = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+  await act(async () => {});
+  expect(values()).toEqual(["0", "0", "0", "0"]);
+  await tick();
+  expect(values()).toEqual(["1", "1", "0", "0"]);
+  await tick();
+  expect(values()).toEqual(["1", "1", "0", "0"]);
+  await tick();
+  expect(values()).toEqual(["2", "1", "1", "1"]);
+  await tick();
+  expect(
+    screen.queryByLabelText("CTS · Sampled changes"),
+  ).not.toBeInTheDocument();
+  await tick();
+  expect(values()).toEqual(["0", "0", "0", "0"]);
+  await tick();
+  expect(values()).toEqual(["1", "1", "0", "0"]);
+  mounted.rerender(panel("2"));
+  await act(async () => {});
+  expect(values()).toEqual(["0", "0", "0", "0"]);
+  expect(read).toHaveBeenCalledTimes(8);
+});
+
 it("shares one actual pending sample across rapid close and reopen cycles", async () => {
   let complete!: (
     value: import("@serial-workbench/contracts").SessionInputs,

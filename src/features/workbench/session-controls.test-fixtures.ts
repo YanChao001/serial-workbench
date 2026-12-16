@@ -84,6 +84,7 @@ export const controlLabels = {
   invalidConfiguration:
     "Enter positive integer values within the supported range",
   controlLines: "Control lines",
+  lastLineReceipts: "Last output receipts in this panel",
   waitingLine: (action: string) =>
     "Waiting for the device to confirm " + action + ".",
   dtrOn: "DTR on",
@@ -100,6 +101,9 @@ export const controlLabels = {
   throughOperation: "Through operation",
   queueWaitMs: "Queue wait (ms)",
   waitBoundary: "Wait boundary",
+  inputChanges: "Sampled changes",
+  inputChangeHint:
+    "Counts reset after a gap or when you reopen this panel. Sampling every 500 ms can miss short pulses.",
   inputSignals: "Actual input samples",
   sampledAt: "Sampled at",
   on: "On",

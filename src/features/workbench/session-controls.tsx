@@ -10,6 +10,7 @@ import type {
   BreakParams,
   ConfigureParams,
   ControlParams,
+  ControlReceipt,
   DrainParams,
   Operation,
   PurgeParams,
@@ -69,6 +70,7 @@ export type SessionControlsLabels = Record<
   | "resetConfiguration"
   | "invalidConfiguration"
   | "controlLines"
+  | "lastLineReceipts"
   | "dtrOn"
   | "dtrOff"
   | "rtsOn"
@@ -92,6 +94,8 @@ export type SessionControlsLabels = Record<
   | "osQueueStopped"
   | "osQueueHint"
   | "inputSignals"
+  | "inputChanges"
+  | "inputChangeHint"
   | "sampledAt"
   | "on"
   | "off"
@@ -233,6 +237,9 @@ function ControlsForm({
   const [scope, setScope] = useState<PurgeParams["scope"]>("both");
   const [locallyBusy, setBusy] = useState(false);
   const [configurationId, setConfigurationId] = useState<string>();
+  const [lineReceipts, setLineReceipts] = useState<
+    Partial<Record<ControlParams["line"], ControlReceipt>>
+  >({});
   const [pendingLine, setPendingLine] = useState<ControlParams>();
   const [error, setError] = useState<{
     code: string;
@@ -460,7 +467,13 @@ function ControlsForm({
       ? AbortSignal.any([signal, controller.signal])
       : controller.signal;
     setBusy(true);
-    if (action.actionId === "session.control") setPendingLine(action.params);
+    if (action.actionId === "session.control") {
+      setPendingLine(action.params);
+      setLineReceipts((previous) => ({
+        ...previous,
+        [action.params.line]: undefined,
+      }));
+    }
     if (action.actionId === "session.configure") setConfigurationId(undefined);
     setError(undefined);
     try {
@@ -531,6 +544,10 @@ function ControlsForm({
           receipt.requested !== action.params.value
         )
           throw { code: "INVALID_OPERATION_RESULT" };
+        setLineReceipts((previous) => ({
+          ...previous,
+          [receipt.line]: receipt,
+        }));
         const { mismatch, message } = describeControlReceipt(receipt, labels);
         if (mismatch)
           notifyWorkbenchFailure(
@@ -744,6 +761,24 @@ function ControlsForm({
                       </div>
                     ))}
                   </div>
+                  {(lineReceipts.dtr || lineReceipts.rts) && (
+                    <section
+                      aria-label={labels.lastLineReceipts}
+                      className="mt-2 space-y-1 text-xs"
+                    >
+                      <h4 className="text-muted-foreground">
+                        {labels.lastLineReceipts}
+                      </h4>
+                      {[lineReceipts.dtr, lineReceipts.rts].map(
+                        (receipt) =>
+                          receipt && (
+                            <p key={receipt.line}>
+                              {describeControlReceipt(receipt, labels).message}
+                            </p>
+                          ),
+                      )}
+                    </section>
+                  )}
                   {pendingLine && (
                     <p
                       role="status"
