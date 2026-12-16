@@ -58,6 +58,7 @@ struct ReaderState {
     credit: CreditBook,
     closed: bool,
     error: Option<HostError>,
+    drain_error: Option<HostError>,
     reservation: Option<Arc<ReaderReservation>>,
     permit: Option<OwnedSemaphorePermit>,
     liveness: tokio::sync::watch::Sender<bool>,
@@ -288,6 +289,15 @@ impl ReaderInner {
         }
         self.notify.notify_waiters();
     }
+    pub(super) fn is_capture(&self) -> bool {
+        !self.ipc_delivery
+    }
+    pub(super) fn drain_capture(&self, error: HostError) {
+        if let Ok(mut state) = self.state.lock() {
+            state.drain_error = Some(error);
+        }
+        self.notify.notify_waiters();
+    }
     pub(crate) fn end(&self, error: Option<HostError>) {
         if let Ok(mut state) = self.state.lock() {
             state.end(error)
@@ -400,6 +410,23 @@ impl RawSubscription {
     pub fn close(&self) {
         self.0.end(None);
     }
+    // 与源故障按相同锁序划定停止边界。主动停止不等未决写入，也不能覆盖已知故障。
+    pub(crate) fn stop_capture(&self) -> HostResult<()> {
+        let source = self.0.source.state.lock().map_err(|_| busy())?;
+        let mut state = self.0.state.lock().map_err(|_| busy())?;
+        let error = state
+            .error
+            .as_ref()
+            .or(state.drain_error.as_ref())
+            .or(source.capture_failure.as_ref())
+            .cloned();
+        state.end(error.clone());
+        drop(state);
+        drop(source);
+        self.0.notify.notify_waiters();
+        self.0.ended.notify_waiters();
+        error.map_or(Ok(()), Err)
+    }
     pub async fn try_next(&self) -> HostResult<Option<Arc<PreparedRawBatch>>> {
         self.0.authorize().await?;
         let mut state = self.0.state.lock().map_err(|_| busy())?;
@@ -414,6 +441,9 @@ impl RawSubscription {
         }
         loop {
             let Some(front) = state.queue.front() else {
+                if let Some(error) = &state.drain_error {
+                    return Err(error.clone());
+                }
                 return Ok(None);
             };
             // 源字节由环持有。准备批次只分配一份 Base64，元数据与暂存仍按原上限预留。
@@ -785,6 +815,7 @@ impl StreamHub {
                 )?,
                 closed: false,
                 error: None,
+                drain_error: None,
                 reservation: Some(reservation),
                 permit: Some(permit),
                 liveness: tokio::sync::watch::channel(true).0,
@@ -1457,6 +1488,81 @@ mod tests {
             capture.0.budget.used() + sent.delivery.as_ref().unwrap().bytes
         );
         assert!(recorded.delivery_lease().is_err());
+    }
+
+    #[tokio::test]
+    async fn backend_fault_drains_only_capture_until_tx_settles() {
+        let h = Harness::new().await;
+        let (source, raw, capture, meta) = raw_and_capture(&h).await;
+        let intent = source
+            .append_tx_intent(meta.clone(), id("pending"), vec![1].into())
+            .unwrap();
+        let prepared = capture.next().await.unwrap().unwrap();
+        let fault = HostError::new("BACKEND_DISCONNECTED", "peer left");
+        source.fail_backend(fault.clone()).unwrap();
+        assert_eq!(raw.try_next().await.err(), Some(fault.clone()));
+        capture.admit_capture(prepared, |_| Ok(())).unwrap();
+        assert!(capture.try_next().await.unwrap().is_none());
+        source
+            .complete_tx(
+                &intent,
+                meta,
+                TxSettlement {
+                    outcome: TxOutcome::Unknown,
+                    accepted_ranges: vec![],
+                    unknown_ranges: vec![ByteRange {
+                        start: 0.into(),
+                        end: 1.into(),
+                    }],
+                    backend_error: Some(fault.clone()),
+                },
+            )
+            .unwrap();
+        let tail = capture.next().await.unwrap().unwrap();
+        capture.admit_capture(tail, |items| {
+            assert!(matches!(items.as_slice(), [StreamItem::Source{event}] if matches!(event.payload,RawPayload::Tx(_))));
+            Ok(())
+        }).unwrap();
+        assert_eq!(capture.next().await.err(), Some(fault));
+        capture.close();
+        h.host.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn backend_fault_releases_capture_when_tx_reservation_is_abandoned() {
+        let h = Harness::new().await;
+        let (source, _, capture, meta) = raw_and_capture(&h).await;
+        let reserved = source.reserve_tx_intent(meta, vec![1].into()).unwrap();
+        let fault = HostError::new("BACKEND_DISCONNECTED", "peer left");
+        source.fail_backend(fault.clone()).unwrap();
+        assert!(capture.try_next().await.unwrap().is_none());
+        drop(reserved);
+        assert_eq!(capture.try_next().await.err(), Some(fault));
+        capture.close();
+        h.host.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn backend_fault_and_capture_stop_preserve_the_first_boundary() {
+        for fault_first in [false, true] {
+            let h = Harness::new().await;
+            let (source, _, capture, meta) = raw_and_capture(&h).await;
+            let intent = source
+                .append_tx_intent(meta, id("pending"), vec![1].into())
+                .unwrap();
+            let fault = HostError::new("BACKEND_DISCONNECTED", "peer left");
+            if fault_first {
+                source.fail_backend(fault.clone()).unwrap();
+                assert_eq!(capture.stop_capture(), Err(fault));
+            } else {
+                capture.stop_capture().unwrap();
+                source.fail_backend(fault).unwrap();
+                assert!(capture.try_next().await.unwrap().is_none());
+            }
+            assert!(!capture.0.is_open());
+            drop(intent);
+            h.host.shutdown().await.unwrap();
+        }
     }
 
     #[tokio::test]

@@ -313,6 +313,13 @@ jobs:
           output=artifacts/runtime-preflight/raw-retention
           mkdir -p "$output"
           printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
+          cargo test --locked -p serial-workbench-host --lib -- --exact \
+            dispatch::shutdown::final_fix_tests::plugin_disconnect_during_write_preserves_unknown_capture \
+            stream::reader::tests::backend_fault_and_capture_stop_preserve_the_first_boundary \
+            stream::reader::tests::backend_fault_drains_only_capture_until_tx_settles \
+            stream::reader::tests::backend_fault_releases_capture_when_tx_reservation_is_abandoned \
+            --test-threads=1 2>&1 | tee "$output/disconnect.log"
+          grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored;' "$output/disconnect.log"
           cargo test --locked -p serial-workbench-host --test capture_integrity -- --exact temporary_writer_stall_keeps_the_entire_admitted_rx_prefix slow_capture_overflow_does_not_block_rx_or_the_fast_reader --test-threads=1 2>&1 | tee "$output/writer-stall.log"
           grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored;' "$output/writer-stall.log"
           cargo test --locked -p serial-workbench-host --test stream_budget -- --test-threads=1 \

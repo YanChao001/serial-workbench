@@ -23,16 +23,18 @@ impl Fixture {
         limits: CaptureLimits,
         opener: crate::capture::writer::VolumeOpener,
     ) -> Self {
+        Self::with_device(limits, opener, DeviceService::virtual_opener()).await
+    }
+    async fn with_device(
+        limits: CaptureLimits,
+        opener: crate::capture::writer::VolumeOpener,
+        device: crate::device::TransportOpener,
+    ) -> Self {
         let mut h = Harness::new().await;
         h.host.shutdown().await.unwrap();
-        h.host = Host::with_runtime(
-            h.store.clone(),
-            h.auth.clone(),
-            h.clock.clone(),
-            DeviceService::virtual_opener(),
-        )
-        .await
-        .unwrap();
+        h.host = Host::with_runtime(h.store.clone(), h.auth.clone(), h.clock.clone(), device)
+            .await
+            .unwrap();
         h.host.stop_operation_projection().await.unwrap();
         {
             let inner = Arc::get_mut(&mut h.host.inner).expect("test setup owns the idle Host");
@@ -361,6 +363,93 @@ async fn written_rx(path: &std::path::Path, volume: u64, expected: &str) {
     })
     .await
     .expect("capture must write actual RX before the stop boundary");
+}
+
+#[tokio::test]
+async fn plugin_disconnect_during_write_preserves_unknown_capture() {
+    let (device, peer) = crate::device::plugin_transport::tests::disconnect_after_write();
+    let f = Fixture::with_device(
+        CaptureLimits::default(),
+        crate::capture::writer::native_volume_opener(),
+        device,
+    )
+    .await;
+    let streams = f.h.host.streams();
+    let before = streams.memory_usage().reader_bytes;
+    let (owner, live) = f.start(false).await;
+    assert!(streams.memory_usage().reader_bytes > before);
+    let call = f.h.call(
+        &f.session,
+        "session.tx",
+        json!({"bytesBase64":"AQIDBAU=","writeWaitMs":"2000"}),
+    );
+    let accepted = f.h.invoke(call.clone()).await;
+    let done = f.h.wait(&accepted.operation_id).await;
+    assert_eq!(peer.join().unwrap(), [1, 2, 3, 4, 5]);
+    assert_eq!(done.state, OperationState::Unknown, "{done:?}");
+    let receipt = crate::test_support::receipt(&done);
+    assert!(receipt.accepted_ranges.is_empty());
+    assert_eq!(
+        receipt.unknown_ranges,
+        [ByteRange {
+            start: 0.into(),
+            end: 5.into()
+        }]
+    );
+    assert_eq!(f.h.invoke(call).await.operation_id, done.operation_id);
+    let next = f.h.call(
+        &f.session,
+        "session.tx",
+        json!({"bytesBase64":"Bg==","writeWaitMs":"2000"}),
+    );
+    let blocked = f.h.host.invoke(&f.h.actor, next).await.unwrap_err();
+    assert_eq!(blocked.code, "EPOCH_MISMATCH");
+    let failed = f.h.wait(&owner.operation_id).await;
+    assert_eq!(failed.state, OperationState::Failed);
+    assert_eq!(failed.error.unwrap().code, "BACKEND_DISCONNECTED");
+    let status = f.status(&live).await;
+    assert_eq!(status.state, CaptureState::Failed);
+    let scan = verify_directory(&f.path).unwrap();
+    assert!(scan.report.recoverable);
+    assert_eq!(scan.report.verified_prefix, status.watermarks.synced);
+    drop(scan);
+    assert_eq!(streams.memory_usage().reader_bytes, before);
+    assert_eq!(f.h.host.inner.capture_api.memory_usage().queued_bytes, 0);
+    let archive = records(&f.path);
+    let mut tx = archive.iter().filter_map(|record| match &record.entry {
+        CaptureEntry::Event(event)
+            if matches!(event.payload, RawPayload::TxIntent(_) | RawPayload::Tx(_)) =>
+        {
+            assert_eq!(event.session_id, f.session.id);
+            assert_eq!(Some(event.session_epoch), f.session.session_epoch);
+            Some(&event.payload)
+        }
+        _ => None,
+    });
+    let Some(RawPayload::TxIntent(intent)) = tx.next() else {
+        panic!("missing TX intent")
+    };
+    assert_eq!(intent.operation_id, done.operation_id);
+    assert_eq!(intent.bytes_base64, receipt.bytes_base64);
+    let Some(RawPayload::Tx(value)) = tx.next() else {
+        panic!("missing TX settlement: {archive:?}")
+    };
+    assert_eq!(value.as_ref(), receipt);
+    assert!(tx.next().is_none());
+    let close = f.h.action(&f.session, "session.close", json!({})).await;
+    assert_eq!(close.state, OperationState::Succeeded, "{close:?}");
+    let fresh = f.h.open("virtual:echo").await;
+    assert!(fresh.session_epoch > f.session.session_epoch);
+    let sent = f.h.send(&fresh).await;
+    assert_eq!(
+        crate::test_support::receipt(&sent).outcome,
+        TxOutcome::Accepted
+    );
+    assert_eq!(
+        crate::test_support::receipt(&f.h.wait(&done.operation_id).await),
+        receipt
+    );
+    f.h.host.shutdown().await.unwrap();
 }
 
 #[tokio::test]

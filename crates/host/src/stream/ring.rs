@@ -162,6 +162,7 @@ pub(crate) struct SourceState {
     pub(crate) closed: bool,
     pub(crate) end: Option<SessionEndReason>,
     backend_end: Option<SessionEndReason>,
+    pub(super) capture_failure: Option<HostError>,
     pub(crate) pending_tx: usize,
     pinned_tx_bytes: Arc<AtomicUsize>,
     pub(crate) tx_evidence_gap: bool,
@@ -178,6 +179,7 @@ impl SourceState {
             closed: false,
             end: None,
             backend_end: None,
+            capture_failure: None,
             pending_tx: 0,
             pinned_tx_bytes: Arc::new(AtomicUsize::new(0)),
             tx_evidence_gap: false,
@@ -307,6 +309,15 @@ impl SourceState {
             Ok(())
         }
     }
+    fn finish_capture_failure(&mut self) {
+        if self.pending_tx == 0
+            && let Some(error) = self.capture_failure.take()
+        {
+            for reader in self.readers.drain(..).filter_map(|reader| reader.upgrade()) {
+                reader.drain_capture(error.clone());
+            }
+        }
+    }
     fn publish(&mut self, event: Arc<SourceEvent>) {
         self.readers.retain(|reader| {
             if let Some(reader) = reader.upgrade() {
@@ -336,6 +347,7 @@ impl Drop for PendingTx {
             if let Ok(mut state) = self.source.state.lock() {
                 state.pending_tx -= 1;
                 state.tx_evidence_gap |= self.committed;
+                state.finish_capture_failure();
             }
             self.source.changed.notify_waiters();
         }
@@ -556,6 +568,7 @@ impl StreamSource {
         state.publish(event.clone());
         let seq = event.seq.into();
         state.pending_tx -= 1;
+        state.finish_capture_failure();
         pending.settled = true;
         *evidence = TxEvidence::Settled(event);
         drop(state);
@@ -681,12 +694,21 @@ impl StreamSource {
             state.annotations.clear();
             let error =
                 error.unwrap_or_else(|| HostError::new("EPOCH_MISMATCH", "Raw source epoch ended"));
-            for reader in state
-                .readers
-                .drain(..)
-                .filter_map(|reader| reader.upgrade())
-            {
+            // 后端断连时已接纳的写入仍会结算。只让内部录制读完该代的尾部。
+            let drain = matches!(state.end, Some(SessionEndReason::BackendFault { .. }));
+            state.readers.retain(|weak| {
+                let Some(reader) = weak.upgrade() else {
+                    return false;
+                };
+                if drain && reader.is_capture() {
+                    return true;
+                }
                 reader.end(Some(error.clone()));
+                false
+            });
+            if !state.readers.is_empty() {
+                state.capture_failure = Some(error);
+                state.finish_capture_failure();
             }
         }
         self.0.changed.notify_waiters();
