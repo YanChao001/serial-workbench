@@ -4159,7 +4159,7 @@ export const zhCN = {
   "workbench.guide.symbolsProblem": "固件崩溃解码",
   "espTrace.title": "ESP 崩溃记录",
   "espTrace.help":
-    "将一行 ESP-IDF Backtrace 和原始构建的完整 ELF 摘要交给当前 Host 的插件。导出的记录仅含摘要和程序地址，可在「故障定位 → 固件崩溃解码」打开。",
+    "将一行 ESP-IDF Backtrace 和原始构建的完整 ELF 摘要交给当前 Host 的插件。可直接在此解码，或保存仅含摘要和程序地址的记录。",
   "espTrace.digest": "原始 ELF SHA-256",
   "espTrace.trace": "Backtrace 原文",
   "espTrace.convert": "转换栈帧",
@@ -4169,6 +4169,8 @@ export const zhCN = {
   "espTrace.failed": "转换失败或结果与本次提交的回溯不符。",
   "espTrace.saveFailed": "无法保存崩溃记录。",
   "espTrace.saved": "已导出崩溃记录。",
+  "symbols.inlineHelp":
+    "选择原始构建的小端 ELF32 文件（≤64 MiB），在本地查找函数和源代码行。文件不会上传。",
   "symbols.help":
     "本地解码小端 ELF32 可执行镜像（≤64 MiB）。文本记录（≤16 KiB）先填 ELF 的 SHA-256，再填 1 至 256 个链接地址，如 0x1014，以空格或换行分隔。文件不会上传。",
   "symbols.elf": "固件 ELF",

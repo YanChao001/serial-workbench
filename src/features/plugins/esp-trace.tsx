@@ -6,6 +6,7 @@ import { saveTextExport } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useHost } from "@/providers/host-context";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { FirmwareSymbols } from "../workbench/firmware-symbols";
 import { readAnalysisReport } from "./analysis-report";
 import {
   espTraceAction,
@@ -36,6 +37,8 @@ function TraceForm({ target, archiveSha256 }: Props) {
   const [saved, setSaved] = useState(false);
   const elfSha256 = digest.trim().toLowerCase();
   const trace = text.trim();
+  const record =
+    frames && [elfSha256, ...frames.map(({ pc }) => pc), ""].join("\n");
   function reset() {
     pending.current?.abort();
     pending.current = null;
@@ -75,11 +78,8 @@ function TraceForm({ target, archiveSha256 }: Props) {
     pending.current = owner;
     setBusy(true);
     try {
-      if (save && frames) {
-        const file = await saveTextExport(
-          "esp-backtrace.txt",
-          [elfSha256, ...frames.map((f) => f.pc), ""].join("\n"),
-        );
+      if (save && record) {
+        const file = await saveTextExport("esp-backtrace.txt", record);
         if (file && !owner.signal.aborted) setSaved(true);
       } else {
         const report = await readAnalysisReport(
@@ -166,7 +166,10 @@ function TraceForm({ target, archiveSha256 }: Props) {
       {saved && <p role="status">{t("espTrace.saved")}</p>}
       {frames && (
         <div className="max-h-64 overflow-auto">
-          <table className="w-full text-start font-mono text-xs">
+          <table
+            aria-label={t("espTrace.trace")}
+            className="w-full text-start font-mono text-xs"
+          >
             <thead>
               <tr>
                 <th scope="col">#</th>
@@ -186,6 +189,7 @@ function TraceForm({ target, archiveSha256 }: Props) {
           </table>
         </div>
       )}
+      {record && <FirmwareSymbols key={record} record={record} />}
     </section>
   );
 }

@@ -4559,7 +4559,7 @@ export const en = {
   "workbench.guide.symbolsProblem": "Firmware crash decoder",
   "espTrace.title": "ESP crash record",
   "espTrace.help":
-    "Send one ESP-IDF Backtrace line and the full ELF digest from the original build to this Host’s plugin. The saved record contains the digest and program counters only. Open it in Troubleshooting → Firmware crash decoder.",
+    "Send one ESP-IDF Backtrace line and the full ELF digest from the original build to this Host’s plugin. Decode locally here or save the digest and program counters for later.",
   "espTrace.digest": "Original ELF SHA-256",
   "espTrace.trace": "Backtrace line",
   "espTrace.convert": "Convert frames",
@@ -4570,6 +4570,8 @@ export const en = {
     "Conversion failed or the result did not match the submitted trace.",
   "espTrace.saveFailed": "Could not save the crash record.",
   "espTrace.saved": "Crash record exported.",
+  "symbols.inlineHelp":
+    "Choose the original little-endian ELF32 file (up to 64 MiB) to look up functions and source lines. The file stays on this device.",
   "symbols.help":
     "Decode locally with a little-endian ELF32 executable (≤64 MiB). The text record (≤16 KiB) starts with the ELF SHA-256 followed by 1–256 linked addresses such as 0x1014, separated by whitespace. No upload.",
   "symbols.elf": "Firmware ELF",
