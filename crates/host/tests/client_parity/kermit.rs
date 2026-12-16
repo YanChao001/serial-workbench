@@ -259,7 +259,7 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     assert!(!has_pending_file(root, "kermit-cancelled.bin"));
     println!(
         "kermit_native archive={} sent=1025 received=6 peer_confirmed=true retried_same_packet=true duplicate_not_saved=true published_before_ack=true local_cancelled=true",
-        archive.unwrap()
+        archive
     );
 }
 
@@ -729,7 +729,7 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer, sdk_archive: Option<D
     assert_eq!(peer.probe.writes.lock().unwrap().len(), 25);
     println!(
         "kermit_readback archive={} matched=6 mismatched=6 retry_bytes=6 fresh_readback_bytes=6 source_revision_checked=true denied_file_scope=true wrong_name_denied=true stale_retry_blocked=true",
-        archive.unwrap()
+        archive
     );
 }
 

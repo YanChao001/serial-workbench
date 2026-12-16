@@ -153,7 +153,7 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     assert_eq!(peer.probe.writes.lock().unwrap().len(), 7);
     println!(
         "ascii_file archive={} peer_bytes=7 spacing_ms={} rejected_source_offset=3 cancelled_prefix_bytes=2",
-        archive.unwrap(),
+        archive,
         observed_spacing.as_millis()
     );
 }

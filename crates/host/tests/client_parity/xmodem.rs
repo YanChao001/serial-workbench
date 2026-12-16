@@ -292,7 +292,7 @@ async fn exercise_batch(fixture: &Fixture, peer: &Peer) {
     assert!(!has_pending_file(&destination, ".ymodem-pending-"));
     assert_eq!(peer.probe.writes.lock().unwrap().len(), 30);
     eprintln!(
-        "ymodem_native archive={archive:?} sent_files=2 received_files=2 bytes_per_direction=1025 no_overwrite=true atomic_publish_before_ack=true cancelled_second_preserved_first=true"
+        "ymodem_native archive={archive} sent_files=2 received_files=2 bytes_per_direction=1025 no_overwrite=true atomic_publish_before_ack=true cancelled_second_preserved_first=true"
     );
 }
 
@@ -302,9 +302,7 @@ fn batch_header(name: &str, length: usize) -> Vec<u8> {
     frame(0, 128, &payload)
 }
 
-pub(super) async fn open_protocol_session(
-    fixture: &Fixture,
-) -> (HostClient, Target, Option<Digest>) {
+pub(super) async fn open_protocol_session(fixture: &Fixture) -> (HostClient, Target, Digest) {
     let client = &fixture.client;
     let mut control_options = ConnectOptions::new(
         fixture.dir.path().to_path_buf(),
@@ -332,7 +330,9 @@ pub(super) async fn open_protocol_session(
             if let QueryResult::NodePackageRuntime(status) = result
                 && status.phase == NodePackageRuntimePhase::Active
             {
-                return status.archive_sha256;
+                return status
+                    .archive_sha256
+                    .expect("running file protocol archive");
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
@@ -547,7 +547,7 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     assert!(!partial_file_exists(fixture.dir.path()));
     assert_eq!(peer.probe.writes.lock().unwrap().len(), 11);
     eprintln!(
-        "xmodem_native archive={archive:?} send_bytes=1025 receive_bytes=1025 retry_identical=true duplicate_not_saved=true published_before_ack=true foreign_target_denied=true cancelled_partial_removed=true"
+        "xmodem_native archive={archive} send_bytes=1025 receive_bytes=1025 retry_identical=true duplicate_not_saved=true published_before_ack=true foreign_target_denied=true cancelled_partial_removed=true"
     );
 }
 

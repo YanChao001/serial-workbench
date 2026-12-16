@@ -279,6 +279,9 @@ test("file transfer milestones run actual Host and native desktop checks on the 
     /assert\.equal\(readback\.freshSha256, readback\.originalSha256\)/,
   );
   const hostTransfer = read("scripts/ci-file-transfer.mjs");
+  for (const protocol of ["xmodem", "ymodem", "zmodem", "zmodem-auto"]) {
+    assert.match(hostTransfer, new RegExp(`run\\(\\s*"${protocol}"`));
+  }
   assert.match(
     hostTransfer,
     /native_node_builtin_readback_compares_and_retries_only_the_current_named_file/,
