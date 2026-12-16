@@ -54,7 +54,9 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 导入后先看预览。自定义色显示浅色与深色按钮的文字对比度，自动调整过的样本另列实际色值。确认应用才替换当前配色并解除插件主题选择，选择预设保留上次自定义色。取消后焦点回到导入按钮。版本 1 使用 `{"format":"serial-workbench.colors","version":1,"theme":"system","accent":"#33AADD"}`，文件上限 4 KiB。未知版本、额外字段、非法模式或颜色均不改动当前偏好。
 
-运行 `pnpm test:ui e2e/browser/theme-colors.spec.ts e2e/browser/theme-cache.spec.ts --workers=1`。在 390×720 窗口核对拒绝、预览、取消、键盘应用、重载和下载内容。桌面桥接夹具另验插件色值导出、替换前提示和确认后重载。真实桌面保存对话框和配对浏览器的同源显示随下节复验。
+运行 `pnpm test:ui e2e/browser/theme-colors.spec.ts e2e/browser/theme-cache.spec.ts --workers=1`。在 390×720 窗口核对拒绝、预览、取消、键盘应用、重载和下载内容。桌面桥接夹具另验插件色值导出、替换前提示和确认后重载。Windows 终端原生专项从外观页保存 `active-colors.json`，核对窗口归属、返回焦点、文件内容及设置修订未变。
+
+[四目标配对验收](./lan.md#配对浏览器)在浏览器导入深色与 `#33AADD`。预览时 CLI 读回的原文档不变，按回车后共享修订恰好加一，其他设置保持原值，下载内容与输入相同。Windows 桌面同时核对深色与实际强调色，再从桌面选择玫瑰色，检查原浏览器实时跟随，控制权和虚拟会话继续按原流程验收。核对 `paired/receipt.json` 和 `native.json` 中的 `colorScheme`。
 
 ## 签名主题
 
