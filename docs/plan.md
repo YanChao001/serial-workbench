@@ -77,7 +77,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  182 |     42 |     20 |    0 |      0 |
+| 软件 |  183 |     41 |     20 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -86,6 +86,8 @@
 按需求 ID 查对应阶段的 `evidence`。标为 `passed` 时至少提供一条 HTTPS PR 或 Release 标签页链接。CI 作业、实测收据和复验步骤放在 PR 或[专项验收](./acceptance.md)。[账本检查](../scripts/check-feature-status.mjs)会核对编号、字段、链接格式、分级与三阶段统计。证据覆盖范围仍需对照实际记录。
 
 ### 软件验收进展
+
+UX-09 [示例工程](./acceptance/desktop.md#示例工程ux-09)已通过软件验收。Arduino、AT 和 Modbus RTU 示例可用独立模拟对端完成收发和录制回读，四目标均已验证原生导出。
 
 [四目标候选 `17b8c1e0`](https://github.com/YanChao001/serial-workbench/actions/runs/49720389001) 暴露全局发送授权切换和恢复录制详情点击问题。[原生预检 `b4cb816c`](https://github.com/YanChao001/serial-workbench/actions/runs/49726185145) 已在 Windows、Apple Silicon 和 Intel Mac 通过，覆盖授权稳定后单次投递、崩溃恢复后展开详情和只读零写入。命令面板空目录与弹窗焦点已在 [#738](https://github.com/YanChao001/serial-workbench/pull/738) 本地复验，合并后的四目标结果另记。
 
