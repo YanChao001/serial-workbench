@@ -8,6 +8,7 @@
     "./node": {
       "types": "./src/node.ts"
     },
+    "./firmware-symbols": "./src/firmware-symbols/decode.ts",
     "./web": "./src/web.ts"
   },
   "dependencies": {

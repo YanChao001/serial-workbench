@@ -35,14 +35,27 @@ function parseReport(text: string) {
 }
 
 export async function decodeFirmware(
-  image: ArrayBuffer,
+  image: ArrayBuffer | Uint8Array | Blob,
   report: string,
 ): Promise<DecodeResult> {
-  if (image.byteLength > imageLimit) return { error: "size" };
+  if ((image instanceof Blob ? image.size : image.byteLength) > imageLimit)
+    return { error: "size" };
   const input = parseReport(report);
   if (!input) return { error: "report" };
+  // 调用方在摘要计算期间可能复用 Buffer。取本次视图的快照，文件则直接读入独占缓冲区。
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes =
+      image instanceof Blob
+        ? new Uint8Array(await image.arrayBuffer())
+        : ArrayBuffer.isView(image)
+          ? new Uint8Array(image)
+          : new Uint8Array(image.slice(0));
+  } catch {
+    return { error: "read" };
+  }
   const actual = Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", image)),
+    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
   if (input.expected !== actual)
@@ -50,7 +63,7 @@ export async function decodeFirmware(
   const addresses = input.addresses.map(Number);
   let elf;
   try {
-    elf = readElf(new Uint8Array(image), addresses);
+    elf = readElf(bytes, addresses);
   } catch {
     return { error: "image" };
   }

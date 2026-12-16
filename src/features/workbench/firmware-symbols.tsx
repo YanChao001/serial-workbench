@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 import { useI18n } from "@/providers/i18n";
-import type { DecodeResult } from "../../../packages/plugin-sdk/examples/reference-symbols/decode";
+import type { DecodeResult } from "@serial-workbench/plugin-sdk/firmware-symbols";
 
 function FileChoice({
   label,

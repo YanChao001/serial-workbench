@@ -181,6 +181,26 @@ await task.streams.followSession(params, {
 
 运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`，将 `.cache/plugin-sdk/examples/reference-http-push/` 下的 `main.js` 作为 `dist/main.mjs`，同目录保留 `endpoint.js`。清单与许可材料按市场包流程提供。见[作用域、输入和回执](../../docs/acceptance/lan.md#单批-http-推送net-05)。
 
+### 离线固件符号
+
+在工作区内从 `@serial-workbench/plugin-sdk/firmware-symbols` 导入纯字节解码器。构建 Node 插件时将它打入入口模块。此入口不读取路径，不连接设备，也不提供文件授权。
+
+```ts
+import { decodeFirmware } from "@serial-workbench/plugin-sdk/firmware-symbols";
+
+export async function locate(elf: Uint8Array, archivedSha256: string) {
+  const result = await decodeFirmware(elf, archivedSha256 + " 0x1014 0x1040");
+  if ("error" in result) return result;
+  return result.rows.map(({ address, symbol, source }) => ({
+    address,
+    functionName: symbol?.name,
+    line: source?.line,
+  }));
+}
+```
+
+传入完整 ELF 的 `ArrayBuffer`、`Uint8Array`（含 Node Buffer 切片）或 `Blob`。可变输入按调用时的范围取快照。记录必须使用故障构建归档的摘要。核对失败时没有地址映射，行表不可读时函数符号仍可能有效。输入限制、样本与复验见[固件解码](../../docs/acceptance/firmware.md#离线固件解码diag-07)。
+
 ### ESP 回溯转换
 
 [参考包](./examples/reference-esp-backtrace/)注册 Host 动作 `swb.market.esp-backtrace.convert`。输入 `elfSha256` 为原始构建的完整小写 SHA-256，`trace` 为一行 ESP-IDF 回溯。输出为按序的 `pc` 和 `sp` 字符串对及原摘要，不能完整解释时返回 `invalid`。不依赖工具或设备。运行 `pnpm plugin-sdk:fixture` 后以 `.cache/plugin-sdk/examples/reference-esp-backtrace/main.js` 为清单入口 `dist/main.mjs`。组包另含清单和许可材料，按市场流程交付。见[输入样本和验收](../../docs/acceptance/firmware.md#esp-回溯转换diag-07)。

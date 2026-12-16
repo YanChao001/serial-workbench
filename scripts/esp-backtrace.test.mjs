@@ -5,7 +5,7 @@ import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import { register } from "../packages/plugin-sdk/examples/reference-esp-backtrace/main.ts";
 import manifest from "../packages/plugin-sdk/examples/reference-esp-backtrace/manifest.json" with { type: "json" };
-import { decodeFirmware } from "../packages/plugin-sdk/examples/reference-symbols/decode.ts";
+import { decodeFirmware } from "@serial-workbench/plugin-sdk/firmware-symbols";
 const elfSha256 =
   "96f195b0cb3d0ac9200d054246571787d4ccd2f6e21ce86647904dbfb798bda5";
 const frame = "0x00001014:0x3ffb5030";
