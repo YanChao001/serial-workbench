@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
@@ -8,6 +9,7 @@ import manifest from "../packages/plugin-sdk/examples/reference-http-push/manife
 import { register } from "../packages/plugin-sdk/examples/reference-http-push/main.ts";
 
 const actionId = "swb.market.http-push.post";
+const previewId = "swb.market.http-push.preview";
 const scope = { hostId: "test-host", sessionId: "echo", sessionEpoch: "2" };
 const host = { hostId: scope.hostId, instanceEpoch: "1" };
 const target = { kind: "session", id: scope.sessionId, ...scope };
@@ -42,6 +44,11 @@ const descriptor = manifest.contributes.actions.find(
   (entry) => entry.actionId === actionId,
 );
 const validOutput = new Ajv({ strict: false }).compile(descriptor.outputSchema);
+
+const validPreview = new Ajv({ strict: false }).compile(
+  manifest.contributes.actions.find((entry) => entry.actionId === previewId)
+    .outputSchema,
+);
 
 async function receiver(t, respond) {
   const requests = [];
@@ -82,21 +89,160 @@ function adapter(t, endpoint) {
     else process.env.SWB_HTTP_PUSH_URL = previous;
   }
   const post = actions.get(actionId);
+  const previewPage = actions.get(previewId);
+  assert.equal(typeof previewPage, "function");
   assert.equal(typeof post, "function");
   return async ({
     url = endpoint,
     read = async () => page,
     signal = t.signal,
     retries = 1,
+    preview = false,
+    batch,
   } = {}) => {
-    const result = await post(
-      { ...host, target, params: { url, startEventSeq: "1", retries } },
+    const params = { url, startEventSeq: "1" };
+    if (!preview) params.retries = retries;
+    if (batch !== undefined) params.batch = batch;
+    const result = await (preview ? previewPage : post)(
+      { ...host, target, params },
       { streams: { read }, signal },
     );
-    assert.equal(validOutput(result), true, JSON.stringify(validOutput.errors));
+    const validate = preview ? validPreview : validOutput;
+    assert.equal(validate(result), true, JSON.stringify(validate.errors));
     return result;
   };
 }
+
+test("preview does not send and manual retries exclude newly arrived RX", async (t) => {
+  const { url, requests } = await receiver(t, (res, count) =>
+    res.writeHead(count === 1 ? 503 : 204).end(),
+  );
+  const push = adapter(t, url);
+  const events = [...page.events];
+  const limits = [];
+  const read = async ({ startEventSeq, maxEvents }) => {
+    assert.equal(startEventSeq, "1");
+    limits.push(maxEvents);
+    const items = events.slice(0, Number(maxEvents));
+    return {
+      events: items,
+      nextEventSeq: String(items.length + 1),
+      hasMore: events.length > items.length,
+    };
+  };
+  const body = JSON.stringify({
+    ...scope,
+    events: [{ eventSeq: "1", ...rx.payload }],
+  });
+  const sha256 = createHash("sha256").update(body).digest("hex");
+  const preview = await push({ preview: true, read });
+  assert.deepEqual(preview, {
+    outcome: "preview",
+    attempts: 0,
+    status: 0,
+    rxCount: 1,
+    nextEventSeq: "1",
+    hasMore: false,
+    batch: { endEventSeq: "3", sha256, byteCount: 3 },
+  });
+  assert.deepEqual(requests, []);
+  const confirmed = { batch: preview.batch, retries: 0, read };
+  const failed = await push(confirmed);
+  assert.equal(failed.outcome, "failed");
+  assert.equal(failed.status, 503);
+  assert.equal(failed.nextEventSeq, "1");
+  events.push({
+    ...rx,
+    eventSeq: "3",
+    payload: { byteStart: "3", byteEnd: "6", bytesBase64: "YWJj" },
+  });
+  const delivered = await push(confirmed);
+  assert.equal(delivered.outcome, "delivered");
+  assert.equal(delivered.nextEventSeq, "3");
+  assert.equal(delivered.hasMore, true);
+  assert.deepEqual(limits, ["16", "2", "2"]);
+  const expected = { method: "POST", path: "/rx", key: sha256, body };
+  assert.deepEqual(requests, [expected, expected]);
+});
+
+test("a confirmed page cannot be shortened, replaced or redirected", async (t) => {
+  const { url, requests } = await receiver(t, (res) =>
+    res.writeHead(204).end(),
+  );
+  const push = adapter(t, url);
+  const { batch, hasMore } = await push({ preview: true });
+  assert.equal(hasMore, true);
+  const changed = { ...rx, payload: { ...rx.payload, bytesBase64: "YWJj" } };
+  for (const input of [
+    { batch, read: async () => ({ ...page, events: [changed, tx] }) },
+    {
+      batch,
+      read: async () => ({
+        ...page,
+        events: [{ ...rx, sessionEpoch: "3" }, tx],
+      }),
+    },
+    { batch, read: async () => ({ ...page, events: [rx], nextEventSeq: "2" }) },
+    {
+      batch,
+      read: async () => ({ events: [], nextEventSeq: "1", hasMore: false }),
+    },
+    { batch: { ...batch, sha256: "0".repeat(64) } },
+    { batch: { ...batch, byteCount: 4 } },
+  ]) {
+    const result = await push(input);
+    assert.equal(result.outcome, "gap");
+    assert.equal(result.attempts, 0);
+    assert.equal(result.nextEventSeq, "1");
+  }
+  await assert.rejects(
+    push({ url: url + "/other", batch, read: denyRead }),
+    /destination not approved/i,
+  );
+  await assert.rejects(
+    push({ preview: true, url: url + "/other", read: denyRead }),
+    /destination not approved/i,
+  );
+  for (const invalid of [
+    null,
+    { ...batch, endEventSeq: "1" },
+    { ...batch, endEventSeq: "03" },
+    { ...batch, endEventSeq: "18" },
+    { ...batch, endEventSeq: "18446744073709551616" },
+    { ...batch, sha256: batch.sha256.toUpperCase() },
+    { ...batch, byteCount: "3" },
+    { ...batch, byteCount: 65537 },
+  ]) {
+    await assert.rejects(
+      push({ batch: invalid, read: denyRead }),
+      /invalid HTTP push batch/i,
+    );
+  }
+  assert.deepEqual(requests, []);
+});
+
+test("preview returns no confirmation for empty or TX-only pages", async (t) => {
+  const { url, requests } = await receiver(t, (res) =>
+    res.writeHead(204).end(),
+  );
+  const push = adapter(t, url);
+  for (const events of [[], [{ ...tx, eventSeq: "1" }]]) {
+    const nextEventSeq = String(events.length + 1);
+    const result = await push({
+      preview: true,
+      read: async () => ({ events, nextEventSeq, hasMore: false }),
+    });
+    assert.deepEqual(result, {
+      outcome: "empty",
+      attempts: 0,
+      status: 0,
+      rxCount: 0,
+      nextEventSeq,
+      hasMore: false,
+    });
+  }
+  assert.deepEqual(requests, []);
+});
 
 test("HTTP push retries the same RX-only batch and key after a 503", async (t) => {
   assert.equal(validateNodePackageManifest(manifest), true);

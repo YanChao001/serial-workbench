@@ -17,7 +17,10 @@ import { useHost } from "@/providers/host-context";
 
 import {
   httpPushAction,
+  httpPreviewAction,
   httpPushPackage,
+  type PushBatch,
+  validBatch,
   validEndpoint,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
 import { readAnalysisReport } from "./analysis-report";
@@ -46,8 +49,10 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
     sessions.find((s) => s.key === selected) ??
     (!selected && sessions.length === 1 ? sessions[0] : undefined);
   if (
-    !state.catalog.some(
-      (a) => a.actionId === httpPushAction && a.targetKinds.includes("session"),
+    ![httpPushAction, httpPreviewAction].every((id) =>
+      state.catalog.some(
+        (a) => a.actionId === id && a.targetKinds.includes("session"),
+      ),
     )
   )
     return null;
@@ -97,29 +102,43 @@ function PushForm({
   const [cursor, setCursor] = useState("1");
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"preview" | "post">();
+  const busy = !!pendingAction;
+  const [preview, setPreview] = useState<{
+    batch: PushBatch;
+    rxCount: number;
+  }>();
   const [message, setMessage] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const ready =
     validEndpoint(url) && !!parseU64(cursor) && /^[0-3]$/.test(retries);
   function reset() {
+    setPreview(undefined);
     confirm(false);
     setMessage("");
   }
-  async function send() {
-    if (!ready || !confirmed || pending.current) return;
+  async function submit() {
+    if (!ready || (preview && !confirmed) || pending.current) return;
     const owner = new AbortController();
     pending.current = owner;
-    reset();
-    setBusy(true);
+    confirm(false);
+    setMessage("");
+    setPendingAction(preview ? "post" : "preview");
     try {
       const report = await readAnalysisReport(
         host,
         target,
         archiveSha256,
-        httpPushAction,
-        { url, startEventSeq: cursor, retries: Number(retries) },
+        preview ? httpPushAction : httpPreviewAction,
+        preview
+          ? {
+              url,
+              startEventSeq: cursor,
+              retries: Number(retries),
+              batch: preview.batch,
+            }
+          : { url, startEventSeq: cursor },
         owner.signal,
         httpPushPackage,
       );
@@ -146,16 +165,35 @@ function PushForm({
         rxCount > 16
       )
         throw new Error();
-      if (outcome === "delivered" || outcome === "empty") {
+      if (outcome === "preview" && !preview) {
+        const { batch } = report;
+        if (
+          !validBatch(batch, cursor) ||
+          nextEventSeq !== cursor ||
+          attempts ||
+          status ||
+          !rxCount ||
+          BigInt(rxCount) > BigInt(batch.endEventSeq) - BigInt(cursor) ||
+          rxCount > batch.byteCount
+        )
+          throw new Error();
+        setPreview({ batch, rxCount });
+      } else if (outcome === "delivered" || outcome === "empty") {
         const delta = next - BigInt(cursor);
         if (
           delta < BigInt(rxCount) ||
           delta > 16n ||
           (outcome === "delivered"
-            ? !attempts || !rxCount || status < 200 || status >= 300
-            : attempts || status || rxCount)
+            ? !preview ||
+              preview.batch.endEventSeq !== nextEventSeq ||
+              preview.rxCount !== rxCount ||
+              !attempts ||
+              status < 200 ||
+              status >= 300
+            : preview || attempts || status || rxCount)
         )
           throw new Error();
+        setPreview(undefined);
         setCursor(nextEventSeq);
         setMessage(
           t(outcome === "delivered" ? "httpPush.delivered" : "httpPush.empty", {
@@ -165,16 +203,25 @@ function PushForm({
             next: nextEventSeq,
           }) + (hasMore ? " " + t("httpPush.more") : ""),
         );
-      } else if (outcome === "failed" && status !== 0)
+      } else if (
+        outcome === "failed" &&
+        preview &&
+        nextEventSeq === cursor &&
+        attempts &&
+        status !== 0 &&
+        (status < 200 || status >= 300)
+      )
         setMessage(t("httpPush.failed", { status, attempts }));
-      else if (outcome === "busy" || outcome === "gap")
+      else if (outcome === "busy" || outcome === "gap") {
+        if (outcome === "gap") setPreview(undefined);
         setMessage(t(outcome === "busy" ? "httpPush.busy" : "httpPush.gap"));
-      else throw new Error();
+      } else throw new Error();
     } catch {
-      if (!owner.signal.aborted) setMessage(t("httpPush.unknown"));
+      if (!owner.signal.aborted)
+        setMessage(t(preview ? "httpPush.unknown" : "httpPush.previewError"));
     } finally {
       pending.current = null;
-      if (!owner.signal.aborted) setBusy(false);
+      if (!owner.signal.aborted) setPendingAction(undefined);
     }
   }
   return (
@@ -217,7 +264,7 @@ function PushForm({
             disabled={busy}
             value={retries}
             onChange={(e) => {
-              reset();
+              confirm(false);
               setRetries(e.currentTarget.value);
             }}
           />
@@ -228,9 +275,41 @@ function PushForm({
           {t("httpPush.invalid")}
         </p>
       )}
+      {preview ? (
+        <div className="grid gap-1 wrap-anywhere">
+          <p>
+            {t("httpPush.range", {
+              start: cursor,
+              end: preview.batch.endEventSeq,
+              count: preview.rxCount,
+              bytes: preview.batch.byteCount,
+            })}
+          </p>
+          <code className="text-xs">SHA-256 {preview.batch.sha256}</code>
+          <Button
+            size="sm"
+            variant="outline"
+            className="justify-self-start"
+            disabled={busy}
+            onClick={reset}
+          >
+            {t("httpPush.discard")}
+          </Button>
+        </div>
+      ) : (
+        <Button
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
+          disabled={!ready || busy}
+          onClick={() => void submit()}
+        >
+          {t("httpPush.preview")}
+        </Button>
+      )}
       <label className="flex items-start gap-2">
         <Checkbox
-          disabled={!ready || busy}
+          disabled={!ready || busy || !preview}
           checked={confirmed}
           onCheckedChange={(v) => confirm(v === true)}
         />
@@ -239,13 +318,17 @@ function PushForm({
       <Button
         size="sm"
         className="justify-self-start"
-        disabled={busy || !ready || !confirmed}
-        onClick={() => void send()}
+        disabled={busy || !ready || !confirmed || !preview}
+        onClick={() => void submit()}
       >
         {t("httpPush.send")}
       </Button>
       <p role="status" className="wrap-anywhere">
-        {busy ? t("httpPush.sending") : message}
+        {pendingAction === "preview"
+          ? t("common.loading")
+          : busy
+            ? t("httpPush.sending")
+            : message}
       </p>
     </>
   );

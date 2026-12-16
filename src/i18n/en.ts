@@ -4569,6 +4569,11 @@ export const en = {
   "httpPush.retries": "Retries",
   "httpPush.help":
     "Use the exact URL approved at Host startup. No credentials or query strings. Only retry if the receiver deduplicates requests.",
+  "httpPush.preview": "Preview batch",
+  "httpPush.discard": "Discard preview",
+  "httpPush.range": "Events [{start}, {end}) · {count} RX events · {bytes} B",
+  "httpPush.previewError":
+    "Could not read the batch. Check the endpoint, session and permissions. No HTTP request was sent.",
   "httpPush.confirm":
     "Send one batch of RX data from this session (up to 16 events, 64 KiB).",
   "httpPush.send": "Send RX batch",

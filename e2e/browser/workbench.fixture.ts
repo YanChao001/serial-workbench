@@ -547,6 +547,7 @@ export async function seedWorkbenchFixture(
     framing?: {
       peerOperations?: boolean;
       action: ActionSpec;
+      additionalActions?: ActionSpec[];
       page: FileReadResult;
       dependencies?: Operation["dependencies"];
     };
@@ -828,6 +829,7 @@ export async function seedWorkbenchFixture(
         items: [
           ...workbenchCatalog,
           ...(framing ? [framing.action] : []),
+          ...(framing?.additionalActions ?? []),
           ...(automation ? [automation.action] : []),
           ...extraActions,
         ],
@@ -3742,7 +3744,10 @@ export async function seedWorkbenchFixture(
                 framing &&
                 nextFramingResult &&
                 request.method === "action.invoke" &&
-                request.params.actionId === framing.action.actionId
+                (request.params.actionId === framing.action.actionId ||
+                  framing.additionalActions?.some(
+                    (entry) => entry.actionId === request.params.actionId,
+                  ))
               ) {
                 const held = holdFraming;
                 holdFraming = false;
@@ -3755,7 +3760,7 @@ export async function seedWorkbenchFixture(
                   ...sentOperation,
                   operationId,
                   rootOperationId: operationId,
-                  actionId: framing.action.actionId,
+                  actionId: request.params.actionId,
                   dependencies: framing.dependencies,
                   target: request.params.target,
                   executionMode: request.params.executionMode ?? "independent",
