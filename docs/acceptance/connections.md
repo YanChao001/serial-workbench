@@ -224,7 +224,8 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 - 仅一档命中且恢复后的配置版本仍有效时，可点击「填入草稿」，核对后再应用。匹配表示该档能读到同步串，无法证明对端的精确时钟。
 - 参数页集成用例用模拟 Host 驱动真实轮试服务和插件处理函数。9600 收到 `UUUX`，19200 收到 `UUUU`，恢复 115200 后草稿仍为 115200，手动填入并应用才提交一次不带租约的正式改参。
 - 使用固定 Node 并安装 pnpm 依赖后，运行 `cargo test --locked -p serial-workbench-host --test control_state configuration_trial -- --include-ignored --test-threads=1`。工作台轮试服务驱动隔离 Rust Host，参考插件读取 Host 的真实配置边界和接收页。受控对端在 19200 返回 `UUUX`，在 115200 返回 `UUUU`。应只命中 115200，恢复 9600、发送门禁就绪、设备零写入。[四目标连接预检](../testing.md#运行时预检)保留 `baud-trial.log`。
-- 上述联测由 Node 测试进程注册插件并提供结果文件。新版签名包的安装、执行授权和报告读取仍需独立复验，真实采样时钟与线路另验。
+- [四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49896703435)的 Windows x64、Linux x64、Apple Silicon 和 Intel Mac 均在 `fdf0089b` 上通过上述 7 项租约与轮试测试。结合离线波形测量和手动应用回归，LINE-13 两种模式通过软件验收。
+- 预检由 Node 测试进程注册插件并提供结果文件。交付新版签名包时，仍须验证安装后动作可见、执行授权、以插件身份读页、报告读取和撤权。真实采样时钟与线路另验。
 
 ## BLE UART 模拟（NET-12、CONN-13）
 
