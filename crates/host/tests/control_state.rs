@@ -1309,6 +1309,236 @@ async fn application_purge_and_cancelled_boundary_preserve_already_started_tx() 
     h.host.shutdown().await.unwrap();
 }
 
+enum TrialEnd {
+    NoChange,
+    Release,
+    Cancel,
+    Expire,
+    Revoke,
+    PartialRestore,
+}
+
+async fn check_configuration_trial(end: TrialEnd) {
+    let applied = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let observed = applied.clone();
+    let h = support::Harness::with_probe(support::Probe {
+        on_configured: Some(Box::new(move |config| {
+            observed.lock().unwrap().push(config.clone());
+        })),
+        ..Default::default()
+    })
+    .await;
+    let target = h.open("baud-trial").await;
+    let devices = h.host.devices();
+    let original = devices.snapshot(&target).await.unwrap();
+    let mut call = h.call(
+        &target,
+        "lease.acquire",
+        serde_json::json!({"kind":"configuration_trial","ttlMs":"1000"}),
+    );
+    if matches!(end, TrialEnd::NoChange) {
+        let rejected = h.host.invoke(&h.actor, call.clone()).await.unwrap_err();
+        assert_eq!(rejected.code, "INVALID_ARGUMENT");
+        call.request_id = RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
+    }
+    call.expected_revision = Some(original.revision);
+    let acquire = h.invoke(call).await;
+    let held = h
+        .wait_for_operation(&h.actor, &acquire.operation_id, |op| {
+            op.state.is_terminal() || matches!(op.result, Some(ActionResult::Lease(_)))
+        })
+        .await;
+    assert_eq!(held.state, OperationState::Running, "{:?}", held.error);
+    let Some(ActionResult::Lease(lease)) = held.result else {
+        panic!("missing trial lease")
+    };
+    assert_eq!(lease.state, LeaseState::Active);
+
+    if matches!(end, TrialEnd::NoChange) {
+        assert_eq!(h.cancel(&acquire).await.state, OperationState::Succeeded);
+        assert_eq!(
+            h.wait(&acquire.operation_id).await.state,
+            OperationState::Cancelled
+        );
+        let after = devices.snapshot(&target).await.unwrap();
+        assert_eq!(
+            after.configuration_revision,
+            original.configuration_revision
+        );
+        assert_eq!(after.tx_gate, TxGate::Ready);
+        assert!(applied.lock().unwrap().is_empty());
+        h.host.shutdown().await.unwrap();
+        return;
+    }
+
+    let trial = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(115200)).unwrap(),
+        ..original.configuration.clone()
+    };
+    let mut change = h.call(
+        &target,
+        "session.configure",
+        serde_json::json!({"requested":trial}),
+    );
+    change.lease_id = Some(lease.lease_id.clone());
+    change.expected_revision = Some(devices.snapshot(&target).await.unwrap().revision);
+    let configured = h.invoke(change).await;
+    let done = h.wait(&configured.operation_id).await;
+    assert_eq!(done.state, OperationState::Succeeded, "{:?}", done.error);
+    let during = devices.snapshot(&target).await.unwrap();
+    assert_eq!(during.configuration, trial);
+    assert!(during.configuration_revision > original.configuration_revision);
+
+    let mut tx = h.call(
+        &target,
+        "session.tx",
+        serde_json::json!({"bytesBase64":"VQ==","writeWaitMs":"100"}),
+    );
+    tx.lease_id = Some(lease.lease_id.clone());
+    let error = match h.host.invoke(&h.actor, tx).await {
+        Err(error) => error,
+        Ok(accepted) => {
+            let rejected = h.wait(&accepted.operation_id).await;
+            if let Some(ActionResult::Tx(receipt)) = rejected.result {
+                assert_eq!(receipt.outcome, TxOutcome::Rejected);
+                receipt.backend_error.or(rejected.error).unwrap()
+            } else {
+                rejected.error.expect("trial write was not rejected")
+            }
+        }
+    };
+    assert_eq!(error.code, "LEASE_CONFLICT");
+    assert_eq!(h.write_count(), 0);
+
+    match end {
+        TrialEnd::NoChange => unreachable!(),
+        TrialEnd::Release => {
+            let released = h
+                .action(
+                    &target,
+                    "lease.release",
+                    serde_json::json!({"leaseId":lease.lease_id}),
+                )
+                .await;
+            assert_eq!(released.state, OperationState::Succeeded);
+        }
+        TrialEnd::Cancel => {
+            assert_eq!(h.cancel(&acquire).await.state, OperationState::Succeeded);
+        }
+        TrialEnd::Revoke => h
+            .auth
+            .revoke(
+                &operator(&h),
+                RevokeParams {
+                    actor_id: h.actor.id().clone(),
+                    permissions: vec!["device.modify".into()],
+                    targets: vec![target.clone()],
+                },
+            )
+            .map(|_| ())
+            .unwrap(),
+        TrialEnd::Expire => h.clock.advance_ms(1001),
+        TrialEnd::PartialRestore => {
+            h.probe.partial_configuration.store(true, Ordering::SeqCst);
+            h.clock.advance_ms(1001);
+        }
+    }
+    let finished = h.wait(&acquire.operation_id).await;
+    let after = devices.snapshot(&target).await.unwrap();
+    assert_eq!(after.session_epoch, original.session_epoch);
+    assert_eq!(h.write_count(), 0);
+    let events = raw_events(&h, &target).await;
+    let boundaries: Vec<_> = events
+        .iter()
+        .filter_map(|event| match &event.payload {
+            RawPayload::ConfigurationBoundary(value) => {
+                Some((value.revision, value.certainty, &value.receipt_ref.id))
+            }
+            _ => None,
+        })
+        .collect();
+    let partial = matches!(end, TrialEnd::PartialRestore);
+    assert_eq!(
+        boundaries,
+        [
+            (
+                during.configuration_revision,
+                Certainty::Confirmed,
+                &configured.operation_id
+            ),
+            (
+                after.configuration_revision,
+                if partial {
+                    Certainty::Uncertain
+                } else {
+                    Certainty::Confirmed
+                },
+                &acquire.operation_id
+            ),
+        ]
+    );
+    if partial {
+        assert_eq!(finished.state, OperationState::Unknown);
+        assert_eq!(after.tx_gate, TxGate::ControlUnknown);
+        assert_eq!(
+            support::receipt(&h.send(&target).await).outcome,
+            TxOutcome::Rejected
+        );
+        assert_eq!(h.write_count(), 0);
+    } else {
+        let expected = match end {
+            TrialEnd::Cancel | TrialEnd::Revoke => OperationState::Cancelled,
+            _ => OperationState::Succeeded,
+        };
+        assert_eq!(finished.state, expected, "{:?}", finished.error);
+        assert_eq!(after.tx_gate, TxGate::Ready);
+        assert!(after.configuration_revision > during.configuration_revision);
+        assert_eq!(after.configuration, original.configuration);
+        assert_eq!(*applied.lock().unwrap(), [trial, original.configuration]);
+        if matches!(end, TrialEnd::Revoke) {
+            assert!(h.auth.require(&h.actor, "device.modify", &target).is_err());
+            h.host.shutdown().await.unwrap();
+            return;
+        }
+        assert_eq!(
+            support::receipt(&h.send(&target).await).outcome,
+            TxOutcome::Accepted
+        );
+        assert_eq!(h.write_count(), 1);
+    }
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn configuration_trial_requires_revision_and_skips_unused_restore() {
+    check_configuration_trial(TrialEnd::NoChange).await;
+}
+
+#[tokio::test]
+async fn configuration_trial_restores_on_release() {
+    check_configuration_trial(TrialEnd::Release).await;
+}
+
+#[tokio::test]
+async fn configuration_trial_restores_on_cancel() {
+    check_configuration_trial(TrialEnd::Cancel).await;
+}
+
+#[tokio::test]
+async fn configuration_trial_restores_on_expiry() {
+    check_configuration_trial(TrialEnd::Expire).await;
+}
+
+#[tokio::test]
+async fn configuration_trial_restores_on_revocation_without_granting_access() {
+    check_configuration_trial(TrialEnd::Revoke).await;
+}
+
+#[tokio::test]
+async fn configuration_trial_incomplete_restore_blocks_writes() {
+    check_configuration_trial(TrialEnd::PartialRestore).await;
+}
+
 #[tokio::test]
 async fn active_lease_is_published_before_its_operation_finishes() {
     let h = support::Harness::new().await;

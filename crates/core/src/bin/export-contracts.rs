@@ -1022,8 +1022,25 @@ fn m1_fixtures(f: &mut Fixtures, operation: &Value) -> Result<(), Box<dyn Error>
     f.enumeration::<PurgeDirection>("purge-direction", &["rx", "tx", "both"])?;
     f.enumeration::<PurgeScope>("purge-scope", &["application", "driver", "both"])?;
     f.enumeration::<PurgeOutcome>("purge-outcome", &["completed", "partial", "unknown"])?;
-    f.enumeration::<LeaseKind>("lease-kind", &["ordinary", "transaction", "exclusive"])?;
-    f.enumeration::<ExplicitLeaseKind>("explicit-lease-kind", &["transaction", "exclusive"])?;
+    f.enumeration::<LeaseKind>(
+        "lease-kind",
+        &[
+            "ordinary",
+            "transaction",
+            "exclusive",
+            "file_protocol",
+            "configuration_trial",
+        ],
+    )?;
+    f.enumeration::<ExplicitLeaseKind>(
+        "explicit-lease-kind",
+        &[
+            "transaction",
+            "exclusive",
+            "file_protocol",
+            "configuration_trial",
+        ],
+    )?;
     f.add::<ExplicitLeaseKind>("ordinary-is-not-explicit-lease", json!("ordinary"), false)?;
     f.enumeration::<LeaseState>(
         "lease-state",

@@ -14,6 +14,14 @@ impl TransmissionService {
             if lease.state != LeaseState::Active || self.now() >= lease.expires_at_mono_ns.get() {
                 return Err(expired());
             }
+            if lease.kind == LeaseKind::ConfigurationTrial
+                && accepted.call.action_id.as_str() != "session.configure"
+            {
+                return Err(HostError::new(
+                    "LEASE_CONFLICT",
+                    "Trial lease only permits configuration",
+                ));
+            }
             if lease.kind == LeaseKind::FileProtocol {
                 runtime.require_file_protocol_owner(id, &accepted.operation.root_operation_id)?;
                 require_raw_file_protocol_tx(&accepted.call)?;
@@ -72,6 +80,7 @@ impl TransmissionService {
                     kind: match params.kind {
                         ExplicitLeaseKind::Transaction => LeaseKind::Transaction,
                         ExplicitLeaseKind::Exclusive => LeaseKind::Exclusive,
+                        ExplicitLeaseKind::ConfigurationTrial => LeaseKind::ConfigurationTrial,
                         ExplicitLeaseKind::FileProtocol => LeaseKind::FileProtocol,
                     },
                     state: LeaseState::Active,
@@ -96,6 +105,16 @@ impl TransmissionService {
                             &accepted.operation.root_operation_id,
                             &self.file_protocol_order,
                         )?;
+                    }
+                    if lease.kind == LeaseKind::ConfigurationTrial {
+                        if !snapshot.capabilities.configuration {
+                            return Err(HostError::new(
+                                "UNSUPPORTED_CAPABILITY",
+                                "Transport does not support configuration trials",
+                            ));
+                        }
+                        *runtime.trial_origin.lock().map_err(|_| invalid())? =
+                            Some((snapshot.configuration_revision, snapshot.configuration));
                     }
                     *runtime.lease.lock().map_err(|_| invalid())? = Some(lease.clone());
                     let published = async {
@@ -284,7 +303,7 @@ impl TransmissionService {
             tokio::select! {_=self.ready.notified()=>{},_=tokio::time::sleep(Duration::from_millis(20))=>{}}
         }
         let store = self.devices.inner.store.clone();
-        let unknown = blocking(move || {
+        let mut unknown = blocking(move || {
             let mut unknown = false;
             for id in affected {
                 let state = store.operation_state(&id)?;
@@ -299,6 +318,16 @@ impl TransmissionService {
             Ok(unknown)
         })
         .await?;
+        if lease.kind == LeaseKind::ConfigurationTrial {
+            let origin = runtime.trial_origin.lock().map_err(|_| invalid())?.take();
+            unknown |= match origin {
+                Some((revision, config)) => self
+                    .restore_trial(session, &lease, revision, config)
+                    .await
+                    .is_err(),
+                None => true,
+            };
+        }
         if unknown {
             self.isolate_lease(session).await?;
         }

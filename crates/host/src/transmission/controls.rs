@@ -419,7 +419,6 @@ impl TransmissionService {
         configuration_change: &mut Option<ConfigurationChange>,
     ) -> HostResult<Completion> {
         let params: ConfigureParams = decode(&accepted.call.params)?;
-        let requested = object(&params.requested)?;
         let (_change, paused) = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             if !state.capabilities.configuration {
@@ -462,6 +461,61 @@ impl TransmissionService {
                 return Err(error);
             }
         };
+        self.finish_configuration(
+            session,
+            &accepted.operation.operation_id,
+            params.requested,
+            change,
+        )
+        .await
+    }
+
+    pub(super) async fn restore_trial(
+        &self,
+        session: &Session,
+        lease: &Lease,
+        revision: U64,
+        original: SerialConfiguration,
+    ) -> HostResult<()> {
+        let _guard = session.begin_control_change();
+        {
+            let mut state = session.snapshot.lock().map_err(|_| invalid())?;
+            if state.configuration_revision == revision {
+                return Ok(());
+            }
+            if state.session_epoch != lease.session_epoch || state.state != SessionState::Open {
+                return Err(leases::expired());
+            }
+            if state.tx_gate == TxGate::Ready {
+                state.tx_gate = TxGate::ConfigurationPending;
+            }
+        }
+        self.devices.persist(session).await?;
+        let mut change = session
+            .restore_trial_configuration(original.clone(), lease)
+            .await?;
+        let result = self
+            .finish_configuration(session, &lease.owner_operation_id, original, &mut change)
+            .await?;
+        change.resume();
+        if !matches!(result.result, ActionResult::Configuration(receipt) if receipt.tx_gate == TxGate::Ready)
+        {
+            return Err(HostError::new(
+                "CONTROL_UNKNOWN",
+                "Original configuration was not confirmed",
+            ));
+        }
+        Ok(())
+    }
+
+    async fn finish_configuration(
+        &self,
+        session: &Session,
+        operation_id: &Id,
+        configuration: SerialConfiguration,
+        change: &mut ConfigurationChange,
+    ) -> HostResult<Completion> {
+        let requested = object(&configuration)?;
         let (mut application, error) = match change.take_result() {
             Ok(application) => (application, None),
             Err(error) => (
@@ -522,9 +576,9 @@ impl TransmissionService {
                     Certainty::Uncertain
                 },
                 receipt_ref: ObjectRef {
-                    host_id: accepted.operation.execution_host_id.clone(),
+                    host_id: self.devices.inner.identity.host_id.clone(),
                     kind: ResourceKind::try_from("operation")?,
-                    id: accepted.operation.operation_id.clone(),
+                    id: operation_id.clone(),
                     revision: None,
                 },
             }),
@@ -539,7 +593,7 @@ impl TransmissionService {
         };
         if confirmed {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
-            state.configuration = params.requested.clone();
+            state.configuration = configuration.clone();
         }
         if let Err(error) = self.devices.persist(session).await {
             change.stop();
@@ -553,7 +607,7 @@ impl TransmissionService {
                 OperationState::Succeeded
             },
             result: ActionResult::Configuration(ConfigReceipt {
-                requested: params.requested,
+                requested: configuration,
                 fields: application.fields,
                 readback: application.readback,
                 revision,

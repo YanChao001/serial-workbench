@@ -1941,73 +1941,80 @@ it("stops repeating and keeps the admitted receipt when status cannot be read", 
   }
 });
 
-it("ends a held send when a file protocol starts and waits for a fresh press after release", async () => {
-  vi.useFakeTimers();
-  try {
-    const { full, send, wait, props } = holdSendFixture();
-    wait.mockResolvedValue(full);
-    const view = render(<SendPanel {...props} />);
-    const hold = screen.getByRole("button", { name: labels.send });
-    fireEvent.keyDown(hold, { key: " " });
-    await act(() => vi.advanceTimersByTimeAsync(350));
-    expect(send).toHaveBeenCalledOnce();
+it.each(["file_protocol", "configuration_trial"] as const)(
+  "ends a held send during %s and waits for a fresh press after release",
+  async (kind) => {
+    vi.useFakeTimers();
+    try {
+      const { full, send, wait, props } = holdSendFixture();
+      wait.mockResolvedValue(full);
+      const view = render(<SendPanel {...props} />);
+      const hold = screen.getByRole("button", { name: labels.send });
+      fireEvent.keyDown(hold, { key: " " });
+      await act(() => vi.advanceTimersByTimeAsync(350));
+      expect(send).toHaveBeenCalledOnce();
 
-    const lease = {
-      kind: "file_protocol",
-      state: "active",
-      leaseId: "file-lease",
-      sessionId: props.session.sessionId,
-      sessionEpoch: props.session.sessionEpoch,
-      actorId: "protocol-actor",
-      ownerOperationId: "protocol-owner",
-      executionMode: "independent",
-      expiresAtMonoNs: "5000",
-    } as const;
-    view.rerender(
-      <SendPanel {...props} session={{ ...props.session, lease }} />,
-    );
-    expect(hold).not.toHaveAttribute("aria-busy");
-    const draft = screen.getByRole("textbox", { name: labels.draft });
-    const openFile = vi.fn();
-    for (const state of ["active", "revoking"] as const) {
+      const lease = {
+        kind,
+        state: "active",
+        leaseId: "file-lease",
+        sessionId: props.session.sessionId,
+        sessionEpoch: props.session.sessionEpoch,
+        actorId: "protocol-actor",
+        ownerOperationId: "protocol-owner",
+        executionMode: "independent",
+        expiresAtMonoNs: "5000",
+      } as const;
+      view.rerender(
+        <SendPanel {...props} session={{ ...props.session, lease }} />,
+      );
+      expect(hold).not.toHaveAttribute("aria-busy");
+      const draft = screen.getByRole("textbox", { name: labels.draft });
+      const openFile = vi.fn();
+      for (const state of ["active", "revoking"] as const) {
+        view.rerender(
+          <SendPanel
+            {...props}
+            onSendFile={openFile}
+            session={{ ...props.session, lease: { ...lease, state } }}
+          />,
+        );
+        expect(hold).toBeDisabled();
+        expect(hold).toHaveAccessibleDescription(
+          kind === "file_protocol"
+            ? labels.fileProtocolConflict
+            : labels.configurationTrial,
+        );
+        const upload = screen.getByRole("button", { name: labels.sendFile });
+        expect(upload).toBeDisabled();
+        fireEvent.click(upload);
+        expect(openFile).not.toHaveBeenCalled();
+        expect(draft).toHaveValue("AT");
+        expect(draft).not.toHaveAttribute("readonly");
+        fireEvent.click(hold);
+        fireEvent.keyDown(draft, { key: "Enter", ctrlKey: true });
+        expect(send).toHaveBeenCalledOnce();
+      }
       view.rerender(
         <SendPanel
           {...props}
-          onSendFile={openFile}
-          session={{ ...props.session, lease: { ...lease, state } }}
+          session={{ ...props.session, lease: { ...lease, state: "released" } }}
         />,
       );
-      expect(hold).toBeDisabled();
-      expect(hold).toHaveAccessibleDescription(labels.fileProtocolConflict);
-      const upload = screen.getByRole("button", { name: labels.sendFile });
-      expect(upload).toBeDisabled();
-      fireEvent.click(upload);
-      expect(openFile).not.toHaveBeenCalled();
-      expect(draft).toHaveValue("AT");
-      expect(draft).not.toHaveAttribute("readonly");
-      fireEvent.click(hold);
-      fireEvent.keyDown(draft, { key: "Enter", ctrlKey: true });
+      expect(hold).toBeEnabled();
+      await act(() => vi.advanceTimersByTimeAsync(800));
       expect(send).toHaveBeenCalledOnce();
-    }
-    view.rerender(
-      <SendPanel
-        {...props}
-        session={{ ...props.session, lease: { ...lease, state: "released" } }}
-      />,
-    );
-    expect(hold).toBeEnabled();
-    await act(() => vi.advanceTimersByTimeAsync(800));
-    expect(send).toHaveBeenCalledOnce();
 
-    fireEvent.keyUp(hold, { key: " " });
-    fireEvent.keyDown(hold, { key: " " });
-    await act(() => vi.advanceTimersByTimeAsync(350));
-    expect(send).toHaveBeenCalledTimes(2);
-  } finally {
-    cleanup();
-    vi.useRealTimers();
-  }
-});
+      fireEvent.keyUp(hold, { key: " " });
+      fireEvent.keyDown(hold, { key: " " });
+      await act(() => vi.advanceTimersByTimeAsync(350));
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  },
+);
 
 it.each([
   "short press",

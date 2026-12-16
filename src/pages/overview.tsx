@@ -893,6 +893,7 @@ export default function Overview({
       lineBreak: t("workbench.lineBreak"),
       emptyDraft: t("workbench.emptyDraft"),
       sendLimit: t("workbench.sendLimit"),
+      configurationTrial: t("nativeError.configurationTrial"),
       fileProtocolConflict: t("nativeError.fileProtocolConflict"),
       sendNotAllowed: t("workbench.sendNotAllowed"),
       streamUnavailable: t("workbench.streamUnavailable"),

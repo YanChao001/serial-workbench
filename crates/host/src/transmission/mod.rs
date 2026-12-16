@@ -1528,7 +1528,15 @@ pub(crate) fn normalize(action: BuiltinAction, call: &Call) -> HostResult<JsonOb
             norm::<TerminalSizeParams>(&call.params)
         }
         BuiltinAction::SessionBreak => norm::<BreakParams>(&call.params),
-        BuiltinAction::LeaseAcquire => norm::<LeaseAcquireParams>(&call.params),
+        BuiltinAction::LeaseAcquire => {
+            let params: LeaseAcquireParams = decode(&call.params)?;
+            if params.kind == ExplicitLeaseKind::ConfigurationTrial
+                && (call.expected_revision.is_none() || call.lease_id.is_some())
+            {
+                return Err(invalid());
+            }
+            object(&params)
+        }
         BuiltinAction::LeaseRenew => norm::<LeaseRenewParams>(&call.params),
         BuiltinAction::LeaseRelease => norm::<LeaseReleaseParams>(&call.params),
         BuiltinAction::SessionTakeover => norm::<TakeoverParams>(&call.params),
