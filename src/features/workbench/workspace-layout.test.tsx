@@ -3504,10 +3504,14 @@ it("invalidates view commands when the tab selection or workspace revision chang
   fireEvent.click(screen.getByRole("button", { name: "New view" }));
   const duplicate = find("duplicateView");
   const closeTab = find("closeView");
+  const previous = find("previousView");
+  const next = find("nextView");
+  expect(commandAvailable(previous)).toBe(true);
+  expect(commandAvailable(next)).toBe(true);
   const other = find("closeOtherViews");
   expect(commandAvailable(other)).toBe(true);
   fireEvent.click(first);
-  for (const stale of [other, duplicate, closeTab]) {
+  for (const stale of [other, duplicate, closeTab, previous, next]) {
     expect(commandAvailable(stale)).toBe(false);
     await act(() => stale.run());
     expect(screen.getAllByRole("tab")).toHaveLength(2);

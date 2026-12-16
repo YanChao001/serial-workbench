@@ -251,16 +251,44 @@ export function SessionTabs({
     pendingFocus.current = neighbor ?? "";
     onClose?.(tabId, neighbor);
   }
-  const register = useContext(CommandsContext)?.register;
+  const context = useContext(CommandsContext);
+  const register = context?.register;
+  const canNavigate = tabs.length > 1;
+  function navigate(offset: number) {
+    const index = tabs.findIndex((tab) => tab.id === selected);
+    if (index < 0) return;
+    const next = (index + offset + tabs.length) % tabs.length;
+    const target = document.getElementById(`${panelId}-tab-${next}`);
+    if (!target) return;
+    if (context?.paletteReturnFocus)
+      context.paletteReturnFocus.current = target;
+    else target.focus();
+    onSelect(tabs[next]!.id);
+  }
   const duplicateEnabled = !!selected && canDuplicate !== false;
   const closeEnabled = !!selected && !!onClose;
-  const actions = useRef({ onDuplicate, close });
+  const actions = useRef({ onDuplicate, close, navigate });
   useLayoutEffect(() => {
-    actions.current = { onDuplicate, close };
+    actions.current = { onDuplicate, close, navigate };
   });
   useLayoutEffect(() => {
     if (!register || !commandScope || !selected) return;
     const commands: AppCommand[] = [];
+    if (canNavigate)
+      commands.push(
+        {
+          id: "workbench:previousView",
+          group: "tools",
+          labelKey: "workbench.previousView",
+          run: () => actions.current.navigate(-1),
+        },
+        {
+          id: "workbench:nextView",
+          group: "tools",
+          labelKey: "workbench.nextView",
+          run: () => actions.current.navigate(1),
+        },
+      );
     if (duplicateEnabled)
       commands.push({
         id: "workbench:duplicateView",
@@ -284,6 +312,7 @@ export function SessionTabs({
     register,
     commandScope,
     selected,
+    canNavigate,
     duplicateEnabled,
     closeEnabled,
     labels.duplicateView,

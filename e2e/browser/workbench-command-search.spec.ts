@@ -158,11 +158,19 @@ test("quick actions create and close the selected view while preserving the orig
 }) => {
   const { tabs, command } = await openViewCommands(page);
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await command("Next view", false);
   await draft.fill("keep this draft");
   await command("New view");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(draft).toHaveValue("");
+  await draft.fill("second draft");
+  await command("Next view");
+  await expect(tabs.first()).toBeFocused();
+  await expect(draft).toHaveValue("keep this draft");
+  await command("Previous view");
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(draft).toHaveValue("second draft");
   await command("Close view");
   await expect(tabs).toHaveCount(1);
   await expect(tabs).toHaveAttribute("aria-selected", "true");

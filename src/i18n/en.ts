@@ -599,6 +599,8 @@ export const en = {
   "workbench.hostWaiting": "Waiting for the local service to respond.",
   "workbench.sessions": "Sessions",
   "workbench.sessionLabel": "Session",
+  "workbench.previousView": "Previous view",
+  "workbench.nextView": "Next view",
   "workbench.duplicateView": "New view",
   "workbench.controlsRequireSession":
     "Open a controllable device session first.",
