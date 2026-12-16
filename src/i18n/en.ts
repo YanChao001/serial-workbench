@@ -2581,6 +2581,10 @@ export const en = {
   "loopback.roundProgress": "Rounds completed {done} / {total}",
   "loopback.roundSummary":
     "Completed rounds · {bytes} B sent · {errors} / {bits} bit errors",
+  "loopback.memoryTrend":
+    "Host RSS · {count}/{total} rounds sampled · First {first} → Last {last} · Sample peak {peak}",
+  "loopback.noMemorySamples": "No Host RSS samples available.",
+  "loopback.memoryRow": "Host RSS {value}",
   "loopback.roundRow":
     "{tag} · {errors} / {bits} · Mean latency (ms) {latency} · Throughput (B/s) {rate}",
   "loopback.seriesEnded": "Series ended early. No further rounds will start.",

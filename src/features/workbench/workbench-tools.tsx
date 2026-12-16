@@ -929,6 +929,11 @@ export function WorkbenchTools({
                   ...access,
                   source,
                   invoke: host.invoke,
+                  metrics: catalog.some(
+                    ({ actionId }) => actionId === "host.metrics",
+                  )
+                    ? host.metrics
+                    : undefined,
                   instanceEpoch: connection.attachment.instanceEpoch,
                   async prepare(params, signal, continuing) {
                     // 每轮取得、释放事务租约都会更新会话版本。只在同一虚拟设备与配置内续测。
