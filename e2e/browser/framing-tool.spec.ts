@@ -2892,9 +2892,7 @@ test("SLIP and DLE escape binary samples offline and locate bad escapes", async 
   );
 });
 
-test("protocol template catalog previews offline frames and preserves a draft on reopen", async ({
-  page,
-}) => {
+async function openProtocolCatalog(page: Page) {
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
@@ -2907,6 +2905,13 @@ test("protocol template catalog previews offline frames and preserves a draft on
   await dialog
     .getByText(en["workbench.catalog.title"], { exact: true })
     .click();
+  return dialog;
+}
+
+test("protocol template catalog previews offline frames and preserves a draft on reopen", async ({
+  page,
+}) => {
+  const dialog = await openProtocolCatalog(page);
   const open = dialog.getByRole("button", {
     name: en["workbench.catalog.open"],
     exact: true,
@@ -2953,6 +2958,63 @@ test("protocol template catalog previews offline frames and preserves a draft on
   await open.click();
   await expect(summary).toBeFocused();
   await expect(input).toHaveValue("AA");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("MIDI 1.0 preserves running status across real-time bytes and rejects truncated SysEx", async ({
+  page,
+}) => {
+  const dialog = await openProtocolCatalog(page);
+  await dialog
+    .getByRole("searchbox", { name: en["workbench.catalog.search"] })
+    .fill("MIDI 1.0");
+  await dialog
+    .getByRole("button", { name: en["workbench.catalog.open"], exact: true })
+    .click();
+  const summary = dialog
+    .locator("summary")
+    .filter({ hasText: en["workbench.midi.title"] });
+  await expect(summary).toBeFocused();
+  const input = dialog.getByRole("textbox", {
+    name: en["workbench.midi.input"],
+  });
+  const parse = dialog.getByRole("button", {
+    name: en["workbench.midi.parse"],
+  });
+  const results = dialog.getByRole("table", {
+    name: en["workbench.midi.results"],
+  });
+  await dialog
+    .getByRole("button", { name: en["workbench.midi.example"] })
+    .click();
+  await expect(input).toHaveValue("90 3C F8 64 3C 00 E0 00 40");
+  await expect(
+    dialog.getByRole("textbox", { name: en["workbench.catalog.preview"] }),
+  ).toHaveValue(await input.inputValue());
+  await parse.click();
+  const rows = results.locator("tbody").getByRole("row");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText(en["workbench.midi.clock"]);
+  await expect(rows.nth(1)).toContainText(en["workbench.midi.noteOn"]);
+  await expect(rows.nth(2)).toContainText(en["workbench.midi.noteOff"]);
+  await expect(rows.nth(2)).toContainText(en["workbench.midi.running"]);
+  await expect(rows.nth(3)).toContainText(en["workbench.midi.pitch"]);
+  await expect(rows.nth(3).getByRole("cell").last()).toHaveText("0");
+  await expect(rows.nth(1).getByRole("cell").last()).toHaveText("60 · 100");
+  await rows.nth(1).getByRole("button").click();
+  await expect(input).toBeFocused();
+  expect(
+    await input.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toBe("90 3C F8 64");
+
+  await input.fill("F0 01 F8");
+  await parse.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(results).toHaveCount(0);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

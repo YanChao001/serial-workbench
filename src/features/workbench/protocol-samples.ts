@@ -1,4 +1,5 @@
 export const protocolSamples = {
+  midi: "90 3C F8 64 3C 00 E0 00 40",
   rtu: "01 03 00 00 00 02 C4 0B",
   ascii: "3A 30 31 30 33 30 30 30 30 30 30 30 32 46 41 0D 0A",
   tcp: "00 01 00 00 00 06 01 03 00 00 00 02",

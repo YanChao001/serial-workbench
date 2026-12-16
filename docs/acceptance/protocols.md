@@ -8,7 +8,7 @@
 
 [协议学习模式](#协议学习模式proto-12fut-05) · [字段标定](#字段标定proto-16) · [Modbus 报文模板](#modbus-报文模板proto-04proto-20) · [Modbus 从站模拟](#modbus-从站模拟proto-17proto-20) · [Modbus 主站事务参考动作](#modbus-主站事务参考动作proto-09proto-17proto-20)
 
-[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [协议模板目录](#协议模板目录proto-04) · [SLIP 与 DLE](#slip-与-dleproto-04) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
+[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [协议模板目录](#协议模板目录proto-04) · [MIDI 1.0](#midi-10-字节流proto-04) · [SLIP 与 DLE](#slip-与-dleproto-04) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
 
 ## 通用分帧（PROTO-01）
 
@@ -367,7 +367,15 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 离线模板无需连接硬件。会话分析需要原始读取权限，主站事务和在线从站还需要可写会话与对应插件动作。缺少条件时可预览示例。入口可用性随当前会话更新，执行仍由目标工具和 Host 核验。
 
-用 `pnpm exec vitest run protocol-samples` 校验示例，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "protocol template catalog|passive TCP trace"` 核对组合筛选、键盘导航、草稿、撤权和零发送。MIDI、DMX512 和 S.Bus 仍待接入。
+用 `pnpm exec vitest run protocol-samples` 校验示例，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "protocol template catalog|passive TCP trace"` 核对组合筛选、键盘导航、草稿、撤权和零发送。DMX512 和 S.Bus 仍待接入。
+
+## MIDI 1.0 字节流（PROTO-04）
+
+在协议模板目录搜索 MIDI 1.0，打开工具后点「使用 MIDI 示例」或从当前分帧页导入样本。离线输入原始字节，不带 MIDI 文件时间增量或 USB 包头。单次最多 16384 字节、256 条消息。按[消息类型](https://midi.org/summary-of-midi-1-0-messages)查看通道、状态和数据，系统专用消息（SysEx）可展开查看载荷。
+
+- 解析 `90 3C F8 64 3C 00 E0 00 40`，按完成顺序显示时钟、通道 1 键号 60 力度 100 的音符开启、沿用状态的音符关闭、中心弯音 0。点音符开启的范围应选中 `90 3C F8 64`。中间的 `F8` 单独显示，不算作音符数据。
+- `F0 01 F8` 缺少结束字节，报告截断并清空旧表。保留状态字、意外状态或缺少通道状态时定位错误。系统公共与系统专用消息会终止[沿用状态](https://somascape.org/midi/tech/spec.html)，实时消息可穿插。
+- 用 `pnpm exec vitest run midi.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "MIDI 1.0|long framing results"` 复验。仅离线解读，不自动发送，不包含硬件接口或后台动作。
 
 ## SLIP 与 DLE（PROTO-04）
 
