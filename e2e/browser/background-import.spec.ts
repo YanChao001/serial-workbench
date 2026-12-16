@@ -21,7 +21,17 @@ test("browser preview preserves wallpaper controls and reports that native media
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  // The only file picker in browser preview belongs to portable colors.
+  await expect(page.locator('input[type="file"]')).toHaveCount(1);
+  const choosing = page.waitForEvent("filechooser");
+  await page
+    .getByRole("button", { name: "Import colors", exact: true })
+    .click();
+  const chooser = await choosing;
+  expect(await chooser.element().getAttribute("accept")).toBe(
+    ".json,application/json",
+  );
+  await chooser.setFiles([]);
   await expect(page.locator("img[data-bundled-wallpaper]")).toBeVisible();
 });
 
