@@ -208,6 +208,13 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 - `session_observability` 使用同一会话连续打开三次。首代断开后仍可查看最后报告，第二代忽略旧来源的晚到更新，第三代没有报告源时省略计数。[Linux 原生检查](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915)已覆盖不支持计数查询的描述符和独立增量。
 - `m1b-observability.spec.ts` 验证窄窗、连接范围说明、零值、不可用及大整数。Windows 和 Linux 实机待核对驱动与仪器记录。Linux 还需在错误发生后重新连接，确认上次累计量未带入新会话。
 
+## BLE UART 模拟（NET-12、CONN-13）
+
+使用可选 [BLE UART 模拟包](../../packages/plugin-sdk/examples/reference-ble-simulator/)，无需配对或接线。工作台选模拟器，刷新服务，明确选择通知特征、写入特征和模式，再打开连接。UART A 可试两种写入，UART B 只允许无响应写入。切换服务后核对可用特征；打开失败保留草稿，目录查询失败禁止打开，刷新成功后再试。
+
+- `pnpm plugin-sdk:fixture` 后运行 `node --test scripts/ble-simulator.test.mjs scripts/ble-stream.test.mjs`。检查过期版本、跨服务组合与非法模式被拒绝，20 / 64 字节边界分片回显、短读、满队列恢复、取消、关闭和重开隔离。
+- `pnpm test:ui e2e/browser/ble-simulator.spec.ts` 用工作台夹具核对中英文、窄屏和提交参数。另验安装后的 Host 端到端查询、打开及连续收发。模拟结果不计入实机验收，后续分平台核对权限、设备身份、实际通知、协商长度、断连重连，并分别验证 SPP 和网络透传。
+
 ## 连接类型与能力（CONN-15）
 
 未绑定设备且尚未打开会话时，展开设备列表并确认当前默认设备。让后台发现结果在列表首位插入其他设备，核对设备名和打开按钮仍指向原设备，刷新不得触发打开。切换视图、原设备消失及恢复预设分别核对绑定。
