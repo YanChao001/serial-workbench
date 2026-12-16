@@ -3306,6 +3306,8 @@ export const en = {
     "Requested events [{start}, {end}) · From byte {byte}",
   "workbench.framing.summary":
     "Frames {frames} · Unframed bytes {bytes} · This page",
+  "workbench.framing.sourceUnavailable":
+    "This frame no longer matches the retained receive data. Scan the current range again.",
   "workbench.framing.range":
     "Bytes {byteStart} to {byteEnd} (exclusive), events {eventStart} to {eventEnd} (exclusive)",
   "workbench.framing.next": "Next frames",

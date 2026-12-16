@@ -596,6 +596,17 @@ test("long framing results keep a summary and render only the requested preview 
   const originalEnd = await end.inputValue();
   const request = results.getByText(/^Requested events /);
   const originalRequest = await request.innerText();
+  const rangeButton = results.getByRole("button", {
+    name: new RegExp("Show bytes in receive view.*Bytes " + start + " to "),
+  });
+  await expect(rangeButton).toBeVisible();
+  expect(
+    await rangeButton.evaluate(
+      (node) =>
+        node.scrollWidth <= node.clientWidth + 1 &&
+        node.scrollHeight <= node.clientHeight + 1,
+    ),
+  ).toBe(true);
   await end.fill((BigInt(originalEnd) + 1n).toString());
   await expect(
     results.getByText(en["workbench.framing.previous"]),
@@ -3263,9 +3274,7 @@ function framingAction() {
   return action;
 }
 
-test("TCP peer anomalies identify the exact received frame across chunks", async ({
-  page,
-}) => {
+async function openTcpFrames(page: Page) {
   const wire = await readAnomalyPeer();
   const sample = workbenchStreamItems().find(
     (item) => item.kind === "source" && item.event.kind === "rx",
@@ -3350,6 +3359,35 @@ test("TCP peer anomalies identify the exact received frame across chunks", async
   await dialog
     .getByRole("button", { name: en["workbench.framing.scan"] })
     .click();
+  return { dialog, receive };
+}
+
+test("a frame range locates the exact cross-chunk receive bytes from the keyboard", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  const { dialog, receive } = await openTcpFrames(page);
+  const locate = dialog.getByRole("button", {
+    name: /Show bytes in receive view.*Bytes 18 to 21.*events 4 to 6/,
+  });
+  await expect(locate).toBeVisible();
+  expect(
+    await locate.evaluate(
+      (button) => button.scrollWidth <= button.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await locate.focus();
+  await locate.press("Enter");
+  await expect(dialog).toBeHidden();
+  const selection = receive.getByLabel("Selected source bytes");
+  await expect(selection).toContainText("[18, 21)");
+  await expect(selection).toContainText("FA 00 0A");
+});
+
+test("TCP peer anomalies identify the exact received frame across chunks", async ({
+  page,
+}) => {
+  const { dialog, receive } = await openTcpFrames(page);
   const title = dialog.getByText(en["workbench.anomalies.title"], {
     exact: true,
   });

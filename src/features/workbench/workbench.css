@@ -2282,6 +2282,16 @@
 .workbench-framing-results code {
   overflow-wrap: anywhere;
 }
+.workbench-framing-results .workbench-frame-range {
+  max-inline-size: 100%;
+  block-size: auto;
+  padding-inline: 0;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .workbench-framing-results span {
   color: var(--muted-foreground);
   font-size: 0.8rem;

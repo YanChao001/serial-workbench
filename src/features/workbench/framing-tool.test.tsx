@@ -14,6 +14,7 @@ import type {
   FileReadParams,
   FileReadResult,
   Operation,
+  StreamItem,
   Target,
 } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
@@ -28,6 +29,7 @@ import {
   parseFramingPage,
 } from "./framing-model";
 import { operation } from "./test-fixtures";
+import type { ChartSourceReveal } from "./stream-chart-selection";
 
 const target: Target = {
   hostId: "host",
@@ -96,14 +98,17 @@ function mount(options: {
   waitForOperation?: HostContextValue["waitForOperation"];
   readFile?: HostContextValue["readFile"];
   rawSourceKey?: string;
+  items?: StreamItem[];
+  onRevealSource?: ChartSourceReveal;
   onReport?: () => void;
 }) {
-  const panel = (rawSourceKey?: string) => (
+  const panel = (rawSourceKey?: string, items = options.items ?? []) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <Toaster />
       <FramingTool
         target={target}
-        items={[]}
+        items={items}
+        onRevealSource={options.onRevealSource}
         rawSourceKey={rawSourceKey}
         onReport={options.onReport}
         invoke={options.invoke ?? (async () => accepted)}
@@ -124,7 +129,8 @@ function mount(options: {
   });
   return {
     ...view,
-    switchSource: (key?: string) => view.rerender(panel(key)),
+    switchSource: (key?: string, items?: StreamItem[]) =>
+      view.rerender(panel(key, items)),
   };
 }
 
@@ -304,6 +310,74 @@ it("does not read a late result when the session panel has closed", async () => 
   expect(signal?.aborted).toBe(true);
   await act(async () => settle(terminal));
   expect(readFile).not.toHaveBeenCalled();
+});
+
+it("rechecks the exact frame while leaving the tool and refuses reused offsets", async () => {
+  const sample = (sessionEpoch: string, bytesBase64 = "qg=="): StreamItem => ({
+    kind: "source",
+    event: {
+      kind: "rx",
+      hostId: target.hostId,
+      sessionId: target.id,
+      sessionEpoch,
+      instanceEpoch: "1",
+      configurationRevision: "1",
+      eventSeq: "1",
+      time: {
+        clockId: "clock",
+        sourceMonoNs: "1",
+        receivedWallTime: "2026-11-09T00:00:00Z",
+        precision: {
+          source: "host_read",
+          resolutionNs: "1",
+          syncMethod: "none",
+        },
+      },
+      payload: { byteStart: "0", byteEnd: "1", bytesBase64 },
+    },
+  });
+  const reveal = vi.fn<ChartSourceReveal>();
+  const view = mount({
+    items: [sample("1")],
+    rawSourceKey: "A",
+    onRevealSource: reveal,
+    readFile: async () => filePage({ frames: [frame(0)], incompleteBytes: 0 }),
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Scan frames" }));
+  const button = await screen.findByRole("button", {
+    name: /Show bytes in receive view/,
+  });
+  fireEvent.click(button);
+  const [selection, stillCurrent] = reveal.mock.calls[0]!;
+  expect(selection.hex).toBe("AA");
+  expect(stillCurrent?.()).toBe(true);
+  view.switchSource("A", [sample("1", "uw==")]);
+  expect(stillCurrent?.()).toBe(false);
+  fireEvent.click(button);
+  expect(
+    await screen.findByText(en["workbench.framing.sourceUnavailable"]),
+  ).toBeVisible();
+  view.switchSource("A", [sample("2")]);
+  expect(stillCurrent?.()).toBe(false);
+  fireEvent.click(button);
+  expect(reveal).toHaveBeenCalledOnce();
+  view.switchSource("B", [sample("1")]);
+  expect(stillCurrent?.()).toBe(false);
+  expect(button).not.toBeInTheDocument();
+});
+
+it("does not read a parser receipt from another execution host", async () => {
+  const readFile = vi.fn<HostContextValue["readFile"]>();
+  const waitForOperation = vi
+    .fn<HostContextValue["waitForOperation"]>()
+    .mockResolvedValue({ ...terminal, executionHostId: "other" });
+  mount({ readFile, waitForOperation });
+  const button = screen.getByRole("button", { name: "Scan frames" });
+  fireEvent.click(button);
+  await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(readFile).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "Frame results" })).toBeNull();
 });
 
 it("lets Host deny the scan without reading or presenting a result", async () => {

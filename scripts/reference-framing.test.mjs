@@ -27,27 +27,33 @@ const target = {
 };
 const source = { ...target, direction: "rx" };
 
-function scanPages(pages, options) {
-  const handlers = new Map();
-  register({
-    parsers: { register: (id, handler) => handlers.set(id, handler) },
-  });
-  const scan = handlers.get("swb.reference.framing.scan");
-  assert.equal(typeof scan, "function");
+const handlers = new Map();
+register({
+  parsers: { register: (id, handler) => handlers.set(id, handler) },
+});
+const scan = handlers.get("swb.reference.framing.scan");
+assert.equal(typeof scan, "function");
+
+function scanPages(
+  pages,
+  options,
+  { session = target, signal = new AbortController().signal } = {},
+) {
   const cursors = [];
   const result = scan(
     {
-      target,
+      target: session,
       params: { startEventSeq: "10", endEventSeq: "13", ...options },
     },
     {
-      signal: new AbortController().signal,
+      signal,
       streams: {
         async read({ sessionId, sessionEpoch, startEventSeq, maxBytes }) {
-          assert.equal(sessionId, target.sessionId);
-          assert.equal(sessionEpoch, target.sessionEpoch);
+          assert.equal(sessionId, session.sessionId);
+          assert.equal(sessionEpoch, session.sessionEpoch);
           cursors.push(startEventSeq);
-          const page = pages.get(startEventSeq);
+          const entry = pages.get(startEventSeq);
+          const page = typeof entry === "function" ? await entry() : entry;
           assert.ok(page, `Unexpected page at ${startEventSeq}`);
           assert.ok(
             Buffer.byteLength(JSON.stringify(page)) <= Number(maxBytes),
@@ -59,6 +65,73 @@ function scanPages(pages, options) {
     },
   );
   return { result, cursors };
+}
+
+for (const cancel of [false, true]) {
+  const reason = cancel ? "cancellation" : "a session epoch mismatch";
+  test(`pending scan rejects on ${reason} while the new epoch starts clean`, async () => {
+    const entered = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    const controller = new AbortController();
+    const old = scanPages(
+      new Map([
+        ["10", { events: [rx(10, 0, [1])], nextEventSeq: "11", hasMore: true }],
+        [
+          "11",
+          () => {
+            entered.resolve();
+            return pending.promise;
+          },
+        ],
+      ]),
+      { fixedLength: 3 },
+      { signal: controller.signal },
+    );
+    await entered.promise;
+    if (cancel) controller.abort();
+    const session = { ...target, sessionEpoch: "3" };
+    const fresh = scanPages(
+      new Map([
+        [
+          "1",
+          {
+            events: [{ ...rx(1, 0, [4, 5, 6]), ...session }],
+            nextEventSeq: "2",
+            hasMore: false,
+          },
+        ],
+      ]),
+      { fixedLength: 3, startEventSeq: "1", endEventSeq: "2" },
+      { session },
+    );
+    assert.deepEqual(await fresh.result, {
+      frames: [
+        {
+          bytesBase64: "BAUG",
+          source: {
+            ...session,
+            direction: "rx",
+            eventStart: "1",
+            eventEnd: "2",
+            byteStart: "0",
+            byteEnd: "3",
+          },
+        },
+      ],
+      incompleteBytes: 0,
+    });
+    assert.deepEqual(fresh.cursors, ["1"]);
+    pending.resolve({
+      events: [{ ...rx(11, 1, [2, 3]), ...(cancel ? target : session) }],
+      nextEventSeq: "12",
+      hasMore: true,
+    });
+    await assert.rejects(
+      old.result,
+      cancel ? { name: "AbortError" } : /Unexpected framing input source/,
+    );
+    assert.deepEqual(old.cursors, ["10", "11"]);
+  });
 }
 
 test("incremental fixed framing agrees with the Host scan on marked and escaped bytes", async () => {
