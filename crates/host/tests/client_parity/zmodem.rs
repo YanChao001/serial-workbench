@@ -242,7 +242,7 @@ async fn exercise_armed(fixture: &Fixture, peer: &Peer) {
     assert!(!has_pending_file(root, ".zmodem-pending-"));
     assert_eq!(peer.probe.writes.lock().unwrap().len(), 6);
     eprintln!(
-        "zmodem_auto_native archive={archive:?} historical_rx_ignored=true tx_ignored=true bad_crc_ignored=true no_idle_lease=true raw_send_while_armed=true split_trigger=true saved_bytes=4 same_operation=true one_shot=true cancel_ended_wait=true actual_expiry_seconds={} expiry_without_tx=true",
+        "zmodem_auto_native archive={archive} historical_rx_ignored=true tx_ignored=true bad_crc_ignored=true no_idle_lease=true raw_send_while_armed=true split_trigger=true saved_bytes=4 same_operation=true one_shot=true cancel_ended_wait=true actual_expiry_seconds={} expiry_without_tx=true",
         waiting_since.elapsed().as_secs()
     );
 }
@@ -462,7 +462,7 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     assert!(!has_pending_file(root, ".zmodem-pending-"));
     assert_eq!(peer.probe.writes.lock().unwrap().len(), 25);
     eprintln!(
-        "zmodem_native archive={archive:?} bytes=1025 tx_resume=512 rx_resume=512 bad_prefix_offset=0 source_preserved=true published_before_ack=true cancel_removed_partial=true"
+        "zmodem_native archive={archive} bytes=1025 tx_resume=512 rx_resume=512 bad_prefix_offset=0 source_preserved=true published_before_ack=true cancel_removed_partial=true"
     );
 }
 

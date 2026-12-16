@@ -31,6 +31,30 @@ const ascii = run(
   /ascii_file archive=(?<archive>[a-f0-9]{64}) peer_bytes=7 spacing_ms=(?<spacingMs>\d+) rejected_source_offset=3 cancelled_prefix_bytes=2/,
 );
 assert.ok(Number(ascii.spacingMs) >= 500);
+const xmodem = run(
+  "xmodem",
+  "native_node_builtin_xmodem_transfers_registered_files_with_independent_peer",
+  /xmodem_native archive=(?<archive>[a-f0-9]{64}) send_bytes=1025 receive_bytes=1025 retry_identical=true duplicate_not_saved=true published_before_ack=true foreign_target_denied=true cancelled_partial_removed=true/,
+);
+const ymodem = run(
+  "ymodem",
+  "native_node_builtin_ymodem_transfers_batches_and_preserves_published_files_on_cancel",
+  /ymodem_native archive=(?<archive>[a-f0-9]{64}) sent_files=2 received_files=2 bytes_per_direction=1025 no_overwrite=true atomic_publish_before_ack=true cancelled_second_preserved_first=true/,
+);
+const zmodem = run(
+  "zmodem",
+  "native_node_builtin_zmodem_resumes_registered_files_with_independent_peer",
+  /zmodem_native archive=(?<archive>[a-f0-9]{64}) bytes=1025 tx_resume=512 rx_resume=512 bad_prefix_offset=0 source_preserved=true published_before_ack=true cancel_removed_partial=true/,
+);
+const zmodemAuto = run(
+  "zmodem-auto",
+  "native_node_builtin_zmodem_arm_only_starts_on_new_verified_rx_and_uses_the_same_operation",
+  /zmodem_auto_native archive=(?<archive>[a-f0-9]{64}) historical_rx_ignored=true tx_ignored=true bad_crc_ignored=true no_idle_lease=true raw_send_while_armed=true split_trigger=true saved_bytes=4 same_operation=true one_shot=true cancel_ended_wait=true actual_expiry_seconds=(?<expirySeconds>\d+) expiry_without_tx=true/,
+);
+assert.ok(Number(zmodemAuto.expirySeconds) >= 60);
+for (const protocol of [xmodem, ymodem, zmodem, zmodemAuto]) {
+  assert.equal(protocol.archive, ascii.archive);
+}
 const kermit = run(
   "kermit",
   "native_node_builtin_kermit_confirms_peer_bytes_and_publishes_only_the_selected_target",
@@ -62,6 +86,50 @@ const receipt = {
     rejectedSourceOffset: 3,
     cancelledPrefixBytes: 2,
     logSha256: ascii.logSha256,
+  },
+  xmodem: {
+    sendBytes: 1025,
+    receiveBytes: 1025,
+    retryIdentical: true,
+    duplicateNotSaved: true,
+    publishedBeforeAck: true,
+    foreignTargetDenied: true,
+    cancelledPartialRemoved: true,
+    logSha256: xmodem.logSha256,
+  },
+  ymodem: {
+    sentFiles: 2,
+    receivedFiles: 2,
+    bytesPerDirection: 1025,
+    noOverwrite: true,
+    atomicPublishBeforeAck: true,
+    cancelledSecondPreservedFirst: true,
+    logSha256: ymodem.logSha256,
+  },
+  zmodem: {
+    bytes: 1025,
+    txResume: 512,
+    rxResume: 512,
+    badPrefixOffset: 0,
+    sourcePreserved: true,
+    publishedBeforeAck: true,
+    cancelRemovedPartial: true,
+    logSha256: zmodem.logSha256,
+  },
+  zmodemAuto: {
+    historicalRxIgnored: true,
+    txIgnored: true,
+    badCrcIgnored: true,
+    noIdleLease: true,
+    rawSendWhileArmed: true,
+    splitTrigger: true,
+    savedBytes: 4,
+    sameOperation: true,
+    oneShot: true,
+    cancelEndedWait: true,
+    actualExpirySeconds: Number(zmodemAuto.expirySeconds),
+    expiryWithoutTx: true,
+    logSha256: zmodemAuto.logSha256,
   },
   kermit: {
     sentBytes: 1025,
