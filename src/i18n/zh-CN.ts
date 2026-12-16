@@ -2305,6 +2305,8 @@ export const zhCN = {
   "scriptDebug.stepInto": "单步进入",
   "scriptDebug.stepOut": "单步退出",
   "scriptDebug.starting": "正在启动调试",
+  "scriptDebug.inspectingCaller":
+    "暂停于第 {line} 行，正在查看第 {caller} 行调用者的变量。",
   "scriptDebug.paused": "暂停于第 {line} 行",
   "scriptDebug.waiting": "正在等待调试器…",
   "scriptDebug.locate": "定位至第 {line} 行第 {column} 列",
