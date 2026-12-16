@@ -1,5 +1,11 @@
 import { createHash, webcrypto } from "node:crypto";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Operation } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
@@ -165,4 +171,108 @@ it("settles a cancelled test without reading a report", async () => {
   await screen.findByText(en["loopback.cancelled"]);
   expect(access.readFile).not.toHaveBeenCalled();
   expect(start()).toBeEnabled();
+});
+
+function pendingReply<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((accept) => {
+    resolve = accept;
+  });
+  return { promise, resolve };
+}
+
+function configureSeries() {
+  fireEvent.change(screen.getByLabelText(en["loopback.field.count"]), {
+    target: { value: "1" },
+  });
+  fireEvent.change(screen.getByLabelText(en["loopback.rounds"]), {
+    target: { value: "3" },
+  });
+}
+
+it("stops before the next admission when the first result is still loading", async () => {
+  const { access, view } = setup();
+  const pending = pendingReply<void>();
+  const read = access.readFile.getMockImplementation()!;
+  access.readFile.mockImplementationOnce(async () => {
+    await pending.promise;
+    return read();
+  });
+  render(view([]));
+  configureSeries();
+  fireEvent.click(start());
+  await waitFor(() => expect(access.readFile).toHaveBeenCalledOnce());
+  expect(start()).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: en["loopback.stop"] }));
+  pending.resolve();
+  await screen.findByText(en["loopback.seriesEnded"]);
+  expect(screen.getByText("Rounds completed 1 / 3")).toBeVisible();
+  expect(screen.getByText(/64 B sent · 4 \/ 384 bit errors/)).toBeVisible();
+  expect(access.invoke).toHaveBeenCalledOnce();
+  expect(access.cancel).not.toHaveBeenCalled();
+});
+
+it("cancels a late admission and never queues the next round", async () => {
+  const { access, view } = setup();
+  const admission = pendingReply<Operation>();
+  access.invoke.mockReturnValueOnce(admission.promise);
+  access.waitForOperation.mockResolvedValueOnce({
+    ...queued,
+    state: "cancelled",
+  });
+  render(view([]));
+  configureSeries();
+  fireEvent.click(start());
+  await waitFor(() => expect(access.invoke).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: en["loopback.stop"] }));
+  admission.resolve(queued);
+  await screen.findByText(en["loopback.cancelled"]);
+  expect(access.cancel).toHaveBeenCalledOnce();
+  expect(access.invoke).toHaveBeenCalledOnce();
+  expect(access.readFile).not.toHaveBeenCalled();
+});
+
+it("does not count a repeated operation as another independent round", async () => {
+  const { access, view } = setup();
+  render(view([]));
+  configureSeries();
+  fireEvent.click(start());
+  await screen.findByText(en["loopback.seriesEnded"]);
+  expect(screen.getByText("Rounds completed 1 / 3")).toBeVisible();
+  expect(access.invoke).toHaveBeenCalledTimes(2);
+  expect(access.readFile).toHaveBeenCalledOnce();
+});
+
+it("rejects fractional or oversized series before invoking the Host", () => {
+  const { access, view } = setup();
+  render(view([]));
+  for (const value of ["0", "1.2", "101"]) {
+    fireEvent.change(screen.getByLabelText(en["loopback.rounds"]), {
+      target: { value },
+    });
+    expect(start()).toBeDisabled();
+  }
+  expect(access.invoke).not.toHaveBeenCalled();
+});
+
+it("does not submit a prepared next round after closing the panel", async () => {
+  const { access, view } = setup();
+  const gate = pendingReply<void>();
+  const prepare = access.prepare;
+  const next = vi
+    .spyOn(access, "prepare")
+    .mockImplementationOnce(prepare)
+    .mockImplementationOnce(async () => {
+      await gate.promise;
+      return prepare();
+    });
+  const { unmount } = render(view([]));
+  configureSeries();
+  fireEvent.click(start());
+  await waitFor(() => expect(next).toHaveBeenCalledTimes(2));
+  unmount();
+  gate.resolve();
+  await next.mock.results[1]!.value;
+  expect(access.invoke).toHaveBeenCalledOnce();
+  expect(access.cancel).not.toHaveBeenCalled();
 });

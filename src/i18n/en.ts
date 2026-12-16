@@ -2573,6 +2573,15 @@ export const en = {
   "loopback.invalid": "Enter an integer from {min} to {max}.",
   "loopback.duration":
     "Frame count times wait per frame must be 15 seconds or less.",
+  "loopback.rounds": "Test rounds",
+  "loopback.seriesHint":
+    "Each round starts after the previous report is verified. Closing this panel prevents further rounds. An accepted test can still finish.",
+  "loopback.roundProgress": "Rounds completed {done} / {total}",
+  "loopback.roundSummary":
+    "Completed rounds · {bytes} B sent · {errors} / {bits} bit errors",
+  "loopback.roundRow":
+    "{tag} · {errors} / {bits} · Mean latency (ms) {latency} · Throughput (B/s) {rate}",
+  "loopback.seriesEnded": "Series ended early. No further rounds will start.",
   "loopback.preview": "The test will send {bytes} B.",
   "loopback.starting": "Preparing the loopback test.",
   "loopback.running": "Running. Compared {completed} / {total} frames.",

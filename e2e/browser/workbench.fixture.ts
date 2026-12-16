@@ -1078,6 +1078,7 @@ export async function seedWorkbenchFixture(
       fixture.automationRuleReplyHeld = null;
     }
     let ruleRuns = 0;
+    let loopbackRuns = 0;
     let calendarRuns = 0;
     let automationChecks = 0;
     let releaseAutomationCheck: (() => void) | undefined;
@@ -3824,7 +3825,9 @@ export async function seedWorkbenchFixture(
                           ? "fixture-calendar"
                           : "fixture-calendar-" + calendarRuns
                         : loopback
-                          ? "fixture-loopback"
+                          ? ++loopbackRuns === 1
+                            ? "fixture-loopback"
+                            : "fixture-loopback-" + loopbackRuns
                           : connection
                             ? "fixture-connection-sequence"
                             : "fixture-repeat";
@@ -3962,7 +3965,9 @@ export async function seedWorkbenchFixture(
                     outcome: "completed",
                     source: call.params.source,
                     seed: call.params.seed,
-                    runTag: "ab1234567890cdef",
+                    runTag: (
+                      0xab1234567890cdeen + BigInt(loopbackRuns)
+                    ).toString(16),
                     frameBytes: size,
                     requestedFrames: count,
                     comparedFrames: count,
@@ -3974,7 +3979,7 @@ export async function seedWorkbenchFixture(
                     latencyNs: { min: 5000000, max: 5000000, mean: 5000000 },
                     frames: Array.from({ length: count }, (_, index) => ({
                       sequence: index + 1,
-                      operationId: `loopback-tx-${index + 1}`,
+                      operationId: `${id}-tx-${index + 1}`,
                       outcome: "compared",
                       receivedBytes: size,
                       comparedBits: (size - 16) * 8,
