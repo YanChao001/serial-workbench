@@ -113,9 +113,45 @@ test("nonintegral samples per bit preserve the measured rate without rounding to
   assert.equal(result.status, "detected");
   assert.equal(result.baud, "95000");
 });
+function sampledTrain(baud, frames) {
+  return Array.from(
+    { length: Math.ceil((frames * 10 * 1_000_000) / baud) },
+    (_, i) => Math.floor((i * baud) / 1_000_000) % 2,
+  ).join("");
+}
+
+test("long fractional sync trains retain all edges without extrapolating early rounding", async () => {
+  for (const [baud, frames] of [
+    [115200, 100],
+    [117600, 100],
+    [38400, 20],
+    [9600, 20],
+  ]) {
+    const samples = sampledTrain(baud, frames);
+    const result = await measure(csv(idle + samples), {
+      sampleRateHz: "1000000",
+    });
+    assert.equal(result.status, "detected");
+    assert.equal(result.frames, frames);
+    assert.equal(result.startTick, String(idle.length));
+    const periods = frames * 10 - 1;
+    const ticks = Math.ceil((periods * 1_000_000) / baud);
+    assert.equal(result.endTick, String(idle.length + ticks));
+    assert.equal(
+      Number(result.baud),
+      Math.round((periods * 1_000_000) / ticks),
+    );
+  }
+});
+
 test("conflicting sync trains do not silently select one rate", async () => {
   const result = await measure(csv(idle + sync(16) + idle + sync(32) + idle));
   assert.equal(result.status, "ambiguous");
+  const mixed = await measure(
+    csv(idle + sampledTrain(115200, 40) + idle + sampledTrain(57600, 40)),
+    { sampleRateHz: "1000000" },
+  );
+  assert.equal(mixed.status, "ambiguous");
 });
 
 test("cancelled measurement does not return a baud candidate", async () => {
