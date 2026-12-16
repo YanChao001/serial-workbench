@@ -1190,6 +1190,7 @@ export function WorkbenchTools({
       followOnly,
       feed: connection
         ? {
+            sourceKey: context.sourceItems ? context.rawSourceKey : undefined,
             items: context.sourceItems ?? context.items,
             operations: host.state.operations,
             instanceEpoch: connection.attachment.instanceEpoch,

@@ -3340,6 +3340,35 @@ export const en = {
   "workbench.fields.calibrationUnmapped":
     "Raw code is outside the calibration mapping",
   "workbench.fields.calibrationOrigin": "Raw {raw} · calibration {revision}",
+  "workbench.trace.title": "Modbus TCP · Recorded transactions",
+  "workbench.trace.scan": "Analyze snapshot",
+  "workbench.trace.result": "Recorded request and response timeline",
+  "workbench.trace.help":
+    "Read only. Start at a complete frame or leave blank for the latest continuous segment (up to 512 events). Bars show accepted TX to final RX on the source clock. Chunk timing includes buffering. Missing replies are judged at the last event, not by device time.",
+  "workbench.trace.start": "Start event (optional)",
+  "workbench.trace.cut": "Only the latest continuous segment is shown.",
+  "workbench.trace.partial": "Incomplete trailing data excluded.",
+  "workbench.trace.spread":
+    "Latency spread for the same request (first ID {id}, {count} matches)",
+  "workbench.trace.unit": "Unit",
+  "workbench.trace.matched": "Matched",
+  "workbench.trace.late": "Late reply",
+  "workbench.trace.timeout": "No reply by deadline",
+  "workbench.trace.exception": "Device exception",
+  "workbench.trace.pending": "Observation incomplete",
+  "workbench.trace.ambiguous": "Conflicting transaction ID",
+  "workbench.trace.mismatch": "Reply does not match",
+  "workbench.trace.orphan": "No confirmed request",
+  "workbench.trace.empty": "No complete frames in this segment.",
+  "workbench.trace.range":
+    "Check the starting event and byte continuity in the retained segment.",
+  "workbench.trace.limit":
+    "Choose a later start to stay within 64 KiB and 256 frames.",
+  "workbench.trace.unconfirmed":
+    "Unconfirmed write. Start after it to analyze a continuous segment.",
+  "workbench.trace.invalid":
+    "Invalid or unsupported Modbus TCP frame. Start at a known frame boundary.",
+  "workbench.trace.timeoutInput": "Enter a timeout from 1 to 60000 ms.",
   "workbench.timeline.title": "Modbus master timing",
   "workbench.timeline.unavailable": "Enable the bundled Modbus Master package.",
   "workbench.timeline.send": "Send request",

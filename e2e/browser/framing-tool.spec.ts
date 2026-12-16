@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import type { Operation } from "@serial-workbench/contracts";
+import type { Operation, StreamItem } from "@serial-workbench/contracts";
 import { builtinAutomation } from "./json-fixtures";
 import {
   validateActionSpec,
@@ -1586,6 +1586,130 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
   }
 }
 
+test("passive TCP trace pairs reversed replies without sending and clears on revocation", async ({
+  page,
+}) => {
+  const [intent, tx, rx] = workbenchStreamItems();
+  if (
+    intent?.kind !== "source" ||
+    intent.event.kind !== "tx_intent" ||
+    tx?.kind !== "source" ||
+    tx.event.kind !== "tx" ||
+    rx?.kind !== "source" ||
+    rx.event.kind !== "rx"
+  )
+    throw Error("Missing stream fixture");
+  const receipt = tx.event.payload;
+  const batch: StreamItem[] = [];
+  const point = (ms: number) => ({
+    ...rx.event,
+    eventSeq: String(batch.length + 1),
+    time: { ...rx.event.time, sourceMonoNs: String(ms * 1_000_000) },
+  });
+  for (const id of [1, 2]) {
+    const request = Buffer.from(`000${id}00000006010300000001`, "hex");
+    const payload = {
+      operationId: `trace-${id}`,
+      bytesBase64: request.toString("base64"),
+      byteStart: String((id - 1) * request.length),
+      byteEnd: String(id * request.length),
+    };
+    batch.push({
+      kind: "source",
+      event: { ...point(id * 2 - 1), kind: "tx_intent", payload },
+    });
+    batch.push({
+      kind: "source",
+      event: {
+        ...point(id * 2),
+        kind: "tx",
+        payload: {
+          ...receipt,
+          ...payload,
+          acceptedRanges: [{ start: payload.byteStart, end: payload.byteEnd }],
+        },
+      },
+    });
+  }
+  let offset = 0;
+  for (const [ms, hex] of [
+    [5, "0002000000050103"],
+    [6, "02002a"],
+    [9, "0001000000050103020011"],
+  ] as const) {
+    const chunk = Buffer.from(hex, "hex");
+    batch.push({
+      kind: "source",
+      event: {
+        ...point(ms),
+        kind: "rx",
+        payload: {
+          bytesBase64: chunk.toString("base64"),
+          byteStart: String(offset),
+          byteEnd: String(offset + chunk.length),
+        },
+      },
+    });
+    offset += chunk.length;
+  }
+
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  await page.evaluate<number, unknown[]>(
+    (items) => window.workbenchFixture.emitRaw(items),
+    batch,
+  );
+  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page
+    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.tools.framing"],
+  });
+  await dialog.getByText(en["workbench.trace.title"], { exact: true }).click();
+  await dialog
+    .getByRole("button", { name: en["workbench.trace.scan"] })
+    .click();
+  const result = dialog.getByRole("region", {
+    name: en["workbench.trace.result"],
+  });
+  const rows = result.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("ID 1");
+  await expect(rows.first()).toContainText("7.000 ms");
+  await expect(rows.last()).toContainText("ID 2");
+  await expect(rows.last()).toContainText("2.000 ms");
+  await expect(result).toContainText("5.000 ms");
+  const scan = dialog.getByRole("button", { name: en["workbench.trace.scan"] });
+  await dialog
+    .getByText(en["workbench.trace.title"], { exact: true })
+    .locator("..")
+    .getByLabel(en["workbench.timeline.timeout"], { exact: true })
+    .fill("3");
+  await expect(rows.first()).toContainText(en["workbench.trace.matched"]);
+  await scan.click();
+  await expect(rows.first()).toContainText(en["workbench.trace.late"]);
+  await expect(rows.last()).toContainText(en["workbench.trace.matched"]);
+  await expect(result).not.toContainText("5.000 ms");
+  await dialog.getByLabel(en["workbench.trace.start"]).fill("3");
+  await scan.click();
+  await expect(rows.first()).toContainText("ID 2");
+  await expect(rows.last()).toContainText(en["workbench.trace.orphan"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await revokeReceiveAccess(page);
+  await expect(result).toHaveCount(0);
+});
+
 test("the Modbus master timeline uses the selected Host session and shows split receive evidence", async ({
   page,
 }) => {
@@ -1709,6 +1833,9 @@ test("the Modbus master timeline uses the selected Host session and shows split 
   const dialog = page.getByRole("dialog", {
     name: en["workbench.tools.framing"],
   });
+  await expect(
+    dialog.getByText(en["workbench.trace.title"], { exact: true }),
+  ).toBeVisible();
   const title = dialog.getByText(en["workbench.timeline.title"], {
     exact: true,
   });

@@ -1,5 +1,5 @@
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useI18n } from "@/providers/i18n";
 import type { FramingFrame } from "./framing-model";
 import type { LiveFieldInput } from "./live-field-table";
@@ -18,6 +18,7 @@ const FrameTemplateTool = lazy(() => import("./frame-template-tool"));
 const CrcRecognitionTool = lazy(() => import("./crc-recognition-tool"));
 const ModbusFrameTool = lazy(() => import("./modbus-frame-tool"));
 const ModbusServerTool = lazy(() => import("./modbus-server-tool"));
+const ModbusTraceTool = lazy(() => import("./modbus-trace-tool"));
 const ModbusTimelineTool = lazy(() => import("./modbus-timeline-tool"));
 const ModbusRegisterTool = lazy(() => import("./modbus-register-tool"));
 const NmeaTool = lazy(() => import("./nmea-tool"));
@@ -49,6 +50,7 @@ export function ProtocolFieldsTool({
   onRevealSource?: ChartSourceReveal;
 }) {
   const { t } = useI18n();
+  const [traceOpen, setTraceOpen] = useState(false);
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
       <ProtocolFieldPreview
@@ -65,6 +67,29 @@ export function ProtocolFieldsTool({
       <FrameTemplateTool />
       <CrcRecognitionTool />
       <ModbusFrameTool />
+      {modbusTimeline?.feed?.sourceKey && (
+        <details
+          className="rounded-md border p-3"
+          key={modbusTimeline.feed.sourceKey}
+          onToggle={(event) => setTraceOpen(event.currentTarget.open)}
+        >
+          <summary className="cursor-pointer text-sm font-medium">
+            {t("workbench.trace.title")}
+          </summary>
+          {traceOpen && (
+            <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+              <ModbusTraceTool
+                source={{
+                  items: modbusTimeline.feed.items,
+                  target: modbusTimeline.target,
+                  configurationRevision: modbusTimeline.configurationRevision,
+                  instanceEpoch: modbusTimeline.feed.instanceEpoch,
+                }}
+              />
+            </Suspense>
+          )}
+        </details>
+      )}
       {modbusTimeline && !modbusTimeline.followOnly ? (
         <ModbusTimelineTool access={modbusTimeline} />
       ) : null}

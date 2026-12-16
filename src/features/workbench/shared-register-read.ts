@@ -22,6 +22,7 @@ import {
 } from "./modbus-transaction";
 
 export type RegisterFeed = {
+  sourceKey?: string;
   instanceEpoch: string;
   items: readonly StreamItem[];
   operations: readonly Operation[];
