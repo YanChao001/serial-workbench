@@ -64,6 +64,8 @@ Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑�
 
 ## 字节字段图表联动（VIZ-16）
 
+用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/replay-range-chart.spec.ts e2e/browser/plugins.spec.ts -g "replay chart traces|recording range|professional XY|professional spectrum" --workers=1` 复验选点。在字段折线、XY、长录制范围、插件 XY 和频谱瀑布图上，对同一位置依次右击、按中键、左击。前两次应保留当前帧、样本或时间窗，左击才切换。核对关联字节、采样时间和频谱峰值。
+
 在串口工作台扫描固定帧并填写字段定义，展开「实时字段图表」。暂停跟随可用键盘移动游标。选中图点后点「在接收视图中显示字节」，工作台在 HEX 视图中选中该帧对应的原始区间。跨接收块时核对两端事件。留存缺口会提示无法定位，撤权会清除图表。离开有改动的字段定义沿用未保存工作确认。
 
 用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/framing-tool.spec.ts e2e/browser/replay-layout.spec.ts --grep 'live field chart rolls|structured field table follows|scans only visible receive data|replay chart traces' --workers=1` 复跑。Windows x64 无头 Chromium 四项通过。实时图表的两个通道各采样 1,000,008 点，核对滚动留存、暂停、窄窗键盘游标与已淘汰来源。确认期间撤权会清除曲线、关闭独立读者并撤销待交接选区。恢复采样后所选字段值为 1 和 32,766，事件区间 `[3, 5)`、字节区间 `[4, 8)` 对应精确选中的 `00 01 7F FE`。分帧与回放同时复验字段表、压缩曲线、原始字节的双向定位、缺口和跨录制记录选区。另有 83 项定向 Vitest 通过，覆盖 64 位偏移、配置与时钟身份、缺口和留存。

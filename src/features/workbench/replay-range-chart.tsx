@@ -1,3 +1,4 @@
+import { selectPlotFrame } from "@/lib/chart-selection";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -264,15 +265,7 @@ function RangePlot({
         viewBox="0 0 640 160"
         data-surface="artwork"
         className="w-full rounded border text-primary"
-        onPointerDown={(event) => {
-          const { left, width } = event.currentTarget.getBoundingClientRect();
-          if (!width) return;
-          const ratio = Math.max(
-            0,
-            Math.min(1, (((event.clientX - left) * 640) / width - 16) / 608),
-          );
-          setCursor(windowStart + Math.round(ratio * (end - windowStart - 1)));
-        }}
+        onClick={(event) => selectPlotFrame(event, windowStart, end, setCursor)}
       >
         <line
           x1={x(cursor)}

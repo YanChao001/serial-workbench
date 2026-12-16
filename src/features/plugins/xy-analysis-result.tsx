@@ -1,3 +1,4 @@
+import { selectPlotPoint } from "@/lib/chart-selection";
 import { useId, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -113,21 +114,7 @@ function Plot({
         viewBox="0 0 370 370"
         data-surface="artwork"
         className="w-full max-w-96 rounded-md border bg-background text-primary"
-        onPointerDown={(event) => {
-          const matrix = event.currentTarget.getScreenCTM();
-          if (!matrix) return;
-          const location = new DOMPoint(
-            event.clientX,
-            event.clientY,
-          ).matrixTransform(matrix.inverse());
-          const nearest = graph.points.reduce((closest, point) =>
-            Math.hypot(point.x - location.x, point.y - location.y) <
-            Math.hypot(closest.x - location.x, closest.y - location.y)
-              ? point
-              : closest,
-          );
-          onSelect(nearest.index);
-        }}
+        onClick={(event) => selectPlotPoint(event, graph.points, onSelect)}
       >
         <path
           d="M 28 28 H 342 V 342 H 28 Z M 28 106.5 H 342 M 28 185 H 342 M 28 263.5 H 342 M 106.5 28 V 342 M 185 28 V 342 M 263.5 28 V 342"

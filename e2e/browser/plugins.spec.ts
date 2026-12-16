@@ -7,6 +7,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { checkChartSelection } from "./chart-selection";
 import type {
   NodePackageInstallation,
   NodePackageSourceKey,
@@ -1084,6 +1085,12 @@ test("professional XY displays the verified result and inspects calibrated sampl
     animations: "disabled",
   });
 
+  // Sample 9 is the unique positive X maximum in the example.
+  const peak = plot.locator("circle").nth(8);
+  await checkChartSelection(peak, () => expect(sample).toHaveValue("2"));
+  await expect(sample).toHaveValue("9");
+  await expect(result.getByText(/X #9.*58000 ns/)).toBeVisible();
+
   const corrupt = { ...reportFile(report), fingerprint: "0".repeat(64) };
   await page.evaluate(
     (value) => window.workbenchFixture.setFramingResult(value),
@@ -1258,6 +1265,19 @@ for (const { language, theme } of [
       path: testInfo.outputPath("professional-histogram-narrow.png"),
       animations: "disabled",
     });
+    const image = waterfall.getByRole("img", {
+      name: t("plugins.spectrum.waterfallImage"),
+    });
+    const position = { x: 10, y: 10 };
+    await checkChartSelection(
+      image,
+      () => expect(windowChoice).toHaveText("8000000–16000000 ns"),
+      position,
+    );
+    await expect(windowChoice).toHaveText("0–8000000 ns");
+    await expect(
+      result.getByText("250 Hz · 6.021 dB", { exact: true }),
+    ).toBeVisible();
     await windowChoice.click();
     await page
       .getByRole("option", { name: "16000000–24000000 ns", exact: true })

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { checkChartSelection } from "./chart-selection";
 import type {
   CaptureRecord,
   ReplayReadResult,
@@ -388,6 +389,14 @@ test("replay chart traces a compacted and filtered field to both original captur
   await expect(positions).toHaveText("1");
   await expect(missing).toHaveText("1 / 33 (3.03%)");
   const cursor = chart.getByRole("slider", { name: "Frame cursor" });
+  const line = chart.getByRole("img", { name: "Field value by frame order" });
+  const position = { x: 3, y: 5 };
+  await checkChartSelection(
+    line,
+    () => expect(cursor).toHaveValue("33"),
+    position,
+  );
+  await expect(cursor).toHaveValue("15");
   await cursor.press("End");
   await expect(chart.getByRole("status")).toContainText("45 V");
   for (let move = 0; move < 14; move++) await cursor.press("ArrowLeft");
@@ -544,7 +553,9 @@ test("replay chart traces a compacted and filtered field to both original captur
       window.workbenchFixture.chartArtifactSaves.at(-1),
     ),
   ).toMatchObject({ operationId: "mdf4-operation" });
-  await xy.locator("circle").last().click();
+  const lastPoint = xy.locator("circle").last();
+  await cursor.press("Home");
+  await checkChartSelection(lastPoint, () => expect(cursor).toHaveValue("15"));
   await expect(chart.getByRole("status")).toHaveText("Frame 46 · X 45 V · Y 0");
   await expect(
     chart.getByRole("button", { name: "Show Y field bytes" }),
