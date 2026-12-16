@@ -49,7 +49,7 @@ cargo build --locked -p serial-workbench-host -p serial-workbench-cli --bins
 node e2e/http-control.mjs <Host绝对路径> <CLI绝对路径> <新证据目录>
 ```
 
-HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、改参冲突、读页接续及撤权，并确认未完成的 HTTP 正文不会阻止正式 Host 退出。进程专项使用同轮且相邻的 Host 和 CLI，启动独立 profile，经继承管道取得 HTTP 入口，使用实际 CLI 授权、撤权和停止。重开时核对 Host 与 actor 保持、实例代次递增、旧凭据失效、授予范围保留以及两次进程退出。原始收据记录程序摘要，失败保留独立 profile 与进程日志。 [进程验收入口](../../e2e/http-control.mjs) · [HTTP 契约](../contracts/host-v0.md#本机-http-控制)
+HTTP 监听器用例仅接入 Virtual Echo。取得独占租约后经 `operation.cancel` 取消，分别核对取消请求成功、原操作取消、同一租约失效，再在原会话核对获准的写入、同一请求重试、改参冲突、读页接续及撤权，并确认未完成的 HTTP 正文不会阻止正式 Host 退出。进程专项使用同轮且相邻的 Host 和 CLI，启动独立 profile，经继承管道取得 HTTP 入口，使用实际 CLI 授权、撤权和停止。重开时核对 Host 与 actor 保持、实例代次递增、旧凭据失效、授予范围保留以及两次进程退出。原始收据记录程序摘要，失败保留独立 profile 与进程日志。 [进程验收入口](../../e2e/http-control.mjs) · [HTTP 契约](../contracts/host-v0.md#本机-http-控制)
 
 ## 会话配置包（CONN-06）
 
