@@ -480,7 +480,14 @@ impl ServerHandler for McpBridge {
         ));
         let execute = async {
             let connection = self.connection().await?;
-            let Some(spec) = Self::resolve_tool_on(&connection, &request.name).await? else {
+            // 随包工具在启动时分批注册。仅在调用前重读一次完整目录，绝不重放业务请求。
+            let resolved = match Self::resolve_tool_on(&connection, &request.name).await {
+                Err(error) if error.code == "CATALOG_CHANGED" => {
+                    Self::resolve_tool_on(&connection, &request.name).await
+                }
+                result => result,
+            };
+            let Some(spec) = resolved? else {
                 return Ok(None);
             };
             Self::execute_on(&connection, &spec, input.map_err(|_| invalid())?)

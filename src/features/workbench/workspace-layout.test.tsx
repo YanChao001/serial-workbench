@@ -4637,6 +4637,119 @@ it("allows an explicit trusted connection from metadata-only mode without enabli
   view.rerender(<WorkspaceLayout host={adapter} labels={labels} />);
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
+function draftOperation(id: string, epoch = "1", hostId = "host"): Operation {
+  return {
+    ...operation(id),
+    actionId: "swb.reference.fields.decode",
+    target: {
+      hostId,
+      kind: "session",
+      id: "session",
+      sessionId: "session",
+      sessionEpoch: epoch,
+    },
+    revealTarget: { pageId: "workbench" },
+  };
+}
+function draftPage(adapter: WorkbenchHost) {
+  return (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      toolLabels={workbenchLayoutLabels(createTranslator(en)).layout}
+      renderTool={(tool, context) => (
+        <p>
+          {tool} {context.revealedOperationId ?? "no draft"}
+        </p>
+      )}
+    />
+  );
+}
+
+it("waits for the same MCP protocol draft to succeed before following it once", async () => {
+  const adapter = host();
+  const draft = draftOperation("follow");
+  adapter.state.activities = [
+    {
+      ...mcpQuery("draft", "Bench assistant", "session"),
+      actionId: draft.actionId,
+      operationId: draft.operationId,
+      target: draft.target,
+      revealTarget: draft.revealTarget,
+    },
+  ];
+  adapter.state.operationSummaries = [{ ...draft, state: "running" }];
+  const view = render(draftPage(adapter));
+  fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+  fireEvent.keyDown(
+    await screen.findByRole("combobox", { name: labels.mcpClient }),
+    { key: "ArrowDown" },
+  );
+  fireEvent.click(
+    await screen.findByRole("option", { name: "Bench assistant" }),
+  );
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: labels.closeView,
+    }),
+  );
+  expect(screen.queryByText("framing follow")).not.toBeInTheDocument();
+  adapter.state = {
+    ...adapter.state,
+    operationSummaries: [{ ...draft, revision: "2" }],
+  };
+  view.rerender(draftPage(adapter));
+  expect(await screen.findByText("framing follow")).toBeInTheDocument();
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: labels.closeView,
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByText("framing follow")).not.toBeInTheDocument(),
+  );
+  adapter.state = {
+    ...adapter.state,
+    activities: [...adapter.state.activities!],
+  };
+  view.rerender(draftPage(adapter));
+  expect(screen.queryByText("framing follow")).not.toBeInTheDocument();
+});
+
+it("locates a protocol draft only in its original session and clears it after reconnect", async () => {
+  const adapter = host();
+  const current = draftOperation("current");
+  adapter.state.operationSummaries = [
+    { ...current, state: "running" },
+    draftOperation("old", "0"),
+    draftOperation("foreign", "1", "other"),
+  ];
+  const view = render(draftPage(adapter));
+  fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+  expect(
+    await screen.findByRole("button", { name: "Locate old" }),
+  ).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Locate foreign" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Locate current" })).toBeDisabled();
+  adapter.state = {
+    ...adapter.state,
+    operationSummaries: [current],
+    sessions: [{ ...session(), readOnly: true }],
+  };
+  view.rerender(draftPage(adapter));
+  expect(screen.getByRole("button", { name: "Locate current" })).toBeDisabled();
+  adapter.state = { ...adapter.state, sessions: [session()] };
+  view.rerender(draftPage(adapter));
+  fireEvent.click(screen.getByRole("button", { name: "Locate current" }));
+  expect(await screen.findByText("framing current")).toBeInTheDocument();
+  adapter.state = {
+    ...adapter.state,
+    sessions: [{ ...session(), sessionEpoch: "2" }],
+  };
+  view.rerender(draftPage(adapter));
+  expect(screen.queryByText("framing current")).not.toBeInTheDocument();
+});
+
 it("locates a safe MCP summary while operation details remain unavailable", async () => {
   const adapter = host();
   const source = operation("safe-summary");

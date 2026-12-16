@@ -20,12 +20,12 @@ pub use install::{
 };
 pub use installed::VerifiedNodeInstallation;
 pub(crate) use manager::NodePackageManager;
-pub(crate) use product::is_connection_sequence_device_scope;
 pub(crate) use product::{
     CONNECTION_SEQUENCE_ACTION, TRUSTED_SCRIPT_ACTION, fixture_parser,
     is_current_automation_archive, is_current_file_protocol_archive, is_current_websocket_archive,
     is_known_file_protocol_archive, is_product_connection_sequence,
 };
+pub(crate) use product::{is_bundled_field_decode, is_connection_sequence_device_scope};
 #[cfg(test)]
 use serial_workbench_core::NodePackageId;
 use serial_workbench_core::{

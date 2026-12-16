@@ -487,6 +487,17 @@ fn typed_input(operation: &Operation, params: Option<&JsonObject>) -> OperationI
         return redacted(OperationInputRedaction::InvalidStoredInput);
     };
     let decoded = match operation.action_id.as_str() {
+        // 只投影已按来源复核正文读取权的随包解码结果。编辑器另行校验定义和样本。
+        "swb.reference.fields.decode"
+            if operation.state == OperationState::Succeeded
+                && operation.target.kind.as_str() == "session"
+                && operation.target.session_id.as_ref() == Some(&operation.target.id)
+                && operation.target.session_epoch.is_some()
+                && matches!(operation.result, Some(ActionResult::Reference(_)))
+                && crate::node_packages::is_bundled_field_decode(operation) =>
+        {
+            decode(params).map(OperationInput::ProtocolDraft)
+        }
         "device.open" => decode(params).map(OperationInput::Open),
         "session.tx" => decode(params).map(OperationInput::Tx),
         "session.txCredential" => decode(params).map(OperationInput::CredentialTx),

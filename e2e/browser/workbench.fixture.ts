@@ -64,6 +64,7 @@ import type {
   CaptureStatusResult,
   DeviceDescriptor,
   Operation,
+  OperationInput,
 } from "@serial-workbench/contracts";
 
 export type FixtureMediaResource = {
@@ -466,6 +467,7 @@ export async function seedWorkbenchFixture(
     nodeThemes = [],
     framing,
     definitionFiles,
+    peerReceipt,
     sendHistory = false,
     manualSendReceipts = false,
     loseFirstCredentialReply = false,
@@ -490,6 +492,7 @@ export async function seedWorkbenchFixture(
     theme?: "light" | "dark";
     sharedSettings?: Partial<SharedSettings>;
     observations?: ObservationFixture;
+    peerReceipt?: { operation: Operation; input: OperationInput };
     sendHistory?: boolean;
     manualSendReceipts?: boolean;
     loseFirstCredentialReply?: boolean;
@@ -787,6 +790,7 @@ export async function seedWorkbenchFixture(
               ]
             : []),
           ...(replayScope ||
+          peerReceipt ||
           framing?.peerOperations ||
           sendHistory ||
           transferSource ||
@@ -929,6 +933,7 @@ export async function seedWorkbenchFixture(
     batchSources,
     batchDirectory,
     fileMetadata: fileMetadata ?? null,
+    peerReceipt,
     sentOperation: fixtureOperation,
     sendHistory,
     manualSendReceipts,
@@ -984,6 +989,7 @@ export async function seedWorkbenchFixture(
       batchSources,
       batchDirectory,
       fileMetadata,
+      peerReceipt,
       sentOperation,
       sendHistory,
       manualSendReceipts,
@@ -4395,6 +4401,34 @@ export async function seedWorkbenchFixture(
                     value: { operation: deviceFileOperation },
                   },
                 };
+              if (
+                peerReceipt &&
+                query.params.operationId === peerReceipt.operation.operationId
+              ) {
+                if (query.actionId === "operation.input") {
+                  if (
+                    command !== "host_raw_request" ||
+                    query.target.kind !== "host" ||
+                    query.target.id !== hostAttachment.attachment.hostId
+                  )
+                    throw new Error("Invalid peer input query");
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "operation_input",
+                      value: peerReceipt.input,
+                    },
+                  };
+                }
+                if (query.actionId === "operation.get")
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "operation",
+                      value: { operation: peerReceipt.operation },
+                    },
+                  };
+              }
               const publishedOperation =
                 query.actionId === "operation.get" &&
                 typeof query.params.operationId === "string"
@@ -5520,7 +5554,8 @@ export async function seedWorkbenchFixture(
                 }
                 if (
                   scopeId === "host.operations" &&
-                  (framing?.peerOperations ||
+                  (peerReceipt ||
+                    framing?.peerOperations ||
                     transferSource ||
                     (automation?.connectionReport &&
                       automation.state === "held") ||
@@ -5541,7 +5576,11 @@ export async function seedWorkbenchFixture(
                           scopeId,
                           position: String(operationPosition),
                         },
-                        state: { items: [] },
+                        state: {
+                          items: peerReceipt
+                            ? [operationSummary(peerReceipt.operation)]
+                            : [],
+                        },
                       },
                     },
                   };

@@ -2178,6 +2178,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ActivitySnapshot,
         OperationInputParams,
         OperationInputRedaction,
+        ProtocolDraftInput,
         OperationInput,
         TransportCapabilities,
         SessionSnapshot,

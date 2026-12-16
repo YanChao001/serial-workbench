@@ -184,6 +184,7 @@ import {
 import type { ReplayPanelProps } from "./replay-panel";
 import { useReplayComparison } from "./use-replay-comparison";
 import type { StreamPresentationLabels } from "./stream-presentation";
+import { sameTarget } from "@/lib/host-target";
 import type { OperationInputReader } from "./operation-input";
 import {
   snapshotWindowLayout,
@@ -312,6 +313,7 @@ const workbenchDialogSizes: Partial<
   offlineFixture: "large",
   liveComparison: "comparison",
 };
+type RevealedOperation = { id: string; draftTarget?: Target };
 type ActivityLocation = Pick<
   ActivitySummary,
   "operationId" | "target" | "revealTarget" | "actionId"
@@ -947,7 +949,8 @@ export function WorkspaceLayout({
         )
       ? scopedChoice.deviceId
       : "";
-  const [revealedOperationId, setRevealedOperationId] = useState<string>();
+  const [revealedOperation, setRevealedOperation] =
+    useState<RevealedOperation>();
   const suiteSessions = useContext(TestSuiteSessionsContext);
   const [suiteDraft, setSuiteDraft] = useState<TestSuiteWorkspace["draft"]>({
     definition: "",
@@ -1740,8 +1743,35 @@ export function WorkspaceLayout({
           (epoch === undefined || session.sessionEpoch === epoch),
       );
       const { pageId, panelId } = activity.revealTarget;
-      const panel = activityPanel(pageId, panelId);
+      const draft =
+        pageId === "workbench" &&
+        activity.actionId === "swb.reference.fields.decode";
+      if (draft) {
+        // 活动可能先于解析完成。摘要先于详情更新，按同一会话的终态决定是否定位。
+        const receipt =
+          state.operationSummaries.find(
+            (item) => item.operationId === activity.operationId,
+          ) ?? detail;
+        if (
+          !activity.operationId ||
+          receipt?.state !== "succeeded" ||
+          receipt.actionId !== activity.actionId ||
+          !sameTarget(receipt.target, activity.target) ||
+          !session ||
+          session.readOnly ||
+          activity.target.kind !== "session" ||
+          activity.target.id !== session.sessionId ||
+          activity.target.sessionId !== session.sessionId ||
+          activity.target.sessionEpoch !== session.sessionEpoch ||
+          activity.target.hostId !==
+            (state.devices.find((item) => item.deviceId === session.deviceId)
+              ?.hostId ?? host.connection?.attachment.hostId)
+        )
+          return;
+      }
+      const panel = draft ? "framing" : activityPanel(pageId, panelId);
       const revealedOperationId =
+        draft ||
         (panel === "replayTransmit" &&
           activity.actionId === "replay.transmit") ||
         (panel === "connectionSequence" &&
@@ -1763,11 +1793,22 @@ export function WorkspaceLayout({
         session,
         pageId,
         panel,
-        revealedOperationId,
+        operation: revealedOperationId
+          ? {
+              id: revealedOperationId,
+              draftTarget: draft ? activity.target : undefined,
+            }
+          : undefined,
         canLocate: !!session || !!panel || pageId !== "workbench",
       };
     },
-    [state.operations, state.sessions],
+    [
+      state.operations,
+      state.operationSummaries,
+      state.sessions,
+      state.devices,
+      host.connection?.attachment.hostId,
+    ],
   );
   const showObservedSession = useCallback(
     (snapshot: SessionSnapshot, recordingName?: string) => {
@@ -1816,7 +1857,7 @@ export function WorkspaceLayout({
     (
       next: WorkbenchEntry,
       returnPoint?: HTMLElement | null,
-      revealedOperationId?: string,
+      operation?: RevealedOperation,
       reviewBindingId?: string,
     ) => {
       // 新工具接管焦点，较早的打开请求完成时不能切换视图或关闭编辑器。
@@ -1827,7 +1868,7 @@ export function WorkspaceLayout({
         dialogTrigger.current = active instanceof HTMLElement ? active : null;
       }
       setSequenceRecording(undefined);
-      setRevealedOperationId(revealedOperationId);
+      setRevealedOperation(operation);
       setReviewDeviceBindingId(reviewBindingId);
       setDialog(next);
     },
@@ -1838,7 +1879,7 @@ export function WorkspaceLayout({
       if (location.session) showObservedSession(location.session);
       revealActivityPage?.(location.pageId);
       if (location.panel)
-        showDialog(location.panel, undefined, location.revealedOperationId);
+        showDialog(location.panel, undefined, location.operation);
       else setDialog(null);
     },
     [revealActivityPage, showDialog, showObservedSession],
@@ -4583,7 +4624,13 @@ export function WorkspaceLayout({
                     : session,
                 beforeReplace,
                 snapshotWorkspace,
-                revealedOperationId,
+                revealedOperationId:
+                  !revealedOperation?.draftTarget ||
+                  (!session?.readOnly &&
+                    target &&
+                    sameTarget(target, revealedOperation.draftTarget))
+                    ? revealedOperation?.id
+                    : undefined,
                 sequenceRecording:
                   dialog === "commandSequence" ? sequenceRecording : undefined,
                 observeFileTransfer:

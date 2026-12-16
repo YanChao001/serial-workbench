@@ -57,6 +57,14 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 - `queued_debug_snapshot_requires_its_business_actor_at_delivery`、`queued_sensitive_event_is_denied_after_revoke_before_delivery` 和 `queued_delta_cannot_revive_after_revoke_and_reauthorize_before_writer_runs` 覆盖快照、事件和增量。重新授权不能恢复旧队列。
 - `file_read_reply_stops_writing_sensitive_bytes_after_revocation` 检查在途文件回复，`operation_metadata_uses_tx_backend_failure_code_without_revealing_content` 检查操作摘要仅披露允许的错误码。
 
+#### 外部协议草案（FUT-01）
+
+按[调用示例](../development.md#从-mcp-预览协议草案)检查声明式草案。使用固定 Node 和 Virtual Echo，`SWB_NODE_RUNTIME_TEST_ROOT` 指向含 `runtime/` 的已验证运行时目录。
+
+- `cargo test --locked -p serial-workbench-mcp --test stdio_roundtrip native_node_mcp_protocol_draft_roundtrip -- --ignored` 用官方 SDK 发现随包工具，提交两字节样本，核对已完成操作的 `operation.input` 返回对应定义、格式和样本。
+- Host 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 覆盖 JSON、YAML、无效定义报告、无权读取及原插件结果。工作台组件测试核对同一会话跨代、运行中转为成功、重复投影、晚结果、用户编辑和采纳前撤权。
+- `pnpm test:ui e2e/browser/protocol-draft.spec.ts --workers=1` 从受控活动列表定位，核对样本值 42、窄窗口换行、两次读取、编辑器焦点与零发送。该用例使用受控回执，真实 MCP 与 Node 由上两项验证。
+
 ### 受控高吞吐短测（PERF-01）
 
 在根目录运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::controlled_capture_rate::records_and_reads_three_payload_rates -- --exact --ignored --nocapture --test-threads=1`。只需本机临时目录和内存对端，无需物理串口、浏览器或签名包。[短测实现](../../crates/host/tests/support/controlled_capture_rate.rs)复用受控设备、IPC 和[录制读回](../../crates/host/tests/support/paired_browser_recording.rs)。

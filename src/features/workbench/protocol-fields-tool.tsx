@@ -6,6 +6,7 @@ import type { LiveFieldInput } from "./live-field-table";
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { ModbusTransactionAccess } from "./modbus-transaction";
 import type { ModbusSlaveAccess } from "./modbus-server-tool";
+import type { OperationInputReader } from "./operation-input";
 import type { ProtocolDefinitionFileAccess } from "./protocol-definition-file";
 import type {
   ChartSourceReveal,
@@ -27,6 +28,8 @@ export function ProtocolFieldsTool({
   inspection,
   liveFields,
   workspaceChart,
+  draftOperationId,
+  readOperationInput,
   fileAccess,
   modbusTimeline,
   modbusSlave,
@@ -37,6 +40,8 @@ export function ProtocolFieldsTool({
   inspection?: FramingInspection;
   liveFields?: LiveFieldInput;
   workspaceChart?: WorkspaceChartBinding;
+  draftOperationId?: string;
+  readOperationInput?: OperationInputReader;
   fileAccess?: ProtocolDefinitionFileAccess;
   modbusTimeline?: ModbusTransactionAccess;
   modbusSlave?: ModbusSlaveAccess;
@@ -47,6 +52,8 @@ export function ProtocolFieldsTool({
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
       <ProtocolFieldPreview
+        draftOperationId={draftOperationId}
+        readOperationInput={readOperationInput}
         frames={frames}
         workspaceChart={workspaceChart}
         fileAccess={fileAccess}

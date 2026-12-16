@@ -29,7 +29,13 @@ async fn virtual_host(server: &HostServer) -> Host {
 }
 
 async fn all_tools(sdk: &rmcp::Peer<rmcp::RoleClient>) -> (Vec<rmcp::model::Tool>, Option<String>) {
-    let mut page = sdk.list_tools(None).await.unwrap();
+    try_all_tools(sdk).await.unwrap()
+}
+
+async fn try_all_tools(
+    sdk: &rmcp::Peer<rmcp::RoleClient>,
+) -> Result<(Vec<rmcp::model::Tool>, Option<String>), rmcp::ServiceError> {
+    let mut page = sdk.list_tools(None).await?;
     let first_cursor = page.next_cursor.clone();
     let mut tools = Vec::new();
     let mut names = std::collections::HashSet::new();
@@ -54,10 +60,9 @@ async fn all_tools(sdk: &rmcp::Peer<rmcp::RoleClient>) -> (Vec<rmcp::model::Tool
             .list_tools(Some(
                 PaginatedRequestParams::default().with_cursor(Some(cursor)),
             ))
-            .await
-            .unwrap();
+            .await?;
     }
-    (tools, first_cursor)
+    Ok((tools, first_cursor))
 }
 
 async fn check_host_catalog(
@@ -168,7 +173,7 @@ async fn tool_input(
         CallToolRequestParams::new(name).with_arguments(input.as_object().unwrap().clone()),
     )
     .await
-    .unwrap()
+    .unwrap_or_else(|error| panic!("{action}: {error:?}"))
 }
 
 async fn settled(
@@ -393,8 +398,52 @@ impl StdioTools {
     }
 }
 
+#[tokio::test]
+#[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_mcp_protocol_draft_roundtrip() {
+    with_virtual_session(
+        VirtualBackend::Bundled,
+        vec!["device.modify".into(), "content.read".into()],
+        check_protocol_draft,
+    )
+    .await;
+}
+
+async fn check_protocol_draft(tools: StdioTools, session: Target, _: U64) {
+    let definition = r#"{"version":"1","byteLength":2,"fields":[{"id":"rpm","kind":"integer","byteOffset":0,"width":2,"order":"big","signed":false}]}"#;
+    let params =
+        serde_json::json!({"definition":definition,"definitionFormat":"json","bytesBase64":"ACo="});
+    let operation = tools
+        .invoke(
+            &session,
+            "swb.reference.fields.decode",
+            params.clone(),
+            None,
+        )
+        .await;
+    assert_eq!(operation.state, OperationState::Succeeded, "{operation:?}");
+    assert!(matches!(operation.result, Some(ActionResult::Reference(_))));
+    let input = tool(
+        &tools.peer,
+        "operation.input",
+        &tools.host,
+        serde_json::json!({"operationId":operation.operation_id}),
+        None,
+    )
+    .await;
+    assert_eq!(
+        input.structured_content,
+        Some(serde_json::json!({"kind":"protocol_draft","value":params}))
+    );
+}
+
+enum VirtualBackend {
+    Injected(TransportOpener),
+    Bundled,
+}
+
 async fn with_virtual_session<F: Future<Output = ()> + Send + 'static>(
-    opener: TransportOpener,
+    backend: VirtualBackend,
     permissions: Vec<String>,
     check: impl FnOnce(StdioTools, Target, U64) -> F + Send + 'static,
 ) {
@@ -413,18 +462,42 @@ async fn with_virtual_session<F: Future<Output = ()> + Send + 'static>(
         session_id: None,
         session_epoch: None,
     };
-    // 只允许打开注入的逻辑回显端，不启动系统串口发现。
-    let host = Host::with_runtime(
-        server.store(),
-        auth.clone(),
-        Arc::new(SystemClock::new().unwrap()),
-        Arc::new(move |device, config| {
-            assert_eq!(device.as_str(), "virtual:echo");
-            opener(device, config)
-        }),
-    )
-    .await
-    .unwrap();
+    let bundled = matches!(backend, VirtualBackend::Bundled);
+    let host = match backend {
+        VirtualBackend::Injected(opener) => Host::with_runtime(
+            server.store(),
+            auth.clone(),
+            Arc::new(SystemClock::new().unwrap()),
+            Arc::new(move |device, config| {
+                assert_eq!(device.as_str(), "virtual:echo");
+                opener(device, config)
+            }),
+        )
+        .await
+        .unwrap(),
+        VirtualBackend::Bundled => {
+            use serial_workbench_host::node_runtime::{NodeRuntimeLimits, verify_node_runtime};
+            let root =
+                std::path::PathBuf::from(std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap());
+            let runtime = verify_node_runtime(
+                &root,
+                &NodeRuntimeLimits::default(),
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .unwrap();
+            let startup =
+                serial_workbench_ipc::startup_config::resolve(Some(directory.path().into()))
+                    .unwrap();
+            Host::with_bundled_virtual_devices(
+                server.store(),
+                auth.clone(),
+                startup.snapshot(),
+                runtime,
+            )
+            .await
+            .unwrap()
+        }
+    };
     let (stop, done) = oneshot::channel();
     let running = tokio::spawn(async move {
         server
@@ -456,6 +529,31 @@ async fn with_virtual_session<F: Future<Output = ()> + Send + 'static>(
         host: host_target.clone(),
     };
     let checked = tokio::spawn(async move {
+        if bundled {
+            // Host 已接纳连接时，随包动作可能仍在异步登记。
+            tokio::time::timeout(Duration::from_secs(30), async {
+                loop {
+                    match try_all_tools(&tools.peer).await {
+                        Ok((catalog, _)) => {
+                            if catalog.iter().any(|tool| {
+                                tool.name == "swb_swb_x2E_reference_x2E_fields_x2E_decode"
+                            }) {
+                                break;
+                            }
+                        }
+                        Err(rmcp::ServiceError::McpError(error))
+                            if error
+                                .data
+                                .as_ref()
+                                .is_some_and(|value| value["code"] == "CATALOG_CHANGED") => {}
+                        Err(error) => panic!("catalog: {error:?}"),
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+            .await
+            .expect("bundled field decoder did not register");
+        }
         let device = Target {
             kind: ResourceKind::try_from("device").unwrap(),
             id: id("virtual:echo"),
@@ -496,7 +594,7 @@ async fn with_virtual_session<F: Future<Output = ()> + Send + 'static>(
 #[tokio::test]
 async fn sdk_stdio_virtual_line_control_reports_readback_conflict_and_recovery() {
     with_virtual_session(
-        serial_workbench_host::device::DeviceService::virtual_opener(),
+        VirtualBackend::Injected(serial_workbench_host::device::DeviceService::virtual_opener()),
         vec!["device.modify".into()],
         |tools, session, mut revision| async move {
             // 两次硬件流控分别占用一条线，另一条可置位。关闭流控后两条都可复位。
@@ -662,7 +760,7 @@ async fn sdk_stdio_cancel_during_partial_configuration_preserves_readback_and_bl
     let (resume, release) = std::sync::mpsc::channel();
     let (opener, effects) = observed_echo(Some((entered, release)));
     with_virtual_session(
-        opener,
+        VirtualBackend::Injected(opener),
         vec!["device.modify".into(), "content.read".into()],
         move |tools, session, revision| async move {
             let actual = SerialConfiguration {
@@ -732,7 +830,7 @@ async fn sdk_stdio_read_only_blocks_writes_and_controls_until_explicit_release()
 
     let (opener, effects) = observed_echo(None);
     with_virtual_session(
-        opener,
+        VirtualBackend::Injected(opener),
         vec!["device.modify".into(), "content.read".into()],
         move |tools, session, revision| async move {
             let lock = tools.invoke(
@@ -795,7 +893,7 @@ async fn sdk_stdio_queue_timeout_does_not_write_after_exclusive_lease_release() 
 
     let (opener, effects) = observed_echo(None);
     with_virtual_session(
-        opener,
+        VirtualBackend::Injected(opener),
         vec!["device.modify".into(), "content.read".into()],
         move |tools, session, _| async move {
             // acquire 在持租期间保持运行，以会话读回作为取得租约的依据。

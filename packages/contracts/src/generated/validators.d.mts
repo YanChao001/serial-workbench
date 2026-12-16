@@ -248,6 +248,7 @@ import type {
   PositiveU64,
   Progress,
   ProtocolBatchFiles,
+  ProtocolDraftInput,
   ProtocolVersion,
   PurgeDirection,
   PurgeOutcome,
@@ -1106,6 +1107,9 @@ export declare function validateProgress(value: unknown): value is Progress;
 export declare function validateProtocolBatchFiles(
   value: unknown,
 ): value is ProtocolBatchFiles;
+export declare function validateProtocolDraftInput(
+  value: unknown,
+): value is ProtocolDraftInput;
 export declare function validateProtocolVersion(
   value: unknown,
 ): value is ProtocolVersion;
