@@ -1,3 +1,4 @@
+import { FirmwareSymbols } from "./firmware-symbols";
 import type {
   ReaderGap,
   SourceGap,
@@ -43,7 +44,8 @@ function describeBytes(value: GapBytes, labels: DiagnosticLabels) {
   return value.unknown ? bytes + " · " + labels.partialGapBytes : bytes;
 }
 
-type DiagnosticMode = "overview" | "open" | "encoding" | "loss" | "disconnect";
+type DiagnosticMode =
+  "overview" | "open" | "encoding" | "loss" | "disconnect" | "symbols";
 
 export type DiagnosticLabels = Record<
   | "diagnostics"
@@ -91,6 +93,7 @@ export type DiagnosticLabels = Record<
   | "encodingProblem"
   | "lossProblem"
   | "disconnectProblem"
+  | "symbolsProblem"
   | "noOpenFailure"
   | "currentEncoding"
   | "detectedEncoding"
@@ -399,6 +402,7 @@ export function DiagnosticPanel({
     encoding: [],
     loss: [streamCode],
     disconnect: [reconnectCode],
+    symbols: [],
   }[mode].filter((code): code is string => Boolean(code));
   const technical = [...new Set(codes)].join("\n");
   const retry =
@@ -454,11 +458,12 @@ export function DiagnosticPanel({
             { value: "encoding", label: labels.encodingProblem },
             { value: "loss", label: labels.lossProblem },
             { value: "disconnect", label: labels.disconnectProblem },
+            { value: "symbols", label: labels.symbolsProblem },
           ]}
         />
       </div>
-      {children}
-      {(focusedDevice || labels.connectionState) && (
+      {mode === "symbols" ? <FirmwareSymbols /> : children}
+      {mode !== "symbols" && (focusedDevice || labels.connectionState) && (
         <dl className="workbench-diagnostic-facts">
           {focusedDevice && (
             <>

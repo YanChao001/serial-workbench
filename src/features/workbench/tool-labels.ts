@@ -381,6 +381,7 @@ export function workbenchToolLabels(t: Translate) {
     encodingProblem: t("workbench.guide.encodingProblem"),
     lossProblem: t("workbench.guide.lossProblem"),
     disconnectProblem: t("workbench.guide.disconnectProblem"),
+    symbolsProblem: t("workbench.guide.symbolsProblem"),
     noOpenFailure: t("workbench.guide.noOpenFailure"),
     currentEncoding: t("workbench.guide.currentEncoding"),
     detectedEncoding: t("workbench.guide.detectedEncoding"),

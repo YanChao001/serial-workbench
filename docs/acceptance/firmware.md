@@ -1,12 +1,36 @@
-# 固件烧录验收
+# 固件诊断与烧录验收
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[Windows esptool 单固件烧录](#windows-esptool-单固件烧录xfer-07) · [macOS esptool](#macos-esptool-独立签名扩展auto-18xfer-07) · [整片读回](#macos-esptool-默认-stub-写入与整片读回) · [Linux esptool 签名参考包](#linux-esptool-签名参考包auto-18xfer-07) · [Windows AVRDUDE 串口单固件烧录](#windows-avrdude-串口单固件烧录xfer-07) · [Linux AVRDUDE 签名参考包](#linux-avrdude-签名参考包xfer-07)
+[离线固件解码](#离线固件解码diag-07) · [Windows esptool 单固件烧录](#windows-esptool-单固件烧录xfer-07) · [macOS esptool](#macos-esptool-独立签名扩展auto-18xfer-07) · [整片读回](#macos-esptool-默认-stub-写入与整片读回) · [Linux esptool 签名参考包](#linux-esptool-签名参考包auto-18xfer-07) · [Windows AVRDUDE 串口单固件烧录](#windows-avrdude-串口单固件烧录xfer-07) · [Linux AVRDUDE 签名参考包](#linux-avrdude-签名参考包xfer-07)
 
 [macOS 原生工作台烧录](#macos-原生工作台烧录auto-18xfer-07) · [Windows BOSSA 串口单固件烧录](#windows-bossa-串口单固件烧录xfer-07) · [Linux BOSSA 签名参考包](#linux-bossa-签名参考包auto-18xfer-07) · [Windows USB DFU 目标发现](#windows-usb-dfu-目标发现auto-18xfer-07) · [Linux USB DFU 烧录与独立读回](#linux-usb-dfu-烧录与独立读回auto-18xfer-07)
 
 [Windows 工作台 OpenOCD](#windows-工作台-openocdauto-18xfer-07) · [Linux OpenOCD 探测与写入读回](#linux-openocd-探测与写入读回auto-18xfer-07) · [macOS 签名串口配方](#macos-签名串口配方auto-18xfer-07) · [工作台烧录配方发现与确认](#工作台烧录配方发现与确认auto-18xfer-07) · [五种烧录工具的离线市场整理](#五种烧录工具的离线市场整理auto-18xfer-07)
+
+## 离线固件解码（DIAG-07）
+
+打开「工作区菜单 → 故障定位 → 检查项 → 固件崩溃解码」，选择含符号的固件 ELF 和 UTF-8 文本记录，点击「核对并解码」。无需连接设备。记录第一项取自发生故障的构建所归档的**完整 ELF** 的 SHA-256，后续填 1–256 个十六进制链接地址，按空格或换行分隔。不要用当前候选文件的摘要替换原记录来消除不匹配。示例记录如下。
+
+```text
+96f195b0cb3d0ac9200d054246571787d4ccd2f6e21ce86647904dbfb798bda5
+0x1014 0x1040 0x1054 0x1014
+```
+
+- 支持有节表、未压缩的小端 ELF32 可执行文件（≤64 MiB）和文本记录（≤16 KiB）。直接查链接地址，不校正运行时重定位或返回地址。仅在已知函数范围内显示偏移，行表缺失或不支持时保留可核对的函数。数据留在本地。
+- [自有 RISC-V 样本](../../scripts/fixtures/symbol-demo.c)使用 Clang/LLD 22.1.8 生成。[固定镜像](../../scripts/fixtures/symbol-demo.base64)按 Base64 解码即可使用。以下命令在仓库根目录复核，重新编译可能改变摘要。
+
+```sh
+node -e "const fs=require('node:fs');fs.writeFileSync('symbol-demo.elf',Buffer.from(fs.readFileSync('scripts/fixtures/symbol-demo.base64','utf8'),'base64'),{flag:'wx'})"
+llvm-nm -n -S symbol-demo.elf
+llvm-symbolizer --obj=symbol-demo.elf 0x1014 0x1040 0x1054
+node --test scripts/firmware-symbols.test.mjs
+pnpm test:ui e2e/browser/firmware-symbols.spec.ts
+```
+
+- 样本编译参数为 `clang --target=riscv32-none-elf -march=rv32i -mabi=ilp32 -g -gdwarf-4 '-fdebug-compilation-dir=.' -ffreestanding -nostdlib -O0 '-Wl,-e,sample,--image-base=0,-Ttext=0x1000,-N' -o rebuilt.elf scripts/fixtures/symbol-demo.c`。
+- 核对第 1 行结果为 `increment +0x14`、源文件第 2 行，第 2 行结果为 `sample +0x14`、源文件第 6 行。函数结束地址 `0x1054` 显示未知，重复地址保留原序。替换同名不同内容的文件后旧结果消失，摘要不符时不显示任何映射。
+- 本轮验证通用模块与浏览器工作台。独立随包 Node 动作、芯片专用 ESP backtrace 格式和实际设备样本另验。
 
 ## Windows esptool 单固件烧录（XFER-07）
 
