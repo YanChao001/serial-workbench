@@ -12,6 +12,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { HostContextValue } from "@/providers/host-context";
+import { AnnotationText } from "./log-diagnoses";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import type { StreamBookmark } from "./stream-location";
@@ -182,7 +183,7 @@ export function SessionAnnotationDialog({
                     {t("workbench.locationEvent")} {eventSeq} ·{" "}
                     <bdi>{actorId}</bdi>
                   </span>
-                  <bdi>{text}</bdi>
+                  <AnnotationText text={text} />
                 </Button>
               </li>
             ))}

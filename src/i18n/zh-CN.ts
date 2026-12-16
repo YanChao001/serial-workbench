@@ -899,6 +899,11 @@ export const zhCN = {
     "发送目标或权限已变更。请在可写会话中重新选择字节。",
   "workbench.contextSendError": "无法确认写入。再次发送前请查看原操作。",
   "workbench.annotations": "会话标注",
+  "workbench.diagnosisCause": "可能原因",
+  "workbench.diagnosisSteps": "建议验证步骤 · 仅供手动核对",
+  "workbench.diagnosisLoad": "读取共享日志诊断",
+  "workbench.diagnosisEmpty": "当前会话暂无共享诊断。",
+  "workbench.diagnosisSample": "查看样本",
   "workbench.annotationHint":
     "可读取会话的用户都能查看标注。仅保留最近 64 条，原事件过期或会话结束后清除。",
   "workbench.annotationText": "标注内容",
