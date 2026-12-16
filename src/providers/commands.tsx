@@ -79,6 +79,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     Map<symbol, readonly AppCommand[]>
   >(() => new Map());
   const running = useRef(new Set<string>());
+  const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const revealActivityPage = useCallback(
     (pageId: string) => {
       const path = pageId === "workbench" ? "/" : `/${pageId}`;
@@ -374,6 +375,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       execute,
       register,
       paletteOpen: overlay !== null,
+      paletteReturnFocus,
       shortcutHelp: overlay === "shortcuts",
       changeShortcut,
       globalSend,

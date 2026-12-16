@@ -42,6 +42,7 @@ export function CommandPalette() {
     <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>
       <DialogContent
         ref={content}
+        returnFocusRef={context.paletteReturnFocus}
         tabIndex={-1}
         className="gap-0 overflow-hidden p-0 sm:max-w-xl"
         closeLabel={t("common.close")}
@@ -49,6 +50,8 @@ export function CommandPalette() {
           if (!isInitialShortcutPress(event)) event.preventDefault();
         }}
         onOpenAutoFocus={(event) => {
+          if (context.paletteReturnFocus)
+            context.paletteReturnFocus.current = null;
           if (!content.current) return;
           event.preventDefault();
           focusSearch(content.current);

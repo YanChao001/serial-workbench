@@ -559,6 +559,7 @@ export const en = {
   "workbench.devices": "Devices",
   "workbench.refresh": "Refresh",
   "workbench.open": "Open",
+  "workbench.focusAction": "Focus: {name}",
   "workbench.openResetHint":
     "Opening this port may change DTR or RTS and reset some devices.",
   "workbench.opening": "Opening",

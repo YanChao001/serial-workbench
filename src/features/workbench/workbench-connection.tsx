@@ -251,7 +251,97 @@ export function WorkbenchConnection({
   }, [disabled, onDeviceListOpenChange]);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const menuOpensDialog = useRef(false);
-  const register = useContext(CommandsContext)?.register;
+  const commands = useContext(CommandsContext);
+  const register = commands?.register;
+  const paletteReturnFocus = commands?.paletteReturnFocus;
+  const actionButton = useRef<HTMLButtonElement | null>(null);
+  const stopping = reconnectPending(reconnect) || stoppingReconnect;
+  const reviewing = reconnect?.state === "requires_rebind";
+  const disconnecting =
+    closing ||
+    (session?.state === "open" &&
+      session.deviceId === deviceId &&
+      session.sessionId === viewSessionId);
+  const openLabel = labels.open + " " + (deviceName(device) ?? "");
+  const reviewLabel = t("workbench.reconnect.reviewDevice");
+  const stopDisabled = !canStopReconnect || stoppingReconnect;
+  const reviewDisabled = !toolsAvailable || disabled;
+  const restoreDisabled = disabled || opening !== null || devicesStale;
+  const openDisabled = restoreDisabled || !device;
+  const menuLabel = toolLabels?.more ?? labels.expand;
+  // 关闭会话已有 Host 目录命令。设备操作只定位按钮，保留显式确认。
+  function connectionAction() {
+    if (recordedPeer) return;
+    if (recovery)
+      return recovery.busy
+        ? undefined
+        : { name: recovery.label, icon: RotateCw };
+    if (stopping)
+      return stopDisabled ? undefined : { name: stopLabel, icon: CircleStop };
+    if (reviewing)
+      return reviewDisabled ? undefined : { name: reviewLabel, icon: Usb };
+    if (disconnecting) {
+      if (canRestoreAccess && !restoreDisabled && !closing)
+        return {
+          name: menuLabel + " · " + labels.restoreAccess,
+          icon: Plug,
+          menu: true,
+        };
+      return;
+    }
+    if (!device || disabled || opening !== null) return;
+    return {
+      name: openLabel,
+      icon: Plug,
+      reason: devicesStale ? t("workbench.tools.deviceListStale") : undefined,
+    };
+  }
+  const action = connectionAction();
+  const focusAction = action?.name;
+  const focusMenu = action?.menu;
+  const focusIcon = action?.icon;
+  const unavailableReason = action?.reason;
+  const focusLabel =
+    focusAction && t("workbench.focusAction", { name: focusAction });
+  useLayoutEffect(() => {
+    const button = focusMenu ? menuTrigger.current : actionButton.current;
+    if (!button || !register || !focusAction || !focusLabel) return;
+    const unregister = registerScopedCommands(register, [
+      {
+        id: "workbench:focusConnectionAction",
+        group: "tools",
+        labelKey: "commands.groupTools",
+        label: focusLabel,
+        icon: focusIcon,
+        keywords: [deviceId, focusAction],
+        unavailableReason,
+        run: () => {
+          if (!button.isConnected || button.disabled) return;
+          if (paletteReturnFocus) paletteReturnFocus.current = button;
+          else button.focus();
+        },
+      },
+    ]);
+    return () => {
+      if (paletteReturnFocus?.current === button)
+        paletteReturnFocus.current = null;
+      unregister();
+    };
+  }, [
+    register,
+    paletteReturnFocus,
+    focusLabel,
+    focusAction,
+    focusIcon,
+    focusMenu,
+    unavailableReason,
+    deviceId,
+    device?.fingerprint,
+    connectionScope,
+    viewCommandScope,
+    session?.sessionId,
+    session?.sessionEpoch,
+  ]);
   const saveLabel = toolLabels?.saveCurrentLayout ?? labels.saveDrafts;
   const viewActions = useRef({ onSave, onCloseAllViews, onCloseOtherViews });
   useLayoutEffect(() => {
@@ -688,6 +778,7 @@ export function WorkbenchConnection({
           {recovery ? (
             <WorkbenchIconButton
               variant="outline"
+              ref={actionButton}
               label={recovery.label}
               disabled={recovery.busy}
               aria-busy={recovery.busy}
@@ -695,17 +786,18 @@ export function WorkbenchConnection({
             >
               <RotateCw aria-hidden="true" />
             </WorkbenchIconButton>
-          ) : reconnectPending(reconnect) || stoppingReconnect ? (
+          ) : stopping ? (
             <WorkbenchIconButton
               variant="outline"
               className="workbench-device-action"
+              ref={actionButton}
               label={stopLabel}
               tooltip={
                 reconnectText ? `${reconnectText} · ${stopLabel}` : stopLabel
               }
               aria-description={reconnectText}
               aria-busy={stoppingReconnect || undefined}
-              disabled={!canStopReconnect || stoppingReconnect}
+              disabled={stopDisabled}
               onClick={onStopReconnect}
             >
               {stoppingReconnect ? (
@@ -717,22 +809,20 @@ export function WorkbenchConnection({
                 <CircleStop aria-hidden="true" />
               )}
             </WorkbenchIconButton>
-          ) : reconnect?.state === "requires_rebind" ? (
+          ) : reviewing ? (
             <WorkbenchIconButton
               variant="outline"
               className="workbench-device-action"
-              label={t("workbench.reconnect.reviewDevice")}
+              ref={actionButton}
+              label={reviewLabel}
               tooltip={reconnectText}
               aria-description={reconnectText}
-              disabled={!toolsAvailable || disabled}
+              disabled={reviewDisabled}
               onClick={(event) => onReviewReconnectBinding(event.currentTarget)}
             >
               <Usb aria-hidden="true" />
             </WorkbenchIconButton>
-          ) : closing ||
-            (session?.state === "open" &&
-              session.deviceId === deviceId &&
-              session.sessionId === viewSessionId) ? (
+          ) : disconnecting ? (
             <WorkbenchIconButton
               label={closing ? labels.closing : labels.closeSession}
               tooltip={closing ? labels.closing : labels.disconnect}
@@ -758,8 +848,9 @@ export function WorkbenchConnection({
               className="workbench-device-action"
               aria-busy={opening === deviceId || undefined}
               aria-description={openDescription}
-              disabled={opening !== null || disabled || !device || devicesStale}
-              label={labels.open + " " + (deviceName(device) ?? "")}
+              ref={actionButton}
+              disabled={openDisabled}
+              label={openLabel}
               tooltip={
                 opening
                   ? labels.opening
@@ -837,10 +928,7 @@ export function WorkbenchConnection({
       <div className="workbench-view-tabs">{viewTabs}</div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <WorkbenchIconButton
-            ref={menuTrigger}
-            label={toolLabels?.more ?? labels.expand}
-          >
+          <WorkbenchIconButton ref={menuTrigger} label={menuLabel}>
             <MoreHorizontal aria-hidden="true" />
           </WorkbenchIconButton>
         </DropdownMenuTrigger>
@@ -865,10 +953,7 @@ export function WorkbenchConnection({
             </DropdownMenuItem>
           ))}
           {canRestoreAccess && (
-            <DropdownMenuItem
-              disabled={disabled || opening !== null || devicesStale}
-              onSelect={onOpen}
-            >
+            <DropdownMenuItem disabled={restoreDisabled} onSelect={onOpen}>
               <Plug aria-hidden="true" />
               {opening === deviceId
                 ? labels.restoringAccess

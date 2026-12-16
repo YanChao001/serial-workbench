@@ -3417,6 +3417,64 @@ it("waits for a fresh grant before rearming the global send shortcut and retires
   expect(adapter.send).toHaveBeenCalledOnce();
 });
 
+it("revokes the palette focus target on device expiry and recovery changes without opening or retrying", async () => {
+  const adapter = host();
+  adapter.state.sessions = [];
+  const retry = vi.fn();
+  const active = new Set<readonly AppCommand[]>();
+  const commands = commandContext((items) => {
+    active.add(items);
+    return () => {
+      active.delete(items);
+    };
+  });
+  const focus: { current: HTMLElement | null } = { current: null };
+  commands.paletteReturnFocus = focus;
+  const content = (busy?: boolean) => (
+    <CommandsContext.Provider value={commands}>
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        connectionRecovery={
+          busy === undefined
+            ? undefined
+            : { busy, label: "Retry connection", onRetry: retry }
+        }
+      />
+    </CommandsContext.Provider>
+  );
+  const find = () =>
+    [...active]
+      .flat()
+      .find((item) => item.id === "workbench:focusConnectionAction");
+  const view = render(content());
+  const open = await screen.findByRole("button", {
+    name: "Open Virtual serial",
+  });
+  await waitFor(() => expect(find()).toBeDefined());
+  const old = find()!;
+  await act(() => old.run());
+  expect(focus.current).toBe(open);
+  adapter.state = { ...adapter.state, devicesStale: true };
+  view.rerender(content());
+  expect(find()?.unavailableReason).toBeTruthy();
+  expect(commandAvailable(find()!)).toBe(false);
+  expect(commandAvailable(old)).toBe(false);
+  await act(() => old.run());
+  expect(focus.current).toBeNull();
+  view.rerender(content(false));
+  const restore = find()!;
+  await act(() => restore.run());
+  expect(focus.current).toBe(
+    screen.getByRole("button", { name: "Retry connection" }),
+  );
+  view.rerender(content(true));
+  expect(find()).toBeUndefined();
+  await act(() => restore.run());
+  expect(focus.current).toBeNull();
+  expect(adapter.open).not.toHaveBeenCalled();
+  expect(retry).not.toHaveBeenCalled();
+});
 it("invalidates view commands when the tab selection or workspace revision changes", async () => {
   const adapter = host();
   const save = vi.fn().mockResolvedValue(undefined);

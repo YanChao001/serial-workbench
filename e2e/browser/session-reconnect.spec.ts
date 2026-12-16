@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { quickActions } from "./quick-actions";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
   DeviceDescriptor,
@@ -439,7 +440,14 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   await expect(
     page.getByRole("button", { name: "Freeze", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Workspace menu" }).click();
+  const opens = () => page.evaluate(() => window.workbenchFixture.connectCalls);
+  const beforeRestore = await opens();
+  await quickActions(page)("Focus: Workspace menu · Restore connection access");
+  await expect(
+    page.getByRole("button", { name: "Workspace menu" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect(await opens()).toEqual(beforeRestore);
   await expect(
     page.getByRole("menuitem", { name: "Restore connection access" }),
   ).toBeVisible();
@@ -452,7 +460,17 @@ for (const phase of ["waiting", "attempting"] as const) {
   }) => {
     await openSerial(page);
     const stop = await waitForRetry(page, phase);
-    await stop.click();
+    await quickActions(page)("Focus: Stop reconnecting");
+    await expect(stop).toBeFocused();
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          ({ actionId }) => actionId === "session.close",
+        ),
+      ),
+    ).toEqual([]);
+    if (phase === "waiting") await page.keyboard.press("Enter");
+    else await stop.click();
     const stopping = page.getByRole("button", { name: "Stopping reconnect" });
     await expect(stopping).toBeDisabled();
     await expect(stopping).toHaveAttribute("aria-busy", "true");
@@ -587,7 +605,9 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
     .fill("B");
   await expect(send).toBeDisabled();
   await checkStartup(true);
-  await review.click();
+  await quickActions(page)("Focus: " + en["workbench.reconnect.reviewDevice"]);
+  await expect(review).toBeFocused();
+  await page.keyboard.press("Enter");
   await saveOriginalBinding(page);
   await expect(open).toBeEnabled();
   await checkStartup(false);
