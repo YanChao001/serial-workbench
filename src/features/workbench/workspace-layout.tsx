@@ -3515,7 +3515,12 @@ export function WorkspaceLayout({
         devices={state.devices}
         deviceId={deviceId}
         deviceListOpen={deviceListOpen}
-        onDeviceListOpenChange={setDeviceListOpen}
+        onDeviceListOpenChange={(open) => {
+          // 重选默认项不会触发值变更，展开时先保留本视图的目标，避免刷新重排后指向另一台设备。
+          if (open && deviceId && !scopedChoice && !session && !viewDevice)
+            setDeviceChoice({ owner: choiceScope, deviceId });
+          setDeviceListOpen(open);
+        }}
         presets={presets}
         activePreset={activePreset}
         presetUnavailable={(preset) =>

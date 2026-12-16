@@ -213,18 +213,20 @@ private final class Picker {
             let matches = walk(panel.element, includingPanels: false).filter {
                 fileEntryRoles.contains(role($0)) && labels($0).contains(name)
             }
-            let positions = matches.compactMap { item -> (AXUIElement, CGPoint, CGRect?)? in
+            let positions = matches.compactMap { item -> (AXUIElement, CGRect, CGRect?)? in
                 guard let rect = self.bounds(item) else { return nil }
-                return (item, CGPoint(x: rect.midX, y: rect.midY), self.listViewport(for: item, in: panelBounds))
+                return (item, rect, self.listViewport(for: item, in: panelBounds))
             }
-            for (item, point, viewport) in positions {
-                if (viewport ?? panelBounds).contains(point) {
+            // AppKit can expose a clipped row whose midpoint is still inside the list.
+            for (item, rect, viewport) in positions {
+                let area = viewport ?? panelBounds
+                if rect.minY >= area.minY, rect.maxY <= area.maxY,
+                   rect.midX >= area.minX, rect.midX < area.maxX {
                     return item
                 }
             }
-            // AppKit can publish rows below the visible file list. Scroll that list before clicking.
-            for (_, point, viewport) in positions {
-                if let viewport, self.scroll(point, into: viewport) { return nil }
+            for (_, rect, viewport) in positions {
+                if let viewport, self.scroll(rect, into: viewport) { return nil }
             }
             for match in matches {
                 var item = match
@@ -261,10 +263,10 @@ private final class Picker {
         return nil
     }
 
-    func scroll(_ point: CGPoint, into viewport: CGRect) -> Bool {
+    func scroll(_ rect: CGRect, into viewport: CGRect) -> Bool {
         let lines: Int32
-        if point.y >= viewport.maxY { lines = -4 }
-        else if point.y < viewport.minY { lines = 4 }
+        if rect.maxY > viewport.maxY { lines = -4 }
+        else if rect.minY < viewport.minY { lines = 4 }
         else { return false }
         guard isForeground, let event = CGEvent(scrollWheelEvent2Source: source, units: .line,
                                                 wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0) else {
