@@ -278,6 +278,38 @@ test("shortcut edits reject conflicts and survive a reload", async ({
   await expect(palette.getByRole("combobox")).toBeFocused();
 });
 
+test("view shortcuts reserve their keys outside the workbench and persist edits", async ({
+  page,
+}) => {
+  await page.goto("./#/settings");
+  await expect(page.getByRole("main")).toBeVisible();
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const change = (name: string) =>
+    help.getByRole("button", { name: "Change shortcut for " + name });
+  const capture = (name: string) =>
+    help.getByRole("textbox", { name: "Change shortcut for " + name });
+  const save = help.getByRole("button", { name: "Save", exact: true });
+  await page.keyboard.press("F1");
+  await change("Next view").click();
+  await capture("Next view").press("Shift+F8");
+  await expect(help.getByRole("status")).toContainText("Previous view");
+  await expect(save).toBeDisabled();
+  await capture("Next view").press("Control+Enter");
+  await expect(save).toBeDisabled();
+  await capture("Next view").press("F7");
+  await save.click();
+  await expect(change("Next view")).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("main")).toBeVisible();
+  await page.keyboard.press("F1");
+  await change("Quick actions").click();
+  await capture("Quick actions").press("F7");
+  await expect(help.getByRole("status")).toContainText("Next view");
+  await expect(save).toBeDisabled();
+  await capture("Quick actions").press("F8");
+  await expect(save).toBeEnabled();
+});
+
 test("AltGr input does not invoke a custom Ctrl+Alt command", async ({
   page,
 }) => {
