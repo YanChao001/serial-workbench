@@ -139,6 +139,28 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 3. 每条批注关联一个事件，`text` 含前缀最多 512 个 UTF-8 字节。填写一个可能原因和 1 至 5 条单行验证步骤。确认操作成功后，在工作区菜单打开诊断，选择「读取共享日志诊断」，按作者和事件展开「查看样本」。界面显示原字节区间及最多前 64 字节。也可在收发区右键打开会话批注，点建议跳回原事件。
 4. 批注对同一会话获准读取正文的客户端可见，作者由 Host 标识。建议来自外部客户端，需人工判断，不会触发发送。会话最多保留最近 64 条批注，样本过期后刷新列表。关闭会话后批注不再可用。
 
+### 从 MCP 诊断已停止的录制
+
+给助手授予目标录制的 `content.read`。让它调用 `capture.tail`，最多读取末尾 100 条、262144 字节。选择返回的内联 RX、TX 或脱敏文本，请助手按以下格式返回一个 JSON 对象。用本次结果的完整 `captureRef`（含返回的修订）、`sourceFingerprint` 和记录的 `recordOrdinal` 替换示例值。未返回 `mode` 时填 `raw`。
+
+```json
+{
+  "captureRef": {
+    "hostId": "local",
+    "kind": "capture",
+    "id": "example",
+    "revision": "8"
+  },
+  "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mode": "redacted",
+  "recordOrdinal": "41",
+  "cause": "设备标识可能被脱敏规则替换",
+  "steps": ["对照规则确认替换范围", "检查后续响应是否完整"]
+}
+```
+
+在工作台打开同一录制，从录制工具栏进入「日志诊断」，粘贴 JSON，选择「核对样本」。建议包含 1 至 5 条手动步骤，全文限 4096 个 UTF-16 代码单元。客户端重读后展示记录序号及脱敏文本或原始数据的前 64 字节。缺口、单独回执、已省略正文和仅有引用的大记录不能用作样本。核对失败时重新查询，勿手改指纹。诊断仅在弹窗内查看，不修改录制。
+
 ### 从 MCP 预览协议草案
 
 在当前可写会话上给外部助手授予 `content.read`，启用随包协议字段插件。让助手根据报文说明生成版本 1 的 JSON 或 YAML 字段定义，通过 `tools/list` 找到 `swb.reference.fields.decode`。启动时随包工具会分批注册。收到工具变更通知或 `CATALOG_CHANGED` 时从第一页重新发现。调用时用当前会话的完整 `target`（含 Host、会话 ID 和代次），把以下示例作为 `params`。其中样本为十六进制 `00 2A`，预期 `rpm` 为 42。

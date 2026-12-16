@@ -20,6 +20,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { StreamView } from "./stream-view";
+import { CaptureDiagnosis } from "./capture-diagnosis";
 import { CaptureRedactedRecords } from "./capture-redacted-records";
 import { captureRecordItems } from "./capture-record-items";
 import { CaptureProvenance } from "./capture-provenance";
@@ -200,6 +201,14 @@ export function CaptureTailPanel({
         <span role="status" aria-label={unknownTx}>
           {unknownTx}
         </span>
+      )}
+      {read && (
+        <CaptureDiagnosis
+          key={key}
+          label={labels.captureDiagnosis}
+          read={read}
+          tail={value}
+        />
       )}
       <Popover>
         <PopoverTrigger asChild>

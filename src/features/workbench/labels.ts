@@ -35,6 +35,7 @@ export type WorkbenchLabels = {
   };
 } & Record<
   | "captureFirstRecord"
+  | "captureDiagnosis"
   | "captureTail"
   | "captureRedacted"
   | "captureRedactedGap"

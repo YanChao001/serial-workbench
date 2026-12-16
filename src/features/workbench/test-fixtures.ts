@@ -19,6 +19,7 @@ export const labels: WorkbenchLabels = {
   logs: "Logs",
   captureProvenance: captureProvenanceLabels(createTranslator(en)),
   captureFirstRecord: "First displayed record",
+  captureDiagnosis: "Log diagnosis",
   captureTail: "Recording",
   captureRedacted: "Redacted text",
   captureRedactedGap: "Recording gap",

@@ -735,6 +735,15 @@ export const zhCN = {
   "workbench.captureProvenance.sampleClock": "采样时钟",
   "workbench.captureProvenance.unread": "正文尚未读取。",
   "workbench.captureFirstRecord": "首条显示记录",
+  "workbench.captureDiagnosis": "日志诊断",
+  "workbench.diagnosisImportHint":
+    "粘贴助手返回的 JSON。核对当前录制中的样本后，再查看建议。",
+  "workbench.diagnosisJson": "诊断 JSON",
+  "workbench.diagnosisVerify": "核对样本",
+  "workbench.diagnosisMismatch":
+    "请核对诊断格式、录制引用、指纹和记录序号。仅支持尾部内联的 RX、TX 和脱敏文本。",
+  "workbench.diagnosisReadError": "无法重读录制。请检查读取权限并重新打开。",
+  "workbench.diagnosisPartial": "录制不完整或存在缺口，不能据此判定设备漏发。",
   "workbench.captureTail": "录制",
   "workbench.captureRedacted": "脱敏文本",
   "workbench.captureRedactedGap": "录制缺口",

@@ -1654,6 +1654,39 @@ async fn check_default_catalog(sdk: rmcp::Peer<rmcp::RoleClient>, client: HostCl
     );
 }
 
+fn diagnosis_recording(directory: &std::path::Path) -> (std::path::PathBuf, Digest) {
+    use serde_json::json;
+    use serial_workbench_host::capture::{
+        format::{CaptureSource, fingerprint},
+        writer::{CaptureLimits, CaptureWriter},
+    };
+
+    let path = directory.join("diagnosis");
+    let precision = json!({"source":"host_read","resolutionNs":"1","syncMethod":"none"});
+    let source: CaptureSource = serde_json::from_value(json!({
+        "hostId":"origin","instanceEpoch":"7","sessionId":"original","sessionEpoch":"9",
+        "configurationDigest":"0".repeat(64), "configuration":SerialConfiguration::default(),
+        "timePrecision":precision
+    }))
+    .unwrap();
+    let mut writer = CaptureWriter::create(&path, vec![source], CaptureLimits::default()).unwrap();
+    for (index, bytes) in ["QQ==", "Qg=="].into_iter().enumerate() {
+        let seq = (index + 1).to_string();
+        let event = serde_json::from_value(json!({
+            "hostId":"origin","instanceEpoch":"7","sessionId":"original","sessionEpoch":"9",
+            "eventSeq":seq,"configurationRevision":"1",
+            "time":{"clockId":"clock","sourceMonoNs":seq,"receivedWallTime":"2026-11-07T00:00:00Z","precision":precision},
+            "kind":"rx","payload":{"bytesBase64":bytes,"byteStart":index.to_string(),"byteEnd":seq}
+        })).unwrap();
+        writer
+            .push(CaptureEntry::Event(Box::new(event)), 0)
+            .unwrap();
+    }
+    writer.finish().unwrap();
+    let digest = fingerprint(&path).unwrap();
+    (path, digest)
+}
+
 #[tokio::test]
 async fn sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection() {
     let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
@@ -1668,14 +1701,12 @@ async fn sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection()
         auth.clone(),
         server.store().identity().unwrap(),
     );
-    let register = |name: &str, bytes: &[u8]| {
-        let path = directory.path().join(name);
-        std::fs::write(&path, bytes).unwrap();
+    let register = |path: &std::path::Path, purpose| {
         let reference = files
             .register(
                 RegisterFileParams {
                     path: path.to_str().unwrap().into(),
-                    purpose: FilePurpose::ReadFile,
+                    purpose,
                 },
                 &operator,
             )
@@ -1689,8 +1720,15 @@ async fn sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection()
         };
         (target, reference)
     };
-    let first = register("first.bin", b"alpha");
-    let second = register("second.bin", b"bravo");
+    let register_file = |name: &str, bytes: &[u8]| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        register(&path, FilePurpose::ReadFile)
+    };
+    let first = register_file("first.bin", b"alpha");
+    let second = register_file("second.bin", b"bravo");
+    let (path, fingerprint) = diagnosis_recording(directory.path());
+    let recording = register(&path, FilePurpose::CaptureSource);
     with_stdio_client(directory.path(), server, move |sdk, client| async move {
         let grant = |file: &(Target, ObjectRef)| {
             auth.authorize(
@@ -1742,6 +1780,41 @@ async fn sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection()
         };
         metadata().await;
         grant(&first);
+        let tail = async || {
+            tool(
+                &sdk,
+                "capture.tail",
+                &recording.0,
+                serde_json::json!({"captureRef":recording.1,"maxRecords":"1","maxBytes":"262144"}),
+                None,
+            )
+            .await
+        };
+        denied(tail().await);
+        grant(&recording);
+        let result = tail().await;
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let page: CaptureTailResult =
+            serde_json::from_value(result.structured_content.unwrap()).unwrap();
+        assert_eq!(page.capture_ref, recording.1);
+        assert_eq!(page.source_fingerprint, fingerprint);
+        assert_eq!(page.first_record, U64::from(2));
+        let [ReplayRecord::Inline { record, .. }] = page.records.as_slice() else {
+            panic!("expected only the last recording sample");
+        };
+        assert_eq!(record.record_ordinal, page.first_record);
+        assert!(matches!(&record.entry, CaptureEntry::Event(event)
+            if matches!(&event.payload, RawPayload::Rx(rx) if rx.bytes_base64.as_str() == "Qg==")));
+        auth.revoke(
+            &operator,
+            RevokeParams {
+                actor_id: client.attachment().actor_id.clone(),
+                permissions: vec!["content.read".into()],
+                targets: vec![recording.0.clone()],
+            },
+        )
+        .unwrap();
+        denied(tail().await);
         denied(read(&second, "0").await);
         let page: FileReadResult =
             serde_json::from_value(read(&first, "0").await.structured_content.unwrap()).unwrap();

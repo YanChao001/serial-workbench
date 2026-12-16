@@ -57,11 +57,13 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 - `queued_debug_snapshot_requires_its_business_actor_at_delivery`、`queued_sensitive_event_is_denied_after_revoke_before_delivery` 和 `queued_delta_cannot_revive_after_revoke_and_reauthorize_before_writer_runs` 覆盖快照、事件和增量。重新授权不能恢复旧队列。
 - `file_read_reply_stops_writing_sensitive_bytes_after_revocation` 检查在途文件回复，`operation_metadata_uses_tx_backend_failure_code_without_revealing_content` 检查操作摘要仅披露允许的错误码。
 
-#### 实时日志诊断（FUT-02）
+#### 日志诊断（FUT-02）
 
 - [MCP stdio](../../crates/mcp/tests/stdio_roundtrip.rs) 在虚拟会话读取已发送的 Hello，按 TX 事件序号提交建议，核对回执、原作者和正文。撤销正文权限后再读批注，工具不可用且不附带数据。Host [事件留存测试](../../crates/host/src/stream/mod.rs) 覆盖过期、未来序号、代次变化和容量淘汰。
 - [浏览器](../../e2e/browser/receive-context.spec.ts) 用受控批注核对 RX 样本、找不到的事件、普通文本回退、定位及零发送。验证步骤只作文字展示。两段测试独立运行。
-- [实时操作方法](../development.md#从-mcp-诊断实时日志)。待验已停止录制的脱敏样本、文件指纹变化和跨录制错引，尚未计入软件通过。
+- 已停止的录制使用 `sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection`，真实写入两条 RX，限读末条，核对授权前后、源指纹、记录序号和字节。另用 [Host 尾部测试](../../crates/host/tests/support/capture_tail.rs) 验证脱敏大记录只提供变换后的内容及撤权。
+- [录制界面](../../e2e/browser/capture-tail.spec.ts) 独立核对原始与脱敏样本。缺版本、错录制、错模式、越界、缺口、结算、仅有引用、指纹变化或附带动作均不得展示为已核对建议。撤权时关闭弹窗，晚结果不回填。640 × 600 下核对横向溢出、Escape 回焦、零发送。
+- [实时会话](../development.md#从-mcp-诊断实时日志)和[录制诊断](../development.md#从-mcp-诊断已停止的录制)均通过软件验收。测试使用固定建议，不评估外部模型的判断准确性。
 
 #### 外部协议草案（FUT-01）
 

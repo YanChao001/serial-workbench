@@ -393,6 +393,7 @@ export default function Overview({
       logs: t("workbench.logs"),
       captureProvenance: captureProvenanceLabels(t),
       captureFirstRecord: t("workbench.captureFirstRecord"),
+      captureDiagnosis: t("workbench.captureDiagnosis"),
       captureTail: t("workbench.captureTail"),
       captureRedacted: t("workbench.captureRedacted"),
       captureRedactedGap: t("workbench.captureRedactedGap"),

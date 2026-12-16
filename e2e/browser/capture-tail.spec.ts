@@ -1017,6 +1017,165 @@ test("closing a recording before its panel loads only reads the remaining tab", 
   for (const read of reads) expect(read.query.target.id).toBe(refA.id);
 });
 
+test("raw log diagnosis binds the published revision and rejects gaps, settlements and large record references", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 600 });
+  const result = tail(refB, "OK");
+  await seedWorkbenchFixture(page, {
+    workspace: { ...workspace, captures: [refB] },
+    captureTails: { results: { [refB.id]: result } },
+  });
+  await page.goto("./#/");
+  const trigger = panel(page).getByRole("button", { name: "Log diagnosis" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Log diagnosis" });
+  const draft = {
+    captureRef: result.captureRef,
+    mode: "raw",
+    sourceFingerprint: result.sourceFingerprint,
+    recordOrdinal: "41",
+    cause: "Unexpected acknowledgement",
+    steps: ["Inspect the expected response"],
+  };
+  const input = dialog.getByRole("textbox", { name: "Diagnosis JSON" });
+  const verify = dialog.getByRole("button", { name: "Verify sample" });
+  for (const patch of [
+    { captureRef: refB },
+    { mode: "redacted" },
+    { recordOrdinal: "42" },
+    { recordOrdinal: "43" },
+    { recordOrdinal: "44" },
+    { steps: [] },
+    { action: "send" },
+  ]) {
+    await input.fill(JSON.stringify({ ...draft, ...patch }));
+    await verify.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+  }
+  await input.fill(JSON.stringify(draft));
+  await verify.click();
+  await expect(dialog.locator("pre")).toHaveText("RX [0, 2) · 4F 4B");
+  await expect(dialog.getByText(draft.cause, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/Recording incomplete/)).toBeVisible();
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("log diagnosis verifies the redacted record and rejects stale or unrelated evidence", async ({
+  page,
+}) => {
+  const result = tail(refA, "");
+  result.mode = "redacted";
+  result.records = [
+    {
+      kind: "inline",
+      record: {
+        recordOrdinal: "41",
+        entry: {
+          kind: "redacted",
+          value: {
+            hostId: "original-host",
+            instanceEpoch: "9",
+            sessionId: "old-device",
+            sessionEpoch: "7",
+            eventStart: "1",
+            eventEnd: "2",
+            timestamp: "2026-11-08T00:00:00Z",
+            byteRange: { direction: "rx", start: "0", end: "11" },
+            result: { kind: "text", text: "ID=[hidden]", replacements: "1" },
+          },
+        },
+      },
+    },
+  ];
+  result.verifiedPrefix = "42";
+  expect(validateCaptureTailResult(result)).toBe(true);
+  await seedWorkbenchFixture(page, {
+    workspace: { ...workspace, captures: [refA] },
+    captureTails: { results: { [refA.id]: result } },
+  });
+  await page.goto("./#/");
+  await panel(page).getByRole("button", { name: "Log diagnosis" }).click();
+  const dialog = page.getByRole("dialog", { name: "Log diagnosis" });
+  const diagnosis = {
+    captureRef: refA,
+    sourceFingerprint: result.sourceFingerprint,
+    mode: result.mode,
+    recordOrdinal: "41",
+    cause: "Unexpected identifier",
+    steps: ["Compare the RX prefix"] as const,
+  };
+  async function verify(overrides: Partial<typeof diagnosis> = {}) {
+    await dialog
+      .getByRole("textbox", { name: "Diagnosis JSON" })
+      .fill(JSON.stringify({ ...diagnosis, ...overrides }));
+    await dialog.getByRole("button", { name: "Verify sample" }).click();
+  }
+  await verify();
+  await expect(
+    dialog.getByText(diagnosis.cause, { exact: true }),
+  ).toBeVisible();
+  await expect(dialog).toContainText(diagnosis.steps[0]);
+  await expect(dialog).toContainText("ID=[hidden]");
+  await expect(dialog).toContainText("41");
+  for (const invalid of [{ captureRef: refB }, { recordOrdinal: "40" }]) {
+    await verify(invalid);
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(
+      dialog.getByText(diagnosis.cause, { exact: true }),
+    ).toHaveCount(0);
+  }
+  await page.evaluate((id) => {
+    const recording = window.workbenchFixture.captureTailResults[id];
+    if (!recording) throw new Error("Missing recording");
+    recording.sourceFingerprint = "b".repeat(64);
+  }, refA.id);
+  await verify();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByText(diagnosis.cause, { exact: true })).toHaveCount(
+    0,
+  );
+  const before = await page.evaluate((id) => {
+    const fixture = window.workbenchFixture;
+    const recording = fixture.captureTailResults[id];
+    if (!recording) throw new Error("Missing recording");
+    recording.sourceFingerprint = "a".repeat(64);
+    fixture.holdCaptureTail(id);
+    return fixture.captureTailRequests.length;
+  }, refA.id);
+  await verify();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.captureTailRequests.length),
+    )
+    .toBeGreaterThan(before);
+  await page.evaluate(() =>
+    window.workbenchFixture.setCapturePermission("deny"),
+  );
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(
+    (id) => window.workbenchFixture.releaseCaptureTail(id),
+    refA.id,
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.captureTailResponses.length),
+    )
+    .toBeGreaterThan(before);
+  await expect(page.locator("body")).not.toContainText("ID=[hidden]");
+  await expect(page.locator("body")).not.toContainText(diagnosis.cause);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("permission loss hides delivered and late recording bodies until a fresh allowed Raw read", async ({
   page,
 }, info) => {
