@@ -1117,6 +1117,7 @@ export function WorkbenchTools({
           actionId={actionId}
           operations={host.state.operations}
           beforeReplace={context.beforeReplace}
+          onDraftRegistered={context.sequenceRecording?.onRegistered}
           draft={sequenceDraft}
           onDraftChange={setSequenceDraft}
         />

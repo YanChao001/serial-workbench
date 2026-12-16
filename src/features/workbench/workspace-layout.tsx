@@ -417,7 +417,11 @@ export type WorkbenchToolContext = {
     appliedSend?: CharacterRemapRules;
     onApplySend?: (rules: CharacterRemapRules) => void;
   };
-  sequenceRecording?: { revision: number; definition: string };
+  sequenceRecording?: {
+    revision: number;
+    definition: string;
+    onRegistered: () => void;
+  };
   observeFileTransfer?: ObserveFileTransfer;
   testSuiteWorkspace?: TestSuiteWorkspace;
   onWriteWaitModeChange: (value: WriteWaitMode) => void;
@@ -968,11 +972,15 @@ export function WorkspaceLayout({
   const [suiteSeries, setSuiteSeries] = useState<TestSuiteWorkspace["series"]>(
     [],
   );
-  const [sequenceRecording, setSequenceRecording] = useState<{
-    revision: number;
-    definition: string;
-  }>();
+  const [sequenceRecording, setSequenceRecording] =
+    useState<WorkbenchToolContext["sequenceRecording"]>();
   const recordingRevision = useRef(0);
+  const pendingRecording = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    // 关闭动画期间工具仍可能挂载，旧预览不能接管录制稿。
+    pendingRecording.current =
+      dialog === "commandSequence" ? sequenceRecording?.revision : undefined;
+  }, [dialog, sequenceRecording]);
   const [chartLink, setChartLink] = useState<{
     scope: string;
     selection?: ChartSourceSelection;
@@ -4146,11 +4154,16 @@ export function WorkspaceLayout({
                     available={!!recordingScope && !!historyDestination}
                     onReview={(definition, trigger) => {
                       showDialog("commandSequence", trigger);
+                      const revision = ++recordingRevision.current;
                       setSequenceRecording({
-                        revision: ++recordingRevision.current,
+                        revision,
                         definition,
+                        onRegistered() {
+                          if (pendingRecording.current !== revision) return;
+                          pendingRecording.current = undefined;
+                          recording.discard();
+                        },
                       });
-                      recording.discard();
                     }}
                   />
                 )}
