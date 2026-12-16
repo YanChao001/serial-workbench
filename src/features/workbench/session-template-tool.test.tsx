@@ -10,13 +10,56 @@ import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
+import { copyText } from "@/lib/clipboard";
 import { SampleProject } from "./sample-project";
 import SessionTemplateTool, {
   type SessionTemplateConnection,
 } from "./session-template-tool";
 import { session } from "./test-fixtures";
 
+vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn() }));
 afterEach(cleanup);
+
+it("keeps one clipboard write in flight and discards feedback for an old port", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  vi.mocked(copyText)
+    .mockReturnValueOnce(pending)
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce();
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <SampleProject project="arduino" beforeReplace={vi.fn()} />
+    </I18nContext.Provider>,
+  );
+  const command = screen.getByRole("button", {
+    name: en["sessionProject.copyCommand"],
+  });
+  const request = screen.getByRole("button", {
+    name: en["sessionProject.copyRequest"],
+  });
+  fireEvent.click(command);
+  fireEvent.click(request);
+  expect(copyText).toHaveBeenCalledExactlyOnceWith(
+    "node swb-example-peer.mjs arduino",
+  );
+  fireEvent.change(
+    screen.getByRole("textbox", { name: en["sessionProject.port"] }),
+    { target: { value: "7654" } },
+  );
+  await act(async () => finish());
+  expect(screen.queryByText(en["common.copied"])).toBeNull();
+  fireEvent.click(request);
+  await screen.findByText(en["workbench.copyFailed"]);
+  fireEvent.click(command);
+  await screen.findByText(en["common.copied"]);
+  expect(screen.queryByText(en["workbench.copyFailed"])).toBeNull();
+  expect(copyText).toHaveBeenLastCalledWith(
+    "node swb-example-peer.mjs arduino 7654",
+  );
+});
 
 it.each([
   "blocked",

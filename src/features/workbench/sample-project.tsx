@@ -1,5 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { formatHex } from "@serial-workbench/host-client";
+import { Check, Copy } from "lucide-react";
+import { copyText } from "@/lib/clipboard";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { encodeTextSend } from "@/lib/text-encoding";
 import vectors from "../../../resources/examples/workbench/vectors.json";
@@ -17,6 +20,8 @@ import {
 } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { parseTcpPort } from "./tcp-port";
+
+type CopyTarget = "request" | "response" | "command";
 
 const defaultPort = 7411;
 const artifacts = {
@@ -42,6 +47,11 @@ export function SampleProject({
   const port = parseTcpPort(portText);
   const example = vectors[project];
   const [wire, setWire] = useState(false);
+  const command = `node swb-example-peer.mjs ${project}${port === defaultPort ? "" : " " + port}`;
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState<CopyTarget | "failed">();
+  const copyFailed = copied === "failed";
+
   const format =
     example.format === "hex" || wire
       ? t("sessionProject.hex")
@@ -58,6 +68,45 @@ export function SampleProject({
     },
     [portText, exampleTcp?.key, saving],
   );
+
+  function wireHex(field: "request" | "response") {
+    const text = example[field];
+    return example.format === "hex"
+      ? text
+      : formatHex(encodeTextSend(text, "text", { kind: "crlf" }, "utf-8"));
+  }
+
+  async function copy(target: CopyTarget) {
+    if (copying) return;
+    setCopied(undefined);
+    setCopying(true);
+    const current = revision.current;
+    try {
+      await copyText(target === "command" ? command : wireHex(target));
+      if (revision.current === current) setCopied(target);
+    } catch {
+      if (revision.current === current) setCopied("failed");
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  function copyButton(target: CopyTarget, label: string) {
+    return (
+      <WorkbenchIconButton
+        label={label}
+        aria-disabled={copying}
+        onClick={() => void copy(target)}
+      >
+        {copied === target ? (
+          <Check aria-hidden="true" />
+        ) : (
+          <Copy aria-hidden="true" />
+        )}
+      </WorkbenchIconButton>
+    );
+  }
+
   async function prepareTcp() {
     if (!exampleTcp || port === undefined || saveInFlight.current) return;
     const current = revision.current;
@@ -122,22 +171,19 @@ export function SampleProject({
             data-surface="reading"
             className="grid min-w-0 content-start gap-1 rounded-md border p-3"
           >
-            <dt className="font-medium">{t(`sessionProject.${field}`)}</dt>
+            <dt className="flex items-center justify-between gap-2 font-medium">
+              {t(`sessionProject.${field}`)}
+              {copyButton(
+                field,
+                field === "request"
+                  ? t("sessionProject.copyRequest")
+                  : t("sessionProject.copyResponse"),
+              )}
+            </dt>
             <dd className="grid min-w-0 gap-1">
               <span className="text-muted-foreground">{format}</span>
               <CodeBlock
-                code={
-                  wire && example.format === "text"
-                    ? formatHex(
-                        encodeTextSend(
-                          example[field],
-                          "text",
-                          { kind: "crlf" },
-                          "utf-8",
-                        ),
-                      )
-                    : example[field]
-                }
+                code={wire ? wireHex(field) : example[field]}
                 language="text"
                 className="min-w-0 whitespace-pre-wrap wrap-anywhere p-1"
               />
@@ -145,6 +191,16 @@ export function SampleProject({
           </div>
         ))}
       </dl>
+      <span
+        aria-live="polite"
+        className={copyFailed ? "text-destructive" : "sr-only"}
+      >
+        {copyFailed
+          ? t("workbench.copyFailed")
+          : copied
+            ? t("common.copied")
+            : ""}
+      </span>
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={portId}>{t("sessionProject.port")}</label>
@@ -154,7 +210,10 @@ export function SampleProject({
             inputMode="numeric"
             autoComplete="off"
             value={portText}
-            onChange={(event) => setPortText(event.target.value)}
+            onChange={(event) => {
+              setPortText(event.target.value);
+              setCopied(undefined);
+            }}
             aria-invalid={port === undefined}
             aria-describedby={
               port === undefined ? portId + "-error" : undefined
@@ -180,11 +239,14 @@ export function SampleProject({
                 {t("sessionProject.prepareTcp")}
               </Button>
             )}
-            <CodeBlock
-              code={`node swb-example-peer.mjs ${project}${port === defaultPort ? "" : " " + port}`}
-              language="text"
-              className="min-w-0 whitespace-pre-wrap wrap-anywhere p-1"
-            />
+            <div className="flex min-w-0 items-center gap-2">
+              <CodeBlock
+                code={command}
+                language="text"
+                className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere p-1"
+              />
+              {copyButton("command", t("sessionProject.copyCommand"))}
+            </div>
           </>
         )}
         <p className="text-muted-foreground">{t("sessionProject.runtime")}</p>

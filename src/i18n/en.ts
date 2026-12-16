@@ -4195,9 +4195,12 @@ export const en = {
   "sessionProject.title": "Run the example",
   "sessionProject.request": "Request",
   "sessionProject.response": "Expected response",
+  "sessionProject.copyRequest": "Copy request as HEX",
+  "sessionProject.copyResponse": "Copy expected response as HEX",
+  "sessionProject.copyCommand": "Copy simulator command",
   "sessionProject.wire": "Show bytes including CRLF (HEX)",
   "sessionProject.hex": "HEX without extra line ending",
-  "sessionProject.crlf": "Text with CRLF line ending",
+  "sessionProject.crlf": "Text · Copies as HEX with CRLF",
   "sessionProject.port": "Simulator port",
   "sessionProject.prepareTcp": "Prefill TCP client",
   "sessionProject.simulator":
