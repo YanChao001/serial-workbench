@@ -314,7 +314,7 @@ struct GlobalSendProbe {
     private static func ansi(_ args: [String], env: [String: String]) throws {
         guard env["RUNNER_ENVIRONMENT"] == "github-hosted", env["STARTER_E2E_PHASE"] == "fresh",
               args.count == 2, args[0] == env["STARTER_E2E_APP_PID"],
-              let pid = Int32(args[0]), pid > 0, ["AnsiUp", "AnsiF2", "AnsiCtrlA", "AnsiOptionX"].contains(args[1]) else {
+              let pid = Int32(args[0]), pid > 0, ["AnsiEscape", "AnsiUp", "AnsiF2", "AnsiCtrlA", "AnsiOptionX"].contains(args[1]) else {
             throw ProbeError("Expected the isolated workbench PID and a fixed ANSI action.")
         }
         let action = args[1]
@@ -354,9 +354,13 @@ struct GlobalSendProbe {
                     guard isForeground() else { throw ProbeError("The owned workbench lost foreground.") }
                 }
                 down.postToPid(pid)
+                // Use the same single press duration as the foreground shortcut probe.
+                Thread.sleep(forTimeInterval: 0.12)
                 up.postToPid(pid)
             }
-            if action == "AnsiUp" {
+            if action == "AnsiEscape" {
+                try stroke(kVK_Escape, [])
+            } else if action == "AnsiUp" {
                 try stroke(kVK_UpArrow, [.maskSecondaryFn, .maskNumericPad])
             } else if action == "AnsiF2" {
                 try stroke(kVK_F2, .maskSecondaryFn)

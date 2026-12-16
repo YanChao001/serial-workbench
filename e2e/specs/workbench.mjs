@@ -863,11 +863,35 @@ export function workbenchChecks() {
     await browser.keys(Key.F1);
     const search = await (await shortcutDialog()).$("input[type=search]");
     await search.waitForDisplayed();
-    await browser.waitUntil(() => search.isFocused(), {
-      timeoutMsg:
-        "F1 did not transfer keyboard focus from ANSI to shortcut search",
-    });
-    await closeShortcutHelp();
+    await browser.waitUntil(
+      () =>
+        browser.execute((field) => {
+          const dialog = field.closest('[role="dialog"][data-state="open"]');
+          return (
+            document.hasFocus() &&
+            document.activeElement === field &&
+            !!dialog &&
+            getComputedStyle(dialog).opacity === "1" &&
+            !dialog
+              .getAnimations()
+              .some((animation) => animation.playState === "running")
+          );
+        }, search),
+      {
+        timeoutMsg:
+          "F1 did not transfer keyboard focus from ANSI to shortcut search",
+      },
+    );
+    // Exercise one real Escape on the same isolated Mac that sends terminal keys.
+    if (
+      process.platform === "darwin" &&
+      process.env.GITHUB_ACTIONS === "true" &&
+      (await sendAnsiKeys("AnsiEscape"))
+    ) {
+      await (await shortcutDialog()).waitForExist({ reverse: true });
+    } else {
+      await closeShortcutHelp();
+    }
     await waitForInput("closing shortcut help");
     const restore = async () => {
       await click(original);
@@ -899,31 +923,47 @@ export function workbenchChecks() {
       await waitForInput("before " + action);
       if (mac) {
         await browser.execute(
-          (selector, code) => {
+          (selector, [code, keyCode]) => {
             // Observe only this fixed probe, even if xterm recreates its input.
             const root = document.documentElement;
             delete root.dataset.ansiProbe;
             const observe = (event) => {
-              if (!event.isTrusted || event.code !== code) return;
-              document.removeEventListener("keydown", observe, true);
-              root.dataset.ansiProbe = JSON.stringify({
+              if (
+                !event.isTrusted ||
+                (event.code !== code &&
+                  event.key !== code &&
+                  event.keyCode !== keyCode)
+              )
+                return;
+              window.removeEventListener("keydown", observe, true);
+              const route = {
+                codeMatched: event.code === code,
                 terminal: event.target === document.querySelector(selector),
                 focused: document.hasFocus(),
                 alt: event.altKey,
                 ctrl: event.ctrlKey,
                 keyCode: event.keyCode,
                 composing: event.isComposing,
-                prevented: event.defaultPrevented,
-              });
+              };
+              setTimeout(() => {
+                root.dataset.ansiProbe = JSON.stringify({
+                  ...route,
+                  prevented: event.defaultPrevented,
+                });
+              }, 0);
             };
-            document.addEventListener("keydown", observe, true);
+            window.addEventListener("keydown", observe, true);
             setTimeout(
-              () => document.removeEventListener("keydown", observe, true),
+              () => window.removeEventListener("keydown", observe, true),
               15000,
             );
           },
           input,
-          { AnsiF2: "F2", AnsiCtrlA: "KeyA", AnsiOptionX: "KeyX" }[action],
+          {
+            AnsiF2: ["F2", 113],
+            AnsiCtrlA: ["KeyA", 65],
+            AnsiOptionX: ["KeyX", 88],
+          }[action],
         );
       }
       assert.ok(await sendAnsiKeys(action));
