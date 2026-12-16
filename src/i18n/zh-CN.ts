@@ -3620,6 +3620,8 @@ export const zhCN = {
     "请选择字段，填写上限、非负滞回值和 1 至 10,000 的整数样本数。",
   "workbench.alarm.tray":
     "隐藏到托盘时发送系统通知并播放提示音（5 秒内最多一次）",
+  "workbench.alarm.sound": "窗口可见时播放提示音（每 5 秒最多一次）",
+  "workbench.alarm.soundUnavailable": "提示音不可用，报警事件仍会记录。",
   "workbench.alarm.events": "报警事件",
   "workbench.alarm.active": "报警",
   "workbench.alarm.recovered": "已恢复",

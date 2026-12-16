@@ -25,6 +25,8 @@ vi.mock("@/providers/i18n", async () => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function fixture(background: boolean) {
@@ -98,6 +100,99 @@ function fixture(background: boolean) {
     },
   };
 }
+
+it("sounds only on new visible alarms, rate limits and releases audio on mute or stop", () => {
+  const close = vi.fn().mockResolvedValue(undefined);
+  const startTone = vi.fn();
+  const stopTone = vi.fn();
+  const open = vi.fn();
+  class Audio {
+    constructor() {
+      open();
+    }
+    currentTime = 2;
+    state = "running";
+    close = close;
+    createOscillator() {
+      return {
+        frequency: { value: 0 },
+        connect: vi.fn(),
+        start: startTone,
+        stop: stopTone,
+      };
+    }
+    createGain() {
+      return {
+        gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+      };
+    }
+  }
+  vi.stubGlobal("AudioContext", Audio);
+  const { start, owner, send } = fixture(false);
+  const sound = screen.getByRole("checkbox", { name: /Play a tone/ });
+  expect(sound).not.toBeChecked();
+  fireEvent.click(start);
+  send(1, true);
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.click(sound);
+  expect(startTone).not.toHaveBeenCalled();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  send(2, false);
+  send(3, true);
+  hidden.mockReturnValue(false);
+  send(3, true);
+  send(4, false);
+  expect(startTone).not.toHaveBeenCalled();
+  send(5, true);
+  expect(startTone).toHaveBeenCalledWith(2);
+  expect(stopTone).toHaveBeenCalledWith(2.16);
+  send(6, false);
+  send(7, true);
+  expect(startTone).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(5001);
+  send(8, false);
+  send(9, true);
+  expect(startTone).toHaveBeenCalledTimes(2);
+  fireEvent.click(sound);
+  expect(close).toHaveBeenCalledTimes(1);
+  fireEvent.click(sound);
+  send(10, false);
+  send(11, true);
+  expect(startTone).toHaveBeenCalledTimes(2);
+  owner.abort();
+  send(12, true);
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(startTone).toHaveBeenCalledTimes(2);
+  expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
+});
+
+it("keeps recording after the audio device refuses to start", async () => {
+  const close = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      state = "suspended";
+      close = close;
+      resume() {
+        return Promise.reject(new Error("unavailable"));
+      }
+    },
+  );
+  const { start, send, owner } = fixture(false);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Play a tone/ }));
+  fireEvent.click(start);
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Sound unavailable",
+  );
+  send(1, true);
+  expect(screen.getByRole("listitem")).toHaveTextContent(
+    "Alarm · voltage 12 V",
+  );
+  owner.abort();
+  expect(close).toHaveBeenCalledTimes(1);
+});
 
 it("keeps local transitions when background alerts are unavailable", () => {
   const { start, send } = fixture(false);

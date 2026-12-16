@@ -553,6 +553,9 @@ test("live field chart rolls two million-point channels under an independent Raw
         Reflect.get(window, "liveChartRaw").prepareAlarm(pages);
       }, pages);
       await chart.getByRole("checkbox", { name: "Threshold alarm" }).check();
+      await expect(
+        chart.getByRole("checkbox", { name: /Play a tone/ }),
+      ).not.toBeChecked();
       await chart
         .getByRole("spinbutton", { name: "High threshold" })
         .fill("10");
@@ -590,6 +593,9 @@ test("live field chart rolls two million-point channels under an independent Raw
   await releaseAlarm(4);
   await expect(countText).toHaveText("6,006 retained / 6,006 sampled");
   await expect(alarms).toHaveCount(1);
+  await expect(
+    chart.getByRole("checkbox", { name: /Play a tone/ }),
+  ).toBeEnabled();
   await expect(alarms.first()).toContainText(/Alarm.*voltage.*\b12\b/);
   const voltage = chart.getByRole("img", { name: "Live trace for voltage" });
   await expect(voltage).toHaveClass(/text-destructive/);
