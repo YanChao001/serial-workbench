@@ -122,16 +122,16 @@ Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows
 
 核对同一 SHA 的前端、浏览器、Rust、Linux Node 后台、生成物和原生桌面作业。Rust 与原生桌面覆盖 Windows x64、Linux x64、macOS arm64/x64。`desktop_e2e=false` 时[质量门禁](../scripts/ci-quality-gate.mjs)可接受桌面作业跳过，这样的运行不能登记为完整四目标验收。首发核心链路还核对 `mapped-capture-<target>` 和 `session-crash-workbench-<target>`。 [原始录制](./acceptance/logging.md#原始字节日志log-01) · [崩溃恢复](./acceptance/logging.md#会话崩溃恢复sess-06)
 
-| 完整候选的附加选项         | 对应收据或验收                                                                                                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `marketplace_e2e=true`     | `marketplace-host-*`、`calibration-host-*` 和 `desktop-e2e-*`。 [市场](./acceptance/extensions.md#宿主市场目录与归档fut-07) · [字段标定](./acceptance/protocols.md#字段标定proto-16) |
-| `send_preprocess_e2e=true` | `send-preprocess-host-*`、`desktop-e2e-*` 中的 `send-preprocess-desktop-*`。 [发送前预处理](./acceptance/protocols.md#发送前预处理io-15)                                             |
-| `file_transfer_e2e=true`   | `file-transfer-host-*` 及原生桌面收据。 [文件协议](./acceptance/transfer.md#kermit-短包单文件收发xfer-02) · [传后校验](./acceptance/transfer.md#kermit-单次重传xfer-05)              |
-| `desktop_chart=true`       | 四目标系统保存收据，以及 MATLAB Vehicle Network Toolbox 对本轮 Ubuntu 桌面和 MCP 导出的读回结果。 [图表导出](./acceptance/analysis.md#mdf4-专业导出viz-13)                           |
-| `device_files_e2e=true`    | `device-files-host-*` 及原生桌面收据。 [设备文件](./acceptance/transfer.md#micropython-设备文件真实配对xfer-06)                                                                      |
-| `sqlite_log_e2e=true`      | 四目标 `sqlite-log-host-*` 收据。 [结构化日志](./acceptance/logging.md#结构化日志log-03)                                                                                             |
-| `device_tls_e2e=true`      | 系统身份 Host 收据和四目标原生 WSS 收据。 [系统身份](./acceptance/network.md#系统身份回环net-08sec-05)                                                                               |
-| `wayland_e2e=true`         | 附加 KDE Wayland GlobalShortcuts v1/v2 验收。 [桌面全局发送](./acceptance/io.md#桌面全局发送热键)                                                                                    |
+| 完整候选的附加选项         | 对应收据或验收                                                                                                                                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `marketplace_e2e=true`     | `marketplace-host-*`、`calibration-host-*` 和 `desktop-e2e-*`。 [市场](./acceptance/extensions.md#宿主市场目录与归档fut-07) · [字段标定](./acceptance/protocols.md#字段标定proto-16)                                        |
+| `send_preprocess_e2e=true` | `send-preprocess-host-*`、`desktop-e2e-*` 中的 `send-preprocess-desktop-*`。 [发送前预处理](./acceptance/protocols.md#发送前预处理io-15)                                                                                    |
+| `file_transfer_e2e=true`   | `file-transfer-host-*` 及原生桌面收据。 [示例导出](./acceptance/desktop.md#示例工程ux-09) · [文件协议](./acceptance/transfer.md#kermit-短包单文件收发xfer-02) · [传后校验](./acceptance/transfer.md#kermit-单次重传xfer-05) |
+| `desktop_chart=true`       | 四目标系统保存收据，以及 MATLAB Vehicle Network Toolbox 对本轮 Ubuntu 桌面和 MCP 导出的读回结果。 [图表导出](./acceptance/analysis.md#mdf4-专业导出viz-13)                                                                  |
+| `device_files_e2e=true`    | `device-files-host-*` 及原生桌面收据。 [设备文件](./acceptance/transfer.md#micropython-设备文件真实配对xfer-06)                                                                                                             |
+| `sqlite_log_e2e=true`      | 四目标 `sqlite-log-host-*` 收据。 [结构化日志](./acceptance/logging.md#结构化日志log-03)                                                                                                                                    |
+| `device_tls_e2e=true`      | 系统身份 Host 收据和四目标原生 WSS 收据。 [系统身份](./acceptance/network.md#系统身份回环net-08sec-05)                                                                                                                      |
+| `wayland_e2e=true`         | 附加 KDE Wayland GlobalShortcuts v1/v2 验收。 [桌面全局发送](./acceptance/io.md#桌面全局发送热键)                                                                                                                           |
 
 市场 Host 可在已初始化子模块、固定 Node 和 OpenSSL 3 的环境运行 `node scripts/ci-marketplace.mjs`。文件协议 Host 可在固定运行时就绪后先运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`，再设置 `SWB_FILE_TRANSFER_TARGET`、`SWB_NODE_RUNTIME_TEST_ROOT` 运行 `node scripts/ci-file-transfer.mjs`。
 完整检查中，Linux x64 签名插件后台单独执行 `verified_backend_`，与 Ubuntu Rust 的 workspace、隔离网络软件场景、600 秒负载和安装布局检查共同纳入门禁。Ubuntu 使用锁定归档缓存时重新核验其签名、长度和摘要。同源 Cargo 产物按 `compiler-artifact` 核对路径与特性后复用。 [工作流](../.github/workflows/ci.yml)
@@ -157,7 +157,7 @@ Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows
 | `macos-input`                                                               | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                                            |
 | `wayland-global-send`                                                       | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                                |
 
-- 图表单独复验选失败目标和 `native_preflight_chart=true`。`linux-desktop` 和 `file-drop` 不启用仅测图表的模式。设备文件另选 `device_files_e2e=true`。
+- 图表单独复验选失败目标和 `native_preflight_chart=true`。`linux-desktop` 和 `file-drop` 不启用仅测图表的模式。设备文件另选 `device_files_e2e=true`。`file-drop` 加 `file_transfer_e2e=true` 可在四目标桌面复验系统保存、文件传输和示例导出。完整 Host 文件协议收据仍由里程碑生成。
 - 原生桌面同时复验 SESS-06 时，开启 `desktop_e2e`，关闭 `native_preflight_chart`，选择 `x86_64-unknown-linux-gnu`、`aarch64-apple-darwin`、`x86_64-apple-darwin`、`macos` 或 `windows-and-macos`。联合预检在 Windows 与两种 Mac 架构都执行崩溃恢复。若 macOS 因容量取消，仅补派缺失架构，核对 `native-session-crash.json` 的提交、原字节和零新增操作。定向结果单独登记，完整候选仍按同一 SHA 验收。
 - 仅复验 Windows 签名参考包时，选 `x86_64-pc-windows-msvc` 和 `desktop_e2e=false`。[参考包场景](./acceptance/extensions.md#签名运行时与-sdk)
 

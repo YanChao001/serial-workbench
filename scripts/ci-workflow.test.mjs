@@ -265,6 +265,14 @@ test("file transfer milestones run actual Host and native desktop checks on the 
     native,
     /assert\.equal\(receipt\.candidate, process\.env\.GITHUB_SHA\)/,
   );
+  assert.match(
+    job("native-preflight"),
+    /file_transfer: \$\{\{ inputs\.native_preflight_target == 'file-drop' && inputs\.file_transfer_e2e \}\}/,
+  );
+  assert.match(
+    native,
+    /verifyExampleExport\(join\(root,\s*dirs\[0\]\),\s*process\.env\.GITHUB_SHA,\s*platform\)/,
+  );
   assert.match(native, /assert\.equal\(readback\.staleRetryExtraTxBytes, 0\)/);
   assert.match(
     native,
