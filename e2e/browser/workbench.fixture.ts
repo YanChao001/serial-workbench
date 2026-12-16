@@ -244,6 +244,8 @@ export type WorkbenchFixture = {
   credentialSequenceWrites: string[];
   debugCommands: ScriptDebugCommand[];
   debugDenied: boolean;
+  debugAck?: Promise<void>;
+  releaseDebugAck?: () => void;
   holdNextDebugRead: boolean;
   debugReadHeld: boolean;
   releaseDebugRead: () => void;
@@ -2167,6 +2169,7 @@ export async function seedWorkbenchFixture(
                 variables: [{ name: "next", type: "number", preview: "16" }],
               };
             }
+            await fixture.debugAck;
             return { kind: "accepted" };
           }
           if (command === "host_save_serial_credential") {
