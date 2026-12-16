@@ -31,8 +31,11 @@ async function selectTemplate(
   name: string,
   label = "Session template",
 ) {
-  await page.getByRole("combobox", { name: label, exact: true }).click();
+  const trigger = page.getByRole("combobox", { name: label, exact: true });
+  await trigger.click();
   await page.getByRole("option", { name, exact: true }).click();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 }
 
 test("session templates preview locally and require an explicit serial open", async ({
