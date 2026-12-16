@@ -1,5 +1,6 @@
 import { createHash, webcrypto } from "node:crypto";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -103,9 +104,15 @@ function setup(
       fingerprint: createHash("sha256").update(bytes).digest("hex"),
     })),
   };
-  const view = (operations: Operation[]) => (
+  const view = (
+    operations: Operation[],
+    source: "virtual_echo" | "serial_loopback" = "virtual_echo",
+  ) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
-      <LoopbackTool access={access} operations={operations} />
+      <LoopbackTool
+        access={source === "virtual_echo" ? access : { ...access, source }}
+        operations={operations}
+      />
     </I18nContext.Provider>
   );
   return { access, view };
@@ -113,6 +120,7 @@ function setup(
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -202,9 +210,9 @@ function configureSeries() {
   });
 }
 
-function seriesSetup() {
+function seriesSetup(count = 3) {
   const { access, view } = setup();
-  for (let index = 1; index <= 3; index++) {
+  for (let index = 1; index <= count; index++) {
     const round = setup(
       true,
       String(index).padStart(16, "0"),
@@ -216,8 +224,120 @@ function seriesSetup() {
   }
   const screenView = render(view([]));
   configureSeries();
+  if (count !== 3)
+    fireEvent.change(screen.getByLabelText(en["loopback.rounds"]), {
+      target: { value: String(count) },
+    });
   return { ...screenView, access };
 }
+
+const intervalLabel = { name: "Round interval (s)" };
+
+it("only offers whole-second intervals for multiple Virtual Echo rounds", () => {
+  const { view } = setup();
+  const { unmount } = render(view([]));
+  const interval = () => screen.queryByRole("spinbutton", intervalLabel);
+  expect(interval()).toBeNull();
+  configureSeries();
+  const input = screen.getByRole("spinbutton", intervalLabel);
+  expect(input).toHaveValue(0);
+  for (const value of ["", "-1", "1.5", "3601"]) {
+    fireEvent.change(input, { target: { value } });
+    expect(start()).toBeDisabled();
+  }
+  fireEvent.change(input, { target: { value: "3600" } });
+  expect(start()).toBeEnabled();
+  fireEvent.change(input, { target: { value: "3601" } });
+  fireEvent.change(screen.getByLabelText(en["loopback.rounds"]), {
+    target: { value: "1" },
+  });
+  expect(interval()).toBeNull();
+  expect(start()).toBeEnabled();
+  unmount();
+  render(view([], "serial_loopback"));
+  expect(interval()).toBeNull();
+});
+
+async function startSpacedSeries(count = 3, seconds = 2) {
+  vi.useFakeTimers();
+  const { access, unmount } = seriesSetup(count);
+  const prepare = vi.spyOn(access, "prepare");
+  fireEvent.change(screen.getByRole("spinbutton", intervalLabel), {
+    target: { value: String(seconds) },
+  });
+  // Wait for the real file digest without advancing the simulated interval.
+  const measured = Array.from({ length: count }, () => pendingReply<void>());
+  for (const sample of measured)
+    access.metrics.mockImplementationOnce(async () => {
+      sample.resolve();
+      return { rssBytes: "1000000" };
+    });
+  await act(async () => {
+    fireEvent.click(start());
+    await measured[0]!.promise;
+  });
+  expect(screen.getByText("Rounds completed 1 / " + count)).toBeVisible();
+  return { access, prepare, measured, unmount };
+}
+
+it("keeps the full 100-round series bounded across 99 simulated hours", async () => {
+  const { access, measured } = await startSpacedSeries(100, 3600);
+  expect(
+    screen.getByText("Total wait 99:00:00, excluding test time."),
+  ).toBeVisible();
+  for (const sample of measured.slice(1)) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3600000);
+      await sample.promise;
+    });
+  }
+  expect(start()).toBeEnabled();
+  expect(access.invoke).toHaveBeenCalledTimes(100);
+  expect(screen.getByText(/Elapsed 99:00:00/)).toBeInTheDocument();
+  expect(screen.getByText(/100\/100 rounds sampled/)).toBeVisible();
+  expect(
+    screen.getByText(/6400 B sent · 400 \/ 38400 bit errors/),
+  ).toBeVisible();
+});
+
+it("waits before preparing each subsequent round and finishes without a final delay", async () => {
+  const { access, prepare, measured } = await startSpacedSeries();
+  for (const index of [1, 2]) {
+    await act(async () => vi.advanceTimersByTimeAsync(1999));
+    expect(prepare).toHaveBeenCalledTimes(index);
+    expect(access.invoke).toHaveBeenCalledTimes(index);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      await measured[index]!.promise;
+    });
+    expect(prepare).toHaveBeenCalledTimes(index + 1);
+    expect(access.invoke).toHaveBeenCalledTimes(index + 1);
+  }
+  expect(screen.getByText("Rounds completed 3 / 3")).toBeVisible();
+  expect(start()).toBeEnabled();
+});
+
+it.each(["stop", "unmount"])(
+  "does not resume a waiting series after %s",
+  async (action) => {
+    const { access, prepare, unmount } = await startSpacedSeries();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    if (action === "stop") {
+      fireEvent.click(
+        screen.getByRole("button", { name: en["loopback.stop"] }),
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(start()).toBeEnabled();
+      expect(screen.getByText(en["loopback.seriesEnded"])).toBeVisible();
+    } else {
+      unmount();
+    }
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(access.invoke).toHaveBeenCalledOnce();
+    expect(access.cancel).not.toHaveBeenCalled();
+  },
+);
 
 it("shows the sampled peak separately from the first and last completed rounds", async () => {
   const { access } = seriesSetup();

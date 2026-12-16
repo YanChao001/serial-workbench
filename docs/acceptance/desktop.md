@@ -131,7 +131,11 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 **真实 Host 三轮复验。** [候选 529dd5c4 的实测回执](https://github.com/YanChao001/serial-workbench/actions/runs/49876489564)覆盖 Windows x64、Linux x64、macOS ARM64 和 Intel。四组浏览器与 Host 回执均核对到 3 个相同的运行标识、12 笔独立写入和 768 B 原样回显。长稳和实体线路另验。
 
-[配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查逐轮递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
+[配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查三轮间各等待一秒、逐轮累计用时、递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
+
+**分时环回（AUTO-10）。** 仅 Virtual Echo 多轮显示轮间等待，取 0–3600 整秒，默认 0。预览累计等待为（轮数 − 1）× 轮间等待，不含任务执行和核验时间。设两轮、间隔 60 秒，首轮结束后点停止应立即可重启，独立调用仍只有一次。改为 1 秒后重新运行，确认同一会话和配置下的版本已刷新，两轮完成后没有末尾等待。逐轮累计用时从点击运行计至该轮报告核验完成，包含等待。切换会话、关闭面板或失去访问后不再续发。
+
+用 `pnpm exec vitest run src/features/workbench/loopback-tool.test.tsx` 在虚拟时钟下验证 100 轮、99 次一小时等待。它只验证调度和汇总边界。实际持续时长、后台计时器节流及资源趋势另验。
 
 **连续回环内存观察（AUTO-10）。** 在上面的三轮测试中核对 Host 常驻内存的采样轮数、首次值、末次值和样本最大值。展开汇总查看逐轮读数，悬停核对原始字节。采样来自当前 Host 实例的 `host.metrics`，表示整个 Host 进程的 RSS，不含独立 Node 进程。单轮不查询。每个完整轮次后尝试一次，前次仍在读取时跳过，缺样显示「—」。拒权后本次连续测试不再查询，收发和停止保持可用。配对浏览器回执的 `memory` 与 `runTags` 按轮对齐，缺样记为 `null`。短测峰值仅表示已采样轮次的最大值，72 小时长稳另验。
 

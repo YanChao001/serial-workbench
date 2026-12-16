@@ -71,6 +71,10 @@ try {
   const rounds = tool.getByRole("spinbutton", { name: "Test rounds" });
   await expect(rounds).toHaveValue("1");
   await rounds.fill("3");
+  await tool.getByRole("spinbutton", { name: "Round interval (s)" }).fill("1");
+  await expect(
+    tool.getByText("Total wait 00:00:02, excluding test time."),
+  ).toBeVisible();
   await expect(tool.getByText("The test will send 768 B.")).toBeVisible();
   assert.equal(calls.length, 0);
   await tool.getByRole("button", { name: "Run self-test" }).click();
@@ -82,10 +86,16 @@ try {
     .click();
   const history = tool.locator("details[open] li");
   await expect(history).toHaveCount(3);
-  const runTags = (await history.allTextContents()).map((row) => {
-    const match = /^([\da-f]{16}) · 0 \/ 1536 · /.exec(row);
+  const elapsedSeconds = [];
+  const runTags = (await history.allTextContents()).map((row, index) => {
+    const match =
+      /^Elapsed (\d+):(\d{2}):(\d{2}) · ([\da-f]{16}) · 0 \/ 1536 · /.exec(row);
     assert.ok(match, row);
-    return match[1];
+    const elapsed =
+      Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+    assert.ok(elapsed >= index, row);
+    elapsedSeconds.push(elapsed);
+    return match[4];
   });
   assert.equal(new Set(runTags).size, 3);
   await expect(
@@ -122,7 +132,7 @@ try {
   }
   await writeFile(
     join(output, "browser-receipt.json"),
-    JSON.stringify({ calls, runTags, memory }, null, 2) + "\n",
+    JSON.stringify({ calls, runTags, memory, elapsedSeconds }, null, 2) + "\n",
     { flag: "wx" },
   );
 } finally {

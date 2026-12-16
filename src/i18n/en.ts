@@ -2578,6 +2578,10 @@ export const en = {
   "loopback.nextRoundChanged":
     "The session changed or is no longer writable. The next round was not submitted.",
   "loopback.rounds": "Test rounds",
+  "loopback.interval": "Round interval (s)",
+  "loopback.waitTotal": "Total wait {time}, excluding test time.",
+  "loopback.waiting": "Waiting {seconds} s before round {round}.",
+  "loopback.elapsed": "Elapsed {time}",
   "loopback.seriesHint":
     "Each round starts after the previous report is verified. Closing this panel prevents further rounds. An accepted test can still finish.",
   "loopback.roundProgress": "Rounds completed {done} / {total}",
