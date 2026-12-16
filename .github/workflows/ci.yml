@@ -758,7 +758,7 @@ jobs:
           path: artifacts/device-files/host-*/
           if-no-files-found: error
 
-      - name: 验证异常退出后的录制和任务恢复
+      - name: 验证录制与任务恢复、日历改参和撤权
         id: session-crash-process
         shell: bash
         timeout-minutes: 5
@@ -774,6 +774,13 @@ jobs:
           mkdir -p "$SWB_TEST_CALENDAR_CRASH_OUTPUT"
           cargo test --locked -p serial-workbench-host --test startup_main \
             calendar_process_recovery::signed_calendar_does_not_replay_after_host_process_loss \
+            -- --ignored --exact --test-threads=1 2>&1 | tee "$SWB_TEST_CALENDAR_CRASH_OUTPUT/test.log"
+          test -s "$SWB_TEST_CALENDAR_CRASH_OUTPUT/receipt.json"
+
+          export SWB_TEST_CALENDAR_CRASH_OUTPUT="${SWB_TEST_CALENDAR_CRASH_OUTPUT%/*}/calendar-guards"
+          mkdir -p "$SWB_TEST_CALENDAR_CRASH_OUTPUT"
+          cargo test --locked -p serial-workbench-host --test startup_main \
+            calendar_process_recovery::signed_calendar_checks_reconfiguration_and_revocation_before_writing \
             -- --ignored --exact --test-threads=1 2>&1 | tee "$SWB_TEST_CALENDAR_CRASH_OUTPUT/test.log"
           test -s "$SWB_TEST_CALENDAR_CRASH_OUTPUT/receipt.json"
 
@@ -931,6 +938,8 @@ jobs:
         with:
           name: session-crash-workbench-${{ matrix.target }}
           path: |
+            artifacts/node-runtime/calendar-guards/receipt.json
+            artifacts/node-runtime/calendar-guards/test.log
             artifacts/node-runtime/session-crash-recovery/receipt.json
             artifacts/node-runtime/session-crash-recovery/test.log
             artifacts/node-runtime/session-crash-recovery/browser.log
@@ -958,6 +967,8 @@ jobs:
             artifacts/node-runtime/**/probe.stdout
             artifacts/node-runtime/**/probe.stderr
             artifacts/node-runtime/**/probe-io.txt
+            artifacts/node-runtime/calendar-guards/*.stderr
+            artifacts/node-runtime/calendar-guards/test.log
             artifacts/node-runtime/session-crash-recovery/*.stderr
             artifacts/node-runtime/session-crash-recovery/test.log
             artifacts/reference-terminal/reference-terminal.zip
