@@ -1280,7 +1280,7 @@ fn wait_limit() -> HostError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::{Value, json};
 
@@ -1484,6 +1484,44 @@ mod tests {
         fn poll(&self) -> Option<HostResult<()>> {
             self.0.load(Ordering::SeqCst).then_some(Ok(()))
         }
+    }
+
+    pub(crate) fn disconnect_after_write()
+    -> (super::super::TransportOpener, thread::JoinHandle<Vec<u8>>) {
+        let exit = Arc::new(ExitProof::default());
+        let offer = PendingPluginTransport::listen()
+            .unwrap()
+            .with_cleanup(exit.clone());
+        let address = offer.address();
+        let credential = offer.credential().clone();
+        let server = thread::spawn(move || {
+            let mut peer = open_peer(address, &credential);
+            loop {
+                let frame = receive(&mut peer);
+                match frame["kind"].as_str() {
+                    Some("read") => send(
+                        &mut peer,
+                        json!({"kind":"read","id":frame["id"],"bytes":"","eof":false}),
+                    ),
+                    Some("write") => {
+                        let bytes = STANDARD.decode(frame["bytes"].as_str().unwrap()).unwrap();
+                        drop(peer);
+                        exit.0.store(true, Ordering::SeqCst);
+                        return bytes;
+                    }
+                    _ => panic!("unexpected request {frame:?}"),
+                }
+            }
+        });
+        let pending = Mutex::new(Some(offer));
+        let opener: super::super::TransportOpener = Arc::new(move |device, config| {
+            if let Some(offer) = pending.lock().unwrap().take() {
+                offer.accept(TEST_WAIT, || Ok(()))
+            } else {
+                super::super::DeviceService::virtual_opener()(device, config)
+            }
+        });
+        (opener, server)
     }
 
     #[test]

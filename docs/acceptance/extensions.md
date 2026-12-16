@@ -94,7 +94,9 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 AUTO-13 的只读视图使用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 核对隔离页面。快照到达前「停止读取」不可用。收到数据后用空格键停止，核对焦点回到文本区，收发内容仍可复制，壳只请求一次 `VIEW_STOPPED`。推进 10.5 秒，确认不再拉取空页。图表停止时核对在途页面无法改写最后的表格。原生联测另核对独立读取资源回收、原会话继续收发及重新打开视图。
 
-[SDK 异常回收](../../e2e/browser/chart-view.spec.ts)使用只显示错误的第三方视图，先确认它读到 `configuration_trial` 会话快照。分别在空闲时切换语言让回调抛错，以及在派生页确认前让异步回调失败。两种情况都应在确认超时前发出一次 `VIEW_STOPPED`，10.5 秒后不再拉取，仍可查看错误。连接扩展崩溃后的录制封存、旧会话拒绝续发和读取资源回收留待原生联测。
+[SDK 异常回收](../../e2e/browser/chart-view.spec.ts)使用只显示错误的第三方视图，先确认它读到 `configuration_trial` 会话快照。分别在空闲时切换语言让回调抛错，以及在派生页确认前让异步回调失败。两种情况都应在确认超时前发出一次 `VIEW_STOPPED`，10.5 秒后不再拉取，仍可查看错误。
+
+[连接扩展断连](../../crates/host/src/capture/final_fix_tests.rs)用 `cargo test --locked -p serial-workbench-host --lib -- plugin_disconnect_during_write backend_fault_ --test-threads=1` 复验。受控对端经插件数据通道收到全部 5 字节后不回执即断开。核对 Host 回执与磁盘回读均为全范围未知，操作去重、旧代拒发、录制失败且前缀可恢复，读取预算归还。重开使用虚拟回环，新代发送成功，原操作仍为未知。另测断连与停录顺序、预留回收及普通订阅立即结束。已安装 Node 包崩溃、卸载与重新激活另验。
 
 「串口监听」通过公开 SDK 提供所选串口的只读收发视图。以同一候选的桌面、Host、CLI 和 MCP 在独立 profile 验收，真实窗口遵守[桌面边界](../testing.md#桌面边界)。收据记录包摘要、Host、会话代次和 Virtual 输入的字节范围及摘要。
 

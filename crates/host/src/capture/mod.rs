@@ -1067,9 +1067,13 @@ async fn pump(
     let (source_index, reader) = source;
     loop {
         if *stopped.borrow() {
-            return Ok(());
+            return reader.stop_capture();
         }
-        let batch = tokio::select! {biased;_ = stopped.changed()=>return Ok(()),batch=reader.next()=>batch?};
+        let batch = tokio::select! {
+            biased;
+            _ = stopped.changed() => return reader.stop_capture(),
+            batch = reader.next() => batch?,
+        };
         let Some(batch) = batch else { return Ok(()) };
         let rx_bytes = batch
             .batch()
