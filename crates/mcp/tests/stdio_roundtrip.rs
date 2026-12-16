@@ -980,6 +980,15 @@ async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
         session_epoch: Some(opened.session_epoch),
         ..host_target.clone()
     };
+    // 保留设备操作权，正文改为仅按当前会话单独授予。
+    let revoke_content = |target: &Target| {
+        auth.revoke(&operator, RevokeParams {
+            actor_id: ordinary.attachment().actor_id.clone(),
+            permissions: vec!["content.read".into()],
+            targets: vec![target.clone()],
+        }).unwrap();
+    };
+    revoke_content(&host_target);
     let request_id = RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
     let tx = tool(
         &sdk,
@@ -992,6 +1001,35 @@ async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
     assert_ne!(tx.is_error, Some(true), "{tx:?}");
     let accepted: Operation = serde_json::from_value(tx.structured_content.unwrap()).unwrap();
     assert_eq!(accepted.request_id, request_id);
+    let params = serde_json::json!({
+        "sessionId":session.id,"sessionEpoch":session.session_epoch,
+        "startEventSeq":"1","maxEvents":"100","maxBytes":"262144",
+    });
+    let request = CallToolRequestParams::new("swb_stream_x2E_read").with_arguments(
+        serde_json::json!({"target":session,"params":params}).as_object().unwrap().clone(),
+    );
+    let expect_denied = async || {
+        let error = sdk.call_tool(request.clone()).await.unwrap_err();
+        let rmcp::ServiceError::McpError(error) = error else { panic!("{error:?}") };
+        assert_eq!(error.code, rmcp::model::ErrorCode::METHOD_NOT_FOUND);
+        assert!(error.data.is_none());
+        for action in ["operation.get", "operation.input"] {
+            let result = tool(&sdk, action, &host_target,
+                serde_json::json!({"operationId":accepted.operation_id}), None).await;
+            assert_eq!(result.is_error, Some(true), "{action}");
+            assert!(result.structured_content.is_none());
+            let error: HostError = serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap();
+            assert_eq!(error.code, "PERMISSION_DENIED", "{action}");
+        }
+    };
+    expect_denied().await;
+    let grant_content = || auth.authorize(&operator, AuthorizeParams {
+        client_id: id("serial-workbench-mcp"),
+        permissions: vec!["content.read".into()],
+        targets: vec![session.clone()],
+        expires_at: None,
+    }).unwrap();
+    grant_content();
     let receipt = settled(&sdk, &host_target, &accepted).await;
     assert!(
         matches!(&receipt.result, Some(ActionResult::Tx(value)) if value.outcome == TxOutcome::Accepted)
@@ -1007,26 +1045,22 @@ async fn sdk_stdio_virtual_open_tx_raw_read_receipt_and_close() {
     let duplicate: Operation =
         serde_json::from_value(duplicate.structured_content.unwrap()).unwrap();
     assert_eq!(duplicate.operation_id, accepted.operation_id);
-    let read = tool(
-        &sdk,
-        "stream.read",
-        &session,
-        serde_json::json!({
-            "sessionId":session.id,"sessionEpoch":session.session_epoch,
-            "startEventSeq":"1","maxEvents":"100","maxBytes":"262144",
-        }),
-        None,
-    )
-    .await;
+    let read = sdk.call_tool(request.clone()).await.unwrap();
     assert_ne!(read.is_error, Some(true), "{read:?}");
     let read: StreamReadResult = serde_json::from_value(read.structured_content.unwrap()).unwrap();
-    assert!(read.events.iter().any(|event| matches!(&event.payload, RawPayload::Tx(value) if value.operation_id == accepted.operation_id)));
+    assert!(read.events.iter().any(|event| matches!(&event.payload,
+        RawPayload::Tx(value) if value.operation_id == accepted.operation_id && value.bytes_base64.as_str() == "SGVsbG8="
+    )));
+    revoke_content(&session);
+    expect_denied().await;
     let close = tool(&sdk, "session.close", &session, serde_json::json!({}), None).await;
     let close: Operation = serde_json::from_value(close.structured_content.unwrap()).unwrap();
     assert_eq!(
         settled(&sdk, &host_target, &close).await.state,
         OperationState::Succeeded
     );
+    // 重新授予本会话的读取权，重启后仍需据此核验原回执。
+    grant_content();
     (receipt, accepted, request_id)
     }).await;
     host.shutdown().await.unwrap();
