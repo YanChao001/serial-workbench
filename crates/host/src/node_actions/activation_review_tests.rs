@@ -221,9 +221,13 @@ export async function register(c){{
         let observe = async {
             enqueued.entered().await;
             enqueued.release();
-            tokio::time::sleep(Duration::from_secs(26)).await;
+            // 只有超时路径需要将注册压到最后 4 秒，成功路径给冷启动留足时间。
+            let budget = crate::node_packages::NodePackageLimits::default().timeout;
+            if expires {
+                tokio::time::sleep(budget - Duration::from_secs(4)).await;
+            }
             drop(slot);
-            tokio::time::timeout(Duration::from_secs(4), async {
+            tokio::time::timeout(budget.saturating_sub(started.elapsed()), async {
                 while !entered.exists() {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
@@ -281,7 +285,9 @@ export async function register(c){{
                     .state,
                 OperationState::Succeeded
             );
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            // 跨过原始总期限后再次调用，确认注册成功已清除临时时限。
+            let deadline = started + crate::node_packages::NodePackageLimits::default().timeout;
+            tokio::time::sleep_until((deadline + Duration::from_secs(1)).into()).await;
             let probe = fixture
                 .invoke(
                     &fixture.client,
