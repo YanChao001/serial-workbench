@@ -198,7 +198,9 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/plugin-transport.spec.ts) 从「本机管道」表单取得端点，核对非法输入不提交、打开后仅显示字节流能力。在无头浏览器中发送 `00 FF 0D 0A`，夹具把请求交给真实 SDK 连接，分次读取回显并送回接收区。点击关闭会话后等待对端关闭，再交付关闭回执。全程只有一次发送。
 
-四目标 CI 的 Rust 矩阵分别运行本机管道 SDK 测试。Unix 两平台实跑、签名安装后由真实 Host 驱动的工作台联测、脚本和录制回读仍待验。
+[管道脚本联测](../../crates/host/src/node_actions/trusted_script_tests.rs)使用固定 Node，按下方脚本入口运行 `native_node_signed_user_script_records_local_pipe_exchange`。测试把已配对的 SDK 传输通道交给 Host 测试打开器。操作员注册临时录制，客户端普通身份获准写入该目标。确认脚本只发一次 `00 FF`，独立管道对端返回 `81`。封存后用回放读取器核对指纹、完整性、连续性、唯一发送意图与已接纳回执、实际 RX 及对端关闭。Windows x64 已通过。
+
+四目标 CI 的 Rust 矩阵运行管道 SDK 测试和上述固定 Node 联测。Unix 两平台实跑、签名安装后从工作台发现插件并由真实 Host 打开和关闭仍待验。
 
 文件回放用 `e2e/browser/replay-layout.spec.ts` 核对只读边界。读取后仍可编辑草稿，Ctrl+Enter 保留草稿且不写入，发送与发送文件按钮说明只读原因。可以复制和定位原始字节。检查没有发起连接或写请求。向独立目标重放另见 `replay-transmit.spec.ts`。
 
