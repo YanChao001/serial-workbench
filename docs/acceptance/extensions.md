@@ -94,6 +94,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 AUTO-13 的只读视图使用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 核对隔离页面。快照到达前「停止读取」不可用。收到数据后用空格键停止，核对焦点回到文本区，收发内容仍可复制，壳只请求一次 `VIEW_STOPPED`。推进 10.5 秒，确认不再拉取空页。图表停止时核对在途页面无法改写最后的表格。原生联测另核对独立读取资源回收、原会话继续收发及重新打开视图。
 
+[SDK 异常回收](../../e2e/browser/chart-view.spec.ts)使用只显示错误的第三方视图，先确认它读到 `configuration_trial` 会话快照。分别在空闲时切换语言让回调抛错，以及在派生页确认前让异步回调失败。两种情况都应在确认超时前发出一次 `VIEW_STOPPED`，10.5 秒后不再拉取，仍可查看错误。连接扩展崩溃后的录制封存、旧会话拒绝续发和读取资源回收留待原生联测。
+
 「串口监听」通过公开 SDK 提供所选串口的只读收发视图。以同一候选的桌面、Host、CLI 和 MCP 在独立 profile 验收，真实窗口遵守[桌面边界](../testing.md#桌面边界)。收据记录包摘要、Host、会话代次和 Virtual 输入的字节范围及摘要。
 
 终端源码位于 [SDK 示例](../../packages/plugin-sdk/examples/reference-terminal/)。先运行 `pnpm plugin-sdk:fixture`。签名工具读取单独准备的 32 字节 Ed25519 测试种子，输出 ZIP 和一行包含包摘要、来源 ID 和公钥的 JSON。保存 stdout 作为本轮签名收据，公钥用该收据核对。

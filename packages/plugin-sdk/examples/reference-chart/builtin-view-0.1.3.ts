@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
-import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
+import { connectDerivedView, type ViewLocale } from "../../src/web-channel";
 import { sampleStatistics } from "./sample-statistics";
 
 const status = document.querySelector<HTMLElement>("#status");

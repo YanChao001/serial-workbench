@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import {
   chartPage,
@@ -332,6 +333,69 @@ test("one deferred draw reflects eviction, gaps and locale across three acknowle
   await path.dispose();
   await probe.dispose();
 });
+
+for (const failure of ["locale", "page"] as const) {
+  test(`SDK retires an idle or unacknowledged reader on ${failure} callback failure`, async ({
+    page,
+  }) => {
+    // 第三方视图仅显示错误，不主动请求停止。
+    const bundle = await build({
+      stdin: {
+        resolveDir: process.cwd(),
+        contents: `
+          import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
+          connectDerivedView({
+            onSession(snapshot) { document.body.textContent = snapshot.lease.kind; },
+            onLocale() { throw new Error("locale"); },
+            async onPage() { throw new Error("page"); },
+            onError(error) { document.body.textContent = error.message; },
+          });
+        `,
+      },
+      bundle: true,
+      write: false,
+      format: "iife",
+    });
+    const { session, open, pulls, payloads, sample, read } = await chartFixture(
+      page,
+      () => ({
+        ...unsignedChart(),
+        script: bundle.outputFiles[0]!.text,
+      }),
+    );
+    session.lease = {
+      sessionId: session.sessionId,
+      sessionEpoch: session.sessionEpoch,
+      leaseId: "trial",
+      actorId: "workbench",
+      ownerOperationId: "trial-operation",
+      kind: "configuration_trial",
+      state: "active",
+      executionMode: "interactive",
+      expiresAtMonoNs: "1000000000",
+    };
+    await page.clock.install();
+    const view = await open();
+    await expect(view.locator("body")).toHaveText("configuration_trial");
+    await expect.poll(pulls).toBeGreaterThan(1);
+    const stops: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/stop.js") stops.push(url.search);
+    });
+    if (failure === "locale") await switchToChinese(page);
+    else payloads.push(read("0", "0", [sample("1", 42)]));
+    await expect(view.locator("body")).toHaveText(failure);
+    await expect
+      .poll(() => stops, { timeout: 3000 })
+      .toEqual(["?VIEW_STOPPED"]);
+    const before = pulls();
+    await page.clock.runFor(10500);
+    expect(pulls()).toBe(before);
+    expect(stops).toEqual(["?VIEW_STOPPED"]);
+    await expect(view.locator("body")).toHaveText(failure);
+  });
+}
 
 test("closing only the chart frame retires the shell and ignores a late page", async ({
   page,
