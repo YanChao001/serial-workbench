@@ -761,42 +761,8 @@ export function workbenchChecks() {
     await browser.waitUntil(() => waitField.isFocused(), {
       timeoutMsg: "Read wait did not receive focus after configuration",
     });
-    await browser.execute(() => {
-      const dialog = document.querySelector("[role=dialog]");
-      const layers = () =>
-        document.querySelectorAll("[role=tooltip], [role=listbox], [role=menu]")
-          .length;
-      dialog.dataset.layersBeforeEscape = String(layers());
-      window.addEventListener(
-        "keydown",
-        (event) => {
-          if (event.key !== "Escape") return;
-          queueMicrotask(() => {
-            dialog.dataset.escape = JSON.stringify({
-              prevented: event.defaultPrevented,
-              layers: layers(),
-            });
-          });
-        },
-        { capture: true, once: true },
-      );
-    });
     await browser.keys(Key.Escape);
-    try {
-      await $("[role=dialog]").waitForExist({ reverse: true });
-    } catch (cause) {
-      const state = await browser.execute(() =>
-        [...document.querySelectorAll("[role=dialog]")].map((dialog) => ({
-          state: dialog.dataset.state,
-          before: dialog.dataset.layersBeforeEscape,
-          escape: dialog.dataset.escape,
-          focused: document.hasFocus(),
-        })),
-      );
-      throw new Error("Configuration Escape: " + JSON.stringify(state), {
-        cause,
-      });
-    }
+    await $("[role=dialog]").waitForExist({ reverse: true });
     await openTool("Control lines and receipts");
     await $(
       "//*[@role='tab'][starts-with(normalize-space(), 'Receipt (')]",
@@ -895,7 +861,12 @@ export function workbenchChecks() {
     // The embedded WebDriver dispatches synthetic DOM keys. They must not reach TX.
     await browser.keys(Key.ArrowUp);
     await browser.keys(Key.F1);
-    await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
+    const search = await (await shortcutDialog()).$("input[type=search]");
+    await search.waitForDisplayed();
+    await browser.waitUntil(() => search.isFocused(), {
+      timeoutMsg:
+        "F1 did not transfer keyboard focus from ANSI to shortcut search",
+    });
     await closeShortcutHelp();
     await waitForInput("closing shortcut help");
     const restore = async () => {
