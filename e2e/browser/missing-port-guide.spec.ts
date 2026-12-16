@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { auditAccessibility } from "./accessibility";
 import { expect, test } from "@playwright/test";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -7,7 +8,7 @@ import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 for (const language of ["en", "zh"] as const) {
   test(`missing serial port guide works before any failed open (${language})`, async ({
     page,
-  }) => {
+  }, info) => {
     const t = language === "en" ? en : zhCN;
     const name = t["workbench.tools.devices"];
     await page.setViewportSize({
@@ -16,6 +17,7 @@ for (const language of ["en", "zh"] as const) {
     });
     await seedWorkbenchFixture(page, {
       language,
+      theme: language === "zh" ? "dark" : "light",
       sidebarCollapsed: true,
       watchDeviceDirectory: true,
     });
@@ -66,16 +68,32 @@ for (const language of ["en", "zh"] as const) {
           ).length,
       );
     const before = await refreshCount();
-    await dialog
-      .getByRole("button", {
-        name: t["workbench.tools.recheckPorts"],
-        exact: true,
-      })
-      .click();
+    await page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      fixture.deviceRefreshGate = new Promise<void>((resolve) => {
+        fixture.releaseDeviceRefresh = resolve;
+      });
+    });
+    const refresh = dialog.getByRole("button", {
+      name: t["workbench.tools.recheckPorts"],
+      exact: true,
+    });
+    await refresh.press("Enter");
+    await expect(
+      dialog.getByText(t["workbench.tools.checkingPorts"], { exact: true }),
+    ).toBeVisible();
+    await expect(refresh).toBeFocused();
+    await expect(refresh).toBeDisabled();
+    await page.keyboard.press("Enter");
+    if (language === "zh") await page.keyboard.press("Shift+Tab");
+    await page.evaluate(() => window.workbenchFixture.releaseDeviceRefresh?.());
     await expect.poll(refreshCount).toBe(before + 1);
     await expect(
       dialog.getByText(t["workbench.tools.noSerialFound"], { exact: true }),
     ).toBeVisible();
+    await expect(refresh).toBeEnabled();
+    await expect(language === "zh" ? platform : refresh).toBeFocused();
+    await auditAccessibility(page, info, "missing-port-guide");
     await page.evaluate(() =>
       window.workbenchFixture.publishDeviceDirectory([]),
     );
