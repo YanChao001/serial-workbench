@@ -206,6 +206,8 @@ export type WorkbenchLabels = {
   | "historyCapacity"
   | "historyHint"
   | "historyTrimmed"
+  | "sourceTrimmed"
+  | "sourceTrimmedHint"
   | "sendEncoding"
   | "encodingAuto"
   | "encodingAutoShort"

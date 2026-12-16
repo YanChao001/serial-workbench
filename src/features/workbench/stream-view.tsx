@@ -348,6 +348,7 @@ export type StreamViewProps = {
   toolbarStatus?: ReactNode;
   error?: Error | null;
   trimmed?: boolean;
+  sourceTrimmed?: boolean;
   onOpenCapture?: (trigger: HTMLButtonElement) => void;
   onOpenActivity?: () => void;
   onInspectMetrics?: (trigger: HTMLButtonElement) => void;
@@ -382,6 +383,7 @@ export function StreamView({
   toolbarStatus,
   error,
   trimmed,
+  sourceTrimmed,
   initialMode = "text",
   mode: controlledMode,
   onReceiveModeChange,
@@ -3068,13 +3070,13 @@ export function StreamView({
                 <ArrowDown aria-hidden="true" />
               </Button>
             )}
-            {trimmed && (
+            {(trimmed || sourceTrimmed) && (
               <span
                 className="workbench-stream-retention"
                 role="status"
-                title={labels.historyHint}
+                title={trimmed ? labels.historyHint : labels.sourceTrimmedHint}
               >
-                {labels.historyTrimmed}
+                {trimmed ? labels.historyTrimmed : labels.sourceTrimmed}
               </span>
             )}
           </div>

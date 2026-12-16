@@ -2463,6 +2463,64 @@ for (const sample of [
     expect(errors).toEqual([]);
   });
 
+test("source retention warns without dropping merged text and resets on clear", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const source = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (source?.kind !== "source" || source.event.kind !== "rx")
+    throw new Error("Missing RX fixture");
+  await page.evaluate((base) => {
+    for (let start = 0; start < 16385; start += 128) {
+      window.workbenchFixture.emitRaw(
+        Array.from({ length: Math.min(128, 16385 - start) }, (_, offset) => {
+          const index = start + offset;
+          return {
+            kind: "source",
+            event: {
+              ...base,
+              eventSeq: String(index + 11),
+              time: { ...base.time, sourceMonoNs: String(index * 1000) },
+              payload: {
+                bytesBase64: btoa(
+                  index === 0 ? "A" : index === 16384 ? "Z" : "x",
+                ),
+                byteStart: String(index),
+                byteEnd: String(index + 1),
+              },
+            },
+          };
+        }),
+      );
+    }
+  }, source.event);
+  const warning = page.getByText(en["workbench.sourceTrimmed"], {
+    exact: true,
+  });
+  await expect(warning).toBeVisible();
+  await expect(
+    page.getByText(en["workbench.historyTrimmed"], { exact: true }),
+  ).toHaveCount(0);
+  const log = page.getByRole("log");
+  await expect(log.locator(".workbench-payload")).toHaveText(/^Ax{16383}Z$/);
+  await page
+    .getByRole("button", { name: en["workbench.tools.clearView"], exact: true })
+    .click();
+  await expect(warning).toHaveCount(0);
+  await expect(log.locator('[data-direction="rx"]')).toHaveCount(0);
+});
+
 test("a fragmented continuous burst stays complete below the data budget and clears by byte boundary", async ({
   page,
 }) => {

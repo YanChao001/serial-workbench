@@ -3926,6 +3926,7 @@ export function WorkspaceLayout({
               }
               items={items}
               chartSourceItems={sourceItems}
+              sourceTrimmed={historyTrimmedAfter(stream?.sourceRemoved, marker)}
               chartReveal={currentChartLink?.reveal}
               annotations={
                 !isCapture &&

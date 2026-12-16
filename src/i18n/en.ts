@@ -1148,6 +1148,9 @@ export const en = {
   "workbench.historyCapacity": "Cache limit",
   "workbench.historyHint":
     "Each port has its own limits. Continuous reads less than 100 ms apart form one display record. Capacity counts RX and TX data bytes, with receipts counted once. Oldest content is removed at either limit. Record to keep the full history.",
+  "workbench.sourceTrimmed": "Source cache trimmed",
+  "workbench.sourceTrimmedHint":
+    "Older events have left the local source cache. Merged text can still be visible. Record the session to retain the original events.",
   "workbench.historyTrimmed": "Cache trimmed",
   "workbench.disconnectHelp":
     "Reconnect the device and explicitly reopen the session",

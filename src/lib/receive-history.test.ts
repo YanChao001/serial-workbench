@@ -176,6 +176,30 @@ it("evicts empty messages by sequence without treating late TX receipts as remov
   expect(historyTrimmedAfter(history.removed, cleared)).toBe(false);
 });
 
+it("tracks source-only eviction across clear without claiming display loss", () => {
+  const history = new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+  history.append([record(1, 1, true)]);
+  const cleared = historyPosition(history.items());
+  history.append(
+    Array.from({ length: 16_383 }, (_, i) => record(i + 2, 1, true)),
+  );
+  expect(historyTrimmedAfter(history.sourceRemoved)).toBe(false);
+  history.append([record(16_385, 1, true)]);
+  expect(history.sourceItems()).toHaveLength(16_384);
+  expect(historyTrimmedAfter(history.sourceRemoved)).toBe(true);
+  expect(historyTrimmedAfter(history.sourceRemoved, cleared)).toBe(false);
+  history.append([record(16_386, 1, true)]);
+  expect(historyTrimmedAfter(history.sourceRemoved, cleared)).toBe(true);
+  expect(history.trimmed).toBe(false);
+  expect(historyPosition(history.items()).rxEnd).toBe("16386");
+  expect(history.items()[0]).toMatchObject({
+    event: { payload: { byteStart: "0" } },
+  });
+  expect(history.sourceItems()[0]).toMatchObject({
+    event: { payload: { byteStart: "2" } },
+  });
+});
+
 it("retains original RX coordinates across display coalescing and a clipped history boundary", () => {
   const history = new ReceiveHistoryBuffer(
     { maxRecords: 3, maxBytes: 12 },
@@ -187,6 +211,7 @@ it("retains original RX coordinates across display coalescing and a clipped hist
   expect(sequences(original)).toEqual(["1", "2", "3"]);
 
   expect(history.setLimits({ maxRecords: 3, maxBytes: 6 })).toBe(true);
+  expect(history.sourceRemoved.rxEnd).toBe("6");
   expect(history.sourceItems()).toMatchObject([
     {
       event: {
