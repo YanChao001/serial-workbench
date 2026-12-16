@@ -3,6 +3,21 @@ import { randomUUID } from "node:crypto";
 import { sessionScopes } from "./session-scopes.mjs";
 import { hostQuery, nativeValue } from "./settings.mjs";
 
+export function createSendTargetProbe() {
+  let previous;
+  return (trace) => {
+    const line = trace.findLast((entry) =>
+      entry.includes("target: window=main "),
+    );
+    const revision = line?.match(
+      /target: window=main revision=(\d+) enabled=true\s*$/,
+    )?.[1];
+    const ready = revision !== undefined && revision === previous;
+    previous = revision;
+    return { line, ready };
+  };
+}
+
 export function rawRxBytes({ events }) {
   return Buffer.concat(
     events

@@ -157,7 +157,7 @@ Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows
 | `wayland-global-send`                                                       | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                                |
 
 - 图表单独复验选失败目标和 `native_preflight_chart=true`。`linux-desktop` 和 `file-drop` 不启用仅测图表的模式。设备文件另选 `device_files_e2e=true`。
-- 原生桌面同时复验 SESS-06 时，开启 `desktop_e2e`，关闭 `native_preflight_chart`，选择 `x86_64-unknown-linux-gnu`、`aarch64-apple-darwin`、`x86_64-apple-darwin` 或 `macos`。若 macOS 因容量取消，仅补派缺失架构，核对 `native-session-crash.json` 的提交、原字节和零新增操作。定向结果单独登记，完整候选仍按同一 SHA 验收。
+- 原生桌面同时复验 SESS-06 时，开启 `desktop_e2e`，关闭 `native_preflight_chart`，选择 `x86_64-unknown-linux-gnu`、`aarch64-apple-darwin`、`x86_64-apple-darwin`、`macos` 或 `windows-and-macos`。联合预检在 Windows 与两种 Mac 架构都执行崩溃恢复。若 macOS 因容量取消，仅补派缺失架构，核对 `native-session-crash.json` 的提交、原字节和零新增操作。定向结果单独登记，完整候选仍按同一 SHA 验收。
 - 仅复验 Windows 签名参考包时，选 `x86_64-pc-windows-msvc` 和 `desktop_e2e=false`。[参考包场景](./acceptance/extensions.md#签名运行时与-sdk)
 
 Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance/io.md#桌面全局发送热键)取证。

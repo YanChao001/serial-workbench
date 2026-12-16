@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { Key } from "webdriverio";
 import { browser, $ } from "@wdio/globals";
 import { ready } from "../helpers.mjs";
-import { hostQuery, hostRawQuery, nativeValue } from "../settings.mjs";
+import {
+  focusMainWindow,
+  hostQuery,
+  hostRawQuery,
+  nativeValue,
+} from "../settings.mjs";
 import { readCrashObservations } from "../session-crash.mjs";
 import { byText, click } from "./reference-plugin.mjs";
 
@@ -57,6 +62,7 @@ describe("Crash recovery on the real desktop", () => {
     const tabName = `${recording} 1 · ${zh ? "只读" : "Read only"}`;
     const recordingTab = byText("*[@role='tab']", tabName);
     await recordingTab.waitForDisplayed();
+    await focusMainWindow();
     if ((await recordingTab.getAttribute("aria-selected")) !== "true")
       await click(recordingTab);
     const incomplete = zh ? "录制未完成" : "Recording incomplete";
@@ -88,12 +94,13 @@ describe("Crash recovery on the real desktop", () => {
         JSON.stringify(incomplete) +
         "]";
       // The restored panes can resize after the recording toolbar first appears.
+      await focusMainWindow();
       let previous;
       await browser.waitUntil(
         async () => {
           const bounds = await browser.execute((selector) => {
             const button = document.querySelector(selector);
-            if (!button) return null;
+            if (!button || button.disabled || !document.hasFocus()) return null;
             const { x, y, width, height } = button.getBoundingClientRect();
             const hit = document.elementFromPoint(
               x + width / 2,
@@ -109,6 +116,58 @@ describe("Crash recovery on the real desktop", () => {
         },
         { timeoutMsg: "Recording details button did not settle in view" },
       );
+      // 仅记录真实点击和展开状态，失败时区分未命中、按钮替换与展开后关闭。
+      await browser.execute((selector) => {
+        const button = document.querySelector(selector);
+        if (!button || !document.hasFocus())
+          throw new Error(
+            "Recording details lost focus or target before click",
+          );
+        const events = [];
+        const record = (type, data) => {
+          if (events.length < 16)
+            events.push({ type, focused: document.hasFocus(), ...data });
+        };
+        const listeners = new AbortController();
+        for (const type of [
+          "pointerdown",
+          "pointerup",
+          "pointercancel",
+          "click",
+        ]) {
+          document.addEventListener(
+            type,
+            (event) => {
+              if (event.isTrusted)
+                record(type, {
+                  hit: button.contains(event.target),
+                  button: event.button,
+                });
+            },
+            { capture: true, signal: listeners.signal },
+          );
+        }
+        const observer = new MutationObserver((changes) => {
+          for (const change of changes)
+            record("aria-expanded", {
+              previous: change.oldValue,
+              current: button.getAttribute("aria-expanded"),
+            });
+        });
+        observer.observe(button, {
+          attributeFilter: ["aria-expanded"],
+          attributeOldValue: true,
+        });
+        window.stopRecordingClickTrace = () => {
+          listeners.abort();
+          observer.disconnect();
+          delete window.stopRecordingClickTrace;
+          return {
+            events,
+            sameTrigger: document.querySelector(selector) === button,
+          };
+        };
+      }, triggerSelector);
       await click($(triggerSelector));
       await browser.waitUntil(
         async () =>
@@ -125,6 +184,9 @@ describe("Crash recovery on the real desktop", () => {
       await detail.waitForDisplayed({
         timeoutMsg:
           "Expanded recording details did not show the incomplete state",
+      });
+      await browser.execute(() => {
+        window.stopRecordingClickTrace();
       });
       await browser.keys(Key.Escape);
       await detail.waitForExist({ reverse: true });
@@ -190,6 +252,8 @@ describe("Crash recovery on the real desktop", () => {
           detailsVisible: !!document.querySelector(
             '[role="dialog"].desktop-toolbar-details[data-state="open"]',
           ),
+          documentFocused: document.hasFocus(),
+          clickTrace: window.stopRecordingClickTrace?.(),
           focusedTag: document.activeElement?.tagName,
           panelHeight: panel?.getBoundingClientRect().height,
           modes: Array.from(
