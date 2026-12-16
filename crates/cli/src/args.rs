@@ -11,7 +11,7 @@ pub const HELP: &str = "Usage: serial-workbench-cli <command> [--profile <direct
 
 Commands:
   config show
-  catalog
+  catalog [--page-size <1..100>] [--page-token <token> --catalog-version <u64>]
   run --mode attach|offline --batch-json <file> --timeout-ms <ms>
     [--context-out <new-file> | --request-context-json <file>]
   fixture create --capture <directory> --definition <file> --out <new-file>
@@ -83,7 +83,7 @@ pub struct Args {
 }
 pub enum Command {
     ConfigShow,
-    Catalog,
+    Catalog(CatalogListParams),
     VirtualPairList,
     VirtualPairStatus(Id),
     VirtualPairChange {
@@ -201,6 +201,9 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                     "--text",
                     "--after",
                     "--catalog-digest",
+                    "--page-size",
+                    "--page-token",
+                    "--catalog-version",
                     "--request-id",
                     "--request-context-json",
                     "--expected-revision",
@@ -316,8 +319,33 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             Command::ConfigShow
         }
         ["catalog"] => {
-            allowed(&options, &[])?;
-            Command::Catalog
+            allowed(
+                &options,
+                &["--page-size", "--page-token", "--catalog-version"],
+            )?;
+            let page_size = text(&mut options, "--page-size")?
+                .map(|v| U64::try_from(v.as_str()))
+                .transpose()?
+                .unwrap_or_else(|| 100.into());
+            if !(1..=100).contains(&page_size.get()) {
+                return Err(invalid("--page-size must be between 1 and 100"));
+            }
+            let page_token = text(&mut options, "--page-token")?;
+            let catalog_version = text(&mut options, "--catalog-version")?
+                .map(|v| U64::try_from(v.as_str()))
+                .transpose()?;
+            if page_token.is_some() != catalog_version.is_some()
+                || page_token.as_ref().is_some_and(|token| token.is_empty())
+            {
+                return Err(invalid(
+                    "Supply --page-token and --catalog-version together",
+                ));
+            }
+            Command::Catalog(CatalogListParams {
+                page_size,
+                page_token,
+                catalog_version,
+            })
         }
         ["virtual-pair", "list"] => {
             allowed(&options, &[])?;
@@ -726,6 +754,51 @@ mod tests {
             ])
             .is_err()
         );
+    }
+
+    #[test]
+    fn catalog_pagination_preserves_defaults_and_requires_a_complete_cursor() {
+        let parse_args = |args: &[&str]| parse(args.iter().map(OsString::from));
+        let Command::Catalog(first) = parse_args(&["catalog"]).unwrap().unwrap().command else {
+            panic!("expected catalog")
+        };
+        assert_eq!(first.page_size.get(), 100);
+        assert_eq!((first.page_token, first.catalog_version), (None, None));
+        let Command::Catalog(next) = parse_args(&[
+            "catalog",
+            "--page-size",
+            "2",
+            "--page-token",
+            "cursor",
+            "--catalog-version",
+            "42",
+        ])
+        .unwrap()
+        .unwrap()
+        .command
+        else {
+            panic!("expected catalog")
+        };
+        assert_eq!(next.page_size.get(), 2);
+        assert_eq!(next.page_token.as_deref(), Some("cursor"));
+        assert_eq!(next.catalog_version, Some(42.into()));
+        for args in [
+            &["catalog", "--page-size", "0"][..],
+            &["catalog", "--page-size", "101"],
+            &["catalog", "--page-token", "cursor"],
+            &["catalog", "--catalog-version", "42"],
+            &["catalog", "--page-token", "", "--catalog-version", "42"],
+            &[
+                "catalog",
+                "--page-token",
+                "cursor",
+                "--catalog-version",
+                "bad",
+            ],
+            &["config", "show", "--page-size", "1"],
+        ] {
+            assert!(parse_args(args).is_err(), "{args:?}");
+        }
     }
 
     #[test]

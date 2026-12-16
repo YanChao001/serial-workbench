@@ -91,6 +91,8 @@ swb_dir="$(mktemp -d)" && "$swb_cli" --profile "$swb_dir" catalog --json
 
 帮助应列出可用命令，`catalog` 输出当前身份能发现的动作和参数。普通客户端默认只有元数据权限。完成后在同一终端停止示例 Host，PowerShell 用 `& $swbCli --profile $swbDir host stop --json`，macOS/Linux 用 `"$swb_cli" --profile "$swb_dir" host stop --json`。确认 `stopped: true` 或 `alreadyStopped: true`。示例目录留在系统临时目录。
 
+目录默认每页最多 100 项。用 `catalog --page-size 20 --json` 读取首页。若结果包含 `nextPageToken`，保持同一 profile、路由和页大小，执行 `catalog --page-size 20 --page-token <nextPageToken> --catalog-version <catalogVersion> --json`，直至不再返回续页标记。遇到 `CATALOG_CHANGED` 时丢弃已收集的旧页，从首页重新读取当前身份可用的操作。
+
 ### 查询、提交与重试
 
 下文假设程序目录已加入 PATH。命令中的 `<…>` 需换成实际值，含空格的路径用引号包裹。参数文件按目录及 [Core 类型](../crates/core/src/)准备。
