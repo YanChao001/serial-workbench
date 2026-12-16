@@ -54,9 +54,28 @@ function status(panel, text) {
 async function waitForPickerFocus(picker, receipt) {
   assert.equal(receipt.returnedFocus, true);
   assert.equal(receipt.openedNext, false);
-  await browser.waitUntil(() => picker.isFocused(), {
-    timeoutMsg: "The file picker did not restore focus to its trigger",
-  });
+  try {
+    await browser.waitUntil(() => picker.isFocused(), {
+      timeoutMsg: "The file picker did not restore focus to its trigger",
+    });
+  } catch (cause) {
+    const focus = await browser.execute((button) => {
+      const active = document.activeElement;
+      return {
+        documentFocused: document.hasFocus(),
+        connected: button.isConnected,
+        triggerActive: active === button,
+        triggerDisabled: button.matches(":disabled"),
+        activeTag: active?.tagName,
+        activeRole: active?.getAttribute("role"),
+        activeSlot: active?.getAttribute("data-slot"),
+        sameDialog:
+          active?.closest('[role="dialog"]') ===
+          button.closest('[role="dialog"]'),
+      };
+    }, picker);
+    throw new Error("Native picker focus: " + JSON.stringify(focus), { cause });
+  }
 }
 
 async function chooseFile(picker, action, path, suggested) {

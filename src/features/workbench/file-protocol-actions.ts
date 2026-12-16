@@ -8,6 +8,7 @@ import {
   type TransferReadbackResult,
   type TransferReadbackRetryOutcome,
 } from "@serial-workbench/contracts";
+import { restorePickerFocus } from "./file-picker-focus";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import type { Translate } from "@/i18n/translate";
@@ -265,15 +266,7 @@ export function useFileProtocolTask(
         if (picked) accept(picked);
       })
       .then(() => {
-        if (!returnFocus) return;
-        requestAnimationFrame(() => {
-          if (
-            button.isConnected &&
-            !button.disabled &&
-            document.activeElement === document.body
-          )
-            button.focus();
-        });
+        if (returnFocus) restorePickerFocus(button);
       });
   }
 
