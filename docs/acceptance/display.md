@@ -44,7 +44,7 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 首帧记录初始行列，后续输出与尺寸按本地显示时间排序。授权向对端报告尺寸与导出相互独立。接收缺口、来源替换或重建终端后重新计时。若原始事件保留范围短于显示历史，回退到显示历史重建。超过 16,384 个记录点或 8 MiB 时提示超限，不导出残缺文件。需要设备原始时序和字节时使用[原始录制](./logging.md)。
 
-用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI replay follows|ANSI reports local"` 核对备用屏、固定标题与滚动区、恢复主屏、调整窗口、缺口及零发送。用 `pnpm exec vitest run stream-long-record.test.ts` 核对跨批次多字节字符、事件上限和原始范围。浏览器用例在独立页面将实际导出文本交给 `asciinema-player` 3.19.0，按录制时间核对缩放前后的行列、备用屏标题、滚动区末行和退出后的主屏。播放器仅用于测试。Vim 交互见下节，htop 与 menuconfig 仍待验证。
+用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI replay follows|ANSI reports local"` 核对备用屏、固定标题与滚动区、恢复主屏、调整窗口、缺口及零发送。用 `pnpm exec vitest run stream-long-record.test.ts` 核对跨批次多字节字符、事件上限和原始范围。浏览器用例在独立页面将实际导出文本交给 `asciinema-player` 3.19.0，按录制时间核对缩放前后的行列、备用屏标题、滚动区末行和退出后的主屏。播放器仅用于测试。[Linux 定向预检](https://github.com/YanChao001/serial-workbench/actions/runs/49731272068) 已通过独立回放和三种全屏应用交互。
 
 在隔离的 Linux 环境安装 `htop`、`kconfig-frontends-nox` 和提供 `script` 的 util-linux，运行 `SWB_TEST_CURSES=1 pnpm test:ui e2e/browser/ansi-interactions.spec.ts -g "htop|menuconfig"`。也可用[原生预检](../testing.md#原生预检)的 `linux-terminal` 同时检查 Vim 和独立回放。
 
