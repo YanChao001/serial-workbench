@@ -18,6 +18,8 @@ type Need = "offline" | "raw" | "master" | "slave";
 type Entry = {
   id: string;
   tool:
+    | "dmx"
+    | "sbus"
     | "modbus"
     | "midi"
     | "nmea"
@@ -32,6 +34,8 @@ type Entry = {
   role: Role;
   need: Need;
   description:
+    | "dmx"
+    | "sbus"
     | "frames"
     | "midi"
     | "navigation"
@@ -74,6 +78,24 @@ const entries: Entry[] = [
     role: "reader",
     need: "offline",
     description: "navigation",
+  },
+  {
+    id: "dmx",
+    name: "DMX512",
+    tool: "dmx",
+    sample: "dmx",
+    role: "reader",
+    need: "offline",
+    description: "dmx",
+  },
+  {
+    id: "sbus",
+    name: "S.Bus",
+    tool: "sbus",
+    sample: "sbus",
+    role: "reader",
+    need: "offline",
+    description: "sbus",
   },
   {
     id: "midi",

@@ -3265,6 +3265,40 @@ export const zhCN = {
   "workbench.modbusServer.result.silent": "当前故障规则使从站保持静默。",
   "workbench.modbusServer.result.broadcast": "广播写入已应用，无响应。",
   "workbench.modbusServer.result.replied": "模拟从站已响应。",
+  "workbench.channels.dmx": "DMX512 通道值",
+  "workbench.channels.sbus": "S.Bus 通道",
+  "workbench.channels.input": "通道帧（HEX）",
+  "workbench.channels.parse": "解析通道",
+  "workbench.channels.results": "通道数值",
+  "workbench.channels.example": "使用通道示例",
+  "workbench.channels.count": "共 {count} 个通道",
+  "workbench.channels.lost": "丢帧标志已置位",
+  "workbench.channels.noLoss": "丢帧标志未置位",
+  "workbench.channels.failsafe": "失控保护标志已置位",
+  "workbench.channels.noFail": "失控保护标志未置位",
+  "workbench.channels.group": "通道范围",
+  "workbench.channels.channel": "通道",
+  "workbench.channels.value": "原始值",
+  "workbench.channels.level": "量程占比",
+  "workbench.channels.bytes": "字节范围",
+  "workbench.channels.locate": "定位通道 {channel}，字节 [{start}, {end})",
+  "workbench.channels.help.dmx":
+    "输入 BREAK 和 MAB 后的单包数据，含起始码 00 和 1 至 512 个数据槽。量程上限为 255，线路时序需用 DMX 接口另测。",
+  "workbench.channels.help.sbus":
+    "输入已完成电平反相处理的经典 S.Bus 单帧（25 字节）。通道 1–16 为 11 位，17–18 为数字通道。百分比按原始量程计算，不代表校准行程。",
+  "workbench.channels.error.dmxLength":
+    "需要 2 至 513 个字节，请检查偏移 {offset}。",
+  "workbench.channels.error.startCode": "偏移 {offset} 处仅支持起始码 00。",
+  "workbench.channels.error.sbusLength":
+    "需要 25 个字节，请检查偏移 {offset}。",
+  "workbench.channels.error.header": "偏移 {offset} 的帧头应为 0F。",
+  "workbench.channels.error.footer":
+    "经典 S.Bus 在偏移 {offset} 的帧尾应为 00。",
+  "workbench.channels.error.flags": "偏移 {offset} 的标志字节包含非零保留位。",
+  "workbench.catalog.description.dmx":
+    "解读 DMX512 零起始码数据包的 1–512 个数据槽。",
+  "workbench.catalog.description.sbus":
+    "解读经典 SBUS 的 18 个通道、丢帧与失控保护标志。",
   "workbench.midi.title": "MIDI 1.0 字节流",
   "workbench.midi.input": "MIDI 字节流（HEX）",
   "workbench.midi.parse": "解析 MIDI",

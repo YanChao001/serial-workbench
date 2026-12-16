@@ -1,6 +1,7 @@
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { expect, test } from "vitest";
 import { parseAtResponse } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/at-response";
+import { decodeChannels } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/channel-frame";
 import { decodeEscaped } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/escaped-frame";
 import { decodeModbusFrame } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-frame";
 import { parseNmeaText } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/nmea";
@@ -20,6 +21,20 @@ for (const transport of ["rtu", "ascii", "tcp"] as const) {
     });
   });
 }
+
+test("catalog channel examples retain slot order and digital flags", () => {
+  expect(
+    decodeChannels("dmx", parseHex(protocolSamples.dmx)).channels.map(
+      (c) => c.value,
+    ),
+  ).toEqual([0, 64, 128, 192, 255]);
+  const report = decodeChannels("sbus", parseHex(protocolSamples.sbus));
+  expect(report.channels.map((c) => c.value)).toEqual([
+    0, 128, 256, 384, 512, 640, 768, 896, 1024, 1152, 1280, 1408, 1536, 1664,
+    1792, 2047, 1, 0,
+  ]);
+  expect(report).toMatchObject({ lost: false, failsafe: false });
+});
 
 test("catalog AT sample separates registration replies from notifications", () => {
   const result = parseAtResponse(protocolSamples.at, "AT+CREG?", "verbose");

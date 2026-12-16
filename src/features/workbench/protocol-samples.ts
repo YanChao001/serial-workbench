@@ -1,4 +1,6 @@
 export const protocolSamples = {
+  dmx: "00 00 40 80 C0 FF",
+  sbus: "0F 00 00 04 40 00 03 20 40 01 0C 70 00 04 24 40 01 0B 60 40 03 FC FF 01 00",
   midi: "90 3C F8 64 3C 00 E0 00 40",
   rtu: "01 03 00 00 00 02 C4 0B",
   ascii: "3A 30 31 30 33 30 30 30 30 30 30 30 32 46 41 0D 0A",

@@ -2963,6 +2963,106 @@ test("protocol template catalog previews offline frames and preserves a draft on
   );
 });
 
+async function openChannelFrame(page: Page, protocol: "DMX512" | "S.Bus") {
+  const dialog = await openProtocolCatalog(page);
+  await dialog
+    .getByRole("searchbox", { name: en["workbench.catalog.search"] })
+    .fill(protocol);
+  await dialog
+    .getByRole("button", { name: en["workbench.catalog.open"], exact: true })
+    .click();
+  const title =
+    protocol === "DMX512"
+      ? en["workbench.channels.dmx"]
+      : en["workbench.channels.sbus"];
+  await expect(
+    dialog.locator("summary").filter({ hasText: title }),
+  ).toBeFocused();
+  const input = dialog.getByRole("textbox", {
+    name: en["workbench.channels.input"],
+  });
+  const parse = dialog.getByRole("button", {
+    name: en["workbench.channels.parse"],
+  });
+  const table = dialog.getByRole("table", {
+    name: en["workbench.channels.results"],
+  });
+  const rows = table.locator("tbody").getByRole("row");
+  async function decode(hex: string) {
+    await input.fill(hex);
+    await parse.click();
+  }
+  async function reject(hex: string) {
+    await decode(hex);
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(table).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  }
+  return { dialog, input, rows, decode, reject };
+}
+
+test("DMX512 locates a data slot without counting the start code as a channel", async ({
+  page,
+}) => {
+  const { dialog, input, rows, decode, reject } = await openChannelFrame(
+    page,
+    "DMX512",
+  );
+  await decode("00 ".repeat(512) + "AB");
+  await expect(rows).toHaveCount(32);
+  await dialog
+    .getByRole("combobox", { name: en["workbench.channels.group"] })
+    .click();
+  await page.getByRole("option", { name: "481–512" }).click();
+  await expect(rows.last().locator("td").first()).toHaveText("512");
+  await rows.last().getByRole("button").click();
+  expect(
+    await input.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toBe("AB");
+  await decode("00 01 80 FF");
+  await expect(rows).toHaveCount(3);
+  for (const [index, value] of ["1", "128", "255"].entries()) {
+    await expect(rows.nth(index).locator("td").nth(1)).toHaveText(value);
+  }
+  await rows.nth(1).getByRole("button").click();
+  await expect(input).toBeFocused();
+  expect(
+    await input.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toBe("80");
+  await reject("CC 01");
+});
+
+test("S.Bus shows analog and digital channels with frame loss and failsafe flags", async ({
+  page,
+}) => {
+  const { dialog, rows, decode, reject } = await openChannelFrame(
+    page,
+    "S.Bus",
+  );
+  const frame = "0F " + "FF ".repeat(22) + "0D 00";
+  await decode(frame);
+  await expect(rows).toHaveCount(18);
+  for (const [index, value] of [
+    [0, "2047"],
+    [15, "2047"],
+    [16, "1"],
+    [17, "0"],
+  ] as const) {
+    await expect(rows.nth(index).locator("td").nth(1)).toHaveText(value);
+  }
+  await expect(dialog.getByText(en["workbench.channels.lost"])).toBeVisible();
+  await expect(
+    dialog.getByText(en["workbench.channels.failsafe"]),
+  ).toBeVisible();
+  await reject(frame.slice(0, -3));
+});
+
 test("MIDI 1.0 preserves running status across real-time bytes and rejects truncated SysEx", async ({
   page,
 }) => {

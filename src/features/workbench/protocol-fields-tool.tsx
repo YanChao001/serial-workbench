@@ -23,9 +23,39 @@ const ModbusTimelineTool = lazy(() => import("./modbus-timeline-tool"));
 const ModbusRegisterTool = lazy(() => import("./modbus-register-tool"));
 const EscapedFrameTool = lazy(() => import("./escaped-frame-tool"));
 const ProtocolCatalog = lazy(() => import("./protocol-catalog"));
+const ChannelFrameTool = lazy(() => import("./channel-frame-tool"));
 const MidiTool = lazy(() => import("./midi-tool"));
 const NmeaTool = lazy(() => import("./nmea-tool"));
 const AtTool = lazy(() => import("./at-tool"));
+
+function ChannelPanel({
+  protocol,
+  frames,
+}: {
+  protocol: "dmx" | "sbus";
+  frames: readonly FramingFrame[];
+}) {
+  const { t } = useI18n();
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <details
+      data-protocol-tool={protocol}
+      className="border-t pt-3"
+      onToggle={(event) => {
+        if (event.currentTarget.open) setLoaded(true);
+      }}
+    >
+      <summary className="cursor-pointer text-sm font-medium">
+        {t(`workbench.channels.${protocol}`)}
+      </summary>
+      {loaded && (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <ChannelFrameTool protocol={protocol} frames={frames} />
+        </Suspense>
+      )}
+    </details>
+  );
+}
 
 export function ProtocolFieldsTool({
   frames,
@@ -160,6 +190,8 @@ export function ProtocolFieldsTool({
           </Suspense>
         )}
       </details>
+      <ChannelPanel protocol="dmx" frames={frames} />
+      <ChannelPanel protocol="sbus" frames={frames} />
       <NmeaTool />
       <AtTool />
     </Suspense>
