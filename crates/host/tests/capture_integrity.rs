@@ -1913,9 +1913,21 @@ async fn temporary_writer_stall_keeps_the_entire_admitted_rx_prefix() {
 #[tokio::test]
 async fn slow_capture_overflow_does_not_block_rx_or_the_fast_reader() {
     let (mut f, release) = blocked_writer().await;
+    // 快读者确认第 400 条时，录制泵可能仍在处理上游队列。保持写入阻塞，
+    // 直到满载停录归还其读取预算，仅剩独立快读者。
+    let fast_budget = 4 * 1024 * 1024;
+    assert!(f.streams.memory_usage().reader_bytes > fast_budget);
     for ordinal in 2..=400 {
         f.emit(ordinal).await;
     }
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while f.streams.memory_usage().reader_bytes > fast_budget {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("Blocked capture must exhaust its budget before the writer resumes");
+    assert_eq!(f.streams.memory_usage().reader_bytes, fast_budget);
     assert!(f.service.memory_usage().peak_queued_bytes <= 16 * 1024 * 1024);
     drop(release);
     let outcome = tokio::time::timeout(
