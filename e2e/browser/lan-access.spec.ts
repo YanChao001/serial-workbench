@@ -553,6 +553,90 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await expect(manage).toBeFocused();
 });
 
+test("workbench commands follow the shared Host connection while the palette is open", async ({
+  page,
+}) => {
+  const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
+  await seedWorkbenchFixture(page, { lanOwner: owner });
+  await page.goto("./#/");
+  const menu = page.getByRole("button", { name: "Workspace menu" });
+  await expect(menu).toBeEnabled();
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("combobox");
+  const recordings = palette.getByRole("option", {
+    name: "Shared recordings",
+    exact: true,
+  });
+  const directory = page.getByRole("dialog", { name: "Shared recordings" });
+  const connection = page.getByRole("dialog", { name: "LAN connection" });
+  async function find(name: string) {
+    await page.keyboard.press("Control+k");
+    await expect(search).toBeFocused();
+    await search.fill(name);
+  }
+
+  await find("Shared recordings");
+  await expect(recordings).toHaveCount(0);
+  await search.fill("LAN connection");
+  await expect(
+    palette.getByRole("option", { name: "LAN connection", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(connection).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+
+  await find("LAN connection");
+  await page.keyboard.press("Enter");
+  await connection
+    .getByLabel("Connection information")
+    .fill(JSON.stringify({ ...owner, fingerprint: "b".repeat(64) }));
+  await connection
+    .getByRole("button", { name: "Connect", exact: true })
+    .click();
+  const shared = page.getByRole("button", { name: "Open Shared UART" });
+  await expect(shared).toBeEnabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("lan.recordings", {
+      kind: "lan_recordings",
+      value: { recordings: [] },
+    }),
+  );
+  await find("Shared recordings");
+  await expect(recordings).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(directory.getByRole("status")).toHaveText(
+    "This computer has not shared any recordings.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+
+  await find("Shared recordings");
+  await expect(recordings).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.setSharedConnectionAvailable(false),
+    ),
+  ).toBe(1);
+  await expect(recordings).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() =>
+    window.workbenchFixture.setSharedConnectionAvailable(true),
+  );
+  await page
+    .getByRole("button", { name: "Retry local service connection" })
+    .click();
+  await expect(shared).toBeEnabled();
+  await find("Shared recordings");
+  await expect(recordings).toHaveCount(1);
+  await recordings.click();
+  await expect(directory).toBeVisible();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("desktop workbench opens shared recordings and clears their bytes on revocation", async ({
   page,
 }, info) => {

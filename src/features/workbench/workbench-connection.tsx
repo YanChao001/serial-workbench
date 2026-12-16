@@ -4,6 +4,7 @@ import type {
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
+import { registerWorkbenchCommands } from "./workbench-commands";
 import { CommandsContext } from "@/providers/commands-context";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -85,6 +86,7 @@ import {
 import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
 export function WorkbenchConnection({
+  connectionScope,
   recovery,
   draftRecovery,
   labels,
@@ -137,6 +139,7 @@ export function WorkbenchConnection({
   onCloseOtherViews,
   onCloseAllViews,
 }: {
+  connectionScope: string;
   recovery?: WorkspaceLayoutProps["connectionRecovery"];
   draftRecovery?: WorkspaceLayoutProps["draftRecovery"];
   labels: WorkbenchLabels;
@@ -239,6 +242,47 @@ export function WorkbenchConnection({
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const menuOpensDialog = useRef(false);
   const register = useContext(CommandsContext)?.register;
+  const lanTools = useMemo(() => {
+    const entries: {
+      id: string;
+      label: string;
+      icon: LucideIcon;
+      open: (trigger: HTMLButtonElement | null) => void;
+      keywords?: string[];
+    }[] = [];
+    if (lan)
+      entries.push({
+        id: "lanConnection",
+        label: lan.title,
+        icon: Network,
+        open: lan.open,
+      });
+    if (onSharedRecordings)
+      entries.push({
+        id: "sharedRecordings",
+        label: t("lanRecording.title"),
+        icon: ScrollText,
+        open: onSharedRecordings,
+        keywords: canReplay ? [labels.openReplay] : undefined,
+      });
+    return entries;
+  }, [lan, onSharedRecordings, t, canReplay, labels.openReplay]);
+  // 失联时仍可打开连接选择器，录制目录则只属于当前远端。
+  useLayoutEffect(() => {
+    if (!register || !lanTools.length) return;
+    return registerWorkbenchCommands(
+      register,
+      lanTools.map(({ id, label, icon, open, keywords }) => ({
+        id: "workbench:" + id,
+        group: "tools",
+        labelKey: "commands.groupTools",
+        label,
+        icon,
+        keywords,
+        run: () => open(menuTrigger.current),
+      })),
+    );
+  }, [register, lanTools, connectionScope]);
   type Tool = Parameters<typeof onTool>[0];
   const menuTools = useMemo(() => {
     const items: { tool: Tool; label: string; icon?: LucideIcon }[] = [];
@@ -279,7 +323,6 @@ export function WorkbenchConnection({
 
   useLayoutEffect(() => {
     if (!register || !toolsAvailable || !toolLabels) return;
-    let active = true;
     const entries: {
       tool: Tool;
       label: string;
@@ -307,7 +350,8 @@ export function WorkbenchConnection({
     if (canReplayTransmit)
       add("replayTransmit", t("workbench.replayTransmit.title"));
     if (isTauri()) add("offlineFixture", toolLabels.offlineFixture);
-    const unregister = register(
+    return registerWorkbenchCommands(
+      register,
       entries.map(({ tool, label, icon, unavailableReason }) => ({
         id: "workbench:" + tool,
         group: "tools",
@@ -315,18 +359,12 @@ export function WorkbenchConnection({
         label,
         icon,
         unavailableReason,
-        available: () => active,
-        run: () => {
-          if (active && !unavailableReason) onTool(tool, menuTrigger.current);
-        },
+        run: () => onTool(tool, menuTrigger.current),
       })),
     );
-    return () => {
-      active = false;
-      unregister();
-    };
   }, [
     register,
+    connectionScope,
     toolsAvailable,
     toolLabels,
     menuTools,
@@ -705,28 +743,18 @@ export function WorkbenchConnection({
             menuOpensDialog.current = false;
           }}
         >
-          {lan && (
+          {lanTools.map(({ id, label, icon: Icon, open }) => (
             <DropdownMenuItem
+              key={id}
               onSelect={() => {
                 menuOpensDialog.current = true;
-                lan.open(menuTrigger.current);
+                open(menuTrigger.current);
               }}
             >
-              <Network aria-hidden="true" />
-              {lan.title}
+              <Icon aria-hidden="true" />
+              {label}
             </DropdownMenuItem>
-          )}
-          {onSharedRecordings ? (
-            <DropdownMenuItem
-              onSelect={() => {
-                menuOpensDialog.current = true;
-                onSharedRecordings(menuTrigger.current);
-              }}
-            >
-              <ScrollText aria-hidden="true" />
-              {t("lanRecording.title")}
-            </DropdownMenuItem>
-          ) : null}
+          ))}
           {canRestoreAccess && (
             <DropdownMenuItem
               disabled={disabled || opening !== null || devicesStale}

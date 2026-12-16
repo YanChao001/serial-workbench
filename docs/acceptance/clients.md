@@ -12,6 +12,8 @@
 
 - 打开 ANSI 键盘发送，搜索「运行状态」并回车。焦点进入工具，Esc 返回工作区菜单按钮，对端应收到零字节。改绑后另验 [Ctrl+K 回到终端](../../e2e/browser/ansi-screen.spec.ts)。
 - 未连接时搜索「控制线与回执」，应看到禁用原因。打开可控制的会话后重新搜索，入口可用。仅原生环境支持的工具不在浏览器显示。
+- 桌面端搜索「局域网连接」。连接远端后可搜索「共享录制」，Esc 返回工作区菜单。保持搜索框打开并断开远端，目录入口应消失，重连后只恢复一个。仅撤销某条录制时目录仍可用，已撤权内容必须清空。见[局域网模拟用例](../../e2e/browser/lan-access.spec.ts)。
+- 撤回关闭会话权限后，旧命令必须立即失效。同一会话 ID 换代并重新授权后，只有新命令能关闭新会话。见[工作台会话测试](../../src/features/workbench/workspace-layout.test.tsx)。
 
 [中英文模拟用例](../../e2e/browser/workbench-command-search.spec.ts) · [工具目录](../../src/features/workbench/workbench-connection.tsx)
 

@@ -2285,6 +2285,14 @@ export function WorkspaceLayout({
   }
   const disabled =
     !draftsReady || state.status !== "ready" || connectionDefaultsLoading;
+  const sharedGeneration = lanConnection?.generation;
+  const openSharedRecordings = useCallback(
+    (returnFocus: HTMLButtonElement | null) => {
+      if (sharedGeneration !== undefined)
+        setSharedRecordings({ generation: sharedGeneration, returnFocus });
+    },
+    [sharedGeneration],
+  );
   // 连接选择器可以指向另一个标签下的端口，重绑确认跟随目标及保存的绑定。
   function rebindForDevice(
     id: string,
@@ -3404,6 +3412,7 @@ export function WorkspaceLayout({
       )}
       <WorkbenchCommands catalog={state.catalog} bindings={commandBindings} />
       <WorkbenchConnection
+        connectionScope={nativeOwnershipKey}
         recovery={connectionRecovery}
         draftRecovery={draftRecovery}
         labels={labels}
@@ -3629,13 +3638,7 @@ export function WorkspaceLayout({
         onUnavailableFocus={focusConnection}
         onReplay={(returnFocus) => openReplay(onOpenReplay, returnFocus)}
         onSharedRecordings={
-          lanConnection && !disabled
-            ? (returnFocus) =>
-                setSharedRecordings({
-                  generation: lanConnection.generation,
-                  returnFocus,
-                })
-            : undefined
+          lanConnection && !disabled ? openSharedRecordings : undefined
         }
         onReplayPeer={
           !disabled && !choosing && onOpenReplayPeer

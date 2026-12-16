@@ -50,7 +50,7 @@ import {
   CommandsContext,
   type CommandsContextValue,
 } from "@/providers/commands-context";
-import type { AppCommand } from "@/commands/types";
+import { commandAvailable, type AppCommand } from "@/commands/types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const workbenchI18n = { language: "en", t: createTranslator(en) } as const;
@@ -3441,8 +3441,14 @@ it("keeps the close command registered across Raw updates and rejects an old ses
     };
   };
   const close = vi.fn().mockResolvedValue(undefined);
-  const unregister = vi.fn();
-  const register = vi.fn((_commands: readonly AppCommand[]) => unregister);
+  const active = new Set<readonly AppCommand[]>();
+  const unregister = vi.fn((items: readonly AppCommand[]) => {
+    active.delete(items);
+  });
+  const register = vi.fn((items: readonly AppCommand[]) => {
+    active.add(items);
+    return () => unregister(items);
+  });
   const commands = commandContext(register);
   const content = () => (
     <CommandsContext.Provider value={commands}>
@@ -3450,9 +3456,7 @@ it("keeps the close command registered across Raw updates and rejects an old ses
     </CommandsContext.Provider>
   );
   const registeredClose = () =>
-    register.mock.lastCall?.[0].find(
-      (command) => command.id === "host:session.close",
-    );
+    [...active].flat().find((command) => command.id === "host:session.close");
 
   const view = render(content());
   fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
@@ -3476,6 +3480,7 @@ it("keeps the close command registered across Raw updates and rejects an old ses
     for (const publish of publishChecks) publish();
   });
   await waitFor(() => expect(registeredClose()).toBeUndefined());
+  expect(commandAvailable(previousCommand)).toBe(false);
   await act(() => previousCommand.run());
   expect(close).not.toHaveBeenCalled();
 
@@ -3490,6 +3495,8 @@ it("keeps the close command registered across Raw updates and rejects an old ses
   await act(() => previousCommand.run());
   expect(close).not.toHaveBeenCalled();
 
+  expect(commandAvailable(previousCommand)).toBe(false);
+  expect(commandAvailable(registeredClose()!)).toBe(true);
   await act(() => registeredClose()!.run());
   expect(close).toHaveBeenCalledExactlyOnceWith(
     "session",
