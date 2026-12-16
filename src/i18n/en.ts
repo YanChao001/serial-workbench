@@ -3587,6 +3587,36 @@ export const en = {
   "workbench.modbusServer.result.broadcast":
     "Broadcast write applied without a response.",
   "workbench.modbusServer.result.replied": "The simulated server replied.",
+  "workbench.escape.title": "SLIP and DLE frames",
+  "workbench.escape.protocol": "Escape protocol",
+  "workbench.escape.input": "Input bytes (HEX)",
+  "workbench.escape.output": "Output bytes (HEX)",
+  "workbench.escape.slip":
+    "SLIP uses C0 boundaries and escapes C0 and DB. Empty delimiters are skipped.",
+  "workbench.escape.dle":
+    "DLE STX/ETX doubles 10 between 10 02 and 10 03. No checksum.",
+  "workbench.escape.help":
+    "Encode one payload or decode complete frames offline. Max {payloadLimit} bytes per payload, {wireLimit} input bytes and {frameLimit} frames.",
+  "workbench.escape.sample": "Import a frame into empty input",
+  "workbench.escape.choose": "Choose a sample",
+  "workbench.escape.decode": "Decode frames",
+  "workbench.escape.encode": "Encode payload",
+  "workbench.escape.frame": "Decoded frame",
+  "workbench.escape.range": "#{number} · Bytes [{start}, {end})",
+  "workbench.escape.locate": "Select source bytes",
+  "workbench.escape.textLimit": "Limit input to {textLimit} characters.",
+  "workbench.escape.hex":
+    "Use complete HEX byte pairs separated by optional spaces or line breaks.",
+  "workbench.escape.empty":
+    "Expected a nonempty payload at byte offset {offset}.",
+  "workbench.escape.payloadLimit": "Payload too long at byte offset {offset}.",
+  "workbench.escape.wireLimit": "Input too long at byte offset {offset}.",
+  "workbench.escape.frameLimit": "Too many frames at byte offset {offset}.",
+  "workbench.escape.header":
+    "Expected 10 02 at the frame start. Check byte offset {offset}.",
+  "workbench.escape.escape": "Invalid escape at byte offset {offset}.",
+  "workbench.escape.truncated":
+    "Incomplete frame at end of input (byte offset {offset}).",
   "workbench.nmea.title": "NMEA 0183",
   "workbench.nmea.input": "NMEA sentences",
   "workbench.nmea.help":
