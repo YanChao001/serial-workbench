@@ -270,6 +270,23 @@ it("device selection ignores a vanished replacement choice and falls back to its
   expect(screen.getByRole("button", { name: "Open COM5" })).toBeEnabled();
   expect(adapter.open).not.toHaveBeenCalled();
 });
+it("device selection keeps a confirmed default when discovery inserts another device first", async () => {
+  const { adapter, first, second } = deviceSelectionFixture();
+  adapter.state.sessions = [];
+  adapter.state.devices = [first];
+  const content = () => <WorkspaceLayout host={adapter} labels={labels} />;
+  const mounted = render(content());
+  const user = userEvent.setup();
+  const picker = screen.getByRole("combobox", { name: labels.devices });
+  await user.click(picker);
+  await user.click(screen.getByRole("option", { name: "COM5" }));
+  adapter.state = { ...adapter.state, devices: [second, first] };
+  mounted.rerender(content());
+  expect(picker).toHaveTextContent("COM5");
+  expect(screen.getByRole("button", { name: "Open COM5" })).toBeEnabled();
+  expect(adapter.open).not.toHaveBeenCalled();
+});
+
 it("device selection drops a closed view's replacement choice when its neighbor becomes active", async () => {
   const { adapter, first, document } = deviceSelectionFixture();
   adapter.state.sessions = [];
