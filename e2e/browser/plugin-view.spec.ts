@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { stopMonitor } from "./stop-monitor";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import type {
@@ -274,25 +275,16 @@ async function checkMonitor(
   if (finish === "stop") {
     const zh = scheme === "dark";
     if (!zh) await changeShellLanguage("en");
-    const button = view.getByRole("button", {
-      name: zh ? "停止读取" : "Stop reading",
-    });
-    const output = view.locator("#receive");
-    const text = await output.textContent();
-    const stopped = page.waitForRequest("**/stop.js?VIEW_STOPPED");
-    await button.press("Space");
-    await stopped;
-    await expect(button).toBeDisabled();
-    await expect(output).toBeFocused();
-    await expect(view.getByRole("status")).toHaveText(
-      zh ? "读取已停止" : "Reading stopped",
-    );
+    const [checkRetained] = await Promise.all([
+      stopMonitor(view, zh ? "zh-CN" : "en"),
+      page.waitForRequest("**/stop.js?VIEW_STOPPED"),
+    ]);
     const before = pulls;
     await page.evaluate(() =>
       document.dispatchEvent(new Event("visibilitychange")),
     );
     await page.clock.runFor(10500);
-    await expect(output).toHaveJSProperty("textContent", text);
+    await checkRetained();
     expect(pulls).toBe(before);
     expect(stops).toBe(1);
     return;

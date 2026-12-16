@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
+import { stopMonitor } from "./browser/stop-monitor.ts";
 
 const [outputPath, scenario = "terminal", mode = "locale", ...extra] =
   process.argv.slice(2);
@@ -34,6 +35,7 @@ const wait = { timeout: 30_000 };
 const subscriptions = new Map();
 const batches = new Map();
 const rawOwners = new Map();
+const closedSockets = new Set();
 const workbenchReads = [];
 const samplingCalls = [];
 const derivedReads = [];
@@ -105,6 +107,7 @@ function observeWire(socket) {
   observed.closeAcks = closeAcks;
   socket.on("close", () => {
     observed.closed = true;
+    closedSockets.add(observed.id);
   });
   socket.on("framesent", ({ payload }) => {
     if (typeof payload !== "string") return;
@@ -634,11 +637,53 @@ try {
       .toBe(true);
     terminal.postLocalePosition = batch.position;
   }
-  terminal.phase = "close-first-view";
-  await dialog.getByRole("button", { name: /^(Close|关闭)$/ }).click();
-  await expect(dialog).toHaveCount(0, wait);
-  await expect(open).toBeFocused(wait);
-  await verifyViewCleanup(firstReader);
+  const closeView = async () => {
+    await dialog.getByRole("button", { name: /^(Close|关闭)$/ }).click();
+    await expect(dialog).toHaveCount(0, wait);
+    await expect(open).toBeFocused(wait);
+  };
+  const checkStop = !chart && mode !== "legacy";
+  let activeReader = firstReader;
+  if (checkStop) {
+    terminal.phase = "stop-reader-with-view-open";
+    const checkRetained = await stopMonitor(frame, loadingLocale);
+    const { socket } = firstReader;
+    await expect
+      .poll(() => socket.closed && closedSockets.has(socket.control), wait)
+      .toBe(true);
+    await verifyViewCleanup(firstReader);
+    assert.equal(workbenchSocket.closed, false);
+    announce("READER_STOPPED");
+    await expectCommand("STOPPED_MARKER_WRITTEN");
+    await checkRetained();
+    await expect(iframe).toHaveAttribute("src", originalUrl, wait);
+    assert.equal(policies.length, frameRequestCount);
+    assert.equal(workbenchSocket.closed, false);
+    await closeView();
+    terminal.phase = "reopen-after-reader-stop";
+    const beforeResume = new Set(subscriptions.keys());
+    await open.click();
+    await checkDisplay(fixture.whileStopped);
+    activeReader = readerFor(
+      fixture.whileStopped,
+      beforeResume,
+      workbenchSocket,
+    );
+    assert.ok(activeReader, "Missing fresh reader after stop");
+    assert.notEqual(activeReader.socket.control, socket.control);
+    assert.notEqual(activeReader.socket.id, socket.id);
+    terminal.subscriptions.push(activeReader.id);
+    terminal.stoppedReader = {
+      resumedBy: activeReader.id,
+      rawSocket: socket.id,
+      controlSocket: socket.control,
+      workbenchSocket: workbenchSocket.id,
+      retained: true,
+    };
+  }
+  terminal.phase = "close-active-view";
+  await closeView();
+  await verifyViewCleanup(activeReader);
   if (chart) {
     announce("VIEW_CLOSED");
     await expectCommand("CHART_COMPLETED");
@@ -675,18 +720,26 @@ try {
     await checkChart([1.25, -2, 3.5]);
   } else {
     await checkDisplay(fixture.first);
+    if (checkStop) await checkDisplay(fixture.whileStopped);
     await checkDisplay(fixture.second);
   }
   const secondReader = chart
     ? chartReader(beforeChartReopen, [1.25, -2, 3.5], workbenchSocket)
     : readerFor(fixture.second, beforeReopen, workbenchSocket);
   assert.ok(secondReader, "Reopen did not use a fresh scoped Raw reader");
-  assert.notEqual(secondReader.socket.id, firstReader.socket.id);
-  assert.notEqual(secondReader.socket.control, firstReader.socket.control);
+  assert.notEqual(secondReader.socket.id, activeReader.socket.id);
+  assert.notEqual(secondReader.socket.control, activeReader.socket.control);
   if (chart) {
     await observeChartAck(secondReader, "3");
     terminal.retainedSamples = secondReader.samples;
-  } else terminal.subscriptions.push(secondReader.id);
+  } else {
+    if (checkStop) {
+      const rx = batches.get(secondReader.id).bytes;
+      terminal.stoppedReader.replayedRxBase64 = rx.toString("base64");
+      terminal.stoppedReader.replayedBy = secondReader.id;
+    }
+    terminal.subscriptions.push(secondReader.id);
+  }
   announce("VIEW_REOPENED");
   terminal.phase = "observe-execution-trust-revoke";
   await expectCommand("EXECUTION_TRUST_REVOKED");
