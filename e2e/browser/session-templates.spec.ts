@@ -261,7 +261,9 @@ test("the three runnable examples preview and save fixed artifacts without openi
   await expect(savePeer).toBeEnabled();
   await expect(savePeer).toBeFocused();
   await expect(example.getByRole("status")).toHaveCount(0);
-  await saveSketch.click();
+  // WebKit can activate a button without moving focus from the previous control.
+  await saveSketch.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(saveSketch).toBeFocused();
   await expect(example.getByRole("status")).toHaveText("Example file saved.");
   await expect
     .poll(() =>
