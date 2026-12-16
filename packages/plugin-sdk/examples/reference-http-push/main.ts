@@ -1,0 +1,145 @@
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { locks } from "node:worker_threads";
+import type { NodeRegister } from "@serial-workbench/plugin-sdk/node";
+
+import { httpPushAction as action, validEndpoint } from "./endpoint.ts";
+const maxEvents = 16;
+const maxBytes = 65536;
+export const register: NodeRegister = (context) => {
+  // The operator supplies one non-secret endpoint when starting the Host.
+  const endpoint = process.env.SWB_HTTP_PUSH_URL;
+  context.actions.register(action, async (call, task) => {
+    const { target, params, instanceEpoch, hostId } = call;
+    const { sessionId, sessionEpoch } = target;
+    const { url, startEventSeq, retries = 0 } = params;
+    task.signal.throwIfAborted();
+    if (!endpoint || url !== endpoint || !validEndpoint(url))
+      throw new Error("HTTP push destination not approved");
+    if (
+      target.kind !== "session" ||
+      !sessionId ||
+      target.id !== sessionId ||
+      !sessionEpoch ||
+      target.hostId !== hostId ||
+      typeof startEventSeq !== "string" ||
+      !/^[1-9][0-9]{0,19}$/.test(startEventSeq) ||
+      BigInt(startEventSeq) > 18446744073709551615n ||
+      typeof retries !== "number" ||
+      !Number.isInteger(retries) ||
+      retries < 0 ||
+      retries > 3
+    )
+      throw new Error("Invalid HTTP push source or retry count");
+
+    // No waiting queue or automatic catch-up. A caller resumes at the confirmed cursor.
+    return locks.request(action, { ifAvailable: true }, async (lock) => {
+      const receipt = {
+        attempts: 0,
+        status: 0,
+        rxCount: 0,
+        nextEventSeq: startEventSeq,
+        hasMore: true,
+      };
+      task.signal.throwIfAborted();
+      if (!lock) return { ...receipt, outcome: "busy" };
+      const read = (count: number) =>
+        task.streams.read({
+          sessionId,
+          sessionEpoch,
+          startEventSeq,
+          maxEvents: String(count),
+          maxBytes: String(maxBytes),
+        });
+      const page = await read(maxEvents);
+      task.signal.throwIfAborted();
+      const gap = () => ({ ...receipt, outcome: "gap" });
+      const events = [];
+      let cursor = BigInt(startEventSeq);
+      let offset: bigint | undefined;
+      let size = 0;
+      if (page.events.length > maxEvents) return gap();
+      for (const event of page.events) {
+        if (
+          event.hostId !== hostId ||
+          event.instanceEpoch !== instanceEpoch ||
+          event.sessionId !== sessionId ||
+          event.sessionEpoch !== sessionEpoch ||
+          event.eventSeq !== String(cursor) ||
+          event.kind === "gap"
+        )
+          return gap();
+        cursor++;
+        if (event.kind !== "rx") continue;
+        const { byteStart, byteEnd, bytesBase64 } = event.payload;
+        const bytes = Buffer.from(bytesBase64, "base64");
+        size += bytes.length;
+        if (
+          !bytes.length ||
+          size > maxBytes ||
+          bytes.toString("base64") !== bytesBase64 ||
+          (offset !== undefined && BigInt(byteStart) !== offset) ||
+          BigInt(byteEnd) !== BigInt(byteStart) + BigInt(bytes.length)
+        )
+          return gap();
+        offset = BigInt(byteEnd);
+        events.push({
+          eventSeq: event.eventSeq,
+          byteStart,
+          byteEnd,
+          bytesBase64,
+        });
+      }
+      if (
+        String(cursor) !== page.nextEventSeq ||
+        (!page.events.length && page.hasMore)
+      )
+        return gap();
+      const consumed = {
+        nextEventSeq: page.nextEventSeq,
+        hasMore: page.hasMore,
+      };
+      if (!events.length) return { ...receipt, ...consumed, outcome: "empty" };
+
+      receipt.rxCount = events.length;
+      const body = JSON.stringify({ hostId, sessionId, sessionEpoch, events });
+      const key = createHash("sha256").update(body).digest("hex");
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        if (attempt) {
+          await delay(200 * 2 ** (attempt - 1), undefined, {
+            signal: task.signal,
+          });
+          // Check the original grant and retained page again before resending.
+          const current = await read(page.events.length);
+          task.signal.throwIfAborted();
+          if (JSON.stringify(current.events) !== JSON.stringify(page.events))
+            return gap();
+        }
+        receipt.attempts++;
+        receipt.status = 0;
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            body,
+            redirect: "manual",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": key,
+            },
+            signal: AbortSignal.any([task.signal, AbortSignal.timeout(3000)]),
+          });
+          receipt.status = response.status;
+          await response.body?.cancel().catch(() => {});
+        } catch {
+          task.signal.throwIfAborted();
+        }
+        task.signal.throwIfAborted();
+        if (receipt.status >= 200 && receipt.status < 300)
+          return { ...receipt, ...consumed, outcome: "delivered" };
+        if (![0, 408, 429, 500, 502, 503, 504].includes(receipt.status)) break;
+      }
+      return { ...receipt, outcome: "failed" };
+    });
+  });
+  return () => {};
+};

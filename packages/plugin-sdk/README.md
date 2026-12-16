@@ -175,6 +175,10 @@ await task.streams.followSession(params, {
 
 [签名主题示例](./examples/reference-theme/)通过 `context.configuration.registerQuery` 登记 manifest 声明的配置查询，再选择主题 ID。资源 JSON 只提供 `accent` 的六位十六进制颜色。选择、保存、深浅配色和缺失时回退由工作台处理。验证签名、真实查询及撤权见[专项验收](../../docs/acceptance/desktop.md#签名主题)。
 
+### HTTP 单批推送
+
+[HTTP Push](./examples/reference-http-push/) 在会话上注册 `swb.market.http-push.post`。运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`，将 `.cache/plugin-sdk/examples/reference-http-push/` 下的 `main.js` 作为 `dist/main.mjs`，同目录保留 `endpoint.js`。清单与许可材料按市场包流程提供。见[作用域、输入和回执](../../docs/acceptance/lan.md#单批-http-推送net-05)。
+
 ### ESP 回溯转换
 
 [参考包](./examples/reference-esp-backtrace/)注册 Host 动作 `swb.market.esp-backtrace.convert`。输入 `elfSha256` 为原始构建的完整小写 SHA-256，`trace` 为一行 ESP-IDF 回溯。输出为按序的 `pc` 和 `sp` 字符串对及原摘要，不能完整解释时返回 `invalid`。不依赖工具或设备。运行 `pnpm plugin-sdk:fixture` 后以 `.cache/plugin-sdk/examples/reference-esp-backtrace/main.js` 为清单入口 `dist/main.mjs`。组包另含清单和许可材料，按市场流程交付。见[输入样本和验收](../../docs/acceptance/firmware.md#esp-回溯转换diag-07)。

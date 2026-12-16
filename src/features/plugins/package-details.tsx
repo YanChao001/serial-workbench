@@ -36,6 +36,11 @@ import { spectrumAction } from "./spectrum-report";
 import { windowsAction } from "./windows-report";
 
 import { espTraceAction, espTracePackage } from "./esp-trace-report";
+import {
+  httpPushAction,
+  httpPushPackage,
+} from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
+const HttpPush = lazy(() => import("./http-push"));
 const EspTrace = lazy(() => import("./esp-trace"));
 const XyAnalysis = lazy(() => import("./xy-analysis"));
 const SpectrumAnalysis = lazy(() => import("./spectrum-analysis"));
@@ -224,7 +229,30 @@ export function PackageDetails({
       !blocked &&
       enabled &&
       executionApproved &&
-      (!connection.browser || verified) &&
+      phase === "active" &&
+      id === httpPushPackage &&
+      verified &&
+      manifest.contributes.actions.some(
+        (a) =>
+          a.actionId === httpPushAction && a.targetKinds.includes("session"),
+      ) ? (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <HttpPush
+            key={JSON.stringify([
+              connection.generation,
+              archiveSha256,
+              runtime.generation,
+            ])}
+            hostId={connection.hostTarget.hostId}
+            archiveSha256={archiveSha256}
+          />
+        </Suspense>
+      ) : null}
+      {manifest &&
+      runtime &&
+      !blocked &&
+      enabled &&
+      executionApproved &&
       phase === "active" &&
       id === espTracePackage &&
       verified &&
