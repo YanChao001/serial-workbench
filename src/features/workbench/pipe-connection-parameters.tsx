@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
+import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
@@ -7,14 +8,17 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
   pipeEndpointDetails,
   pipeLimits,
+  validPipeEndpoint,
 } from "../../../packages/plugin-sdk/examples/reference-pipe/endpoint";
 
 export function PipeConnectionParameters({
   opening,
+  localHostPlatform,
   error,
   onSubmit,
 }: {
   opening: boolean;
+  localHostPlatform?: NodeRuntimePlatform;
   error?: string;
   onSubmit: (params: NonNullable<OpenParams["transportParams"]>) => void;
 }) {
@@ -26,18 +30,29 @@ export function PipeConnectionParameters({
   const [submitted, setSubmitted] = useState<string>();
   const details = pipeEndpointDetails(endpoint);
   const path = details.kind === "unix";
+  const valid = validPipeEndpoint(endpoint, localHostPlatform);
   const overLimit =
     details.length > (path ? pipeLimits.linux : pipeLimits.windows);
   const vars = { ...pipeLimits, count: details.length };
   let issue = !opening && submitted === endpoint ? error : undefined;
   let hint = t("pipeConnection.hint");
-  if (overLimit) {
+  if (localHostPlatform === "win32") hint = t("pipeConnection.windows");
+  else if (localHostPlatform) hint = t("pipeConnection.unix");
+  if (
+    endpoint &&
+    localHostPlatform &&
+    path === (localHostPlatform === "win32")
+  ) {
+    issue = hint;
+  } else if (overLimit) {
     issue = t(
       path ? "pipeConnection.pathLimit" : "pipeConnection.nameLimit",
       vars,
     );
   } else if (attempted && !details.valid) {
-    issue = t("pipeConnection.invalid");
+    issue = localHostPlatform ? hint : t("pipeConnection.invalid");
+  } else if (details.valid && !valid) {
+    issue = t("pipeConnection.linuxOnly", vars);
   } else if (path && details.valid) {
     hint = t(
       details.length > pipeLimits.macos
@@ -61,7 +76,7 @@ export function PipeConnectionParameters({
     event.preventDefault();
     if (opening) return;
     setAttempted(true);
-    if (!details.valid) {
+    if (!valid) {
       field.current?.focus();
       return;
     }

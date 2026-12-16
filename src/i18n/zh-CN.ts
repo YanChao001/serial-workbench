@@ -3931,6 +3931,10 @@ export const zhCN = {
   "tcpConnection.starting": "正在启动侦听…",
   "pipeConnection.title": "本机管道",
   "pipeConnection.endpoint": "管道名或套接字路径",
+  "pipeConnection.windows":
+    "请输入 Windows 管道名，如 swb-test。使用英文字母、数字、下划线或连字符，首字符之后可用点号。",
+  "pipeConnection.unix":
+    "请输入 Linux 或 macOS Host 上的套接字绝对路径，如 /tmp/swb.sock。",
   "pipeConnection.hint":
     "Windows 填管道名，如 swb-test。Linux 和 macOS 填绝对路径，如 /tmp/swb.sock。端点位于 Host 所在计算机。",
   "pipeConnection.invalid":

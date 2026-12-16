@@ -19,6 +19,7 @@ import { createNativeTransport, nativePort } from "./host-native-transport";
 import { readWithAuthorizationRecovery } from "./host-read-recovery";
 import { hostLocalAttachment } from "./tauri";
 import type { HostNativePort } from "./host-native-transport";
+import type { NodeRuntimePlatform } from "./generated/bindings";
 export { createNativeTransport } from "./host-native-transport";
 export type { HostNativePort } from "./host-native-transport";
 /** 投影目标换代不等于 Host 实例失效；仍保留原错误供模块恢复或明确重试。 */
@@ -135,7 +136,11 @@ export async function createHostConnection(port: HostNativePort = nativePort) {
         if (generation === desktop.generation) listener();
       }) ?? Promise.resolve(() => {}),
   );
-  return { ...connection, lanRoute: desktop.lanRoute };
+  return {
+    ...connection,
+    lanRoute: desktop.lanRoute,
+    localHostPlatform: desktop.lanRoute ? undefined : desktop.localHostPlatform,
+  };
 }
 
 export type WorkbenchHostTransport = HostTransport &
@@ -296,6 +301,7 @@ export type HostConnection = ReturnType<typeof bindHostConnection> & {
     openViewConnection(signal: AbortSignal): Promise<HostConnection>;
   };
   lanRoute?: LanRoute;
+  localHostPlatform?: NodeRuntimePlatform;
 };
 // The provider owns connection lifetime; reattachment is explicit, never an RPC retry.
 const localPort = { ...nativePort, attachment: hostLocalAttachment };

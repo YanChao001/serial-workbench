@@ -174,6 +174,22 @@ pub(crate) struct DesktopAttachment {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(type = LanRoute, optional)]
     pub(crate) lan_route: Option<LanRoute>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(type = serial_workbench_core::NodeRuntimePlatform, optional)]
+    pub(crate) local_host_platform: Option<serial_workbench_core::NodeRuntimePlatform>,
+}
+
+fn local_host_platform(is_lan: bool) -> Option<serial_workbench_core::NodeRuntimePlatform> {
+    use serial_workbench_core::NodeRuntimePlatform;
+    if is_lan {
+        return None;
+    }
+    match std::env::consts::OS {
+        "windows" => Some(NodeRuntimePlatform::Win32),
+        "linux" => Some(NodeRuntimePlatform::Linux),
+        "macos" => Some(NodeRuntimePlatform::Darwin),
+        _ => None,
+    }
 }
 
 #[derive(Clone)]
@@ -387,6 +403,7 @@ impl BridgeWindow {
             attachment: self.client.attachment().clone(),
             generation: self.generation.into(),
             lan_route: self.lan_route.clone(),
+            local_host_platform: local_host_platform(self.lan_route.is_some()),
         }
     }
 
@@ -1762,6 +1779,7 @@ impl DesktopHostBridge {
                 attachment: client.attachment().clone(),
                 generation: generation.into(),
                 lan_route: route.clone(),
+                local_host_platform: local_host_platform(is_lan),
             };
             let ledgers = state.ledgers_for_route_mut(is_lan);
             if (is_lan && switched_generation.is_some())

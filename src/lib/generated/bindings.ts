@@ -2395,12 +2395,14 @@ export type DesktopAttachment_Deserialize = {
   attachment: AttachResult;
   generation: U64;
   lanRoute?: LanRoute;
+  localHostPlatform?: NodeRuntimePlatform;
 };
 
 export type DesktopAttachment_Serialize = {
   attachment: AttachResult;
   generation: U64;
   lanRoute?: LanRoute;
+  localHostPlatform?: NodeRuntimePlatform;
 };
 
 export type DesktopStatus = {
@@ -4909,6 +4911,8 @@ export type NodePackageView_Serialize = {
   stateScopes: string[];
   feed?: NodePackageViewFeed;
 };
+
+export type NodeRuntimePlatform = "win32" | "darwin" | "linux";
 
 export type NodeSourceApproveParams = {
   source: Id;
