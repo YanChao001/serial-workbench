@@ -293,7 +293,14 @@ async function setTheme(dark) {
   }
 }
 
+async function revealTerminal(view) {
+  // A fully occluded WKWebView suspends pulls until visibilitychange.
+  if (process.platform === "darwin")
+    await nativeValue("plugin:window|set_focus", { label: view });
+}
+
 async function expectAcknowledgedRx(view, ...writes) {
+  await revealTerminal(view);
   const expected = Buffer.concat(
     writes.map((write) => Buffer.from(write, "hex")),
   );
@@ -330,6 +337,7 @@ async function expectAcknowledgedRx(view, ...writes) {
       timeoutMsg: `The isolated frame did not acknowledge ${expected.length} RX bytes`,
     },
   );
+  if (process.platform === "darwin") await focusMainWindow();
 }
 
 const captureButton = () => $("button[aria-label='Capture']");
@@ -525,6 +533,7 @@ describe("Signed terminal on the real desktop", () => {
     await click(dialogButton("Remove plugin trust"));
     await button("Trust this plugin").waitForDisplayed();
     await button("Open plugin").waitForDisplayed({ reverse: true });
+    await revealTerminal(second);
     await waitEvent(
       (entry) => entry.view === second && entry.event === "withdrawn",
       "The Host did not withdraw access to the old view",

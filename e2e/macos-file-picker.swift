@@ -374,8 +374,13 @@ private final class Picker {
             _ = try waitFor("the owned " + panel.name + " button to become enabled") {
                 self.isForeground && attribute(panel.accept, "AXEnabled") as? Bool == true ? true : nil
             }
-            // The overwrite prompt can block an AXPress call on the original Save button.
-            try click(panel.accept, in: panel.element)
+            if action == "Save" {
+                // The sheet can still be moving after path completion. Address its button directly.
+                try press(panel.accept, name: panel.name)
+            } else {
+                // The overwrite prompt can block an AXPress call on the original Save button.
+                try click(panel.accept, in: panel.element)
+            }
             if action == "Replace" {
                 let (prompt, replace) = try waitFor("the owned Replace confirmation") {
                     guard self.isForeground else { return nil as (AXUIElement, AXUIElement)? }
