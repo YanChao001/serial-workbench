@@ -12,12 +12,10 @@ import { streamSourceKey } from "@/lib/stream-source";
 import { maxLearningSamples } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import ProtocolFieldPreview from "./protocol-field-preview";
 import type { ReplayChartAccess } from "./replay-range-chart-reader";
+import { frameSources } from "./field-chart-model";
 import type { FramingInspection } from "./framing-anomalies-model";
 import ProtocolLearningTool from "./protocol-learning-tool";
-import {
-  learningSources,
-  type ProtocolLearningAccess,
-} from "./protocol-learning-model";
+import type { ProtocolLearningAccess } from "./protocol-learning-model";
 import { replayFieldPage, replayFieldSources } from "./replay-field-source";
 import {
   projectReplayComparison,
@@ -118,7 +116,7 @@ export default function ReplayFieldChart({
       !next ||
       !frame ||
       frame.byteStart !== String(at) ||
-      !learningSources(next.target, next.items)(frame)
+      !frameSources(next.target, next.items)(frame)
     ) {
       setSampleError(true);
       return;

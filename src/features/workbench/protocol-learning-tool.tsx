@@ -12,10 +12,10 @@ import {
   maxDefinitionLength,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import { maxLearningSamples } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
+import { frameSources } from "./field-chart-model";
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { FramingFrame } from "./framing-model";
 import {
-  learningSources,
   runProtocolLearning,
   type ProtocolLearningAccess,
   type ProtocolLearningReport,
@@ -144,7 +144,7 @@ export default function ProtocolLearningTool({
     setCompleted(undefined);
     setNotice(undefined);
     void request.run(async (signal) => {
-      const check = learningSources(scope.target, items);
+      const check = frameSources(scope.target, items);
       const inputs = samples.map((frame) => {
         const retained = check(frame);
         if (!retained)
@@ -159,7 +159,7 @@ export default function ProtocolLearningTool({
         latest.access?.actionId !== access.actionId
       )
         return;
-      const verify = learningSources(scope.target, latest.items);
+      const verify = frameSources(scope.target, latest.items);
       if (!samples.every((frame) => verify(frame)))
         throw new LearningError(t("workbench.learning.sourceChanged"));
       setCandidateId("0");
@@ -179,7 +179,7 @@ export default function ProtocolLearningTool({
   ) {
     const frame = active?.samples[sample - 1];
     if (!active || !frame) return;
-    const found = learningSources(active.scope.target, items)(frame, span);
+    const found = frameSources(active.scope.target, items)(frame, span);
     if (found) onRevealSource?.(found.source);
     else setNotice(t("workbench.learning.sourceChanged"));
   }

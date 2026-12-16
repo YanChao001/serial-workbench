@@ -3020,6 +3020,8 @@ export const zhCN = {
   "workbench.framing.resume":
     "请求事件范围 [{start}, {end}) · 从字节 {byte} 开始",
   "workbench.framing.summary": "帧数 {frames} · 未成帧字节 {bytes} · 本页",
+  "workbench.framing.sourceUnavailable":
+    "当前接收记录中找不到与此帧一致的原文，请重新扫描。",
   "workbench.framing.range":
     "字节 {byteStart} 至 {byteEnd}（不含），事件 {eventStart} 至 {eventEnd}（不含）",
   "workbench.framing.next": "下一页帧",

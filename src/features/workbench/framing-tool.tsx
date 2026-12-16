@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { MessageKey } from "@/i18n/zh-CN";
 import { readVerifiedFile } from "@/lib/host-reader";
+import { notifyMessage } from "@/lib/notifications";
+import { frameSources } from "./field-chart-model";
 import { nativeErrorText } from "@/lib/native-error";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -183,6 +185,32 @@ export function FramingTool({
     setResult(undefined);
     return () => controller.abort();
   }, [rawSourceKey]);
+  const latest = useRef({ items, result });
+  useLayoutEffect(() => {
+    latest.current = { items, result };
+  }, [items, result]);
+
+  function revealFrame(frame: FramingFrame) {
+    const owner = source.current;
+    if (!onRevealSource || !owner || !result) return;
+    const verify = () => frameSources(target, latest.current.items)(frame);
+    const found = verify();
+    if (!found) {
+      notifyMessage("info", t("workbench.framing.sourceUnavailable"));
+      return;
+    }
+    // 离开工具的确认框可能跨过新订阅、换页或接收窗口淘汰。
+    onRevealSource(
+      found.source,
+      () =>
+        !owner.signal.aborted &&
+        latest.current.result === result &&
+        (latest.current.items === items ||
+          verify()?.source.range.start.source ===
+            found.source.range.start.source),
+    );
+  }
+
   const action = useToolAction((reason) => nativeErrorText(reason, t));
   const params = framingParams(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
@@ -240,6 +268,7 @@ export function FramingTool({
       const completed = await waitForOperation(accepted, signal);
       signal.throwIfAborted();
       if (
+        completed.executionHostId !== target.hostId ||
         completed.actionId !== framingAction ||
         completed.operationId !== accepted.operationId ||
         completed.target.hostId !== target.hostId ||
@@ -497,6 +526,7 @@ export function FramingTool({
               const length = Number(
                 BigInt(frame.byteEnd) - BigInt(frame.byteStart),
               );
+              const range = t("workbench.framing.range", { ...frame });
               return (
                 <li key={frame.eventStart + ":" + frame.byteStart}>
                   {length > framingPreviewPageBytes ? (
@@ -505,7 +535,21 @@ export function FramingTool({
                     <code>{frame.hex}</code>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span>{t("workbench.framing.range", { ...frame })}</span>
+                    {onRevealSource && rawSourceKey ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="link"
+                        className="workbench-frame-range"
+                        aria-label={`${t("workbench.fieldChart.showReceiveBytes")} · ${range}`}
+                        disabled={action.busy}
+                        onClick={() => revealFrame(frame)}
+                      >
+                        <span>{range}</span>
+                      </Button>
+                    ) : (
+                      <span>{range}</span>
+                    )}
                     {onReport && (
                       <Button
                         size="sm"

@@ -1,4 +1,4 @@
-import type { RawEvent } from "@serial-workbench/contracts";
+import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { sameSessionIdentity } from "@/lib/host-target";
 import { parseU64 } from "@/lib/u64";
@@ -13,7 +13,10 @@ import {
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { FramingFrame } from "./framing-model";
 import { sliceRawBytes } from "./stream-model";
-import type { ChartSourceSelection } from "./stream-chart-selection";
+import {
+  retainedChartSelection,
+  type ChartSourceSelection,
+} from "./stream-chart-selection";
 
 type Span = { event: string; start: bigint; end: bigint };
 export type FieldChartFrame = {
@@ -99,19 +102,51 @@ export function retainedSource(
     };
 }
 
+function frameEvents(
+  target: FramingInspection["target"],
+  items: readonly StreamItem[],
+) {
+  const events = new Map<bigint, RawEvent>();
+  for (const item of items) {
+    if (item.kind !== "source") continue;
+    const { event } = item;
+    const sequence = parseU64(event.eventSeq);
+    if (sequence !== undefined && sameSessionIdentity(event, target))
+      events.set(sequence, event);
+  }
+
+  return events;
+}
+
+export function frameSources(
+  target: FramingInspection["target"],
+  items: readonly StreamItem[],
+) {
+  const events = frameEvents(target, items);
+  return (
+    frame: FramingFrame,
+    span?: { start: number; end: number; hex: string },
+  ) => {
+    const bytes = parseHex(frame.hex);
+    const entry = { frame, source: retainedSource(frame, bytes, events) };
+    const reading = span
+      ? { bytes: { start: span.start, end: span.end }, rawHex: span.hex }
+      : { bytes: { start: 0, end: bytes.length }, rawHex: frame.hex };
+    const source = fieldChartSelection(entry, reading);
+    if (
+      !source ||
+      retainedChartSelection(items, source.range)?.hex !== source.hex
+    )
+      return;
+    return { bytes, source };
+  };
+}
+
 export function fieldChartFrames(
   inspection: FramingInspection,
   codec: ReturnType<typeof compileProtocolFields>,
 ) {
-  const { target } = inspection;
-  const events = new Map<bigint, RawEvent>();
-  for (const item of inspection.items) {
-    if (item.kind !== "source") continue;
-    const { event } = item;
-    const seq = parseU64(event.eventSeq);
-    if (seq !== undefined && sameSessionIdentity(event, target))
-      events.set(seq, event);
-  }
+  const events = frameEvents(inspection.target, inspection.items);
   return inspection.frames.map((frame): FieldChartFrame => {
     const bytes = parseHex(frame.hex);
     const source = retainedSource(frame, bytes, events);

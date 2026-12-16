@@ -1,22 +1,14 @@
 import {
   ContractValidationError,
-  type RawEvent,
-  type StreamItem,
   type Target,
 } from "@serial-workbench/contracts";
-import { formatHex, parseHex } from "@serial-workbench/host-client";
-import { sameSessionIdentity } from "@/lib/host-target";
+import { formatHex } from "@serial-workbench/host-client";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
-import { parseU64 } from "@/lib/u64";
 import type { HostContextValue } from "@/providers/host-context";
 import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import type { ProtocolCandidate } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/infer-protocol";
-import { fieldChartSelection, retainedSource } from "./field-chart-model";
-import type { FramingInspection } from "./framing-anomalies-model";
-import type { FramingFrame } from "./framing-model";
-import { retainedChartSelection } from "./stream-chart-selection";
 
 export type ProtocolLearningAccess = Pick<
   HostContextValue,
@@ -238,36 +230,4 @@ export async function runProtocolLearning(
     new TextDecoder("utf-8", { fatal: true }).decode(bytes),
   );
   return parseProtocolLearningReport(payload, samples);
-}
-
-export function learningSources(
-  target: FramingInspection["target"],
-  items: readonly StreamItem[],
-) {
-  const events = new Map<bigint, RawEvent>();
-  for (const item of items) {
-    if (item.kind !== "source") continue;
-    const { event } = item;
-    const sequence = parseU64(event.eventSeq);
-    if (sequence !== undefined && sameSessionIdentity(event, target))
-      events.set(sequence, event);
-  }
-
-  return (
-    frame: FramingFrame,
-    span?: { start: number; end: number; hex: string },
-  ) => {
-    const bytes = parseHex(frame.hex);
-    const entry = { frame, source: retainedSource(frame, bytes, events) };
-    const reading = span
-      ? { bytes: { start: span.start, end: span.end }, rawHex: span.hex }
-      : { bytes: { start: 0, end: bytes.length }, rawHex: frame.hex };
-    const source = fieldChartSelection(entry, reading);
-    if (
-      !source ||
-      retainedChartSelection(items, source.range)?.hex !== source.hex
-    )
-      return;
-    return { bytes, source };
-  };
 }
