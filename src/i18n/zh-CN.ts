@@ -3265,6 +3265,54 @@ export const zhCN = {
   "workbench.modbusServer.result.silent": "当前故障规则使从站保持静默。",
   "workbench.modbusServer.result.broadcast": "广播写入已应用，无响应。",
   "workbench.modbusServer.result.replied": "模拟从站已响应。",
+  "workbench.catalog.title": "协议模板目录",
+  "workbench.catalog.search": "协议、版本或功能",
+  "workbench.catalog.role": "角色",
+  "workbench.catalog.need": "使用条件",
+  "workbench.catalog.reset": "重置筛选",
+  "workbench.catalog.preview": "输入示例",
+  "workbench.catalog.open": "打开工具",
+  "workbench.catalog.hint":
+    "请在工具中选择对应格式。打开时保留原稿，不发送数据。",
+  "workbench.catalog.empty": "没有匹配的模板，请减少筛选条件。",
+  "workbench.catalog.matches": "模板（{count}）",
+  "workbench.catalog.role.all": "全部角色",
+  "workbench.catalog.role.codec": "编解码",
+  "workbench.catalog.role.reader": "分析器",
+  "workbench.catalog.role.client": "主站",
+  "workbench.catalog.role.server": "从站",
+  "workbench.catalog.need.all": "全部条件",
+  "workbench.catalog.need.offline": "离线 · 无需硬件",
+  "workbench.catalog.need.raw": "会话 · 原始读取",
+  "workbench.catalog.need.master": "会话 · Modbus 主站包",
+  "workbench.catalog.need.slave": "会话 · Modbus 从站包",
+  "workbench.catalog.missing.session": "请先打开实时会话。",
+  "workbench.catalog.missing.subscription": "需要原始数据读取权限和有效订阅。",
+  "workbench.catalog.missing.write": "此操作需要可写会话。",
+  "workbench.catalog.missing.master":
+    "主站动作不可用，请检查 Modbus 主站包和权限。",
+  "workbench.catalog.missing.slave":
+    "从站动作不可用，请检查 Modbus 从站包和权限。",
+  "workbench.catalog.description.frames":
+    "解码、构造或比对 Modbus 帧。HEX 示例用 FC03 从单元 1 的地址 0 读取两个保持寄存器。",
+  "workbench.catalog.description.responses":
+    "区分 AT+CREG? 的回显、应答、主动上报（URC）和最终结果。",
+  "workbench.catalog.description.navigation":
+    "验证 XOR 校验并查看 GGA、RMC、GSA、GSV 和 VTG 字段。",
+  "workbench.catalog.description.slip":
+    "拆解 SLIP 的 END 和 ESC 转义，示例载荷为 00 C0 DB FF。",
+  "workbench.catalog.description.dle":
+    "还原 STX 和 ETX 之间双写的 DLE，示例载荷为 41 10，不含校验。",
+  "workbench.catalog.description.trace":
+    "按事务 ID 配对留存数据中的多个在途 TCP 请求。示例为 TX 请求。",
+  "workbench.catalog.description.timeline":
+    "查看请求耗时、重试和迟到应答。示例为 RTU FC03。",
+  "workbench.catalog.description.registers":
+    "读取或监视保持寄存器与输入寄存器。示例为 RTU FC03 请求。",
+  "workbench.catalog.description.server":
+    "离线预览从站对 RTU FC03 请求的应答。",
+  "workbench.catalog.description.slave":
+    "根据寄存器模型应答对端。示例为收到的 RTU FC03 请求。",
   "workbench.escape.title": "SLIP 与 DLE 帧",
   "workbench.escape.protocol": "转义协议",
   "workbench.escape.input": "输入字节（HEX）",

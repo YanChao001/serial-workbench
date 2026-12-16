@@ -18,10 +18,7 @@ import {
   parseNmeaText,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/nmea";
 
-const example = [
-  "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47",
-  "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A",
-].join("\n");
+import { protocolSamples } from "./protocol-samples";
 
 export default function NmeaTool() {
   const { t } = useI18n();
@@ -74,7 +71,7 @@ export default function NmeaTool() {
   }
 
   return (
-    <details className="space-y-3 border-t pt-3">
+    <details data-protocol-tool="nmea" className="space-y-3 border-t pt-3">
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.nmea.title")}
       </summary>
@@ -112,7 +109,7 @@ export default function NmeaTool() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => changeText(example)}
+            onClick={() => changeText(protocolSamples.nmea)}
           >
             {t("workbench.nmea.example")}
           </Button>

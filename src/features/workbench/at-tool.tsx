@@ -20,12 +20,11 @@ import {
   type AtResultFormat,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/at-response";
 
+import { protocolSamples } from "./protocol-samples";
 const initial = { command: "", text: "", format: "verbose" as AtResultFormat };
 const example = {
   command: "AT+CREG?",
-  text: ["AT+CREG?", "+CREG: 5", '+CMTI: "SM",3', "+CREG: 2,5", "OK"].join(
-    "\n",
-  ),
+  text: protocolSamples.at,
   format: "verbose" as const,
 };
 
@@ -71,7 +70,11 @@ export default function AtTool({
   }
 
   return (
-    <details open={initiallyExpanded} className="space-y-3 border-t pt-3">
+    <details
+      data-protocol-tool="at"
+      open={initiallyExpanded}
+      className="space-y-3 border-t pt-3"
+    >
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.at.title")}
       </summary>

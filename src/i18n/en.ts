@@ -3587,6 +3587,54 @@ export const en = {
   "workbench.modbusServer.result.broadcast":
     "Broadcast write applied without a response.",
   "workbench.modbusServer.result.replied": "The simulated server replied.",
+  "workbench.catalog.title": "Protocol template catalog",
+  "workbench.catalog.search": "Protocol, version or function",
+  "workbench.catalog.role": "Role",
+  "workbench.catalog.need": "Requirements",
+  "workbench.catalog.reset": "Reset filters",
+  "workbench.catalog.preview": "Sample input",
+  "workbench.catalog.open": "Open tool",
+  "workbench.catalog.hint":
+    "Choose the matching format in the tool. Opening preserves drafts and sends nothing.",
+  "workbench.catalog.empty": "No matching templates. Try fewer filters.",
+  "workbench.catalog.matches": "Templates ({count})",
+  "workbench.catalog.role.all": "All roles",
+  "workbench.catalog.role.codec": "Codec",
+  "workbench.catalog.role.reader": "Analyzer",
+  "workbench.catalog.role.client": "Client",
+  "workbench.catalog.role.server": "Server",
+  "workbench.catalog.need.all": "All requirements",
+  "workbench.catalog.need.offline": "Offline · no hardware",
+  "workbench.catalog.need.raw": "Session · raw read",
+  "workbench.catalog.need.master": "Session · Modbus Master",
+  "workbench.catalog.need.slave": "Session · Modbus Slave",
+  "workbench.catalog.missing.session": "Open a live session to use this tool.",
+  "workbench.catalog.missing.subscription": "Raw receive access is required.",
+  "workbench.catalog.missing.write": "This action requires a writable session.",
+  "workbench.catalog.missing.master":
+    "The Modbus Master action is unavailable. Check the package and permissions.",
+  "workbench.catalog.missing.slave":
+    "The Modbus Slave action is unavailable. Check the package and permissions.",
+  "workbench.catalog.description.frames":
+    "Decode, construct or compare Modbus frames. The HEX request reads two holding registers from unit 1, address 0.",
+  "workbench.catalog.description.responses":
+    "Separate the AT+CREG? echo, response, URCs and final result.",
+  "workbench.catalog.description.navigation":
+    "Verify the XOR checksum and inspect GGA, RMC, GSA, GSV and VTG fields.",
+  "workbench.catalog.description.slip":
+    "Decode SLIP END and ESC sequences. The sample yields 00 C0 DB FF.",
+  "workbench.catalog.description.dle":
+    "Decode doubled DLE bytes between STX and ETX. The sample yields 41 10 without a checksum.",
+  "workbench.catalog.description.trace":
+    "Pair outstanding TCP requests in retained data by transaction ID. Sample shows the TX side.",
+  "workbench.catalog.description.timeline":
+    "Inspect request latency, retries and late responses. Example uses RTU FC03.",
+  "workbench.catalog.description.registers":
+    "Read or monitor holding and input registers. Example shows an RTU FC03 request.",
+  "workbench.catalog.description.server":
+    "Preview the server response to an RTU FC03 request offline.",
+  "workbench.catalog.description.slave":
+    "Respond to a peer using the register model. The sample shows an incoming RTU FC03 request.",
   "workbench.escape.title": "SLIP and DLE frames",
   "workbench.escape.protocol": "Escape protocol",
   "workbench.escape.input": "Input bytes (HEX)",

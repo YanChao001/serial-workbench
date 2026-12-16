@@ -277,6 +277,7 @@ export default function ModbusRegisterTool({
   ] as const;
   return (
     <details
+      data-protocol-tool="registers"
       className="rounded-md border border-border bg-card px-3 py-2"
       onToggle={(event) => {
         if (!event.currentTarget.open) {

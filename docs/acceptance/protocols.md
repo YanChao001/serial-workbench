@@ -8,7 +8,7 @@
 
 [协议学习模式](#协议学习模式proto-12fut-05) · [字段标定](#字段标定proto-16) · [Modbus 报文模板](#modbus-报文模板proto-04proto-20) · [Modbus 从站模拟](#modbus-从站模拟proto-17proto-20) · [Modbus 主站事务参考动作](#modbus-主站事务参考动作proto-09proto-17proto-20)
 
-[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [SLIP 与 DLE](#slip-与-dleproto-04) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
+[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [协议模板目录](#协议模板目录proto-04) · [SLIP 与 DLE](#slip-与-dleproto-04) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
 
 ## 通用分帧（PROTO-01）
 
@@ -361,6 +361,14 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 另用固定 Node 在隔离配置下运行 `cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture`。真实 Host 加载随包 Modbus 插件，第二个只读用户从操作投影发现同会话的两级操作，核对原始 TX、RX 及结果文件。受控 TCP 对端只收到一次 FC03，事务号 17，读数 4660。双浏览器和真实 Host 分层验证，两个原生窗口直连同一 Host、物理设备和跨平台另验。
 
+## 协议模板目录（PROTO-04）
+
+打开「协议分帧 → 协议模板目录」。可组合搜索协议、版本或功能，例如 `RFC 1055`、`NMEA 0183`、`FC03`，再按角色和使用条件筛选。选中模板可查看能力说明和只读输入示例。点「打开工具」展开对应面板，焦点移到标题。按需选择对应格式、复制示例并粘贴，原有草稿不会被替换。
+
+离线模板无需连接硬件。会话分析需要原始读取权限，主站事务和在线从站还需要可写会话与对应插件动作。缺少条件时可预览示例。入口可用性随当前会话更新，执行仍由目标工具和 Host 核验。
+
+用 `pnpm exec vitest run protocol-samples` 校验示例，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "protocol template catalog|passive TCP trace"` 核对组合筛选、键盘导航、草稿、撤权和零发送。MIDI、DMX512 和 S.Bus 仍待接入。
+
 ## SLIP 与 DLE（PROTO-04）
 
 在工作台「协议分帧 → SLIP 与 DLE 帧」输入 HEX，或在输入框为空时从当前分帧页导入样本。导入后是独立草稿。工具离线封装载荷、拆解完整帧，不需要硬件，不自动发送。单帧载荷限 4096 字节，拆帧输入限 16384 字节、64 帧。
@@ -369,7 +377,7 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 - DLE 采用 STX/ETX 双写变体。`10 02 41 10 10 10 03` 拆出 `41 10`。设备另附长度、校验或使用其他转义时，按对应变体处理。
 - 多帧拆解后选择帧并定位原文。范围按输入字节计，从零开始，含帧尾、不含结束偏移。坏转义选中错误字节，缺尾时光标停在末端，整次结果清空。
 
-用 `pnpm exec vitest run escaped-frame` 验证全字节往返和长度边界，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "SLIP and DLE|long framing results"` 复验导入、原文定位和零发送。工作台使用 SDK 参考模块，当前签名包未新增后台动作。模板筛选、MIDI、DMX512 和 S.Bus 仍待接入。
+用 `pnpm exec vitest run escaped-frame` 验证全字节往返和长度边界，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "SLIP and DLE|long framing results"` 复验导入、原文定位和零发送。工作台使用 SDK 参考模块，当前签名包未新增后台动作。
 
 ## NMEA 0183 报文模板（PROTO-04）
 
