@@ -35,10 +35,7 @@ const starts = (page: Page) =>
     actionId,
   );
 
-test("virtual loopback uses shared wide form and renders scoped real-result fields", async ({
-  page,
-}, info) => {
-  await page.setViewportSize({ width: 1240, height: 760 });
+const openVirtualLoopback = async (page: Page) => {
   await seedWorkbenchFixture(page, {
     device: {
       deviceId: "virtual:echo",
@@ -53,7 +50,14 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await page
     .getByRole("button", { name: "Open Virtual Echo", exact: true })
     .click();
-  const { dialog, menu } = await openLoopback(page, "Loopback self-test");
+  return openLoopback(page, "Loopback self-test");
+};
+
+test("virtual loopback uses shared wide form and renders scoped real-result fields", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1240, height: 760 });
+  const { dialog, menu } = await openVirtualLoopback(page);
   await expect(
     dialog.getByText("Virtual Echo · Virtual loopback"),
   ).toBeVisible();
@@ -121,6 +125,46 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await expect(menu).toBeFocused();
 });
 
+test("virtual loopback runs three independent rounds from one explicit start", async ({
+  page,
+}) => {
+  const { dialog } = await openVirtualLoopback(page);
+  const rounds = dialog.getByRole("spinbutton", { name: "Test rounds" });
+  await expect(rounds).toHaveValue("1");
+  await rounds.fill("3");
+  await expect(dialog.getByText("The test will send 768 B.")).toBeVisible();
+  expect(await starts(page)).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Run self-test" }).click();
+  await expect(dialog.getByText(/Rounds completed 3 \/ 3/)).toBeVisible();
+  await dialog
+    .getByText("Completed rounds · 768 B sent · 0 / 4608 bit errors")
+    .click();
+  const history = dialog.locator("details[open] li");
+  await expect(history).toHaveCount(3);
+  await expect(history.first()).toContainText("ab1234567890cdef");
+  await expect(history.last()).toContainText("ab1234567890cdf1");
+  await expect(
+    dialog.getByText("Run ab1234567890cdf1 · Seed 1 · 64 B per frame"),
+  ).toBeVisible();
+  const calls = await starts(page);
+  expect(calls).toHaveLength(3);
+  expect(new Set(calls.map((call) => call.requestId)).size).toBe(3);
+  for (const call of calls) {
+    expect(call.target).toEqual(calls[0]!.target);
+    expect(call.executionMode).toBe("independent");
+    expect(call.params).toMatchObject({
+      source: "virtual_echo",
+      frameBytes: 64,
+      count: 4,
+      seed: 1,
+      wired: false,
+      configurationRevision: "1",
+      sessionRevision: "1",
+    });
+    expect(call.params).not.toHaveProperty("rounds");
+  }
+});
+
 test("short physical-port tool requires wiring and waits for cancelled terminal state", async ({
   page,
 }, info) => {
@@ -142,6 +186,7 @@ test("short physical-port tool requires wiring and waits for cancelled terminal 
   await page.getByRole("button", { name: "打开 " + name, exact: true }).click();
   const { dialog } = await openLoopback(page, "环回自检");
   const start = dialog.getByRole("button", { name: "启动自检" });
+  await expect(dialog.getByRole("spinbutton")).toHaveCount(4);
   const confirmation = dialog.getByRole("checkbox", { name: /已短接/ });
   await expect(start).toBeDisabled();
   expect(await starts(page)).toHaveLength(0);

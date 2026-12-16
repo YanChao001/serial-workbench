@@ -2369,6 +2369,15 @@ export const zhCN = {
   "loopback.wired": "已短接 {port} 的 TX 和 RX",
   "loopback.invalid": "请输入 {min} 至 {max} 的整数。",
   "loopback.duration": "帧数乘以每帧等待时间须在 15 秒以内。",
+  "loopback.rounds": "测试轮数",
+  "loopback.seriesHint":
+    "逐轮核对报告后再启动下一轮。关闭面板后不再启动新一轮，已受理的任务仍可继续执行。",
+  "loopback.roundProgress": "已完成 {done} / {total} 轮",
+  "loopback.roundSummary":
+    "已完成轮次 · 发送 {bytes} B · 误码 {errors} / {bits} 位",
+  "loopback.roundRow":
+    "{tag} · 误码 {errors} / {bits} · 平均延迟（ms）{latency} · 吞吐（B/s）{rate}",
+  "loopback.seriesEnded": "连续测试提前结束，不再启动后续轮次。",
   "loopback.preview": "将发送 {bytes} B。",
   "loopback.starting": "正在准备环回自检。",
   "loopback.running": "运行中，已比较 {completed} / {total} 帧。",

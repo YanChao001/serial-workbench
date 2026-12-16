@@ -214,6 +214,16 @@ async function readResult(
 }
 
 type Result = Awaited<ReturnType<typeof readResult>>;
+type Round = Pick<
+  Result,
+  | "runTag"
+  | "sentBytes"
+  | "comparedBits"
+  | "bitErrors"
+  | "latencyMs"
+  | "throughputBytesPerSecond"
+>;
+const maxRounds = 100;
 
 export function LoopbackTool({
   access,
@@ -226,6 +236,11 @@ export function LoopbackTool({
 }) {
   const { t, language } = useI18n();
   const [draft, setDraft] = useState<Record<Field, string>>(initial);
+  const [roundDraft, setRoundDraft] = useState("1");
+  const [series, setSeries] = useState<{ total: number; rows: Round[] }>();
+  const [running, setRunning] = useState(false);
+  const [interrupting, setInterrupting] = useState(false);
+  const stopRequested = useRef(false);
   const [wired, setWired] = useState(false);
   const [submitted, setSubmitted] = useState<Operation>();
   const [starting, setStarting] = useState(false);
@@ -261,54 +276,65 @@ export function LoopbackTool({
       : (projected ?? submitted);
   const active = operation && isOperationActive(operation.state);
   const id = operation?.operationId;
-  const settle = useEffectEvent(
-    async (expectedId: string, signal: AbortSignal) => {
-      if (!access || !operation || operation.operationId !== expectedId) return;
-      try {
-        const completed = await access.waitForOperation(
-          operation,
-          signal,
-          "terminal",
-        );
-        signal.throwIfAborted();
-        if (
-          !matches(completed, access.target) ||
-          completed.operationId !== expectedId ||
-          isOperationActive(completed.state)
-        )
-          throw new ContractValidationError("Unexpected loopback operation");
-        // 操作列表有容量上限，保留本次提交的终态，避免被淘汰后退回排队中。
-        setSubmitted((current) =>
-          current?.operationId === expectedId ? completed : current,
-        );
-        if (completed.state !== "succeeded" || completed.error) {
-          setNotice({
-            error: completed.error,
-            cancelled:
-              completed.state === "cancelled" ||
-              completed.error?.code === "CANCELLED",
-          });
-          return;
-        }
-        const report = await readResult(access, completed, signal);
-        if (!signal.aborted) setResult({ id: expectedId, report });
-      } catch (error) {
-        if (!signal.aborted) {
-          const code = nativeErrorCode(error);
-          setNotice({
-            error,
-            cancelled: code === "CANCELLED" || operation.state === "cancelled",
-          });
-        }
+  async function settle(
+    access: Access,
+    operation: Operation,
+    signal: AbortSignal,
+  ) {
+    const expectedId = operation.operationId;
+    try {
+      const completed = await access.waitForOperation(
+        operation,
+        signal,
+        "terminal",
+      );
+      signal.throwIfAborted();
+      if (
+        !matches(completed, access.target) ||
+        completed.operationId !== expectedId ||
+        isOperationActive(completed.state)
+      )
+        throw new ContractValidationError("Unexpected loopback operation");
+      // 操作被活动列表淘汰后仍保留已确认的终态。
+      setSubmitted((current) =>
+        current?.operationId === expectedId ? completed : current,
+      );
+      if (completed.state !== "succeeded" || completed.error) {
+        setNotice({
+          error: completed.error,
+          cancelled:
+            completed.state === "cancelled" ||
+            completed.error?.code === "CANCELLED",
+        });
+        return;
       }
-    },
-  );
+      const report = await readResult(access, completed, signal);
+      signal.throwIfAborted();
+      setResult({ id: expectedId, report });
+      return report;
+    } catch (error) {
+      if (!signal.aborted)
+        setNotice({
+          error,
+          cancelled:
+            nativeErrorCode(error) === "CANCELLED" ||
+            operation.state === "cancelled",
+        });
+    }
+  }
+  const observe = useEffectEvent((expectedId: string, signal: AbortSignal) => {
+    if (access && operation?.operationId === expectedId)
+      void settle(access, operation, signal);
+  });
   useEffect(() => {
-    if (!id) return;
+    if (!id || submitted || startRequest.current) return;
     const controller = new AbortController();
-    void settle(id, controller.signal);
+    observe(id, controller.signal);
     return () => controller.abort();
-  }, [id]);
+  }, [id, submitted]);
+  useEffect(() => {
+    if (!access) stopRequested.current = true;
+  }, [access]);
 
   const settings = {
     frameBytes: Number(draft.frameBytes),
@@ -325,9 +351,19 @@ export function LoopbackTool({
   );
   const durationInvalid = settings.count * settings.timeoutMs > 15000;
   const physical = access?.source === "serial_loopback";
-  const busy = starting || active;
+  const virtual = access?.source === "virtual_echo";
+  const rounds = virtual ? Number(roundDraft) : 1;
+  const badRounds =
+    virtual &&
+    (!/^[0-9]+$/.test(roundDraft) || rounds < 1 || rounds > maxRounds);
+  const busy = running || active;
   const canStart =
-    access && !busy && !invalid && !durationInvalid && (!physical || wired);
+    access &&
+    !busy &&
+    !badRounds &&
+    !invalid &&
+    !durationInvalid &&
+    (!physical || wired);
   const report = result?.id === id ? result?.report : undefined;
   const instanceEpoch = access?.instanceEpoch;
   const review = useMemo(
@@ -347,32 +383,102 @@ export function LoopbackTool({
   async function start() {
     if (!canStart || !access || startRequest.current) return;
     const request = new AbortController();
+    const { signal } = request;
+    stopRequest.current?.abort();
+    stopRequest.current = null;
+    setStopping(undefined);
     startRequest.current = request;
-    setStarting(true);
+    stopRequested.current = false;
     setNotice(undefined);
+    setInterrupting(false);
+    setRunning(true);
+    const rows: Round[] = [];
+    const ids = new Set<string>();
     try {
-      const input = await access.prepare(
-        { ...settings, wired: physical && wired },
-        request.signal,
-      );
-      const accepted = await access.invoke(input, request.signal);
-      request.signal.throwIfAborted();
-      if (!matches(accepted, access.target))
-        throw new ContractValidationError(
-          "Loopback admission belongs to another session",
+      for (let round = 0; round < rounds; round++) {
+        signal.throwIfAborted();
+        setStarting(true);
+        const input = await access.prepare(
+          { ...settings, wired: physical && wired },
+          signal,
         );
-      setResult(undefined);
-      setSubmitted(accepted);
+        signal.throwIfAborted();
+        if (stopRequested.current) break;
+        const accepted = await access.invoke(input, signal);
+        signal.throwIfAborted();
+        if (!matches(accepted, access.target) || ids.has(accepted.operationId))
+          throw new ContractValidationError("Unexpected loopback admission");
+        ids.add(accepted.operationId);
+        if (!round)
+          setSeries(rounds > 1 ? { total: rounds, rows: [] } : undefined);
+        setResult(undefined);
+        setSubmitted(accepted);
+        setStarting(false);
+        if (stopRequested.current && isOperationActive(accepted.state))
+          void cancel(accepted);
+        const measured = await settle(access, accepted, signal);
+        if (!measured || rounds === 1 || measured.outcome !== "completed")
+          break;
+        const {
+          runTag,
+          sentBytes,
+          comparedBits,
+          bitErrors,
+          latencyMs,
+          throughputBytesPerSecond,
+        } = measured;
+        if (
+          measured.seed !== settings.seed ||
+          measured.frameBytes !== settings.frameBytes ||
+          measured.frames.length !== settings.count ||
+          measured.frames.some(
+            (frame) =>
+              frame.state !== "compared" ||
+              frame.receivedBytes !== settings.frameBytes,
+          ) ||
+          (measured.frames.every((frame) => frame.measurement) &&
+            measured.frames.reduce(
+              (sum, frame) => sum + (frame.measurement?.bitErrors ?? 0),
+              0,
+            ) !== bitErrors) ||
+          sentBytes !== settings.frameBytes * settings.count ||
+          comparedBits !== (settings.frameBytes - 16) * 8 * settings.count ||
+          !Number.isInteger(bitErrors) ||
+          rows.some((row) => row.runTag === runTag)
+        )
+          throw new ContractValidationError(
+            "Inconsistent loopback series report",
+          );
+        rows.push({
+          runTag,
+          sentBytes,
+          comparedBits,
+          bitErrors,
+          latencyMs,
+          throughputBytesPerSecond,
+        });
+        setSeries({ total: rounds, rows: [...rows] });
+        if (stopRequested.current) break;
+      }
     } catch (error) {
-      if (!request.signal.aborted) setNotice({ error });
+      if (!signal.aborted) setNotice({ error });
     } finally {
       if (startRequest.current === request) startRequest.current = null;
-      if (!request.signal.aborted) setStarting(false);
+      if (!signal.aborted) {
+        setStarting(false);
+        setRunning(false);
+      }
     }
   }
 
-  async function stop() {
-    if (!access?.cancel || !operation || !active || stopRequest.current) return;
+  function stop() {
+    stopRequested.current = true;
+    setInterrupting(true);
+    if (!starting && active && operation) void cancel(operation);
+  }
+
+  async function cancel(operation: Operation) {
+    if (!access?.cancel || stopRequest.current) return;
     const request = new AbortController();
     stopRequest.current = request;
     setStopping(operation.operationId);
@@ -418,6 +524,21 @@ export function LoopbackTool({
               />
             </label>
           ))}
+          {virtual && (
+            <label className="workbench-form-row">
+              <span>{t("loopback.rounds")}</span>
+              <Input
+                type="number"
+                min={1}
+                max={maxRounds}
+                step={1}
+                value={roundDraft}
+                disabled={busy}
+                aria-invalid={badRounds || undefined}
+                onChange={(event) => setRoundDraft(event.currentTarget.value)}
+              />
+            </label>
+          )}
         </div>
         {physical && (
           <label className="flex items-start gap-2">
@@ -429,7 +550,11 @@ export function LoopbackTool({
             <span>{t("loopback.wired", { port: access.port })}</span>
           </label>
         )}
-        {invalid ? (
+        {badRounds ? (
+          <p role="status">
+            {t("loopback.invalid", { min: 1, max: maxRounds })}
+          </p>
+        ) : invalid ? (
           <p role="status">
             {t("loopback.invalid", {
               min: limits[invalid].min,
@@ -441,9 +566,56 @@ export function LoopbackTool({
         ) : (
           <p>
             {t("loopback.preview", {
-              bytes: settings.frameBytes * settings.count,
+              bytes: settings.frameBytes * settings.count * rounds,
             })}
           </p>
+        )}
+        {virtual && rounds > 1 && <p>{t("loopback.seriesHint")}</p>}
+        {series && (
+          <div className="grid gap-1 tabular-nums">
+            <p role="status">
+              {t("loopback.roundProgress", {
+                done: series.rows.length,
+                total: series.total,
+              })}
+            </p>
+            {!!series.rows.length && (
+              <details>
+                <summary className="cursor-pointer">
+                  {t("loopback.roundSummary", {
+                    bytes: series.rows.reduce((n, row) => n + row.sentBytes, 0),
+                    errors: series.rows.reduce(
+                      (n, row) => n + row.bitErrors,
+                      0,
+                    ),
+                    bits: series.rows.reduce(
+                      (n, row) => n + row.comparedBits,
+                      0,
+                    ),
+                  })}
+                </summary>
+                <ol
+                  className="max-h-40 list-decimal overflow-auto pl-6 wrap-anywhere"
+                  tabIndex={0}
+                >
+                  {series.rows.map((row) => (
+                    <li key={row.runTag}>
+                      {t("loopback.roundRow", {
+                        tag: row.runTag,
+                        errors: row.bitErrors,
+                        bits: row.comparedBits,
+                        latency: number(row.latencyMs),
+                        rate: number(row.throughputBytesPerSecond),
+                      })}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+            {!running && series.rows.length < series.total && (
+              <p>{t("loopback.seriesEnded")}</p>
+            )}
+          </div>
         )}
         {report && (
           <div className="grid gap-2">
@@ -581,12 +753,12 @@ export function LoopbackTool({
         <Button
           type="button"
           variant="outline"
-          onClick={() => void stop()}
+          onClick={stop}
           disabled={
-            !active ||
+            (!active && (!running || rounds === 1 || interrupting)) ||
             !access?.cancel ||
-            stopping === id ||
-            operation.state === "cancel_requested"
+            (stopping !== undefined && stopping === id) ||
+            operation?.state === "cancel_requested"
           }
         >
           {t("loopback.stop")}
