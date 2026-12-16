@@ -66,6 +66,36 @@ const example = JSON.stringify(
   2,
 );
 
+const thresholdExample = JSON.stringify(
+  {
+    version: 1,
+    observationMs: 30_000,
+    startAtBoundary: true,
+    condition: {
+      kind: "threshold",
+      fieldId: "voltageMv",
+      high: 3300,
+      consecutive: 3,
+      definition: {
+        version: "1",
+        byteLength: 2,
+        fields: [
+          {
+            kind: "integer",
+            id: "voltageMv",
+            byteOffset: 0,
+            width: 2,
+            order: "little",
+          },
+        ],
+      },
+    },
+    effect: { kind: "notify", message: "Voltage ≥ 3300 mV" },
+  },
+  null,
+  2,
+);
+
 const responseExample = JSON.stringify(
   {
     version: 1,
@@ -472,6 +502,14 @@ export function RuleTriggerTool({
           </dd>
         </dl>
       )}
+      {validated?.kind === "threshold" && (
+        <p className="text-xs text-muted-foreground wrap-anywhere">
+          {t("ruleTrigger.thresholdPreview", {
+            ...validated.threshold,
+            bytes: validated.bytes,
+          })}
+        </p>
+      )}
       {validated?.kind === "hex" && (
         <p className="text-xs text-muted-foreground">
           {t("ruleTrigger.hexBoundary")}
@@ -486,6 +524,15 @@ export function RuleTriggerTool({
           disabled={busy || saving || Boolean(definition.trim())}
         >
           {t("commandSequence.example")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => setDefinition(thresholdExample)}
+          disabled={busy || saving || Boolean(definition.trim())}
+        >
+          {t("ruleTrigger.thresholdExample")}
         </Button>
         <Button
           type="button"

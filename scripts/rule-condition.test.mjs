@@ -235,6 +235,111 @@ function rx(eventSeq, relativeOffset, input, other = {}) {
   };
 }
 
+const threshold = {
+  kind: "threshold",
+  definition: {
+    version: "1",
+    byteLength: 2,
+    fields: [
+      {
+        kind: "integer",
+        id: "voltage",
+        byteOffset: 0,
+        width: 1,
+        order: "big",
+        calibration: {
+          kind: "polynomial",
+          revision: "probe-3",
+          coefficients: ["1", "0", "0.25"],
+          rawRange: { min: "0", max: "4" },
+        },
+      },
+      {
+        kind: "checksum",
+        id: "crc",
+        byteOffset: 1,
+        algorithm: "sum",
+        order: "little",
+        coverageStart: 0,
+        coverageEnd: 1,
+      },
+    ],
+  },
+  fieldId: "voltage",
+  high: 3.25,
+  consecutive: 2,
+};
+
+test("threshold counts consecutive calibrated frames and locates the split triggering frame", () => {
+  assert.throws(
+    () => watchRuleCondition(threshold, session, "31", false),
+    /confirmed starting boundary/,
+  );
+  for (const reset of [
+    [4, 0],
+    [5, 5],
+    [2, 2],
+  ]) {
+    const watch = watchRuleCondition(threshold, session, "31", true);
+    assert.equal(
+      watch.observe(rx("31", 0, [4, 4, ...reset, 3, 3, 4])),
+      undefined,
+    );
+    assert.deepEqual(watch.observe(rx("32", 7, [4, 4, 4])), {
+      kind: "match",
+      source: {
+        ...session,
+        direction: "rx",
+        eventStart: "31",
+        eventEnd: "33",
+        byteStart: String(baseOffset + 6n),
+        byteEnd: String(baseOffset + 8n),
+      },
+    });
+    assert.equal(watch.observe(rx("33", 10, [4, 4])), undefined);
+  }
+});
+
+test("threshold preserves exact decimal readings near the upper limit", () => {
+  const condition = compileRuleCondition({
+    ...threshold,
+    definition: {
+      ...uint64,
+      fields: [{ ...uint64.fields[0], scale: "0.000000000000000001" }],
+    },
+    fieldId: "counter",
+    high: 1,
+    consecutive: 1,
+  });
+  const frame = Buffer.alloc(8);
+  frame.writeBigUInt64BE(10n ** 18n - 1n);
+  assert.equal(condition.matches(frame), false);
+  frame.writeBigUInt64BE(10n ** 18n);
+  assert.equal(condition.matches(frame), true);
+});
+
+test("threshold rejects nonnumeric sources and invalid limits before observation", () => {
+  for (const override of [
+    { fieldId: "crc" },
+    {
+      definition: {
+        version: "1",
+        byteLength: 1,
+        fields: [{ kind: "utf8", id: "voltage", byteOffset: 0, width: 1 }],
+      },
+    },
+    { high: "3.25" },
+    { high: Infinity },
+    { high: Number.MAX_SAFE_INTEGER + 1 },
+    { consecutive: 0 },
+    { consecutive: 1.5 },
+    { consecutive: 10001 },
+    { compare: "raw" },
+  ]) {
+    assert.throws(() => compileRuleCondition({ ...threshold, ...override }));
+  }
+});
+
 test("synchronizes regex matching and emits one exact range across receive events", () => {
   const watch = watchAlarm(false);
   assert.equal(watch.observe(rx("31", 0, "ER")), undefined);

@@ -2767,6 +2767,10 @@ export const en = {
   "ruleTrigger.plan":
     "Condition {condition} · Effect {effect} · Observe for {ms} ms",
   "ruleTrigger.regex": "UTF-8 line pattern",
+  "ruleTrigger.threshold": "Consecutive threshold",
+  "ruleTrigger.thresholdExample": "Load threshold example",
+  "ruleTrigger.thresholdPreview":
+    "Arm at the start of a {bytes}-byte frame. Notify once when {fieldId} ≥ {high} for {consecutive} consecutive valid frames, then stop.",
   "ruleTrigger.field": "Fixed-frame field",
   "ruleTrigger.hex": "Exact HEX request",
   "ruleTrigger.hexBoundary":

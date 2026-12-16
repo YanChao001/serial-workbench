@@ -3,6 +3,8 @@ import {
   parseRuleRequestHex,
   parseRuleResponseDelay,
 } from "../../../packages/plugin-sdk/examples/reference-automation/rule-response.ts";
+import { parseThresholdCondition } from "../../../packages/plugin-sdk/examples/reference-automation/threshold-rule";
+import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { isRecord } from "@/lib/settings-model";
 
 export const ruleDefinitionLimit = 32_768;
@@ -19,7 +21,13 @@ export function inspectRuleDefinition(definition: string) {
     )
       return;
     const { kind } = value.condition;
-    if (kind !== "regex" && kind !== "field" && kind !== "hex") return;
+    if (
+      kind !== "regex" &&
+      kind !== "field" &&
+      kind !== "hex" &&
+      kind !== "threshold"
+    )
+      return;
     if (
       kind === "hex" &&
       (value.startAtBoundary !== true ||
@@ -42,6 +50,31 @@ export function inspectRuleDefinition(definition: string) {
       observationMs > 120_000
     )
       return;
+    if (kind === "threshold") {
+      const { message } = value.effect;
+      if (
+        value.startAtBoundary !== true ||
+        effect !== "notify" ||
+        Object.keys(value.effect).length !== 2 ||
+        typeof message !== "string" ||
+        !message.trim() ||
+        message.length > 256
+      )
+        return;
+      const threshold = parseThresholdCondition(value.condition);
+      const codec = compileProtocolFields(value.condition.definition);
+      const field = codec
+        .decode(new Uint8Array(codec.byteLength))
+        .find((reading) => reading.id === threshold.fieldId);
+      if (!field || !["integer", "bits", "float"].includes(field.kind)) return;
+      return {
+        kind,
+        effect,
+        observationMs,
+        threshold,
+        bytes: codec.byteLength,
+      } as const;
+    }
     if (effect === "send") {
       const { bytesBase64, responseDelayMs } = value.effect;
       if (

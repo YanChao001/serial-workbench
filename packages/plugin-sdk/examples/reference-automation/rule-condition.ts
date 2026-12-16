@@ -1,4 +1,9 @@
 import { createContext, Script } from "node:vm";
+import {
+  createConsecutiveMatch,
+  parseThresholdCondition,
+  thresholdDecimal,
+} from "./threshold-rule.ts";
 import { parseRuleRequestHex } from "./rule-response.ts";
 import {
   compileProtocolFields,
@@ -205,6 +210,23 @@ function compileField(definition: Record<string, unknown>): Condition {
   };
 }
 
+function compileThreshold(condition: Record<string, unknown>): Condition {
+  const { fieldId, high, consecutive } = parseThresholdCondition(condition);
+  // 沿用字段规则的精确十进制比较，避免将 64 位整数和校准值转为浮点。
+  const field = compileField({
+    kind: "field",
+    definition: condition.definition,
+    fieldId,
+    operator: "gte",
+    expected: thresholdDecimal(high),
+  });
+  const confirm = createConsecutiveMatch(consecutive);
+  return {
+    framing: field.framing,
+    matches: (frame) => confirm(field.matches(frame)),
+  };
+}
+
 export function compileRuleCondition(definition: unknown): Condition {
   if (
     typeof definition === "object" &&
@@ -214,6 +236,7 @@ export function compileRuleCondition(definition: unknown): Condition {
     const condition = definition as Record<string, unknown>;
     if (condition.kind === "regex") return compileRegex(condition);
     if (condition.kind === "field") return compileField(condition);
+    if (condition.kind === "threshold") return compileThreshold(condition);
     if (condition.kind === "hex") {
       if (Object.keys(condition).some((key) => key !== "kind" && key !== "hex"))
         throw new Error("Invalid HEX request condition");
@@ -227,6 +250,6 @@ export function compileRuleCondition(definition: unknown): Condition {
     }
   }
   throw new Error(
-    "Rule requires a regex, protocol field, or HEX request condition",
+    "Rule requires a regex, protocol field, threshold, or HEX request condition",
   );
 }
