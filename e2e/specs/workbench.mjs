@@ -882,7 +882,16 @@ export function workbenchChecks() {
           "F1 did not transfer keyboard focus from ANSI to shortcut search",
       },
     );
-    await closeShortcutHelp();
+    // Exercise one real Escape on the same isolated Mac that sends terminal keys.
+    if (
+      process.platform === "darwin" &&
+      process.env.GITHUB_ACTIONS === "true" &&
+      (await sendAnsiKeys("AnsiEscape"))
+    ) {
+      await (await shortcutDialog()).waitForExist({ reverse: true });
+    } else {
+      await closeShortcutHelp();
+    }
     await waitForInput("closing shortcut help");
     const restore = async () => {
       await click(original);
