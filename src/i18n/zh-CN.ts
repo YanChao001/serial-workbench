@@ -548,6 +548,8 @@ export const zhCN = {
   "workbench.hostWaiting": "正在等待本机服务响应。",
   "workbench.sessions": "会话",
   "workbench.sessionLabel": "会话",
+  "workbench.previousView": "上一个视图",
+  "workbench.nextView": "下一个视图",
   "workbench.duplicateView": "新建视图",
   "workbench.controlsRequireSession": "请先打开可控制的设备会话。",
   "workbench.noSession": "选择设备以打开会话",

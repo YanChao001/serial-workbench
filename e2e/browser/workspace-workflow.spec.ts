@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { quickActions } from "./quick-actions";
 import { defaults } from "./json-fixtures";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -822,6 +823,12 @@ test("pinning a renamed view preserves its active panel and restores tab order w
   await saveWorkspace(page);
   await editor.press("Escape");
   await expect(tabs).toHaveText(pinnedOrder);
+  await expectActive("Pinned Sensor");
+  const command = quickActions(page);
+  await command("Previous view");
+  await expectActive("Monitor");
+  await expect(tabs.last()).toBeFocused();
+  await command("Next view");
   await expectActive("Pinned Sensor");
   await tabs.first().press("ArrowRight");
   await expectActive("Controller");
