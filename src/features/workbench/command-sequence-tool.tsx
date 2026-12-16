@@ -279,12 +279,14 @@ export function CommandSequenceTool({
   beforeReplace,
   draft,
   onDraftChange,
+  onDraftRegistered,
 }: {
   access?: Access;
   actionId?: SequenceActionId;
   operations: readonly Operation[];
   beforeReplace: () => Promise<boolean>;
   draft: CommandSequenceDraft;
+  onDraftRegistered?: () => void;
   onDraftChange: Dispatch<SetStateAction<CommandSequenceDraft>>;
 }) {
   const { t } = useI18n();
@@ -547,6 +549,11 @@ export function CommandSequenceTool({
     retainAfterUnmount: false,
     discard: () => setDefinition(saved),
   });
+
+  // 先登记编辑器的离开保护，再释放录制器里的原稿。
+  useEffect(() => {
+    onDraftRegistered?.();
+  }, [onDraftRegistered]);
 
   function reviewCredentials() {
     if (

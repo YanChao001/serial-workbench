@@ -66,6 +66,85 @@ test("closing the sequence editor during loading keeps the draft and session", a
   ).toBeEnabled();
 });
 
+test("a recorded sequence survives dismissal while the editor loads", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready" },
+    manualSendReceipts: true,
+  });
+  await selectSerial(page);
+  const composer = page.getByRole("region", { name: "Send", exact: true });
+  const recorder = composer.getByRole("button", {
+    name: "Record manual sends",
+  });
+  const start = page.getByRole("button", {
+    name: "Start recording",
+    exact: true,
+  });
+  const review = page.getByRole("button", {
+    name: "Review in command sequence",
+  });
+  const dialog = page.getByRole("dialog", {
+    name: "Command sequence",
+    exact: true,
+  });
+  await recorder.click();
+  await start.click();
+  await composer.getByRole("textbox", { name: "Send draft" }).fill("A");
+  await composer.getByRole("button", { name: "Send", exact: true }).click();
+  await recorder.click();
+  await expect(page.getByText("Confirmed sends: 1.")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Stop recording", exact: true })
+    .click();
+
+  const { release, requests } = await holdWorkbenchChunk(
+    page,
+    "command-sequence-tool",
+  );
+  try {
+    await review.click();
+    await expect.poll(requests).toBe(1);
+    await expect(dialog.getByRole("status")).toHaveText("Loading…");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  } finally {
+    release();
+  }
+
+  await recorder.click();
+  await expect(page.getByText("Confirmed sends: 1.")).toBeVisible();
+  await review.click();
+  const editor = dialog.getByRole("textbox", {
+    name: "Sequence definition (JSON)",
+  });
+  expect(JSON.parse(await editor.inputValue())).toMatchObject({
+    version: 1,
+    steps: [{ kind: "send", hex: "41", writeWaitMs: 1001 }],
+  });
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("dialog", { name: "Save unfinished work" })
+    .getByRole("button", { name: "Discard and continue" })
+    .click();
+  await expect(dialog).toBeHidden();
+  await recorder.click();
+  await expect(start).toBeEnabled();
+  await expect(review).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      (actionId) => ({
+        sent: window.workbenchFixture.sentBytes,
+        ran: window.workbenchFixture.invocations.some(
+          (call) => call.actionId === actionId,
+        ),
+      }),
+      builtinCommandSequenceAction,
+    ),
+  ).toEqual({ sent: ["QQ=="], ran: false });
+});
+
 test("command sequence previews configured branches and submits the current cursor only when run", async ({
   page,
 }) => {
