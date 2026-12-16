@@ -58,6 +58,9 @@ private func dragPointer(from start: CGPoint, to destination: CGPoint, beginOffs
     let move = event(.mouseMoved, at: start)
     let down = event(.leftMouseDown, at: start)
     let begin = event(.leftMouseDragged, at: CGPoint(x: start.x + beginOffset, y: start.y))
+    // Move across the destination before releasing, so AppKit can deliver both
+    // entry and position updates even when the pointer crosses windows.
+    let approach = event(.leftMouseDragged, at: CGPoint(x: destination.x - 3, y: destination.y))
     let arrive = event(.leftMouseDragged, at: destination)
     let up = event(.leftMouseUp, at: destination)
     let session = CGEventTapLocation.cgSessionEventTap
@@ -68,8 +71,10 @@ private func dragPointer(from start: CGPoint, to destination: CGPoint, beginOffs
     Thread.sleep(forTimeInterval: 0.18)
     begin.post(tap: session)
     Thread.sleep(forTimeInterval: 0.15)
+    approach.post(tap: session)
+    Thread.sleep(forTimeInterval: 0.15)
     arrive.post(tap: session)
-    Thread.sleep(forTimeInterval: 0.45)
+    Thread.sleep(forTimeInterval: 0.30)
 }
 
 @main
