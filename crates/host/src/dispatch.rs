@@ -5144,6 +5144,10 @@ mod tests {
         }
         eprintln!("bundled_chart authorized=true samples=2 raw_bytes=8 svg=true csv=true png=true");
         let yaml = "version: \"1\"\nbyteLength: 1\nfields:\n  - id: reading\n    kind: integer\n    byteOffset: 0\n    width: 1\n    order: big\n    scale: \"0.5\"\n    bias: \"1\"";
+        let reader = auth
+            .authenticate(&id("draft-observer"), None)
+            .unwrap()
+            .actor;
         for (action, params, expected_status) in [
             (
                 "swb.reference.fields.encode",
@@ -5194,13 +5198,38 @@ mod tests {
             ),
         ] {
             let calibrated = params["definition"] == definition;
+            let expected_draft = (action == "swb.reference.fields.decode")
+                .then(|| serde_json::from_value::<ProtocolDraftInput>(params.clone()).unwrap());
             let accepted = host
                 .invoke(&actor, call(&session, action, params))
                 .await
                 .unwrap();
+            let selector = OperationGetParams::ById {
+                operation_id: accepted.operation_id.clone(),
+                request_context: None,
+            };
             let ActionResult::Reference(output) = settled(accepted).await else {
                 panic!("Expected a codec result file");
             };
+            if let Some(draft) = expected_draft {
+                let target = Target {
+                    kind: ResourceKind::try_from("host").unwrap(),
+                    id: identity.host_id.clone(),
+                    ..device.clone()
+                };
+                let (_, input) = host
+                    .inspect_operation(&actor, &target, selector.clone(), true)
+                    .await
+                    .unwrap();
+                assert_eq!(input, OperationInput::ProtocolDraft(draft));
+                assert_eq!(
+                    host.inspect_operation(&reader, &target, selector, true)
+                        .await
+                        .unwrap_err()
+                        .code,
+                    "PERMISSION_DENIED"
+                );
+            }
             let read = host
                 .inner
                 .files

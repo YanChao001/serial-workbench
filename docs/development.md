@@ -124,6 +124,20 @@ swb_dir="$(mktemp -d)" && "$swb_cli" --profile "$swb_dir" catalog --json
 
 Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。相对路径绑定启动 cwd，变量和 `~` 保持原样。Windows 盘符相对或根相对路径会被拒绝。日志写 stderr，CLI JSON 和 MCP 协议写 stdout。`SWB_LOG_LEVEL` 的可用级别及默认值由[启动配置](../crates/ipc/src/startup_config.rs)维护，`serial-workbench-cli config show --json` 可在启动 Host 前预览本次 CLI 的脱敏配置来源。`startup.config.get` 查询已运行的 Host，两者可有不同启动参数。
 
+### 从 MCP 预览协议草案
+
+在当前可写会话上给外部助手授予 `content.read`，启用随包协议字段插件。让助手根据报文说明生成版本 1 的 JSON 或 YAML 字段定义，通过 `tools/list` 找到 `swb.reference.fields.decode`。启动时随包工具会分批注册。收到工具变更通知或 `CATALOG_CHANGED` 时从第一页重新发现。调用时用当前会话的完整 `target`（含 Host、会话 ID 和代次），把以下示例作为 `params`。其中样本为十六进制 `00 2A`，预期 `rpm` 为 42。
+
+```json
+{
+  "definitionFormat": "json",
+  "definition": "{\"version\":\"1\",\"byteLength\":2,\"fields\":[{\"id\":\"rpm\",\"kind\":\"integer\",\"byteOffset\":0,\"width\":2,\"order\":\"big\",\"signed\":false}]}",
+  "bytesBase64": "ACo="
+}
+```
+
+拿到操作 ID 后查询终态。打开工作台「活动」，定位已完成的解码操作，或提前选择跟随该助手。核对「外部协议草案」的定义、样本和解析值，再点「采纳到编辑器」。采纳只更新当前编辑器，保存和发送分别由用户操作。若已有未保存的定义或构造值，先处理原稿。定义或样本无效时，请助手修正并重新提交。重连后须使用新代次。
+
 ### 宿主市场来源
 
 本机操作者可在实际 Host profile 根目录写入 `marketplace-v1.json`，以发布端通过独立渠道提供的目录 ID、公钥和 HTTPS 地址为准。

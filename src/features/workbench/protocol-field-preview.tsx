@@ -44,6 +44,10 @@ import { LiveFieldTable, type LiveFieldInput } from "./live-field-table";
 import { workspaceChartFields } from "./workspace-chart-model";
 import { LiveFieldChart } from "./live-field-chart";
 
+import type { OperationInputReader } from "./operation-input";
+import { ProtocolDraftPreview } from "./protocol-draft-preview";
+import { ProtocolReadingValue } from "./protocol-reading-value";
+
 type FieldCodec = ReturnType<typeof compileProtocolFieldDocument>["codec"];
 type FieldEditor = {
   reading: FieldReading;
@@ -83,6 +87,8 @@ function frameId(frame: FramingFrame) {
 
 export default function ProtocolFieldPreview({
   frames,
+  draftOperationId,
+  readOperationInput,
   workspaceChart,
   fileAccess,
   inspection,
@@ -93,6 +99,8 @@ export default function ProtocolFieldPreview({
   sourceSelection,
   onRevealSource,
 }: {
+  draftOperationId?: string;
+  readOperationInput?: OperationInputReader;
   frames: readonly FramingFrame[];
   workspaceChart?: WorkspaceChartBinding;
   fileAccess?: ProtocolDefinitionFileAccess;
@@ -370,6 +378,23 @@ export default function ProtocolFieldPreview({
       <h3 id={id + "-title"} className="text-sm font-medium">
         {t("workbench.fields.title")}
       </h3>
+      {draftOperationId &&
+        readOperationInput &&
+        !readOnly &&
+        !replaySession && (
+          <ProtocolDraftPreview
+            key={draftOperationId}
+            operationId={draftOperationId}
+            read={readOperationInput}
+            blocked={definitionDirty || valuesDirty || opening.busy}
+            onApply={(text, nextFormat) => {
+              changeDefinition(text);
+              setFormat(nextFormat);
+              setOpenedFile(undefined);
+              document.getElementById(id + "-definition")?.focus();
+            }}
+          />
+        )}
       <div className="space-y-2">
         {frames.length > 0 ? (
           <div className="grid gap-1.5 text-sm">
@@ -816,32 +841,7 @@ export default function ProtocolFieldPreview({
                     )}
                   </th>
                   <td className="p-1 wrap-anywhere">
-                    {reading.calibration?.status === "unmapped" ? (
-                      <span>{t("workbench.fields.calibrationUnmapped")}</span>
-                    ) : (
-                      <span>
-                        {reading.value}
-                        {reading.unit ? " " + reading.unit : ""}
-                      </span>
-                    )}
-                    {reading.calibration && reading.rawValue !== undefined ? (
-                      <div className="text-muted-foreground">
-                        {t("workbench.fields.calibrationOrigin", {
-                          revision: reading.calibration.revision,
-                          raw: reading.rawValue,
-                        })}
-                      </div>
-                    ) : null}
-                    {reading.label ? <div>{reading.label}</div> : null}
-                    {reading.checksum ? (
-                      <div>
-                        {reading.checksum.valid
-                          ? t("workbench.fields.checksumValid")
-                          : t("workbench.fields.checksumExpected", {
-                              hex: reading.checksum.expectedHex,
-                            })}
-                      </div>
-                    ) : null}
+                    <ProtocolReadingValue reading={reading} />
                   </td>
                   <td className="p-1 wrap-anywhere">
                     {t("workbench.fields.byteRange", {

@@ -1161,6 +1161,10 @@ export function WorkbenchTools({
   if (tool === "framing") {
     const target = context.target;
     const definitionFileAccess = ready && isTauri() ? host : undefined;
+    const draftProps = {
+      draftOperationId: context.revealedOperationId,
+      readOperationInput: host.operationInput,
+    };
     if (!ready || !target?.sessionId || context.isReplay)
       return (
         <div className="space-y-3">
@@ -1230,6 +1234,7 @@ export function WorkbenchTools({
             {t("workbench.framing.openPlugins")}
           </Link>
           <ProtocolFieldsTool
+            {...draftProps}
             key={key}
             frames={[]}
             workspaceChart={context.workspaceChart}
@@ -1241,6 +1246,7 @@ export function WorkbenchTools({
       );
     return (
       <FramingTool
+        {...draftProps}
         key={key}
         onReport={context.framingSummary?.publish}
         scriptFrame={context.framingSummary?.value?.scriptFrame}

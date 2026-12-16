@@ -494,6 +494,19 @@ pub(crate) fn is_current_automation_archive(id: &NodePackageId, digest: &Digest)
             .any(|package| package.id() == id && &package.descriptor.archive_sha256 == digest)
 }
 
+pub(crate) fn is_bundled_field_decode(operation: &serial_workbench_core::Operation) -> bool {
+    let Some([dependency]) = operation.dependencies.as_deref() else {
+        return false;
+    };
+    operation.action_id.as_str() == "swb.reference.fields.decode"
+        && operation.owner.kind == serial_workbench_core::OwnerKind::Plugin
+        && packages().iter().any(|bundle| {
+            bundle.marker == FIELD_MARKER
+                && bundle.id().as_str() == dependency.id.as_str()
+                && bundle.descriptor.archive_sha256 == dependency.digest
+        })
+}
+
 pub(crate) fn is_current_websocket_archive(digest: &Digest) -> bool {
     packages().iter().any(|bundle| {
         bundle.marker == WEBSOCKET_MARKER && &bundle.descriptor.archive_sha256 == digest

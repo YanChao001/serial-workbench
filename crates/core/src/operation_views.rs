@@ -105,6 +105,21 @@ pub struct OperationInputParams {
     pub operation_id: Id,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProtocolDraftInput {
+    pub definition: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "String")]
+    #[specta(type=String,optional)]
+    pub definition_format: Option<String>,
+    pub bytes_base64: Bytes,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum OperationInputRedaction {
@@ -133,5 +148,6 @@ pub enum OperationInput {
     Client(ClientEffectAction),
     SettingsSave(SettingsSaveParams),
     WorkspaceSave(WorkspaceSaveParams),
+    ProtocolDraft(ProtocolDraftInput),
     Redacted { reason: OperationInputRedaction },
 }

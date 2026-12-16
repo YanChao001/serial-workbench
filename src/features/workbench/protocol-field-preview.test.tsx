@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,6 +12,7 @@ import type { HostConnection } from "@/lib/host-client";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
+import type { OperationInputReader } from "./operation-input";
 import ProtocolFieldPreview from "./protocol-field-preview";
 
 afterEach(cleanup);
@@ -176,3 +178,115 @@ it.each([1, 2])(
     }
   },
 );
+
+function draftView(read: OperationInputReader, id = "draft") {
+  return (
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <ProtocolFieldPreview
+        frames={frames}
+        draftOperationId={id}
+        readOperationInput={read}
+      />
+    </I18nContext.Provider>
+  );
+}
+const draft = {
+  kind: "protocol_draft",
+  value: { definition, bytesBase64: "ACs=" },
+} as const;
+const applyDraft = () =>
+  screen.findByRole("button", { name: en["workbench.fields.applyDraft"] });
+
+it("previews the supplied sample separately and rechecks the operation before adoption", async () => {
+  const calls: string[] = [];
+  render(
+    draftView(async (id) => {
+      calls.push(id);
+      return draft;
+    }),
+  );
+  const apply = await applyDraft();
+  const input = screen.getByLabelText(en["workbench.fields.definition"]);
+  expect(input).toHaveValue("");
+  expect(screen.getByText("43")).toBeVisible();
+  expect(calls).toEqual(["draft"]);
+  await userEvent.setup().click(apply);
+  expect(input).toHaveValue(definition);
+  expect(input).toHaveFocus();
+  expect(calls).toEqual(["draft", "draft"]);
+  expect(screen.queryByText("43")).not.toBeInTheDocument();
+});
+
+it("rejects a mismatched sample and clears the preview after revocation", async () => {
+  let permitted = false;
+  let revoked = false;
+  const read: OperationInputReader = async () => {
+    if (revoked) throw new Error("PERMISSION_DENIED");
+    return permitted
+      ? draft
+      : { ...draft, value: { definition, bytesBase64: "AQ==" } };
+  };
+  render(draftView(read));
+  const user = userEvent.setup();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    en["workbench.fields.draftUnavailable"],
+  );
+  permitted = true;
+  await user.click(screen.getByText(en["common.retry"]));
+  const apply = await applyDraft();
+  revoked = true;
+  await user.click(apply);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    en["workbench.fields.draftUnavailable"],
+  );
+  expect(screen.queryByText("43")).not.toBeInTheDocument();
+  expect(screen.getByLabelText(en["workbench.fields.definition"])).toHaveValue(
+    "",
+  );
+});
+
+function deferredDraft() {
+  let resolve!: (value: typeof draft) => void;
+  const promise = new Promise<typeof draft>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+it("does not overwrite local edits while authorization is pending", async () => {
+  let first = true;
+  const delayed = deferredDraft();
+  const read: OperationInputReader = async () => {
+    if (!first) return delayed.promise;
+    first = false;
+    return draft;
+  };
+  render(draftView(read));
+  const input = screen.getByLabelText(en["workbench.fields.definition"]);
+  const apply = await applyDraft();
+  fireEvent.click(apply);
+  fireEvent.change(input, { target: { value: "my edits" } });
+  await act(async () => {
+    delayed.resolve(draft);
+    await delayed.promise;
+  });
+  expect(input).toHaveValue("my edits");
+  expect(apply).toBeDisabled();
+});
+
+it("ignores a previous operation that arrives after navigating to a different draft", async () => {
+  const delayed = deferredDraft();
+  const read: OperationInputReader = async (id) =>
+    id === "old"
+      ? delayed.promise
+      : { ...draft, value: { ...draft.value, bytesBase64: "ACo=" } };
+  const view = render(draftView(read, "old"));
+  view.rerender(draftView(read, "new"));
+  await applyDraft();
+  await act(async () => {
+    delayed.resolve(draft);
+    await delayed.promise;
+  });
+  expect(screen.getByText("42")).toBeVisible();
+  expect(screen.queryByText("43")).not.toBeInTheDocument();
+});

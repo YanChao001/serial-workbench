@@ -5556,6 +5556,7 @@ export type OperationInput_Deserialize =
   | { kind: "client"; value: ClientEffectAction }
   | { kind: "settings_save"; value: SettingsSaveParams_Deserialize }
   | { kind: "workspace_save"; value: WorkspaceSaveParams_Deserialize }
+  | { kind: "protocol_draft"; value: ProtocolDraftInput_Deserialize }
   | {
       kind: "redacted";
       value: {
@@ -5576,6 +5577,7 @@ export type OperationInput_Serialize =
   | { kind: "client"; value: ClientEffectAction }
   | { kind: "settings_save"; value: SettingsSaveParams_Serialize }
   | { kind: "workspace_save"; value: WorkspaceSaveParams_Serialize }
+  | { kind: "protocol_draft"; value: ProtocolDraftInput_Serialize }
   | {
       kind: "redacted";
       value: {
@@ -5802,6 +5804,21 @@ export type ProtocolBatchFiles_Deserialize = {
 export type ProtocolBatchFiles_Serialize = {
   fileRefs: ObjectRef_Serialize[];
   bytes: U64;
+};
+
+export type ProtocolDraftInput =
+  ProtocolDraftInput_Serialize | ProtocolDraftInput_Deserialize;
+
+export type ProtocolDraftInput_Deserialize = {
+  definition: string;
+  definitionFormat?: string;
+  bytesBase64: Bytes;
+};
+
+export type ProtocolDraftInput_Serialize = {
+  definition: string;
+  definitionFormat?: string;
+  bytesBase64: Bytes;
 };
 
 export type ProtocolVersion = "1.0";

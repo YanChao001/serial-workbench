@@ -3297,6 +3297,13 @@ export const zhCN = {
   "workbench.fields.frame": "源字节",
   "workbench.fields.zeroBase": "从全零字节开始",
   "workbench.fields.format": "定义格式",
+  "workbench.fields.draft": "外部协议草案",
+  "workbench.fields.draftSample": "样本",
+  "workbench.fields.applyDraft": "采纳到编辑器",
+  "workbench.fields.draftHint": "请先核对样本，采纳后不会自动保存或发送。",
+  "workbench.fields.draftBlocked": "请等待读取完成或处理未保存的修改后再采纳。",
+  "workbench.fields.draftUnavailable":
+    "草案不可用，请检查读取权限、定义和样本。",
   "workbench.fields.definition": "字段定义",
   "workbench.fields.openFile": "打开定义文件",
   "workbench.fields.openingFile": "正在打开定义文件…",

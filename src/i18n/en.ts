@@ -3613,6 +3613,15 @@ export const en = {
   "workbench.fields.frame": "Source bytes",
   "workbench.fields.zeroBase": "Start with zero bytes",
   "workbench.fields.format": "Definition format",
+  "workbench.fields.draft": "External protocol draft",
+  "workbench.fields.draftSample": "Sample",
+  "workbench.fields.applyDraft": "Use in editor",
+  "workbench.fields.draftHint":
+    "Review the sample before applying. This will not save or send data.",
+  "workbench.fields.draftBlocked":
+    "Finish loading or clear unsaved edits before applying.",
+  "workbench.fields.draftUnavailable":
+    "The draft is unavailable. Check access, definition and sample.",
   "workbench.fields.definition": "Field definition",
   "workbench.fields.openFile": "Open definition file",
   "workbench.fields.openingFile": "Opening definition file…",
