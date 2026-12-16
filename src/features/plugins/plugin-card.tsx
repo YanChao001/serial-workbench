@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   ChevronRightIcon,
   TimerIcon,
@@ -90,8 +90,6 @@ export function PluginCard({
   active?: boolean;
   open: () => void;
 }) {
-  const labelId = useId();
-  const metaId = labelId + "-meta";
   const Icon = productPresentation(id)?.icon;
   const initials = name.trim().match(/^[\p{Letter}\p{Number}]{1,2}/u)?.[0];
   return (
@@ -99,7 +97,6 @@ export function PluginCard({
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-labelledby={meta ? `${labelId} ${metaId}` : labelId}
         data-surface="solid"
         className="grid min-h-14 w-full min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border p-2 text-start hover:border-primary/50"
         onClick={open}
@@ -115,18 +112,11 @@ export function PluginCard({
           )}
         </span>
         <span className="min-w-0">
-          <span
-            id={labelId}
-            className="block truncate text-sm font-semibold"
-            title={name}
-          >
+          <span className="block truncate text-sm font-semibold" title={name}>
             {name}
           </span>
           {meta ? (
-            <span
-              id={metaId}
-              className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-            >
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               {active ? (
                 <span
                   className="size-1.5 shrink-0 rounded-full bg-primary"
