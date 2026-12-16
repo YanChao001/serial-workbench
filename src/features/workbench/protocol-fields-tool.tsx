@@ -22,6 +22,7 @@ const ModbusTraceTool = lazy(() => import("./modbus-trace-tool"));
 const ModbusTimelineTool = lazy(() => import("./modbus-timeline-tool"));
 const ModbusRegisterTool = lazy(() => import("./modbus-register-tool"));
 const EscapedFrameTool = lazy(() => import("./escaped-frame-tool"));
+const ProtocolCatalog = lazy(() => import("./protocol-catalog"));
 const NmeaTool = lazy(() => import("./nmea-tool"));
 const AtTool = lazy(() => import("./at-tool"));
 
@@ -51,10 +52,32 @@ export function ProtocolFieldsTool({
   onRevealSource?: ChartSourceReveal;
 }) {
   const { t } = useI18n();
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [loadedEscapes, loadEscapes] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+      <details
+        className="rounded-md border p-3"
+        onToggle={(event) => setCatalogOpen(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer text-sm font-medium">
+          {t("workbench.catalog.title")}
+        </summary>
+        {catalogOpen && (
+          <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+            <ProtocolCatalog
+              access={{
+                session: !!modbusTimeline,
+                readOnly: !!modbusTimeline?.followOnly,
+                raw: !!modbusTimeline?.feed?.sourceKey,
+                master: !!modbusTimeline?.available,
+                slave: !!modbusSlave?.available,
+              }}
+            />
+          </Suspense>
+        )}
+      </details>
       <ProtocolFieldPreview
         draftOperationId={draftOperationId}
         readOperationInput={readOperationInput}
@@ -72,6 +95,7 @@ export function ProtocolFieldsTool({
       {modbusTimeline?.feed?.sourceKey && (
         <details
           className="rounded-md border p-3"
+          data-protocol-tool="trace"
           key={modbusTimeline.feed.sourceKey}
           onToggle={(event) => setTraceOpen(event.currentTarget.open)}
         >
@@ -103,6 +127,7 @@ export function ProtocolFieldsTool({
       ) : null}
       <ModbusServerTool access={modbusSlave} />
       <details
+        data-protocol-tool="escape"
         className="border-t pt-3"
         onToggle={(event) => {
           if (event.currentTarget.open) loadEscapes(true);

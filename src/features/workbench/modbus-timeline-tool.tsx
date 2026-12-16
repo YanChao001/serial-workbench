@@ -324,7 +324,10 @@ export default function ModbusTimelineTool({
       )
     : undefined;
   return (
-    <details className="rounded-md border border-border bg-card px-3 py-2">
+    <details
+      data-protocol-tool="timeline"
+      className="rounded-md border border-border bg-card px-3 py-2"
+    >
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.timeline.title")}
       </summary>

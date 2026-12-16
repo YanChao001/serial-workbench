@@ -172,7 +172,7 @@ export default function ModbusFrameTool() {
         : "workbench.modbus.verify";
 
   return (
-    <details className="space-y-3 border-t pt-3">
+    <details data-protocol-tool="modbus" className="space-y-3 border-t pt-3">
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.modbus.title")}
       </summary>

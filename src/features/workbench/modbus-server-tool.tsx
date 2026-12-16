@@ -252,7 +252,11 @@ export default function ModbusServerTool({
     Number.isInteger(replyDelay) && replyDelay >= 0 && replyDelay <= 2000;
 
   return (
-    <details open={initiallyExpanded} className="space-y-3 border-t pt-3">
+    <details
+      data-protocol-tool="server"
+      open={initiallyExpanded}
+      className="space-y-3 border-t pt-3"
+    >
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.modbusServer.title")}
       </summary>

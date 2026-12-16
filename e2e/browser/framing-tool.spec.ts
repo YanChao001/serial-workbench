@@ -1701,7 +1701,25 @@ test("passive TCP trace pairs reversed replies without sending and clears on rev
   const dialog = page.getByRole("dialog", {
     name: en["workbench.tools.framing"],
   });
-  await dialog.getByText(en["workbench.trace.title"], { exact: true }).click();
+  await dialog
+    .getByText(en["workbench.catalog.title"], { exact: true })
+    .click();
+  await dialog
+    .getByRole("combobox", { name: en["workbench.catalog.need"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: en["workbench.catalog.need.raw"],
+      exact: true,
+    })
+    .click();
+  const openTrace = dialog.getByRole("button", {
+    name: en["workbench.catalog.open"],
+  });
+  await openTrace.press("Enter");
+  await expect(
+    dialog.getByText(en["workbench.trace.title"], { exact: true }),
+  ).toBeFocused();
   await dialog
     .getByRole("button", { name: en["workbench.trace.scan"] })
     .click();
@@ -1735,6 +1753,7 @@ test("passive TCP trace pairs reversed replies without sending and clears on rev
   );
   await revokeReceiveAccess(page);
   await expect(result).toHaveCount(0);
+  await expect(openTrace).toBeDisabled();
 });
 
 test("the Modbus master timeline uses the selected Host session and shows split receive evidence", async ({
@@ -2868,6 +2887,72 @@ test("SLIP and DLE escape binary samples offline and locate bad escapes", async 
   await decode.click();
   await expect(output).toHaveValue("41 10");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("protocol template catalog previews offline frames and preserves a draft on reopen", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page
+    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.tools.framing"],
+  });
+  await dialog
+    .getByText(en["workbench.catalog.title"], { exact: true })
+    .click();
+  const open = dialog.getByRole("button", {
+    name: en["workbench.catalog.open"],
+    exact: true,
+  });
+  await dialog
+    .getByRole("combobox", { name: en["workbench.catalog.role"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: en["workbench.catalog.role.client"],
+      exact: true,
+    })
+    .click();
+  await expect(open).toBeDisabled();
+  await expect(
+    dialog.getByText(en["workbench.catalog.missing.session"]),
+  ).toBeVisible();
+  await dialog
+    .getByRole("searchbox", { name: en["workbench.catalog.search"] })
+    .fill("RFC 1055");
+  await expect(dialog.getByText(en["workbench.catalog.empty"])).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await dialog
+    .getByRole("button", { name: en["workbench.catalog.reset"] })
+    .click();
+  await dialog
+    .getByRole("searchbox", { name: en["workbench.catalog.search"] })
+    .fill("RFC 1055");
+  const preview = dialog.getByRole("textbox", {
+    name: en["workbench.catalog.preview"],
+  });
+  await expect(preview).toHaveValue("C0 00 DB DC DB DD FF C0");
+  await expect(preview).not.toBeEditable();
+  const summary = dialog
+    .locator("summary")
+    .filter({ hasText: en["workbench.escape.title"] });
+  await open.click();
+  await expect(summary).toBeFocused();
+  const input = dialog.getByRole("textbox", {
+    name: en["workbench.escape.input"],
+  });
+  await expect(input).toBeVisible();
+  await input.fill("AA");
+  await open.click();
+  await expect(summary).toBeFocused();
+  await expect(input).toHaveValue("AA");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
