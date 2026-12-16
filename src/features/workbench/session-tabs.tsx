@@ -6,7 +6,10 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
+import { registerScopedCommands } from "@/commands/register-scoped";
+import { CommandsContext } from "@/providers/commands-context";
+import type { AppCommand } from "@/commands/types";
 import type {
   DeviceDescriptor,
   ObjectRef,
@@ -191,6 +194,7 @@ export function SessionTabs({
   tabs,
   selected,
   panelId,
+  commandScope,
   canDuplicate,
   labels,
   name,
@@ -204,6 +208,7 @@ export function SessionTabs({
   tabs: readonly SessionTab[];
   selected?: string;
   panelId: string;
+  commandScope?: string;
   canDuplicate?: boolean;
   labels: WorkbenchLabels;
   name: (tab: SessionTab) => string;
@@ -246,6 +251,44 @@ export function SessionTabs({
     pendingFocus.current = neighbor ?? "";
     onClose?.(tabId, neighbor);
   }
+  const register = useContext(CommandsContext)?.register;
+  const duplicateEnabled = !!selected && canDuplicate !== false;
+  const closeEnabled = !!selected && !!onClose;
+  const actions = useRef({ onDuplicate, close });
+  useLayoutEffect(() => {
+    actions.current = { onDuplicate, close };
+  });
+  useLayoutEffect(() => {
+    if (!register || !commandScope || !selected) return;
+    const commands: AppCommand[] = [];
+    if (duplicateEnabled)
+      commands.push({
+        id: "workbench:duplicateView",
+        group: "tools",
+        labelKey: "commands.groupTools",
+        label: labels.duplicateView,
+        icon: Plus,
+        run: () => actions.current.onDuplicate(),
+      });
+    if (closeEnabled)
+      commands.push({
+        id: "workbench:closeView",
+        group: "tools",
+        labelKey: "commands.groupTools",
+        label: labels.closeView,
+        icon: X,
+        run: () => actions.current.close(selected),
+      });
+    if (commands.length) return registerScopedCommands(register, commands);
+  }, [
+    register,
+    commandScope,
+    selected,
+    duplicateEnabled,
+    closeEnabled,
+    labels.duplicateView,
+    labels.closeView,
+  ]);
   if (!tabs.length) return null;
   return (
     <div className="workbench-toolbar workbench-tabs">
@@ -349,14 +392,14 @@ export function SessionTabs({
       </div>
       <WorkbenchIconButton
         label={labels.duplicateView}
-        disabled={!selected || canDuplicate === false}
+        disabled={!duplicateEnabled}
         onClick={onDuplicate}
       >
         <Plus aria-hidden="true" />
       </WorkbenchIconButton>
       <WorkbenchIconButton
         label={labels.closeView}
-        disabled={!selected || !onClose}
+        disabled={!closeEnabled}
         onClick={() => selected && close(selected)}
       >
         <X aria-hidden="true" />
