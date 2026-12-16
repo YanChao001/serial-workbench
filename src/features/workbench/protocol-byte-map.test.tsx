@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
@@ -13,7 +19,7 @@ vi.mock("@/providers/i18n", async () => {
 
 afterEach(cleanup);
 
-it("keeps the role and exact original byte location for fields sharing a byte", async () => {
+function renderByteMap() {
   const nibble = {
     kind: "bits",
     byteOffset: 1,
@@ -50,12 +56,61 @@ it("keeps the role and exact original byte location for fields sharing a byte", 
       readings={readings}
     />,
   );
-  const source = within(
-    screen.getByRole("region", { name: en["workbench.fields.source"] }),
-  );
+  const region = screen.getByRole("region", {
+    name: en["workbench.fields.source"],
+  });
   const fields = within(
     screen.getByRole("group", { name: en["workbench.fields.name"] }),
   );
+  return { user, region, source: within(region), fields };
+}
+
+it("steps through shared fields, skips gaps and stops at both ends", async () => {
+  const { user, region, source, fields } = renderByteMap();
+  region.focus();
+  const order = ["header", "address", "length", "payload", "reading", "sum"];
+  for (const [key, names] of [
+    ["ArrowRight", [...order, "sum"]],
+    ["ArrowLeft", [...order.slice(0, -1).reverse(), "header"]],
+  ] as const) {
+    for (const name of names) {
+      await user.keyboard(`{${key}}`);
+      expect(region).toHaveFocus();
+      expect(fields.getByRole("button", { pressed: true })).toHaveTextContent(
+        name,
+      );
+      expect(
+        source.getByRole("button", { pressed: true }),
+      ).toHaveAccessibleName(`Inspect ${name} bytes`);
+    }
+  }
+  for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
+    expect(
+      fireEvent.keyDown(region, { key: "ArrowRight", [modifier]: true }),
+    ).toBe(true);
+  }
+  expect(fields.getByRole("button", { pressed: true })).toHaveTextContent(
+    "header",
+  );
+});
+
+it("reveals the first byte of an offscreen field inside the byte viewport", async () => {
+  const { user, region, source, fields } = renderByteMap();
+  const last = source.getByText("96");
+  vi.spyOn(region, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 100, 300, 120),
+  );
+  vi.spyOn(last, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 400, 40, 24),
+  );
+  const button = fields.getByRole("button", { name: "sum" });
+  await user.click(button);
+  expect(button).toHaveFocus();
+  expect(region.scrollTop).toBe(300);
+});
+
+it("keeps the role and exact original byte location for fields sharing a byte", async () => {
+  const { user, source, fields } = renderByteMap();
   for (const [name, role] of [
     ["header", "header"],
     ["address", "address"],

@@ -3923,6 +3923,8 @@ export const en = {
   "workbench.fields.source": "Original bytes",
   "workbench.fields.generatedSource": "Generated frame bytes",
   "workbench.fields.byteMap": "Protocol byte map",
+  "workbench.fields.byteKeys":
+    "Focus the bytes and press ← or → to inspect fields in byte order.",
   "workbench.fields.inspectBytes": "Inspect {field} bytes",
   "workbench.fields.byteRole": "Display role",
   "workbench.fields.role.header": "Header",
