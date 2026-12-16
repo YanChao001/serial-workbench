@@ -425,6 +425,11 @@ export const labels: WorkbenchLabels = {
   ansiKeyHelp: "Terminal keys",
   ansiKeyboardExit: "Shift+Tab moves focus out of the terminal",
   ansiMouse: "Send mouse reports",
+  ansiPtyResize: "Resize paired PTY",
+  ansiPtyWaiting: "Checking paired PTY size…",
+  ansiPtySize: "Paired PTY: {cols} × {rows}",
+  ansiPtyError:
+    "PTY resizing stopped. Check peer availability and permissions.",
   ansiSizeReport: "Send CSI window size",
   ansiSizeOnce: "Send size once",
   ansiSizeQuery:

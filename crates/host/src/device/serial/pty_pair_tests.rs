@@ -1,6 +1,6 @@
 use super::*;
 use crate::device::serial::SerialProvider;
-use serial_workbench_core::{Id, SerialConfiguration};
+use serial_workbench_core::{ControlCommand, ControlResult, SerialConfiguration};
 use std::{
     os::unix::fs::PermissionsExt,
     process::Command,
@@ -103,21 +103,74 @@ fn failed_second_allocation_releases_the_first_terminal() {
 fn managed_endpoint_reopens_and_old_descriptor_cannot_open_a_new_pair() {
     let provider = SerialProvider::new(Id::try_from("test-pty-host").unwrap());
     let pair = provider.create_pty_pair().unwrap();
-    let descriptor = provider
-        .enumerate()
-        .unwrap()
-        .into_iter()
-        .find(|device| device.system_name == pair.endpoints[0])
-        .unwrap();
+    let devices = provider.enumerate().unwrap();
+    let [descriptor, other] = pair.endpoints.each_ref().map(|path| {
+        devices
+            .iter()
+            .find(|device| &device.system_name == path)
+            .unwrap()
+            .clone()
+    });
+    let mut endpoints = pair
+        .endpoints
+        .each_ref()
+        .map(|path| terminal_options().open(path).unwrap());
+    let dimensions = |file: &File| {
+        let size = read_size(file.as_raw_fd()).unwrap();
+        (size.ws_col, size.ws_row)
+    };
+    let local = dimensions(&endpoints[0]);
     let mut port = provider
         .open(&descriptor, &SerialConfiguration::default())
         .unwrap();
     assert!(!port.capabilities().dtr);
+    let probe = || ControlCommand::TerminalSize(TerminalSizeParams::Probe {});
+    let resize =
+        |cols, rows| ControlCommand::TerminalSize(TerminalSizeParams::Resize { cols, rows });
+    let initial = dimensions(&endpoints[1]);
+    let ControlResult::TerminalSize(value) = port.control(probe()).unwrap() else {
+        panic!("Missing PTY dimensions");
+    };
+    assert_eq!((value.cols, value.rows), initial);
+    assert_eq!(
+        port.control(resize(0, 30)).unwrap_err().error.code,
+        "INVALID_ARGUMENT"
+    );
+    assert_eq!(dimensions(&endpoints[1]), initial);
+    assert!(matches!(
+        port.control(resize(102, 36)).unwrap(),
+        ControlResult::TerminalSize(TerminalSizeReceipt {
+            cols: 102,
+            rows: 36
+        })
+    ));
+    assert_eq!(dimensions(&endpoints[0]), local);
+    assert_eq!(dimensions(&endpoints[1]), (102, 36));
+    let mut remote = provider
+        .open(&other, &SerialConfiguration::default())
+        .unwrap();
+    assert_eq!(
+        port.control(resize(150, 40)).unwrap_err().error.code,
+        "DEVICE_BUSY"
+    );
+    assert_eq!(dimensions(&endpoints[1]), (102, 36));
     assert_eq!(
         provider.release_pty_pair(&pair.pair_id).unwrap_err().code,
         "DEVICE_BUSY"
     );
     port.close().unwrap();
+    remote.control(resize(93, 29)).unwrap();
+    assert_eq!(dimensions(&endpoints[0]), (93, 29));
+    assert_eq!(dimensions(&endpoints[1]), (102, 36));
+    for endpoint in &mut endpoints {
+        match endpoint.read(&mut [0]) {
+            Ok(0) => {} // VMIN=0, VTIME=0
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            result => panic!("Unexpected data after PTY resize: {result:?}"),
+        }
+    }
+    remote.close().unwrap();
+    drop(endpoints);
     let mut reopened = provider
         .open(&descriptor, &SerialConfiguration::default())
         .unwrap();
@@ -130,7 +183,16 @@ fn managed_endpoint_reopens_and_old_descriptor_cannot_open_a_new_pair() {
         .err()
         .unwrap();
     assert_eq!(error.error.code, "DEVICE_NOT_FOUND");
+    let stale = Peer::new(&provider.pty_pairs, &second.pair_id, 0);
     provider.stop_pty_pairs();
+    assert_eq!(
+        stale
+            .size(&provider.claims, TerminalSizeParams::Probe {})
+            .unwrap_err()
+            .error
+            .code,
+        "DEVICE_NOT_FOUND"
+    );
     assert!(provider.virtual_pairs().unwrap().pairs.is_empty());
     assert_eq!(provider.create_pty_pair().unwrap_err().code, "HOST_CLOSING");
 }

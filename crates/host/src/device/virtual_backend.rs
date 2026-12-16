@@ -148,6 +148,13 @@ impl Transport for VirtualTransport {
             ControlCommand::QueueStatus => ControlResult::Queue {
                 pending_bytes: U64::from(0),
             },
+            ControlCommand::TerminalSize(_) => {
+                return Err(HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "Virtual echo has no paired terminal",
+                )
+                .into());
+            }
             ControlCommand::ModemStatus => {
                 return Err(HostError::new(
                     "UNSUPPORTED_CAPABILITY",
@@ -374,6 +381,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn terminal_size_requires_a_managed_pty_peer() {
+        let mut transport = backend();
+        for params in [
+            TerminalSizeParams::Probe {},
+            TerminalSizeParams::Resize { cols: 80, rows: 24 },
+        ] {
+            let error = transport
+                .control(ControlCommand::TerminalSize(params))
+                .unwrap_err();
+            assert_eq!(error.error.code, "UNSUPPORTED_CAPABILITY");
+        }
+        assert!(transport.rx.is_empty());
     }
 
     #[test]

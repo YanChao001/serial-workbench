@@ -342,6 +342,7 @@ impl BuiltinAction {
             Self::SessionTxCredential => typed!(CredentialTxParams),
             Self::SessionConfigure => typed!(ConfigureParams),
             Self::SessionControl => typed!(ControlParams),
+            Self::SessionTerminalSize => typed!(TerminalSizeParams),
             Self::SessionBreak => typed!(BreakParams),
             Self::SessionSetReadOnly => typed!(SetReadOnlyParams),
             Self::SessionTakeover => typed!(TakeoverParams),

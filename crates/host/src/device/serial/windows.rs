@@ -460,6 +460,9 @@ impl super::NativePort for WindowsPort {
         }
         let handle = self.resource()?.raw();
         match command {
+            ControlCommand::TerminalSize(_) => {
+                Err(super::unsupported("A managed PTY pair is required"))
+            }
             ControlCommand::SetLine { line, value } => {
                 super::check_line(&self.configuration, line)?;
                 let command = match (line, value) {

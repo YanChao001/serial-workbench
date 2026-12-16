@@ -365,9 +365,9 @@ impl SerialProvider {
                 }
                 #[cfg(unix)]
                 {
-                    let _pair_guard = if pty_pair::is_managed(&device) {
+                    let (peer, _pair_guard) = if pty_pair::is_managed(&device) {
                         let pairs = pty_pairs.lock().map_err(|_| reservation_unavailable())?;
-                        let hold = pairs
+                        let (peer, hold) = pairs
                             .entries
                             .iter()
                             .find_map(|(id, pair)| {
@@ -378,7 +378,7 @@ impl SerialProvider {
                                 if device.fingerprint.topology_path.as_deref()
                                     == Some(pty_pair::topology(id, side).as_str())
                                 {
-                                    pair.hold()
+                                    Some((pty_pair::Peer::new(&pty_pairs, id, side), pair.hold()?))
                                 } else {
                                     None
                                 }
@@ -390,11 +390,11 @@ impl SerialProvider {
                                 )
                             })?;
                         // 即使转发线程此刻退出，也不能在原生打开期间复用该系统路径。
-                        Some((pairs, hold))
+                        (Some(peer), Some((pairs, hold)))
                     } else {
-                        None
+                        (None, None)
                     };
-                    unix::open(&device, &config, claim)
+                    unix::open(&device, &config, claim, peer)
                 }
             },
             isolated,

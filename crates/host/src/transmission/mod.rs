@@ -453,6 +453,7 @@ impl TransmissionService {
                 action,
                 "session.configure"
                     | "session.control"
+                    | "session.terminalSize"
                     | "session.break"
                     | "session.setReadOnly"
                     | "tx.drain"
@@ -908,7 +909,11 @@ impl TransmissionService {
         if is_tx_action(action)
             || matches!(
                 action,
-                "lease.acquire" | "session.control" | "session.break" | "tx.drain"
+                "lease.acquire"
+                    | "session.control"
+                    | "session.terminalSize"
+                    | "session.break"
+                    | "tx.drain"
             )
         {
             require_tx_ready(state.tx_gate)?;
@@ -1516,6 +1521,12 @@ pub(crate) fn normalize(action: BuiltinAction, call: &Call) -> HostResult<JsonOb
             norm::<SetReadOnlyParams>(&call.params)
         }
         BuiltinAction::SessionControl => norm::<ControlParams>(&call.params),
+        BuiltinAction::SessionTerminalSize => {
+            if call.expected_revision.is_none() {
+                return Err(invalid());
+            }
+            norm::<TerminalSizeParams>(&call.params)
+        }
         BuiltinAction::SessionBreak => norm::<BreakParams>(&call.params),
         BuiltinAction::LeaseAcquire => norm::<LeaseAcquireParams>(&call.params),
         BuiltinAction::LeaseRenew => norm::<LeaseRenewParams>(&call.params),

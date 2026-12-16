@@ -506,6 +506,7 @@ fn typed_input(operation: &Operation, params: Option<&JsonObject>) -> OperationI
         "capture.start" => decode(params).map(OperationInput::CaptureStart),
         "session.configure" => decode(params).map(OperationInput::Configure),
         "session.control" => decode(params).map(OperationInput::Control),
+        "session.terminalSize" => decode(params).map(OperationInput::TerminalSize),
         "session.break" => decode(params).map(OperationInput::Break),
         "settings.save" if operation.state == OperationState::Succeeded => {
             decode(params).map(OperationInput::SettingsSave)

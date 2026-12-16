@@ -1056,6 +1056,11 @@ export const en = {
   "workbench.ansiLocalEcho": "Local keyboard echo",
   "workbench.ansiLocalEchoHint": "Local input. Check Activity for delivery.",
   "workbench.ansiMouse": "Send mouse reports",
+  "workbench.ansiPtyResize": "Resize paired PTY",
+  "workbench.ansiPtyWaiting": "Checking paired PTY size…",
+  "workbench.ansiPtySize": "Paired PTY: {cols} × {rows}",
+  "workbench.ansiPtyError":
+    "PTY resizing stopped. Check peer availability and permissions.",
   "workbench.ansiSizeReport": "Send CSI window size",
   "workbench.ansiSizeOnce": "Send size once",
   "workbench.ansiSizeQuery":

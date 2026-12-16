@@ -36,6 +36,20 @@ impl TransmissionService {
                 self.configure(accepted, token, session, runtime, configuration_change)
                     .await
             }
+            "session.terminalSize" => {
+                let params: TerminalSizeParams = decode(&accepted.call.params)?;
+                let result = session
+                    .control(
+                        ControlCommand::TerminalSize(params),
+                        Some(self.backend_admission(accepted, token, runtime)),
+                    )
+                    .await
+                    .map_err(|error| *error.error)?;
+                let ControlResult::TerminalSize(receipt) = result else {
+                    return Err(invalid());
+                };
+                Ok(Completion::success(ActionResult::TerminalSize(receipt)))
+            }
             "session.control" => {
                 let params: ControlParams = decode(&accepted.call.params)?;
                 let snapshot = session.snapshot()?;

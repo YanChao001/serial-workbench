@@ -3335,6 +3335,24 @@
           "required": ["receiveMode", "sendMode", "lineEnding"],
           "type": "object"
         },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
+          "type": "object"
+        },
         "TerminalTypography": {
           "additionalProperties": false,
           "properties": {
@@ -4383,6 +4401,20 @@
             },
             "value": {
               "$ref": "#/definitions/ControlReceipt"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "terminal_size",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/TerminalSizeReceipt"
             }
           },
           "required": ["kind", "value"],
@@ -21946,6 +21978,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeReceipt"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "lease",
                   "type": "string"
                 },
@@ -27841,6 +27887,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeParams"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "break",
                   "type": "string"
                 },
@@ -31725,6 +31785,60 @@
             }
           },
           "required": ["receiveMode", "sendMode", "lineEnding"],
+          "type": "object"
+        },
+        "TerminalSizeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "probe",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "maximum": 4096,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "resize",
+                  "type": "string"
+                },
+                "rows": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "cols", "rows"],
+              "type": "object"
+            }
+          ]
+        },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
           "type": "object"
         },
         "TerminalTypography": {
@@ -42039,6 +42153,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeReceipt"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "lease",
                   "type": "string"
                 },
@@ -45526,6 +45654,24 @@
           "required": ["receiveMode", "sendMode", "lineEnding"],
           "type": "object"
         },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
+          "type": "object"
+        },
         "TerminalTypography": {
           "additionalProperties": false,
           "properties": {
@@ -47892,6 +48038,42 @@
           "required": ["receiveMode", "sendMode", "lineEnding"],
           "type": "object"
         },
+        "TerminalSizeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "probe",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "maximum": 4096,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "resize",
+                  "type": "string"
+                },
+                "rows": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "cols", "rows"],
+              "type": "object"
+            }
+          ]
+        },
         "TerminalTypography": {
           "additionalProperties": false,
           "properties": {
@@ -48340,6 +48522,20 @@
             },
             "value": {
               "$ref": "#/definitions/ControlParams"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "terminal_size",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/TerminalSizeParams"
             }
           },
           "required": ["kind", "value"],
@@ -48852,6 +49048,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ControlReceipt"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeReceipt"
                 }
               },
               "required": ["kind", "value"],
@@ -52446,6 +52656,24 @@
           "required": ["receiveMode", "sendMode", "lineEnding"],
           "type": "object"
         },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
+          "type": "object"
+        },
         "TerminalTypography": {
           "additionalProperties": false,
           "properties": {
@@ -54575,6 +54803,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ControlReceipt"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeReceipt"
                 }
               },
               "required": ["kind", "value"],
@@ -59404,6 +59646,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeParams"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "break",
                   "type": "string"
                 },
@@ -61381,6 +61637,60 @@
             }
           },
           "required": ["receiveMode", "sendMode", "lineEnding"],
+          "type": "object"
+        },
+        "TerminalSizeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "probe",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "maximum": 4096,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "resize",
+                  "type": "string"
+                },
+                "rows": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "cols", "rows"],
+              "type": "object"
+            }
+          ]
+        },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
           "type": "object"
         },
         "TerminalTypography": {
@@ -69550,6 +69860,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeReceipt"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "lease",
                   "type": "string"
                 },
@@ -74751,6 +75075,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeParams"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "break",
                   "type": "string"
                 },
@@ -77921,6 +78259,60 @@
             }
           },
           "required": ["receiveMode", "sendMode", "lineEnding"],
+          "type": "object"
+        },
+        "TerminalSizeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "probe",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "maximum": 4096,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "resize",
+                  "type": "string"
+                },
+                "rows": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "cols", "rows"],
+              "type": "object"
+            }
+          ]
+        },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
           "type": "object"
         },
         "TerminalTypography": {
@@ -81749,6 +82141,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeReceipt"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "lease",
                   "type": "string"
                 },
@@ -86950,6 +87356,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeParams"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "break",
                   "type": "string"
                 },
@@ -90062,6 +90482,60 @@
             }
           },
           "required": ["receiveMode", "sendMode", "lineEnding"],
+          "type": "object"
+        },
+        "TerminalSizeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "probe",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "maximum": 4096,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "resize",
+                  "type": "string"
+                },
+                "rows": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "cols", "rows"],
+              "type": "object"
+            }
+          ]
+        },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
           "type": "object"
         },
         "TerminalTypography": {
@@ -96757,6 +97231,64 @@
       "title": "TerminalSettings",
       "type": "object"
     },
+    "TerminalSizeParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "probe",
+              "type": "string"
+            }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "cols": {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "kind": {
+              "const": "resize",
+              "type": "string"
+            },
+            "rows": {
+              "maximum": 2048,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": ["kind", "cols", "rows"],
+          "type": "object"
+        }
+      ],
+      "title": "TerminalSizeParams"
+    },
+    "TerminalSizeReceipt": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "description": "Native readback can be zero before a PTY has been sized.",
+      "properties": {
+        "cols": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rows": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["cols", "rows"],
+      "title": "TerminalSizeReceipt",
+      "type": "object"
+    },
     "TerminalTypography": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
@@ -100198,6 +100730,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ControlReceipt"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeReceipt"
                 }
               },
               "required": ["kind", "value"],
@@ -106431,6 +106977,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "terminal_size",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/TerminalSizeParams"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "break",
                   "type": "string"
                 },
@@ -110315,6 +110875,60 @@
             }
           },
           "required": ["receiveMode", "sendMode", "lineEnding"],
+          "type": "object"
+        },
+        "TerminalSizeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "probe",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "maximum": 4096,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "resize",
+                  "type": "string"
+                },
+                "rows": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "cols", "rows"],
+              "type": "object"
+            }
+          ]
+        },
+        "TerminalSizeReceipt": {
+          "additionalProperties": false,
+          "description": "Native readback can be zero before a PTY has been sized.",
+          "properties": {
+            "cols": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["cols", "rows"],
           "type": "object"
         },
         "TerminalTypography": {

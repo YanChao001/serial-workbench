@@ -650,9 +650,11 @@ impl Transport for ScriptedTransport {
             ControlCommand::QueueStatus => Ok(ControlResult::Queue {
                 pending_bytes: 0.into(),
             }),
-            ControlCommand::ModemStatus => {
-                Err(HostError::new("UNSUPPORTED_CAPABILITY", "No modem inputs").into())
-            }
+            ControlCommand::ModemStatus | ControlCommand::TerminalSize(_) => Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "Unsupported test transport control",
+            )
+            .into()),
             ControlCommand::Purge { .. } => Ok(ControlResult::Purged {
                 ranges: vec![],
                 unknown_extent: false,

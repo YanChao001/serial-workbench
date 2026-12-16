@@ -170,6 +170,26 @@ fn lease_ttl_and_takeover_are_explicit_and_bounded() {
 }
 
 #[test]
+fn terminal_size_requires_bounded_resize_and_preserves_unsized_readback() {
+    roundtrip::<TerminalSizeParams>(json!({"kind":"probe"}));
+    for (cols, rows) in [(1, 1), (80, 24), (4096, 2048)] {
+        roundtrip::<TerminalSizeParams>(json!({"kind":"resize","cols":cols,"rows":rows}));
+    }
+    for invalid in [
+        json!({"kind":"probe","cols":1}),
+        json!({"kind":"resize","cols":0,"rows":24}),
+        json!({"kind":"resize","cols":80,"rows":0}),
+        json!({"kind":"resize","cols":4097,"rows":24}),
+        json!({"kind":"resize","cols":80,"rows":2049}),
+        json!({"kind":"resize","cols":80}),
+    ] {
+        assert!(serde_json::from_value::<TerminalSizeParams>(invalid).is_err());
+    }
+    roundtrip::<ActionResult>(json!({"kind":"terminal_size","value":{"cols":0,"rows":0}}));
+    roundtrip::<OperationInput>(json!({"kind":"terminal_size","value":{"kind":"probe"}}));
+}
+
+#[test]
 fn control_optional_actual_omits_none_and_rejects_null() {
     let unknown: ControlReceipt =
         serde_json::from_value(json!({"line":"rts","requested":true,"status":"unknown"})).unwrap();

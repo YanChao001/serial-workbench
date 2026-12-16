@@ -142,6 +142,7 @@ import type {
   ChartSourceReveal,
   ChartSourceSelection,
 } from "./stream-chart-selection";
+import { pairedPtyControl, terminalSizeAction } from "./ansi-pty";
 import { ansiPasteParams, type PastePacing } from "./ansi-paste";
 import { receiveEncodingFor } from "@/lib/text-encoding";
 import { streamSourceKey } from "@/lib/stream-source";
@@ -2507,9 +2508,11 @@ export function WorkspaceLayout({
         : undefined,
     [connectionTarget],
   );
+  const sessionDevice = state.devices.find(
+    (value) => value.deviceId === session?.deviceId,
+  );
   const targetHostId =
-    state.devices.find((value) => value.deviceId === session?.deviceId)
-      ?.hostId ?? host.connection?.attachment.hostId;
+    sessionDevice?.hostId ?? host.connection?.attachment.hostId;
   const targetSessionId = session?.sessionId;
   const targetSessionEpoch = session?.sessionEpoch;
   const writeWaitMode = session ? waitModeFor(session.deviceId) : "automatic";
@@ -2824,6 +2827,29 @@ export function WorkspaceLayout({
     toolLabels?.manualRecording?.title ?? "",
   );
   const invoke = host.invoke;
+  const pty =
+    invoke &&
+    historyDestination &&
+    target &&
+    session &&
+    !state.devicesStale &&
+    sessionDevice?.fingerprint.transport === "pty" &&
+    sessionDevice.fingerprint.topologyPath?.startsWith("swb-pty:") &&
+    host.connection &&
+    !host.connection.browser &&
+    !host.connection.lanRoute &&
+    target.hostId === host.connection.attachment.hostId &&
+    mayAttempt(terminalSizeAction, {
+      actionId: terminalSizeAction,
+      target,
+      params: { kind: "probe" },
+    })
+      ? pairedPtyControl(
+          { invoke, waitForOperation: host.waitForOperation },
+          target,
+          session.revision,
+        )
+      : undefined;
   const cancelOperation = onCancelOperation;
   const paste =
     sendAllowed &&
@@ -3958,6 +3984,7 @@ export function WorkspaceLayout({
                         return host.waitForOperation(admitted, signal);
                       },
                       paste,
+                      pty,
                     }
                   : undefined
               }

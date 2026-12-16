@@ -1219,6 +1219,26 @@ fn m1_fixtures(f: &mut Fixtures, operation: &Value) -> Result<(), Box<dyn Error>
         json!({"line":"dtr","requested":false,"status":"confirmed","actual":false}),
         true,
     )?;
+    f.object::<TerminalSizeParams>("terminal-size-probe", json!({"kind":"probe"}), &[])?;
+    f.object::<TerminalSizeParams>(
+        "terminal-size-resize",
+        json!({"kind":"resize","cols":4096,"rows":2048}),
+        &[],
+    )?;
+    for (name, cols, rows) in [
+        ("zero-cols", 0, 24),
+        ("zero-rows", 80, 0),
+        ("wide", 4097, 24),
+        ("tall", 80, 2049),
+    ] {
+        f.add::<TerminalSizeParams>(
+            &format!("terminal-size-{name}"),
+            json!({"kind":"resize","cols":cols,"rows":rows}),
+            false,
+        )?;
+    }
+    let terminal_size = json!({"cols":0,"rows":0});
+    f.object::<TerminalSizeReceipt>("terminal-size-receipt", terminal_size.clone(), &[])?;
     f.object::<BreakParams>("break-params", json!({"durationMs":"1"}), &[])?;
     let transition = json!({"status":"confirmed","at":"2026-11-07T00:00:00Z"});
     f.object::<ControlTransition>("control-transition", transition.clone(), &["error"])?;
@@ -1327,6 +1347,7 @@ fn m1_fixtures(f: &mut Fixtures, operation: &Value) -> Result<(), Box<dyn Error>
         ("opened", "opened", opened),
         ("session", "session", snapshot.clone()),
         ("control", "control", control),
+        ("terminal-size", "terminal_size", terminal_size),
         ("lease", "lease", lease),
         ("takeover", "takeover", takeover),
         ("boundary", "boundary", boundary),
@@ -2225,6 +2246,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         ConfigureParams,
         ControlParams,
         ControlReceipt,
+        TerminalSizeParams,
+        TerminalSizeReceipt,
         BreakParams,
         SetReadOnlyParams,
         Lease,

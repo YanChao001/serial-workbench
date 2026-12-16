@@ -53,6 +53,7 @@ import { AnsiShellControls } from "./ansi-shell-controls";
 import { appendAnsiLocalEcho } from "./ansi-local-echo";
 import { terminalTypographyStyle } from "./stream-presentation";
 import { PASTE_INTERVALS, type PasteInterval } from "./ansi-paste";
+import { createPtyResize, type PtyControl } from "./ansi-pty";
 import { useAnsiPaste } from "./use-ansi-paste";
 
 const intervalOptions = PASTE_INTERVALS.map((value) => ({
@@ -296,6 +297,11 @@ export default function AnsiScreen({
   const [writtenSize, setWrittenSize] = useState<string | null>(null);
   const [sizeRequested, setSizeRequested] = useState(false);
   const [oncePending, setOncePending] = useState(false);
+  const ptyWriter = useRef<ReturnType<typeof createPtyResize> | null>(null);
+  const [ptyState, setPtyState] = useState<{
+    scope: string;
+    result?: "error" | { cols: number; rows: number };
+  }>();
   const [sizeArmed, setSizeArmed] = useState<string | null>(null);
   const [localEcho, setLocalEcho] = useState<string | null>(null);
   const [failure, setFailure] = useState<
@@ -318,6 +324,10 @@ export default function AnsiScreen({
     keyboard?.paste,
     sendEncoding,
   );
+  const ptyScope = enabled && keyboard?.pty ? keyboardScope : null;
+  if (ptyState && ptyState.scope !== ptyScope) setPtyState(undefined);
+  const ptyEnabled =
+    !!ptyState && ptyState.scope === ptyScope && ptyState.result !== "error";
   const hasPastePreview = !!paste.preview;
   const pasteBlocksKeys = hasPastePreview || paste.busy;
   if ((!enabled || pasteBlocksKeys) && oncePending) setOncePending(false);
@@ -401,14 +411,29 @@ export default function AnsiScreen({
   const receiveMouse = useEffectEvent((bytes: Uint8Array) => {
     writer.current?.enqueue(bytes);
   });
+  const controlPty = useEffectEvent<PtyControl>((params, signal) => {
+    if (!ptyEnabled || !keyboard?.pty)
+      throw new Error("Terminal resize scope has changed");
+    return keyboard.pty(params, signal);
+  });
+  useLayoutEffect(() => {
+    if (!ptyEnabled || !ptyScope || pasteBlocksKeys) return;
+    const current = createPtyResize(
+      (params, signal) => controlPty(params, signal),
+      (size) => setPtyState({ scope: ptyScope, result: size }),
+      () => setPtyState({ scope: ptyScope, result: "error" }),
+    );
+    ptyWriter.current = current;
+    return () => {
+      current.cancel();
+      ptyWriter.current = null;
+    };
+  }, [ptyEnabled, ptyScope, pasteBlocksKeys]);
   const reportWindowSize = useEffectEvent(
     (terminal: Terminal, { rows, cols }: { rows: number; cols: number }) => {
-      if (
-        sizeReportEnabled &&
-        !pasteBlocksKeys &&
-        active.current?.terminal === terminal
-      )
-        writer.current?.reportWindowSize(rows, cols);
+      if (pasteBlocksKeys || active.current?.terminal !== terminal) return;
+      if (ptyEnabled) ptyWriter.current?.report({ rows, cols });
+      else if (sizeReportEnabled) writer.current?.reportWindowSize(rows, cols);
     },
   );
   const activateLink = useEffectEvent(
@@ -577,7 +602,7 @@ export default function AnsiScreen({
       "aria-readonly",
       String(!enabled || pasteBlocksKeys),
     );
-    if (!enabled || pasteBlocksKeys || sizeReportEnabled) {
+    if (!enabled || pasteBlocksKeys || sizeReportEnabled || ptyEnabled) {
       screen.queryAfter = undefined;
       setSizeRequested(false);
     } else if (screen.queryAfter === undefined) {
@@ -599,6 +624,8 @@ export default function AnsiScreen({
     pasteBlocksKeys,
     scrollback,
     sizeReportEnabled,
+    ptyEnabled,
+    ptyScope,
     status,
     typography,
   ]);
@@ -606,6 +633,24 @@ export default function AnsiScreen({
   useLayoutEffect(() => {
     if (enabled) active.current?.terminal.focus();
   }, [enabled]);
+
+  function sizeStatus() {
+    const result = ptyState?.result;
+    if (ptyEnabled) {
+      if (!result || result === "error") return labels.ansiPtyWaiting;
+      return labels.ansiPtySize
+        .replace("{cols}", String(result.cols))
+        .replace("{rows}", String(result.rows));
+    }
+    if (sizeRequested) return labels.ansiSizeQuery;
+    if (writtenSize)
+      return labels.ansiSizeWritten.replace(
+        "{sequence}",
+        writtenSize.replace("\x1b[", "CSI "),
+      );
+    if (sizeReportEnabled || oncePending) return labels.ansiSizeWaiting;
+    return result === "error" ? labels.ansiPtyError : labels.ansiSizeReportHint;
+  }
 
   return (
     <div
@@ -649,13 +694,28 @@ export default function AnsiScreen({
               <Switch
                 aria-describedby={sizeHintId}
                 checked={sizeReportEnabled}
-                disabled={pasteBlocksKeys || oncePending}
+                disabled={pasteBlocksKeys || oncePending || ptyEnabled}
                 onCheckedChange={(next) => {
+                  setPtyState(undefined);
                   setWrittenSize(null);
                   setSizeArmed(next ? keyboardScope : null);
                 }}
               />
               {labels.ansiSizeReport}
+            </label>
+          )}
+          {ptyScope && (
+            <label className="flex items-center gap-2">
+              <Switch
+                aria-describedby={sizeHintId + "-status"}
+                checked={ptyEnabled}
+                disabled={pasteBlocksKeys || oncePending || sizeReportEnabled}
+                onCheckedChange={(next) => {
+                  setWrittenSize(null);
+                  setPtyState(next ? { scope: ptyScope } : undefined);
+                }}
+              />
+              {labels.ansiPtyResize}
             </label>
           )}
           {enabled && (
@@ -667,6 +727,7 @@ export default function AnsiScreen({
                 sizeRequested ? sizeHintId + "-status" : undefined
               }
               disabled={
+                ptyEnabled ||
                 !sizeRequested ||
                 sizeReportEnabled ||
                 pasteBlocksKeys ||
@@ -744,16 +805,7 @@ export default function AnsiScreen({
               aria-live="polite"
               className="block overflow-x-auto whitespace-nowrap tabular-nums"
             >
-              {sizeRequested
-                ? labels.ansiSizeQuery
-                : writtenSize
-                  ? labels.ansiSizeWritten.replace(
-                      "{sequence}",
-                      writtenSize.replace("\x1b[", "CSI "),
-                    )
-                  : sizeReportEnabled || oncePending
-                    ? labels.ansiSizeWaiting
-                    : labels.ansiSizeReportHint}
+              {sizeStatus()}
             </p>
           </div>
         )}

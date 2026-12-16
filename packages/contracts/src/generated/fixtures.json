@@ -8636,6 +8636,112 @@
       }
     },
     {
+      "name": "terminal-size-probe-unknown-field",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "kind": "probe",
+        "unknown": true
+      }
+    },
+    {
+      "name": "terminal-size-probe-missing-kind",
+      "schema": "TerminalSizeParams",
+      "value": {}
+    },
+    {
+      "name": "terminal-size-resize-unknown-field",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 4096,
+        "kind": "resize",
+        "rows": 2048,
+        "unknown": true
+      }
+    },
+    {
+      "name": "terminal-size-resize-missing-cols",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "kind": "resize",
+        "rows": 2048
+      }
+    },
+    {
+      "name": "terminal-size-resize-missing-kind",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 4096,
+        "rows": 2048
+      }
+    },
+    {
+      "name": "terminal-size-resize-missing-rows",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 4096,
+        "kind": "resize"
+      }
+    },
+    {
+      "name": "terminal-size-zero-cols",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 0,
+        "kind": "resize",
+        "rows": 24
+      }
+    },
+    {
+      "name": "terminal-size-zero-rows",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 80,
+        "kind": "resize",
+        "rows": 0
+      }
+    },
+    {
+      "name": "terminal-size-wide",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 4097,
+        "kind": "resize",
+        "rows": 24
+      }
+    },
+    {
+      "name": "terminal-size-tall",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 80,
+        "kind": "resize",
+        "rows": 2049
+      }
+    },
+    {
+      "name": "terminal-size-receipt-unknown-field",
+      "schema": "TerminalSizeReceipt",
+      "value": {
+        "cols": 0,
+        "rows": 0,
+        "unknown": true
+      }
+    },
+    {
+      "name": "terminal-size-receipt-missing-cols",
+      "schema": "TerminalSizeReceipt",
+      "value": {
+        "rows": 0
+      }
+    },
+    {
+      "name": "terminal-size-receipt-missing-rows",
+      "schema": "TerminalSizeReceipt",
+      "value": {
+        "cols": 0
+      }
+    },
+    {
       "name": "break-params-unknown-field",
       "schema": "BreakParams",
       "value": {
@@ -11389,6 +11495,35 @@
       "schema": "ActionResult",
       "value": {
         "kind": "control"
+      }
+    },
+    {
+      "name": "action-terminal-size-unknown-field",
+      "schema": "ActionResult",
+      "value": {
+        "kind": "terminal_size",
+        "unknown": true,
+        "value": {
+          "cols": 0,
+          "rows": 0
+        }
+      }
+    },
+    {
+      "name": "action-terminal-size-missing-kind",
+      "schema": "ActionResult",
+      "value": {
+        "value": {
+          "cols": 0,
+          "rows": 0
+        }
+      }
+    },
+    {
+      "name": "action-terminal-size-missing-value",
+      "schema": "ActionResult",
+      "value": {
+        "kind": "terminal_size"
       }
     },
     {
@@ -16921,6 +17056,30 @@
       }
     },
     {
+      "name": "terminal-size-probe",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "kind": "probe"
+      }
+    },
+    {
+      "name": "terminal-size-resize",
+      "schema": "TerminalSizeParams",
+      "value": {
+        "cols": 4096,
+        "kind": "resize",
+        "rows": 2048
+      }
+    },
+    {
+      "name": "terminal-size-receipt",
+      "schema": "TerminalSizeReceipt",
+      "value": {
+        "cols": 0,
+        "rows": 0
+      }
+    },
+    {
       "name": "break-params",
       "schema": "BreakParams",
       "value": {
@@ -17496,6 +17655,17 @@
           "line": "rts",
           "requested": true,
           "status": "unknown"
+        }
+      }
+    },
+    {
+      "name": "action-terminal-size",
+      "schema": "ActionResult",
+      "value": {
+        "kind": "terminal_size",
+        "value": {
+          "cols": 0,
+          "rows": 0
         }
       }
     },

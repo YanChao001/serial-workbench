@@ -225,6 +225,8 @@ fn exports_complete_m1_wire_roots_and_catalog_uses_the_same_schemas() {
         "ConfigureParams",
         "ControlParams",
         "ControlReceipt",
+        "TerminalSizeParams",
+        "TerminalSizeReceipt",
         "BreakParams",
         "SetReadOnlyParams",
         "Lease",
@@ -318,6 +320,11 @@ fn exports_complete_m1_wire_roots_and_catalog_uses_the_same_schemas() {
         ("session.tx", "TxParams", "TxReceipt"),
         ("session.configure", "ConfigureParams", "ConfigReceipt"),
         ("session.control", "ControlParams", "ControlReceipt"),
+        (
+            "session.terminalSize",
+            "TerminalSizeParams",
+            "TerminalSizeReceipt",
+        ),
         ("session.break", "BreakParams", "BreakReceipt"),
         (
             "session.setReadOnly",

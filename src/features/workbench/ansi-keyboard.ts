@@ -4,7 +4,7 @@ import type { AnsiPasteTarget } from "./ansi-paste";
 
 const MAX_PENDING_KEYS = 4 * 1024;
 const COALESCE_MS = 12;
-const WINDOW_SIZE_SETTLE_MS = 150;
+export const WINDOW_SIZE_SETTLE_MS = 150;
 export const MAX_ANSI_WINDOW_DIMENSION = 65_535;
 const ESC = "\x1b";
 const protocolEncoder = new TextEncoder();
@@ -13,6 +13,7 @@ export type AnsiKeyboardTarget = {
   scope: string;
   send: (bytes: Uint8Array, signal: AbortSignal) => Promise<Operation>;
   paste?: AnsiPasteTarget;
+  pty?: import("./ansi-pty").PtyControl;
 };
 
 export function isAnsiWindowDimension(size: number): boolean {

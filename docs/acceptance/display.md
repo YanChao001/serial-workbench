@@ -61,13 +61,20 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 ## 尺寸上报（TERM-03）
 
+**配对 PTY。** 在 Linux 或 macOS 本机创建[受管配对](../architecture.md#虚拟串口对conn-11)，工作台打开 A，外部终端程序使用 B。在 ANSI 视图开启键盘输入，选择「调整配对 PTY 尺寸」。首次启用先探测 B；若尺寸不符，窗口稳定后按当前行列调整。界面显示的是内核读回值，不能据此判断程序是否完成重绘。关闭后不再跟随窗口，重新连接需再次启用。
+
+原生控制与持续 CSI 上报互斥，切换前先关闭当前方式。B 被 Host 会话或工具占用、会话变更或读回不符时，停止调整，不写入终端字节。普通串口、远程连接和回放不提供此开关。
+
+- `pnpm test:ui e2e/browser/ansi-interactions.spec.ts -g "paired PTY|ANSI reports local"` 核对探测、调整、关闭与零发送。
+- 在 Unix 上用 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs` 验证真实 Host 的授权、代次、修订、忙端和独立从端读回。用 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests` 验证双向选择、零字节和旧实例失效。
+
 **单次回复。** 开启键盘发送后，对端发来 `CSI 18 t` 时显示查询提示。点击「发送一次尺寸」按当时的行列回复一次。分片查询可识别，多余参数、历史重放和设备设置窗口的请求不能触发回复。撤销键盘授权、接收缺口或 TX 暂停后旧提示失效。用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "CSI 18t|size queries expire"` 复验。
 
 **持续上报。** 仅对已约定接收 CSI 行列报告的对端开启键盘发送和“发送 CSI 窗口尺寸”。当前尺寸显示为列 × 行，发送顺序是行、列。以 80 列 24 行为例，字节为 `ESC [ 8 ; 2 4 ; 8 0 t`（不含空格）。开启时及调整窗口稳定后发送，连续调整合并到最后一次。收到设备发来的窗口操作序列不自动修改窗口或回送。
 
 [写入状态](https://github.com/YanChao001/serial-workbench/pull/669)只在当前授权下收到成功的 TX 接受回执时更新。Host 写入成功不能证明对端已重排。关闭后再开启相同尺寸，旧回执不能点亮新状态。按键与尺寸混合写入时，部分成功仍停止键盘发送。用 `pnpm exec vitest run ansi-keyboard.test.ts` 和 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "reports local window"` 复验。另用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "full-screen peer"` 验证约定的对端。测试只从实际发送流读取行列，回传备用屏标题与等宽页脚，核对初始、缩小、放大及退出备用屏后的内容。
 
-Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)把三份报告按顺序应用到同一个私有伪终端，从另一端读回尺寸。需要 Python 3，其他系统只跑受控对端。此处由测试对端翻译 CSI，收到字符尺寸查询只说明对端请求这次回复。[Linux 预检](https://github.com/YanChao001/serial-workbench/actions/runs/49734753669) 用同一夹具的 `--vim` 模式启动真实 Vim。工作台初次上报、缩小和放大后，核对倒数第二行状态栏中 Vim 自己读取的 `&columns` 与 `&lines`，退出后恢复主屏。用 `linux-terminal` 复验。Host 直接调整[受管配对](../architecture.md#虚拟串口对conn-11)的能力探测和控制仍待接入。
+Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)把三份报告按顺序应用到同一个私有伪终端，从另一端读回尺寸。需要 Python 3，其他系统只跑受控对端。此处由测试对端翻译 CSI，收到字符尺寸查询只说明对端请求这次回复。[Linux 预检](https://github.com/YanChao001/serial-workbench/actions/runs/49734753669) 用同一夹具的 `--vim` 模式启动真实 Vim。工作台初次上报、缩小和放大后，核对倒数第二行状态栏中 Vim 自己读取的 `&columns` 与 `&lines`，退出后恢复主屏。用 `linux-terminal` 复验。此处应用重排由对端翻译 CSI 触发。
 
 ## 键盘映射（TERM-04）
 

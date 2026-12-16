@@ -712,6 +712,42 @@ pub struct ControlParams {
     pub line: ControlLine,
     pub value: bool,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TerminalSizeParams {
+    Probe {},
+    Resize {
+        #[serde(deserialize_with = "terminal_dimension::<_, 4096>")]
+        #[schemars(range(min = 1, max = 4096))]
+        #[specta(type = u16)]
+        cols: u16,
+        #[serde(deserialize_with = "terminal_dimension::<_, 2048>")]
+        #[schemars(range(min = 1, max = 2048))]
+        #[specta(type = u16)]
+        rows: u16,
+    },
+}
+
+fn terminal_dimension<'de, D: serde::Deserializer<'de>, const MAX: u16>(
+    d: D,
+) -> Result<u16, D::Error> {
+    let value = u16::deserialize(d)?;
+    if (1..=MAX).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("Invalid terminal dimension"))
+    }
+}
+
+/// Native readback can be zero before a PTY has been sized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalSizeReceipt {
+    pub cols: u16,
+    pub rows: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ControlReceipt {

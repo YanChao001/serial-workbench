@@ -66,6 +66,7 @@ export function operationText(
       "session.reconnect": t("workbench.operation.connect"),
       "session.tx": t("workbench.send"),
       "session.configure": t("workbench.tools.parameters"),
+      "session.terminalSize": t("workbench.ansiPtyResize"),
       "session.control": t("workbench.tools.controlLines"),
       "session.break": t("workbench.tools.finiteBreak"),
       "session.purge": t("workbench.tools.purge"),
