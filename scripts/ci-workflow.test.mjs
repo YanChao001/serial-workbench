@@ -278,6 +278,8 @@ test("file transfer milestones run actual Host and native desktop checks on the 
     native,
     /assert\.equal\(readback\.freshSha256, readback\.originalSha256\)/,
   );
+  assert.match(native, /receipt\.ymodem\.partialReplyHex/);
+  assert.match(native, /"STOP\.BIN".*\.ymodem-pending-/);
   const hostTransfer = read("scripts/ci-file-transfer.mjs");
   for (const protocol of [
     "file-lease",
@@ -302,7 +304,7 @@ test("file transfer milestones run actual Host and native desktop checks on the 
   );
   assert.match(
     read("e2e/macos-file-picker.swift"),
-    /case "file-transfer":\s+selection = \(\["Open", "Save", "Cancel"\], "STARTER_E2E_FILE_TRANSFER_DIR"\)/,
+    /case "file-transfer":\s+selection = \(\["Open", "Folder", "Save", "Cancel"\], "STARTER_E2E_FILE_TRANSFER_DIR"\)/,
   );
   assert.match(
     job("quality-gate"),

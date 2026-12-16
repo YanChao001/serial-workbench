@@ -494,7 +494,7 @@ struct MacFilePicker {
         case "device-files":
             selection = (["Open", "Cancel"], "STARTER_E2E_MARKETPLACE_DIR")
         case "file-transfer":
-            selection = (["Open", "Save", "Cancel"], "STARTER_E2E_FILE_TRANSFER_DIR")
+            selection = (["Open", "Folder", "Save", "Cancel"], "STARTER_E2E_FILE_TRANSFER_DIR")
         case "firmware":
             selection = (["Open"], "STARTER_E2E_DATA_ROOT")
         case "chart-automated":
@@ -518,6 +518,15 @@ struct MacFilePicker {
                     URL(fileURLWithPath: output).standardizedFileURL.path ||
                     acceptsChartMdf4Input(args[2], action: args[1], output: output, phase: phase) else {
                 throw PickerError("Native picker paths must be inside the hosted suite output directory")
+            }
+            if phase == "file-transfer" && args[1] == "Folder" {
+                let target = URL(fileURLWithPath: args[2])
+                let expected = URL(fileURLWithPath: output).resolvingSymlinksInPath()
+                    .appendingPathComponent("ymodem-in", isDirectory: true)
+                guard target.lastPathComponent == "ymodem-in",
+                      target.resolvingSymlinksInPath().path == expected.path else {
+                    throw PickerError("Expected the YMODEM receive folder inside the fixture output")
+                }
             }
         }
         var isDirectory: ObjCBool = false

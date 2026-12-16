@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { $, $$, browser } from "@wdio/globals";
@@ -15,6 +21,11 @@ import {
 import { language, navigate, ready, waitForSelectReturn } from "../helpers.mjs";
 import { transferFileLocators } from "../transfer-file-locators.ts";
 import { xmodemExample, receiveXmodem, sendXmodem } from "../xmodem-peer.mjs";
+import {
+  receiveYmodem,
+  sendYmodem,
+  startPartialYmodem,
+} from "../ymodem-peer.mjs";
 import { hostQuery } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -226,6 +237,92 @@ async function receiveFromPeer(
   await peer.expectPacket(4, "Y");
 }
 
+async function waitForFileLease(readSession) {
+  await browser.waitUntil(
+    async () => {
+      const session = await readSession();
+      const lease = session.value.lease;
+      return lease?.kind === "file_protocol" && lease.state === "active";
+    },
+    { timeoutMsg: "File transfer did not acquire the session" },
+  );
+}
+
+async function checkYmodem(peer) {
+  const panel = await panelFor("YMODEM");
+  const readSession = await singleSessionReader();
+  const add = inside(panel, "button", "Add file");
+  const send = inside(panel, "button", "Send batch with YMODEM");
+  const first = join(output, "xmodem-source.bin");
+  const empty = join(output, "empty-source.bin");
+  writeFileSync(empty, Buffer.alloc(0), { flag: "wx" });
+  const before = peer.received();
+  async function addSource(path, index, name) {
+    const picker = await chooseFile(add, "Open", path);
+    const field = $(panel + "//ol/li[" + index + "]//input");
+    await field.waitForDisplayed();
+    await browser.waitUntil(
+      async () => (await field.getValue()) === basename(path),
+    );
+    await field.setValue(name);
+    return picker;
+  }
+  const opened = await addSource(first, 1, "FIRST.BIN");
+  const added = await addSource(empty, 2, "first.bin");
+  await send.waitForEnabled({ reverse: true });
+  await $(panel + "//ol/li[2]//input").setValue("EMPTY.BIN");
+  await send.waitForEnabled();
+  assert.equal(peer.received(), before);
+  await click(send);
+  await waitForFileLease(readSession);
+  await receiveYmodem(peer);
+  await send.waitForEnabled();
+  await status(panel, "Completed files (2)").waitForDisplayed();
+  const sentWireBytes = peer.received() - before;
+  await click(inside(panel, "*[@role='radio']", "Receive"));
+  const receive = inside(panel, "button", "Receive batch with YMODEM");
+  await receive.waitForEnabled({ reverse: true });
+  const directory = join(output, "ymodem-in");
+  mkdirSync(directory);
+  const folder = await chooseFile(
+    $(panel + '//button[@aria-label="Choose save folder"]'),
+    "Folder",
+    directory,
+  );
+  await receive.waitForEnabled();
+  const start = peer.received();
+  assert.equal(start, before + sentWireBytes);
+  await click(receive);
+  await sendYmodem(peer, directory);
+  await receive.waitForEnabled();
+  await status(panel, "Completed files (2)").waitForDisplayed();
+  const replyHex = peer.receivedSince(start).toString("hex");
+
+  await click(receive);
+  const partialStart = peer.received();
+  await startPartialYmodem(peer, directory);
+  const partialReplyHex = peer.receivedSince(partialStart).toString("hex");
+  assert.ok(
+    readdirSync(directory).some((name) => name.includes(".ymodem-pending-")),
+  );
+  await click(inside(panel, "button", "Cancel"));
+  await status(panel, "Stopped").waitForDisplayed();
+  await status(panel, "Saved files (1)").waitForDisplayed();
+  await receive.waitForEnabled();
+  assert.equal(existsSync(join(directory, "STOP.BIN")), false);
+  assert.ok(
+    !readdirSync(directory).some((name) => name.includes(".ymodem-pending-")),
+  );
+  assert.deepEqual(readFileSync(join(directory, "KEEP.BIN")), xmodemExample);
+  await browser.saveScreenshot(join(output, "ymodem-cancel.png"));
+  return {
+    sentWireBytes,
+    replyHex,
+    partialReplyHex,
+    picker: { opened, added, folder },
+  };
+}
+
 async function checkXmodem(peer) {
   const panel = await panelFor("XMODEM");
   const readSession = await singleSessionReader();
@@ -238,14 +335,7 @@ async function checkXmodem(peer) {
   await send.waitForEnabled();
   assert.equal(peer.received(), before);
   await click(send);
-  await browser.waitUntil(
-    async () => {
-      const session = await readSession();
-      const lease = session.value.lease;
-      return lease?.kind === "file_protocol" && lease.state === "active";
-    },
-    { timeoutMsg: "XMODEM did not acquire the session" },
-  );
+  await waitForFileLease(readSession);
   await receiveXmodem(peer);
   await send.waitForEnabled();
   await status(panel, "Completed ·").waitForDisplayed();
@@ -526,7 +616,7 @@ async function checkReadback(peer, originalSha256) {
   };
 }
 
-describe("native ASCII, Kermit and XMODEM file transfers and readback", () => {
+describe("native ASCII, Kermit, XMODEM and YMODEM file transfers and readback", () => {
   it("uses the real file picker and exchanges files with an independent TCP peer", async () => {
     assert.ok(isAbsolute(output));
     const report = await withFileTransferPeer(async (peer) => {
@@ -540,6 +630,7 @@ describe("native ASCII, Kermit and XMODEM file transfers and readback", () => {
       const kermit = await checkKermit(peer);
       const readback = await checkReadback(peer, kermit.sourceSha256);
       const xmodem = await checkXmodem(peer);
+      const ymodem = await checkYmodem(peer);
       await browser.keys(Key.Escape);
       await $(dialog).waitForDisplayed({ reverse: true });
       await click($("button[aria-label='Close session']"));
@@ -565,6 +656,7 @@ describe("native ASCII, Kermit and XMODEM file transfers and readback", () => {
         kermit,
         readback,
         xmodem,
+        ymodem,
         archiveSha256: fileProtocol.archiveSha256,
       };
     });

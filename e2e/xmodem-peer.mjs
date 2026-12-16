@@ -10,7 +10,7 @@ const nak = Buffer.from([0x15]);
 const eot = Buffer.from([0x04]);
 
 // Independent of the plugin codec. CRC-16/XMODEM covers the padded payload only.
-function frame(sequence, size, data) {
+export function frame(sequence, size, data) {
   const bytes = Buffer.alloc(size + 5, 0x1a);
   bytes[0] = size === 1024 ? 0x02 : 0x01;
   bytes[1] = sequence;

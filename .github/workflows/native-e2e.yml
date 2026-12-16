@@ -444,6 +444,16 @@ jobs:
             assert.deepEqual(readFileSync(path), xmodemExample);
             assert.equal(fileSha256(path), file === "source" ? receipt.xmodem.sourceSha256 : receipt.xmodem.savedSha256);
           }
+          const batch = join(root, dirs[0], "ymodem-in");
+          assert.equal(receipt.ymodem.sentWireBytes, 1565);
+          assert.equal(receipt.ymodem.replyHex, "4306430606150643064315064306");
+          assert.equal(receipt.ymodem.partialReplyHex, "4306430606150643064306");
+          assert.equal(receipt.ymodem.picker.folder.action, "Folder");
+          for (const file of ["FIRST.BIN", "KEEP.BIN"]) {
+            assert.deepEqual(readFileSync(join(batch, file)), xmodemExample);
+          }
+          assert.equal(readFileSync(join(batch, "EMPTY.BIN")).length, 0);
+          assert.ok(!readdirSync(batch).some(name => name === "STOP.BIN" || name.startsWith(".ymodem-pending-")));
           const { readback } = receipt;
           assert.equal(readback.originalSha256, receipt.kermit.sourceSha256);
           assert.equal(readback.freshSha256, readback.originalSha256);
@@ -453,7 +463,7 @@ jobs:
           assert.equal(readback.staleRetryExtraTxBytes, 0);
           assert.equal(readback.readbackOperationIds.length, 3);
           assert.equal(new Set([readback.sendOperationId, ...readback.readbackOperationIds]).size, 4);
-          for (const picker of [...Object.values(receipt.ascii.picker), ...Object.values(receipt.kermit.picker), ...Object.values(receipt.xmodem.picker), ...Object.values(readback.picker)]) {
+          for (const picker of [...Object.values(receipt.ascii.picker), ...Object.values(receipt.kermit.picker), ...Object.values(receipt.xmodem.picker), ...Object.values(receipt.ymodem.picker), ...Object.values(readback.picker)]) {
             assert.equal(picker.returnedFocus, true);
           }
           NODE
