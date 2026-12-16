@@ -12,6 +12,10 @@
 
 ## 文件协议独占会话（XFER-10）
 
+**软件验收通过。** [四目标候选 `9d48e507`](https://github.com/YanChao001/serial-workbench/actions/runs/49767158500) 的 Windows、Linux 和两种架构 macOS 均生成 `file-transfer-receipt.json`。四份收据的 `leaseReturnedOnSameSession` 均为真，取消前缀为 `410d0a`，新发送为 `524553554d45`。Linux 后续示例导出和独立的万字节采样失败，整轮预检未通过。
+
+Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file-transfer.mjs`，九项通过。[独占用例](../../crates/host/tests/client_parity/file_protocol_lease.rs)核对协议字节 `00 0A 0A FF` 未被改写、异根操作被拒绝、旧循环不自行重启、取消后原租约过期。另通过 80 项发送面板与浏览器上传单测、72 项自动化与发送浏览器场景。
+
 文件传输里程碑的 Host 收据在 `fileLease` 单独记录虚拟回环测试包摘要和每方向 12 字节的原始流结果。原生工作台用独立 TCP 对端，在 ASCII 第一行到达时核对活动租约。取消后等过下一行的发送时间，确认未多发、原会话代次未变、租约已交还且写入门就绪。再从发送区手动发送 `RESUME`，对端只应收到首行和这次新发送。
 
 **自动化任务启动前复查。** 运行 `pnpm test:ui calendar-schedule.spec.ts rule-trigger.spec.ts test-suite.spec.ts repeat-send.spec.ts command-sequence.spec.ts loopback-tool.spec.ts trusted-script-tool.spec.ts --workers=2`。在授权等待期间让 Host 取得独占或开始释放，保持工作台旧快照可写。授权返回后重新查询 `session.get`，核对会话代次、会话与配置修订、可写状态及租约。命令序列、回环、日历发送、规则和测试套件遇冲突均不提交。当前规则动作声明 `device.modify`，[Host 按动作检查独占](../../crates/host/src/node_actions.rs)，纯通知也不能启动。释放后须主动重试。
@@ -22,11 +26,9 @@
 
 [换代回归](../../crates/host/src/transmission/file_protocol.rs)用受控后端关闭再重开同一会话。在独立的发送调度表中模拟旧代收尾晚于新代取得独占。即使新代两次发送之间只剩调度表持有状态，旧代释放也不能让其他任务通过。旧代和未发生的代次均返回 `EPOCH_MISMATCH`，当前代次在独占期间返回 `FILE_PROTOCOL_CONFLICT`，由本代释放后才允许新任务进入。运行 `cargo test --locked -p serial-workbench-host --lib late_epoch_lookup_preserves_new_file_protocol_ownership`。自动重连和实机拔插另验。
 
-Windows 候选 `6d6e54a` 使用固定 Node 26.13.0、签名测试包、Host IPC 和 Virtual Echo。独立 Raw 分页核对 RX、TX 各 12 字节。旧循环达到冲突终态，同键查询返回原操作，显式新操作才追加发送。取消父任务后留存过期租约，同会话可发出新字节。21 项 Host 调度、27 项会话和文件发送、80 项定向 Vitest、5 项无头 Chromium、Host 契约及原生绑定通过。本机命令输出和散列见 `.cache/file-protocol-lease/candidate-receipt.json`。 [交付 PR #127](https://github.com/YanChao001/serial-workbench/pull/127)
-
 用固定 Node 运行时在隔离的 Host profile 安装并授权签名测试包。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_file_protocol_lease -- --ignored --nocapture`。同一会话的普通身份只能操作通用租约，签名任务通过 `lease.acquire` 得到活动 `file_protocol` 租约。用同一身份的其他根操作尝试复用租约，核对写入、续租和释放均失败。核对携带转换参数的写入拒绝，协议写入 `00 0A 0A FF` 由独立客户端从 Raw 的 TX 和 RX 逐字节对照。
 
-让循环第一笔写入结算后等待，再获取和释放协议租约。在原循环被唤醒时核对零后续写入，同键重试返回原操作。明确启动新操作并核对后续字节。取消另一笔持租父任务，核对实际终态、原租约过期和新手动发送。工作台连发通过 `pnpm exec vitest run src/features/workbench/send-panel.test.tsx` 核对租约到来时结束当前按住动作，释放后由新手势触发。实际串口对端、独立原生工作台及正式包继续使用同一场景复验。
+让循环第一笔写入结算后等待，再获取和释放协议租约。在原循环被唤醒时核对零后续写入，同键重试返回原操作。明确启动新操作并核对后续字节。取消另一笔持租父任务，核对实际终态、原租约过期和新手动发送。工作台连发通过 `pnpm exec vitest run src/features/workbench/send-panel.test.tsx` 核对租约到来时结束当前按住动作，释放后由新手势触发。实际串口对端和正式包继续使用同一场景复验。
 
 ## XMODEM 收发（XFER-01）
 
