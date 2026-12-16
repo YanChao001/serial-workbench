@@ -597,6 +597,8 @@ export const en = {
   "workbench.sessions": "Sessions",
   "workbench.sessionLabel": "Session",
   "workbench.duplicateView": "New view",
+  "workbench.controlsRequireSession":
+    "Open a controllable device session first.",
   "workbench.noSession": "Select a device to open a session",
   "workbench.readOnly": "Read only",
   "workbench.takeover": "Take control",

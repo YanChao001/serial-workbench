@@ -1,4 +1,4 @@
-import { Command } from "cmdk";
+import { Command, defaultFilter } from "cmdk";
 import { useState } from "react";
 import { SearchIcon } from "lucide-react";
 import { commandAvailable, type CommandGroup } from "@/commands/types";
@@ -25,11 +25,28 @@ export default function CommandActions({
   const { t } = useI18n();
   const { commands, execute, setPaletteOpen } = context;
   const [query, setQuery] = useState("");
+  const visible = commands.filter(
+    (command) =>
+      command.id !== "command-palette" &&
+      (command.unavailableReason || commandAvailable(command)),
+  );
+  const titles = new Set(
+    visible.map((command) =>
+      (command.label ?? t(command.labelKey)).trim().toLowerCase(),
+    ),
+  );
   return (
     /* Reserve Ctrl+K for the workbench palette toggle. */
     <Command
       loop
       vimBindings={false}
+      filter={(value, search, keywords) => {
+        // 分组间可能仍按目录排序。精确命中时只保留同名项，避免回车误选其他组。
+        const term = search.trim().toLowerCase();
+        if (titles.has(term))
+          return keywords?.[0]?.trim().toLowerCase() === term ? 1 : 0;
+        return defaultFilter(value, search, keywords);
+      }}
       label={t("commands.title")}
       className="flex flex-col"
     >
@@ -56,12 +73,7 @@ export default function CommandActions({
           {t("commands.empty")}
         </Command.Empty>
         {GROUPS.map((group) => {
-          const items = commands.filter(
-            (command) =>
-              command.id !== "command-palette" &&
-              command.group === group.id &&
-              commandAvailable(command),
-          );
+          const items = visible.filter((command) => command.group === group.id);
           if (!items.length) return null;
           return (
             <Command.Group
@@ -73,6 +85,7 @@ export default function CommandActions({
                 <Command.Item
                   key={command.id}
                   value={command.id}
+                  disabled={!!command.unavailableReason}
                   keywords={[
                     command.label ?? t(command.labelKey),
                     ...(command.keywords ?? []),
@@ -91,9 +104,9 @@ export default function CommandActions({
                     <span className="block truncate">
                       {command.label ?? t(command.labelKey)}
                     </span>
-                    {command.description ? (
+                    {command.unavailableReason || command.description ? (
                       <span className="block text-xs text-muted-foreground">
-                        {command.description}
+                        {command.unavailableReason ?? command.description}
                       </span>
                     ) : null}
                   </span>

@@ -547,6 +547,7 @@ export const zhCN = {
   "workbench.sessions": "会话",
   "workbench.sessionLabel": "会话",
   "workbench.duplicateView": "新建视图",
+  "workbench.controlsRequireSession": "请先打开可控制的设备会话。",
   "workbench.noSession": "选择设备以打开会话",
   "workbench.readOnly": "只读",
   "workbench.takeover": "接管控制",
