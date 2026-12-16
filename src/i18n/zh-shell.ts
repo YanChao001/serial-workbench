@@ -17,6 +17,8 @@ export const zhShell = {
   "commands.shortcutSendContext": "发送编辑区的文本或 HEX 模式",
   "commands.shortcutEdit": "改键",
   "commands.shortcutChange": "更改{name}的快捷键",
+  "commands.shortcutUnsupported":
+    "不支持此组合。请尝试 F1 至 F12，或用 Ctrl（Mac 上为 ⌘）或 Alt 搭配字母。",
   "commands.shortcutPress": "按下快捷键",
   "commands.shortcutTaken": "{name}已使用此快捷键",
   "commands.shortcutDefault": "使用默认键位",

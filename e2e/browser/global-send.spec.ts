@@ -171,6 +171,17 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await page.setViewportSize({ width: 420, height: 620 });
   await change.click();
   await capture.press("Control+Shift+F10");
+  await capture.press("Control");
+  await expect(capture).toHaveValue("Ctrl+Shift+F10");
+  await capture.press("a");
+  await expect(capture).toHaveValue("", { timeout: 1500 });
+  await expect(save).toBeDisabled();
+  await expect(capture).toHaveAccessibleDescription(/Unsupported shortcut/);
+  await expect(row.getByText("Ctrl+Shift+F9", { exact: true })).toBeVisible();
+  await dialog.screenshot({
+    path: info.outputPath("invalid-global-shortcut.png"),
+  });
+  await capture.press("Control+Shift+F10");
   await save.click();
   await expect(dialog.getByRole("status")).toContainText(
     "Try another combination",

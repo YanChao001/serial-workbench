@@ -312,15 +312,27 @@ function ShortcutEditor({
           description ?? (systemHelp ? "shortcut-system-help" : undefined)
         }
         aria-busy={pending}
+        aria-invalid={!!conflict || error === "commands.shortcutUnsupported"}
         onKeyDown={(event) => {
           if (system || event.key === "Tab" || event.key === "Escape") return;
           event.preventDefault();
-          if (busy.current) return;
+          if (
+            busy.current ||
+            !isInitialShortcutPress(event.nativeEvent) ||
+            [
+              "Control",
+              "Alt",
+              "Shift",
+              "Meta",
+              "AltGraph",
+              "Dead",
+              "Process",
+            ].includes(event.key)
+          )
+            return;
           const binding = shortcutFromEvent(event.nativeEvent);
-          if (binding) {
-            setDraft(binding);
-            setError(undefined);
-          }
+          setDraft(binding);
+          setError(binding ? undefined : "commands.shortcutUnsupported");
         }}
       />
       {(conflict || error) && (
@@ -372,14 +384,15 @@ function ShortcutEditor({
           <Button
             size="sm"
             variant="outline"
-            onClick={() =>
+            onClick={() => {
+              setError(undefined);
               setDraft({
                 key: defaultShortcut.key,
                 primary: !!defaultShortcut.primary,
                 alt: !!defaultShortcut.alt,
                 shift: !!defaultShortcut.shift,
-              })
-            }
+              });
+            }}
           >
             {t("commands.shortcutDefault")}
           </Button>
