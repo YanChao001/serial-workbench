@@ -68,6 +68,21 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     T::deserialize(deserializer).map(Some)
 }
 
+// Only a new directory snapshot can be restarted. Never retry a continuation or an invocation.
+async fn first_catalog_page<T, F: Future<Output = HostResult<T>>>(
+    mut read: impl FnMut() -> F,
+) -> HostResult<T> {
+    for delay in [10, 25, 50] {
+        match read().await {
+            Err(error) if error.code == "CATALOG_CHANGED" => {
+                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+            }
+            result => return result,
+        }
+    }
+    read().await
+}
+
 impl McpBridge {
     pub fn new(client: HostClient) -> Self {
         let (changes, _) = watch::channel(None);
@@ -95,14 +110,21 @@ impl McpBridge {
         let client = current.client.reconnect().await?;
         let replacement = Connection::new(client, self.inner.changes.clone(), Some(&current));
         // Host 目录 watch 绑定物理连接；先恢复基线再向并发调用发布新连接。
-        Self::catalog_page_on(&replacement, None, None).await?;
+        Self::first_page_on(&replacement).await?;
         *self.inner.connection.write().await = replacement.clone();
         Ok(replacement)
     }
 
     async fn catalog_page(&self, token: Option<String>) -> HostResult<CatalogListResult> {
         let connection = self.connection().await?;
-        Self::catalog_page_on(&connection, token, None).await
+        match token {
+            Some(token) => Self::catalog_page_on(&connection, Some(token), None).await,
+            None => Self::first_page_on(&connection).await,
+        }
+    }
+
+    async fn first_page_on(connection: &Connection) -> HostResult<CatalogListResult> {
+        first_catalog_page(|| Self::catalog_page_on(connection, None, None)).await
     }
 
     async fn catalog_page_on(
@@ -608,4 +630,43 @@ fn ambiguous_tool() -> HostError {
 }
 fn protocol_error(error: HostError) -> ErrorData {
     ErrorData::invalid_params(error.message.clone(), serde_json::to_value(error).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::ready;
+
+    #[tokio::test]
+    async fn first_page_restarts_only_for_transient_catalog_changes() {
+        let mut attempts = 0;
+        let page = first_catalog_page(|| {
+            attempts += 1;
+            ready(if attempts < 3 {
+                Err(HostError::new("CATALOG_CHANGED", "changing"))
+            } else {
+                Ok("current")
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(page, "current");
+        assert_eq!(attempts, 3);
+
+        for (code, expected) in [
+            ("CATALOG_CHANGED", 4),
+            ("PERMISSION_DENIED", 1),
+            ("HOST_CLOSING", 1),
+        ] {
+            let mut attempts = 0;
+            let error = first_catalog_page(|| {
+                attempts += 1;
+                ready(Err::<(), _>(HostError::new(code, "failure")))
+            })
+            .await
+            .unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(attempts, expected);
+        }
+    }
 }
