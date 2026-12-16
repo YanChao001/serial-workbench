@@ -173,6 +173,26 @@ test("local pipe form and HEX exchange use the SDK stream without serial control
   });
   const open = dialog.getByRole("button", { name: "Open", exact: true });
   await expect(field).toBeFocused();
+  const path = "/" + "界".repeat(34);
+  await field.fill(path);
+  await expect(field).toHaveAccessibleDescription(
+    /103 UTF-8 bytes.*macOS 103.*Linux 107/,
+  );
+  await field.fill(path + "abcd");
+  await expect(field).toHaveAccessibleDescription(
+    /107 UTF-8 bytes.*Fits Linux/,
+  );
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
+  await field.fill(path + "abcde");
+  await expect(field).toHaveAccessibleDescription(/108 UTF-8 bytes/);
+  await field.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await field.fill("a".repeat(129));
+  await expect(field).toHaveAccessibleDescription(/129 characters.*128/);
+  await field.press("Enter");
+  await field.fill("a".repeat(128));
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
   await field.fill("../a");
   await open.click();
   await expect(dialog.getByRole("alert")).toBeVisible();

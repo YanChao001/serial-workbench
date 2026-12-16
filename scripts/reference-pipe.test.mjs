@@ -20,6 +20,11 @@ test("endpoint validation uses Host platform limits including UTF-8 byte lengths
   assert.ok(validPipeEndpoint(path + "abcd"));
   assert.equal(validPipeEndpoint(path, "win32"), false);
   assert.ok(validPipeEndpoint("swb-demo", "win32"));
+  assert.ok(validPipeEndpoint("a".repeat(128), "win32"));
+  assert.equal(validPipeEndpoint("a".repeat(129)), false);
+  assert.equal(validPipeEndpoint("/tmp/a\0b"), false);
+  assert.equal(validPipeEndpoint(".demo"), false);
+  assert.equal(validPipeEndpoint("/" + "😀".repeat(27)), false);
   assert.equal(validPipeEndpoint("swb-demo", "linux"), false);
   assert.equal(validPipeEndpoint("../peer"), false);
 });

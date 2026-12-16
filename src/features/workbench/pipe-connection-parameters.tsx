@@ -4,7 +4,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
-import { validPipeEndpoint } from "../../../packages/plugin-sdk/examples/reference-pipe/endpoint";
+import {
+  pipeEndpointDetails,
+  pipeLimits,
+} from "../../../packages/plugin-sdk/examples/reference-pipe/endpoint";
 
 export function PipeConnectionParameters({
   opening,
@@ -21,12 +24,28 @@ export function PipeConnectionParameters({
   const [endpoint, setEndpoint] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState<string>();
-  const invalid = attempted && !validPipeEndpoint(endpoint);
-  const issue = invalid
-    ? t("pipeConnection.invalid")
-    : !opening && submitted === endpoint
-      ? error
-      : undefined;
+  const details = pipeEndpointDetails(endpoint);
+  const path = details.kind === "unix";
+  const overLimit =
+    details.length > (path ? pipeLimits.linux : pipeLimits.windows);
+  const vars = { ...pipeLimits, count: details.length };
+  let issue = !opening && submitted === endpoint ? error : undefined;
+  let hint = t("pipeConnection.hint");
+  if (overLimit) {
+    issue = t(
+      path ? "pipeConnection.pathLimit" : "pipeConnection.nameLimit",
+      vars,
+    );
+  } else if (attempted && !details.valid) {
+    issue = t("pipeConnection.invalid");
+  } else if (path && details.valid) {
+    hint = t(
+      details.length > pipeLimits.macos
+        ? "pipeConnection.linuxOnly"
+        : "pipeConnection.pathLimit",
+      vars,
+    );
+  }
   useUnsavedWork({
     id,
     label: t("pipeConnection.title"),
@@ -42,7 +61,7 @@ export function PipeConnectionParameters({
     event.preventDefault();
     if (opening) return;
     setAttempted(true);
-    if (!validPipeEndpoint(endpoint)) {
+    if (!details.valid) {
       field.current?.focus();
       return;
     }
@@ -75,7 +94,7 @@ export function PipeConnectionParameters({
         }
         role={issue ? "alert" : undefined}
       >
-        {issue ?? t("pipeConnection.hint")}
+        {issue ?? hint}
       </p>
       <Button type="submit" disabled={opening} className="justify-self-end">
         {t(opening ? "workbench.opening" : "workbench.open")}

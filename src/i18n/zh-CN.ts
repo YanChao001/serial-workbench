@@ -3903,7 +3903,14 @@ export const zhCN = {
   "pipeConnection.endpoint": "管道名或套接字路径",
   "pipeConnection.hint":
     "Windows 填管道名，如 swb-test。Linux 和 macOS 填绝对路径，如 /tmp/swb.sock。端点位于 Host 所在计算机。",
-  "pipeConnection.invalid": "请输入 Windows 本机管道名或 Unix 套接字绝对路径。",
+  "pipeConnection.invalid":
+    "Unix 套接字填绝对路径。Windows 只填管道名，使用英文字母、数字、下划线或连字符，首字符之后可用点号。",
+  "pipeConnection.pathLimit":
+    "当前 {count} 个 UTF-8 字节，Host 上限为 macOS {macos} 字节、Linux {linux} 字节。",
+  "pipeConnection.linuxOnly":
+    "当前 {count} 个 UTF-8 字节，适用于 Linux（上限 {linux}）。macOS Host 请缩短至 {macos} 字节以内。",
+  "pipeConnection.nameLimit":
+    "当前 {count} 个字符，Windows 管道名最多 {windows} 个字符。",
   "udpConnection.title": "UDP 数据报",
   "udpConnection.family": "地址族",
   "udpConnection.mode": "模式",
