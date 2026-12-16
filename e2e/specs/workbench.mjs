@@ -26,6 +26,7 @@ import {
   rawRxBytes,
   virtualEchoRawProbe,
 } from "../global-send.mjs";
+import { observeLargeTx } from "../large-tx-observation.ts";
 import { sessionScopes } from "../session-scopes.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
 import {
@@ -1587,21 +1588,7 @@ export function workbenchChecks() {
     );
     await (await sendDraft()).setValue(payload);
     await $("button[aria-label='Send']").waitForEnabled();
-    await browser.execute(() => {
-      const observation = { samples: [], frame: 0, started: performance.now() };
-      window.__workbenchLargeTx = observation;
-      const sample = () => {
-        observation.samples.push({
-          elapsedMs: performance.now() - observation.started,
-          closeDisabled:
-            document.querySelector("button[aria-label='Close session']")
-              ?.disabled ?? true,
-        });
-        if (performance.now() - observation.started < 15000)
-          observation.frame = requestAnimationFrame(sample);
-      };
-      observation.frame = requestAnimationFrame(sample);
-    });
+    await browser.execute(observeLargeTx);
     let failure;
     try {
       await clickEnabled("button[aria-label='Send']");
@@ -1612,9 +1599,17 @@ export function workbenchChecks() {
         );
       });
       const samples = await browser.execute(
-        () => window.__workbenchLargeTx.samples,
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              resolve(window.__workbenchLargeTx.samples),
+            ),
+          ),
       );
-      assert.ok(samples.length > 0, "Close observation did not sample a frame");
+      assert.ok(
+        samples.some((sample) => sample.source === "frame"),
+        "Close observation did not sample a frame",
+      );
       assert.ok(
         samples.every((sample) => !sample.closeDisabled),
         "The large send disabled close",
@@ -1626,8 +1621,7 @@ export function workbenchChecks() {
       try {
         observation = await browser.execute(() => {
           const observation = window.__workbenchLargeTx;
-          cancelAnimationFrame(observation.frame);
-          delete window.__workbenchLargeTx;
+          observation.stop();
           return observation.samples;
         });
         await (await sendDraft()).setValue(retainedDraft);

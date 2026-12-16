@@ -1,5 +1,29 @@
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { observeLargeTx } from "../large-tx-observation";
+
+test("large send observation catches a close lock even between two frames", async ({
+  page,
+}) => {
+  await page.setContent('<button aria-label="Close session">Close</button>');
+  await page.evaluate(observeLargeTx);
+  const samples = await page.evaluate(async () => {
+    const close = document.querySelector("button")!;
+    const observation = window.__workbenchLargeTx!;
+    close.disabled = true;
+    close.disabled = false;
+    await new Promise(requestAnimationFrame);
+    observation.stop();
+    return observation.samples;
+  });
+  expect(samples).toContainEqual(
+    expect.objectContaining({ source: "frame", closeDisabled: false }),
+  );
+  expect(samples).toContainEqual(
+    expect.objectContaining({ source: "mutation", closeDisabled: true }),
+  );
+  expect(await page.evaluate(() => window.__workbenchLargeTx)).toBeUndefined();
+});
 
 test("send descriptions follow the draft without laying out hidden text or taking focus", async ({
   page,
