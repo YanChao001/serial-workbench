@@ -280,17 +280,13 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
             return serde_json::to_value(client.attachment())
                 .map_err(|_| HostError::new("OUTPUT_UNAVAILABLE", "Cannot encode Host context"));
         }
-        Command::Catalog => {
+        Command::Catalog(params) => {
             client
                 .request(RpcRequest::CatalogList(query(
                     &client,
                     id("catalog.list"),
                     host_target(&client),
-                    args::object(CatalogListParams {
-                        page_size: 100.into(),
-                        page_token: None,
-                        catalog_version: None,
-                    })?,
+                    args::object(params)?,
                 )))
                 .await?
         }

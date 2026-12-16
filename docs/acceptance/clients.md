@@ -40,14 +40,18 @@ Native 刷新需观察旧文档被替换，再检查新窗口 IPC 就绪。同�
 
 ## 本机 HTTP 控制
 
-AUTO-12 的 HTTP、WebSocket 和 LAN TCP 使用同一候选。附着拒绝核对 `supportedProtocolVersions` 和 `upgradeTarget`，实际收发比较源 Host、会话代次、游标和原始事件。三类入口使用各自的认证和当前 Host 授权。
+AUTO-12 已通过软件验收。[Windows 虚拟回环](https://github.com/YanChao001/serial-workbench/pull/834)在同一候选验证 HTTP、WebSocket 和 LAN TCP，并对照真实 CLI 与 MCP。正式进程重启及授权保留见[既有进程联测](https://github.com/YanChao001/serial-workbench/pull/56)，双机和发行环境另验。附着拒绝核对 `supportedProtocolVersions` 和 `upgradeTarget`，实际收发比较源 Host、会话代次、游标和原始事件。三类入口使用各自的认证和当前 Host 授权。
 
 ```sh
+cargo build --locked -p serial-workbench-cli -p serial-workbench-mcp --bins
+cargo test --locked -p serial-workbench-host --test client_parity cli_client_and_official_mcp_share_virtual_session_events_and_receipt -- --exact
 cargo test --locked -p serial-workbench-host --test http_control --test browser_pairing -- --test-threads=1
 cargo test --locked -p serial-workbench-host --lib paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_lan
 cargo build --locked -p serial-workbench-host -p serial-workbench-cli --bins
 node e2e/http-control.mjs <Host绝对路径> <CLI绝对路径> <新证据目录>
 ```
+
+真实 CLI、MCP 和 HTTP 连接同一隔离 Host。CLI 按 5 项分页，核对默认首页、版本和动作唯一性。只读 HTTP 与 MCP 能发现公共查询，不能发现发送动作。CLI 取消独占租约后，三方核对原操作的取消终态，再核对同一会话的一笔发送、原始事件和回显。撤销读取权限后各自不能再读该发送回执，CLI 旧页返回 `CATALOG_CHANGED`。
 
 LAN TCP 用 `cargo test --locked -p serial-workbench-host --lib stopped_caller_host_loses_its_interactive_lease_but_owner_settles_independent_tx` 验证双 Host 回环。独占期间取消一笔排队写入，发起人分开读取取消请求与原操作终态，同对端另一客户端不能读取该取消回执。释放后保留下一笔正常写入，两路读取端的原始回显应一致且不含已取消内容。
 

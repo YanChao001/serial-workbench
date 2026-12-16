@@ -24,7 +24,13 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
     let mut peer = HostServer::bind(peer_profile.path()).await.unwrap();
     let owner_operator = operator(&owner, &owner_profile);
     let auth = owner.auth();
-    let host = Host::new(owner.store(), auth.clone()).await.unwrap();
+    let host = Host::with_virtual_test_clock(
+        owner.store(),
+        auth.clone(),
+        Arc::new(crate::clock::SystemClock::new().unwrap()),
+    )
+    .await
+    .unwrap();
     let device = Target {
         host_id: owner.identity().host_id.clone(),
         kind: ResourceKind::try_from("device").unwrap(),

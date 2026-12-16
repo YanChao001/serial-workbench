@@ -123,20 +123,23 @@ impl Cli {
     ) -> RpcReply {
         let target = self.file("query-target.json", target);
         let params = self.file("query-params.json", params);
-        let output = self
-            .run(&[
-                "query",
-                action,
-                "--target-json",
-                target.to_str().unwrap(),
-                "--params-json",
-                params.to_str().unwrap(),
-                "--json",
-            ])
-            .await;
+        self.reply(&[
+            "query",
+            action,
+            "--target-json",
+            target.to_str().unwrap(),
+            "--params-json",
+            params.to_str().unwrap(),
+            "--json",
+        ])
+        .await
+    }
+
+    pub(crate) async fn reply(&self, args: &[&str]) -> RpcReply {
+        let output = self.run(args).await;
         let reply = serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
             panic!(
-                "CLI query {action}: {error}, stderr={}",
+                "CLI {args:?}: {error}, stderr={}",
                 String::from_utf8_lossy(&output.stderr)
             )
         });

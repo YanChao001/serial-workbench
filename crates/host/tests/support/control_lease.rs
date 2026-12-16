@@ -1,38 +1,11 @@
 use super::{query, success};
 use serde_json::{Value, json};
 use serial_workbench_core::*;
-use serial_workbench_host::{Host, ipc::HostServer};
-use std::{sync::Arc, time::Duration};
+#[path = "virtual_host.rs"]
+mod virtual_devices;
+use std::time::Duration;
 use tokio::time::timeout;
-
-struct VirtualOnly;
-
-impl serial_workbench_host::device::DeviceProvider for VirtualOnly {
-    fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
-        Ok(vec![])
-    }
-
-    fn open(
-        &self,
-        _: &DeviceDescriptor,
-        _: &SerialConfiguration,
-    ) -> BackendResult<Box<dyn Transport>> {
-        panic!("only Virtual Echo is available")
-    }
-}
-
-pub(super) async fn virtual_host(server: &HostServer) -> Arc<Host> {
-    Arc::new(
-        Host::with_device_provider(
-            server.store(),
-            server.auth(),
-            Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap()),
-            Arc::new(VirtualOnly),
-        )
-        .await
-        .unwrap(),
-    )
-}
+pub(super) use virtual_devices::virtual_host;
 
 pub(super) fn call(attachment: &AttachResult, target: Target, action: &str, params: Value) -> Call {
     let query = query(attachment, target, action, params);

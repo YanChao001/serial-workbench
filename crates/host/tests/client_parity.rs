@@ -7,7 +7,13 @@ use serial_workbench_host::{Host, ipc::HostServer};
 use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 use tokio::{process::Command, sync::oneshot, time::timeout};
 
+#[path = "client_parity/control.rs"]
+mod control;
+#[path = "support/http_api.rs"]
+mod http_api;
 mod support;
+#[path = "support/virtual_host.rs"]
+mod virtual_devices;
 
 #[path = "support/lan_route.rs"]
 mod lan_route;
@@ -135,40 +141,33 @@ impl Cli {
         }
     }
 
-    async fn settled(&self, operation: &Operation) -> Operation {
+    async fn wait_for(&self, op: &Operation, ready: impl Fn(&Operation) -> bool) -> Operation {
         timeout(Duration::from_secs(15), async {
             loop {
-                let reply = self
-                    .json(&[
-                        "operation",
-                        "get",
-                        operation.operation_id.as_str(),
-                        "--json",
-                    ])
-                    .await;
-                let RpcResult::Operation(result) = success(serde_json::from_value(reply).unwrap())
-                else {
-                    panic!("Expected CLI operation.get result")
-                };
-                if !matches!(
-                    result.operation.state,
-                    OperationState::Queued
-                        | OperationState::Running
-                        | OperationState::CancelRequested
-                ) {
-                    assert_eq!(
-                        result.operation.state,
-                        OperationState::Succeeded,
-                        "{:?}",
-                        result.operation
-                    );
-                    return result.operation;
+                let value = control::operation(
+                    self.reply(&["operation", "get", op.operation_id.as_str(), "--json"])
+                        .await,
+                );
+                assert_eq!(value.operation_id, op.operation_id);
+                if value.state.is_terminal() || ready(&value) {
+                    return value;
                 }
-                tokio::time::sleep(Duration::from_millis(5)).await;
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await
-        .expect("CLI operation did not finish")
+        .expect("CLI operation did not reach expected state")
+    }
+
+    async fn settled(&self, op: &Operation) -> Operation {
+        let result = self.wait_for(op, |_| false).await;
+        assert_eq!(
+            result.state,
+            OperationState::Succeeded,
+            "{:?}",
+            result.error
+        );
+        result
     }
 }
 
@@ -194,12 +193,13 @@ async fn cli_client_and_official_mcp_share_virtual_session_events_and_receipt() 
     let operator = auth
         .authenticate_user_control(&id("parity-local-user"), &control)
         .unwrap();
-    let host = Host::new(server.store(), auth.clone()).await.unwrap();
+    let entry = server.enable_http_control().await.unwrap();
+    let host = virtual_devices::virtual_host(&server).await;
     let handler = host.clone();
     let (stop, done) = oneshot::channel();
     let mut running = tokio::spawn(async move {
         server
-            .serve_until(Arc::new(handler), async {
+            .serve_until(handler, async {
                 let _ = done.await;
             })
             .await
@@ -234,6 +234,7 @@ async fn cli_client_and_official_mcp_share_virtual_session_events_and_receipt() 
                 vec!["device.modify".into(), "content.read".into()],
             ),
             ("serial-workbench-mcp", vec!["content.read".into()]),
+            (entry.client_id.as_str(), vec!["content.read".into()]),
         ] {
             auth.authorize(
                 &operator,
@@ -287,25 +288,8 @@ async fn cli_client_and_official_mcp_share_virtual_session_events_and_receipt() 
             sdk_sender.send((sdk, stderr)).is_ok(),
             "SDK cleanup receiver dropped"
         );
-        let tools = peer.list_tools(None).await.unwrap();
-        for name in [
-            "swb_session_x2E_get",
-            "swb_stream_x2E_read",
-            "swb_operation_x2E_get",
-        ] {
-            assert!(
-                tools.tools.iter().any(|tool| tool.name == name),
-                "Missing discoverable {name}"
-            );
-        }
-        assert!(
-            !tools
-                .tools
-                .iter()
-                .any(|tool| tool.name == "swb_session_x2E_tx"),
-            "MCP has no device.modify grant"
-        );
-
+        let web = control::Http::attach(entry, &host_target).await;
+        let first_page = control::compare_catalogs(&cli, &web, &host_target, &peer).await;
         let device = Target {
             kind: ResourceKind::try_from("device").unwrap(),
             id: id("virtual:echo"),
@@ -362,6 +346,7 @@ async fn cli_client_and_official_mcp_share_virtual_session_events_and_receipt() 
         assert_eq!(cli_snapshot.configuration, SerialConfiguration::default());
         assert_eq!(cli_snapshot.state, SessionState::Open);
 
+        control::cancel_lease(&cli, &web, &peer, &session).await;
         let tx_request = request_id();
         let accepted = cli
             .invoke(
@@ -440,6 +425,10 @@ async fn cli_client_and_official_mcp_share_virtual_session_events_and_receipt() 
         else {
             panic!("CLI raw stream.read")
         };
+        assert_eq!(
+            web.read(&session, read_params.clone()).await.unwrap(),
+            direct_read
+        );
         let mcp_read: StreamReadResult = serde_json::from_value(structured(
             tool(&peer, "swb_stream_x2E_read", &session, read_params).await,
         ))
@@ -549,6 +538,20 @@ async fn cli_client_and_official_mcp_share_virtual_session_events_and_receipt() 
             mcp_operation.operation, tx,
             "MCP with current session read rights sees the full original CLI Operation"
         );
+        assert_eq!(web.operation(&tx).await.unwrap(), tx);
+        auth.revoke(
+            &operator,
+            RevokeParams {
+                actor_id: web.actor.actor_id.clone(),
+                permissions: vec!["content.read".into()],
+                targets: vec![session.clone()],
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            web.operation(&tx).await.unwrap_err().code,
+            "PERMISSION_DENIED"
+        );
         auth.revoke(
             &operator,
             RevokeParams {
@@ -580,6 +583,16 @@ async fn cli_client_and_official_mcp_share_virtual_session_events_and_receipt() 
             "MCP cannot read the retained TX Operation after session content.read is revoked"
         );
 
+        auth.revoke(
+            &operator,
+            RevokeParams {
+                actor_id: cli_actor,
+                permissions: vec!["content.read".into()],
+                targets: vec![session.clone()],
+            },
+        )
+        .unwrap();
+        control::check_revoked(&cli, &first_page, &tx).await;
         let close = cli
             .invoke("session.close", &session, json!({}), &request_id())
             .await;
