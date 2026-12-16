@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type {
+  RawEvent,
   SessionAnnotation,
   StreamItem,
   Target,
@@ -19,28 +20,38 @@ export function parseDiagnosis(text: string) {
   if (!text.startsWith(prefix)) return;
   try {
     const value: unknown = JSON.parse(text.slice(prefix.length));
-    if (
-      value &&
-      typeof value === "object" &&
-      Object.keys(value).length === 2 &&
-      "cause" in value &&
-      nonblank(value.cause) &&
-      "steps" in value &&
-      Array.isArray(value.steps) &&
-      value.steps.length > 0 &&
-      value.steps.length <= 5 &&
-      value.steps.every(nonblank)
-    )
-      return { cause: value.cause, steps: value.steps };
+    return diagnosisFields(value);
   } catch {
     // Unrecognized annotations remain plain text.
   }
 }
+export function diagnosisFields(value: unknown) {
+  if (
+    value &&
+    typeof value === "object" &&
+    Object.keys(value).length === 2 &&
+    "cause" in value &&
+    nonblank(value.cause) &&
+    "steps" in value &&
+    Array.isArray(value.steps) &&
+    value.steps.length > 0 &&
+    value.steps.length <= 5 &&
+    value.steps.every(nonblank)
+  )
+    return { cause: value.cause, steps: value.steps };
+}
 
 export function AnnotationText({ text }: { text: string }) {
-  const { t } = useI18n();
   const diagnosis = parseDiagnosis(text);
   if (!diagnosis) return <bdi>{text}</bdi>;
+  return <DiagnosisText diagnosis={diagnosis} />;
+}
+export function DiagnosisText({
+  diagnosis,
+}: {
+  diagnosis: NonNullable<ReturnType<typeof diagnosisFields>>;
+}) {
+  const { t } = useI18n();
   return (
     <span className="grid min-w-0 gap-1 wrap-anywhere">
       <span>
@@ -166,28 +177,9 @@ function Evidence({
     entry.event.sessionId === target.sessionId &&
     entry.event.sessionEpoch === target.sessionEpoch;
   const item = index === undefined ? undefined : items[index];
-  if (
-    item?.kind === "source" &&
-    matches(item) &&
-    (item.event.kind === "rx" || item.event.kind === "tx")
-  ) {
-    const { byteStart, byteEnd, bytesBase64 } = item.event.payload;
-    const length = BigInt(byteEnd) - BigInt(byteStart);
-    const bytes = sliceRawBytes(
-      bytesBase64,
-      length,
-      0,
-      Math.min(64, Number(length)),
-    );
-    if (bytes)
-      return (
-        <code className="block py-2">
-          {item.event.kind.toUpperCase()} [{byteStart}, {byteEnd}) ·{" "}
-          {formatHex(bytes)}
-          {length > 64n ? " …" : ""}
-        </code>
-      );
-  }
+  const preview =
+    item?.kind === "source" && matches(item) && rawSample(item.event);
+  if (preview) return <code className="block py-2">{preview}</code>;
   return (
     <div>
       <Button
@@ -202,4 +194,18 @@ function Evidence({
       )}
     </div>
   );
+}
+export function rawSample(event: RawEvent) {
+  if (event.kind === "rx" || event.kind === "tx") {
+    const { byteStart, byteEnd, bytesBase64 } = event.payload;
+    const length = BigInt(byteEnd) - BigInt(byteStart);
+    const bytes = sliceRawBytes(
+      bytesBase64,
+      length,
+      0,
+      Math.min(64, Number(length)),
+    );
+    if (bytes?.length)
+      return `${event.kind.toUpperCase()} [${byteStart}, ${byteEnd}) · ${formatHex(bytes)}${length > 64n ? " …" : ""}`;
+  }
 }

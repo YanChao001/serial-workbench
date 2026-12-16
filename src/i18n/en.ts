@@ -806,6 +806,17 @@ export const en = {
   "workbench.captureProvenance.sampleClock": "Sample clock",
   "workbench.captureProvenance.unread": "Record body not loaded.",
   "workbench.captureFirstRecord": "First displayed record",
+  "workbench.captureDiagnosis": "Log diagnosis",
+  "workbench.diagnosisImportHint":
+    "Paste the assistant’s JSON. Verify the sample against the current recording before reviewing the suggested checks.",
+  "workbench.diagnosisJson": "Diagnosis JSON",
+  "workbench.diagnosisVerify": "Verify sample",
+  "workbench.diagnosisMismatch":
+    "Check the diagnosis format, recording, fingerprint and record number. Only inline RX, TX and redacted text are supported.",
+  "workbench.diagnosisReadError":
+    "Cannot reread the recording. Check access and reopen it.",
+  "workbench.diagnosisPartial":
+    "Recording incomplete or discontinuous. Missing data cannot establish device loss.",
   "workbench.captureTail": "Recording",
   "workbench.captureRedacted": "Redacted text",
   "workbench.captureRedactedGap": "Recording gap",
