@@ -35,6 +35,8 @@ import {
 import { spectrumAction } from "./spectrum-report";
 import { windowsAction } from "./windows-report";
 
+import { espTraceAction, espTracePackage } from "./esp-trace-report";
+const EspTrace = lazy(() => import("./esp-trace"));
 const XyAnalysis = lazy(() => import("./xy-analysis"));
 const SpectrumAnalysis = lazy(() => import("./spectrum-analysis"));
 const WindowStatistics = lazy(() => import("./window-statistics"));
@@ -215,6 +217,33 @@ export function PackageDetails({
           archiveSha256={archiveSha256}
           views={manifest.contributes.views}
         />
+      ) : null}
+
+      {manifest &&
+      runtime &&
+      !blocked &&
+      enabled &&
+      executionApproved &&
+      (!connection.browser || verified) &&
+      phase === "active" &&
+      id === espTracePackage &&
+      verified &&
+      manifest.contributes.actions.some(
+        (action) =>
+          action.actionId === espTraceAction &&
+          action.targetKinds.includes("host"),
+      ) ? (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <EspTrace
+            key={JSON.stringify([
+              connection.generation,
+              archiveSha256,
+              runtime.generation,
+            ])}
+            target={connection.hostTarget}
+            archiveSha256={archiveSha256}
+          />
+        </Suspense>
       ) : null}
 
       {manifest &&
