@@ -284,3 +284,68 @@ test("quick actions save both views and close views without closing the serial s
     [],
   );
 });
+
+for (const action of [
+  "New view",
+  "Close view",
+  "Close other views",
+  "Close all views",
+]) {
+  test(`quick action ${action} returns keyboard focus to the visible workspace`, async ({
+    page,
+  }) => {
+    const { tabs, command } = await openViewCommands(page);
+    if (action !== "New view") {
+      await page.getByRole("button", { name: "New view", exact: true }).click();
+      await expect(tabs).toHaveCount(2);
+    }
+    await page
+      .getByRole("textbox", { name: "Send draft", exact: true })
+      .focus();
+    await command(action);
+    await expect(tabs).toHaveCount(
+      action === "New view" ? 2 : action === "Close all views" ? 0 : 1,
+    );
+    if (action === "Close all views")
+      await expect(
+        page.getByRole("combobox", { name: "Choose device" }),
+      ).toBeFocused();
+    else await expect(page.getByRole("tab", { selected: true })).toBeFocused();
+    if (action === "Close view") {
+      await page
+        .getByRole("textbox", { name: "Send draft", exact: true })
+        .focus();
+      await command("Close view");
+      await expect(tabs).toHaveCount(0);
+      await expect(
+        page.getByRole("combobox", { name: "Choose device" }),
+      ).toBeFocused();
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("workspace menu returns keyboard focus after closing other views and all views", async ({
+  page,
+}) => {
+  const { tabs } = await openViewCommands(page);
+  await page
+    .getByRole("button", { name: "New view", exact: true })
+    .press("Enter");
+  await expect(tabs.nth(1)).toBeFocused();
+  const menu = page.getByRole("button", {
+    name: "Workspace menu",
+    exact: true,
+  });
+  for (const name of ["Close other views", "Close all views"]) {
+    await menu.press("Enter");
+    await page.getByRole("menuitem", { name, exact: true }).press("Enter");
+    if (name === "Close other views") await expect(tabs).toBeFocused();
+    else
+      await expect(
+        page.getByRole("combobox", { name: "Choose device" }),
+      ).toBeFocused();
+  }
+});

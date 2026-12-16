@@ -3624,7 +3624,11 @@ export function WorkspaceLayout({
                   sessionId,
                   source: device ? { device, session } : selectedTab?.source,
                 };
+                focusRevision.current++;
+                setFollowing(false);
+                setDeviceChoice(undefined);
                 setViews({ tabs: [...tabs, tab], selected: tab.id });
+                return tab.id;
               }
             }}
           />
