@@ -329,6 +329,14 @@ it("aborts replaced requests, keeps only the selected verified prefix and hides 
   expect(screen.queryByRole("radio", { name: "HEX" })).not.toBeInTheDocument();
   await act(async () => calls.at(-1)!.resolve(tail("B")));
   expect(await screen.findByRole("radio", { name: "HEX" })).toBeChecked();
+  const trigger = screen.getByRole("button", {
+    name: labels.captureTail + " · " + labels.expand,
+  });
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(trigger);
+  expect(
+    await screen.findByRole("dialog", { name: labels.captureTail }),
+  ).toBeVisible();
   view.unmount();
   expect(calls.at(-1)?.signal?.aborted).toBe(true);
 });
