@@ -20,7 +20,7 @@ import {
   ProtocolFieldError,
   type FieldReading,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
-import type { FramingFrame } from "./framing-model";
+import { frameId, type FramingFrame } from "./framing-model";
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { FieldChart } from "./field-chart";
@@ -79,10 +79,6 @@ function definitionIssue(error: unknown): NonNullable<Attempt["error"]> {
     position:
       error instanceof ProtocolDefinitionError ? error.position : undefined,
   };
-}
-
-function frameId(frame: FramingFrame) {
-  return `${frame.eventStart}:${frame.byteStart}`;
 }
 
 export default function ProtocolFieldPreview({

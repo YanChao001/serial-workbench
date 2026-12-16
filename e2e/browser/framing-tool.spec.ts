@@ -612,6 +612,33 @@ test("long framing results keep a summary and render only the requested preview 
   expect(await scans()).toBe(1);
   await expect(results.getByText("DE AD", { exact: true })).toBeVisible();
   await expect(results).not.toContainText("A1 A1");
+  const escapes = dialog.getByText(en["workbench.escape.title"], {
+    exact: true,
+  });
+  await escapes.click();
+  const importFrame = dialog.getByRole("combobox", {
+    name: en["workbench.escape.sample"],
+  });
+  await importFrame.click();
+  await page
+    .getByRole("option", {
+      name: `Bytes [${start + 600n}, ${start + 602n})`,
+      exact: true,
+    })
+    .click();
+  const escapedInput = dialog.getByRole("textbox", {
+    name: en["workbench.escape.input"],
+  });
+  await expect(escapedInput).toHaveValue("DE AD");
+  await expect(importFrame).toBeDisabled();
+  await dialog
+    .getByRole("button", { name: en["workbench.escape.encode"] })
+    .click();
+  await expect(
+    dialog.getByRole("textbox", { name: en["workbench.escape.output"] }),
+  ).toHaveValue("C0 DE AD C0");
+  await escapedInput.clear();
+  await escapes.click();
   const summary = results.getByText("Long record · 600 B", { exact: true });
   await expect(summary).toBeVisible();
   await summary.press("Enter");
@@ -2770,6 +2797,80 @@ test("Modbus simulator retains a successful write across requests and resets to 
   await request.fill(read);
   await simulate.click();
   await expect(response).toHaveText("00 02 00 00 00 05 01 03 02 00 00");
+});
+
+test("SLIP and DLE escape binary samples offline and locate bad escapes", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page
+    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.tools.framing"],
+  });
+  await dialog.getByText(en["workbench.escape.title"], { exact: true }).click();
+  const input = dialog.getByRole("textbox", {
+    name: en["workbench.escape.input"],
+  });
+  const output = dialog.getByRole("textbox", {
+    name: en["workbench.escape.output"],
+  });
+  const decode = dialog.getByRole("button", {
+    name: en["workbench.escape.decode"],
+  });
+  await input.fill("00 C0 DB FF");
+  await dialog
+    .getByRole("button", { name: en["workbench.escape.encode"] })
+    .click();
+  await expect(output).toHaveValue("C0 00 DB DC DB DD FF C0");
+  await expect(output).not.toBeEditable();
+  await input.fill(await output.inputValue());
+  await decode.click();
+  await expect(output).toHaveValue("00 C0 DB FF");
+
+  await input.fill("C0 01 C0\nDBDC 02 C0");
+  await decode.click();
+  await expect(output).toHaveValue("01");
+  await dialog
+    .getByRole("combobox", { name: en["workbench.escape.frame"] })
+    .click();
+  await page
+    .getByRole("option", { name: "#2 · Bytes [3, 7)", exact: true })
+    .click();
+  await expect(output).toHaveValue("C0 02");
+  await dialog
+    .getByRole("button", { name: en["workbench.escape.locate"] })
+    .click();
+  expect(
+    await input.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toBe("DBDC 02 C0");
+  await input.fill("C0 DB 00 C0");
+  await decode.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(output).toHaveCount(0);
+  await expect(input).toBeFocused();
+  expect(
+    await input.evaluate((element: HTMLTextAreaElement) =>
+      element.value.slice(element.selectionStart, element.selectionEnd),
+    ),
+  ).toBe("00");
+
+  await dialog
+    .getByRole("combobox", { name: en["workbench.escape.protocol"] })
+    .click();
+  await page.getByRole("option", { name: "DLE STX/ETX", exact: true }).click();
+  await input.fill("10 02 41 10 10 10 03");
+  await decode.click();
+  await expect(output).toHaveValue("41 10");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("NMEA verifies mixed samples and locates raw fields and checksum errors", async ({

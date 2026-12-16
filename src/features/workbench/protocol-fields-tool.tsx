@@ -21,6 +21,7 @@ const ModbusServerTool = lazy(() => import("./modbus-server-tool"));
 const ModbusTraceTool = lazy(() => import("./modbus-trace-tool"));
 const ModbusTimelineTool = lazy(() => import("./modbus-timeline-tool"));
 const ModbusRegisterTool = lazy(() => import("./modbus-register-tool"));
+const EscapedFrameTool = lazy(() => import("./escaped-frame-tool"));
 const NmeaTool = lazy(() => import("./nmea-tool"));
 const AtTool = lazy(() => import("./at-tool"));
 
@@ -50,6 +51,7 @@ export function ProtocolFieldsTool({
   onRevealSource?: ChartSourceReveal;
 }) {
   const { t } = useI18n();
+  const [loadedEscapes, loadEscapes] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
@@ -100,6 +102,21 @@ export function ProtocolFieldsTool({
         />
       ) : null}
       <ModbusServerTool access={modbusSlave} />
+      <details
+        className="border-t pt-3"
+        onToggle={(event) => {
+          if (event.currentTarget.open) loadEscapes(true);
+        }}
+      >
+        <summary className="cursor-pointer text-sm font-medium">
+          {t("workbench.escape.title")}
+        </summary>
+        {loadedEscapes && (
+          <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+            <EscapedFrameTool frames={frames} />
+          </Suspense>
+        )}
+      </details>
       <NmeaTool />
       <AtTool />
     </Suspense>

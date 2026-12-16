@@ -258,6 +258,10 @@ export type FramingFrame = {
   eventStart: string;
   eventEnd: string;
 };
+export function frameId(frame: FramingFrame) {
+  return `${frame.eventStart}:${frame.byteStart}`;
+}
+
 export type FramingPage = {
   frames: FramingFrame[];
   incompleteBytes: number;

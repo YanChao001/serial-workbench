@@ -8,7 +8,7 @@
 
 [协议学习模式](#协议学习模式proto-12fut-05) · [字段标定](#字段标定proto-16) · [Modbus 报文模板](#modbus-报文模板proto-04proto-20) · [Modbus 从站模拟](#modbus-从站模拟proto-17proto-20) · [Modbus 主站事务参考动作](#modbus-主站事务参考动作proto-09proto-17proto-20)
 
-[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
+[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [SLIP 与 DLE](#slip-与-dleproto-04) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
 
 ## 通用分帧（PROTO-01）
 
@@ -360,6 +360,16 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 用 `pnpm test:browser e2e/browser/framing-tool.spec.ts --grep "register meters"` 验证两个独立浏览器上下文。主动端读取 FC03，受控 Host 夹具把请求、父子操作与结果文件转给只读端，分别先送原始流和先送操作列表。两端都应从 75 更新到 96，只读端不提交事务或 TX。
 
 另用固定 Node 在隔离配置下运行 `cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture`。真实 Host 加载随包 Modbus 插件，第二个只读用户从操作投影发现同会话的两级操作，核对原始 TX、RX 及结果文件。受控 TCP 对端只收到一次 FC03，事务号 17，读数 4660。双浏览器和真实 Host 分层验证，两个原生窗口直连同一 Host、物理设备和跨平台另验。
+
+## SLIP 与 DLE（PROTO-04）
+
+在工作台「协议分帧 → SLIP 与 DLE 帧」输入 HEX，或在输入框为空时从当前分帧页导入样本。导入后是独立草稿。工具离线封装载荷、拆解完整帧，不需要硬件，不自动发送。单帧载荷限 4096 字节，拆帧输入限 16384 字节、64 帧。
+
+- [SLIP](https://www.rfc-editor.org/rfc/rfc1055.html) 用 `C0` 分隔。封装 `00 C0 DB FF` 得到 `C0 00 DB DC DB DD FF C0`。拆帧允许省略前导分隔符，忽略空分隔。仅处理字节封装，不验证 IP 内容。
+- DLE 采用 STX/ETX 双写变体。`10 02 41 10 10 10 03` 拆出 `41 10`。设备另附长度、校验或使用其他转义时，按对应变体处理。
+- 多帧拆解后选择帧并定位原文。范围按输入字节计，从零开始，含帧尾、不含结束偏移。坏转义选中错误字节，缺尾时光标停在末端，整次结果清空。
+
+用 `pnpm exec vitest run escaped-frame` 验证全字节往返和长度边界，用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "SLIP and DLE|long framing results"` 复验导入、原文定位和零发送。工作台使用 SDK 参考模块，当前签名包未新增后台动作。模板筛选、MIDI、DMX512 和 S.Bus 仍待接入。
 
 ## NMEA 0183 报文模板（PROTO-04）
 
