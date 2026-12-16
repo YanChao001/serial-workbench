@@ -11,7 +11,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { serveSuiteHostRestarts, waitForSuiteHost } from "./suite-host.mjs";
+import { spawnOwned } from "./process.mjs";
+import {
+  probeSuiteCatalog,
+  serveSuiteHostRestarts,
+  waitForSuiteHost,
+} from "./suite-host.mjs";
 
 test("suite restarts are serialized and duplicate requests never start another Host", async (t) => {
   const base = realpathSync(tmpdir());
@@ -85,4 +90,62 @@ test("suite readiness requires discovery to name the owned Host and refuses earl
     waitForSuiteHost(host, profile, controller.signal),
     /suite cancelled/,
   );
+});
+
+test("catalog readiness repeats only a structured catalog change on the same Host", async (t) => {
+  const base = realpathSync(tmpdir());
+  const profile = mkdtempSync(join(base, "suite-catalog-"));
+  t.after(() => {
+    assert.equal(dirname(profile), base);
+    rmSync(profile, { recursive: true, force: true });
+  });
+  mkdirSync(join(profile, "host-v0"));
+  const discovery = join(profile, "host-v0", "discovery.json");
+  const host = { state: { done: false }, child: { pid: process.pid } };
+  const changed = JSON.stringify({
+    ok: false,
+    error: { code: "CATALOG_CHANGED", retryable: false },
+  });
+  async function run(outputs, { code = 4, replace = false } = {}) {
+    writeFileSync(discovery, JSON.stringify(host.child));
+    const calls = [];
+    try {
+      await probeSuiteCatalog(
+        host,
+        profile,
+        AbortSignal.timeout(10000),
+        (attempt) => {
+          calls.push(attempt);
+          if (replace)
+            writeFileSync(discovery, JSON.stringify({ pid: process.pid + 1 }));
+          const output = outputs[attempt];
+          return spawnOwned(
+            process.execPath,
+            [
+              "-e",
+              "console.log(process.argv[1]); process.exitCode=Number(process.argv[2])",
+              output ?? '{"ok":true}',
+              String(output ? code : 0),
+            ],
+            { logPath: join(profile, `probe-${attempt}.log`) },
+          );
+        },
+      );
+    } finally {
+      assert.equal(calls.length, outputs.length);
+    }
+  }
+  await run([changed, undefined]);
+  assert.match(
+    readFileSync(join(profile, "probe-0.log"), "utf8"),
+    /CATALOG_CHANGED/,
+  );
+  await assert.rejects(run([changed, changed, changed]), /退出（4）/);
+  await assert.rejects(run([changed], { code: 3 }), /退出（3）/);
+  await assert.rejects(run([changed], { replace: true }), /unexpected Host/);
+  await assert.rejects(
+    run([changed.replace("CATALOG_CHANGED", "EPOCH_MISMATCH")]),
+    /退出（4）/,
+  );
+  await assert.rejects(run(["CATALOG_CHANGED"]), /退出（4）/);
 });
