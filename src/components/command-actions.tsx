@@ -1,5 +1,4 @@
 import { Command, defaultFilter } from "cmdk";
-import { useState } from "react";
 import { PluginCommands } from "@/features/plugins/plugin-commands";
 import { SearchIcon } from "lucide-react";
 import { commandAvailable, type CommandGroup } from "@/commands/types";
@@ -26,7 +25,6 @@ export default function CommandActions({
 }) {
   const { t } = useI18n();
   const { commands, execute, setPaletteOpen } = context;
-  const [query, setQuery] = useState("");
   const visible = commands.filter(
     (command) =>
       command.id !== "command-palette" &&
@@ -60,8 +58,6 @@ export default function CommandActions({
             aria-hidden="true"
           />
           <Command.Input
-            value={query}
-            onValueChange={setQuery}
             data-surface="transparent"
             className="w-full min-w-0 bg-transparent pl-9 outline-none"
             aria-label={t("commands.title")}

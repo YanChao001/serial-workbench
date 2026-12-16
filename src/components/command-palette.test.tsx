@@ -69,6 +69,25 @@ function Palette({
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
+it("filters without reevaluating command availability on every keystroke", async () => {
+  const user = userEvent.setup();
+  const available = vi.fn(() => true);
+  const registered = commands.map((command) =>
+    command.id === "settings" ? { ...command, available } : command,
+  );
+  render(<Palette registered={registered} />);
+  const input = await screen.findByRole("combobox", { name: "Quick actions" });
+  expect(available).toHaveBeenCalled();
+  available.mockClear();
+  await user.type(input, "Settings");
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  await user.clear(input);
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  expect(available).not.toHaveBeenCalled();
+  await user.type(input, "Registered action{Enter}");
+  expect(execute).toHaveBeenCalledExactlyOnceWith("registered-command");
+});
+
 it("filters registered application actions", async () => {
   render(<Palette />);
   fireEvent.change(
