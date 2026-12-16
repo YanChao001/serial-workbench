@@ -143,6 +143,10 @@ test("Rust job keeps separate standard and extended budgets on all four runners"
 test("the native matrix exercises local pipes on each Host platform", () => {
   assert.match(
     job("rust"),
+    /pnpm build:web[\s\S]*?pnpm plugin-sdk:fixture[\s\S]*?--test client_parity node_transport::paired_browser_opens_installed_pipe -- --ignored --exact --nocapture/,
+  );
+  assert.match(
+    job("rust"),
     / +name: 本机管道与 Unix 域套接字（CONN-15）\n\s+run: node --test scripts\/reference-pipe\.test\.mjs/,
   );
 });

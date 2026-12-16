@@ -244,7 +244,9 @@ Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/
 
 [管道脚本联测](../../crates/host/src/node_actions/trusted_script_tests.rs)使用固定 Node，按下方脚本入口运行 `native_node_signed_user_script_records_local_pipe_exchange`。测试把已配对的 SDK 传输通道交给 Host 测试打开器。操作员注册临时录制，客户端普通身份获准写入该目标。确认脚本只发一次 `00 FF`，独立管道对端返回 `81`。封存后用回放读取器核对指纹、完整性、连续性、唯一发送意图与已接纳回执、实际 RX 及对端关闭。
 
-候选 `1a428d62` 的 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523359)、[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523571) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523424) 均通过管道 SDK 与 Host 联测。[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49733169711/job/153204067113) 在 `c5f8362f` 通过 Host 联测。Windows 用命名管道，Unix 用域套接字。签名安装后仍需从工作台发现插件，由真实 Host 打开和关闭。
+候选 `1a428d62` 的 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523359)、[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523571) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523424) 均通过管道 SDK 与 Host 联测。[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49733169711/job/153204067113) 在 `c5f8362f` 通过 Host 联测。Windows 用命名管道，Unix 用域套接字。[安装后工作台联测](../../crates/host/tests/client_parity/paired_pipe.rs)在 Windows x64 通过。隔离 Host 仅启用虚拟设备和插件，安装测试签名的管道包后，配对浏览器从设备目录选中该提供方并只提交一次端点。独立对端收到 `PIPE-PING`，接收区显示 `PIPE-PONG`，关闭会话后对端收到 EOF。Linux 与双架构 macOS 的安装后浏览器路径随四目标 CI 复验。
+
+复验时准备固定 Node 和无头 Chromium，设置 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `pnpm build:web`、`pnpm plugin-sdk:fixture` 和 `cargo test --locked -p serial-workbench-host --test client_parity node_transport::paired_browser_opens_installed_pipe -- --ignored --exact --nocapture`。Windows 用随机命名管道，Unix 用临时目录下的域套接字。
 
 文件回放用 `e2e/browser/replay-layout.spec.ts` 核对只读边界。读取后仍可编辑草稿，Ctrl+Enter 保留草稿且不写入，发送与发送文件按钮说明只读原因。可以复制和定位原始字节。检查没有发起连接或写请求。向独立目标重放另见 `replay-transmit.spec.ts`。
 
