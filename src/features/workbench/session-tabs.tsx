@@ -215,7 +215,7 @@ export function SessionTabs({
   name: (tab: SessionTab) => string;
   status: (tab: SessionTab) => SessionTabStatus | undefined;
   onSelect: (id: string) => void;
-  onDuplicate: () => void;
+  onDuplicate: () => string | undefined;
   onClose?: (id: string, neighbor?: string) => void;
   onEmptyFocus?: () => void;
 }) {
@@ -224,7 +224,8 @@ export function SessionTabs({
       tabs.map((tab) => ({ value: tab.id, label: name(tab) })),
     ).map((item) => [item.value, item.label]),
   );
-  const pendingFocus = useRef<string | null>(null);
+  const context = useContext(CommandsContext);
+  const pendingFocus = useRef<{ id: string; palette: boolean } | null>(null);
   const tablist = useRef<HTMLDivElement | null>(null);
   // 从命令、工具或新建视图切换时，仅滚动标签栏，不抢走编辑器焦点。
   useLayoutEffect(() => {
@@ -240,19 +241,30 @@ export function SessionTabs({
 
   useEffect(() => {
     if (pendingFocus.current === null) return;
-    const index = tabs.findIndex((tab) => tab.id === pendingFocus.current);
+    const { id, palette } = pendingFocus.current;
+    const index = tabs.findIndex((tab) => tab.id === id);
     pendingFocus.current = null;
-    if (index >= 0) document.getElementById(`${panelId}-tab-${index}`)?.focus();
-    else if (tablist.current) tablist.current.focus();
+    if (index >= 0) {
+      const target = document.getElementById(`${panelId}-tab-${index}`);
+      if (palette && context?.paletteReturnFocus)
+        context.paletteReturnFocus.current = target;
+      else target?.focus();
+    } else if (tablist.current) tablist.current.focus();
     else onEmptyFocus?.();
-  }, [tabs, panelId, onEmptyFocus]);
+  }, [tabs, panelId, onEmptyFocus, context?.paletteReturnFocus]);
   function close(tabId: string) {
     const index = tabs.findIndex((tab) => tab.id === tabId);
     const neighbor = (tabs[index + 1] ?? tabs[index - 1])?.id;
-    pendingFocus.current = neighbor ?? "";
+    pendingFocus.current = {
+      id: neighbor ?? "",
+      palette: !!context?.paletteOpen,
+    };
     onClose?.(tabId, neighbor);
   }
-  const context = useContext(CommandsContext);
+  function duplicate() {
+    const id = onDuplicate();
+    if (id) pendingFocus.current = { id, palette: !!context?.paletteOpen };
+  }
   const register = context?.register;
   const canNavigate = tabs.length > 1;
   function navigate(offset: number) {
@@ -268,9 +280,9 @@ export function SessionTabs({
   }
   const duplicateEnabled = !!selected && canDuplicate !== false;
   const closeEnabled = !!selected && !!onClose;
-  const actions = useRef({ onDuplicate, close, navigate });
+  const actions = useRef({ duplicate, close, navigate });
   useLayoutEffect(() => {
-    actions.current = { onDuplicate, close, navigate };
+    actions.current = { duplicate, close, navigate };
   });
   useLayoutEffect(() => {
     if (!register || !commandScope || !selected) return;
@@ -286,7 +298,7 @@ export function SessionTabs({
         labelKey: "commands.groupTools",
         label: labels.duplicateView,
         icon: Plus,
-        run: () => actions.current.onDuplicate(),
+        run: () => actions.current.duplicate(),
       });
     if (closeEnabled)
       commands.push({
@@ -412,7 +424,7 @@ export function SessionTabs({
       <WorkbenchIconButton
         label={labels.duplicateView}
         disabled={!duplicateEnabled}
-        onClick={onDuplicate}
+        onClick={duplicate}
       >
         <Plus aria-hidden="true" />
       </WorkbenchIconButton>

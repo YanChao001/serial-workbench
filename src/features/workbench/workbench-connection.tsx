@@ -251,6 +251,16 @@ export function WorkbenchConnection({
   }, [disabled, onDeviceListOpenChange]);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const menuOpensDialog = useRef(false);
+  const menuViewFocus = useRef<HTMLElement | null>(null);
+  function closeFocusTarget(id: string) {
+    return (
+      header.current?.querySelector<HTMLElement>(
+        id === "closeOtherViews"
+          ? '.workbench-view-tabs [role="tab"][aria-selected="true"]'
+          : ".workbench-device-select:not(:disabled)",
+      ) ?? null
+    );
+  }
   const commands = useContext(CommandsContext);
   const register = commands?.register;
   const paletteReturnFocus = commands?.paletteReturnFocus;
@@ -389,11 +399,16 @@ export function WorkbenchConnection({
         labelKey: "commands.groupTools",
         label,
         icon,
-        run,
+        run: () => {
+          if (id !== "saveCurrentLayout" && paletteReturnFocus)
+            paletteReturnFocus.current = closeFocusTarget(id);
+          run();
+        },
       })),
     );
   }, [
     register,
+    paletteReturnFocus,
     connectionScope,
     viewCommandScope,
     closeTools,
@@ -936,6 +951,12 @@ export function WorkbenchConnection({
           align="end"
           onCloseAutoFocus={(event) => {
             // 工具窗负责进入与退出焦点，菜单的退出动画可能更晚结束。
+            const target = menuViewFocus.current;
+            menuViewFocus.current = null;
+            if (target?.isConnected) {
+              target.focus();
+              if (document.activeElement === target) event.preventDefault();
+            }
             if (menuOpensDialog.current) event.preventDefault();
             menuOpensDialog.current = false;
           }}
@@ -1018,7 +1039,14 @@ export function WorkbenchConnection({
             </DropdownMenuItem>
           ) : null}
           {closeTools.map(({ id, label, icon: Icon, enabled, run }) => (
-            <DropdownMenuItem key={id} disabled={!enabled} onSelect={run}>
+            <DropdownMenuItem
+              key={id}
+              disabled={!enabled}
+              onSelect={() => {
+                menuViewFocus.current = closeFocusTarget(id);
+                run();
+              }}
+            >
               <Icon aria-hidden="true" />
               {label}
             </DropdownMenuItem>

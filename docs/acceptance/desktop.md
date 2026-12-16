@@ -17,7 +17,7 @@
 | 对比度与缩放 | 深浅主题分别核对普通文字、选中态和焦点。放大到 200% 后仍可到达主操作，窄窗能读完整错误。          |
 | 中英与多窗口 | 切换语言，核对已打开插件的名称、说明和单位。切换主次窗口后焦点回到正确会话，另一窗口不重复公告。  |
 
-用 `pnpm test:ui e2e/browser/plugins.spec.ts -g "plugin keyboard navigation" --workers=1` 检查英文浅色宽窗、中文深色窄窗的已安装列表、市场结果和详情。每个页面保留 axe 检查结果。无头检查只覆盖浏览器键盘流程及可自动检测的规则，真实读屏、系统缩放与多窗口另验。
+工作台的标签增删、切换和空态焦点见[视图切换](#视图切换ux-02)。用 `pnpm test:ui e2e/browser/plugins.spec.ts -g "plugin keyboard navigation" --workers=1` 检查英文浅色宽窗、中文深色窄窗的已安装列表、市场结果和详情。每个页面保留 axe 检查结果。无头检查只覆盖浏览器键盘流程及可自动检测的规则，真实读屏、系统缩放与多窗口另验。
 
 ## 通知与托盘（UX-07）
 
@@ -107,7 +107,9 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 按 `Shift+F8` 切到上一个视图，按 `F8` 切到下一个。焦点应移到目标标签。发送草稿和其他普通输入框保留焦点，弹窗内不切换背景视图。开启 ANSI 键盘发送时，单视图也不能把绑定键发给设备。在设置页用 F1 改键，核对重载后新键占用、旧键释放，不能与另一方向或发送键冲突。
 
-按 Ctrl+K 打开快捷操作，选择「上一个视图」或「下一个视图」。只有一个视图时隐藏两项。用三个视图置顶中间一项，从置顶标签向前切到末尾，再向后回到置顶项。核对焦点、各自的发送草稿和连接状态，切换不能触发发送、重连或关闭会话。用 `pnpm test:ui e2e/browser/workbench-command-search.spec.ts e2e/browser/workspace-workflow.spec.ts -g "quick actions|pinning a renamed|ANSI input"` 复验。
+按 Ctrl+K 打开快捷操作，选择「上一个视图」或「下一个视图」。只有一个视图时隐藏两项。用三个视图置顶中间一项，从置顶标签向前切到末尾，再向后回到置顶项。核对焦点、各自的发送草稿和连接状态，切换不能触发发送、重连或关闭会话。
+
+从发送草稿按 Ctrl+K 新建视图，焦点应落在新标签。关闭当前视图后聚焦相邻标签，关闭其他视图后聚焦保留的标签。关闭最后一个或全部视图后聚焦设备选择器。再从工作区菜单用 Enter 关闭其他或全部视图，核对同样的焦点落点。用 `pnpm test:ui e2e/browser/workbench-command-search.spec.ts e2e/browser/workspace-workflow.spec.ts --workers=1` 复验。
 
 ## 桌面诊断包（DIAG-06）
 
