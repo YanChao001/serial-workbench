@@ -1936,7 +1936,12 @@ export const zhCN = {
   "workbench.firmware.progress": "正在烧录 {percent}%",
   "workbench.firmware.verified": "写入已校验",
   "workbench.firmware.cancelled": "烧录已取消",
-  "workbench.firmware.unknown": "无法确认工具已退出，串口仍保留给工具。",
+  "workbench.firmware.unknown": "烧录结果未知，请先核对设备状态再重试。",
+  "workbench.firmware.portReserved": "无法确认工具已退出，串口仍保留给工具。",
+  "workbench.firmware.usbReserved":
+    "无法确认工具已退出，USB 设备仍保留给工具。",
+  "workbench.firmware.probeReserved":
+    "无法确认工具已退出，调试探针仍保留给工具。",
   "workbench.firmware.failed": "烧录未通过",
   "workbench.firmware.binaryRequired": "请选择原始二进制固件（.bin）。",
   "workbench.firmware.formatUnsupported": "请选择此配方支持的固件格式。",

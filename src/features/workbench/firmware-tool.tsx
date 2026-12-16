@@ -113,24 +113,29 @@ export function FirmwareTool({
       : error === "FIRMWARE_FORMAT_UNSUPPORTED"
         ? t("workbench.firmware.formatUnsupported")
         : undefined;
+  const unconfirmed = result?.ownershipUnconfirmed
+    ? t("workbench.firmware.portReserved")
+    : dfu?.ownershipUnconfirmed
+      ? t("workbench.firmware.usbReserved")
+      : openOcd?.ownershipUnconfirmed
+        ? t("workbench.firmware.probeReserved")
+        : operation?.state === "unknown"
+          ? t("workbench.firmware.unknown")
+          : undefined;
   const status = task.running
     ? job?.cancelPending || operation?.state === "cancel_requested"
       ? t("workbench.firmware.cancelPending")
       : progress !== undefined
         ? t("workbench.firmware.progress", { percent: progress })
         : t("workbench.firmware.preparing")
-    : operation?.state === "cancelled"
-      ? t("workbench.firmware.cancelled")
-      : operation?.state === "unknown" ||
-          result?.ownershipUnconfirmed ||
-          dfu?.ownershipUnconfirmed ||
-          openOcd?.ownershipUnconfirmed
-        ? t("workbench.firmware.unknown")
+    : (unconfirmed ??
+      (operation?.state === "cancelled"
+        ? t("workbench.firmware.cancelled")
         : result?.recipe?.writeVerified || dfu?.writeVerified || openOcdVerified
           ? t("workbench.firmware.verified")
           : job
             ? t("workbench.firmware.failed")
-            : undefined;
+            : undefined));
   return (
     <section
       className="grid min-w-0 gap-3 @container"
@@ -144,8 +149,10 @@ export function FirmwareTool({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0" role="status" aria-live="polite">
               {status}
-              {result?.reopened && <p>{t("workbench.firmware.returned")}</p>}
-              {dfu?.deviceRevalidated && (
+              {!unconfirmed && result?.reopened && (
+                <p>{t("workbench.firmware.returned")}</p>
+              )}
+              {!unconfirmed && dfu?.deviceRevalidated && (
                 <p>{t("workbench.firmware.dfuReturned")}</p>
               )}
               {dfu?.writeVerified &&
@@ -165,7 +172,7 @@ export function FirmwareTool({
                   )}
                 </p>
               )}
-              {result?.recipe?.reopenErrorCode && (
+              {!unconfirmed && result?.recipe?.reopenErrorCode && (
                 <p>{t("workbench.firmware.returnFailed")}</p>
               )}
               {firmwareFileError ? (
