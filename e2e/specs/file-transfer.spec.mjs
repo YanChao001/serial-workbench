@@ -12,7 +12,7 @@ import {
   kermitQuotedExample,
   withFileTransferPeer,
 } from "../file-transfer-peer.mjs";
-import { language, navigate, ready } from "../helpers.mjs";
+import { language, navigate, ready, waitForSelectReturn } from "../helpers.mjs";
 import { transferFileLocators } from "../transfer-file-locators.ts";
 import { hostQuery } from "../settings.mjs";
 import {
@@ -80,8 +80,11 @@ async function waitForPickerFocus(picker, receipt) {
 
 async function chooseFile(picker, action, path, suggested) {
   await picker.waitForDisplayed();
-  const receipt = await selectNativeFile(picker, action, path, suggested);
-  await waitForPickerFocus(picker, receipt);
+  // Resolve the WebDriver element before handing the same button to native and DOM checks.
+  const trigger = await picker;
+  assert.ok(trigger.elementId, "Missing file picker trigger before activation");
+  const receipt = await selectNativeFile(trigger, action, path, suggested);
+  await waitForPickerFocus(trigger, receipt);
   return receipt;
 }
 
@@ -525,15 +528,16 @@ describe("native ASCII and Kermit file transfers and readback", () => {
     await language("en");
     await navigate("/");
     await openTool("Session templates");
-    await click(
-      $(
-        dialog +
-          "//button[@id=//label[normalize-space()='Session template']/@for]",
-      ),
-    );
+    const templateSelector =
+      dialog +
+      "//button[@id=//label[normalize-space()='Session template']/@for]";
+    await $(templateSelector).waitForDisplayed();
+    const template = await $(templateSelector);
+    await click(template);
     await click(byText("*[@role='option']", "Arduino sample"));
-    const simulator = inside(dialog, "button", "Save simulator");
-    const sketch = inside(dialog, "button", "Save Arduino sketch");
+    await waitForSelectReturn(template);
+    const simulator = await inside(dialog, "button", "Save simulator");
+    const sketch = await inside(dialog, "button", "Save Arduino sketch");
     const peerPath = join(output, "swb-example-peer.mjs");
     const sketchPath = join(output, "SwbExample.ino");
     const saved = () =>
