@@ -32,9 +32,9 @@ Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file
 
 ## XMODEM 收发（XFER-01）
 
-[原生预检 `a53a665d`](https://github.com/YanChao001/serial-workbench/actions/runs/49775568207)的四份 `file-transfer-receipt.json` 均已核对。Windows、Linux 和两种 macOS 架构均发送 2,192 字节，接收回复为 `43 15 06 06 06 06`，各自的源和目标均为 1,025 字节且 SHA-256 与固定样本一致。Intel Mac 随后的示例保存失败，双 Mac 的终端确认也未通过。此记录仅覆盖 XMODEM 原生收发。
+**XFER-01 软件验收通过。** [四目标完整 CI `1c40f5e2`](https://github.com/YanChao001/serial-workbench/actions/runs/49813896004) 在 Windows x64、Linux x64、Apple Silicon 和 Intel Mac 通过。Apple Silicon 容量取消后补跑同一候选。四份 Host 收据与四份原生桌面收据的协议包 SHA-256 均为 `9f91be7f27ebd5df4979910a47f6b9cd81da9123bb69fa422c5e40d3c35e0c47`。实机线路、设备互通与发行另验。
 
-[完整候选 `3613f9d9`](https://github.com/YanChao001/serial-workbench/actions/runs/49787339491) 已复核 Windows、Linux 和 Apple Silicon 的 Host 收据。三者协议归档摘要一致，覆盖 XMODEM 重试去重、YMODEM 取消保留首文件、ZMODEM 双向续传、坏前缀从零重收和单次自动接收，均实等 60 秒到期无发送。Intel Mac 的 Host 收据与同版桌面结果待核。
+四目标 XMODEM 均发送 2,192 个线上字节，回复为 `43 15 06 06 06 06`。源和目标均为 1,025 字节且摘要相同。Host 确认重传内容一致、重复块只保存一次、最终确认前已发布文件、取消后移除未完成文件。
 
 文件传输里程碑启用 `desktop_e2e=true` 和 `file_transfer_e2e=true`。四目标的 `file-transfer-host-*` 收据应包含同一随包协议摘要下的 XMODEM 重试去重、YMODEM 批传取消、ZMODEM 双向续传和单次自动接收。自动接收需实等至少 60 秒，确认到期无发送。原生桌面预检用系统对话框选择源和目标，独立 TCP 对端检查 1,025 字节样本的 1K 块、短尾块、NAK 重传、坏 CRC 和重复块。最终 ACK 到达时文件必须已完整可读。CI 复核 `file-transfer-receipt.json` 的发送字节数、握手序列、源和目标摘要及实际内容。Host 收据与实机互通单独验收。
 
@@ -62,7 +62,7 @@ Windows 代码候选 `a673b7a0` 的 0.2.0 签名包 SHA-256 为 `d99ccc23d56dd1d
 
 ## ZMODEM 双向与续传（XFER-01）
 
-[原生预检 `6dd231e8`](https://github.com/YanChao001/serial-workbench/actions/runs/49783205961) 在 Windows 和 Linux 已核对续传、从零重收和单次自动接收，三份接收文件与源文件摘要一致，原 512 字节前缀未改写。[候选 `27bf7fe4`](https://github.com/YanChao001/serial-workbench/actions/runs/49790813732) 的 Windows、Linux 和 Apple Silicon 桌面均已复核文件与应答。[Intel Mac 复验](https://github.com/YanChao001/serial-workbench/actions/runs/49796302978)仍裁掉源文件行下缘，尚未开始 ZMODEM 收发。macOS 将源文件和 512 字节前缀放入独立的 `zmodem-picker-inputs`，避免前序截图和回执挤占列表。保存目标仍在本轮输出根目录。按[单平台原生预检](../testing.md#原生预检)复验，要求目标完整显示且位置稳定，点击后由 AppKit 确认选中，再打开文件。
+同一四目标候选的 `zmodem-receipt.json` 均记录 803 个发送字节。双向续传偏移为 512，错误前缀协商回零。续传、从零重收、单次自动接收的输出均与源文件摘要一致，原前缀保持不变。Host 对分片启动帧只触发一次，实等 60 秒到期后无 TX。macOS 原生复验将源文件和前缀放入独立的 `zmodem-picker-inputs`，由 AppKit 确认选中，保存目标仍在本轮输出根目录。
 
 原生文件传输预检为 ZMODEM 新开受控 TCP 会话，用系统文件框选择 1,025 字节源和 512 字节前缀。独立对端验证发送从 512 继续，接收分别协商 512 和 0。核对 `zmodem-receipt.json` 中的候选、平台、文件选择回焦与收发长度，逐字节检查源、未修改的前缀和三个输出文件。自动接收先移除前缀，确认等待期间发送可用且未占用独占租约，错误校验和不启动，分片有效帧只触发一次，完成回执属于原等待操作。
 

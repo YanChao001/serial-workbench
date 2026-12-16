@@ -77,7 +77,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  190 |     38 |     16 |    0 |      0 |
+| 软件 |  191 |     37 |     16 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -86,7 +86,7 @@
 | 软件分级 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | -------- | ---: | -----: | -----: | ---: | -----: |
 | 先做     |   65 |     18 |      0 |    0 |      0 |
-| 跟进     |   90 |      9 |      0 |    0 |      0 |
+| 跟进     |   91 |      8 |      0 |    0 |      0 |
 | 按需     |   35 |     11 |      6 |    0 |      0 |
 | 暂缓     |    0 |      0 |     10 |    0 |      0 |
 
@@ -102,7 +102,7 @@ AUTO-08 [日历定时任务](./acceptance/automation.md#日历定时任务auto-0
 
 UX-09 [示例工程](./acceptance/desktop.md#示例工程ux-09)已通过软件验收。Arduino、AT 和 Modbus RTU 示例可用独立模拟对端完成收发和录制回读，四目标均已验证原生导出。
 
-[四目标候选 `17b8c1e0`](https://github.com/YanChao001/serial-workbench/actions/runs/49720389001) 暴露全局发送授权切换和恢复录制详情点击问题。[原生预检 `b4cb816c`](https://github.com/YanChao001/serial-workbench/actions/runs/49726185145) 已在 Windows、Apple Silicon 和 Intel Mac 通过，覆盖授权稳定后单次投递、崩溃恢复后展开详情和只读零写入。命令面板空目录与弹窗焦点已在 [#738](https://github.com/YanChao001/serial-workbench/pull/738) 本地复验，合并后的四目标结果另记。
+[四目标完整 CI `1c40f5e2`](https://github.com/YanChao001/serial-workbench/actions/runs/49813896004) 已通过，覆盖 Windows、Linux 和两种架构 macOS。[XFER-01](./acceptance/transfer.md#xmodem-收发xfer-01) 的 Host 和原生桌面均已验收。后续提交按变更范围单独取证。
 
 UX-02 [双 Mac 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49716984268)通过。候选 `289f57bb` 在 Apple Silicon 与 Intel 上均验证 ANSI 输入时 F1 聚焦速查搜索框，单次原生 Esc 关闭弹窗，按键未发往串口。[运行状态转入故障排查的焦点修复](https://github.com/YanChao001/serial-workbench/pull/730)已通过本地浏览器复验。[快捷操作](./acceptance/desktop.md#视图切换ux-02)已验证多视图顺序、焦点和草稿保留，随下一轮四目标回归。
 
@@ -275,7 +275,7 @@ M0–M6 描述能力归属和验收阶段。Host RPC 1.0 已合入，公开 SDK�
 | 脚本与插件     | 先验证 AUTO-13/14、SEC-03/07/09 的授权、事件与资源回收。AUTO-02 编辑器与 AUTO-05 断言已通过软件验收。先验 AUTO-01 执行和取消，再按需加 AUTO-03/04 调试与录制。AUTO-07/08 核对重复触发和休眠。PROTO-06 脚本编解码先测单个解析器，再做 PROTO-18 多解析器隔离。                                                                                                                                                                                                                                                                                                                                                                          |
 | 图表与仪器     | 先用 VIZ-16 从 VIZ-01 折线回到原字节，再核对 VIZ-02/10 的连续性、负载来源和显示性能。VIZ-03/14 复用字段和事件，VIZ-07—09 分别用姿态、轨迹和图像样本。VIZ-15 多设备同屏和 FUT-09 仪器联动先明确 PERF-11 的时钟来源与偏差。                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 线路与设备     | LINE-15、DIAG-01 已通过虚拟环回软件验收，待实体短接。LINE-09 需方向控制接线，LINE-13 [离线同步串测量](./acceptance/connections.md#同步串波特率测量line-13)已在 Windows 隔离 Host 验证，下一步验在线轮试、停止恢复和实采。LINE-14 [驱动报告](./acceptance/connections.md#线路错误统计line-14)已通过软件验收，待实机对照后汇总 DIAG-04。DIAG-08 离线解码已通过，实采另验。CONN-13 与 NET-12 已接入 [BLE UART 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)，Windows 已验证 Host 安装、服务发现和跨分片连续收发。下一步按平台核对 BLE 后端与断连重连，SPP 和网络透传分开验。CONN-14 直连、CONN-17 旁路分别验证后端能力。 |
-| 传输与烧录     | [XFER-10 独占与交还](./acceptance/transfer.md#文件协议独占会话xfer-10)已通过软件验收。XFER-01 续核同版 Host 与桌面收据、ZMODEM 续传与自动接收。[AUTO-18 通用交接](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)已通过软件验收。XFER-07 逐配方验真板与分发。XFER-08 逐型号验证引导时序。XFER-09 批量执行只接入已验证终态和交还的单设备配方。DIAG-07 [离线固件解码](./acceptance/firmware.md#离线固件解码diag-07)已验证 RISC-V ELF32 的摘要、函数和源行。[ESP 回溯适配](./acceptance/firmware.md#esp-回溯转换diag-07)已用模拟地址对联通通用解码。下一步核验签名包安装、实际 ESP 同版样本与通用模块随包交付。         |
+| 传输与烧录     | [XFER-10 独占与交还](./acceptance/transfer.md#文件协议独占会话xfer-10)已通过软件验收。XFER-01 已核对四目标同版收据，待验真实串口互通。[AUTO-18 通用交接](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)已通过软件验收。XFER-07 逐配方验真板与分发。XFER-08 逐型号验证引导时序。XFER-09 批量执行只接入已验证终态和交还的单设备配方。DIAG-07 [离线固件解码](./acceptance/firmware.md#离线固件解码diag-07)已验证 RISC-V ELF32 的摘要、函数和源行。[ESP 回溯适配](./acceptance/firmware.md#esp-回溯转换diag-07)已用模拟地址对联通通用解码。下一步核验签名包安装、实际 ESP 同版样本与通用模块随包交付。                  |
 | 网络与协作     | AUTO-12 先对照[本机 HTTP](./acceptance/clients.md#本机-http-控制)与 CLI、MCP，再核对 WebSocket 和 TCP。NET-02 补系统权限，NET-04/05 在选定服务后分别验授权与积压。NET-10 先用一个数据库或网关验证重试与去重。FUT-06 [共享会话、定向接管与多人标注](./acceptance/lan.md#协作调试fut-06)通过软件验收，随 T11 复验真实双机。                                                                                                                                                                                                                                                                                                             |
 | 外部 AI 与市场 | 先验证 FUT-04、SEC-12 的读写范围和撤权，再用 FUT-03 验人工接管，按需补 FUT-01/02 解析草案和日志诊断。公开分发前按 SEC-10 区分完整性与身份校验，核对 [FUT-07 市场](./acceptance/extensions.md#fut-07-software-acceptance)的发布者、安装、升级与撤销。                                                                                                                                                                                                                                                                                                                                                                                  |
 
