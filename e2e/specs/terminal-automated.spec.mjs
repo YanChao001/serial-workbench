@@ -584,6 +584,44 @@ describe("Signed terminal on the real desktop", () => {
     await closePluginDetails();
   });
 
+  it("exports only the active color scheme through the owned Windows dialog", async function () {
+    if (!useWindowsPickers) return this.skip();
+    this.timeout(90000);
+    await ready();
+    await language("en");
+    await expectCommittedLanguage("en");
+    const { handle } = await currentWindowsZoom("main");
+    const before = await readSettings();
+    const { theme, accent, customAccent, nodeTheme } = before.settings;
+    assert.equal(nodeTheme, undefined);
+    const output = file("active-colors.json");
+    const save = await button("Export colors");
+    const picker = await selectWindowsFile(
+      save,
+      "Save",
+      output,
+      "workbench-colors.json",
+    );
+    assert.equal(picker.owner, Number(handle));
+    await browser.waitUntil(() => existsSync(output));
+    assert.deepEqual(readJson(output), {
+      format: "serial-workbench.colors",
+      version: 1,
+      theme,
+      accent: accent === "custom" ? customAccent : accent,
+    });
+    assert.equal((await readSettings()).revision, before.revision);
+    writeFileSync(
+      file("colors-export.json"),
+      JSON.stringify({
+        picker,
+        revision: before.revision,
+        exported: readJson(output),
+      }),
+      { flag: "wx" },
+    );
+  });
+
   it("saves the displayed diagnostics through the owned Windows dialog", async function () {
     if (!useWindowsPickers) return this.skip();
     this.timeout(90000);

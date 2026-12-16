@@ -20,6 +20,7 @@ import {
   spawnHostWithHandoff,
 } from "./host-startup-handoff.mjs";
 import { startMcpFixture } from "./mcp-fixture.mjs";
+import { checkPairedColors } from "./paired-colors.mjs";
 import { checkManualRecording } from "./paired-manual-recording.mjs";
 import { checkMultiportBroadcast } from "./paired-multiport-broadcast.mjs";
 import { checkRuleCommand } from "./paired-rule-evidence.mjs";
@@ -899,6 +900,9 @@ try {
   await expect
     .poll(async () => (await sharedSettings()).value.language)
     .toBe("en");
+  stage = "paired-colors";
+  const colorScheme = await checkPairedColors(page, sharedSettings);
+  stage = "live-shared-state";
   const settingsGrant = join(root, "cli-settings-grant.json");
   await writeFile(
     settingsGrant,
@@ -1244,6 +1248,7 @@ try {
     cliObservedSettingsSavedByBrowser: true,
     virtualEchoRxBeforeAndAfterReload: true,
     sessionEpochPreserved: true,
+    colorScheme,
     liveSharedSettings: {
       observedBeforeDisconnect: true,
       observedAfterReconnect: true,

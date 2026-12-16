@@ -51,6 +51,16 @@ const componentDigests = build.components.map(({ name, sha256 }) => ({
   sha256,
 }));
 
+function verifyColors(colors) {
+  assert.equal(BigInt(colors.revision), BigInt(colors.previous) + 1n);
+  assert.deepEqual(colors.exported, {
+    format: "serial-workbench.colors",
+    version: 1,
+    theme: "dark",
+    accent: "#33AADD",
+  });
+}
+
 function verifyNativeReceipt() {
   assert.equal(
     process.platform,
@@ -103,6 +113,12 @@ function verifyNativeReceipt() {
   ]) {
     assert.equal(native[check], true, check);
   }
+  verifyColors(native.colorScheme);
+  assert.equal(native.desktopAccent, "rose");
+  assert.equal(
+    BigInt(native.desktopRevision),
+    BigInt(native.colorScheme.revision) + 1n,
+  );
   writeEvidence("native.json", {
     ...source,
     target,
@@ -173,6 +189,7 @@ try {
 
 const receipt = JSON.parse(readFileSync(pairedReceiptPath, "utf8"));
 assert.equal(receipt.hostExit, 0);
+verifyColors(receipt.colorScheme);
 assert.equal(typeof receipt.temporaryDirectoryHadAlias, "boolean");
 for (const check of [
   "rejectedInvalidTicket",

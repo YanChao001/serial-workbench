@@ -14,7 +14,8 @@ import {
 import { language, navigate, ready } from "../helpers.mjs";
 import { startMcpFixture } from "../mcp-fixture.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
-import { hostQuery } from "../settings.mjs";
+import { hostQuery, readSettings } from "../settings.mjs";
+import { checkPairedColors } from "../paired-colors.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
 import { openVirtual } from "./workbench.mjs";
 
@@ -186,6 +187,30 @@ describe("Desktop browser takeover", () => {
       assert.equal(await allowed(assistants[1]), true);
       assert.deepEqual(await liveSession(), target);
 
+      await page.keyboard.press("Escape");
+      await page.getByRole("link", { name: "Settings", exact: true }).click();
+      const colorScheme = await checkPairedColors(
+        page,
+        async () => (await readSettings()).shared.document,
+      );
+      await browser.waitUntil(() =>
+        browser.execute(
+          () =>
+            document.documentElement.dataset.accent === "custom" &&
+            document.documentElement.classList.contains("dark") &&
+            document.documentElement.style
+              .getPropertyValue("--custom-accent-dark")
+              .trim() === "#33AADD",
+        ),
+      );
+      await click($("#settings-accent button[aria-label='Rose']"));
+      await expect(page.locator("html")).toHaveAttribute("data-accent", "rose");
+      const desktopSaved = await readSettings();
+      assert.equal(desktopSaved.settings.accent, "rose");
+      assert.equal(
+        BigInt(desktopSaved.revision),
+        BigInt(colorScheme.revision) + 1n,
+      );
       await click(configureBrowser());
       assert.ok(
         liveSockets.size > 0,
@@ -221,6 +246,9 @@ describe("Desktop browser takeover", () => {
             selectedClient,
             otherClient,
             pairedFromNativeSettings: true,
+            colorScheme,
+            desktopAccent: desktopSaved.settings.accent,
+            desktopRevision: desktopSaved.revision,
             nativeApprovalRevokedSelectedMcpOnly: true,
             browserObservedTakeoverTerminal: true,
             browserRevokedWhileSerialSessionRemainedOpen: true,
