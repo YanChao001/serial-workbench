@@ -21,6 +21,9 @@ use tokio::{
 
 use support::node_package::{archive, with_metadata};
 
+#[path = "paired_pipe.rs"]
+mod paired_pipe;
+
 #[path = "ble_simulator.rs"]
 mod ble_simulator;
 
@@ -40,6 +43,7 @@ const WAIT: Duration = Duration::from_secs(5);
 enum TransportScenario {
     Normal,
     BleSimulator,
+    PairedPipe,
     Server,
     Rfc2217,
     OwnerExit,
@@ -141,6 +145,12 @@ async fn native_node_dynamic_transport_ble_simulator() {
     signed_transport(TransportScenario::BleSimulator).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires dist-web, Chromium, pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn paired_browser_opens_installed_pipe() {
+    signed_transport(TransportScenario::PairedPipe).await;
+}
+
 async fn signed_transport(scenario: TransportScenario) {
     let rfc2217 = matches!(
         scenario,
@@ -168,21 +178,31 @@ async fn signed_transport(scenario: TransportScenario) {
         TransportScenario::BundledRfc2217 => bundled_rfc2217,
         #[cfg(target_os = "linux")]
         TransportScenario::Ser2net => bundled_rfc2217,
+        TransportScenario::PairedPipe => (
+            "reference.pipe",
+            "reference.pipe.transport",
+            "reference-pipe/main.mjs",
+            None,
+        ),
         TransportScenario::BleSimulator => (
             "swb.market.ble-simulator",
             "swb.market.ble-simulator.transport",
-            "reference-ble-simulator",
+            "reference-ble-simulator/main.mjs",
             None,
         ),
         TransportScenario::Rfc2217 => (
             "reference.rfc2217",
             "reference.rfc2217.transport",
-            "reference-rfc2217",
+            "reference-rfc2217/main.js",
             None,
         ),
-        _ => (PACKAGE, PROVIDER, "reference-transport", None),
+        _ => (PACKAGE, PROVIDER, "reference-transport/main.js", None),
     };
     let package_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let virtual_only = matches!(
+        scenario,
+        TransportScenario::BleSimulator | TransportScenario::PairedPipe
+    );
     let program = if bundled_descriptor.is_some() {
         None
     } else if scenario == TransportScenario::Messages {
@@ -192,12 +212,7 @@ async fn signed_transport(scenario: TransportScenario) {
             std::fs::read(
                 package_root
                     .join(".cache/plugin-sdk/examples")
-                    .join(example)
-                    .join(if scenario == TransportScenario::BleSimulator {
-                        "main.mjs"
-                    } else {
-                        "main.js"
-                    }),
+                    .join(example),
             )
             .expect("Compile the public SDK transport fixture"),
         )
@@ -233,7 +248,7 @@ async fn signed_transport(scenario: TransportScenario) {
     let operator = auth
         .authenticate_user_control(&operator_id, &credential)
         .unwrap();
-    let host = if scenario == TransportScenario::BleSimulator {
+    let host = if virtual_only {
         let config = serial_workbench_ipc::startup_config::resolve(Some(path.clone())).unwrap();
         Host::with_bundled_virtual_devices(server.store(), auth.clone(), config.snapshot(), runtime)
             .await
@@ -414,6 +429,10 @@ async fn signed_transport(scenario: TransportScenario) {
                 TransportScenario::BundledRfc2217 => {}
                 _ => unreachable!("Expected a bundled transport"),
             }
+        }
+        if scenario == TransportScenario::PairedPipe {
+            paired_pipe::check(&admin, &host_target, &device, package_root).await;
+            return;
         }
         if scenario == TransportScenario::BleSimulator {
             ble_simulator::check(&client, &auth, &operator, &host_target, &device).await;
@@ -2629,7 +2648,12 @@ async fn install_signed_provider(
     let mut payload = BTreeMap::from([
         (
             "manifest.json".into(),
-            if scenario == TransportScenario::BleSimulator {
+            if scenario == TransportScenario::PairedPipe {
+                include_bytes!(
+                    "../../../../packages/plugin-sdk/examples/reference-pipe/manifest.json"
+                )
+                .to_vec()
+            } else if scenario == TransportScenario::BleSimulator {
                 include_bytes!(
                     "../../../../packages/plugin-sdk/examples/reference-ble-simulator/manifest.json"
                 )
