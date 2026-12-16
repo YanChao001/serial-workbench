@@ -87,7 +87,7 @@
 
 ### 软件验收进展
 
-UX-02 在 [Apple Silicon 原生测试](https://github.com/YanChao001/serial-workbench/actions/runs/49706586194/job/153137881168)中，ANSI 键盘模式下 F1 已聚焦速查搜索框，单次原生 Esc 后未观察到关闭。核对 WebView 事件与焦点，保留单次按键和零发送断言，双 Mac 定向复验。
+UX-02 [双 Mac 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49716984268)通过。候选 `289f57bb` 在 Apple Silicon 与 Intel 上均验证 ANSI 输入时 F1 聚焦速查搜索框，单次原生 Esc 关闭弹窗，按键未发往串口。[运行状态转入故障排查的焦点修复](https://github.com/YanChao001/serial-workbench/pull/730)已通过本地浏览器复验。下次四目标验收覆盖合并后的版本。
 
 UX-01 [工作台命令搜索](./acceptance/clients.md#工作台命令搜索ux-01)已接入工具菜单、常用连接栏、局域网、共享录制、已安装插件详情、本地回放、模拟录制对端、工作区文件菜单、保存布局、新建与关闭视图。接续核对会话操作的可发现性和权限变化，保留原有授权和确认步骤。
 

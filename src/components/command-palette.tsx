@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { useCommands } from "@/providers/commands";
 import { useI18n } from "@/providers/i18n";
 
@@ -44,6 +45,9 @@ export function CommandPalette() {
         tabIndex={-1}
         className="gap-0 overflow-hidden p-0 sm:max-w-xl"
         closeLabel={t("common.close")}
+        onEscapeKeyDown={(event) => {
+          if (!isInitialShortcutPress(event)) event.preventDefault();
+        }}
         onOpenAutoFocus={(event) => {
           if (!content.current) return;
           event.preventDefault();

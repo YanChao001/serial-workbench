@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { commandAvailable, type AppCommand } from "@/commands/types";
 import {
   formatShortcut,
+  isInitialShortcutPress,
   sameShortcut,
   shortcutFromEvent,
   SEND_EDITOR_SHORTCUT,
@@ -19,7 +20,7 @@ export default function ShortcutReference({
 }: {
   context: Pick<
     CommandsContextValue,
-    "commands" | "changeShortcut" | "globalSend"
+    "commands" | "changeShortcut" | "globalSend" | "setPaletteOpen"
   >;
 }) {
   const { commands, changeShortcut, globalSend } = context;
@@ -110,6 +111,24 @@ export default function ShortcutReference({
           placeholder={t("commands.shortcutSearch")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // 搜索框可能先于弹窗的全局监听器取得焦点。只接管尚未处理的 Esc。
+            if (
+              event.defaultPrevented ||
+              !isInitialShortcutPress(event.nativeEvent) ||
+              event.currentTarget !==
+                event.currentTarget.ownerDocument.activeElement
+            )
+              return;
+            if (
+              event.key !== "Escape" &&
+              !(event.key === "Unidentified" && event.code === "Escape")
+            )
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            context.setPaletteOpen(false);
+          }}
           className="w-full"
         />
       </div>

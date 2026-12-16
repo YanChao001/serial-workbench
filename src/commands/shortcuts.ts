@@ -54,15 +54,15 @@ function isComposingOrAltGraph(event: KeyboardEvent) {
   );
 }
 
+export function isInitialShortcutPress(event: KeyboardEvent) {
+  return !event.repeat && !isComposingOrAltGraph(event);
+}
+
 export function shortcutFromEvent(
   event: KeyboardEvent,
   mac = isMacOS(),
 ): ShortcutBinding | undefined {
-  if (
-    event.repeat ||
-    isComposingOrAltGraph(event) ||
-    (mac ? event.ctrlKey : event.metaKey)
-  )
+  if (!isInitialShortcutPress(event) || (mac ? event.ctrlKey : event.metaKey))
     return;
   const binding = {
     key: event.key.length === 1 ? event.key.toLowerCase() : event.key,
