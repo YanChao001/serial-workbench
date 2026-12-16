@@ -141,7 +141,7 @@ await task.streams.followSession(params, {
 
 从原始数据生成的值可用 `task.streams.publishDerived({ sources, quality, unit, value })` 发布。`sources` 记录同一会话代次的实际事件区间，可附方向和字节区间。Host 核对区间并填入本次执行的处理器版本和配置摘要。发布最多四个在途请求，独立于 Raw 读取。回执的 `operationId` 和 `position` 可用于定位已留存样本。客户端通过 `stream.derivedRead` 按自己的游标接续，仍需来源会话的 `content.read`。
 
-包内 Web UI 可以从 `@serial-workbench/plugin-sdk/web` 调用 `connectReadOnlyView({ onSession, onBatch, onLocale, onError })`。壳交付本次打开操作所绑定的会话快照，以及带生成类型的 `RawBatch`。SDK 在 `onBatch` 完成后确认批次。页面卸载时释放消息端口，也可用返回值的 `close()` 主动释放。返回值提供当前 `locale` 和打开时的 `dark`。可选的 `onLocale` 接收 `en` 或 `zh-CN`，用于重绘已打开视图的标签。旧壳或省略回调时，`locale` 使用打开时的值。语言变化与批次确认独立，设备数据应使用文本节点或相应的安全绘制接口。
+包内 Web UI 可以从 `@serial-workbench/plugin-sdk/web` 调用 `connectReadOnlyView({ onSession, onBatch, onLocale, onError })`。壳交付本次打开操作所绑定的会话快照，以及带生成类型的 `RawBatch`。SDK 在 `onBatch` 完成后确认批次。页面卸载时释放消息端口。`view.close()` 仅关闭本地端口。要在保留页面的同时停止读取，调用同一入口导出的 `stopViewReading(view)`。它同时关闭本地端口并通知壳停止本页的独立读取，不关闭会话，也不取消后台任务。此方法同样适用于 `connectDerivedView`。返回值提供当前 `locale` 和打开时的 `dark`。可选的 `onLocale` 接收 `en` 或 `zh-CN`，用于重绘已打开视图的标签。旧壳或省略回调时，`locale` 使用打开时的值。语言变化与批次确认独立，设备数据应使用文本节点或相应的安全绘制接口。
 
 声明 `feed: "derived"` 的视图使用 `connectDerivedView({ onSession, onPage, onLocale, onError })`。`onPage` 收到打开动作所发布的留存样本，第二个参数在游标跨越缺口时提供 `previousPosition` 和 `skippedThrough`。SDK 在回调完成后确认读页，订阅语言的方式与 Raw 视图相同。生命周期、授权和预算见 [Node 扩展合同](../../docs/contracts/node-extension-v0.md)。
 
@@ -165,7 +165,7 @@ await task.streams.followSession(params, {
 
 [首方 WebSocket 传输](./examples/reference-websocket/)实现设备客户端与单对端侦听，交付独立文本和二进制消息。示例使用固定消息预算与有界握手，等待套接字实际关闭。 [WebSocket 设备验收](../../docs/acceptance/network.md#websocket-设备net-03conn-12)
 
-[串口监听参考包](./examples/reference-terminal/) 提供带精确会话代次的只读视图，显示已连接串口的收发数据。编译、签名与原生管理验证见[终端参考包验收](../../docs/acceptance/extensions.md#终端参考包验收)。
+[串口监听参考包](./examples/reference-terminal/) 提供带精确会话代次的只读视图，显示已连接串口的收发数据。收到会话快照后可选择「停止读取」，保留文本供核对和复制。重新打开视图可继续读取。编译、签名与原生管理验证见[终端参考包验收](../../docs/acceptance/extensions.md#终端参考包验收)。
 
 [图表参考包](./examples/reference-chart/) 的签名解析器从调用方选定的事件游标读取 LF 或 CRLF 结尾的 ASCII 电压值，要求游标从完整样本边界开始。默认从事件 1 采集 3 个样本。每条记录最多 64 字节，每个任务最多 128 个样本。发布使用实际 RX 事件区间和半开字节范围，带单位 `V`。遇到缺口、超长帧或无效值时停止任务，已发表的样本仍可按生产 Operation 读取。桌面视图绘制成功任务的留存样本。签名与验收见[图表参考包后台采样](../../docs/acceptance/extensions.md#图表参考包后台采样)。
 

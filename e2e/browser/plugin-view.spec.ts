@@ -16,12 +16,17 @@ for (const scheme of ["dark", "light"] as const) {
   test(`signed monitor renderer accepts scoped read-only batches in an opaque iframe (${scheme})`, async ({
     page,
   }, info) => checkMonitor(page, info, scheme));
+  test(`stopping the monitor preserves readable data and retires idle polling (${scheme})`, async ({
+    page,
+  }, info) => checkMonitor(page, info, scheme, "stop"));
 }
 async function checkMonitor(
   page: Page,
   info: TestInfo,
   scheme: "dark" | "light",
+  finish: "reload" | "stop" = "reload",
 ) {
+  if (finish === "stop") await page.clock.install();
   await page.setViewportSize({ width: 360, height: 240 });
   const [shell, shellCss, html, css, bundle, fixturesJson] = await Promise.all([
     readFile("src-tauri/src/node_view/shell.js", "utf8"),
@@ -225,6 +230,7 @@ async function checkMonitor(
     });
     await expect.poll(() => snapshotRequested).toBe(true);
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await expect(view.getByRole("button", { name: "停止读取" })).toBeDisabled();
     await changeShellLanguage("en");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
@@ -259,8 +265,38 @@ async function checkMonitor(
 
   await changeShellLanguage("en");
   await expect(view.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    view.getByRole("button", { name: "Stop reading" }),
+  ).toBeEnabled();
   await changeShellLanguage("zh-CN");
   await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+
+  if (finish === "stop") {
+    const zh = scheme === "dark";
+    if (!zh) await changeShellLanguage("en");
+    const button = view.getByRole("button", {
+      name: zh ? "停止读取" : "Stop reading",
+    });
+    const output = view.locator("#receive");
+    const text = await output.textContent();
+    const stopped = page.waitForRequest("**/stop.js?VIEW_STOPPED");
+    await button.press("Space");
+    await stopped;
+    await expect(button).toBeDisabled();
+    await expect(output).toBeFocused();
+    await expect(view.getByRole("status")).toHaveText(
+      zh ? "读取已停止" : "Reading stopped",
+    );
+    const before = pulls;
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await page.clock.runFor(10500);
+    await expect(output).toHaveJSProperty("textContent", text);
+    expect(pulls).toBe(before);
+    expect(stops).toBe(1);
+    return;
+  }
 
   await view.locator("html").evaluate(() => location.reload());
   const stopped = page.getByRole("status");
