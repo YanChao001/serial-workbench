@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { transferFileLocators } from "../transfer-file-locators";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 
 test("Kermit starts with a selected file and a checked single peer name", async ({
@@ -18,7 +19,12 @@ test("Kermit starts with a selected file and a checked single peer name", async 
   const start = panel.getByRole("button", { name: "Send with Kermit" });
   await expect(start).toBeDisabled();
   const pick = panel.getByRole("button", { name: "Select source file" });
+  const { button, field } = transferFileLocators.source;
+  await expect(panel.locator("xpath=." + button)).toHaveAccessibleName(
+    "Select source file",
+  );
   await pick.press("Enter");
+  await expect(panel.locator("xpath=." + field)).toHaveValue(source.name);
   await expect(panel.getByRole("textbox", { name: "Source file" })).toHaveValue(
     source.name,
   );
@@ -101,4 +107,22 @@ test("Kermit receives into the explicitly chosen target in a narrow window", asy
   await expect
     .poll(receives)
     .toEqual([{ targetRef: target.reference, startEventSeq: "1" }]);
+});
+
+test("native Kermit file controls show the selected destination before receiving", async ({
+  page,
+}) => {
+  const target = transferFile("native-target", "selected.bin", "0");
+  const dialog = await openProtocolTransfer(page, { captureTarget: target });
+  await dialog.getByRole("tab", { name: "Kermit" }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "Kermit" });
+  await panel.getByRole("radio", { name: "Receive", exact: true }).click();
+  const { button, field } = transferFileLocators.target;
+  const location = panel.locator("xpath=." + field);
+  await expect(location).toHaveValue("");
+  await panel.locator("xpath=." + button).click();
+  await expect(location).toHaveValue(target.name);
+  await expect(
+    panel.getByRole("button", { name: "Receive with Kermit" }),
+  ).toBeEnabled();
 });
