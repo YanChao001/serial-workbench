@@ -1,5 +1,29 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import type { NodeTaskContext } from "@serial-workbench/plugin-sdk/node";
+import type {
+  Lease,
+  Operation,
+  Target,
+  SessionSnapshot,
+  StreamReadParams,
+  StreamReadResult,
+} from "@serial-workbench/contracts";
+import { observe as observeBytes } from "../../../packages/plugin-sdk/examples/reference-baud-sync/observe";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
+import { SessionControls } from "./session-controls";
+import {
+  allowControlActions,
+  controlLabels,
+} from "./session-controls.test-fixtures";
 import { createHash, webcrypto } from "node:crypto";
-import type { Lease, Operation, Target } from "@serial-workbench/contracts";
 import { afterEach, expect, it, vi } from "vitest";
 import { runBaudTrial, type BaudTrialAccess } from "./baud-trial";
 import { operation, session } from "./test-fixtures";
@@ -39,6 +63,15 @@ function fixture(matches = ["19200"]) {
     executionMode: "interactive",
   };
   let current = initial;
+  const publish = vi.fn<(value: SessionSnapshot) => void>();
+  const reports = new Map<string, unknown>();
+  const plugin = vi.fn(
+    async (_op: Operation, snapshot: SessionSnapshot): Promise<unknown> => ({
+      status: matches.includes(snapshot.configuration.baudRate)
+        ? "matched"
+        : "insufficient",
+    }),
+  );
   const requests = new Map<string, Parameters<BaudTrialAccess["invoke"]>[0]>();
   const pause = vi.fn(() => Promise.resolve());
   const authorize = vi.fn(() => Promise.resolve());
@@ -74,6 +107,7 @@ function fixture(matches = ["19200"]) {
           }
           expect(until).toBe("running");
           current = { ...current, revision, lease };
+          publish(current);
           return {
             ...receipt,
             state: "running",
@@ -85,10 +119,12 @@ function fixture(matches = ["19200"]) {
           const input = requests.get(op.operationId)!;
           const requested = {
             ...initial.configuration,
-            baudRate: rates[pause.mock.calls.length - 1]!,
+            baudRate: current.lease
+              ? rates[pause.mock.calls.length - 1]!
+              : "19200",
           };
           expect(input).toMatchObject({
-            leaseId: lease.leaseId,
+            ...(current.lease ? { leaseId: lease.leaseId } : {}),
             expectedRevision: current.revision,
             params: { requested },
           });
@@ -98,6 +134,7 @@ function fixture(matches = ["19200"]) {
             configurationRevision: revision,
             configuration: requested,
           };
+          publish(current);
           return {
             ...receipt,
             result: {
@@ -122,6 +159,7 @@ function fixture(matches = ["19200"]) {
             boundaryEventSeq: current.revision + "0",
             configurationRevision: current.configurationRevision,
           });
+          reports.set(op.operationId, await plugin(op, current));
           return {
             ...receipt,
             result: {
@@ -141,16 +179,14 @@ function fixture(matches = ["19200"]) {
             leaseId: lease.leaseId,
           });
           current = { ...initial, revision, configurationRevision: revision };
+          publish(current);
           return { ...receipt, result: { kind: "lease", value: released } };
         default:
           throw new Error("Unexpected action: " + op.actionId);
       }
     },
     readFile: async ({ fileRef }) => {
-      const status = matches.includes(current.configuration.baudRate)
-        ? "matched"
-        : "insufficient";
-      const bytes = Buffer.from(JSON.stringify({ status }));
+      const bytes = Buffer.from(JSON.stringify(reports.get(fileRef.id)));
       return {
         fileRef,
         offset: "0",
@@ -166,6 +202,10 @@ function fixture(matches = ["19200"]) {
     runBaudTrial(access, initial, target, rates, controller.signal, progress);
   const actions = () => [...requests.values()].map((call) => call.actionId);
   return {
+    initial,
+    target,
+    publish,
+    plugin,
     run,
     actions,
     requests,
@@ -178,6 +218,7 @@ function fixture(matches = ["19200"]) {
 }
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -233,6 +274,32 @@ it("settles an accepted configuration before releasing when stopped", async () =
   ]);
 });
 
+it("checks automatic restoration after release loses the expiry race and discards the result", async () => {
+  const f = fixture();
+  const wait = f.access.waitForOperation;
+  const read = vi.spyOn(f.access, "readSession");
+  f.access.waitForOperation = async (op, signal, until) => {
+    const done = await wait(op, signal, until);
+    if (op.actionId === "lease.release") {
+      read.mockClear();
+      throw { code: "LEASE_EXPIRED" };
+    }
+    if (until === "terminal" && done.result?.kind === "lease")
+      return {
+        ...done,
+        result: {
+          kind: "lease",
+          value: { ...done.result.value, state: "expired" },
+        },
+      };
+    return done;
+  };
+  await expect(f.run()).rejects.toMatchObject({
+    code: "AUTOMATION_SESSION_CHANGED",
+  });
+  expect(read).toHaveBeenCalledOnce();
+});
+
 it("rejects a confirmed candidate if the restored readback differs", async () => {
   const f = fixture();
   const read = f.access.readSession;
@@ -260,4 +327,135 @@ it("stopping during permission checks admits no lease or configuration", async (
   pending.open();
   await expect(result).resolves.toMatchObject({ status: "stopped" });
   expect(f.actions()).toEqual([]);
+});
+
+it("keeps trial readbacks out of the draft until the operator accepts a restored, unique plugin match", async () => {
+  const f = fixture();
+  f.plugin.mockImplementation(async (op, current) => {
+    const params = f.requests.get(op.operationId)!.params!;
+    const boundary = Number(params.boundaryEventSeq);
+    const source = {
+      hostId: "host",
+      instanceEpoch: "1",
+      sessionId: current.sessionId,
+      sessionEpoch: current.sessionEpoch,
+      configurationRevision: current.configurationRevision,
+      time: {
+        clockId: "clock",
+        sourceMonoNs: "1",
+        receivedWallTime: "2026-11-09T00:00:00Z",
+        precision: {
+          source: "host_read",
+          resolutionNs: "1",
+          syncMethod: "none",
+        },
+      },
+    } as const;
+    const read = async ({
+      startEventSeq,
+    }: StreamReadParams): Promise<StreamReadResult> => {
+      const nextEventSeq = String(boundary + 2);
+      if (startEventSeq === nextEventSeq)
+        return { events: [], nextEventSeq, hasMore: false };
+      expect(startEventSeq).toBe(String(boundary));
+      const data = current.configuration.baudRate === "19200" ? "UUUU" : "UUUX";
+      return {
+        events: [
+          {
+            ...source,
+            eventSeq: startEventSeq,
+            kind: "configuration_boundary",
+            payload: {
+              revision: current.configurationRevision,
+              certainty: "confirmed",
+              receiptRef: {
+                hostId: "host",
+                kind: "operation",
+                id: current.revision,
+              },
+            },
+          },
+          {
+            ...source,
+            eventSeq: String(boundary + 1),
+            kind: "rx",
+            payload: { byteStart: "0", byteEnd: "4", bytesBase64: btoa(data) },
+          },
+        ],
+        nextEventSeq,
+        hasMore: false,
+      };
+    };
+    return observeBytes(
+      {
+        protocolVersion: "1.0",
+        hostId: "host",
+        instanceEpoch: "1",
+        actorId: op.actorId,
+        requestId: op.requestId,
+        requestContext: "test",
+        actionId: op.actionId,
+        target: op.target,
+        params,
+        revealTarget: { pageId: "workbench" },
+      },
+      { signal: f.controller.signal, streams: { read } } as NodeTaskContext,
+    );
+  });
+  const invoke = vi.fn(f.access.invoke);
+  const applied = vi.fn();
+  const view = (snapshot: SessionSnapshot) => (
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <SessionControls
+        session={snapshot}
+        target={f.target}
+        operations={[]}
+        labels={controlLabels}
+        invoke={invoke}
+        onConfigurationApplied={applied}
+        watchActions={allowControlActions}
+        waitForOperation={f.access.waitForOperation}
+        baudTrial={f.access}
+      />
+    </I18nContext.Provider>
+  );
+  const { rerender } = render(view(f.initial));
+  f.publish.mockImplementation((next) => rerender(view(next)));
+  const baud = screen.getByLabelText("Baud rate");
+  fireEvent.change(screen.getByLabelText(en["baudTrial.rates"]), {
+    target: { value: rates.join(", ") },
+  });
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: en["baudTrial.confirm"] }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: en["baudTrial.start"] }));
+  await waitFor(() => expect(f.plugin).toHaveBeenCalled());
+  expect(baud).toBeDisabled();
+  expect(baud).toHaveValue("115200");
+  const fill = await screen.findByRole(
+    "button",
+    { name: en["baudTrial.apply"] },
+    { timeout: 4000 },
+  );
+  expect(f.actions().at(-1)).toBe("lease.release");
+  expect(baud).toHaveValue("115200");
+  fireEvent.click(fill);
+  expect(baud).toHaveValue("19200");
+  expect(invoke).not.toHaveBeenCalled();
+  expect(applied).not.toHaveBeenCalled();
+  const apply = screen.getByRole("button", { name: "Apply configuration" });
+  expect(apply).toBeEnabled();
+  fireEvent.click(apply);
+  await waitFor(() =>
+    expect(applied).toHaveBeenCalledWith({
+      ...f.initial.configuration,
+      baudRate: "19200",
+    }),
+  );
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(invoke.mock.calls[0]![0]).toMatchObject({
+    actionId: "session.configure",
+    expectedRevision: "5",
+  });
+  expect(invoke.mock.calls[0]![0].leaseId).toBeUndefined();
 });

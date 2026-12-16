@@ -99,6 +99,7 @@ export async function runBaudTrial(
   let owner: Operation | undefined;
   let leaseId: string | undefined;
   let restored = session;
+  let expired = false;
   async function restore(owner: Operation) {
     try {
       if (leaseId) {
@@ -110,21 +111,27 @@ export async function runBaudTrial(
         });
         await access.waitForOperation(release);
       } else {
-        // Cancellation can race a rejected acquisition. The terminal state is authoritative.
-        await requestOperationCancel(access, owner).catch(() => undefined);
+        await requestOperationCancel(access, owner);
       }
+    } catch {
+      // Release can race automatic expiry, and cancellation can race rejection.
+      // Only the original operation and fresh session readback can confirm restoration.
+    }
+    try {
       const terminal = await access.waitForOperation(
         owner,
         undefined,
         "terminal",
       );
       const restored = await snapshot();
+      const finalLease =
+        terminal.result?.kind === "lease" ? terminal.result.value : undefined;
+      expired = finalLease?.state === "expired";
       if (
         (leaseId &&
           (terminal.state !== "succeeded" ||
-            terminal.result?.kind !== "lease" ||
-            terminal.result.value.leaseId !== leaseId ||
-            terminal.result.value.state !== "released")) ||
+            finalLease?.leaseId !== leaseId ||
+            (!expired && finalLease.state !== "released"))) ||
         restored.lease?.state === "active" ||
         restored.lease?.state === "revoking" ||
         !sameSerialConfiguration(restored.configuration, original)
@@ -246,6 +253,7 @@ export async function runBaudTrial(
   }
   const configurationRevision = restored.configurationRevision;
   if (signal.aborted) return { status: "stopped", configurationRevision };
+  if (expired) changed();
   if (matches.length === 1)
     return { status: "detected", baud: matches[0], configurationRevision };
   return {
