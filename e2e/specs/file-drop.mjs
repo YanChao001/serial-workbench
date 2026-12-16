@@ -114,6 +114,11 @@ export function fileDropChecks(openTool) {
       );
     await browser.waitUntil(
       async () => (await source.getValue()) === "io18-transfer.bin",
+      {
+        timeoutMsg:
+          "Single-file drop did not populate the source: " +
+          JSON.stringify({ outside, multiple, transferPoint }),
+      },
     );
     const initialSample = await $(transferSample);
     await initialSample.waitForDisplayed();

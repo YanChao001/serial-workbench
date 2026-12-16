@@ -307,7 +307,14 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
           await page.mouse.move(x, y);
           await page.mouse.down();
           await page.mouse.move(outside, y, { steps: 5 });
-          if (cancel) await page.keyboard.press("Escape");
+          if (cancel) {
+            // 鼠标捕获不保证键盘焦点也在标签上。
+            if (mode === "right") {
+              await draft.focus();
+              await expect(draft).toBeFocused();
+            }
+            await page.keyboard.press("Escape");
+          }
           await page.mouse.up();
           if (cancel) {
             await expect(tab).toHaveAttribute("aria-selected", "true");

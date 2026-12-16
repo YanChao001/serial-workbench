@@ -726,8 +726,10 @@ export function workbenchChecks() {
   });
 
   if (
-    process.platform === "linux" &&
-    process.env.SWB_E2E_X11_GLOBAL_SEND === "1"
+    (process.platform === "linux" &&
+      process.env.SWB_E2E_X11_GLOBAL_SEND === "1") ||
+    (["win32", "darwin"].includes(process.platform) &&
+      process.env.SWB_E2E_FILE_DRAG)
   ) {
     it("drags the live tab out on both sides and restores the secondary window position without TX", async () => {
       await checkSessionDrag(xdo, focusMainWindow, sendDraft);
@@ -747,7 +749,18 @@ export function workbenchChecks() {
           "aria-busy",
         )) === "false",
     );
-    assert.equal(await (await field("Baud rate")).getValue(), "250000");
+    // 应用后按钮会禁用，WebKit 可能不再保留它的键盘焦点。
+    // 等待已提交值追上草稿，再从明确的可编辑位置按一次 Esc。
+    const reset = await $("button=Reset configuration");
+    await reset.waitForExist();
+    await reset.waitForEnabled({ reverse: true });
+    const baud = await field("Baud rate");
+    assert.equal(await baud.getValue(), "250000");
+    const waitField = await $("[role=dialog] input[id$='-readWaitMs']");
+    await waitField.click();
+    await browser.waitUntil(() => waitField.isFocused(), {
+      timeoutMsg: "Read wait did not receive focus after configuration",
+    });
     await browser.keys(Key.Escape);
     await $("[role=dialog]").waitForExist({ reverse: true });
     await openTool("Control lines and receipts");
@@ -848,7 +861,12 @@ export function workbenchChecks() {
     // The embedded WebDriver dispatches synthetic DOM keys. They must not reach TX.
     await browser.keys(Key.ArrowUp);
     await browser.keys(Key.F1);
-    await (await shortcutDialog()).$("input[type=search]").waitForDisplayed();
+    const search = await (await shortcutDialog()).$("input[type=search]");
+    await search.waitForDisplayed();
+    await browser.waitUntil(() => search.isFocused(), {
+      timeoutMsg:
+        "F1 did not transfer keyboard focus from ANSI to shortcut search",
+    });
     await closeShortcutHelp();
     await waitForInput("closing shortcut help");
     const restore = async () => {
