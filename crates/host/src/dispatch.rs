@@ -3489,6 +3489,7 @@ mod tests {
         read_fails: AtomicBool,
         incoming: Mutex<VecDeque<Vec<u8>>>,
         replies: Mutex<Vec<Vec<u8>>>,
+        reply_written: tokio::sync::Notify,
         lines: Mutex<Vec<(ControlLine, bool, std::time::Instant)>>,
         retry_response: Mutex<Option<(Vec<u8>, Vec<u8>)>>,
     }
@@ -3544,6 +3545,7 @@ mod tests {
         ) -> BackendResult<Box<dyn PendingWrite>> {
             if self.peer.serving.load(Ordering::Acquire) {
                 self.peer.replies.lock().unwrap().push(bytes.to_vec());
+                self.peer.reply_written.notify_one();
                 if let Some((request, response)) = self.peer.retry_response.lock().unwrap().as_ref()
                     && &*bytes == request.as_slice()
                 {
@@ -4086,11 +4088,12 @@ mod tests {
             execution_mode: Some(ExecutionMode::Independent),
             workspace_startup: None,
         };
+        const OPERATION_TIMEOUT: Duration = Duration::from_secs(15);
         let settle = |operation: Operation| {
             let store = store.clone();
             let actor = actor.clone();
             async move {
-                tokio::time::timeout(Duration::from_secs(15), async {
+                tokio::time::timeout(OPERATION_TIMEOUT, async {
                     loop {
                         let current = store.get(&actor, &operation.operation_id).unwrap();
                         if current.state.is_terminal() {
@@ -4397,15 +4400,27 @@ mod tests {
                 .invoke(&actor, call(&device, action, reset))
                 .await
                 .unwrap();
-            tokio::time::timeout(Duration::from_secs(4), async {
+            // 等待包含运行时启动、打开会话与线路复位。对端的就绪期限从发送后另计。
+            tokio::time::timeout(OPERATION_TIMEOUT, async {
                 while peer.replies.lock().unwrap().is_empty() {
                     let progress = store.get(&actor, &running.operation_id).unwrap();
                     assert!(!progress.state.is_terminal(), "{progress:?}");
-                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    // 通知只用于唤醒，前一轮的尾帧也可能留下通知。
+                    let _ = tokio::time::timeout(
+                        Duration::from_millis(250),
+                        peer.reply_written.notified(),
+                    )
+                    .await;
                 }
             })
             .await
-            .expect("Expected wake bytes");
+            .unwrap_or_else(|_| {
+                let progress = store.get(&actor, &running.operation_id);
+                let lines = peer.lines.lock().unwrap();
+                panic!(
+                    "Missing wake frame (disconnect={disconnect}): {progress:?}, lines={lines:?}"
+                );
+            });
             assert_eq!(*peer.replies.lock().unwrap(), [vec![1, 2, 3]]);
             {
                 let lines = peer.lines.lock().unwrap();
