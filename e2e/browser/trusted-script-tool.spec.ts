@@ -67,7 +67,7 @@ const submitted = (page: Page) =>
     actionId,
   );
 
-test("protocol ownership retires script confirmation without running the draft", async ({
+test("protocol ownership and revision changes require fresh script confirmation", async ({
   page,
 }) => {
   const dialog = await openScript(page, "ready");
@@ -115,6 +115,38 @@ test("protocol ownership retires script confirmation without running the draft",
   expect(await submitted(page)).toEqual({ native: [], generic: [] });
   await review.click();
   await expect(confirmation).toBeVisible();
+
+  // A revision change alone retires consent even when the session stays writable.
+  expect(await publish({ ...snapshot, revision: "4" })).toBe(1);
+  await expect(confirmation).toBeHidden();
+  await expect(review).toBeEnabled();
+  expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  const edited = source.replace("1", "2");
+  await editor.fill(edited);
+  await review.click();
+  const digest = createHash("sha256")
+    .update("serial-workbench-script-v1\0js\0" + edited)
+    .digest("hex");
+  await expect(confirmation.getByText(digest)).toBeVisible();
+  await confirmation
+    .getByRole("button", { name: "Run script", exact: true })
+    .click();
+  await expect(dialog.getByRole("status")).toHaveText("Completed");
+  expect(await submitted(page)).toEqual({
+    generic: [],
+    native: [
+      expect.objectContaining({
+        source: edited,
+        sourceSha256: digest,
+        sessionRevision: "4",
+        target: expect.objectContaining({
+          sessionId: snapshot.sessionId,
+          sessionEpoch: snapshot.sessionEpoch,
+          hostId: "workbench-gui-host",
+        }),
+      }),
+    ],
+  });
 });
 
 test("script failures keep earlier log messages separate from the error code and message", async ({
