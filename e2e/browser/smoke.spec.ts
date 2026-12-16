@@ -256,6 +256,16 @@ test("shortcut edits reject conflicts and survive a reload", async ({
   await expect(save).toBeDisabled();
   await capture.press("Control+Shift+y");
   await expect(capture).toHaveValue("Ctrl+Shift+Y");
+  await capture.press("Shift+ArrowRight");
+  await expect(capture).toHaveValue("", { timeout: 1500 });
+  await expect(save).toBeDisabled();
+  await expect(help.getByRole("status")).toContainText("Unsupported shortcut");
+  await help.getByRole("button", { name: "Use default" }).click();
+  await expect(capture).toHaveValue("Ctrl+K");
+  await expect(capture).toHaveAttribute("aria-invalid", "false");
+  await expect(help.getByRole("status")).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await capture.press("Control+Shift+y");
   await save.click();
   await expect(change).toBeFocused();
   await page.keyboard.press("Escape");

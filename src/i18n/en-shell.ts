@@ -21,6 +21,8 @@ export const enShell = {
   "commands.shortcutSendContext": "Send editor in Text or HEX mode",
   "commands.shortcutEdit": "Change",
   "commands.shortcutChange": "Change shortcut for {name}",
+  "commands.shortcutUnsupported":
+    "Unsupported shortcut. Try F1–F12 or a letter with Ctrl (⌘ on Mac) or Alt.",
   "commands.shortcutPress": "Press a shortcut",
   "commands.shortcutTaken": "Already used by {name}",
   "commands.shortcutDefault": "Use default",
