@@ -400,7 +400,7 @@ jobs:
           if [[ "$SWB_DESKTOP_SEND_PREPROCESS" == "true" ]]; then run_market_desktop --send-preprocess; fi
           if [[ "$SWB_DESKTOP_DEVICE_FILES" == "true" ]]; then run_market_desktop --device-files; fi
 
-      - name: 原生文件选择、传输、校验和示例导出（XFER-02、XFER-05、UX-09）
+      - name: 原生文件选择、传输、校验和示例导出（XFER-01、XFER-02、XFER-05、XFER-10、UX-09）
         if: ${{ !cancelled() && inputs.file_transfer && steps.desktop-build.outcome == 'success' }}
         shell: bash
         timeout-minutes: 8
@@ -435,6 +435,15 @@ jobs:
           assert.equal(receipt.kermit.peerConfirmed, true);
           assert.equal(receipt.kermit.receivedHex, "000a232680ff");
           assert.equal(receipt.kermit.sourceSha256, receipt.kermit.savedSha256);
+          import { fileSha256 } from "./scripts/artifact-lib.mjs";
+          import { xmodemExample } from "./e2e/xmodem-peer.mjs";
+          assert.equal(receipt.xmodem.sentWireBytes, 2192);
+          assert.equal(receipt.xmodem.replyHex, "431506060606");
+          for (const file of ["source", "target"]) {
+            const path = join(root, dirs[0], "xmodem-" + file + ".bin");
+            assert.deepEqual(readFileSync(path), xmodemExample);
+            assert.equal(fileSha256(path), file === "source" ? receipt.xmodem.sourceSha256 : receipt.xmodem.savedSha256);
+          }
           const { readback } = receipt;
           assert.equal(readback.originalSha256, receipt.kermit.sourceSha256);
           assert.equal(readback.freshSha256, readback.originalSha256);
@@ -444,7 +453,7 @@ jobs:
           assert.equal(readback.staleRetryExtraTxBytes, 0);
           assert.equal(readback.readbackOperationIds.length, 3);
           assert.equal(new Set([readback.sendOperationId, ...readback.readbackOperationIds]).size, 4);
-          for (const picker of [...Object.values(receipt.ascii.picker), ...Object.values(receipt.kermit.picker), ...Object.values(readback.picker)]) {
+          for (const picker of [...Object.values(receipt.ascii.picker), ...Object.values(receipt.kermit.picker), ...Object.values(receipt.xmodem.picker), ...Object.values(readback.picker)]) {
             assert.equal(picker.returnedFocus, true);
           }
           NODE

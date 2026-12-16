@@ -14,6 +14,7 @@ import {
 } from "../file-transfer-peer.mjs";
 import { language, navigate, ready, waitForSelectReturn } from "../helpers.mjs";
 import { transferFileLocators } from "../transfer-file-locators.ts";
+import { xmodemExample, receiveXmodem, sendXmodem } from "../xmodem-peer.mjs";
 import { hostQuery } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -223,6 +224,64 @@ async function receiveFromPeer(
   assert.deepEqual(readFileSync(path), bytes);
   await peer.write(kermitPacket(4, "B"));
   await peer.expectPacket(4, "Y");
+}
+
+async function checkXmodem(peer) {
+  const panel = await panelFor("XMODEM");
+  const readSession = await singleSessionReader();
+  const send = inside(panel, "button", "Send with XMODEM");
+  const source = join(output, "xmodem-source.bin");
+  const target = join(output, "xmodem-target.bin");
+  writeFileSync(source, xmodemExample, { flag: "wx" });
+  const before = peer.received();
+  const opened = await chooseTransferFile(panel, "source", "Open", source);
+  await send.waitForEnabled();
+  assert.equal(peer.received(), before);
+  await click(send);
+  await browser.waitUntil(
+    async () => {
+      const session = await readSession();
+      const lease = session.value.lease;
+      return lease?.kind === "file_protocol" && lease.state === "active";
+    },
+    { timeoutMsg: "XMODEM did not acquire the session" },
+  );
+  await receiveXmodem(peer);
+  await send.waitForEnabled();
+  await status(panel, "Completed ·").waitForDisplayed();
+  const sentWireBytes = peer.received() - before;
+
+  await click(inside(panel, "*[@role='radio']", "Receive"));
+  const receive = inside(panel, "button", "Receive with XMODEM");
+  await receive.waitForEnabled({ reverse: true });
+  const saved = await chooseTransferFile(
+    panel,
+    "target",
+    "Save",
+    target,
+    "received.bin",
+  );
+  const length = $(
+    panel +
+      "//input[@id=//label[normalize-space()='Expected bytes (optional)']/@for]",
+  );
+  await length.setValue("67108865");
+  await receive.waitForEnabled({ reverse: true });
+  await length.setValue(String(xmodemExample.length));
+  await receive.waitForEnabled();
+  assert.equal(existsSync(target), false);
+  assert.equal(peer.received(), before + sentWireBytes);
+  await click(receive);
+  await sendXmodem(peer, target);
+  await receive.waitForEnabled();
+  await status(panel, "Completed ·").waitForDisplayed();
+  return {
+    sentWireBytes,
+    replyHex: peer.receivedSince(before + sentWireBytes).toString("hex"),
+    sourceSha256: fileSha256(source),
+    savedSha256: fileSha256(target),
+    picker: { opened, saved },
+  };
 }
 
 async function checkKermit(peer) {
@@ -467,7 +526,7 @@ async function checkReadback(peer, originalSha256) {
   };
 }
 
-describe("native ASCII and Kermit file transfers and readback", () => {
+describe("native ASCII, Kermit and XMODEM file transfers and readback", () => {
   it("uses the real file picker and exchanges files with an independent TCP peer", async () => {
     assert.ok(isAbsolute(output));
     const report = await withFileTransferPeer(async (peer) => {
@@ -480,6 +539,7 @@ describe("native ASCII and Kermit file transfers and readback", () => {
       const ascii = await checkAscii(peer);
       const kermit = await checkKermit(peer);
       const readback = await checkReadback(peer, kermit.sourceSha256);
+      const xmodem = await checkXmodem(peer);
       await browser.keys(Key.Escape);
       await $(dialog).waitForDisplayed({ reverse: true });
       await click($("button[aria-label='Close session']"));
@@ -504,6 +564,7 @@ describe("native ASCII and Kermit file transfers and readback", () => {
         ascii,
         kermit,
         readback,
+        xmodem,
         archiveSha256: fileProtocol.archiveSha256,
       };
     });

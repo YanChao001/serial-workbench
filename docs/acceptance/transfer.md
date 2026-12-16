@@ -32,7 +32,7 @@ Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file
 
 ## XMODEM 收发（XFER-01）
 
-文件传输里程碑启用 `desktop_e2e=true` 和 `file_transfer_e2e=true`。四目标的 `file-transfer-host-*` 收据应包含同一随包协议摘要下的 XMODEM 重试去重、YMODEM 批传取消、ZMODEM 双向续传和单次自动接收。自动接收需实等至少 60 秒，确认到期无发送。原生桌面预检只覆盖窗口操作，不能替代 Host 收据或实机互通。
+文件传输里程碑启用 `desktop_e2e=true` 和 `file_transfer_e2e=true`。四目标的 `file-transfer-host-*` 收据应包含同一随包协议摘要下的 XMODEM 重试去重、YMODEM 批传取消、ZMODEM 双向续传和单次自动接收。自动接收需实等至少 60 秒，确认到期无发送。原生桌面预检用系统对话框选择源和目标，独立 TCP 对端检查 1,025 字节样本的 1K 块、短尾块、NAK 重传、坏 CRC 和重复块。最终 ACK 到达时文件必须已完整可读。CI 复核 `file-transfer-receipt.json` 的发送字节数、握手序列、源和目标摘要及实际内容。Host 收据与实机互通单独验收。
 
 Windows 代码候选 `c53ce453` 的签名包 SHA-256 为 `e41bc38296bb6b7f29302a9ae7ded6ffe654aed2e475f05c1b5369715b4230ba`。7 项 Node 字节协议、2 项原生 Host 签名专项、8 项产品包签名和启动测试、92 项定向 Vitest、5 项无头 Chromium、桌面与 Web 构建和契约检查通过。本机输出、截图散列和合入核对见 `.cache/xmodem-transfer/candidate-receipt.json`。 [交付 PR #128](https://github.com/YanChao001/serial-workbench/pull/128)
 
@@ -40,7 +40,7 @@ Windows 代码候选 `c53ce453` 的签名包 SHA-256 为 `e41bc38296bb6b7f29302a
 
 Windows 使用首方签名文件协议包和固定 Node 26.13.0。运行 `node --test scripts/xmodem.test.mjs`，以独立编解码检查 CRC 与校验和协商、混合块、块号回绕、重复块、取消和长度。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_xmodem -- --ignored --nocapture`，由独立字节对端经原生 Host 双向传输各 1,025 字节。验证 NAK 后重发原帧、重复块只保存一次、最终 ACK 前已发布、其他业务身份的目标被拒绝及取消清理。另复验 XFER-10 的原始流和租约隔离。
 
-运行 `pnpm test:ui e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。核对原始流默认入口、键盘切换、英文浅色 1240 和 420 像素、中文深色 420 像素、系统选取请求的目标角色、预期长度校验和显式开始。隔离原生窗口使用真实文件对话框重复操作。实机用独立串口对端对照字节、EOT 和取消，其他适用平台及正式包按同一场景验收。YMODEM 批传、ZMODEM 双向与续传、目标策略和自动接收按 XFER-01 后续交付验收。
+运行 `pnpm test:ui e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。核对原始流默认入口、键盘切换、英文浅色 1240 和 420 像素、中文深色 420 像素、系统选取请求的目标角色、预期长度校验和显式开始。隔离原生窗口使用真实文件对话框重复操作。实机用独立串口对端对照字节、EOT 和取消，其他适用平台及正式包按同一场景验收。YMODEM 批传、ZMODEM 双向与续传、目标策略和自动接收按下节分别验收。
 
 ## YMODEM 批量收发（XFER-01）
 
