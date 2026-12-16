@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
@@ -57,6 +57,24 @@ export function ProtocolByteMap({
     () => byteRuns(hex, readings ?? []),
     [hex, readings],
   );
+  const source = useRef<HTMLDivElement>(null);
+  const ordered = useMemo(
+    () => readings?.slice().sort((a, b) => a.bytes.start - b.bytes.start),
+    [readings],
+  );
+  function inspect(field: FieldReading) {
+    setSelectedId(field.id);
+    // Keep the outer dialog and keyboard focus stationary.
+    const viewport = source.current;
+    const segment = viewport?.querySelector(
+      `[data-byte-start="${field.bytes.start}"]`,
+    );
+    if (!viewport || !segment) return;
+    const bounds = viewport.getBoundingClientRect();
+    const bytes = segment.getBoundingClientRect();
+    if (bytes.top < bounds.top || bytes.bottom > bounds.bottom)
+      viewport.scrollTop += bytes.top - bounds.top - viewport.clientTop;
+  }
   const selected = readings?.find(({ id }) => id === selectedId);
   const range = (start: number, end: number) =>
     t("workbench.fields.byteRange", {
@@ -79,7 +97,36 @@ export function ProtocolByteMap({
       <h4 id={id + "-title"} className="text-sm font-medium">
         {t("workbench.fields.byteMap")}
       </h4>
+      {ordered?.length ? (
+        <p id={id + "-keys"} className="text-xs text-muted-foreground">
+          {t("workbench.fields.byteKeys")}
+        </p>
+      ) : null}
       <div
+        ref={source}
+        aria-describedby={ordered?.length ? id + "-keys" : undefined}
+        onKeyDown={(event) => {
+          if (
+            !ordered?.length ||
+            event.defaultPrevented ||
+            event.nativeEvent.isComposing ||
+            event.altKey ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey
+          )
+            return;
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const direction = event.key === "ArrowRight" ? 1 : -1;
+          const index = selected
+            ? ordered.indexOf(selected)
+            : direction === 1
+              ? -1
+              : ordered.length;
+          const next = ordered[index + direction];
+          if (next) inspect(next);
+        }}
         role="region"
         aria-label={t(
           generated
@@ -99,6 +146,7 @@ export function ProtocolByteMap({
               {matching ? (
                 <button
                   type="button"
+                  data-byte-start={start}
                   data-surface="transparent"
                   data-field-role={role(matching)}
                   aria-label={t("workbench.fields.inspectBytes", {
@@ -145,7 +193,7 @@ export function ProtocolByteMap({
                 field.id === selected?.id ? id + "-field-details" : undefined
               }
               className="h-auto min-h-7 max-w-full wrap-anywhere whitespace-normal"
-              onClick={() => setSelectedId(field.id)}
+              onClick={() => inspect(field)}
             >
               {field.id}
             </Button>

@@ -3590,7 +3590,15 @@ test("the workbench scans only visible receive data through the Host action and 
     name: en["workbench.fields.source"],
   });
   const field = byteMap.getByRole("button", { name: "reading", exact: true });
-  await field.focus();
+  await rawBytes.focus();
+  await expect(rawBytes).toHaveAccessibleDescription(
+    en["workbench.fields.byteKeys"],
+  );
+  await rawBytes.press("ArrowRight");
+  await expect(rawBytes).toBeFocused();
+  await expect(field).toHaveAttribute("aria-pressed", "true");
+  await rawBytes.press("Tab");
+  await expect(field).toBeFocused();
   await field.press("Enter");
   await expect(field).toHaveAttribute("aria-pressed", "true");
   await expect(byteMap.getByText("33.5 mV · Ping")).toBeVisible();

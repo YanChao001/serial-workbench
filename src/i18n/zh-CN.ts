@@ -3583,6 +3583,7 @@ export const zhCN = {
   "workbench.fields.source": "原始字节",
   "workbench.fields.generatedSource": "生成帧的字节",
   "workbench.fields.byteMap": "协议字节图",
+  "workbench.fields.byteKeys": "聚焦字节区后，按 ← 或 → 按字节顺序查看字段。",
   "workbench.fields.inspectBytes": "检查字段 {field} 的字节",
   "workbench.fields.byteRole": "展示角色",
   "workbench.fields.role.header": "帧头",
