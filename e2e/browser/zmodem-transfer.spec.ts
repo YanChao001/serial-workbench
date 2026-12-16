@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import { transferFileLocators } from "../transfer-file-locators";
 import { zhCN as t } from "../../src/i18n/zh-CN";
 
 test("ZMODEM sends only after explicit selection and a valid peer file name", async ({
@@ -131,9 +132,11 @@ test("ZMODEM receive binds two distinct resources in a Chinese dark narrow dialo
 test("automatic ZMODEM waits only after explicitly arming a selected target", async ({
   page,
 }, testInfo) => {
+  const prefix = transferFile("auto-prefix", "old.bin", "512");
   const target = transferFile("auto-target", "received.bin", "0");
   await page.setViewportSize({ width: 420, height: 540 });
   const dialog = await openProtocolTransfer(page, {
+    transferSource: prefix,
     captureTarget: target,
   });
   await dialog.getByRole("tab", { name: "ZMODEM" }).click();
@@ -141,6 +144,13 @@ test("automatic ZMODEM waits only after explicitly arming a selected target", as
   await panel.getByRole("radio", { name: "Receive", exact: true }).click();
   const wait = panel.getByRole("button", { name: "Wait for peer" });
   await expect(wait).toBeDisabled();
+  const locator = transferFileLocators.prefix;
+  await panel.locator("xpath=." + locator.button).click();
+  const selected = panel.locator("xpath=." + locator.field);
+  await expect(selected).toHaveValue(prefix.name);
+  await expect(wait).toBeDisabled();
+  await panel.getByRole("button", { name: "Remove partial file" }).click();
+  await expect(selected).toHaveValue("");
   await panel.getByRole("button", { name: "Choose save location" }).click();
   await expect(wait).toBeEnabled();
   await expect(wait).toBeInViewport({ ratio: 1 });

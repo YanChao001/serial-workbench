@@ -278,6 +278,10 @@ test("file transfer milestones run actual Host and native desktop checks on the 
     native,
     /assert\.equal\(readback\.freshSha256, readback\.originalSha256\)/,
   );
+  assert.match(
+    native,
+    /verifyZmodem\(join\(root,\s*dirs\[0\]\),\s*process\.env\.GITHUB_SHA,\s*platform\)/,
+  );
   assert.match(native, /receipt\.ymodem\.partialReplyHex/);
   assert.match(native, /"STOP\.BIN".*\.ymodem-pending-/);
   const hostTransfer = read("scripts/ci-file-transfer.mjs");
