@@ -543,3 +543,29 @@ it("publishes only valid changed limits and releases its subscriptions", () => {
   }
   expect(listener).toHaveBeenCalledOnce();
 });
+
+it.each([
+  "9",
+  "9007199254740992",
+  "9999999999999999999",
+  "18446744073709551613",
+])("clips RX exactly across cursor %s", (start) => {
+  const item = record(1, "ab");
+  if (item.kind !== "source" || item.event.kind !== "rx")
+    throw new Error("Missing RX");
+  const middle = String(BigInt(start) + 1n);
+  const end = String(BigInt(start) + 2n);
+  item.event.payload.byteStart = start;
+  item.event.payload.byteEnd = end;
+  const cursor = { rxEnd: middle, txEnd: "0", eventSeq: "0" };
+  expect(historyAfter([item], cursor)).toMatchObject([
+    {
+      event: {
+        payload: { byteStart: middle, byteEnd: end, bytesBase64: btoa("b") },
+      },
+    },
+  ]);
+  const position = historyPosition([item], cursor);
+  expect(position.rxEnd).toBe(end);
+  expect(historyAfter([item], position)).toEqual([]);
+});
