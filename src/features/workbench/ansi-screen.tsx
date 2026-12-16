@@ -20,7 +20,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
 import { shortcutClaimsKey } from "@/commands/shortcuts";
-import { commandAvailable } from "@/commands/types";
+import { shortcutAvailable } from "@/commands/types";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { AnsiKeyHelp } from "./ansi-key-help";
@@ -385,7 +385,7 @@ export default function AnsiScreen({
         return false;
       const reserved = commands?.commands.some(
         (command) =>
-          commandAvailable(command) &&
+          shortcutAvailable(command) &&
           command.shortcuts?.some((shortcut) =>
             shortcutClaimsKey(event, shortcut),
           ),

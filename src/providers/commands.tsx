@@ -33,7 +33,12 @@ import {
 } from "lucide-react";
 import { notifyMessage } from "@/lib/notifications";
 import { APP_CONFIG } from "@/config/app";
-import { commandAvailable, type AppCommand } from "@/commands/types";
+import { viewNavigationCommands } from "@/commands/view-navigation";
+import {
+  commandAvailable,
+  shortcutAvailable,
+  type AppCommand,
+} from "@/commands/types";
 import { matchesShortcut, sameShortcut } from "@/commands/shortcuts";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
 import { SETTINGS_SEARCH_ENTRIES } from "@/commands/settings-search";
@@ -94,6 +99,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
 
   const builtins = useMemo<AppCommand[]>(
     () => [
+      ...viewNavigationCommands(),
       ...APP_ROUTES.filter(
         (route) => route.path !== "/settings" && !route.hidden,
       ).map((route) => ({
@@ -301,7 +307,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         ...command,
         defaultShortcut,
         shortcuts: binding
-          ? [{ ...binding, allowInEditable: defaultShortcut.allowInEditable }]
+          ? [{ ...defaultShortcut, ...binding }]
           : command.shortcuts,
       };
     });
@@ -310,7 +316,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const changeShortcut = useCallback(
     (id: string, binding: ShortcutBinding) => {
       const selected = commands.find((command) => command.id === id);
-      if (!selected?.defaultShortcut || !commandAvailable(selected)) return;
+      if (!selected?.defaultShortcut || !shortcutAvailable(selected)) return;
       const shortcutOverrides: Record<string, ShortcutBinding> = {
         ...settings.shortcutOverrides,
       };
@@ -359,7 +365,16 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       const [first, second] = commands.filter(
         (item) =>
           commandAvailable(item) &&
-          item.shortcuts?.some((shortcut) => matchesShortcut(event, shortcut)),
+          item.shortcuts?.some((shortcut) =>
+            matchesShortcut(event, shortcut),
+          ) &&
+          !(
+            item.viewShortcut &&
+            event.target instanceof Element &&
+            event.target.closest(
+              '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+            )
+          ),
       );
       if (!first) return;
       event.preventDefault();

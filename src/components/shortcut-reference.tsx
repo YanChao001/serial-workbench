@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { commandAvailable, type AppCommand } from "@/commands/types";
+import { shortcutAvailable, type AppCommand } from "@/commands/types";
 import {
   formatShortcut,
   isInitialShortcutPress,
@@ -29,7 +29,7 @@ export default function ShortcutReference({
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const available = commands.filter(commandAvailable);
+  const available = commands.filter(shortcutAvailable);
   const selected = available.find((command) => command.id === editing);
   const defaultShortcut = selected?.defaultShortcut;
   const editingGlobalSend = editing === "global-send" && globalSend;

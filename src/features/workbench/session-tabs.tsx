@@ -9,6 +9,7 @@ import {
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { registerScopedCommands } from "@/commands/register-scoped";
 import { CommandsContext } from "@/providers/commands-context";
+import { viewNavigationCommands } from "@/commands/view-navigation";
 import type { AppCommand } from "@/commands/types";
 import type {
   DeviceDescriptor,
@@ -260,7 +261,7 @@ export function SessionTabs({
     const next = (index + offset + tabs.length) % tabs.length;
     const target = document.getElementById(`${panelId}-tab-${next}`);
     if (!target) return;
-    if (context?.paletteReturnFocus)
+    if (context?.paletteOpen && context.paletteReturnFocus)
       context.paletteReturnFocus.current = target;
     else target.focus();
     onSelect(tabs[next]!.id);
@@ -276,18 +277,7 @@ export function SessionTabs({
     const commands: AppCommand[] = [];
     if (canNavigate)
       commands.push(
-        {
-          id: "workbench:previousView",
-          group: "tools",
-          labelKey: "workbench.previousView",
-          run: () => actions.current.navigate(-1),
-        },
-        {
-          id: "workbench:nextView",
-          group: "tools",
-          labelKey: "workbench.nextView",
-          run: () => actions.current.navigate(1),
-        },
+        ...viewNavigationCommands((offset) => actions.current.navigate(offset)),
       );
     if (duplicateEnabled)
       commands.push({
