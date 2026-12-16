@@ -33,7 +33,19 @@ async fn native_node_signed_user_script_uses_private_pty_session() {
     check_script_session(ScriptPeer::Pty(pty_exchange::PtyExchange::open())).await;
 }
 
+#[path = "trusted_script_tests/pipe_capture.rs"]
+mod pipe_capture;
+#[path = "trusted_script_tests/pipe_exchange.rs"]
+mod pipe_exchange;
+
+#[tokio::test]
+#[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_signed_user_script_records_local_pipe_exchange() {
+    check_script_session(ScriptPeer::Pipe).await;
+}
+
 enum ScriptPeer {
+    Pipe,
     Echo,
     Tcp(tokio::net::TcpListener),
     #[cfg(unix)]
@@ -48,6 +60,11 @@ async fn check_script_session(mut transport: ScriptPeer) {
         &AtomicBool::new(false),
     )
     .unwrap();
+    let mut pipe = if matches!(transport, ScriptPeer::Pipe) {
+        Some(pipe_exchange::PipeExchange::new(runtime.executable()).await)
+    } else {
+        None
+    };
     let profile = crate::test_support::Profile::isolated("host-trusted-script-");
     let server = HostServer::bind(profile.path()).await.unwrap();
     let credential = serial_workbench_client::read_user_control_credential(profile.path()).unwrap();
@@ -66,6 +83,7 @@ async fn check_script_session(mut transport: ScriptPeer) {
         auth.clone(),
         Arc::new(crate::clock::SystemClock::new().unwrap()),
         match &transport {
+            ScriptPeer::Pipe => DeviceSource::Opener(pipe.as_ref().unwrap().opener.clone()),
             ScriptPeer::Tcp(_) => DeviceSource::VirtualOnly,
             ScriptPeer::Echo => {
                 DeviceSource::Opener(crate::device::DeviceService::virtual_opener())
@@ -116,6 +134,7 @@ async fn check_script_session(mut transport: ScriptPeer) {
 
     let mut params = json!({"configuration": SerialConfiguration::default()});
     let device_id = match &transport {
+        ScriptPeer::Pipe => Id::try_from("test:local-pipe").unwrap(),
         ScriptPeer::Echo => Id::try_from("virtual:echo").unwrap(),
         #[cfg(unix)]
         ScriptPeer::Pty(pty) => pty.device_id.clone(),
@@ -310,6 +329,15 @@ async fn check_script_session(mut transport: ScriptPeer) {
         "REVISION_CONFLICT"
     );
 
+    let recording = if pipe.is_some() {
+        // File registration and recording belong to the same desktop client, using its two roles.
+        let file_operator = auth
+            .authenticate_user_control(&participant, &credential)
+            .unwrap();
+        Some(pipe_capture::start(&host, &file_operator, &actor, &session, &call).await)
+    } else {
+        None
+    };
     let request = confirmed(input(SOURCE));
     let operation = host
         .invoke_confirmed_script(&operator, request.clone())
@@ -317,7 +345,7 @@ async fn check_script_session(mut transport: ScriptPeer) {
         .unwrap();
     let external = !matches!(transport, ScriptPeer::Echo);
     let mut peer = match &mut transport {
-        ScriptPeer::Echo => None,
+        ScriptPeer::Echo | ScriptPeer::Pipe => None,
         #[cfg(unix)]
         ScriptPeer::Pty(pty) => {
             tokio::time::timeout(Duration::from_secs(10), pty.respond(&[0, 255], &[0x81]))
@@ -391,12 +419,22 @@ async fn check_script_session(mut transport: ScriptPeer) {
     assert_eq!(output["value"]["rx"], rx);
     assert_eq!(output["value"]["tx"]["bytesBase64"], "AP8=");
     assert_eq!(output["value"]["tx"]["outcome"], "accepted");
+    if let Some(recording) = recording {
+        recording.verify(&host, &actor, &call).await;
+    }
     if external {
         let close = host
             .invoke(&actor, call(&actor, &session, "session.close", json!({})))
             .await
             .unwrap();
         assert_eq!(settle(close).await.state, OperationState::Succeeded);
+        if let Some(exchange) = &mut pipe {
+            let status = tokio::time::timeout(Duration::from_secs(8), exchange.child.wait())
+                .await
+                .expect("pipe peer did not close")
+                .unwrap();
+            assert!(status.success(), "pipe peer: {status}");
+        }
         if let Some(peer) = &mut peer {
             use tokio::io::AsyncReadExt;
             assert_eq!(
