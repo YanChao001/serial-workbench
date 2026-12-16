@@ -297,11 +297,13 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 用户脚本运行（AUTO-01）
 
-在本机工作台打开已授权的 Virtual Echo 会话，选「运行脚本」，粘贴 [SDK 示例](../../packages/plugin-sdk/README.md#本机用户脚本)。确认窗核对目标、语言及源码摘要。返回编辑后修改一字，旧摘要无法提交。普通配对客户端或未确认的通用动作请求应被拒绝。业务客户端没有当前精确会话读写权时，本机确认仍不能执行。
+在本机工作台打开已授权的 Virtual Echo 会话，选「运行脚本」，粘贴 [SDK 示例](../../packages/plugin-sdk/README.md#本机用户脚本)。确认窗核对目标、语言及源码摘要。协议独占期间关闭待确认窗口，释放后保留草稿。同一会话仍可写但修订号变化时，旧确认也应失效。修改一字后重新核对摘要，只有再次确认才能按新修订提交一次。普通配对客户端或未确认的通用动作请求应被拒绝。业务客户端没有当前精确会话读写权时，本机确认仍不能执行。
 
 选择确认后从任务回执核对原始 `00 FF`、TX 操作 ID、日志及真实终态。从独立 Raw 连接对照 TX 回执和 RX。打开另一个会话后提交旧修订，检查拒绝且原会话无新增发送。运行带长延时的脚本，等 worker 已开始后请求停止，等真实退出后核对 `liveWorkers=0` 与零后续写入。撤权后按相同场景核对已有任务收回及后续调用被拒绝。宽窄窗分别验证关闭后草稿与任务归属、待确认的提示、焦点返回和不同会话的晚结果。
 
-在 `SWB_NODE_RUNTIME_TEST_ROOT` 指向经过验证的发行资源目录时，运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。该用例断言相同请求键重放仍为原操作，持久输入仅保留源码摘要，取消和撤权均实际回收 worker，独立 Raw 没有后续写入，同时拒绝该 Raw 读取者取得脚本结果正文。运行 `node --test scripts/trusted-script-worker.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs` 复查源码摘要、失败日志、worker 终态、任务 Raw 通道与归档。无头工作台复验使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts --workers=1`。Lua/Python 与外部适配器按 M5 的专用运行时另行验收。
+将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向经过验证的发行资源目录，运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_ -- --ignored --nocapture --test-threads=1`。本地管道和回环 TCP 核对 `00 FF` 发送、`81` 应答和会话关闭，Unix 另含私有 PTY。Virtual Echo 用例断言相同请求键重放仍为原操作，持久输入仅保留源码摘要，取消和撤权均实际回收 worker，独立 Raw 没有后续写入，同时拒绝该 Raw 读取者取得脚本结果正文。
+
+运行 `node --test scripts/trusted-script-worker.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs` 复查源码摘要、失败日志、worker 终态、任务 Raw 通道与归档。无头工作台复验使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts --workers=1`。Lua/Python 与外部适配器按 M5 的专用运行时另行验收。
 
 ## 脚本编辑器（AUTO-02）
 
