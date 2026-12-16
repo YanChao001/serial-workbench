@@ -89,7 +89,10 @@ it.each(["queued", "running", "cancel_requested"] as const)(
       result: { kind: "tx", value: pendingReceipt },
     };
     view.rerender(<SendPanel {...props} operations={[progress]} />);
-    expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+    const pending = screen.getByRole("button", { name: labels.sending });
+    expect(pending).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(pending);
+    expect(send).toHaveBeenCalledOnce();
     expect(toast.custom).not.toHaveBeenCalled();
     expect(getUserLog()).toEqual([]);
     view.rerender(

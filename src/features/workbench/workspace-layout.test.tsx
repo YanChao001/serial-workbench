@@ -3756,7 +3756,9 @@ it("keeps the close action available while a send is still being accepted", asyn
     fireEvent.click(send);
     await waitFor(() => expect(adapter.send).toHaveBeenCalledOnce());
     const pending = screen.getByRole("button", { name: labels.sending });
-    expect(pending).toBeDisabled();
+    expect(pending).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(pending);
+    expect(adapter.send).toHaveBeenCalledOnce();
     expect(pending).toHaveAttribute("aria-busy", "true");
     expect(pending.querySelector(".animate-spin")).not.toBeNull();
     expect(close).toBeEnabled();
@@ -4491,7 +4493,10 @@ it("keeps admission, terminal wait and the actual receipt with the sending view"
   expect(send.mock.calls[1]?.[1]).toEqual(new TextEncoder().encode("second"));
   ui.select(0);
   expect(ui.draft()).toHaveValue("Hello");
-  expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+  expect(screen.getByRole("button", { name: labels.sending })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   fireEvent.keyDown(ui.draft(), { key: "Enter", ctrlKey: true });
   expect(send).toHaveBeenCalledTimes(2);
 
@@ -4504,7 +4509,10 @@ it("keeps admission, terminal wait and the actual receipt with the sending view"
   );
   expect(ui.send()).toBeEnabled();
   ui.select(0);
-  expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+  expect(screen.getByRole("button", { name: labels.sending })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   ui.select(1);
   const record = txItem("tx", "0", "partial");
   if (record.kind !== "source" || record.event.kind !== "tx")
