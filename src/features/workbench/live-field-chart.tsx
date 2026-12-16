@@ -107,6 +107,24 @@ export function LiveFieldChart({
     : 0;
   const retained = preview ? preview.total - preview.oldest : 0;
 
+  function unitFor(field: string) {
+    return channels.find((channel) => channel.id === field)?.unit;
+  }
+
+  function cursorText() {
+    if (!preview || !frame) return;
+    const label = t("workbench.fieldChart.frame", { value: frame.index + 1 });
+    if (following) return label;
+    const values = preview.traces.map((trace, index) => {
+      const value = frame.values[index]!;
+      if (!Number.isFinite(value))
+        return `${trace.id} ${t("workbench.metricUnavailable")}`;
+      const unit = unitFor(trace.id);
+      return `${trace.id} ${reading(value)}${unit ? " " + unit : ""}`;
+    });
+    return [label, ...values].join(" · ");
+  }
+
   function show(start?: number, cursor?: number) {
     setFollowing(start === undefined);
     view.current = { start, cursor, version: view.current.version + 1 };
@@ -439,9 +457,7 @@ export function LiveFieldChart({
                 trace.validCount -
                 preview.checksumFailures -
                 preview.decodeFailures;
-              const unit = channels.find(
-                (channel) => channel.id === trace.id,
-              )?.unit;
+              const unit = unitFor(trace.id);
               return (
                 <figure key={trace.id} className="grid min-w-0 gap-1">
                   <figcaption className="flex flex-wrap justify-between gap-x-2 tabular-nums">
@@ -541,9 +557,7 @@ export function LiveFieldChart({
               max={preview.end - 1}
               value={frame.index}
               disabled={!running}
-              aria-valuetext={t("workbench.fieldChart.frame", {
-                value: frame.index + 1,
-              })}
+              aria-valuetext={cursorText()}
               onChange={(event) =>
                 show(preview.start, event.currentTarget.valueAsNumber)
               }
