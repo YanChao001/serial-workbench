@@ -58,6 +58,7 @@ import {
   builtinCommandSequenceAction,
   commandSequenceAction,
   readSequenceCursor,
+  readWritableAutomationSession,
   verifyAutomationSession,
 } from "./sequence-workbench-model";
 import { canWriteSession } from "./session-write";
@@ -782,10 +783,15 @@ export function WorkbenchTools({
     const target = context.target;
     const session = context.session;
     // 权限检查可能晚于会话变更，先核权再核对 Host 当前快照。
-    const verify = async (input: HostInvocation, signal?: AbortSignal) => {
-      if (!connection || !session) throw { code: "AUTOMATION_SESSION_CHANGED" };
+    const verify = async (
+      input: HostInvocation,
+      signal?: AbortSignal,
+      expected = session,
+    ) => {
+      if (!connection || !expected)
+        throw { code: "AUTOMATION_SESSION_CHANGED" };
       await requireAllowed(input, signal);
-      await verifyAutomationSession(connection, input.target, session, signal);
+      await verifyAutomationSession(connection, input.target, expected, signal);
     };
     const access =
       ready &&
@@ -891,8 +897,19 @@ export function WorkbenchTools({
               ? {
                   ...access,
                   source,
+                  invoke: host.invoke,
                   instanceEpoch: connection.attachment.instanceEpoch,
-                  async prepare(params, signal) {
+                  async prepare(params, signal, continuing) {
+                    // 每轮取得、释放事务租约都会更新会话版本。只在同一虚拟设备与配置内续测。
+                    const snapshot =
+                      continuing && source === "virtual_echo"
+                        ? await readWritableAutomationSession(
+                            connection,
+                            access.target,
+                            session,
+                            signal,
+                          )
+                        : session;
                     const startEventSeq = await readSequenceCursor(
                       connection,
                       access.target,
@@ -906,10 +923,11 @@ export function WorkbenchTools({
                         ...params,
                         source,
                         startEventSeq,
-                        sessionRevision: session.revision,
+                        sessionRevision: snapshot.revision,
                         configurationRevision: session.configurationRevision,
                       },
                     };
+                    await verify(input, signal, snapshot);
                     return input;
                   },
                 }

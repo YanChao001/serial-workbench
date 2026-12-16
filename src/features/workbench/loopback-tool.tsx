@@ -53,6 +53,7 @@ type Access = Pick<
   prepare(
     params: Settings & { wired: boolean },
     signal: AbortSignal,
+    continuing: boolean,
   ): Promise<HostInvocation>;
   cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
 };
@@ -401,6 +402,7 @@ export function LoopbackTool({
         const input = await access.prepare(
           { ...settings, wired: physical && wired },
           signal,
+          round > 0,
         );
         signal.throwIfAborted();
         if (stopRequested.current) break;
@@ -742,7 +744,12 @@ export function LoopbackTool({
         <p role="status" className="wrap-anywhere">
           {notice.cancelled
             ? t("loopback.cancelled")
-            : nativeErrorText(notice.error, t)}
+            : series?.rows.length &&
+                !running &&
+                series.rows.length < series.total &&
+                nativeErrorCode(notice.error) === "AUTOMATION_SESSION_CHANGED"
+              ? t("loopback.nextRoundChanged")
+              : nativeErrorText(notice.error, t)}
         </p>
       )}
       {report && <p role="status">{t(`loopback.outcome.${report.outcome}`)}</p>}

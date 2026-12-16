@@ -17,6 +17,8 @@ mod experiment_browser;
 mod hold_send_browser;
 #[path = "support/live_chart_workload.rs"]
 mod live_chart_workload;
+#[path = "support/loopback_series_browser.rs"]
+mod loopback_series_browser;
 #[path = "support/mapped_capture_browser.rs"]
 mod mapped_capture_browser;
 #[path = "support/million_row_workload.rs"]
@@ -46,6 +48,85 @@ mod serial_replay_transmit;
 mod support;
 #[path = "support/tx_capture.rs"]
 mod tx_capture;
+
+async fn run_echo_browser(host: &Fixture, output: &std::path::Path, script: &str) -> Target {
+    use std::process::Stdio;
+    use tokio::{io::AsyncWriteExt, time::timeout};
+    let repository = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::fs::create_dir_all(output).unwrap();
+    let assets = repository
+        .join("dist-web")
+        .canonicalize()
+        .expect("Build browser assets");
+    let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
+    let current = settings.read().unwrap();
+    settings
+        .save(
+            current.revision,
+            SharedSettings {
+                language: Language::En,
+                ..current.value
+            },
+        )
+        .unwrap();
+    let session = host.open().await;
+
+    let RpcResult::BrowserAccess(BrowserAccessResult {
+        browser_access: BrowserAccessState::Pairing { entry, .. },
+    }) = success(
+        host.control
+            .request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+                assets_dir: assets.to_str().unwrap().into(),
+                mode: BrowserAccessMode::Operate,
+            }))
+            .await
+            .unwrap(),
+    )
+    else {
+        panic!("Expected real Host pairing");
+    };
+    for (target, permissions) in [
+        (host.host(), vec!["metadata.read", "content.read"]),
+        (
+            session.clone(),
+            vec!["metadata.read", "content.read", "device.modify"],
+        ),
+    ] {
+        host.auth
+            .authorize(
+                &host.operator,
+                AuthorizeParams {
+                    client_id: entry.client_id.clone(),
+                    permissions: permissions.into_iter().map(str::to_string).collect(),
+                    targets: vec![target],
+                    expires_at: None,
+                },
+            )
+            .unwrap();
+    }
+    let mut browser = tokio::process::Command::new("node")
+        .arg(repository.join("e2e").join(script))
+        .arg(output)
+        .stdin(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let descriptor = json!({"url":entry.url, "pairingCode":entry.pairing_code, "target": session});
+    browser
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{descriptor}\n").as_bytes())
+        .await
+        .unwrap();
+    let status = timeout(Duration::from_secs(60), browser.wait())
+        .await
+        .expect("Virtual Echo Chromium timeout")
+        .unwrap();
+    assert!(status.success(), "Paired Virtual Echo Chromium: {status}");
+
+    session
+}
 
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()

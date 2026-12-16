@@ -35,7 +35,10 @@ const starts = (page: Page) =>
     actionId,
   );
 
-const openVirtualLoopback = async (page: Page) => {
+const openVirtualLoopback = async (
+  page: Page,
+  delayAutomationCheck?: number,
+) => {
   await seedWorkbenchFixture(page, {
     device: {
       deviceId: "virtual:echo",
@@ -44,7 +47,7 @@ const openVirtualLoopback = async (page: Page) => {
       fingerprint: { transport: "virtual", evidence: "unreliable" },
       capabilities,
     },
-    automation: { action: spec, state: "ready" },
+    automation: { action: spec, state: "ready", delayAutomationCheck },
   });
   await page.goto("./#/");
   await page
@@ -149,7 +152,7 @@ test("virtual loopback runs three independent rounds from one explicit start", a
   const calls = await starts(page);
   expect(calls).toHaveLength(3);
   expect(new Set(calls.map((call) => call.requestId)).size).toBe(3);
-  for (const call of calls) {
+  for (const [round, call] of calls.entries()) {
     expect(call.target).toEqual(calls[0]!.target);
     expect(call.executionMode).toBe("independent");
     expect(call.params).toMatchObject({
@@ -159,11 +162,44 @@ test("virtual loopback runs three independent rounds from one explicit start", a
       seed: 1,
       wired: false,
       configurationRevision: "1",
-      sessionRevision: "1",
+      sessionRevision: String(1 + 3 * round),
     });
     expect(call.params).not.toHaveProperty("rounds");
   }
 });
+
+for (const interrupt of ["stop", "configuration", "revision"] as const) {
+  test(`loopback prevents a second write after ${interrupt} during permission check`, async ({
+    page,
+  }) => {
+    const { dialog } = await openVirtualLoopback(page, 2);
+    await dialog.getByRole("spinbutton", { name: "Test rounds" }).fill("3");
+    await dialog.getByRole("button", { name: "Run self-test" }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+      )
+      .toBe(true);
+    await expect(dialog.getByText("Rounds completed 1 / 3")).toBeVisible();
+    if (interrupt === "stop")
+      await dialog.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.evaluate((reason) => {
+      const fixture = window.workbenchFixture;
+      if (reason === "configuration") fixture.suiteConfigurationRevision = "2";
+      if (reason === "revision") fixture.calendarSessionRevision = "5";
+      fixture.releaseAutomationCheck();
+    }, interrupt);
+    await expect(dialog.getByText(/Series ended early/)).toBeVisible();
+    if (interrupt !== "stop")
+      await expect(
+        dialog.getByText(/The next round was not submitted/),
+      ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Run self-test" }),
+    ).toBeEnabled();
+    expect(await starts(page)).toHaveLength(1);
+  });
+}
 
 test("short physical-port tool requires wiring and waits for cancelled terminal state", async ({
   page,

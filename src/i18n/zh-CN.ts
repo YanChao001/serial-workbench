@@ -2369,6 +2369,7 @@ export const zhCN = {
   "loopback.wired": "已短接 {port} 的 TX 和 RX",
   "loopback.invalid": "请输入 {min} 至 {max} 的整数。",
   "loopback.duration": "帧数乘以每帧等待时间须在 15 秒以内。",
+  "loopback.nextRoundChanged": "会话已变化或暂不可写，下一轮未提交。",
   "loopback.rounds": "测试轮数",
   "loopback.seriesHint":
     "逐轮核对报告后再启动下一轮。关闭面板后不再启动新一轮，已受理的任务仍可继续执行。",

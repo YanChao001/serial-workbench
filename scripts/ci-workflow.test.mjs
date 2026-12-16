@@ -100,6 +100,21 @@ test("paired workbench uses four native targets and a Windows-only companion fro
     acceptance,
     /if: runner\.os == 'Windows'\n {8}run: pnpm test:e2e --interactive --skip-build --browser-takeover\n[\s\S]+?if: runner\.os == 'Windows'\n {8}shell: bash\n {8}run: node e2e\/paired-workbench-acceptance\.mjs "\$FUT08_TARGET" "\$FUT08_OUTPUT" --verify-native/,
   );
+  const loopback = acceptance.split(" --verify-native")[1];
+  assert.match(
+    loopback,
+    /pnpm build:web[\s\S]*?SWB_NODE_RUNTIME_BUILD_IMAGE=[^\n]*node-image\.json/,
+  );
+  assert.match(
+    loopback,
+    /--test capture_api_host[\s\S]*?loopback_series_browser::paired_browser_virtual_loopback_series[\s\S]*?--ignored --exact/,
+  );
+  for (const side of ["host", "browser"])
+    assert.ok(
+      loopback.includes(
+        `test -s "$SWB_TEST_LOOPBACK_OUTPUT/${side}-receipt.json"`,
+      ),
+    );
   const archived = [...acceptance.matchAll(/^ {12}(artifacts\/\S+)$/gm)].map(
     ([, path]) => path,
   );
@@ -110,6 +125,8 @@ test("paired workbench uses four native targets and a Windows-only companion fro
     "artifacts/fut-08/paired/wire-metadata.json",
     "artifacts/fut-08/paired/failure-receipt.json",
     "artifacts/fut-08/native.json",
+    "artifacts/loopback-series/host-receipt.json",
+    "artifacts/loopback-series/browser-receipt.json",
   ]);
 });
 

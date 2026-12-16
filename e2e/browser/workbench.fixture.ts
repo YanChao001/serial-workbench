@@ -4696,7 +4696,12 @@ export async function seedWorkbenchFixture(
                         currentSession.configurationRevision,
                       revision:
                         fixture.calendarSessionRevision ??
-                        currentSession.revision,
+                        (loopbackRuns
+                          ? String(
+                              BigInt(currentSession.revision) +
+                                3n * BigInt(loopbackRuns),
+                            )
+                          : currentSession.revision),
                     },
                   },
                 };
