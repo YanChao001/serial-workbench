@@ -8,7 +8,7 @@ import type {
   DeviceDescriptor,
   TextEncoding,
 } from "@serial-workbench/contracts";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import type { FramingSummary, SlaveSummary } from "./parser-summary";
 import { OptionsSelect } from "@/components/options-select";
 import { useEncodingDetection } from "@/hooks/use-encoding-detection";
@@ -146,6 +146,7 @@ export type DiagnosticLabels = Record<
     };
   };
 export type DiagnosticPanelProps = {
+  children?: ReactNode;
   initialMode?: DiagnosticMode;
   labels: DiagnosticLabels;
   items: readonly StreamItem[];
@@ -257,6 +258,7 @@ function connectionSteps(
 
 export function DiagnosticPanel({
   initialMode,
+  children,
   labels,
   items,
   session,
@@ -455,6 +457,7 @@ export function DiagnosticPanel({
           ]}
         />
       </div>
+      {children}
       {(focusedDevice || labels.connectionState) && (
         <dl className="workbench-diagnostic-facts">
           {focusedDevice && (

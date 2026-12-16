@@ -906,6 +906,14 @@ test("runtime status links missing data, recording and manual verification witho
   await expect(
     guide.getByRole("combobox", { name: en["workbench.guide.check"] }),
   ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    guide.getByRole("button", { name: en["workbench.diagnosisLoad"] }),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    guide.getByRole("combobox", { name: en["workbench.guide.check"] }),
+  ).toBeFocused();
   await click(guide, en["workbench.metrics"]);
   await click(metrics, en["workbench.capture"]);
   await click(capture, en["workbench.metrics"]);
