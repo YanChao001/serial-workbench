@@ -1,3 +1,5 @@
+import type { StringSections } from "./elf.ts";
+
 type SourceLine = { file: string; line: number };
 
 function invalid(): never {
@@ -65,10 +67,76 @@ class LineReader {
   }
 }
 
-// DWARF v2–v4 §6.2。只查询传入的固件地址，不为全部指令展开行表。
+function filePath(name: string, directory: string | undefined) {
+  if (!name) invalid();
+  if (/^(?:[\\/]|[A-Za-z]:[\\/])/.test(name)) return name;
+  if (directory === undefined) invalid();
+  return directory ? directory + "/" + name : name;
+}
+
+// DWARF 5 §6.2.4，目录和文件表各自声明列及编码，索引从零开始。
+function readEntries(
+  reader: LineReader,
+  directories: string[] | undefined,
+  lookup: (form: number, offset: number) => string,
+) {
+  const formats = Array.from({ length: reader.u8() }, () => ({
+    field: reader.leb(),
+    form: reader.leb(),
+  }));
+  const count = reader.leb();
+  if (
+    count > 65535 ||
+    formats.length > 32 ||
+    (count && formats.filter(({ field }) => field === 1).length !== 1)
+  )
+    invalid();
+  const entries: string[] = [];
+  for (let index = 0; index < count; index++) {
+    let name = "";
+    let directory = 0;
+    for (const { field, form } of formats) {
+      if (field === 1) {
+        // DW_LNCT_path
+        if (form === 0x08) name = reader.name();
+        else if (form === 0x1f || form === 0x0e)
+          name = lookup(form, reader.u32());
+        else invalid();
+      } else if (field === 2) {
+        // DW_LNCT_directory_index
+        if (form === 0x0f) directory = reader.leb();
+        else if (form === 0x0b) directory = reader.u8();
+        else if (form === 0x05) directory = reader.u16();
+        else if (form === 0x06) directory = reader.u32();
+        else invalid();
+      } else {
+        // 时间、长度、MD5 等不参与位置解析，只按已知的表单宽度跳过。
+        const size = fixedSizes.get(form);
+        if (size) reader.take(size);
+        else if (form === 0x0f) reader.leb();
+        else if (form === 0x09) reader.take(reader.leb());
+        else invalid();
+      }
+    }
+    if (!name) invalid();
+    entries.push(directories ? filePath(name, directories[directory]) : name);
+  }
+  return entries;
+}
+
+const fixedSizes = new Map([
+  [0x0b, 1],
+  [0x05, 2],
+  [0x06, 4],
+  [0x07, 8],
+  [0x1e, 16],
+]);
+
+// DWARF v2–v5 §6.2。只查询传入的固件地址，不为全部指令展开行表。
 export function sourceLines(
   section: Uint8Array,
   addresses: readonly number[],
+  strings: StringSections = {},
 ): Map<number, SourceLine> {
   if (section.length > 16 * 1024 * 1024 || addresses.length > 4096) invalid();
   const targets = [...new Set(addresses)].sort((a, b) => a - b);
@@ -76,6 +144,19 @@ export function sourceLines(
     invalid();
   const result = new Map<number, SourceLine>();
   const reader = new LineReader(section);
+  const lineStrings =
+    strings.debugLineStr && new LineReader(strings.debugLineStr);
+  const debugStrings = strings.debugStr && new LineReader(strings.debugStr);
+  let remainingText = 16 * 1024 * 1024;
+  function lookup(form: number, offset: number) {
+    const pool = form === 0x1f ? lineStrings : debugStrings;
+    if (!pool) invalid();
+    pool.offset = offset;
+    const value = pool.name();
+    remainingText -= pool.offset - offset;
+    if (remainingText < 0) invalid();
+    return value;
+  }
   let budget = 2_000_000;
   while (reader.offset < section.length) {
     reader.end = section.length;
@@ -84,12 +165,13 @@ export function sourceLines(
     if (end > reader.end) invalid();
     reader.end = end;
     const version = reader.u16();
-    if (version < 2 || version > 4) invalid();
+    if (version < 2 || version > 5) invalid();
+    if (version === 5 && (reader.u8() !== 4 || reader.u8() !== 0)) invalid();
     const headerLength = reader.u32();
     reader.end = reader.offset + headerLength;
     if (reader.end > end) invalid();
     const minimum = reader.u8();
-    const maxOps = version === 4 ? reader.u8() : 1;
+    const maxOps = version >= 4 ? reader.u8() : 1;
     reader.u8(); // default_is_stmt
     const base = (reader.u8() << 24) >> 24;
     const range = reader.u8();
@@ -97,22 +179,25 @@ export function sourceLines(
     if (!minimum || !maxOps || !range || !opcodeBase) invalid();
     const operands = reader.take(opcodeBase - 1);
 
-    const directories = [""];
-    for (let dir = reader.name(); dir; dir = reader.name()) {
-      if (directories.length > 65535) invalid();
-      directories.push(dir);
-    }
-    const files = [""];
+    const directories =
+      version === 5 ? readEntries(reader, undefined, lookup) : [""];
+    const files =
+      version === 5 ? readEntries(reader, directories, lookup) : [""];
     function defineFile(name: string) {
-      if (!name || files.length > 65535) invalid();
+      if (files.length > 65535) invalid();
       const directory = directories[reader.leb()];
       reader.leb(); // 修改时间
       reader.leb(); // 文件大小
-      if (/^(?:[\\/]|[A-Za-z]:[\\/])/.test(name)) files.push(name);
-      else if (directory === undefined) invalid();
-      else files.push(directory ? directory + "/" + name : name);
+      files.push(filePath(name, directory));
     }
-    for (let name = reader.name(); name; name = reader.name()) defineFile(name);
+    if (version < 5) {
+      for (let dir = reader.name(); dir; dir = reader.name()) {
+        if (directories.length > 65535) invalid();
+        directories.push(dir);
+      }
+      for (let name = reader.name(); name; name = reader.name())
+        defineFile(name);
+    }
     if (reader.offset !== reader.end) invalid();
     reader.end = end;
 
@@ -180,8 +265,10 @@ export function sourceLines(
         } else if (extended === 2) {
           address = reader.u32();
           opIndex = 0;
-        } else if (extended === 3) defineFile(reader.name());
-        else reader.offset = reader.end;
+        } else if (extended === 3) {
+          if (version === 5) invalid();
+          defineFile(reader.name());
+        } else reader.offset = reader.end;
         if (reader.offset !== reader.end) invalid();
         reader.end = end;
       } else if (opcode === 1) emit(false);

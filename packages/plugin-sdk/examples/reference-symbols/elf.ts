@@ -1,4 +1,8 @@
 // ELF gABI 的 Elf32_Ehdr、Elf32_Shdr 和 Elf32_Sym。只读取已链接的虚拟地址。
+export type StringSections = {
+  debugLineStr?: Uint8Array;
+  debugStr?: Uint8Array;
+};
 type Match = { name: string; offset: number };
 
 function check(valid: boolean) {
@@ -8,7 +12,10 @@ function check(valid: boolean) {
 export function readElf(
   image: Uint8Array,
   addresses: readonly number[],
-): { symbols: Map<number, Match>; debugLine?: Uint8Array } {
+): StringSections & {
+  symbols: Map<number, Match>;
+  debugLine?: Uint8Array;
+} {
   const data = new DataView(image.buffer, image.byteOffset, image.byteLength);
   const u16 = (at: number) => data.getUint16(at, true);
   const u32 = (at: number) => data.getUint32(at, true);
@@ -72,6 +79,7 @@ export function readElf(
   const symbols = new Map<number, Match>();
   const sectionName = strings(u16(50));
   let debugLine: Uint8Array | undefined;
+  const stringsByName: StringSections = {};
   let remaining = 500_000;
   let hits = 65_536;
   for (const section of sections) {
@@ -84,6 +92,17 @@ export function readElf(
           !(section.flags & 0x800),
       );
       debugLine = image.subarray(section.offset, section.offset + section.size);
+    }
+    if (
+      (name === ".debug_line_str" || name === ".debug_str") &&
+      section.kind === 1 &&
+      !(section.flags & 0x800)
+    ) {
+      const field = name === ".debug_line_str" ? "debugLineStr" : "debugStr";
+      // 同名节无法确定偏移归属，引用它时只放弃行号。
+      stringsByName[field] = stringsByName[field]
+        ? new Uint8Array()
+        : image.subarray(section.offset, section.offset + section.size);
     }
     if (section.kind !== 2 && section.kind !== 11) continue;
     check(
@@ -134,5 +153,5 @@ export function readElf(
       }
     }
   }
-  return debugLine ? { symbols, debugLine } : { symbols };
+  return debugLine ? { symbols, debugLine, ...stringsByName } : { symbols };
 }
