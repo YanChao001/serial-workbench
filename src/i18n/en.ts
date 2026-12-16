@@ -397,6 +397,16 @@ export const en = {
   "settings.customAccentHex": "HEX color",
   "settings.customAccentApply": "Apply color",
   "settings.customAccentInvalid": "Enter #RGB or #RRGGBB, for example #7C3AED.",
+  "settings.importColors": "Import colors",
+  "settings.exportColors": "Export colors",
+  "settings.previewColors": "Preview",
+  "settings.applyColors": "Apply colors",
+  "settings.invalidColors":
+    "Choose a valid Workbench color scheme (version 1, up to 4 KiB).",
+  "settings.exportColorsFailed": "Could not export the color scheme.",
+  "settings.colorContrast": "Button text contrast after adjustment",
+  "settings.replacePluginColor":
+    "Applying these colors will switch to the base accent.",
   "settings.accentHint": "Affects buttons, selections and highlights",
   "settings.radius": "Corner radius",
   "settings.radiusSharp": "Sharp",
