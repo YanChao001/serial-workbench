@@ -3,6 +3,7 @@ import {
   validateJsonValue,
   type Target,
 } from "@serial-workbench/contracts";
+import { sameTarget } from "@/lib/host-target";
 import { readVerifiedFile } from "@/lib/host-reader";
 import type { HostContextValue } from "@/providers/host-context";
 
@@ -48,9 +49,8 @@ export async function readAnalysisReport(
     finished.state !== "succeeded" ||
     finished.actionId !== actionId ||
     finished.operationId !== accepted.operationId ||
-    finished.target.kind !== "host" ||
-    finished.target.hostId !== target.hostId ||
-    finished.target.id !== target.id ||
+    finished.executionHostId !== target.hostId ||
+    !sameTarget(finished.target, target) ||
     !finished.dependencies?.some(
       ({ id, digest }) => id === packageId && digest === archiveSha256,
     ) ||

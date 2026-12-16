@@ -4563,6 +4563,29 @@ export const en = {
   "workbench.guide.encodingProblem": "Garbled text",
   "workbench.guide.lossProblem": "Missing data",
   "workbench.guide.symbolsProblem": "Firmware crash decoder",
+  "httpPush.title": "HTTP push",
+  "httpPush.url": "HTTP endpoint",
+  "httpPush.first": "First event",
+  "httpPush.retries": "Retries",
+  "httpPush.help":
+    "Use the exact URL approved at Host startup. No credentials or query strings. Only retry if the receiver deduplicates requests.",
+  "httpPush.confirm":
+    "Send one batch of RX data from this session (up to 16 events, 64 KiB).",
+  "httpPush.send": "Send RX batch",
+  "httpPush.invalid":
+    "Use HTTPS or loopback HTTP, a positive event number and 0–3 retries.",
+  "httpPush.sending":
+    "Waiting for the HTTP result. Closing the panel stops waiting only.",
+  "httpPush.delivered":
+    "HTTP {status} · {rxCount} RX events · {attempts} attempts · Next event {next}",
+  "httpPush.empty": "No RX data in this batch. Next event {next}",
+  "httpPush.more": "More events remain. Confirm to continue.",
+  "httpPush.failed":
+    "HTTP {status} · {attempts} attempts. Cursor unchanged. Check the receiver before retrying.",
+  "httpPush.busy": "Another push is in progress. This batch was not queued.",
+  "httpPush.gap": "Source changed or has a gap. Check the cursor and receiver.",
+  "httpPush.unknown":
+    "Delivery unconfirmed. Check the endpoint, permissions and task before resending.",
   "espTrace.title": "ESP crash record",
   "espTrace.help":
     "Send one ESP-IDF Backtrace line and the full ELF digest from the original build to this Host’s plugin. Decode locally here or save the digest and program counters for later.",

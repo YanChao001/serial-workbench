@@ -4163,6 +4163,27 @@ export const zhCN = {
   "workbench.guide.encodingProblem": "乱码",
   "workbench.guide.lossProblem": "丢数据",
   "workbench.guide.symbolsProblem": "固件崩溃解码",
+  "httpPush.title": "HTTP 推送",
+  "httpPush.url": "HTTP 接收地址",
+  "httpPush.first": "起始事件序号",
+  "httpPush.retries": "重试次数",
+  "httpPush.help":
+    "填写 Host 启动时批准的完整地址，不含凭据或查询参数。仅在接收端支持去重时启用重试。",
+  "httpPush.confirm":
+    "确认向上述地址发送当前会话的一批接收数据，最多 16 个事件、64 KiB。",
+  "httpPush.send": "发送本批接收数据",
+  "httpPush.invalid":
+    "请使用 HTTPS 或本机回环 HTTP，事件序号为正整数，重试次数为 0 至 3。",
+  "httpPush.sending": "正在等待 HTTP 结果。关闭面板只停止等待。",
+  "httpPush.delivered":
+    "HTTP {status} · 已发送 {rxCount} 个接收事件 · 请求 {attempts} 次 · 下一事件 {next}",
+  "httpPush.empty": "本批没有接收数据。下一事件 {next}",
+  "httpPush.more": "仍有后续事件，确认后继续。",
+  "httpPush.failed":
+    "HTTP {status} · 请求 {attempts} 次。游标未推进，请核对接收端后再重试。",
+  "httpPush.busy": "已有推送任务，本批未排队。",
+  "httpPush.gap": "来源变化或存在缺口，请核对游标和接收端。",
+  "httpPush.unknown": "未确认送达。再次发送前请核对目标、权限和任务结果。",
   "espTrace.title": "ESP 崩溃记录",
   "espTrace.help":
     "将一行 ESP-IDF Backtrace 和原始构建的完整 ELF 摘要交给当前 Host 的插件。可直接在此解码，或保存仅含摘要和程序地址的记录。",
