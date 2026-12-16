@@ -90,6 +90,7 @@ import {
 } from "./rfc2217-open-diagnostic";
 import type { Rfc2217SerialConfiguration } from "./rfc2217-connection-parameters";
 import { builtinRfc2217ProviderId } from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
+import { builtinTcpProviderId } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
 import { transportFormFor } from "./connection-transport";
 import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
@@ -978,6 +979,7 @@ export function WorkspaceLayout({
     reveal?: ChartSourceSelection;
   }>();
   const [transportPrompt, setTransportPrompt] = useState<{
+    examplePort?: number;
     deviceId: string;
     scope: string;
     startup?: StartupConnection;
@@ -1029,6 +1031,9 @@ export function WorkspaceLayout({
       ? state.devices.find(
           (entry) =>
             entry.deviceId === transportPrompt.deviceId &&
+            (transportPrompt.examplePort === undefined ||
+              (transportFormFor(entry)?.provider === builtinTcpProviderId &&
+                !openSessionForDevice(entry.deviceId))) &&
             entry.fingerprint.transport === "plugin",
         )
       : undefined;
@@ -2454,6 +2459,15 @@ export function WorkspaceLayout({
       }
     }
   }
+  const exampleTcp =
+    dialog === "sessionTemplates" &&
+    !disabled &&
+    !state.devicesStale &&
+    opening === null
+      ? state.devices.find(
+          (entry) => transportFormFor(entry)?.provider === builtinTcpProviderId,
+        )
+      : undefined;
   const connectionSessionForFeedback =
     connectionSession ??
     state.sessions.find(
@@ -4283,6 +4297,7 @@ export function WorkspaceLayout({
         {promptDevice && (
           <TransportParameters
             key={promptDevice.deviceId}
+            initialPort={transportPrompt?.examplePort}
             initialConfiguration={transportPrompt?.startup?.configuration}
             device={promptDevice.systemName}
             labels={labels}
@@ -4766,6 +4781,26 @@ export function WorkspaceLayout({
                         opening: opening === deviceId,
                         open: (configuration) =>
                           void open(deviceId, undefined, configuration),
+                        exampleTcp:
+                          exampleTcp &&
+                          !connectionBlockReason(exampleTcp.deviceId) &&
+                          !openSessionForDevice(exampleTcp.deviceId)
+                            ? {
+                                key: JSON.stringify([
+                                  transportScope,
+                                  exampleTcp.deviceId,
+                                  exampleTcp.fingerprint,
+                                ]),
+                                prepare: (examplePort) => {
+                                  setDialog(null);
+                                  setTransportPrompt({
+                                    scope: transportScope,
+                                    deviceId: exampleTcp.deviceId,
+                                    examplePort,
+                                  });
+                                },
+                              }
+                            : undefined,
                         resumeModbus: entry === "resumeModbus",
                         close: (key) => {
                           setTemplateReturn({ key, scope: choiceScope });

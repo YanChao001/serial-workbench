@@ -4199,6 +4199,7 @@ export const en = {
   "sessionProject.hex": "HEX without extra line ending",
   "sessionProject.crlf": "Text with CRLF line ending",
   "sessionProject.port": "Simulator port",
+  "sessionProject.prepareTcp": "Prefill TCP client",
   "sessionProject.simulator":
     "On the Host computer, run the saved simulator with Node. Then open a TCP client to 127.0.0.1:{port} and send the request.",
   "sessionProject.device.arduino":

@@ -12,8 +12,6 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
 import { parseTcpPort } from "./tcp-port";
 
-const initial = { role: "client" as TcpRole, host: defaultTcpHost, port: "" };
-
 function isListeningAddress(host: string) {
   if (!host.includes(":")) {
     const parts = host.split(".");
@@ -36,10 +34,12 @@ function isListeningAddress(host: string) {
 }
 
 export function TcpConnectionParameters({
+  initialPort,
   opening,
   error,
   onSubmit,
 }: {
+  initialPort?: number;
   opening: boolean;
   error?: string;
   onSubmit: (params: NonNullable<OpenParams["transportParams"]>) => void;
@@ -48,6 +48,11 @@ export function TcpConnectionParameters({
   const id = useId();
   const addressInput = useRef<HTMLInputElement>(null);
   const portInput = useRef<HTMLInputElement>(null);
+  const initial = {
+    role: "client" as TcpRole,
+    host: defaultTcpHost,
+    port: String(initialPort ?? ""),
+  };
   const [fields, setFields] = useState(initial);
   const [attempted, setAttempted] = useState(false);
   const { role } = fields;

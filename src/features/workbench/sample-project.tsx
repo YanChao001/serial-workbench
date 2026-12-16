@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { formatHex } from "@serial-workbench/host-client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { encodeTextSend } from "@/lib/text-encoding";
@@ -24,7 +24,17 @@ const artifacts = {
   arduinoSketch: { name: "SwbExample.ino", source: sketchSource },
 } satisfies Record<SampleProjectArtifact, { name: string; source: string }>;
 
-export function SampleProject({ project }: { project: keyof typeof vectors }) {
+export type ExampleTcp = { key: string; prepare: (port: number) => void };
+
+export function SampleProject({
+  project,
+  exampleTcp,
+  beforeReplace,
+}: {
+  project: keyof typeof vectors;
+  exampleTcp?: ExampleTcp;
+  beforeReplace: () => Promise<boolean>;
+}) {
   const { t } = useI18n();
   const headingId = useId();
   const portId = useId();
@@ -40,6 +50,22 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
   const [saving, setSaving] = useState(false);
   const [saveOutcome, setSaveOutcome] = useState<"saved" | "downloading">();
   const [error, setError] = useState<string>();
+
+  const revision = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      revision.current++;
+    },
+    [portText, exampleTcp?.key, saving],
+  );
+  async function prepareTcp() {
+    if (!exampleTcp || port === undefined || saveInFlight.current) return;
+    const current = revision.current;
+    if ((await beforeReplace()) && revision.current === current) {
+      revision.current++;
+      exampleTcp.prepare(port);
+    }
+  }
 
   async function save(artifact: SampleProjectArtifact) {
     if (saveInFlight.current) return;
@@ -134,6 +160,18 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
         ) : (
           <>
             <p>{t("sessionProject.simulator", { port: String(port) })}</p>
+            {exampleTcp && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-fit max-w-full"
+                disabled={saving}
+                onClick={() => void prepareTcp()}
+              >
+                {t("sessionProject.prepareTcp")}
+              </Button>
+            )}
             <CodeBlock
               code={`node swb-example-peer.mjs ${project}${port === defaultPort ? "" : " " + port}`}
               language="text"

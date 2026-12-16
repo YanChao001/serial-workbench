@@ -1,3 +1,4 @@
+import { builtinTcp, device } from "./transport.fixture";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
@@ -83,6 +84,75 @@ test("session templates preview locally and require an explicit serial open", as
   );
 });
 
+test("an Arduino example prepares the bundled TCP client without opening or sending", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    device: {
+      ...device,
+      deviceId: "other-provider",
+      systemName: builtinTcp.systemName,
+    },
+    secondDevice: builtinTcp,
+    openedCapabilities: builtinTcp.capabilities,
+    language: "en",
+  });
+  await page.goto("./#/");
+  const dialog = await openTemplates(page);
+  await selectTemplate(page, "Arduino sample");
+  const example = dialog.getByRole("region", {
+    name: en["sessionProject.title"],
+  });
+  const port = example.getByRole("textbox", {
+    name: en["sessionProject.port"],
+  });
+  const prepare = example.getByRole("button", {
+    name: en["sessionProject.prepareTcp"],
+  });
+  await expect(prepare).toBeEnabled();
+  await port.fill("65536");
+  await expect(port).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    example.getByRole("button", {
+      name: en["sessionProject.prepareTcp"],
+      disabled: false,
+    }),
+  ).toHaveCount(0);
+
+  await port.fill("06543");
+  await prepare.click();
+  await expect(dialog).toBeHidden();
+  const tcp = page.getByRole("dialog", { name: en["tcpConnection.title"] });
+  await expect(
+    tcp.getByRole("combobox", { name: en["tcpConnection.role"] }),
+  ).toHaveText(en["tcpConnection.client"]);
+  await expect(
+    tcp.getByRole("textbox", { name: en["tcpConnection.remoteAddress"] }),
+  ).toHaveValue("127.0.0.1");
+  await expect(
+    tcp.getByRole("textbox", { name: en["tcpConnection.port"] }),
+  ).toHaveValue("6543");
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  const sent = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  expect(await requests()).toEqual([]);
+  expect(await sent()).toEqual([]);
+
+  await tcp
+    .getByRole("button", { name: en["tcpConnection.connect"], exact: true })
+    .click();
+  await expect(tcp).toBeHidden();
+  expect(await requests()).toEqual([
+    {
+      deviceId: builtinTcp.deviceId,
+      params: expect.objectContaining({
+        transportParams: { role: "client", host: "127.0.0.1", port: 6543 },
+      }),
+    },
+  ]);
+  expect(await sent()).toEqual([]);
+});
+
 test("text examples preview complete wire bytes without connecting or sending", async ({
   page,
 }) => {
@@ -93,6 +163,9 @@ test("text examples preview complete wire bytes without connecting or sending", 
   const example = dialog.getByRole("region", {
     name: en["sessionProject.title"],
   });
+  await expect(
+    example.getByRole("button", { name: en["sessionProject.prepareTcp"] }),
+  ).toHaveCount(0);
   const wire = example.getByRole("checkbox", {
     name: en["sessionProject.wire"],
   });

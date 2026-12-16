@@ -10,6 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
+import { SampleProject } from "./sample-project";
 import SessionTemplateTool, {
   type SessionTemplateConnection,
 } from "./session-template-tool";
@@ -105,5 +106,46 @@ it.each([
     expect(initial.close).toHaveBeenCalledTimes(
       change === "plugin-return" ? 1 : 0,
     );
+  },
+);
+
+it.each(["port", "provider", "unmount", "unchanged"])(
+  "applies only a current TCP example after confirmation (%s)",
+  async (change) => {
+    let resolve!: (value: boolean) => void;
+    const pending = new Promise<boolean>((done) => {
+      resolve = done;
+    });
+    const prepare = vi.fn();
+    const project = (key: string) => (
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        <SampleProject
+          project="arduino"
+          exampleTcp={{ key, prepare }}
+          beforeReplace={() => pending}
+        />
+      </I18nContext.Provider>
+    );
+    const view = render(project("first"));
+    const port = screen.getByRole("textbox", {
+      name: en["sessionProject.port"],
+    });
+    fireEvent.change(port, { target: { value: "06543" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: en["sessionProject.prepareTcp"] }),
+    );
+    if (change === "port") {
+      fireEvent.change(port, { target: { value: "7000" } });
+      fireEvent.change(port, { target: { value: "06543" } });
+    }
+    if (change === "provider") {
+      view.rerender(project("other"));
+      view.rerender(project("first"));
+    }
+    if (change === "unmount") view.unmount();
+    await act(async () => resolve(true));
+    if (change === "unchanged")
+      expect(prepare).toHaveBeenCalledExactlyOnceWith(6543);
+    else expect(prepare).not.toHaveBeenCalled();
   },
 );
