@@ -125,7 +125,9 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 **连续短测（AUTO-10）。** Virtual Echo 可设 1 至 100 轮，默认一轮。每轮沿用原参数和配置版本，重新读取会话游标。每轮最多 16 帧，按帧数与单帧等待时间核对 15 秒上限。设 3 轮、每轮 4 帧、每帧 64 B，预览 768 B。只点击一次运行，核对三个独立操作、运行标识和累计 4,608 个比较位。展开累计结果，按轮查看误码、平均延迟和吞吐。汇总只计完整轮次，末轮详情单独核对。超时、不完整报告、重复操作或拒绝后不再续发。停止时核对受理中的任务也能按返回标识取消。关闭面板后不再追加轮次，已受理的独立任务仍由 Host 结算。实体串口仍需接线确认，每次只运行一轮。
 
-**真实 Host 三轮复验。** [配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查逐轮递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
+**真实 Host 三轮复验。** [候选 529dd5c4 的实测回执](https://github.com/YanChao001/serial-workbench/actions/runs/49876489564)覆盖 Windows x64、Linux x64、macOS ARM64 和 Intel。四组浏览器与 Host 回执均核对到 3 个相同的运行标识、12 笔独立写入和 768 B 原样回显。长稳和实体线路另验。
+
+[配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查逐轮递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
 
 **短测复核（AUTO-10）。** 在报告中展开帧详情，用本轮种子、运行标识和序号核对 TX 与 RX 的 CRC-32。仅在当前订阅保留了同会话、同配置的完整发送意图、确认回执和返回字节时计入。重复回显必须逐字节匹配本轮先前已确认的帧。测试缺口、超时、切换代次和历史淘汰时应显示无法核对，不能推算丢包或改写任务终态。运行 `pnpm exec vitest run loopback-review`。长稳验收另核对[资源趋势和退出](./host.md#长稳证据perf-08)。
 
