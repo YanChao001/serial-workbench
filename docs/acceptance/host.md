@@ -45,9 +45,17 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 另验只读拒绝、授权收发与回执、显式取消部分配置后的回读和发送限制。取消等待不代表设备操作已停止。[已有 CI](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915) 覆盖内置工具 schema 解析及 Node 动态命令、查询和撤权。第三方产品客户端兼容性留在 M3 契约冻结前核对，正文访问范围按 SEC-12 单验。
 
-#### 会话正文授权（SEC-12）
+#### Agent 默认只读与正文授权（SEC-12）
 
-在上述 stdio 专项的 `sdk_stdio_virtual_open_tx_raw_read_receipt_and_close` 中，保留设备操作权并撤回 Host 范围的读取权。发送接纳后，`stream.read` 应不可见，`operation.input` 和 `operation.get` 应拒绝读取。仅给当前会话授予读取权，核对原操作回执与 TX 字节。撤权后用原参数复查三处拒绝，仍可关闭会话。重新授予读取权并重启 Host，按原操作 ID 取回相同回执。日志、文件引用、快照与事件投递另验。
+在上述 stdio 专项的 `sdk_stdio_virtual_open_tx_raw_read_receipt_and_close` 中，保留设备操作权并撤回 Host 范围的读取权。发送接纳后，`stream.read` 应不可见，`operation.input` 和 `operation.get` 应拒绝读取。仅给当前会话授予读取权，核对原操作回执与 TX 字节。撤权后用原参数复查三处拒绝，仍可关闭会话。重新授予读取权并重启 Host，按原操作 ID 取回相同回执。
+
+另运行同组的 `sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection`。本地用户登记两份临时文件，MCP 默认只能查看元数据。只授权 A 时读取 A 的第一页，读取 B 应被拒绝。再授予 B 并撤销 A，沿用原连接和 A 的下一页偏移量应被拒绝，错误中不含文件名、正文或定位信息。A 的元数据和 B 的正文仍可读。
+
+[Host 与三端 CI](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915) 补齐以下交付时检查。复验时按用例名核对实际结果。
+
+- `terminal_client_parity` 核对桌面、CLI 与 MCP 收到相同字节，撤销 MCP 的原始流与录制授权后复核其他身份。日志扫描中撤权不返回正文，脱敏大记录引用只提供变换后的字节，撤权后停止交付（`capture_tail_revoked_during_scan_returns_no_content`、`redacted_large_record_reference_serves_only_transformed_bytes_until_revoked`）。
+- `queued_debug_snapshot_requires_its_business_actor_at_delivery`、`queued_sensitive_event_is_denied_after_revoke_before_delivery` 和 `queued_delta_cannot_revive_after_revoke_and_reauthorize_before_writer_runs` 覆盖快照、事件和增量。重新授权不能恢复旧队列。
+- `file_read_reply_stops_writing_sensitive_bytes_after_revocation` 检查在途文件回复，`operation_metadata_uses_tx_backend_failure_code_without_revealing_content` 检查操作摘要仅披露允许的错误码。
 
 ### 受控高吞吐短测（PERF-01）
 
