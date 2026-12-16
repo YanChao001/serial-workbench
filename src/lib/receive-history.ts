@@ -101,8 +101,14 @@ const initialPosition = (): HistoryPosition => ({
   rxEnd: "0",
   txEnd: "0",
 });
+// 已校验的 u64 游标没有前导零。先比位数，同位数按字典序比较，避免每次快照逐项构造 BigInt。
+function before(left: string, right: string): boolean {
+  return left.length === right.length
+    ? left < right
+    : left.length < right.length;
+}
 const maximum = (left: string, right: string) =>
-  BigInt(left) > BigInt(right) ? left : right;
+  before(left, right) ? right : left;
 // ReaderGap 是 [start, end)，历史位置与 Raw 游标都指向已覆盖的最后一个事件。
 function lastMissingEvent({ start, end }: ByteRange): string {
   const first = BigInt(start);
@@ -230,8 +236,8 @@ function collectAfter(
     if (item.kind === "source") {
       const { event } = item;
       if (event.kind === "rx" && !isEmptyMessage(event)) {
-        if (BigInt(event.payload.byteEnd) <= BigInt(position.rxEnd)) continue;
-        if (BigInt(event.payload.byteStart) < BigInt(position.rxEnd)) {
+        if (!before(position.rxEnd, event.payload.byteEnd)) continue;
+        if (before(event.payload.byteStart, position.rxEnd)) {
           const removed = Number(
             BigInt(position.rxEnd) - BigInt(event.payload.byteStart),
           );
@@ -254,14 +260,12 @@ function collectAfter(
         }
         result.push(item);
       } else if (event.kind === "tx" || event.kind === "tx_intent") {
-        if (BigInt(event.payload.byteEnd) > BigInt(position.txEnd))
-          result.push(item);
-      } else if (BigInt(event.eventSeq) > BigInt(position.eventSeq)) {
+        if (before(position.txEnd, event.payload.byteEnd)) result.push(item);
+      } else if (before(position.eventSeq, event.eventSeq)) {
         result.push(item);
       }
     } else if (
-      BigInt(lastMissingEvent(item.gap.missingEventRange)) >
-      BigInt(position.eventSeq)
+      before(position.eventSeq, lastMissingEvent(item.gap.missingEventRange))
     ) {
       result.push(item);
     }
