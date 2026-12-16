@@ -289,6 +289,9 @@ test("planning summaries follow the actual priorities, owners and included phase
     check(matrix.replace("**延期**", "**排除**")),
     /NET-13 范围应为延期/,
   );
+  // Alter a single subtotal without changing either the ledger or the overall phase totals.
+  const stale = plan.replace(/^(\| 先做\s*\|\s*)\d+/m, "$1" + "9999");
+  assert.match(check(matrix, stale), /软件分级 \/ 先做 \/ 通过/);
   const first = features.find(
     (feature) =>
       feature.scope === "included" && feature.software.status !== "failed",

@@ -191,6 +191,20 @@ export function validatePlanningTables(matrix, plan, features) {
     if (rows.get(row)?.[index] !== String(expected))
       errors.push([header, row, column].join(" / ") + " 应为 " + expected);
   }
+  function checkProgress(group, phase, header, label) {
+    for (const [state, column] of Object.entries(STATUS_NAMES)) {
+      const count = group.filter(
+        ({ feature }) => feature[phase].status === state,
+      ).length;
+      if (
+        state === "failed" &&
+        !count &&
+        !progress.get(header)?.includes(column)
+      )
+        continue;
+      check(progress, header, label, column, count);
+    }
+  }
   for (const priority of [...priorities, "长期纳入"]) {
     const group =
       priority === "长期纳入"
@@ -205,21 +219,11 @@ export function validatePlanningTables(matrix, plan, features) {
         group.filter((item) => item.owner === owner).length,
       );
     check(requirements, "优先级", priority, "合计", group.length);
+    if (priority !== "长期纳入")
+      checkProgress(group, "software", "软件分级", priority);
   }
-  for (const [phase, label] of Object.entries(PHASE_NAMES)) {
-    for (const [state, column] of Object.entries(STATUS_NAMES)) {
-      const count = included.filter(
-        ({ feature }) => feature[phase].status === state,
-      ).length;
-      if (
-        state === "failed" &&
-        !count &&
-        !progress.get("验收")?.includes(column)
-      )
-        continue;
-      check(progress, "验收", label, column, count);
-    }
-  }
+  for (const [phase, label] of Object.entries(PHASE_NAMES))
+    checkProgress(included, phase, "验收", label);
   return errors;
 }
 
