@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { transferFileLocators } from "../transfer-file-locators";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 
 const source = transferFile(
@@ -33,7 +34,12 @@ test("ASCII separates raw transfer, validates pace and uses an explicit send", a
   const start = panel.getByRole("button", { name: "Send with ASCII" });
   await expect(start).toBeDisabled();
   const pick = panel.getByRole("button", { name: "Select source file" });
+  const { button, field } = transferFileLocators.source;
+  await expect(panel.locator("xpath=." + button)).toHaveAccessibleName(
+    "Select source file",
+  );
   await pick.press("Enter");
+  await expect(panel.locator("xpath=." + field)).toHaveValue(source.name);
   await expect(panel.getByRole("textbox", { name: "Source file" })).toHaveValue(
     source.name,
   );

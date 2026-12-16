@@ -13,6 +13,7 @@ import {
   withFileTransferPeer,
 } from "../file-transfer-peer.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
+import { transferFileLocators } from "../transfer-file-locators.ts";
 import { hostQuery } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -59,17 +60,36 @@ async function chooseFile(picker, action, path, suggested) {
   return receipt;
 }
 
+async function chooseTransferFile(panel, kind, action, path, suggested) {
+  const { button, field } = transferFileLocators[kind];
+  const trigger = $(panel + button);
+  await trigger.waitForDisplayed();
+  await browser.waitUntil(
+    async () => (await trigger.getAttribute("aria-disabled")) !== "true",
+    { timeoutMsg: "File action remained unavailable: " + kind },
+  );
+  const receipt = await chooseFile(trigger, action, path, suggested);
+  const expected = action === "Cancel" ? "" : basename(path);
+  const input = $(panel + field);
+  await input.waitForDisplayed();
+  await browser.waitUntil(
+    async () =>
+      (await trigger.getAttribute("aria-disabled")) !== "true" &&
+      (await input.getValue()) === expected,
+    { timeoutMsg: "File selection did not settle: " + kind },
+  );
+  return receipt;
+}
+
 async function checkAscii(peer) {
   const panel = await panelFor("ASCII");
   const send = inside(panel, "button", "Send with ASCII");
-  const picker = inside(panel, "button", "Select source file");
   const text = join(output, "instrument.txt");
   writeFileSync(text, "A\r\nB\nCC", { flag: "wx" });
   await send.waitForEnabled({ reverse: true });
-  const cancelled = await chooseFile(picker, "Cancel", "");
+  const cancelled = await chooseTransferFile(panel, "source", "Cancel", "");
   await send.waitForEnabled({ reverse: true });
-  const opened = await chooseFile(picker, "Open", text);
-  await inside(panel, "span", basename(text)).waitForDisplayed();
+  const opened = await chooseTransferFile(panel, "source", "Open", text);
   assert.equal(opened.owner, cancelled.owner);
   const lineDelay = $(
     panel + "//input[@id=//label[normalize-space()='Between lines (ms)']/@for]",
@@ -154,11 +174,7 @@ async function checkKermit(peer) {
   const start = inside(panel, "button", "Send with Kermit");
   const source = join(output, "local.bin");
   writeFileSync(source, kermitExample, { flag: "wx" });
-  const opened = await chooseFile(
-    inside(panel, "button", "Select source file"),
-    "Open",
-    source,
-  );
+  const opened = await chooseTransferFile(panel, "source", "Open", source);
   const name = $(
     panel + "//label[./span[normalize-space()='Name on peer']]//input",
   );
@@ -186,13 +202,17 @@ async function checkKermit(peer) {
   await click(inside(panel, "*[@role='radio']", "Receive"));
   const startReceive = inside(panel, "button", "Receive with Kermit");
   await startReceive.waitForEnabled({ reverse: true });
-  const picker = inside(panel, "button", "Choose save location");
   const target = join(output, "selected.bin");
-  const cancelled = await chooseFile(picker, "Cancel", "");
+  const cancelled = await chooseTransferFile(panel, "target", "Cancel", "");
   await startReceive.waitForEnabled({ reverse: true });
-  const saved = await chooseFile(picker, "Save", target, "received.bin");
+  const saved = await chooseTransferFile(
+    panel,
+    "target",
+    "Save",
+    target,
+    "received.bin",
+  );
   assert.equal(cancelled.owner, saved.owner);
-  await inside(panel, "span", basename(target)).waitForDisplayed();
   assert.equal(existsSync(target), false);
   const receiveStart = peer.received();
   await click(startReceive);
@@ -251,13 +271,13 @@ async function getDeviceCopy(peer, fileName, bytes, quoted) {
   await click(inside(panel, "*[@role='radio']", "Receive"));
   const path = join(output, fileName);
   const previous = peer.received();
-  const picker = await chooseFile(
-    inside(panel, "button", "Choose save location"),
+  const picker = await chooseTransferFile(
+    panel,
+    "target",
     "Save",
     path,
     "received.bin",
   );
-  await inside(panel, "span", fileName).waitForDisplayed();
   await click(inside(panel, "button", "Receive with Kermit"));
   await inside(panel, "button", "Cancel").waitForEnabled();
   assert.equal(
