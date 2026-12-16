@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { startVim } from "./vim-peer";
-import { readFileSync } from "node:fs";
+import { startVim, startCurses } from "./terminal-peer";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -268,6 +268,95 @@ test("ANSI soft wrapping and LF conversion preserve RX and independent send endi
   await expectOriginalRx(page, payload);
 });
 
+async function terminalGeometry(
+  viewer: import("@playwright/test").Locator,
+  screen: import("@playwright/test").Locator,
+) {
+  const lines = screen.locator(":scope > div");
+  const summary = viewer.locator(".workbench-ansi-history summary");
+  await expect
+    .poll(async () =>
+      (await summary.innerText()).includes(" × " + (await lines.count())),
+    )
+    .toBe(true);
+  const size = (await summary.innerText()).match(/(\d+) × (\d+)/);
+  if (!size) throw new Error("Missing terminal geometry");
+  return [size[1]!, size[2]!] as const;
+}
+
+for (const app of ["htop", "menuconfig"] as const) {
+  test(`real ${app} handles keyboard input on a Linux PTY and restores the screen`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      process.env.SWB_TEST_CURSES !== "1",
+      "Requires isolated Linux terminal applications",
+    );
+    await page.setViewportSize({ width: 1440, height: 1050 });
+    const ansi = await openAnsi(page);
+    await ansi.feed("BEFORE CURSES\r\n");
+    await expect(ansi.rows).toContainText("BEFORE CURSES");
+    await ansi.viewer
+      .getByRole("switch", { name: "Send keyboard input" })
+      .click();
+    await expect(ansi.input).toBeFocused();
+    const [cols, rows] = await terminalGeometry(ansi.viewer, ansi.rows);
+    const cwd = info.outputPath("terminal");
+    mkdirSync(cwd, { recursive: true });
+    if (app === "menuconfig")
+      writeFileSync(
+        info.outputPath("terminal", "Kconfig"),
+        'mainmenu "Workbench"\nconfig SWB_PROBE\n  bool "Serial probe"\n',
+      );
+    const peer = startCurses(page, app, cwd, cols, rows, ansi.feed);
+    const screen = async (pattern: RegExp) => {
+      await expect
+        .poll(async () => {
+          await peer.receive();
+          return ansi.rows.textContent();
+        })
+        .toMatch(pattern);
+    };
+    try {
+      if (app === "htop") {
+        await screen(/F1Help/);
+        await ansi.input.press("h");
+        await peer.forward("h");
+        await screen(/htop \d+\.\d+.*CPU usage bar:.*Memory bar:/s);
+        await ansi.input.press("Space");
+        await peer.forward(" ");
+        await screen(/F1Help/);
+        await ansi.input.press("q");
+        await peer.forward("q");
+      } else {
+        await screen(/\[ \]\s+Serial probe/);
+        await ansi.input.press("y");
+        await peer.forward("y");
+        await screen(/\[\*\]\s+Serial probe/);
+        await ansi.input.press("Escape");
+        await ansi.input.press("Escape");
+        await peer.forward("\x1b\x1b");
+        await screen(/save your new configuration/i);
+        await ansi.input.press("Enter");
+        await peer.forward("\r");
+      }
+      await peer.finish();
+      expect(peer.output).toContain("\x1b[?1049h");
+      expect(peer.output).toContain("\x1b[?1049l");
+      await expect(ansi.rows).toContainText("BEFORE CURSES");
+      await expect(ansi.rows).not.toContainText(
+        app === "htop" ? "F1Help" : "Serial probe",
+      );
+      if (app === "menuconfig")
+        expect(
+          readFileSync(info.outputPath("terminal", ".config"), "utf8"),
+        ).toMatch(/^CONFIG_SWB_PROBE=y$/m);
+    } finally {
+      await peer.dispose();
+    }
+  });
+}
+
 test("real Vim negotiates mouse input, edits a row and returns to the main screen", async ({
   page,
 }) => {
@@ -284,16 +373,8 @@ test("real Vim negotiates mouse input, edits a row and returns to the main scree
   await ansi.viewer.getByRole("switch", { name: "Send mouse reports" }).click();
   await expect(ansi.input).toBeFocused();
   const lines = ansi.rows.locator(":scope > div");
-  const summary = ansi.viewer.locator(".workbench-ansi-history summary");
-  await expect
-    .poll(async () =>
-      (await summary.innerText()).includes(" × " + (await lines.count())),
-    )
-    .toBe(true);
-  const size = (await summary.innerText()).match(/(\d+) × (\d+)/);
-  if (!size) throw new Error("Missing terminal geometry");
-  const rows = size[2]!;
-  const vim = startVim(page, size[1]!, rows, ansi.feed);
+  const [cols, rows] = await terminalGeometry(ansi.viewer, ansi.rows);
+  const vim = startVim(page, cols, rows, ansi.feed);
   try {
     await expect
       .poll(async () => {

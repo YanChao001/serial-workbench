@@ -18,12 +18,27 @@ const job = (name, source = ci) => {
 
 // These assertions lock repository policy; actionlint and an actual manual run
 // validate GitHub syntax, runner availability and the commands themselves.
-test("the full browser run exercises a real terminal Vim", () => {
+test("Linux terminal preflight shares real full-screen peers with the full browser run", () => {
   const smoke = job("browser-smoke");
-  assert.match(smoke, /install -y --no-install-recommends vim\n/);
   assert.match(
     smoke,
-    /vim --version[\s\S]+?run: pnpm exec playwright test\n +env:\n +SWB_TEST_VIM: "1"/,
+    /if: \$\{\{ \(!inputs\.native_preflight \|\| inputs\.native_preflight_target == 'linux-terminal'\) && !inputs\.runtime_preflight && !inputs\.paired_workbench \}\}/,
+  );
+  assert.match(smoke, /install .* vim htop kconfig-frontends-nox\n/);
+  assert.match(smoke, /command -v kconfig-mconf\n +command -v script/);
+  assert.match(smoke, /SWB_TEST_VIM: "1"\n +SWB_TEST_CURSES: "1"/);
+  assert.match(smoke, /TERMINAL_ONLY: \$\{\{ inputs\.native_preflight \}\}/);
+  assert.match(
+    smoke,
+    /if \[\[ "\$TERMINAL_ONLY" == "true" \]\]; then\n +pnpm exec playwright test e2e\/browser\/ansi-interactions\.spec\.ts -g 'Vim\|htop\|menuconfig\|ANSI replay follows'\n +else\n +pnpm exec playwright test\n +fi/,
+  );
+  assert.match(
+    job("native-preflight"),
+    /inputs\.native_preflight_target != 'linux-terminal'/,
+  );
+  assert.match(
+    job("quality-gate"),
+    /target == 'linux-terminal' && needs\.browser-smoke\.result/,
   );
 });
 
@@ -370,12 +385,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     );
   }
   assert.doesNotMatch(ci, /docs_only|rust_required|reused_run|needs: changes/);
-  for (const name of [
-    "frontend",
-    "browser-smoke",
-    "linux-node-backend",
-    "bindings",
-  ]) {
+  for (const name of ["frontend", "linux-node-backend", "bindings"]) {
     assert.match(
       job(name),
       /^ {4}if: \$\{\{ !inputs\.native_preflight && !inputs\.runtime_preflight && !inputs\.paired_workbench \}\}$/m,
@@ -521,6 +531,7 @@ test("preflight shares the full native runner and retains successful source rece
       ...Object.keys(groups),
       "macos-input",
       "wayland-global-send",
+      "linux-terminal",
     ].sort(),
   );
   assert.match(preflight, /fail-fast: false/);
