@@ -1465,6 +1465,8 @@ export const en = {
   "workbench.tools.waitingLine": "Waiting for the device to confirm {action}.",
   "workbench.tools.flowOwnsLine": "Flow control owns this line",
   "workbench.tools.breakDuration": "BREAK duration (ms)",
+  "workbench.tools.stoppingBreak": "Stop requested. Waiting for BREAK release.",
+  "workbench.tools.stopBreak": "Stop BREAK",
   "workbench.tools.finiteBreak": "Send finite BREAK",
   "workbench.tools.purgeDirection": "Purge direction",
   "workbench.tools.purgeScope": "Purge scope",

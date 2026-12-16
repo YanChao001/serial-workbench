@@ -430,6 +430,64 @@ for (const readOnly of [false, true])
     await expect(trigger).toBeFocused();
   });
 
+test("stopping a finite BREAK waits for the Host to confirm release", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { observations });
+  await openSession(page);
+  const dialog = await openTool(page, "Control lines and receipts");
+  await dialog
+    .getByLabel(en["workbench.tools.breakDuration"], { exact: true })
+    .fill("60000");
+  const send = dialog.getByRole("button", {
+    name: en["workbench.tools.finiteBreak"],
+  });
+  await send.click();
+  const stop = dialog.getByRole("button", {
+    name: en["workbench.tools.stopBreak"],
+  });
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await stop.click();
+  await expect(stop).toBeDisabled();
+  await expect(send).toBeDisabled();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.breakOperation?.state),
+    )
+    .toBe("cancel_requested");
+  await expect(
+    dialog.getByText(en["workbench.tools.stoppingBreak"]),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(en["workbench.tools.stoppingBreak"]),
+  ).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("break-stopping.png") });
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    const pulse = fixture.breakOperation;
+    if (pulse?.state !== "cancel_requested")
+      throw new Error("Missing cancel request");
+    fixture.breakOperation = {
+      ...pulse,
+      revision: "3",
+      state: "cancelled",
+      result: {
+        kind: "break",
+        value: {
+          assert: { at: "2026-11-08T01:00:00Z", status: "confirmed" },
+          clear: { at: "2026-11-08T01:00:01Z", status: "confirmed" },
+        },
+      },
+    };
+  });
+  await expect(stop).toHaveCount(0);
+  await expect(send).toBeEnabled();
+  await dialog.getByRole("tab", { name: /^Receipt/ }).click();
+  await expect(
+    dialog.getByLabel("BREAK receipt").getByText("Confirmed", { exact: true }),
+  ).toHaveCount(2);
+});
+
 test("a read-only session observes the OS queue on demand and stops at zero without draining", async ({
   page,
 }) => {

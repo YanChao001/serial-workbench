@@ -94,6 +94,8 @@ export const controlLabels = {
   flowOwnsLine: "Flow control owns the corresponding line",
   breakDuration: "BREAK duration (ms)",
   finiteBreak: "Finite BREAK",
+  stopBreak: "Stop BREAK",
+  stoppingBreak: "Stop requested. Waiting for BREAK release.",
   purgeDirection: "Purge direction",
   purgeScope: "Purge scope",
   purge: "Purge queues",

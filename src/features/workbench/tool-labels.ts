@@ -40,6 +40,8 @@ export function workbenchToolLabels(t: Translate) {
     waitingLine: (action: string) =>
       t("workbench.tools.waitingLine", { action }),
     breakDuration: t("workbench.tools.breakDuration"),
+    stoppingBreak: t("workbench.tools.stoppingBreak"),
+    stopBreak: t("workbench.tools.stopBreak"),
     finiteBreak: t("workbench.tools.finiteBreak"),
     purgeDirection: t("workbench.tools.purgeDirection"),
     purgeScope: t("workbench.tools.purgeScope"),
