@@ -69,7 +69,7 @@ export function useLiveFieldAlarm(
   const [alert, setAlert] = useState<{ index: number; status: AlertStatus }>();
   const rule = enabled
     ? {
-        field: fields.includes(field) ? field : (fields[0] ?? ""),
+        field: fields.includes(field) ? field : "",
         high: Number(draft.high),
         hysteresis: Number(draft.hysteresis),
         consecutive: Number(draft.consecutive),
@@ -153,6 +153,7 @@ export function useLiveFieldAlarm(
           checked={enabled}
           disabled={running}
           onCheckedChange={(checked) => {
+            if (checked === true && !field) setField(fields[0] ?? "");
             setEnabled(checked === true);
             setSilent(false);
             setSound(false);
@@ -173,8 +174,13 @@ export function useLiveFieldAlarm(
                 }}
                 disabled={running || !fields.length}
               >
-                <SelectTrigger id={id} className="w-full">
-                  <SelectValue />
+                <SelectTrigger
+                  id={id}
+                  className="w-full"
+                  aria-invalid={!rule.field}
+                  aria-describedby={!rule.field ? id + "-error" : undefined}
+                >
+                  <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent>
                   {fields.map((name) => (
@@ -205,8 +211,10 @@ export function useLiveFieldAlarm(
           </div>
           <p className="text-muted-foreground">{t("workbench.alarm.hint")}</p>
           {invalid && (
-            <p role="alert" className="text-destructive">
-              {t("workbench.alarm.invalid")}
+            <p id={id + "-error"} role="alert" className="text-destructive">
+              {field && !rule.field
+                ? t("workbench.alarm.missingField", { field })
+                : t("workbench.alarm.invalid")}
             </p>
           )}
           {isTauri() && (

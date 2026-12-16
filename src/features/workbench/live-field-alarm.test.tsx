@@ -30,11 +30,12 @@ afterEach(() => {
 });
 
 function fixture(background: boolean) {
+  let fields = ["voltage", "current"];
   const owner = new AbortController();
   let publish: ((snapshot: AlarmSnapshot) => void) | undefined;
   function Panel() {
     const [running, setRunning] = useState(false);
-    const alarm = useLiveFieldAlarm(["voltage"], running, [
+    const alarm = useLiveFieldAlarm(fields, running, [
       { id: "voltage", unit: "V" },
     ]);
     return (
@@ -78,6 +79,10 @@ function fixture(background: boolean) {
   return {
     start,
     owner,
+    setFields(next: string[]) {
+      fields = next;
+      rerender(panel(background));
+    },
     setBackground: (enabled: boolean) => rerender(panel(enabled)),
     send(total: number, active: boolean) {
       act(() =>
@@ -100,6 +105,18 @@ function fixture(background: boolean) {
     },
   };
 }
+
+it("keeps a threshold bound to its original channel across removal and reordering", () => {
+  const panel = fixture(false);
+  const field = screen.getByRole("combobox", { name: "Monitored field" });
+  panel.setFields(["current"]);
+  expect(panel.start).toBeDisabled();
+  expect(field).toHaveAccessibleDescription(/voltage/);
+  expect(field).not.toHaveTextContent("current");
+  panel.setFields(["current", "voltage"]);
+  expect(field).toHaveTextContent("voltage");
+  expect(panel.start).toBeEnabled();
+});
 
 it("sounds only on new visible alarms, rate limits and releases audio on mute or stop", () => {
   const close = vi.fn().mockResolvedValue(undefined);

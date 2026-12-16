@@ -560,6 +560,19 @@ test("live field chart rolls two million-point channels under an independent Raw
       await chart
         .getByRole("spinbutton", { name: "High threshold" })
         .fill("10");
+      const voltageChannel = chart.getByRole("checkbox", { name: /voltage/ });
+      const start = chart.getByRole("button", { name: "Start sampling" });
+      await voltageChannel.uncheck();
+      await expect(start).toBeDisabled();
+      await expect(chart.getByRole("alert")).toContainText("voltage");
+      await voltageChannel.check();
+      await expect(
+        chart.getByRole("combobox", { name: "Monitored field" }),
+      ).toHaveText("voltage");
+      await expect(start).toBeEnabled();
+      const currentChannel = chart.getByRole("checkbox", { name: /current/ });
+      await currentChannel.uncheck();
+      await currentChannel.check();
       await chart.getByRole("spinbutton", { name: "Hysteresis" }).fill("3");
       await chart
         .getByRole("spinbutton", { name: "Consecutive samples" })
