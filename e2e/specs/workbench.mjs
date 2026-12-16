@@ -749,7 +749,18 @@ export function workbenchChecks() {
           "aria-busy",
         )) === "false",
     );
-    assert.equal(await (await field("Baud rate")).getValue(), "250000");
+    // 应用后按钮会禁用，WebKit 可能不再保留它的键盘焦点。
+    // 等待已提交值追上草稿，再从明确的可编辑位置按一次 Esc。
+    const reset = await $("button=Reset configuration");
+    await reset.waitForExist();
+    await reset.waitForEnabled({ reverse: true });
+    const baud = await field("Baud rate");
+    assert.equal(await baud.getValue(), "250000");
+    const waitField = await $("[role=dialog] input[id$='-readWaitMs']");
+    await waitField.click();
+    await browser.waitUntil(() => waitField.isFocused(), {
+      timeoutMsg: "Read wait did not receive focus after configuration",
+    });
     await browser.keys(Key.Escape);
     await $("[role=dialog]").waitForExist({ reverse: true });
     await openTool("Control lines and receipts");
