@@ -4666,7 +4666,7 @@ it("locates a safe MCP summary while operation details remain unavailable", asyn
   });
   fireEvent.click(screen.getByRole("menuitem", { name: "Tasks" }));
   expect(
-    within(screen.getByRole("region", { name: "Tasks" })).getByText(
+    within(await screen.findByRole("region", { name: "Tasks" })).getByText(
       "No operations",
     ),
   ).toBeInTheDocument();

@@ -300,4 +300,7 @@ Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 
 
 ### 本机接管
 
-桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。
+FUT-03 由外部客户端把意图转换为已登记动作。工作台在「活动」选择 MCP 客户端，只有绑定窗口跟随。编辑草稿时暂缓跳转，并发活动按开始顺序定位，轮询不重复打开工具。暂停跟随后客户端仍可执行已授权动作。要收回写权，选择当前串口和对应客户端发起接管，等在途操作结算后再看终态。
+
+- [四目标配对验收](https://github.com/YanChao001/serial-workbench/actions/runs/49680623795)核对 `mcpFollow` 的窗口隔离、草稿、活动顺序和暂停期间的 Virtual Echo 回显。[Windows 原生审批](https://github.com/YanChao001/serial-workbench/actions/runs/49680623795/job/153036075813)只撤销选中 MCP 的写权，浏览器看见接管终态，随后撤销浏览器仍保留原会话。双 Host 跟随至 19200 波特的参数操作见[原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47229809655/artifacts/15787246801)。
+- [Host 与桌面桥测试](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915)分三组。用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对在途结算、重新授权和无法确认的控制结果。另用 `cargo test --locked -p serial-workbench-host --lib takeover_waits_for_the_selected_admission_but_not_another_serial_port` 确认等待接纳中的请求不会阻塞另一个串口。准备 `dist/` 后用 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session` 核对撤销范围和原会话代次。
