@@ -3206,6 +3206,17 @@ export function WorkspaceLayout({
       };
     });
   }
+  const viewCommandScope = useMemo(
+    () =>
+      JSON.stringify([
+        workspaceKey,
+        workspaceSelection,
+        workspaceRevision,
+        selected,
+        tabs.map((tab) => tab.id),
+      ]),
+    [workspaceKey, workspaceSelection, workspaceRevision, selected, tabs],
+  );
   const comparisonScope = JSON.stringify([
     captureOwnerScope,
     host.connection?.attachment.actorId,
@@ -3419,6 +3430,7 @@ export function WorkspaceLayout({
       )}
       <WorkbenchCommands catalog={state.catalog} bindings={commandBindings} />
       <WorkbenchConnection
+        viewCommandScope={viewCommandScope}
         connectionScope={nativeOwnershipKey}
         recovery={connectionRecovery}
         draftRecovery={draftRecovery}
