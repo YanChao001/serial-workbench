@@ -38,6 +38,7 @@ import { validSerialConfiguration } from "./serial-configuration";
 import { Button } from "@/components/ui/button";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { SessionControls } from "./session-controls";
+import { MissingPortGuide } from "./missing-port-guide";
 import { DeviceLibrary } from "./device-library";
 import { VirtualSerialPairsPanel } from "./virtual-serial-pairs-panel";
 import { WorkspacePicker } from "./workspace-picker";
@@ -509,6 +510,20 @@ export function WorkbenchTools({
           recentLoading={recentLoading}
           recentError={recentError}
           onRetryRecent={retryRecent}
+          portGuide={
+            <MissingPortGuide
+              key={attachmentKey}
+              platform={connection?.localHostPlatform}
+              disabled={!ready}
+              stale={host.state.devicesStale}
+              ports={
+                host.state.devices.filter(
+                  (device) => device.fingerprint.transport === "serial",
+                ).length
+              }
+              onRefresh={() => host.refresh({ enumerateDevices: true })}
+            />
+          }
           virtualPairs={
             isTauri() &&
             host.connection &&

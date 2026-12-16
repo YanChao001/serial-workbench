@@ -3797,10 +3797,15 @@ export const zhCN = {
   "workbench.tools.inspectGaps": "检查缺口",
   "workbench.tools.inspectDisconnect": "检查断线",
   "workbench.tools.noRecordedGap": "当前视图没有 Gap 记录",
-  "workbench.tools.platformHelp":
-    "选择对应系统，在系统工具中手动检查。保留返回的错误码；仅凭访问被拒绝，无法确定有其他应用占用端口。",
+  "workbench.tools.missingPort": "找不到串口？",
+  "workbench.tools.portSystem": "设备所在系统",
+  "workbench.tools.recheckPorts": "刷新设备列表",
+  "workbench.tools.checkingPorts": "正在检查串口…",
+  "workbench.tools.noSerialFound": "未发现串口，请检查连接线和驱动。",
+  "workbench.tools.serialFound": "当前有 {count} 个串口，请在连接栏选择设备。",
+  "workbench.tools.platformHelp": "选择串口所在电脑的系统，按步骤手动检查。",
   "workbench.tools.platformRefresh":
-    "完成系统操作后，点击下方刷新设备列表，选择当前设备并重试打开。",
+    "检查后刷新列表。刷新不会自动连接或更改系统设置。",
   "workbench.tools.windows": "Windows",
   "workbench.tools.windowsDeviceManager":
     "在设备管理器找到对应端口或 USB 设备，查看属性中的设备状态和驱动。",

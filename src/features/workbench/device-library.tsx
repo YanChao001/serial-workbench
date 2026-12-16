@@ -114,6 +114,7 @@ export type DeviceLibraryProps = {
   recentLoading?: boolean;
   recentError?: string;
   onRetryRecent?: () => void;
+  portGuide?: ReactNode;
   virtualPairs?: { label: string; content: ReactNode };
 };
 export function DeviceLibrary(props: DeviceLibraryProps) {
@@ -153,6 +154,7 @@ function LibraryContent({
   recentLoading,
   recentError,
   onRetryRecent,
+  portGuide,
   virtualPairs,
 }: DeviceLibraryProps) {
   const [activeDevice, setActiveDevice] = useState<string>();
@@ -455,6 +457,7 @@ function LibraryContent({
             className="workbench-device-detail app-scroll-region"
             aria-label={labels.deviceInformation}
           >
+            {portGuide}
             {selectedDevice && (
               <DeviceSummary
                 key={`${selectedDevice.hostId}:${selectedDevice.deviceId}`}

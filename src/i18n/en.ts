@@ -4163,10 +4163,18 @@ export const en = {
   "workbench.tools.inspectGaps": "Inspect gaps",
   "workbench.tools.inspectDisconnect": "Inspect disconnection",
   "workbench.tools.noRecordedGap": "No recorded Gap in this view",
+  "workbench.tools.missingPort": "Missing serial port?",
+  "workbench.tools.portSystem": "Device computer OS",
+  "workbench.tools.recheckPorts": "Refresh devices",
+  "workbench.tools.checkingPorts": "Checking serial ports…",
+  "workbench.tools.noSerialFound":
+    "No serial ports found. Check the cable and driver.",
+  "workbench.tools.serialFound":
+    "Serial ports available: {count}. Select one in the connection bar.",
   "workbench.tools.platformHelp":
-    "Choose your system for manual checks in its tools. Keep the reported error code; access denied alone does not identify another app using the port.",
+    "Choose the operating system of the computer connected to the device. Follow the steps there.",
   "workbench.tools.platformRefresh":
-    "After completing the system steps, refresh the device list below, select the current device and retry opening it.",
+    "Refresh after checking. This does not open a port or change system settings.",
   "workbench.tools.windows": "Windows",
   "workbench.tools.windowsDeviceManager":
     "Find the port or USB device in Device Manager. Check its status and driver in Properties.",
