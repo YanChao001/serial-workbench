@@ -180,7 +180,7 @@ UTC 预览 [武装] [停止]                 [次数] [发送字节 / 载入]
 
 打开可写会话，在发送区选择「录制手工发送」，明确开始后手工发送一段普通字节。从接收区选取连续 HEX 字节，先预览并取消，再打开预览并明确确认。再在发送历史预览一条旧发送，确认重发前没有新增写入。明确确认重发后，以本次写入的回执加入录制。停止录制并检查完整回执计数，在命令序列中预览相同的 HEX、写入期限和有证据的等待。单次写入期限超出 5 秒时，录制保留已确认前缀。等待用工作台观察到完整写入后到下次手工提交的单调时钟，线级时序继续用实际线路采样核对。预览、另存和运行分别触发。首次预览时延迟加载命令序列编辑器，按 Esc 关闭，再次打开录制弹层，已确认数量和预览入口应保留。重试后核对原始 HEX 和写入期限。此时关闭编辑器应提示处理未保存内容，明确放弃后不再保留原录制，全程不重复发送。独立对端验收记录原始 TX 和发送顺序。
 
-用 `pnpm test src/features/workbench/manual-send-recording.test.ts src/features/workbench/send-history.test.tsx` 核对完整回执、顺序、缺失证据、写入交错及等待上限。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/receive-context.spec.ts --workers 1` 核对录制稿、选区取消、精确修订和显式运行。真实配对浏览器沿用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。先用 CLI 核对取消选区预览后仅有原手工 TX，再确认发送两字节并立即关闭预览，观察录制仍保留两项真实回执。复核草稿的发送顺序、写入期限和选区 HEX，显式运行后用独立 Raw 读数核对新增两次 TX。`receipt.json` 的 `manualRecording` 保存证据。用 `node --test scripts/command-sequence.test.mjs` 核对执行器使用指定写入期限，旧定义沿用默认期限。首方自动化 0.1.2 保留 0.1.0、0.1.1 作为可验证前驱。长文件和系统密钥分别按下方的录制与重绑流程验收。
+用 `pnpm test src/features/workbench/manual-send-recording.test.ts src/features/workbench/send-history.test.tsx` 核对完整回执、顺序、缺失证据、写入交错及等待上限。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/receive-context.spec.ts --workers 1` 核对录制稿、选区取消、精确修订和显式运行。真实配对浏览器沿用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。先用 CLI 核对取消选区预览后仅有原手工 TX，再确认发送两字节并立即关闭预览，观察录制仍保留两项真实回执。复核草稿的发送顺序、写入期限和选区 HEX，显式运行后用独立 Raw 读数核对新增两次 TX。`receipt.json` 的 `manualRecording` 保存证据。四目标配对专项用 `--manual-recording` 运行，检查两笔原始发送与两笔重放、取消预览零发送、重试零额外写入。再导入录制的文件范围，预览不上传、不发送。重绑后确认七笔写入长度依次为 1、256、256、256、256、256、1 字节，并逐段比对实际内容。用 `node --test scripts/command-sequence.test.mjs` 核对执行器使用指定写入期限，旧定义沿用默认期限。首方自动化 0.1.2 保留 0.1.0、0.1.1 作为可验证前驱。长文件和系统密钥分别按下方的录制与重绑流程验收。
 
 ### 录制字节的输入引用
 

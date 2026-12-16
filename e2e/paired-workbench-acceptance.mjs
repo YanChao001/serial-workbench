@@ -169,7 +169,7 @@ const suite = spawnOwned(
     assets,
     paired,
     components["serial-workbench-mcp"].path,
-    "--fut-08",
+    "--manual-recording",
   ],
   { cwd: root, logPath: join(output, "paired-browser.log") },
 );
@@ -189,6 +189,18 @@ try {
 
 const receipt = JSON.parse(readFileSync(pairedReceiptPath, "utf8"));
 assert.equal(receipt.hostExit, 0);
+const recording = receipt.manualRecording;
+assert.equal(recording?.cancelledPreviewTxCount, 0);
+assert.equal(recording.originalWrites, 2);
+assert.equal(recording.replayedWrites, 2);
+assert.equal(recording.unexpectedRetryWrites, 0);
+assert.equal(recording.savedContainsOnlyReferences, true);
+assert.equal(recording.reboundAsExpected, true);
+const range = recording.recordedFileRange;
+assert.equal(range.previewTxCount, 0);
+assert.equal(range.previewUploadFrameCount, 0);
+assert.equal(range.reopenedDownloadedDefinition, true);
+assert.deepEqual(range.replayedChunkBytes, [1, 256, 256, 256, 256, 256, 1]);
 verifyColors(receipt.colorScheme);
 assert.equal(typeof receipt.temporaryDirectoryHadAlias, "boolean");
 for (const check of [
