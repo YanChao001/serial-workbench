@@ -928,7 +928,10 @@ it("does not let an old session failure settle a new session's pending send", as
   expect(send).toHaveBeenCalledTimes(2);
   await act(async () => failOld(new Error("old session failure")));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Sending" })).toBeDisabled();
+  const pending = screen.getByRole("button", { name: "Sending" });
+  expect(pending).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(pending);
+  expect(send).toHaveBeenCalledTimes(2);
   await act(async () => finishNew(operation("new-receipt", "new-session")));
   expect(await openReceipt()).toHaveTextContent("new-receipt");
 });
@@ -1145,9 +1148,14 @@ it("sends one explicit line with the chosen ending and retires Enter on session 
   const { rerender } = render(panel("1", false));
   const input = screen.getByRole("textbox", { name: labels.draft });
   const line = screen.getByRole("radio", { name: labels.lineInput });
+  const shortcuts = () => input.getAttribute("aria-keyshortcuts")?.split(" ");
+  expect(shortcuts()).toContain("Control+Enter");
+  expect(shortcuts()).not.toContain("Enter");
   fireEvent.click(line);
   expect(line).toBeChecked();
-  expect(input.getAttribute("aria-keyshortcuts")).toContain("Enter");
+  expect(shortcuts()).toEqual(
+    expect.arrayContaining(["Enter", "Control+Enter"]),
+  );
   fireEvent.keyDown(input, { key: "Enter" });
   rerender(panel("1"));
   for (const extra of [
@@ -1168,6 +1176,34 @@ it("sends one explicit line with the chosen ending and retires Enter on session 
   rerender(panel("1"));
   expect(line).not.toBeChecked();
   expect(send).toHaveBeenCalledOnce();
+});
+
+it("advertises only the active macOS draft send shortcut", async () => {
+  const agent = vi
+    .spyOn(navigator, "userAgent", "get")
+    .mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X)");
+  try {
+    const send = vi.fn().mockResolvedValue(operation());
+    render(
+      <SendPanel
+        session={session()}
+        draft="AT"
+        onDraftChange={vi.fn()}
+        labels={labels}
+        onSend={send}
+      />,
+    );
+    const input = screen.getByRole("textbox", { name: labels.draft });
+    const keys = input.getAttribute("aria-keyshortcuts")?.split(" ");
+    expect(keys).toContain("Meta+Enter");
+    expect(keys).not.toContain("Control+Enter");
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  } finally {
+    agent.mockRestore();
+  }
 });
 
 it("requires opting into Enter again after loading another command", () => {
@@ -2051,7 +2087,9 @@ it.each([
       expect(waitSignal.aborted).toBe(change === "epoch");
       if (change === "release") {
         expect(hold).toHaveAttribute("aria-busy", "true");
-        expect(hold).toBeDisabled();
+        expect(hold).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(hold);
+        expect(send).toHaveBeenCalledOnce();
       }
       await act(async () => finish(full));
       await act(() => vi.advanceTimersByTimeAsync(600));

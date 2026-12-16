@@ -38,7 +38,7 @@
 
 用 `pnpm test:ui e2e/browser/large-send.spec.ts` 验证 1200 波特率下的 16.50 KB 草稿。相同操作分别返回排队、执行与终态回执。排队或执行期间发送按钮保持忙碌，草稿仍可编辑，编辑器发送快捷键不提交第二笔。收到终态后恢复按钮，并保留草稿和回执。
 
-运行 `pnpm test src/features/workbench/send-panel.test.tsx` 和 `pnpm test:ui e2e/browser/hold-send.spec.ts --workers=1`。宽窄窗核对唯一的发送按钮与草稿顶边和高度一致，键盘焦点可达，松手后仍保留原稿。配对浏览器的入口限当前页面。在[受控回执场景](../../e2e/browser/hold-send.spec.ts)中先核对整笔拒收，再核对排队、执行和结果未知。松键后保留操作号，分别标明后端已接收、未知与未接收的字节区间。等待期间编辑的草稿不得被回执覆盖。实际浏览器配对使用[按住连发专项](./lan.md#真实配对工作台专项)。核对两条浏览器请求、独立 Raw TX 回执，以及 Virtual Echo 的实际回显。
+运行 `pnpm test src/features/workbench/send-panel.test.tsx` 和 `pnpm test:ui e2e/browser/hold-send.spec.ts --workers=1`。宽窄窗核对唯一的发送按钮与草稿顶边和高度一致，键盘焦点可达。松开 Space 时若写入仍在排队，按钮保留焦点和忙碌提示，按 Enter 或 Space 不新增发送。普通草稿声明 Ctrl+Enter（macOS 为 Command+Enter），行输入另声明 Enter。配对浏览器的入口限当前页面。在[受控回执场景](../../e2e/browser/hold-send.spec.ts)中先核对整笔拒收，再核对排队、执行和结果未知。松键后保留操作号，分别标明后端已接收、未知与未接收的字节区间。等待期间编辑的草稿不得被回执覆盖。实际浏览器配对使用[按住连发专项](./lan.md#真实配对工作台专项)。核对两条浏览器请求、独立 Raw TX 回执，以及 Virtual Echo 的实际回显。
 
 ### 桌面全局发送热键
 
