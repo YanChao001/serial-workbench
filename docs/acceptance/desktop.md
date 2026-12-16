@@ -32,7 +32,9 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 [四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。
 
-加载期间切换语言用 `--terminal-automated` 的首次打开场景。仅在测试构建暂缓壳脚本，按视图 ID 等到 `e2e_terminal_shell_waiting`。主窗保存中文后放行，核对同一视图的 `e2e_node_view_locale` 先为 `zh-CN`，切回英文后为 `en`，再核对原始字节摘要与关窗释放。超时或关窗应中止等待。
+加载期间切换语言用 `--terminal-automated` 的首次打开场景。仅在测试构建暂缓壳脚本，按视图 ID 等到 `e2e_terminal_shell_waiting`。主窗保存中文后放行，核对同一视图的 `e2e_node_view_locale` 先为 `zh-CN`，切回英文后为 `en`，再核对原始字节摘要与关窗释放。超时或关窗应中止等待。[Ubuntu 原生作业 `0dddb7a5`](https://github.com/YanChao001/serial-workbench/actions/runs/49681702313/job/153032470006) 已通过，首个视图等待加载后依次确认中文、英文，收到 21 字节并关闭。Windows 和两种 Mac 的加载时序随下轮原生回归核对。
+
+[编码与语言切换](../../e2e/browser/text-encoding.spec.ts)在已连接的受控会话中从英文切到中文，核对 GBK 分片 `C4 E3 BA C3` 显示为「你好」，UTF-8 草稿不变。切换本身无发送，点击发送只得到一次 `E4 BD A0 E5 A5 BD`。词典完整性与插值参数由 `src/i18n/registry.test.ts` 核对。
 
 工作台接收历史、缺失数据诊断和录制来源共用中英文缺口原因。切换语言后核对原缺失区间与搜索焦点。裁剪历史后当前订阅保留诊断，切换订阅后清除。原始事件与录制文件保留契约中的原因代码。
 

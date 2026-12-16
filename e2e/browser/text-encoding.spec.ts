@@ -29,6 +29,62 @@ function receive(bytes: Uint8Array): unknown[] {
     },
   }));
 }
+test("changing the UI language preserves independent GBK receive and UTF-8 send settings", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: false });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await choose(page, en["workbench.receiveEncoding"], "GBK");
+  await page
+    .getByRole("textbox", { name: en["workbench.draft"], exact: true })
+    .fill("你好");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator("#settings-language").getByRole("combobox").click();
+  await page.locator('[role="option"][lang="zh-CN"]').click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await page.getByRole("link", { name: "串口工作台", exact: true }).click();
+  await expect(
+    page.getByRole("combobox", {
+      name: zhCN["workbench.receiveEncoding"],
+      exact: true,
+    }),
+  ).toHaveText("GBK");
+  await expect(
+    page.getByRole("combobox", {
+      name: zhCN["workbench.sendEncoding"],
+      exact: true,
+    }),
+  ).toHaveText("UTF-8");
+  await expect(
+    page.getByRole("textbox", { name: zhCN["workbench.draft"], exact: true }),
+  ).toHaveValue("你好");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBeGreaterThan(0);
+  await page.evaluate(
+    (items: unknown[]) => window.workbenchFixture.emitRaw(items),
+    receive(new Uint8Array([0xc4, 0xe3, 0xba, 0xc3])),
+  );
+  await expect(
+    page.locator('[data-direction="rx"] .workbench-stream-content'),
+  ).toHaveText("你好");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page
+    .getByRole("region", { name: zhCN["workbench.send"], exact: true })
+    .getByRole("button", { name: zhCN["workbench.send"], exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual([Buffer.from("你好", "utf8").toString("base64")]);
+});
+
 for (const sample of [
   { language: "zh", theme: "dark", width: 1400, height: 925 },
   { language: "en", theme: "light", width: 880, height: 600 },
