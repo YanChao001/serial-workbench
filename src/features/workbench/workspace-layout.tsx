@@ -293,7 +293,11 @@ type WorkbenchPanel =
   | "sendHistory"
   | "previousEpoch";
 type WorkbenchEntry =
-  WorkbenchPanel | "inspectLoss" | "inspectRecovery" | "resumeModbus";
+  | WorkbenchPanel
+  | "workspaceFiles"
+  | "inspectLoss"
+  | "inspectRecovery"
+  | "resumeModbus";
 const workbenchDialogSizes: Partial<
   Record<WorkbenchPanel, WorkbenchDialogSize>
 > = {
@@ -373,6 +377,7 @@ type StartupConnection = {
 };
 
 export type WorkbenchToolContext = {
+  openWorkspaceFiles?: boolean;
   trackCapture: CaptureTracker;
   recentConnections: ReturnType<typeof useRecentConnections>;
   reviewDeviceBindingId?: string;
@@ -908,13 +913,15 @@ export function WorkspaceLayout({
     scope: string;
   }>();
   const dialog =
-    entry === "resumeModbus"
-      ? "sessionTemplates"
-      : entry === "inspectLoss"
-        ? "diagnostics"
-        : entry === "inspectRecovery"
-          ? "captureTools"
-          : entry;
+    entry === "workspaceFiles"
+      ? "workspace"
+      : entry === "resumeModbus"
+        ? "sessionTemplates"
+        : entry === "inspectLoss"
+          ? "diagnostics"
+          : entry === "inspectRecovery"
+            ? "captureTools"
+            : entry;
   const [reviewDeviceBindingId, setReviewDeviceBindingId] = useState<string>();
   const [confirmedRebind, setConfirmedRebind] = useState<{
     scope: string;
@@ -3418,6 +3425,7 @@ export function WorkspaceLayout({
         labels={labels}
         toolLabels={toolLabels}
         workspaceName={initialWorkspace?.name ?? ""}
+        hasWorkspace={!!initialWorkspace}
         onCloseOtherViews={
           tabs.length > 1
             ? () => {
@@ -3590,7 +3598,7 @@ export function WorkspaceLayout({
         canReplay={
           !disabled &&
           !choosing &&
-          !!(lanConnection ? onOpenLanReplay : onOpenReplay)
+          !!(lanConnection ? replayLanRecording : onOpenReplay)
         }
         canReplayTransmit={!disabled && canReplayTransmit}
         canConnectionSequence={canConnectionSequence}
@@ -4581,6 +4589,7 @@ export function WorkspaceLayout({
               ].includes(dialog) &&
               renderTool?.(dialog as WorkbenchTool, {
                 trackCapture,
+                openWorkspaceFiles: entry === "workspaceFiles",
                 openPlayback: entry === "inspectRecovery",
                 recentConnections,
                 reviewDeviceBindingId,

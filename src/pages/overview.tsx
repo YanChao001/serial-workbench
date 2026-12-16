@@ -1114,7 +1114,11 @@ export default function Overview({
         readOperationInput={host.operationInput}
         onSendFile={files.send}
         onStartCapture={files.capture}
-        onOpenReplay={files.replay}
+        onOpenReplay={
+          host.state.catalog.some(({ actionId }) => actionId === "replay.open")
+            ? files.replay
+            : undefined
+        }
         onOpenLanReplay={async (reference, signal) => {
           const owner = currentHost.current;
           const name = t("lanRecording.name", { id: reference.id });
