@@ -438,6 +438,43 @@ test("an armed rule notifies after closing the panel and restores its verified r
   await expect(reopened.getByRole("status")).toContainText("[2, 8)");
 });
 
+test("tray permission applies to one accepted rule in an open panel", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    sharedSettings: { runInBackground: true },
+    automation: { action, state: "held" },
+  });
+  const dialog = await openRule(page);
+  const toggle = dialog.getByRole("switch", {
+    name: en["ruleTrigger.backgroundAlert"],
+  });
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  const status = dialog.getByRole("status");
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const original = await editor.inputValue();
+  await toggle.click();
+  await editor.clear();
+  await editor.fill(original);
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  for (const task of ["fixture-rule", "fixture-rule-2"]) {
+    await arm.click();
+    await expect(status).toContainText("Task " + task);
+    await page.evaluate(() => window.workbenchFixture.finishRuleNotification());
+    await expect(status).toContainText(
+      "Rule matched and returned a notification.",
+    );
+    await expect(arm).toBeEnabled();
+    await expect(toggle).not.toBeChecked();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+    ).toEqual(["Bench alert received"]);
+  }
+});
+
 for (const viewport of [
   { width: 420, height: 550, submitted: true },
   { width: 1240, height: 760, submitted: false },

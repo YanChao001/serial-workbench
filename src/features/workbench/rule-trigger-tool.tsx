@@ -102,7 +102,7 @@ export function RuleTriggerTool({
   const { settings } = useSettings();
   const observations = useContext(RuleTaskObservationsContext);
   const id = useId();
-  const [definition, setDefinition] = useState("");
+  const [definition, setDraft] = useState("");
   const [backgroundAlert, setBackgroundAlert] = useState(false);
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
@@ -127,6 +127,11 @@ export function RuleTriggerTool({
       request.current?.controller.abort();
     };
   }, []);
+
+  function setDefinition(value: string) {
+    setDraft(value);
+    setBackgroundAlert(false);
+  }
 
   const validated = useMemo(
     () => inspectRuleDefinition(definition),
@@ -273,6 +278,7 @@ export function RuleTriggerTool({
         enableBackgroundAlert && backgroundAlert,
       );
       if (!signal.aborted) {
+        setBackgroundAlert(false);
         admitted.current = operation.operationId;
         setAccepted(operation);
       }
