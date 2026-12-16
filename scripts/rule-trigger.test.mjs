@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
@@ -39,6 +40,7 @@ function fixture({
   closedAfterMatch = false,
   beforeArm,
   onWait,
+  childAction,
   action,
 } = {}) {
   const requests = [];
@@ -134,7 +136,7 @@ function fixture({
               },
             },
           };
-        return { state: "succeeded", operationId: "authorized-action-1" };
+        return childAction(intent);
       },
     },
   };
@@ -210,22 +212,67 @@ test("cancellation after capturing the match prevents admission of a write", asy
   );
 });
 
-test("effect action receives the same target and trigger can return a traceable notification", async () => {
-  const action = fixture();
-  const params = { mode: "append", row: ["temperature", 72] };
-  assert.equal(
-    (
-      await action.run({
-        kind: "action",
-        actionId: "example.storage.record",
-        params,
-      })
-    ).outcome,
-    "action_completed",
-  );
-  assert.deepEqual(action.requests, [
-    { actionId: "example.storage.record", target, params },
-  ]);
+test("a SQLite test peer receives one scoped write despite duplicate arming and none after revocation", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(
+      "CREATE TABLE alarms (host TEXT, session TEXT, epoch TEXT, label TEXT, value INTEGER)",
+    );
+    const insert = db.prepare("INSERT INTO alarms VALUES (?, ?, ?, ?, ?)");
+    const effect = {
+      kind: "action",
+      actionId: "example.storage.record",
+      params: { mode: "append", row: ["temperature", 72] },
+    };
+    // This peer exercises the child action contract, not an installed plugin.
+    function record({ actionId, target: scope, params }) {
+      assert.equal(actionId, effect.actionId);
+      assert.deepEqual(scope, target);
+      assert.deepEqual(params, effect.params);
+      insert.run(
+        scope.hostId,
+        scope.sessionId,
+        scope.sessionEpoch,
+        ...params.row,
+      );
+      return { state: "succeeded", operationId: "sqlite-write-1" };
+    }
+    const duplicate = fixture({ childAction: record });
+    const first = fixture({
+      async childAction(intent) {
+        assert.deepEqual(await duplicate.run(effect), {
+          outcome: "already_armed",
+        });
+        return record(intent);
+      },
+    });
+    const result = await first.run(effect);
+    assert.equal(result.outcome, "action_completed");
+    assert.equal(result.operationId, "sqlite-write-1");
+    assert.equal(result.source.eventStart, "20");
+    assert.deepEqual(duplicate.requests, []);
+
+    const denied = fixture({ childAction: record, deniedOnEffect: true });
+    await assert.rejects(denied.run(effect), { code: "PERMISSION_DENIED" });
+    assert.deepEqual(denied.requests, []);
+    const rows = db.prepare("SELECT * FROM alarms").all();
+    assert.equal(rows.length, 1);
+    assert.deepEqual(
+      { ...rows[0] },
+      {
+        host: target.hostId,
+        session: target.sessionId,
+        epoch: target.sessionEpoch,
+        label: "temperature",
+        value: 72,
+      },
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test("the trigger can return a traceable notification", async () => {
   const notify = fixture();
   const result = await notify.run({
     kind: "notify",

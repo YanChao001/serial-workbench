@@ -4950,7 +4950,7 @@ mod tests {
             execution_mode: None,
             workspace_startup: None,
         };
-        let settled = |accepted: Operation| {
+        let settled_as = |actor: &AuthenticatedActor, accepted: Operation| {
             let actor = actor.clone();
             async move {
                 tokio::time::timeout(Duration::from_secs(15), async {
@@ -4967,6 +4967,7 @@ mod tests {
                 .unwrap()
             }
         };
+        let settled = |accepted| settled_as(&actor, accepted);
         grant("device.modify", &device);
         let opened = host
             .invoke(
@@ -5873,7 +5874,7 @@ mod tests {
             operation.execution_mode = Some(ExecutionMode::Independent);
             operation
         };
-        let read_automation_report = |result: ActionResult| -> serde_json::Value {
+        let report_as = |reader: &AuthenticatedActor, result: ActionResult| -> serde_json::Value {
             let ActionResult::Reference(output) = result else {
                 panic!("Expected the signed automation result file");
             };
@@ -5886,16 +5887,43 @@ mod tests {
                         offset: 0.into(),
                         max_bytes: 4096.into(),
                     },
-                    &actor,
+                    reader,
                 )
                 .unwrap();
             assert!(read.at_end);
             serde_json::from_slice(&STANDARD.decode(read.bytes_base64.as_str()).unwrap()).unwrap()
         };
+        let read_automation_report = |result| report_as(&actor, result);
+        let second_id = id("bundled-rule-second");
+        let second = auth.authenticate(&second_id, None).unwrap().actor;
+        assert_ne!(actor.id(), second.id());
+        auth.authorize(
+            &operator,
+            AuthorizeParams {
+                client_id: second_id,
+                permissions: vec![
+                    "metadata.read".into(),
+                    "content.read".into(),
+                    "device.modify".into(),
+                ],
+                targets: vec![session.clone()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
         let rule = host.invoke(&actor, arm_rule()).await.unwrap();
+        let rule_id = rule.operation_id.clone();
         wait_armed(rule.operation_id.clone(), "matches").await;
         let duplicate = host.invoke(&actor, arm_rule()).await.unwrap();
         let rejected = read_automation_report(settled(duplicate).await);
+        assert_eq!(rejected, serde_json::json!({"outcome":"already_armed"}));
+        let mut other = arm_rule();
+        other.actor_id = second.id().clone();
+        other.request_context = store.issue_context(&second).unwrap().token;
+        let competing = host.invoke(&second, other).await.unwrap();
+        assert_eq!(competing.actor_id, *second.id());
+        assert_ne!(competing.operation_id, rule_id);
+        let rejected = report_as(&second, settled_as(&second, competing).await);
         assert_eq!(rejected, serde_json::json!({"outcome":"already_armed"}));
         let input = host.invoke(&actor, call(
             &session,
@@ -5923,10 +5951,12 @@ mod tests {
         let effect = store
             .get(&actor, &id(matched["operationId"].as_str().unwrap()))
             .unwrap();
+        assert_eq!(effect.root_operation_id, rule_id);
+        assert_eq!(effect.target, session);
         assert!(matches!(effect.result, Some(ActionResult::Tx(tx))
             if tx.outcome == TxOutcome::Accepted && tx.bytes_base64.as_str() == STANDARD.encode(b"ACK\n")));
         eprintln!(
-            "bundled_rule duplicate_arm_rejected=true source_bytes=6 confirmed_write_ack=true"
+            "bundled_rule duplicate_arm_rejected=true cross_client_rejected=true source_bytes=6 confirmed_write_ack=true"
         );
 
         let response_delay_ms = 1250;

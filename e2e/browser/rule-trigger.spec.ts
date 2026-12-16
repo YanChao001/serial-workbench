@@ -61,6 +61,30 @@ test("arms the exact session only on explicit action and shows a verified match 
   await expect(editor).toHaveAccessibleDescription(en["ruleTrigger.invalid"]);
   const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
   await expect(arm).toBeDisabled();
+  const condition = { kind: "regex", pattern: "^ALARM$" };
+  const effect = { kind: "notify", message: "ALARM" };
+  for (const invalid of [
+    { condition: { ...condition, pattern: "[" } },
+    { condition: { kind: "field" } },
+    { startAtBoundary: "true" },
+    { effect: { ...effect, message: "  " } },
+    { effect: { ...effect, actionId: "session.tx" } },
+    {
+      effect: {
+        kind: "action",
+        actionId: "session.configure",
+        params: {},
+        target: "other",
+      },
+    },
+  ]) {
+    await editor.fill(
+      JSON.stringify({ version: 1, condition, effect, ...invalid }),
+    );
+    await expect(editor).toHaveAccessibleDescription(en["ruleTrigger.invalid"]);
+    await expect(arm).toBeDisabled();
+  }
+  expect(await invocations(page)).toHaveLength(0);
   await editor.fill(example);
   await arm.click();
   const status = dialog.getByRole("status");
@@ -133,6 +157,9 @@ test("explains unavailable or incompatible actions and checks current effect per
   });
   const params = { requested: { baudRate: "19200" } };
   await fillAction("session.configure", params);
+  await expect(
+    dialog.getByText("session.configure", { exact: true }),
+  ).toBeVisible();
   await expect(arm).toBeEnabled();
   await arm.click();
   await expect(dialog.getByRole("status")).toContainText(

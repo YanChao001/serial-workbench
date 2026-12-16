@@ -14,20 +14,39 @@ export function inspectRuleDefinition(definition: string) {
     if (
       !isRecord(value) ||
       value.version !== 1 ||
+      Object.keys(value).some(
+        (key) =>
+          ![
+            "version",
+            "startAtBoundary",
+            "observationMs",
+            "condition",
+            "effect",
+          ].includes(key),
+      ) ||
+      (value.startAtBoundary !== undefined &&
+        typeof value.startAtBoundary !== "boolean") ||
       !isRecord(value.condition) ||
       !isRecord(value.effect)
     )
       return;
-    const { kind } = value.condition;
+    const { kind, pattern, ignoreCase } = value.condition;
     if (kind !== "regex" && kind !== "field" && kind !== "hex") return;
-    if (
-      kind === "hex" &&
-      (value.startAtBoundary !== true ||
+    if (kind === "regex") {
+      if (
         Object.keys(value.condition).some(
-          (key) => key !== "kind" && key !== "hex",
-        ))
-    )
-      return;
+          (key) => !["kind", "pattern", "ignoreCase"].includes(key),
+        ) ||
+        typeof pattern !== "string" ||
+        !pattern.length ||
+        pattern.length > 256 ||
+        (ignoreCase !== undefined && typeof ignoreCase !== "boolean")
+      )
+        return;
+      // The worker alone matches input under its execution budget.
+      new RegExp(pattern, ignoreCase ? "iu" : "u");
+    } else if (value.startAtBoundary !== true) return;
+    if (kind === "hex" && Object.keys(value.condition).length !== 2) return;
     const requestHex =
       kind === "hex"
         ? formatHex(parseRuleRequestHex(value.condition.hex))
@@ -70,9 +89,20 @@ export function inspectRuleDefinition(definition: string) {
         responseDelayMs: parseRuleResponseDelay(responseDelayMs),
       } as const;
     }
-    if (effect === "notify") return { kind, effect, observationMs } as const;
+    if (effect === "notify") {
+      const { message } = value.effect;
+      if (
+        Object.keys(value.effect).length !== 2 ||
+        typeof message !== "string" ||
+        !message.trim() ||
+        message.length > 256
+      )
+        return;
+      return { kind, effect, observationMs } as const;
+    }
     const { actionId, params } = value.effect;
     if (
+      Object.keys(value.effect).length !== 3 ||
       typeof actionId !== "string" ||
       !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(actionId) ||
       !isRecord(params)

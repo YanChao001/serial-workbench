@@ -430,6 +430,12 @@ export function RuleTriggerTool({
             ),
             ms: validated.observationMs,
           })}
+          {effect && (
+            <>
+              {" "}
+              · <bdi className="font-mono">{effect.actionId}</bdi>
+            </>
+          )}
         </p>
       ) : null}
       {offerBackgroundAlert && (
