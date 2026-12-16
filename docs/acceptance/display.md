@@ -215,6 +215,10 @@ Windows x64 无头 Chromium 用基线 `88e62e22` 复现分帧列表在用户点�
 
 55 项定向 Vitest、12 项 Node 分帧与签名归档回归、5 项无头 Chromium 回归、类型检查、生产界面构建及限定 lint 通过。基线和候选日志分别为 `.cache/disp19-framing-red.log` 和 `.cache/disp19-final.log`，SHA-256 分别为 `b981f8ad86988978ce3aafb502bc22c37113671a3c407f9f17b8c8cbf0e52d05` 和 `9c78e79d4e57a4dd4efe9f04ff4fb70a89649d761da89b8e7b3a5d443a95138e`。窄窗截图为 `.cache/disp19-final/` 用例目录中的 `framing-preview-narrow.png`。原生 WebView、其他适用平台和正式候选仍待验。 [交付 PR #287](https://github.com/YanChao001/serial-workbench/pull/287)
 
+## 原始事件缓存（PERF-07）
+
+运行 `pnpm test:ui e2e/browser/receive-history.spec.ts -g "source retention warns"`。连续注入 16,385 个单字节事件。原始事件缓存只保留最近 16,384 条，接收区应提示「原始事件已裁剪」，合并文本仍包含全部字节。清屏后提示消失，只有裁剪越过清屏位置才再次提示。显示记录也被裁剪时优先显示「缓存已裁剪」。本地裁剪不产生读者缺口，也不代表设备丢包。
+
 ## 接收视图冻结（DISP-11）
 
 **回看与选择（DISP-10）。** 拖动滚动条向上回看，分别让新数据和松手先于滚动事件到达。视图应停在阅读位置，提示新到记录数。缩放后若仍在底部，保持跟随。不换行正文获得焦点后，PageUp 可回看，PageDown 滚到底部恢复跟随。横向移动和子控件自身的滚动不改变跟随状态。

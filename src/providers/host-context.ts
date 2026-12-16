@@ -108,6 +108,7 @@ export type HostStreamView = DisplayHistory & {
     { kind: "gap" }
   >;
   sourceItems?: readonly import("@serial-workbench/contracts").StreamItem[];
+  sourceRemoved?: import("@/lib/receive-history").HistoryPosition;
   error: Error | null;
   receiveIdleMs?: ReceiveIdleMs;
   /** 同设备自动恢复前的只读显示内容，不能用于当前代的订阅、选区动作或发送。 */

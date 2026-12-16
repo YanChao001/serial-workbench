@@ -240,6 +240,7 @@ export function createSessionReaders(
           ...view,
           items: history.items(),
           sourceItems: history.sourceItems(),
+          sourceRemoved: { ...history.sourceRemoved },
           latestSourceGap: view.sourceSubscriptionId
             ? latestSourceGap
             : undefined,

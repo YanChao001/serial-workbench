@@ -506,6 +506,8 @@ export const labels: WorkbenchLabels = {
   historyCapacity: "Cache limit",
   historyHint:
     "Limits apply to each serial port in this window. The oldest records are removed at either limit. Use recording to keep the full history.",
+  sourceTrimmed: "Source cache trimmed",
+  sourceTrimmedHint: "Older events have left the local source cache.",
   historyTrimmed: "Cache trimmed",
   disconnectHelp: "Reconnect the device and explicitly reopen the session",
   cancel: "Cancel",

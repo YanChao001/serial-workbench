@@ -847,6 +847,18 @@ it("uses the first retained RX time when a frozen row is shortened", () => {
   expect(screen.getByText("7 ns")).toBeVisible();
 });
 
+it("distinguishes source eviction from display eviction and transport gaps", () => {
+  const view = render(
+    <StreamView items={[first, second]} labels={labels} sourceTrimmed />,
+  );
+  expect(screen.getByText("HelloWorld")).toBeVisible();
+  expect(screen.getByText(labels.sourceTrimmed)).toBeVisible();
+  expect(screen.queryByText(labels.historyTrimmed)).not.toBeInTheDocument();
+  expect(screen.queryByText(labels.gapHelp)).not.toBeInTheDocument();
+  view.rerender(<StreamView items={[]} labels={labels} />);
+  expect(screen.queryByText(labels.sourceTrimmed)).not.toBeInTheDocument();
+});
+
 it("applies a reduced retention limit to a paused view and explains normal display eviction", async () => {
   const separated: StreamItem = {
     ...second,

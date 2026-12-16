@@ -857,6 +857,8 @@ export default function Overview({
       historyCapacity: t("workbench.historyCapacity"),
       historyHint: t("workbench.historyHint"),
       historyTrimmed: t("workbench.historyTrimmed"),
+      sourceTrimmed: t("workbench.sourceTrimmed"),
+      sourceTrimmedHint: t("workbench.sourceTrimmedHint"),
       disconnectHelp: t("workbench.disconnectHelp"),
       cancel: t("workbench.cancel"),
       status: t("workbench.status"),

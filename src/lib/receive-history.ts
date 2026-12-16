@@ -327,6 +327,7 @@ export class ReceiveHistoryBuffer {
   private receiveIdleMs = DEFAULT_RECEIVE_IDLE_MS;
   private activeReceive?: Extract<Entry, { kind: "rx" }>;
   readonly removed = initialPosition();
+  readonly sourceRemoved = initialPosition();
   trimmed = false;
   constructor(
     private limits: Readonly<ReceiveHistory> = receiveHistoryLimits(),
@@ -475,11 +476,16 @@ export class ReceiveHistoryBuffer {
         position.rxEnd = String(
           BigInt(item.event.payload.byteStart) + BigInt(excess),
         );
+        this.sourceRemoved.rxEnd = maximum(
+          this.sourceRemoved.rxEnd,
+          position.rxEnd,
+        );
         this.sources.first = historyAfter([item], position)[0]!;
         this.sourceBytes -= excess;
         break;
       }
       this.sourceBytes -= size;
+      this.markRemoved(item, this.sourceRemoved);
       this.sources.removeFirst();
     }
     if (changed) this.restoreFirstTime();
@@ -581,20 +587,20 @@ export class ReceiveHistoryBuffer {
     current.size += binary.length;
     this.retainedBytes += binary.length;
   }
-  private markRemoved(item: StreamItem) {
+  private markRemoved(item: StreamItem, removed = this.removed) {
     if (item.kind === "reader_gap") {
-      this.removed.eventSeq = maximum(
-        this.removed.eventSeq,
+      removed.eventSeq = maximum(
+        removed.eventSeq,
         lastMissingEvent(item.gap.missingEventRange),
       );
       return;
     }
     const { event } = item;
     if (event.kind === "rx" && !isEmptyMessage(event))
-      this.removed.rxEnd = maximum(this.removed.rxEnd, event.payload.byteEnd);
+      removed.rxEnd = maximum(removed.rxEnd, event.payload.byteEnd);
     else if (event.kind === "tx" || event.kind === "tx_intent")
-      this.removed.txEnd = maximum(this.removed.txEnd, event.payload.byteEnd);
-    else this.removed.eventSeq = maximum(this.removed.eventSeq, event.eventSeq);
+      removed.txEnd = maximum(removed.txEnd, event.payload.byteEnd);
+    else removed.eventSeq = maximum(removed.eventSeq, event.eventSeq);
   }
   private trim(): boolean {
     let changed = false;

@@ -1052,6 +1052,9 @@ export const zhCN = {
   "workbench.historyCapacity": "缓存上限",
   "workbench.historyHint":
     "各串口独立保留。间隔不超过 100 毫秒的连续接收合为一条显示记录，容量按收发数据字节计算，发送回执不重复计费。达到任一上限时移除最早内容，完整历史可通过录制保存。",
+  "workbench.sourceTrimmed": "原始事件已裁剪",
+  "workbench.sourceTrimmedHint":
+    "较早的事件已移出本地缓存，合并后的文本仍可能显示。需要保留原始事件时请开启录制。",
   "workbench.historyTrimmed": "缓存已裁剪",
   "workbench.disconnectHelp": "重新连接设备后，手动打开会话",
   "workbench.cancel": "取消",
