@@ -227,7 +227,12 @@ class Picker:
             else:
                 filename = Path(path).name
                 chart = os.environ.get("STARTER_E2E_CHART_NATIVE") == "1"
-                bookmark = "Fixture recordings" if action == "Folder" and not chart else "Fixture output"
+                transfer = os.environ.get("STARTER_E2E_PHASE") == "file-transfer"
+                if transfer and action == "Folder":
+                    output = Path(os.environ["STARTER_E2E_FILE_TRANSFER_DIR"]).resolve()
+                    if Path(path).name != "ymodem-in" or Path(path).resolve() != output / "ymodem-in":
+                        raise RuntimeError("Expected the YMODEM receive folder inside the fixture output")
+                bookmark = "Fixture recordings" if action == "Folder" and not (chart or transfer) else "Fixture output"
                 if chart and Path(path).parent.resolve() != Path(os.environ["STARTER_E2E_CHART_DIR"]).resolve():
                     raise RuntimeError("The chart chooser target must be inside its fixture directory")
                 location = self.control(window, title, bookmark)
