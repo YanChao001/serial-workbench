@@ -1,10 +1,8 @@
 import type { ActionSpec, Target } from "@serial-workbench/contracts";
-import { commandAvailable, type AppCommand } from "@/commands/types";
+import { registerScopedCommands } from "@/commands/register-scoped";
+import type { AppCommand } from "@/commands/types";
 import { useContext, useLayoutEffect, useMemo } from "react";
-import {
-  CommandsContext,
-  type CommandsContextValue,
-} from "@/providers/commands-context";
+import { CommandsContext } from "@/providers/commands-context";
 export type WorkbenchCommandBinding = {
   actionId: string;
   label: string;
@@ -37,27 +35,6 @@ export function buildWorkbenchCommands(
       run: binding.run,
     }));
 }
-// 目录刷新前，面板可能仍持有旧回调。先撤销其执行资格，再通知注册表移除。
-export function registerWorkbenchCommands(
-  register: CommandsContextValue["register"],
-  commands: readonly AppCommand[],
-) {
-  let active = true;
-  const unregister = register(
-    commands.map((command) => ({
-      ...command,
-      available: () => active && (command.available?.() ?? true),
-      run: () => {
-        if (active && commandAvailable(command)) return command.run();
-      },
-    })),
-  );
-  return () => {
-    active = false;
-    unregister();
-  };
-}
-
 export function WorkbenchCommands({
   catalog,
   bindings,
@@ -73,7 +50,7 @@ export function WorkbenchCommands({
   );
   useLayoutEffect(() => {
     if (register && commands.length)
-      return registerWorkbenchCommands(register, commands);
+      return registerScopedCommands(register, commands);
   }, [commands, register]);
   return null;
 }

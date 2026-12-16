@@ -4,7 +4,7 @@ import type {
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
-import { registerWorkbenchCommands } from "./workbench-commands";
+import { registerScopedCommands } from "@/commands/register-scoped";
 import { CommandsContext } from "@/providers/commands-context";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -270,7 +270,7 @@ export function WorkbenchConnection({
   // 失联时仍可打开连接选择器，录制目录则只属于当前远端。
   useLayoutEffect(() => {
     if (!register || !lanTools.length) return;
-    return registerWorkbenchCommands(
+    return registerScopedCommands(
       register,
       lanTools.map(({ id, label, icon, open, keywords }) => ({
         id: "workbench:" + id,
@@ -350,7 +350,7 @@ export function WorkbenchConnection({
     if (canReplayTransmit)
       add("replayTransmit", t("workbench.replayTransmit.title"));
     if (isTauri()) add("offlineFixture", toolLabels.offlineFixture);
-    return registerWorkbenchCommands(
+    return registerScopedCommands(
       register,
       entries.map(({ tool, label, icon, unavailableReason }) => ({
         id: "workbench:" + tool,

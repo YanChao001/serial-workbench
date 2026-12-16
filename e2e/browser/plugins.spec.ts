@@ -556,6 +556,169 @@ test("Chinese product cards have distinct icons and keep their positions through
   );
 });
 
+test("quick actions distinguish installed plugins by ID and open details without execution", async ({
+  page,
+}) => {
+  const title = "Serial Monitor";
+  await seedWorkbenchFixture(page, {
+    plugin: {
+      ...terminalPlugin(),
+      initiallyInstalled: true,
+      additionalInstalled: [
+        {
+          id: bundledChart.id,
+          version: bundledChart.version,
+          archiveSha256: bundledChart.archiveSha256,
+          displayName: title,
+          enabled: true,
+          sourceVerified: true,
+          executionApproved: true,
+        },
+      ],
+    },
+  });
+  await page.goto("./#/");
+  await expect(
+    page.getByRole("button", { name: "Workspace menu" }),
+  ).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("combobox");
+  const matches = palette.getByRole("option").filter({ hasText: title });
+  const terminal = matches.filter({ hasText: terminalManifest.id });
+  const details = page.getByRole("dialog", { name: title, exact: true });
+  const trust = details.getByRole("button", { name: "Trust this plugin" });
+
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  await search.fill(terminalManifest.id);
+  await expect(terminal).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(trust).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  await search.fill(title);
+  await expect(matches).toHaveCount(2);
+  await expect(matches.filter({ hasText: bundledChart.id })).toBeVisible();
+  await terminal.click();
+  await expect(trust).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        actionId.startsWith("swb.reference."),
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test("a palette result cannot select a replaced archive on the open plugins page", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    plugin: { ...terminalPlugin(), initiallyInstalled: true },
+  });
+  await page.goto("./#/plugins");
+  await expect(
+    page.getByRole("button", { name: /Serial Monitor/ }).first(),
+  ).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  await palette.getByRole("combobox").fill(terminalManifest.id);
+  const result = palette.getByRole("option", {
+    name: "Serial Monitor",
+    exact: true,
+  });
+  await expect(result).toBeVisible();
+  await page.evaluate(
+    (id) =>
+      window.workbenchFixture.setExtensionQueryReply("node.packages.list", {
+        kind: "node_packages",
+        value: {
+          revision: "2",
+          packages: [
+            {
+              id,
+              displayName: "Replacement",
+              archiveSha256: "d".repeat(64),
+              enabled: false,
+              sourceVerified: true,
+              executionApproved: false,
+            },
+          ],
+        },
+      }),
+    terminalManifest.id,
+  );
+  await result.click();
+  await expect(
+    page.getByText(
+      "The plugin or connection changed. Select the plugin again.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+test("a denied package query leaves built-in commands usable and drops previous results", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    plugin: { ...terminalPlugin(), initiallyInstalled: true },
+  });
+  await page.goto("./#/");
+  await expect(
+    page.getByRole("button", { name: "Workspace menu" }),
+  ).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("combobox");
+  const plugin = palette.getByRole("option", {
+    name: "Serial Monitor",
+    exact: true,
+  });
+  await page.keyboard.press("Control+k");
+  await search.fill(terminalManifest.id);
+  await expect(plugin).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.packages.list", {
+      error: {
+        code: "PERMISSION_DENIED",
+        message: "Not authorized",
+        retryable: false,
+      },
+    }),
+  );
+  await page.keyboard.press("Control+k");
+  await search.fill(terminalManifest.id);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.hostQueries.filter(
+            (action) => action === "node.packages.list",
+          ).length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(2);
+  await expect(plugin).toHaveCount(0);
+  await search.fill("Runtime status");
+  await expect(
+    palette.getByRole("option", { name: "Runtime status" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Runtime status" }),
+  ).toBeVisible();
+});
+
 test("an active bundled plugin shows its product source without a user key", async ({
   page,
 }) => {
