@@ -32,6 +32,7 @@ export async function readAnalysisReport(
   actionId: string,
   params: NonNullable<ReturnType<typeof parseAnalysisInput>>,
   signal: AbortSignal,
+  packageId = statisticsPackage,
 ): Promise<unknown> {
   const accepted = await host.invoke(
     { actionId, target, params, executionMode: "independent" },
@@ -51,7 +52,7 @@ export async function readAnalysisReport(
     finished.target.hostId !== target.hostId ||
     finished.target.id !== target.id ||
     !finished.dependencies?.some(
-      ({ id, digest }) => id === statisticsPackage && digest === archiveSha256,
+      ({ id, digest }) => id === packageId && digest === archiveSha256,
     ) ||
     file?.hostId !== target.hostId ||
     file.kind !== "plugin_result" ||

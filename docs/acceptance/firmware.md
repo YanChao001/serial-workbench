@@ -30,7 +30,15 @@ pnpm test:ui e2e/browser/firmware-symbols.spec.ts
 
 - 样本编译参数为 `clang --target=riscv32-none-elf -march=rv32i -mabi=ilp32 -g -gdwarf-4 '-fdebug-compilation-dir=.' -ffreestanding -nostdlib -O0 '-Wl,-e,sample,--image-base=0,-Ttext=0x1000,-N' -o rebuilt.elf scripts/fixtures/symbol-demo.c`。
 - 核对第 1 行结果为 `increment +0x14`、源文件第 2 行，第 2 行结果为 `sample +0x14`、源文件第 6 行。函数结束地址 `0x1054` 显示未知，重复地址保留原序。替换同名不同内容的文件后旧结果消失，摘要不符时不显示任何映射。
-- 本轮验证通用模块与浏览器工作台。独立随包 Node 动作、芯片专用 ESP backtrace 格式和实际设备样本另验。
+- 通用模块与浏览器工作台已用样本验证。独立随包 Node 动作和实际设备样本另验。
+
+### ESP 回溯转换（DIAG-07）
+
+[ESP Backtrace](../../packages/plugin-sdk/examples/reference-esp-backtrace/) 是按需安装的参考插件。包来源经核验、已授权执行并激活后，在「插件 → ESP Backtrace」填写原始构建归档的完整 ELF SHA-256，粘贴设备输出中一条完整的 `Backtrace:` 行。点击「转换栈帧」会把这两项交给当前 Host 上的插件。不要粘贴整份日志或把缩略摘要补零。
+
+[ESP-IDF 回溯格式](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/fatal-errors.html)按每帧 PC、SP 成对排列。适配器接收 1–256 组 32 位十六进制地址，保留原始顺序和重复帧。核对表格后点「保存崩溃记录」，再到「故障定位 → 固件崩溃解码」选择同版 ELF 和 `esp-backtrace.txt`。记录只保存摘要与 PC，不把 SP 当作代码地址。更换输入后旧报告立即失效。
+
+对上方 RISC-V 样本使用模拟行 `Backtrace: 0x00001014:0x3ffb5030 0x00001040:0x3ffb5050`，预期映射到第 2、6 行。运行 `node --test scripts/esp-backtrace.test.mjs scripts/firmware-symbols.test.mjs` 复查实际 SDK 注册与转换，再用 `pnpm test:ui e2e/browser/esp-backtrace.spec.ts e2e/browser/firmware-symbols.spec.ts` 核对中英文面板、Host 夹具、导出与错版拒绝。另验签名安装、真机原始串口记录与对应的 ESP ELF，暂不推断多核日志的任务分组或重定位。
 
 ## Windows esptool 单固件烧录（XFER-07）
 
