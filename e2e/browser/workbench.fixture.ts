@@ -221,6 +221,7 @@ export type WorkbenchFixture = {
     waiting: Promise<void>;
     release: () => void;
   };
+  sessionInputSample?: SessionInputs;
   sessionMetricsSample?: SessionMetrics | "denied";
   hostMetricsSample?: HostMetrics;
   deniedRawSessions: string[];
@@ -3295,6 +3296,42 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (call.actionId === "session.control" && observationProfile) {
+                  const { line, value } = call.params;
+                  if (
+                    currentSession.readOnly ||
+                    call.target.sessionId !== currentSession.sessionId ||
+                    call.target.sessionEpoch !== currentSession.sessionEpoch ||
+                    call.expectedRevision !== currentSession.revision ||
+                    (line !== "dtr" && line !== "rts") ||
+                    typeof value !== "boolean"
+                  )
+                    throw new Error("Unexpected output line request");
+                  const operationId = "line-" + fixture.invocations.length;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        actionId: call.actionId,
+                        requestId: call.requestId,
+                        target: call.target,
+                        executionMode: call.executionMode,
+                        result: {
+                          kind: "control",
+                          value: {
+                            line,
+                            requested: value,
+                            actual: value,
+                            status: "confirmed",
+                          },
+                        },
+                      },
+                    },
+                  };
+                }
                 if (call.actionId === "session.terminalSize") {
                   const { kind, cols, rows } = call.params;
                   if (
@@ -5359,7 +5396,9 @@ export async function seedWorkbenchFixture(
                       ok: true,
                       result: {
                         kind: "session_inputs",
-                        value: observationProfile.inputs,
+                        value:
+                          fixture.sessionInputSample ??
+                          observationProfile.inputs,
                       },
                     }
                   : {

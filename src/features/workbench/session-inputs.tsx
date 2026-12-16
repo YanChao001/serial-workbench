@@ -13,6 +13,13 @@ import type { SessionControlsLabels } from "./session-controls";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
 
+const inputLines = ["cts", "dsr", "ri", "cd"] as const;
+type Observation = {
+  hostId: string;
+  sample: SessionInputs;
+  changes: Record<(typeof inputLines)[number], number>;
+};
+
 type ReadInputs = HostContextValue["sessionInputs"];
 const pendingSamples = new WeakMap<
   ReadInputs,
@@ -55,14 +62,14 @@ export function SessionInputSamples({
   connected: boolean;
   labels: SessionControlsLabels;
 }) {
-  const [sample, setSample] = useState<SessionInputs>();
+  const [observation, setObservation] = useState<Observation>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const hostId = target?.hostId,
     sessionId = target?.sessionId,
     epoch = target?.sessionEpoch;
   useEffect(() => {
-    setSample(undefined);
+    setObservation(undefined);
     setError(undefined);
     setBusy(false);
     if (!read || !connected || !hostId || !sessionId || !epoch) return;
@@ -85,12 +92,21 @@ export function SessionInputSamples({
         if (!controller.signal.aborted) {
           if (value.sessionId !== sessionId || value.sessionEpoch !== epoch)
             throw { code: "EPOCH_MISMATCH" };
-          setSample(value);
+          setObservation((previous) => {
+            const changes = { cts: 0, dsr: 0, ri: 0, cd: 0 };
+            if (previous) {
+              for (const line of inputLines)
+                changes[line] =
+                  previous.changes[line] +
+                  Number(previous.sample[line] !== value[line]);
+            }
+            return { hostId: current.hostId, sample: value, changes };
+          });
           setError(undefined);
         }
       } catch (reason: unknown) {
         if (!controller.signal.aborted) {
-          setSample(undefined);
+          setObservation(undefined);
           const code = nativeErrorCode(reason) ?? "INTERNAL";
           setError(code);
           if (code === "UNSUPPORTED_CAPABILITY") {
@@ -111,9 +127,10 @@ export function SessionInputSamples({
   }, [read, connected, hostId, sessionId, epoch]);
   const current =
     connected &&
-    sample?.sessionId === sessionId &&
-    sample?.sessionEpoch === epoch
-      ? sample
+    observation?.hostId === hostId &&
+    observation?.sample.sessionId === sessionId &&
+    observation?.sample.sessionEpoch === epoch
+      ? observation?.sample
       : undefined;
   const sampledAt = current ? new Date(current.sampledAt) : undefined;
   const unsupported = error === "UNSUPPORTED_CAPABILITY";
@@ -142,8 +159,8 @@ export function SessionInputSamples({
       >
         {error ? <span role="alert">{message}</span> : null}
       </WorkbenchNotice>
-      <dl className="flex flex-wrap gap-3">
-        {(["cts", "dsr", "ri", "cd"] as const).map((line) => (
+      <dl className="grid grid-cols-4 gap-2 tabular-nums">
+        {inputLines.map((line) => (
           <div key={line}>
             <dt>{line.toUpperCase()}</dt>
             <dd aria-label={line.toUpperCase()}>
@@ -153,9 +170,22 @@ export function SessionInputSamples({
                   : labels.off
                 : labels.unknown}
             </dd>
+            {current && observation && (
+              <dd
+                aria-label={`${line.toUpperCase()} · ${labels.inputChanges}`}
+                className="break-all text-xs text-muted-foreground"
+              >
+                {observation.changes[line]}
+              </dd>
+            )}
           </div>
         ))}
       </dl>
+      {current && (
+        <p className="text-xs text-muted-foreground">
+          {labels.inputChanges} · {labels.inputChangeHint}
+        </p>
+      )}
       <div className="flex h-8 items-center gap-2 text-xs text-muted-foreground">
         <span>{labels.sampledAt}</span>
         <time dateTime={current?.sampledAt} aria-label={labels.sampledAt}>
