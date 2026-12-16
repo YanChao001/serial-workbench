@@ -1,5 +1,5 @@
 import type { RawEvent } from "@serial-workbench/contracts";
-import type { NodeActionHandler } from "../../packages/plugin-sdk/src/node";
+import { runReadOnlyHandler } from "./read-only-handler";
 import { register } from "../../packages/plugin-sdk/examples/reference-framing/main";
 import { once } from "node:events";
 import { createServer, type Socket } from "node:net";
@@ -57,70 +57,31 @@ export async function scanAnomalyFrames(events: RawEvent[], actionId: string) {
   const first = events[0]!;
   const { hostId, sessionId, sessionEpoch, instanceEpoch } = first;
   const nextEventSeq = String(BigInt(events.at(-1)!.eventSeq) + 1n);
-  const unexpected = (): never => {
-    throw new Error("Unexpected framing capability");
-  };
-  const handlers = new Map<string, NodeActionHandler>();
-  const dispose = await register({
-    onDispose: unexpected,
-    actions: { register: unexpected },
-    queries: { register: unexpected },
-    parsers: {
-      register: (id, handler) => {
-        handlers.set(id, handler);
-      },
-    },
-    contributions: { register: unexpected },
-    configuration: { registerAction: unexpected, registerQuery: unexpected },
-    transports: { register: unexpected },
-    workers: { runConfirmedScript: unexpected, start: unexpected },
-  });
-  try {
-    const scan = handlers.get(actionId);
-    if (!scan) throw new Error("Missing framing parser");
-    return await scan(
-      {
-        protocolVersion: "1.0",
+  return runReadOnlyHandler(
+    register,
+    "parsers",
+    {
+      instanceEpoch,
+      actionId,
+      target: {
         hostId,
-        instanceEpoch,
-        actorId: "test",
-        requestId: "1",
-        requestContext: "test",
-        actionId,
-        target: {
-          hostId,
-          kind: "session",
-          id: sessionId,
-          sessionId,
-          sessionEpoch,
-        },
-        params: {
-          startEventSeq: first.eventSeq,
-          endEventSeq: nextEventSeq,
-          delimiterBase64: "Cg==",
-          maxFrameLength: 4096,
-        },
-        revealTarget: { pageId: "workbench" },
+        kind: "session",
+        id: sessionId,
+        sessionId,
+        sessionEpoch,
       },
-      {
-        taskContext: "test",
-        signal: new AbortController().signal,
-        actions: { invokeChild: unexpected },
-        operations: { get: unexpected },
-        progress: { report: unexpected },
-        files: { protocol: unexpected, captureExport: unexpected },
-        streams: {
-          read: async ({ startEventSeq }) => {
-            if (startEventSeq !== first.eventSeq)
-              throw new Error("Unexpected raw cursor");
-            return { events, nextEventSeq, hasMore: false };
-          },
-          followSession: unexpected,
-          publishDerived: unexpected,
-        },
+      params: {
+        startEventSeq: first.eventSeq,
+        endEventSeq: nextEventSeq,
+        delimiterBase64: "Cg==",
+        maxFrameLength: 4096,
       },
-    );
-  } finally {
-    await dispose?.();
-  }
+      revealTarget: { pageId: "workbench" },
+    },
+    async ({ startEventSeq }) => {
+      if (startEventSeq !== first.eventSeq)
+        throw new Error("Unexpected raw cursor");
+      return { events, nextEventSeq, hasMore: false };
+    },
+  );
 }

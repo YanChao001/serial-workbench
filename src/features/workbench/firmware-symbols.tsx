@@ -45,10 +45,14 @@ function FileChoice({
   );
 }
 
-export function FirmwareSymbols() {
+export function FirmwareSymbols({ record }: { record?: string }) {
   const { t } = useI18n();
   const [image, setImage] = useState<File>();
-  const [report, setReport] = useState<File>();
+  const [report, setReport] = useState<File | undefined>(() =>
+    record
+      ? new File([record], "crash.txt", { type: "text/plain" })
+      : undefined,
+  );
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DecodeResult>();
   const active = useRef<Worker | null>(null);
@@ -95,7 +99,7 @@ export function FirmwareSymbols() {
   const unknown = t("symbols.unknown");
   return (
     <div className="min-w-0 text-sm wrap-anywhere">
-      <p>{t("symbols.help")}</p>
+      <p>{t(record ? "symbols.inlineHelp" : "symbols.help")}</p>
       <FileChoice
         label={t("symbols.elf")}
         file={image}
@@ -105,15 +109,17 @@ export function FirmwareSymbols() {
           setImage(file);
         }}
       />
-      <FileChoice
-        label={t("symbols.record")}
-        file={report}
-        accept=".txt,.log,text/plain"
-        onSelect={(file) => {
-          reset();
-          setReport(file);
-        }}
-      />
+      {!record && (
+        <FileChoice
+          label={t("symbols.record")}
+          file={report}
+          accept=".txt,.log,text/plain"
+          onSelect={(file) => {
+            reset();
+            setReport(file);
+          }}
+        />
+      )}
       <Button
         size="sm"
         ref={action}
@@ -142,7 +148,10 @@ export function FirmwareSymbols() {
             </p>
             <code className="text-xs">ELF SHA-256 {result.actual}</code>
             {result.lines !== "ok" && <p>{t(`symbols.${result.lines}`)}</p>}
-            <table className="w-full table-fixed text-start text-xs">
+            <table
+              aria-label={t("symbols.decode")}
+              className="w-full table-fixed text-start text-xs"
+            >
               <thead>
                 <tr>
                   {(["address", "function", "location"] as const).map((key) => (

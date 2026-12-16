@@ -4,16 +4,15 @@ import { expect, test } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { getLocale } from "../../src/i18n/registry";
 import { createTranslator } from "../../src/i18n/translate";
+import { register } from "../../packages/plugin-sdk/examples/reference-esp-backtrace/main";
+import { runReadOnlyHandler } from "./read-only-handler";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-const elfSha256 = createHash("sha256")
-  .update(
-    Buffer.from(
-      readFileSync("scripts/fixtures/symbol-demo.base64", "utf8"),
-      "base64",
-    ),
-  )
-  .digest("hex");
+const image = Buffer.from(
+  readFileSync("scripts/fixtures/symbol-demo.base64", "utf8"),
+  "base64",
+);
+const elfSha256 = createHash("sha256").update(image).digest("hex");
 const frames = [
   { pc: "0x00001014", sp: "0x3ffb5030" },
   { pc: "0x00001040", sp: "0x3ffb5050" },
@@ -22,14 +21,19 @@ const trace =
   "Backtrace: " + frames.map(({ pc, sp }) => pc + ":" + sp).join(" ");
 const hostId = "workbench-gui-host";
 
-function resultPage(digest: string) {
-  const bytes = Buffer.from(
-    JSON.stringify({ status: "ok", elfSha256: digest, frames }),
-  );
+async function resultPage(actionId: string) {
+  const result = await runReadOnlyHandler(register, "actions", {
+    instanceEpoch: "1",
+    actionId,
+    target: { hostId, kind: "host", id: hostId },
+    params: { elfSha256, trace },
+    revealTarget: { pageId: "plugins" },
+  });
+  const bytes = Buffer.from(JSON.stringify(result));
   return {
     fileRef: {
       kind: "plugin_result",
-      id: "trace-" + digest.slice(0, 8),
+      id: "trace-" + elfSha256.slice(0, 8),
       hostId,
     },
     offset: "0",
@@ -42,7 +46,7 @@ function resultPage(digest: string) {
 }
 
 for (const language of ["en", "zh"] as const) {
-  test(`ESP backtrace exports only verified program counters in ${language}`, async ({
+  test(`ESP backtrace resolves symbols locally and exports only verified program counters in ${language}`, async ({
     page,
   }, info) => {
     const manifest: unknown = JSON.parse(
@@ -108,7 +112,7 @@ for (const language of ["en", "zh"] as const) {
         dependencies: [
           { id: manifest.id, version: manifest.version, digest: archiveSha256 },
         ],
-        page: resultPage(elfSha256),
+        page: await resultPage(action.actionId),
       },
     });
     await page.goto("./#/plugins");
@@ -128,7 +132,7 @@ for (const language of ["en", "zh"] as const) {
     ).not.toContain(action.actionId);
     await input.fill(trace);
     await convert.click();
-    const table = panel.getByRole("table");
+    const table = panel.getByRole("table", { name: t("espTrace.trace") });
     for (const { pc, sp } of frames) {
       const row = table.getByRole("row").filter({ hasText: pc });
       await expect(row).toContainText(sp);
@@ -150,7 +154,48 @@ for (const language of ["en", "zh"] as const) {
           element.scrollWidth - element.clientWidth,
       ),
     ).toBeLessThanOrEqual(1);
+    const invocations = () =>
+      page.evaluate(() => window.workbenchFixture.invocations.length);
+    const beforeDecode = await invocations();
+    const elf = panel.getByLabel(t("symbols.elf"), { exact: true });
+    const decode = panel.getByRole("button", { name: t("symbols.decode") });
+    const symbols = panel.getByRole("table", { name: t("symbols.decode") });
+    const rows = symbols.getByRole("row");
+    await expect(decode).toBeDisabled();
+    await expect(panel.locator('input[type="file"]')).toHaveCount(1);
+    await expect(
+      panel.getByRole("button", { name: t("symbols.record"), exact: true }),
+    ).toHaveCount(0);
+    async function selectElf(buffer: Buffer) {
+      await elf.setInputFiles({
+        name: "sample.elf",
+        mimeType: "application/octet-stream",
+        buffer,
+      });
+    }
+    async function decodeSample() {
+      await selectElf(image);
+      await decode.click();
+      await expect(rows).toHaveCount(3);
+      await expect(rows.nth(1)).toContainText("increment +0x14");
+      await expect(rows.nth(1)).toContainText("symbol-demo.c:2");
+      await expect(rows.nth(2)).toContainText("sample +0x14");
+      await expect(rows.nth(2)).toContainText("symbol-demo.c:6");
+    }
+    await decodeSample();
     await panel.screenshot({ path: info.outputPath("esp-backtrace.png") });
+    await selectElf(Buffer.concat([image, Buffer.from([1])]));
+    await expect(symbols).toHaveCount(0);
+    await decode.click();
+    await expect(panel.getByRole("alert")).toContainText(t("symbols.mismatch"));
+    await expect(symbols).toHaveCount(0);
+    await expect(table).toBeVisible();
+    await decodeSample();
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+    expect(await invocations()).toBe(beforeDecode);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.savedTextExports),
+    ).toEqual([]);
     await panel.getByRole("button", { name: t("espTrace.save") }).click();
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.savedTextExports))
@@ -163,9 +208,12 @@ for (const language of ["en", "zh"] as const) {
 
     await digest.fill("0".repeat(64));
     await expect(table).toHaveCount(0);
+    await expect(symbols).toHaveCount(0);
+    await expect(decode).toHaveCount(0);
     await convert.click();
     await expect(panel.getByRole("alert")).toBeVisible();
     await expect(table).toHaveCount(0);
+    await expect(symbols).toHaveCount(0);
     expect(
       await page.evaluate(() => window.workbenchFixture.savedTextExports),
     ).toHaveLength(1);
