@@ -118,7 +118,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 ### 完整候选
 
-Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows 为 90 分钟，macOS Intel 为 120 分钟。启用设备 TLS、市场、发送预处理或设备文件专项时，Windows 和 Intel 各增加 15 分钟。[Intel 冷构建记录](https://github.com/YanChao001/serial-workbench/actions/runs/49536852083/job/152520978409)在第 90 分钟仍有原生用例未执行完。若再次超时，先核对最后完成的步骤与缓存命中，再决定是否拆分作业。
+Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows 为 90 分钟，macOS Intel 为 135 分钟。启用设备 TLS、市场、发送预处理或设备文件专项时，Windows 和 Intel 各增加 15 分钟。[Intel 缓存命中后](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523370)仍到第 89 分钟才开始原生 runtime 检查，120 分钟时取消。[通过样本](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970220219)的这一步和余下检查合计约 35 分钟。保留串行检查以复用同一份构建。若再次超时，优先评估拆分作业及重复编译成本。
 
 核对同一 SHA 的前端、浏览器、Rust、Linux Node 后台、生成物和原生桌面作业。Rust 与原生桌面覆盖 Windows x64、Linux x64、macOS arm64/x64。`desktop_e2e=false` 时[质量门禁](../scripts/ci-quality-gate.mjs)可接受桌面作业跳过，这样的运行不能登记为完整四目标验收。首发核心链路还核对 `mapped-capture-<target>` 和 `session-crash-workbench-<target>`。 [原始录制](./acceptance/logging.md#原始字节日志log-01) · [崩溃恢复](./acceptance/logging.md#会话崩溃恢复sess-06)
 

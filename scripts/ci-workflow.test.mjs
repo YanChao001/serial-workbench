@@ -135,7 +135,7 @@ test("Rust job keeps separate standard and extended budgets on all four runners"
       ["windows-2022", "x86_64-pc-windows-msvc", 90, 105],
       ["ubuntu-22.04", "x86_64-unknown-linux-gnu", 60, 60],
       ["macos-15", "aarch64-apple-darwin", 60, 60],
-      ["macos-15-intel", "x86_64-apple-darwin", 120, 135],
+      ["macos-15-intel", "x86_64-apple-darwin", 135, 150],
     ],
   );
 });
