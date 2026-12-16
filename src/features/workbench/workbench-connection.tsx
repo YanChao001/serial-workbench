@@ -87,6 +87,7 @@ import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
 export function WorkbenchConnection({
   connectionScope,
+  viewCommandScope,
   recovery,
   draftRecovery,
   labels,
@@ -141,6 +142,7 @@ export function WorkbenchConnection({
   onCloseAllViews,
 }: {
   connectionScope: string;
+  viewCommandScope: string;
   recovery?: WorkspaceLayoutProps["connectionRecovery"];
   draftRecovery?: WorkspaceLayoutProps["draftRecovery"];
   labels: WorkbenchLabels;
@@ -250,6 +252,64 @@ export function WorkbenchConnection({
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const menuOpensDialog = useRef(false);
   const register = useContext(CommandsContext)?.register;
+  const saveLabel = toolLabels?.saveCurrentLayout ?? labels.saveDrafts;
+  const viewActions = useRef({ onSave, onCloseAllViews, onCloseOtherViews });
+  useLayoutEffect(() => {
+    viewActions.current = { onSave, onCloseAllViews, onCloseOtherViews };
+  }, [onSave, onCloseAllViews, onCloseOtherViews]);
+  const canCloseOthers = !!onCloseOtherViews;
+  const canCloseAll = !!onCloseAllViews;
+  const closeTools = useMemo(
+    () => [
+      {
+        id: "closeOtherViews",
+        label: labels.closeOtherViews,
+        icon: PanelsTopLeft,
+        enabled: canCloseOthers,
+        run: () => viewActions.current.onCloseOtherViews?.(),
+      },
+      {
+        id: "closeAllViews",
+        label: labels.closeAllViews,
+        icon: X,
+        enabled: canCloseAll,
+        run: () => viewActions.current.onCloseAllViews?.(),
+      },
+    ],
+    [canCloseOthers, canCloseAll, labels.closeOtherViews, labels.closeAllViews],
+  );
+  const saveAvailable = canSave && !draftRecovery;
+  useLayoutEffect(() => {
+    if (!register) return;
+    const entries = closeTools.filter((item) => item.enabled);
+    if (saveAvailable)
+      entries.unshift({
+        id: "saveCurrentLayout",
+        label: saveLabel,
+        icon: Save,
+        enabled: true,
+        run: () => viewActions.current.onSave(),
+      });
+    if (!entries.length) return;
+    return registerScopedCommands(
+      register,
+      entries.map(({ id, label, icon, run }) => ({
+        id: "workbench:" + id,
+        group: "tools",
+        labelKey: "commands.groupTools",
+        label,
+        icon,
+        run,
+      })),
+    );
+  }, [
+    register,
+    connectionScope,
+    viewCommandScope,
+    closeTools,
+    saveAvailable,
+    saveLabel,
+  ]);
   // 回放回调随工作台刷新；只有入口或权限变化才更新命令目录。
   const replayActions = useRef({ onReplay, onReplayPeer });
   useLayoutEffect(() => {
@@ -745,16 +805,9 @@ export function WorkbenchConnection({
       )}
       <WorkbenchIconButton
         disabled={!draftRecovery && !canSave}
-        label={
-          draftRecovery?.label ??
-          toolLabels?.saveCurrentLayout ??
-          labels.saveDrafts
-        }
+        label={draftRecovery?.label ?? saveLabel}
         tooltip={
-          draftRecovery?.label ??
-          toolLabels?.saveCurrentLayoutHint ??
-          toolLabels?.saveCurrentLayout ??
-          labels.saveDrafts
+          draftRecovery?.label ?? toolLabels?.saveCurrentLayoutHint ?? saveLabel
         }
         onClick={draftRecovery?.onRetry ?? onSave}
       >
@@ -879,20 +932,12 @@ export function WorkbenchConnection({
               {toolLabels.offlineFixture}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem
-            disabled={!onCloseOtherViews}
-            onSelect={onCloseOtherViews}
-          >
-            <PanelsTopLeft aria-hidden="true" />
-            {labels.closeOtherViews}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!onCloseAllViews}
-            onSelect={onCloseAllViews}
-          >
-            <X aria-hidden="true" />
-            {labels.closeAllViews}
-          </DropdownMenuItem>
+          {closeTools.map(({ id, label, icon: Icon, enabled, run }) => (
+            <DropdownMenuItem key={id} disabled={!enabled} onSelect={run}>
+              <Icon aria-hidden="true" />
+              {label}
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuContent>
       </DropdownMenu>
     </header>

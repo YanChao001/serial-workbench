@@ -89,7 +89,7 @@
 
 UX-02 在 [Apple Silicon 原生测试](https://github.com/YanChao001/serial-workbench/actions/runs/49706586194/job/153137881168)中，ANSI 键盘模式下 F1 已聚焦速查搜索框，单次原生 Esc 后未观察到关闭。核对 WebView 事件与焦点，保留单次按键和零发送断言，双 Mac 定向复验。
 
-UX-01 [工作台命令搜索](./acceptance/clients.md#工作台命令搜索ux-01)已接入工具菜单、常用连接栏、局域网、共享录制、已安装插件详情、本地回放、模拟录制对端和工作区文件菜单。接续核对布局保存和关闭视图等操作的可达性与目标变化。
+UX-01 [工作台命令搜索](./acceptance/clients.md#工作台命令搜索ux-01)已接入工具菜单、常用连接栏、局域网、共享录制、已安装插件详情、本地回放、模拟录制对端、工作区文件菜单、保存布局和批量关闭视图。接续核对新建视图与会话操作入口，保留原有授权和确认步骤。
 
 FUT-03 [外部 AI 操作跟随与接管](./acceptance/lan.md#本机接管)通过软件验收。暂停跟随只停止自动导航，接管按客户端和会话收回写权。FUT-04 [MCP 工具发现与调用](./acceptance/host.md#mcp-工具发现与调用fut-04)通过软件验收。SEC-12 [默认只读与正文授权](./acceptance/host.md#agent-默认只读与正文授权sec-12)通过软件验收。FUT-01 [外部协议草案](./acceptance/host.md#外部协议草案fut-01)通过声明式定义的软件验收。FUT-02 [日志诊断](./acceptance/host.md#日志诊断fut-02)通过实时事件和已停止录制的软件验收。
 

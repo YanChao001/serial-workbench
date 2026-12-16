@@ -3417,6 +3417,50 @@ it("waits for a fresh grant before rearming the global send shortcut and retires
   expect(adapter.send).toHaveBeenCalledOnce();
 });
 
+it("invalidates view commands when the tab selection or workspace revision changes", async () => {
+  const adapter = host();
+  const save = vi.fn().mockResolvedValue(undefined);
+  const active = new Set<readonly AppCommand[]>();
+  const commands = commandContext((items) => {
+    active.add(items);
+    return () => {
+      active.delete(items);
+    };
+  });
+  const content = (revision: string) => (
+    <CommandsContext.Provider value={commands}>
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={defaults.workspace}
+        workspaceRevision={revision}
+        onSaveWindowLayout={save}
+      />
+    </CommandsContext.Provider>
+  );
+  const find = (id: string) =>
+    [...active].flat().find((item) => item.id === "workbench:" + id)!;
+  const view = render(content("1"));
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  const first = await screen.findByRole("tab", { name: "Virtual serial" });
+  fireEvent.click(screen.getByRole("button", { name: "New view" }));
+  const other = find("closeOtherViews");
+  expect(commandAvailable(other)).toBe(true);
+  fireEvent.click(first);
+  expect(commandAvailable(other)).toBe(false);
+  await act(() => other.run());
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  const oldSave = find("saveCurrentLayout");
+  const oldClose = find("closeAllViews");
+  view.rerender(content("2"));
+  expect(commandAvailable(oldSave)).toBe(false);
+  expect(commandAvailable(oldClose)).toBe(false);
+  await act(() => oldSave.run());
+  await act(() => oldClose.run());
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  expect(commandAvailable(find("saveCurrentLayout"))).toBe(true);
+});
 it("keeps the close command registered across Raw updates and rejects an old session", async () => {
   const adapter = host();
   let closeAllowed = true;

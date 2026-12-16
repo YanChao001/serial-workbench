@@ -114,3 +114,72 @@ test("searching for workspace export opens the file menu without writing a file"
     ),
   ).toEqual([]);
 });
+
+test("quick actions save both views and close views without closing the serial session", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const tabs = page.getByRole("tab");
+  await expect(tabs).toHaveCount(1);
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  async function command(name: string, available = true) {
+    await page.keyboard.press("Control+k");
+    const search = palette.getByRole("combobox");
+    await expect(search).toBeFocused();
+    await search.fill(name);
+    const result = palette.getByRole("option", { name, exact: true });
+    if (available) {
+      await expect(result).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("Enter");
+    } else {
+      await expect(result).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
+    await expect(palette).toBeHidden();
+  }
+
+  await command("Close other views", false);
+  await page
+    .getByRole("button", { name: "New view", exact: true })
+    .press("Enter");
+  await expect(tabs).toHaveCount(2);
+  await command("Save current layout");
+  const savedViews = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.workspaceWrites.map(({ views }) => views.length),
+    );
+  await expect.poll(savedViews).toEqual([2]);
+  await expect(
+    page.getByRole("button", { name: "Save current layout", exact: true }),
+  ).toBeEnabled();
+  const selected = page.getByRole("tab", { selected: true });
+  const selectedName = await selected.innerText();
+  await command("Close other views");
+  await expect(tabs).toHaveCount(1);
+  await expect(selected).toHaveText(selectedName);
+  await command("Close all views");
+  await expect(tabs).toHaveCount(0);
+  await command("Close all views", false);
+  const opens = () => page.evaluate(() => window.workbenchFixture.connectCalls);
+  expect(await opens()).toEqual(["device"]);
+  // Explicit Open asks the Host for access again. The fixture returns the same session.
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect(tabs).toHaveCount(1);
+  expect(await opens()).toEqual(["device", "device"]);
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+  expect(await savedViews()).toEqual([2]);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        ({ actionId }) => actionId === "session.close",
+      ),
+    ),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
