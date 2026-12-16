@@ -83,6 +83,51 @@ test("session templates preview locally and require an explicit serial open", as
   );
 });
 
+test("text examples preview complete wire bytes without connecting or sending", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  const dialog = await openTemplates(page);
+  await selectTemplate(page, "Arduino sample");
+  const example = dialog.getByRole("region", {
+    name: en["sessionProject.title"],
+  });
+  const wire = example.getByRole("checkbox", {
+    name: en["sessionProject.wire"],
+  });
+  const value = (text: string) => example.getByText(text, { exact: true });
+  await expect(wire).not.toBeChecked();
+  await wire.press("Space");
+  await expect(value("52 45 41 44 0D 0A")).toBeVisible();
+  await expect(value("33 2E 32 35 30 0D 0A")).toBeVisible();
+  await expect(value("READ")).toHaveCount(0);
+  await wire.press("Space");
+  await expect(value("READ")).toBeVisible();
+  await expect(value("3.250")).toBeVisible();
+  await wire.click();
+  await expect(wire).toBeChecked();
+  await selectTemplate(page, "AT module");
+  await expect(wire).not.toBeChecked();
+  await expect(value("AT+CREG?")).toBeVisible();
+  await wire.click();
+  await expect(value("41 54 2B 43 52 45 47 3F 0D 0A")).toBeVisible();
+  await expect(
+    value(
+      "41 54 2B 43 52 45 47 3F 0D 0A 2B 43 52 45 47 3A 20 30 2C 31 0D 0A 4F 4B 0D 0A",
+    ),
+  ).toBeVisible();
+  await selectTemplate(page, "Modbus RTU register read");
+  await expect(wire).toHaveCount(0);
+  await expect(value("01 03 00 00 00 02 C4 0B")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("the three runnable examples preview and save fixed artifacts without opening or writing to a device", async ({
   page,
 }, info) => {
