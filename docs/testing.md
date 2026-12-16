@@ -166,7 +166,7 @@ Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/
 
 从[手动 CI](../.github/workflows/ci.yml)启用 `runtime_preflight`，用 `runtime_preflight_suite` 选择场景，`runtime_preflight_target` 选择目标。CI 调用[运行时工作流](../.github/workflows/runtime-preflight.yml)校验组合。套件 `all` 只跑常规预检，目标 `all` 表示四个平台目标。下表标注“四目标”的专项可选 `all` 或单个目标，其他专项每次指定一个适用目标。
 
-完整 CI 和常规运行时预检均按 `native_node_` 筛选 Host 库中需固定 Node 的忽略用例。新增或改名时运行 `cargo test --locked -p serial-workbench-host --lib native_node_ -- --ignored --list` 核对是否入选。依赖系统凭据或特定平台的用例保留独立入口。
+完整 CI 和常规运行时预检均按 `native_node_` 筛选 Host 库中需固定 Node 的忽略用例。两处也单独运行 MCP 的 `native_node_mcp_protocol_draft_roundtrip`，覆盖冷启动期间的目录变化和[协议草案回读](./acceptance/host.md#外部协议草案fut-01)。新增或改名时运行 `cargo test --locked -p serial-workbench-host --lib native_node_ -- --ignored --list` 核对是否入选。依赖系统凭据或特定平台的用例保留独立入口。
 
 | 平台        | 目标值                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------- |

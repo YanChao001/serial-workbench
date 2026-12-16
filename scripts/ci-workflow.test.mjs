@@ -1186,6 +1186,10 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
       workflow,
       /export SWB_TEST_CLI_BIN=.*\n\s+export SWB_TEST_MCP_BIN=.*\n\s+cargo test --locked -p serial-workbench-host --lib native_node_/,
     );
+    assert.match(
+      workflow,
+      /cargo test --locked -p serial-workbench-mcp --test stdio_roundtrip native_node_mcp_protocol_draft_roundtrip -- --ignored/,
+    );
     assert.match(workflow, /pnpm plugin-sdk:fixture/);
     assert.match(
       workflow,
