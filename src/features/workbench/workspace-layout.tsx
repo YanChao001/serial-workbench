@@ -4308,6 +4308,7 @@ export function WorkspaceLayout({
             labels={labels}
             opening={opening === promptDevice.deviceId}
             clientIdentityPlatform={clientIdentityPlatform}
+            localHostPlatform={host.connection?.localHostPlatform}
             pickCaCertificate={
               pickFile &&
               host.connection &&

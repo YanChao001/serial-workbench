@@ -145,15 +145,64 @@ test("successful plugin connection clears its parameter draft from window work",
   await expect.poll(hasWindowWork).toBe(false);
 });
 
+const pipe = {
+  ...device,
+  systemName: "reference.pipe.transport",
+  driver: "reference.pipe",
+  capabilities: networkCapabilities,
+};
+
+const macPath = "/" + "界".repeat(34);
+for (const [platform, invalid, endpoint] of [
+  ["win32", "/tmp/swb.sock", "swb-test"],
+  ["darwin", macPath + "a", macPath],
+  ["linux", "swb-test", macPath + "abcd"],
+] as const) {
+  test(`local pipe validates against the attached ${platform} Host`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {
+      device: pipe,
+      localHostPlatform: platform,
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: "Open Local pipe", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Local pipe" });
+    const field = dialog.getByRole("textbox");
+    await field.fill(invalid);
+    await field.press("Enter");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByRole("alert")).toContainText(
+      platform === "win32"
+        ? "Windows"
+        : platform === "darwin"
+          ? "104"
+          : "Linux",
+    );
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    await field.fill(endpoint);
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await field.press("Enter");
+    await expect(dialog).toBeHidden();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([
+      {
+        deviceId: pipe.deviceId,
+        params: expect.objectContaining({ transportParams: { endpoint } }),
+      },
+    ]);
+  });
+}
+
 test("local pipe form and HEX exchange use the SDK stream without serial controls", async ({
   page,
 }) => {
-  const pipe = {
-    ...device,
-    systemName: "reference.pipe.transport",
-    driver: "reference.pipe",
-    capabilities: networkCapabilities,
-  };
   const windows = process.platform === "win32";
   const name = "swb-e2e-" + randomUUID();
   const endpoint = windows ? name : "/tmp/" + name;

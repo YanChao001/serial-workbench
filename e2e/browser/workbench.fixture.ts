@@ -460,6 +460,7 @@ export async function seedWorkbenchFixture(
     replay,
     replayPeer,
     connectFailure,
+    localHostPlatform,
     openedConfiguration,
     openedCapabilities,
     connectionDefaults,
@@ -528,6 +529,7 @@ export async function seedWorkbenchFixture(
     replay?: ReplayLayoutFixture;
     replayPeer?: ReplayLayoutFixture;
     connectFailure?: HostError;
+    localHostPlatform?: DesktopAttachment["localHostPlatform"];
     openedConfiguration?: SessionSnapshot["configuration"];
     openedCapabilities?: SessionSnapshot["capabilities"];
     connectionDefaults?: ClientWindowState["connectionDefaults"];
@@ -599,6 +601,7 @@ export async function seedWorkbenchFixture(
     defaultHeight: 740,
   };
   const attachment: DesktopAttachment = {
+    localHostPlatform,
     generation: "1",
     attachment: {
       hostId: hostIdentity?.hostId ?? "workbench-gui-host",

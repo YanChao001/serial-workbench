@@ -4308,6 +4308,10 @@ export const en = {
   "tcpConnection.starting": "Starting listener…",
   "pipeConnection.title": "Local pipe",
   "pipeConnection.endpoint": "Pipe name or socket path",
+  "pipeConnection.windows":
+    "Enter a Windows pipe name such as swb-test. Use letters A–Z, digits, _ or - and dots after the first character.",
+  "pipeConnection.unix":
+    "Enter an absolute socket path on the Linux or macOS Host, such as /tmp/swb.sock.",
   "pipeConnection.hint":
     "Use a bare pipe name on Windows (e.g. swb-test) or an absolute socket path on Linux or macOS (e.g. /tmp/swb.sock). The endpoint is local to the Host.",
   "pipeConnection.invalid":
