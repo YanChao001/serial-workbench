@@ -33,8 +33,19 @@ async fn native_node_signed_user_script_uses_private_pty_session() {
     check_script_session(ScriptPeer::Pty(pty_exchange::PtyExchange::open())).await;
 }
 
-#[path = "trusted_script_tests/pipe_capture.rs"]
-mod pipe_capture;
+#[path = "trusted_script_tests/example_peer.rs"]
+mod example_peer;
+#[path = "trusted_script_tests/exchange_capture.rs"]
+mod exchange_capture;
+
+#[tokio::test]
+#[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_example_projects_exchange_and_replay_bundled_tcp() {
+    for mode in ["arduino", "at", "modbus"] {
+        check_script_session(ScriptPeer::Example(mode)).await;
+    }
+}
+
 #[path = "trusted_script_tests/pipe_exchange.rs"]
 mod pipe_exchange;
 
@@ -48,6 +59,7 @@ enum ScriptPeer {
     Pipe,
     Echo,
     Tcp(tokio::net::TcpListener),
+    Example(&'static str),
     #[cfg(unix)]
     Pty(pty_exchange::PtyExchange),
 }
@@ -60,6 +72,12 @@ async fn check_script_session(mut transport: ScriptPeer) {
         &AtomicBool::new(false),
     )
     .unwrap();
+    let example = match &transport {
+        ScriptPeer::Example(mode) => {
+            Some(example_peer::ExamplePeer::start(runtime.executable(), mode).await)
+        }
+        _ => None,
+    };
     let mut pipe = if matches!(transport, ScriptPeer::Pipe) {
         Some(pipe_exchange::PipeExchange::new(runtime.executable()).await)
     } else {
@@ -84,7 +102,7 @@ async fn check_script_session(mut transport: ScriptPeer) {
         Arc::new(crate::clock::SystemClock::new().unwrap()),
         match &transport {
             ScriptPeer::Pipe => DeviceSource::Opener(pipe.as_ref().unwrap().opener.clone()),
-            ScriptPeer::Tcp(_) => DeviceSource::VirtualOnly,
+            ScriptPeer::Tcp(_) | ScriptPeer::Example(_) => DeviceSource::VirtualOnly,
             ScriptPeer::Echo => {
                 DeviceSource::Opener(crate::device::DeviceService::virtual_opener())
             }
@@ -138,9 +156,13 @@ async fn check_script_session(mut transport: ScriptPeer) {
         ScriptPeer::Echo => Id::try_from("virtual:echo").unwrap(),
         #[cfg(unix)]
         ScriptPeer::Pty(pty) => pty.device_id.clone(),
-        ScriptPeer::Tcp(listener) => {
-            params["transportParams"] =
-                json!({"host": "127.0.0.1", "port": listener.local_addr().unwrap().port()});
+        tcp @ (ScriptPeer::Tcp(_) | ScriptPeer::Example(_)) => {
+            let port = if let ScriptPeer::Tcp(listener) = tcp {
+                listener.local_addr().unwrap().port()
+            } else {
+                example.as_ref().unwrap().port
+            };
+            params["transportParams"] = json!({"host": "127.0.0.1", "port":port});
             host.inner
                 .device_runtime
                 .as_ref()
@@ -256,6 +278,51 @@ async fn check_script_session(mut transport: ScriptPeer) {
         .authenticate(&participant, registration.issued_credential.as_ref())
         .unwrap()
         .actor;
+    if let Some(peer) = example {
+        let file_operator = auth
+            .authenticate_user_control(&participant, &credential)
+            .unwrap();
+        let recording =
+            exchange_capture::start(&host, &file_operator, &actor, &session, &call).await;
+        let send = call(
+            &actor,
+            &session,
+            "session.tx",
+            json!({
+                "bytesBase64":STANDARD.encode(&peer.request),"writeWaitMs":"1000",
+            }),
+        );
+        let sent = settle(host.invoke(&actor, send).await.unwrap()).await;
+        let Some(ActionResult::Tx(receipt)) = sent.result else {
+            panic!("Expected example TX receipt: {sent:?}");
+        };
+        assert_eq!(sent.state, OperationState::Succeeded);
+        assert_eq!(receipt.outcome, TxOutcome::Accepted);
+        assert_eq!(receipt.session_id, session.id);
+        assert_eq!(Some(receipt.session_epoch), session.session_epoch);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while host.inner.devices.metrics(&session).unwrap().rx_bytes.get()
+                < peer.response.len() as u64
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("incomplete response from example peer");
+        recording
+            .verify(&host, &actor, &call, &peer.request, &peer.response)
+            .await;
+        let close = call(&actor, &session, "session.close", json!({}));
+        assert_eq!(
+            settle(host.invoke(&actor, close).await.unwrap())
+                .await
+                .state,
+            OperationState::Succeeded
+        );
+        peer.stop().await;
+        host.shutdown().await.unwrap();
+        return;
+    }
     let confirmed = |params| ConfirmedScriptInvocation {
         client_id: participant.clone(),
         call: Box::new(call(&actor, &session, TRUSTED_SCRIPT_ACTION, params)),
@@ -334,7 +401,7 @@ async fn check_script_session(mut transport: ScriptPeer) {
         let file_operator = auth
             .authenticate_user_control(&participant, &credential)
             .unwrap();
-        Some(pipe_capture::start(&host, &file_operator, &actor, &session, &call).await)
+        Some(exchange_capture::start(&host, &file_operator, &actor, &session, &call).await)
     } else {
         None
     };
@@ -346,6 +413,7 @@ async fn check_script_session(mut transport: ScriptPeer) {
     let external = !matches!(transport, ScriptPeer::Echo);
     let mut peer = match &mut transport {
         ScriptPeer::Echo | ScriptPeer::Pipe => None,
+        ScriptPeer::Example(_) => unreachable!(),
         #[cfg(unix)]
         ScriptPeer::Pty(pty) => {
             tokio::time::timeout(Duration::from_secs(10), pty.respond(&[0, 255], &[0x81]))
@@ -420,7 +488,9 @@ async fn check_script_session(mut transport: ScriptPeer) {
     assert_eq!(output["value"]["tx"]["bytesBase64"], "AP8=");
     assert_eq!(output["value"]["tx"]["outcome"], "accepted");
     if let Some(recording) = recording {
-        recording.verify(&host, &actor, &call).await;
+        recording
+            .verify(&host, &actor, &call, &[0, 255], &[0x81])
+            .await;
     }
     if external {
         let close = host
