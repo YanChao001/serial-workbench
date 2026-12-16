@@ -2044,7 +2044,9 @@ export const zhCN = {
   "workbench.ymodem.name": "对端文件名",
   "workbench.ymodem.remove": "移除",
   "workbench.ymodem.removeSource": "移除 {name}",
-  "workbench.ymodem.selected": "已选 {count} 个文件",
+  "workbench.ymodem.selected": "已选 {count}/{limit} 个文件，合计 {total}",
+  "workbench.ymodem.unknownSize": "大小未知，请重新选择文件。",
+  "workbench.ymodem.excess": "{bytes}（超出 {excess} B）",
   "workbench.ymodem.invalidName":
     "请使用互不重复的 ASCII 文件名，避开空格、路径和设备保留名。",
   "workbench.ymodem.invalidHeader": "对端发送了无效的 YMODEM 文件头。",

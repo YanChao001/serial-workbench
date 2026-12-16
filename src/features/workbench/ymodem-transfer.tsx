@@ -25,6 +25,10 @@ import {
   type ProtocolBlockBytes,
 } from "./file-protocol-controls";
 
+const groupedBytes = new Intl.NumberFormat("en-US");
+const fileLimit = BigInt(XMODEM_FILE_MAX_BYTES);
+const batchLimit = BigInt(YMODEM_BATCH_MAX_BYTES);
+
 type Source = { file: SelectedFileResource; name: string };
 
 export function YmodemTransfer(props: FileProtocolProps) {
@@ -45,16 +49,30 @@ export function YmodemTransfer(props: FileProtocolProps) {
     );
   });
   const sizes = sources.map(({ file }) => parseU64(file.length));
-  const tooLarge =
-    sizes.some(
-      (size) => size === undefined || size > BigInt(XMODEM_FILE_MAX_BYTES),
-    ) ||
-    sizes.reduce<bigint>((total, size) => total + (size ?? 0n), 0n) >
-      BigInt(YMODEM_BATCH_MAX_BYTES);
+  const total = sizes.reduce<bigint | undefined>(
+    (sum, size) =>
+      sum === undefined || size === undefined ? undefined : sum + size,
+    0n,
+  );
+  const sizesValid =
+    total !== undefined &&
+    total <= batchLimit &&
+    sizes.every((size) => size !== undefined && size <= fileLimit);
+
+  function sizeLabel(size: bigint | undefined, limit: bigint) {
+    if (size === undefined) return t("workbench.ymodem.unknownSize");
+    const bytes = groupedBytes.format(size) + " B";
+    return size > limit
+      ? t("workbench.ymodem.excess", {
+          bytes,
+          excess: groupedBytes.format(size - limit),
+        })
+      : bytes;
+  }
   const canStart =
     !busy &&
     (sending
-      ? sources.length > 0 && !invalidNames.some(Boolean) && !tooLarge
+      ? sources.length > 0 && !invalidNames.some(Boolean) && sizesValid
       : directory !== undefined);
   const label = t(
     sending ? "workbench.ymodem.startSend" : "workbench.ymodem.startReceive",
@@ -97,7 +115,12 @@ export function YmodemTransfer(props: FileProtocolProps) {
                   key={file.reference.id}
                   className="workbench-batch-file grid min-w-0 items-end gap-1"
                 >
-                  <span className="min-w-0 break-all">{file.name}</span>
+                  <div className="min-w-0">
+                    <span className="break-all">{file.name}</span>
+                    <span className="block text-xs tabular-nums text-muted-foreground">
+                      {sizeLabel(sizes[index], fileLimit)}
+                    </span>
+                  </div>
                   <label className="grid min-w-0 gap-1">
                     <span>{t("workbench.ymodem.name")}</span>
                     <Input
@@ -143,7 +166,6 @@ export function YmodemTransfer(props: FileProtocolProps) {
               {t("workbench.ymodem.invalidName")}
             </p>
           )}
-          {tooLarge && <p role="status">{t("workbench.ymodem.tooLarge")}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
@@ -162,10 +184,17 @@ export function YmodemTransfer(props: FileProtocolProps) {
             >
               {t("workbench.ymodem.addSource")}
             </Button>
-            <span>
-              {t("workbench.ymodem.selected", { count: sources.length })}
+            <span role="status" className="tabular-nums">
+              {t("workbench.ymodem.selected", {
+                count: sources.length,
+                limit: YMODEM_BATCH_MAX_FILES,
+                total: sizeLabel(total, batchLimit),
+              })}
             </span>
           </div>
+          {total !== undefined && !sizesValid && (
+            <p>{t("workbench.ymodem.tooLarge")}</p>
+          )}
           <FileProtocolBlockSize
             t={t}
             value={blockBytes}

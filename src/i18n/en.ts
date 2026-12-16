@@ -2220,7 +2220,9 @@ export const en = {
   "workbench.ymodem.name": "Name on peer",
   "workbench.ymodem.remove": "Remove",
   "workbench.ymodem.removeSource": "Remove {name}",
-  "workbench.ymodem.selected": "Selected files ({count})",
+  "workbench.ymodem.selected": "{count} of {limit} files, {total}",
+  "workbench.ymodem.unknownSize": "Size unavailable. Select the file again.",
+  "workbench.ymodem.excess": "{bytes} ({excess} B over limit)",
   "workbench.ymodem.invalidName":
     "Use a unique ASCII file name without spaces, paths, or reserved device names.",
   "workbench.ymodem.invalidHeader":
