@@ -33,7 +33,7 @@ async fn wait(host: &Host, actor: &AuthenticatedActor, id: &Id, starting: bool) 
         }
     })
     .await
-    .expect("pipe capture operation timed out")
+    .expect("exchange capture operation timed out")
 }
 
 pub(super) async fn start(
@@ -49,7 +49,12 @@ pub(super) async fn start(
         .files
         .register(
             RegisterFileParams {
-                path: directory.path().join("pipe.swb").to_str().unwrap().into(),
+                path: directory
+                    .path()
+                    .join("exchange.swb")
+                    .to_str()
+                    .unwrap()
+                    .into(),
                 purpose: FilePurpose::CaptureTarget,
             },
             operator,
@@ -95,7 +100,10 @@ impl Recording {
         host: &Host,
         actor: &AuthenticatedActor,
         call: &impl Fn(&AuthenticatedActor, &Target, &str, serde_json::Value) -> Call,
+        request: &[u8],
+        response: &[u8],
     ) {
+        let encoded = STANDARD.encode(request);
         let identity = host.inner.store.identity().unwrap();
         let query = |action: &str, reference: &ObjectRef| Query {
             protocol_version: ProtocolVersion::V1_0,
@@ -130,7 +138,7 @@ impl Recording {
             }
         })
         .await
-        .expect("pipe capture did not reach the TX intent, receipt and RX watermark");
+        .expect("exchange capture did not reach the TX intent, receipt and RX watermark");
         let stop = call(
             actor,
             &target(&self.live),
@@ -144,7 +152,7 @@ impl Recording {
         else {
             panic!("missing fixed capture")
         };
-        let path = self.directory.path().join("pipe.swb");
+        let path = self.directory.path().join("exchange.swb");
         assert!(status.summary.container_complete && status.summary.source_continuous);
         assert_eq!(
             Some(crate::capture::format::fingerprint(&path).unwrap()),
@@ -152,7 +160,7 @@ impl Recording {
         );
         let archive = crate::capture::replay::ReplayReader::open(&path, ReplayMode::Fastest)
             .unwrap()
-            .read(32, 0)
+            .read(64, 0)
             .unwrap();
         assert!(archive.at_end);
         let mut intent = None;
@@ -167,12 +175,12 @@ impl Recording {
             };
             match event.payload {
                 RawPayload::TxIntent(value) => {
-                    assert_eq!(value.bytes_base64.as_str(), "AP8=");
+                    assert_eq!(value.bytes_base64.as_str(), encoded);
                     assert!(intent.replace(value.operation_id).is_none());
                 }
                 RawPayload::Tx(value) => {
                     assert_eq!(value.outcome, TxOutcome::Accepted);
-                    assert_eq!(value.bytes_base64.as_str(), "AP8=");
+                    assert_eq!(value.bytes_base64.as_str(), encoded);
                     assert!(tx.replace(value.operation_id).is_none());
                 }
                 RawPayload::Rx(value) => {
@@ -183,6 +191,6 @@ impl Recording {
         }
         assert!(tx.is_some());
         assert_eq!(intent, tx);
-        assert_eq!(rx, [0x81]);
+        assert_eq!(rx, response);
     }
 }
