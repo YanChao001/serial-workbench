@@ -72,9 +72,24 @@ enum CommitTarget<'a> {
     Exact(&'a Target),
     NextEpoch(Target),
 }
+enum Change {
+    Payload(JsonObject),
+    OperationsSnapshot,
+}
 struct Entry {
     delta: Delta,
+    // 操作事件携带整张表。历史和读队列共享编码正文，避免每次都保留数百棵对象树。
+    operations: Option<Box<[u8]>>,
     bytes: usize,
+}
+impl Entry {
+    fn materialize(&self) -> HostResult<Delta> {
+        let mut delta = self.delta.clone();
+        if let Some(body) = &self.operations {
+            delta.payload = serde_json::from_slice(body).map_err(|_| unavailable())?;
+        }
+        Ok(delta)
+    }
 }
 struct Reader {
     state: Mutex<ReaderState>,
@@ -201,8 +216,9 @@ impl ProjectionStore {
             CommitTarget::Unchanged,
             event_type,
             state,
-            payload,
-        )
+            Change::Payload(payload),
+        )?
+        .materialize()
     }
     pub(crate) fn commit_for_current_target(
         &self,
@@ -217,8 +233,9 @@ impl ProjectionStore {
             CommitTarget::Exact(target),
             event_type,
             state,
-            payload,
-        )
+            Change::Payload(payload),
+        )?
+        .materialize()
     }
     /// 同一 session scope 重开：epoch 严格前进，旧 reader/history 同次提交失效。
     pub fn commit_for_target(
@@ -234,8 +251,19 @@ impl ProjectionStore {
             CommitTarget::NextEpoch(target),
             event_type,
             state,
-            payload,
-        )
+            Change::Payload(payload),
+        )?
+        .materialize()
+    }
+    pub(crate) fn commit_operations(&self, state: JsonObject) -> HostResult<()> {
+        self.commit_with_target(
+            &Id::try_from("host.operations")?,
+            CommitTarget::Unchanged,
+            Id::try_from("operations.changed")?,
+            state,
+            Change::OperationsSnapshot,
+        )?;
+        Ok(())
     }
     fn commit_with_target(
         &self,
@@ -243,8 +271,8 @@ impl ProjectionStore {
         target: CommitTarget<'_>,
         event_type: Id,
         state: JsonObject,
-        payload: JsonObject,
-    ) -> HostResult<Delta> {
+        change: Change,
+    ) -> HostResult<Arc<Entry>> {
         let scope = self.scope(scope_id)?;
         if let CommitTarget::NextEpoch(target) = &target {
             target.validate()?;
@@ -256,8 +284,19 @@ impl ProjectionStore {
             }
         }
         let limits = self.inner.limits;
-        encoded_length(&state, limits.history_bytes)?;
-        // 计数序列化在锁外完成；持锁时只补十进制水位宽度，不分配序列化副本。
+        let budget = limits.history_bytes.min(limits.queue_bytes);
+        let (payload, operations) = match change {
+            Change::Payload(payload) => {
+                encoded_length(&state, limits.history_bytes)?;
+                (payload, None)
+            }
+            Change::OperationsSnapshot => {
+                let body = serial_workbench_ipc::frame::encode_frame(&state, budget)
+                    .map_err(|_| limit())?;
+                (JsonObject::new(), Some(body.into_boxed_slice()))
+            }
+        };
+        // 锁外编码，持锁时只补十进制水位宽度。
         let zero = self.cursor(scope_id, 0.into());
         let mut delta = Delta {
             cursor: zero.clone(),
@@ -266,7 +305,13 @@ impl ProjectionStore {
             event_type,
             payload,
         };
-        let base_bytes = encoded_length(&delta, limits.history_bytes.min(limits.queue_bytes))?;
+        let mut base_bytes = encoded_length(&delta, budget)?;
+        if let Some(body) = &operations {
+            // 用完整正文替换空 payload 的 {}，仍按线上 Delta 的精确字节数计费。
+            base_bytes = (base_bytes - b"{}".len())
+                .checked_add(body.len())
+                .ok_or_else(limit)?;
+        }
         let mut current = lock(&scope.state)?;
         if let CommitTarget::Exact(expected) = &target {
             verify_target(Some(expected), &current.target)?;
@@ -304,7 +349,8 @@ impl ProjectionStore {
         delta.cursor.position = next;
         delta.revision = next;
         let entry = Arc::new(Entry {
-            delta: delta.clone(),
+            delta,
+            operations,
             bytes,
         });
         current.value = state;
@@ -323,7 +369,7 @@ impl ProjectionStore {
                 }
             }
             current.readers.clear();
-            return Ok(delta);
+            return Ok(entry);
         }
         current.history.push_back(entry.clone());
         current.history_bytes = history_bytes;
@@ -333,7 +379,7 @@ impl ProjectionStore {
             let removed = current.history.pop_front().expect("history has an item");
             current.history_bytes -= removed.bytes;
         }
-        let oldest = oldest_cursor(&current, &delta.cursor);
+        let oldest = oldest_cursor(&current, &entry.delta.cursor);
         current.readers.retain(|_, weak| {
             let Some(reader) = weak.upgrade() else {
                 return false;
@@ -359,7 +405,7 @@ impl ProjectionStore {
             reader.notify.notify_one();
             true
         });
-        Ok(delta)
+        Ok(entry)
     }
     pub async fn snapshot(
         &self,
@@ -689,7 +735,8 @@ impl Subscription {
                 let mut pending = lock(&self.reader.state)?;
                 if let Some(entry) = pending.queue.pop_front() {
                     pending.bytes -= entry.bytes;
-                    return Ok(Some(entry.delta.clone()));
+                    drop(pending);
+                    return entry.materialize().map(Some);
                 }
                 continue;
             }
@@ -944,6 +991,47 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(auth.document_reads() - before, 1);
+    }
+    #[tokio::test]
+    async fn operation_history_replays_exact_payload_and_charges_wire_bytes() {
+        let (_directory, projections, _, actor, session) = delivery_fixture();
+        let scope = id("host.operations");
+        let host = Target {
+            host_id: session.host_id.clone(),
+            id: session.host_id,
+            kind: ResourceKind::try_from("host").unwrap(),
+            session_id: None,
+            session_epoch: None,
+        };
+        projections
+            .register_scope(
+                scope.clone(),
+                host,
+                "metadata.read".into(),
+                JsonObject::new(),
+            )
+            .unwrap();
+        for revision in 1..=11 {
+            let before = projections.snapshot(&actor, &scope).await.unwrap().cursor;
+            let state: JsonObject = serde_json::from_value(serde_json::json!({
+                "items": [{"operationId": "操作\nA", "revision": revision.to_string()}]
+            }))
+            .unwrap();
+            projections.commit_operations(state.clone()).unwrap();
+            let mut reader = projections
+                .subscribe(&actor, &scope, &before)
+                .await
+                .unwrap();
+            let delta = reader.next().await.unwrap().unwrap();
+            assert_eq!(delta.previous_cursor, before);
+            assert_eq!(delta.payload, state);
+            assert_eq!(delta.revision.get(), revision);
+            let scope_ref = projections.scope(&scope).unwrap();
+            let current = lock(&scope_ref.state).unwrap();
+            let last = current.history.back().unwrap();
+            assert!(last.delta.payload.is_empty());
+            assert_eq!(last.bytes, serde_json::to_vec(&delta).unwrap().len());
+        }
     }
     #[tokio::test]
     async fn granting_a_session_keeps_host_state_subscribed() {
