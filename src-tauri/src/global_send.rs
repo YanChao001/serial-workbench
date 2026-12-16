@@ -310,9 +310,14 @@ mod desktop {
     fn parse_key(binding: &ShortcutBinding) -> NativeResult<HotKey> {
         let invalid =
             || NativeError::new(ErrorCode::InvalidArgument, "Invalid global send shortcut");
-        if !binding.is_valid()
-            || (binding.key == "Enter" && binding.primary && !binding.alt && !binding.shift)
-        {
+        let reserved = !binding.alt
+            && matches!(
+                (binding.primary, binding.shift, binding.key.as_str()),
+                (true, false, "a" | "c" | "v" | "x" | "z" | "y" | "Enter")
+                    | (true, true, "z" | "v")
+                    | (false, true, "F10")
+            );
+        if !binding.is_valid() || reserved {
             return Err(invalid());
         }
         let key = format!(
@@ -695,5 +700,35 @@ mod desktop {
             }
         }
         portal.disconnect().await;
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn global_send_reserves_editing_and_context_menu_shortcuts() {
+            let parse = |key: &str, primary, alt, shift| {
+                parse_key(&ShortcutBinding {
+                    key: key.to_owned(),
+                    primary,
+                    alt,
+                    shift,
+                })
+            };
+            for key in ["a", "c", "v", "x", "z", "y", "Enter"] {
+                assert!(parse(key, true, false, false).is_err(), "{key}");
+                assert!(parse(key, true, true, false).is_ok(), "{key}");
+            }
+            for key in ["z", "v"] {
+                assert!(parse(key, true, false, true).is_err(), "{key}");
+                assert!(parse(key, true, true, true).is_ok(), "{key}");
+            }
+            assert!(parse("c", true, false, true).is_ok());
+            assert!(parse("F10", false, false, true).is_err());
+            assert!(parse("F10", true, false, true).is_ok());
+            assert!(parse("F10", false, true, true).is_ok());
+            assert!(parse("F10", false, false, false).is_ok());
+        }
     }
 }

@@ -1,12 +1,40 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   formatShortcut,
+  isContextMenuShortcut,
+  isEditingShortcut,
   matchesShortcut,
   shortcutClaimsKey,
   shortcutFromEvent,
 } from "./shortcuts";
 
 describe("application shortcuts", () => {
+  it("checks exact menu modifiers and composition", () => {
+    for (const extra of [
+      { metaKey: true },
+      { altKey: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ])
+      expect(
+        isContextMenuShortcut(
+          new KeyboardEvent("keydown", {
+            key: "F10",
+            shiftKey: true,
+            ...extra,
+          }),
+        ),
+      ).toBe(false);
+  });
+  it("protects primary editing keys on macOS without blocking unrelated chords", () => {
+    const copy = shortcutFromEvent(
+      new KeyboardEvent("keydown", { key: "c", metaKey: true }),
+      true,
+    )!;
+    expect(isEditingShortcut(copy)).toBe(true);
+    expect(isEditingShortcut({ ...copy, alt: true })).toBe(false);
+    expect(isEditingShortcut({ ...copy, shift: true })).toBe(false);
+  });
   it("uses the platform primary modifier and rejects unrelated modifiers", () => {
     const shortcut = { key: "k", primary: true };
     expect(

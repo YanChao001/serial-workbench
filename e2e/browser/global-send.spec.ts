@@ -160,9 +160,23 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await expect(row.getByText("Off", { exact: true })).toBeVisible();
   await change.click();
   await expect(capture).toBeFocused();
-  await capture.press("Control+Enter");
-  await expect(dialog.getByRole("status")).toContainText("Already used by");
-  await expect(save).toBeDisabled();
+  for (const [shortcut, label] of [
+    ["Control+Enter", "Ctrl+Enter"],
+    ["Control+a", "Ctrl+A"],
+    ["Control+c", "Ctrl+C"],
+    ["Control+v", "Ctrl+V"],
+    ["Control+x", "Ctrl+X"],
+    ["Control+z", "Ctrl+Z"],
+    ["Control+y", "Ctrl+Y"],
+    ["Control+Shift+z", "Ctrl+Shift+Z"],
+    ["Control+Shift+v", "Ctrl+Shift+V"],
+    ["Shift+F10", "Shift+F10"],
+  ] as const) {
+    await capture.press(shortcut);
+    await expect(capture).toHaveValue(label);
+    await expect(dialog.getByRole("status")).toContainText("Already used by");
+    await expect(save).toBeDisabled();
+  }
   await capture.press("Control+Shift+F9");
   await save.click();
   await expect(change).toBeFocused();
@@ -171,6 +185,7 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await page.setViewportSize({ width: 420, height: 620 });
   await change.click();
   await capture.press("Control+Shift+F10");
+  await expect(save).toBeEnabled();
   await capture.press("Control");
   await expect(capture).toHaveValue("Ctrl+Shift+F10");
   await capture.press("a");

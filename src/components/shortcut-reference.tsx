@@ -3,6 +3,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { shortcutAvailable, type AppCommand } from "@/commands/types";
 import {
+  CONTEXT_MENU_SHORTCUT,
+  isEditingShortcut,
   formatShortcut,
   isInitialShortcutPress,
   sameShortcut,
@@ -72,6 +74,13 @@ export default function ShortcutReference({
           ? t("commands.shortcutConflict")
           : "",
     })),
+    {
+      id: "context-menu",
+      label: t("commands.shortcutMenu"),
+      key: formatShortcut(CONTEXT_MENU_SHORTCUT),
+      note: t("commands.shortcutMenuScope"),
+      editable: false,
+    },
     {
       id: "send-editor",
       label: t("commands.shortcutSend"),
@@ -150,6 +159,7 @@ export default function ShortcutReference({
         <ShortcutEditor
           key={editingGlobalSend.system ? "global-send-system" : "global-send"}
           label={t("commands.globalSend")}
+          globalSend
           commands={available}
           onCancel={finishEditing}
           system={
@@ -232,6 +242,7 @@ function ShortcutEditor({
   label,
   defaultShortcut,
   commands,
+  globalSend,
   globalConflict,
   onCancel,
   onSave,
@@ -241,6 +252,7 @@ function ShortcutEditor({
   label: string;
   defaultShortcut?: Shortcut;
   commands: AppCommand[];
+  globalSend?: boolean;
   globalConflict?: ShortcutBinding;
   onCancel: () => void;
   onSave: (binding: ShortcutBinding) => void | Promise<void>;
@@ -265,6 +277,10 @@ function ShortcutEditor({
     : [];
   if (draft && sameShortcut(draft, SEND_EDITOR_SHORTCUT))
     names.push(t("commands.shortcutSend"));
+  if (draft && sameShortcut(draft, CONTEXT_MENU_SHORTCUT))
+    names.push(t("commands.shortcutMenu"));
+  if (draft && globalSend && isEditingShortcut(draft))
+    names.push(t("commands.shortcutEditing"));
   if (draft && globalConflict && sameShortcut(draft, globalConflict))
     names.push(t("commands.globalSend"));
   const conflict = names.join(" · ");
