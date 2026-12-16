@@ -7,11 +7,10 @@ const read = { ...poll, maxBytes: 512 };
 const open = (mode = "command", onClose = () => {}) =>
   simulatedStream(3, mode, onClose);
 
-test("BLE requests acknowledge one fragment, commands queue multiple notifications", async () => {
+test("BLE requests and commands return the whole write across multiple notifications", async () => {
   const bytes = Buffer.from([1, 2, 3, 4, 5]);
   const request = open("request");
-  assert.equal(await request.write({ ...poll, bytes }), 3);
-  assert.equal(await request.write({ ...poll, bytes: bytes.subarray(3) }), 2);
+  assert.equal(await request.write({ ...poll, bytes }), 5);
   const command = open();
   assert.equal(await command.write({ ...poll, bytes }), 5);
   bytes.fill(0);
@@ -27,6 +26,21 @@ test("BLE requests acknowledge one fragment, commands queue multiple notificatio
     );
     await stream.close();
   }
+});
+
+test("BLE cancellation between responses preserves only the confirmed prefix", async () => {
+  const stream = open("request");
+  const controller = new AbortController();
+  const pending = stream.write({
+    ...poll,
+    signal: controller.signal,
+    bytes: Uint8Array.of(1, 2, 3, 4),
+  });
+  controller.abort();
+  assert.equal(await pending, 3);
+  assert.deepEqual(await stream.read(read), Uint8Array.of(1, 2, 3));
+  assert.deepEqual(await stream.read(read), new Uint8Array());
+  await stream.close();
 });
 
 test("BLE backpressure accepts only a contiguous prefix and resumes after a full notification drains", async () => {

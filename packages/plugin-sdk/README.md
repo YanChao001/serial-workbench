@@ -181,7 +181,7 @@ await task.streams.followSession(params, {
 
 ## BLE UART 模拟器
 
-`pnpm plugin-sdk:fixture` 将 [模拟器](./examples/reference-ble-simulator/) 打包到 `.cache/plugin-sdk/examples/reference-ble-simulator/main.mjs`，对应清单入口 `dist/main.mjs`。它只提供内存回显，不使用本机蓝牙。目录和打开参数共用版本；修改固定服务时同步更新版本和工作台校验。请求写逐片确认，无响应写返回已排队的字节数，调用方从未接纳处继续。每连接最多保留 128 条通知。见[验收步骤](../../docs/acceptance/connections.md#ble-uart-模拟net-12conn-13)。
+`pnpm plugin-sdk:fixture` 将 [模拟器](./examples/reference-ble-simulator/) 打包到 `.cache/plugin-sdk/examples/reference-ble-simulator/main.mjs`，对应清单入口 `dist/main.mjs`。它只提供内存回显，不使用本机蓝牙。目录和打开参数共用版本；修改固定服务时同步更新版本和工作台校验。请求写在同一次调用内逐片确认，无响应写批量排队。队列满或分片间取消时只返回已接纳的连续前缀。Host 将短写记为部分写入，不自动重发。每连接最多保留 128 条通知。见[验收步骤](../../docs/acceptance/connections.md#ble-uart-模拟net-12conn-13)。
 
 ## 验证示例
 
