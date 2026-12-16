@@ -129,6 +129,8 @@ export const labels: WorkbenchLabels = {
   txAcceptedBytesPerSecond: "Host accepted TX bytes/s (recent 1s)",
   metricUnavailable: "Unavailable",
   lineErrors: "Driver line error reports",
+  lineReportScope:
+    "Counts reset on reconnect. The driver may combine multiple errors into one report.",
   lineFraming: "Framing",
   lineParity: "Parity",
   lineOverrun: "Hardware overrun",

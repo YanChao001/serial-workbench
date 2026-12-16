@@ -356,6 +356,7 @@ it("shows driver flag reports including zero and preserves exact counts", async 
     />,
   );
   await screen.findByText(labels.lineErrors);
+  expect(screen.getByText(labels.lineReportScope)).toBeVisible();
   for (const [label, raw] of [
     [labels.lineFraming, lineErrorReports.framing],
     [labels.lineParity, lineErrorReports.parity],

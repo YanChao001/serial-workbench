@@ -491,6 +491,7 @@ export default function Overview({
       txAcceptedBytesPerSecond: t("workbench.txAcceptedBytesPerSecond"),
       metricUnavailable: t("workbench.metricUnavailable"),
       lineErrors: t("workbench.lineErrors"),
+      lineReportScope: t("workbench.lineReportScope"),
       lineFraming: t("workbench.lineFraming"),
       lineParity: t("workbench.lineParity"),
       lineOverrun: t("workbench.lineOverrun"),

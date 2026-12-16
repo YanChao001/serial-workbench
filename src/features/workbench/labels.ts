@@ -116,6 +116,7 @@ export type WorkbenchLabels = {
   | "txAcceptedBytesPerSecond"
   | "metricUnavailable"
   | "lineErrors"
+  | "lineReportScope"
   | "lineFraming"
   | "lineParity"
   | "lineOverrun"
