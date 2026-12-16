@@ -19,6 +19,7 @@ import {
   type SampleProjectArtifact,
 } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
+import { restorePickerFocus } from "./file-picker-focus";
 import { parseTcpPort } from "./tcp-port";
 
 type CopyTarget = "request" | "response" | "command";
@@ -141,9 +142,7 @@ export function SampleProject({
     } finally {
       saveInFlight.current = false;
       setSaving(false);
-      if (trigger.isConnected && document.activeElement === document.body) {
-        trigger.focus({ preventScroll: true });
-      }
+      restorePickerFocus(trigger);
     }
   }
 
