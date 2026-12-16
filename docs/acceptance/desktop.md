@@ -133,6 +133,13 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 [配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查三轮间各等待一秒、逐轮累计用时、递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
 
+**真实计时的分时联测（AUTO-10）。** 上述命令默认 3 轮、间隔 1 秒。可在独立测试进程设置 `SWB_TEST_LOOPBACK_ROUNDS`（3–100）和 `SWB_TEST_LOOPBACK_INTERVAL_S`（0–3600），每次使用新的输出目录。百轮复验设为 100 和 1，核对 400 笔独立写入、收发各 25,600 B、153,600 个比较位。Raw 每页最多读取 100 个事件，按下一事件序号续读。任何缺口、重复序号或不一致的字节范围都应使测试失败。
+
+- `preview.png` 和 `summary.png` 只截取隔离浏览器中的 Virtual Echo 面板。配对 CI 默认保留短测收据和这两张截图。
+- 按轮次对照 `browser-receipt.json` 的 `elapsedSeconds`、`memory`、`runTags` 和 `host-receipt.json` 的运行标识、`rawPages` 与原始回显。内存为 Host 进程 RSS 字节数，缺样保留 `null`，不补零。计时从运行开始到各轮核验结束，包含等待。
+- `host-receipt.json` 的 `resources` 保存浏览器启动前、浏览器退出后、会话关闭后三次 `host.metrics`。比较 `source`、`reader`、`captureQueue` 的已用与峰值，核对 Node 采样年龄和活动 Worker 数。Host RSS 与独立 Node 进程 RSS 分列。关闭后立即采样，不要求进程工作集立即回落。
+- 百轮短测验证轮次上限、收发和采样链路。72 小时验收还需要独立环境下的持续负载、进程树采样和退出检查，见[长稳证据](./host.md#长稳证据perf-08)。
+
 **分时环回（AUTO-10）。** 仅 Virtual Echo 多轮显示轮间等待，取 0–3600 整秒，默认 0。预览累计等待为（轮数 − 1）× 轮间等待，不含任务执行和核验时间。设两轮、间隔 60 秒，首轮结束后点停止应立即可重启，独立调用仍只有一次。改为 1 秒后重新运行，确认同一会话和配置下的版本已刷新，两轮完成后没有末尾等待。逐轮累计用时从点击运行计至该轮报告核验完成，包含等待。切换会话、关闭面板或失去访问后不再续发。
 
 用 `pnpm exec vitest run src/features/workbench/loopback-tool.test.tsx` 在虚拟时钟下验证 100 轮、99 次一小时等待。它只验证调度和汇总边界。实际持续时长、后台计时器节流及资源趋势另验。

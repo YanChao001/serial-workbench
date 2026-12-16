@@ -50,6 +50,16 @@ mod support;
 mod tx_capture;
 
 async fn run_echo_browser(host: &Fixture, output: &std::path::Path, script: &str) -> Target {
+    run_echo_browser_with_options(host, output, script, Value::Null, Duration::from_secs(60)).await
+}
+
+async fn run_echo_browser_with_options(
+    host: &Fixture,
+    output: &std::path::Path,
+    script: &str,
+    options: Value,
+    deadline: Duration,
+) -> Target {
     use std::process::Stdio;
     use tokio::{io::AsyncWriteExt, time::timeout};
     let repository = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -111,7 +121,7 @@ async fn run_echo_browser(host: &Fixture, output: &std::path::Path, script: &str
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    let descriptor = json!({"url":entry.url, "pairingCode":entry.pairing_code, "target": session});
+    let descriptor = json!({"url":entry.url, "pairingCode":entry.pairing_code, "target": session, "options":options});
     browser
         .stdin
         .take()
@@ -119,7 +129,7 @@ async fn run_echo_browser(host: &Fixture, output: &std::path::Path, script: &str
         .write_all(format!("{descriptor}\n").as_bytes())
         .await
         .unwrap();
-    let status = timeout(Duration::from_secs(60), browser.wait())
+    let status = timeout(deadline, browser.wait())
         .await
         .expect("Virtual Echo Chromium timeout")
         .unwrap();

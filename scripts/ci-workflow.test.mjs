@@ -109,12 +109,14 @@ test("paired workbench uses four native targets and a Windows-only companion fro
     loopback,
     /--test capture_api_host[\s\S]*?loopback_series_browser::paired_browser_virtual_loopback_series[\s\S]*?--ignored --exact/,
   );
-  for (const side of ["host", "browser"])
-    assert.ok(
-      loopback.includes(
-        `test -s "$SWB_TEST_LOOPBACK_OUTPUT/${side}-receipt.json"`,
-      ),
-    );
+  const evidence = [
+    "host-receipt.json",
+    "browser-receipt.json",
+    "preview.png",
+    "summary.png",
+  ];
+  for (const file of evidence)
+    assert.ok(loopback.includes(`test -s "$SWB_TEST_LOOPBACK_OUTPUT/${file}"`));
   const archived = [...acceptance.matchAll(/^ {12}(artifacts\/\S+)$/gm)].map(
     ([, path]) => path,
   );
@@ -125,8 +127,7 @@ test("paired workbench uses four native targets and a Windows-only companion fro
     "artifacts/fut-08/paired/wire-metadata.json",
     "artifacts/fut-08/paired/failure-receipt.json",
     "artifacts/fut-08/native.json",
-    "artifacts/loopback-series/host-receipt.json",
-    "artifacts/loopback-series/browser-receipt.json",
+    ...evidence.map((file) => "artifacts/loopback-series/" + file),
   ]);
 });
 
