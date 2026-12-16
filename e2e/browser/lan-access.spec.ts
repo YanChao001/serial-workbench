@@ -582,8 +582,15 @@ test("workbench commands follow the shared Host connection while the palette is 
     palette.getByRole("option", { name: "LAN connection", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
   await expect(connection).toBeVisible();
+  await expect
+    .poll(() =>
+      connection.evaluate((dialog) => dialog.contains(document.activeElement)),
+    )
+    .toBe(true);
   await page.keyboard.press("Escape");
+  await expect(connection).toBeHidden();
   await expect(menu).toBeFocused();
 
   await find("LAN connection");

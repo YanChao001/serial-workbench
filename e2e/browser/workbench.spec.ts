@@ -593,6 +593,9 @@ test("keyboard tool dialogs, display popover and palette preserve focus without 
   await quick.focus();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.hostQueries))
+    .toContain("node.packages.list");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(quick).toBeFocused();
