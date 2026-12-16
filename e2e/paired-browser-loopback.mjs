@@ -13,6 +13,21 @@ const fixture = JSON.parse(line.value);
 input.close();
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 
+const { rounds: total, intervalSeconds } = fixture.options;
+assert.ok(Number.isInteger(total) && total >= 3 && total <= 100);
+assert.ok(
+  Number.isInteger(intervalSeconds) &&
+    intervalSeconds >= 0 &&
+    intervalSeconds <= 3600,
+);
+const waitSeconds = (total - 1) * intervalSeconds;
+const waitTime = [
+  Math.floor(waitSeconds / 3600),
+  Math.floor(waitSeconds / 60) % 60,
+  waitSeconds % 60,
+]
+  .map((part) => String(part).padStart(2, "0"))
+  .join(":");
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({
@@ -70,22 +85,41 @@ try {
   });
   const rounds = tool.getByRole("spinbutton", { name: "Test rounds" });
   await expect(rounds).toHaveValue("1");
-  await rounds.fill("3");
-  await tool.getByRole("spinbutton", { name: "Round interval (s)" }).fill("1");
+  await rounds.fill(String(total));
+  await tool
+    .getByRole("spinbutton", { name: "Round interval (s)" })
+    .fill(String(intervalSeconds));
+  if (waitSeconds)
+    await expect(
+      tool.getByText(`Total wait ${waitTime}, excluding test time.`),
+    ).toBeVisible();
   await expect(
-    tool.getByText("Total wait 00:00:02, excluding test time."),
+    tool.getByText(`The test will send ${total * 256} B.`),
   ).toBeVisible();
-  await expect(tool.getByText("The test will send 768 B.")).toBeVisible();
+  await tool.screenshot({ path: join(output, "preview.png") });
   assert.equal(calls.length, 0);
   await tool.getByRole("button", { name: "Run self-test" }).click();
-  await expect(tool).toContainText("Rounds completed 3 / 3", {
-    timeout: 25000,
-  });
+  // Only allow one interval plus one round without progress, even for long runs.
+  const progress = tool.getByText(/^Rounds completed /);
+  for (let round = 1; round <= total; round++) {
+    await expect
+      .poll(
+        async () => {
+          const status = await progress.textContent({ timeout: 5000 });
+          return Number(status?.match(/^Rounds completed (\d+) /)?.[1]);
+        },
+        { timeout: 25000 + intervalSeconds * 1000 },
+      )
+      .toBeGreaterThanOrEqual(round);
+  }
+  await expect(progress).toHaveText(`Rounds completed ${total} / ${total}`);
   await tool
-    .getByText("Completed rounds · 768 B sent · 0 / 4608 bit errors")
+    .getByText(
+      `Completed rounds · ${total * 256} B sent · 0 / ${total * 1536} bit errors`,
+    )
     .click();
   const history = tool.locator("details[open] li");
-  await expect(history).toHaveCount(3);
+  await expect(history).toHaveCount(total);
   const elapsedSeconds = [];
   const runTags = (await history.allTextContents()).map((row, index) => {
     const match =
@@ -93,14 +127,17 @@ try {
     assert.ok(match, row);
     const elapsed =
       Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-    assert.ok(elapsed >= index, row);
+    assert.ok(elapsed >= index * intervalSeconds, row);
     elapsedSeconds.push(elapsed);
     return match[4];
   });
-  assert.equal(new Set(runTags).size, 3);
-  await expect(
-    tool.getByText(/Host RSS · [1-3]\/3 rounds sampled/),
-  ).toBeVisible();
+  assert.equal(new Set(runTags).size, total);
+  const rss = tool.getByText(
+    new RegExp("Host RSS · [1-9][0-9]*/" + total + " rounds sampled"),
+  );
+  await expect(rss).toBeVisible();
+  await rss.scrollIntoViewIfNeeded();
+  await tool.screenshot({ path: join(output, "summary.png") });
   const memory = await history.evaluateAll((rows) =>
     rows.map((row) => row.querySelector("span[title]")?.title ?? null),
   );
@@ -108,8 +145,8 @@ try {
   for (const bytes of memory) {
     if (bytes !== null) assert.ok(BigInt(bytes) > 0n);
   }
-  assert.equal(calls.length, 3);
-  assert.equal(new Set(calls.map((call) => call.requestId)).size, 3);
+  assert.equal(calls.length, total);
+  assert.equal(new Set(calls.map((call) => call.requestId)).size, total);
   let cursor = 0n;
   let revision = 0n;
   for (const call of calls) {
@@ -132,7 +169,18 @@ try {
   }
   await writeFile(
     join(output, "browser-receipt.json"),
-    JSON.stringify({ calls, runTags, memory, elapsedSeconds }, null, 2) + "\n",
+    JSON.stringify(
+      {
+        rounds: total,
+        intervalSeconds,
+        calls,
+        runTags,
+        memory,
+        elapsedSeconds,
+      },
+      null,
+      2,
+    ) + "\n",
     { flag: "wx" },
   );
 } finally {

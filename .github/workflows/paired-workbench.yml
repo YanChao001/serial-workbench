@@ -145,6 +145,8 @@ jobs:
             -- --ignored --exact --test-threads=1
           test -s "$SWB_TEST_LOOPBACK_OUTPUT/host-receipt.json"
           test -s "$SWB_TEST_LOOPBACK_OUTPUT/browser-receipt.json"
+          test -s "$SWB_TEST_LOOPBACK_OUTPUT/preview.png"
+          test -s "$SWB_TEST_LOOPBACK_OUTPUT/summary.png"
 
       - name: 保留配对验收收据
         if: ${{ !cancelled() && (steps.host-tests.outcome == 'success' || steps.browser.outcome == 'failure') }}
@@ -160,5 +162,7 @@ jobs:
             artifacts/fut-08/native.json
             artifacts/loopback-series/host-receipt.json
             artifacts/loopback-series/browser-receipt.json
+            artifacts/loopback-series/preview.png
+            artifacts/loopback-series/summary.png
           if-no-files-found: error
           retention-days: 30
