@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
+import { startVim } from "./vim-peer";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
@@ -264,6 +265,76 @@ test("ANSI soft wrapping and LF conversion preserve RX and independent send endi
       .toEqual(expected);
   }
   await expectOriginalRx(page, payload);
+});
+
+test("real Vim negotiates mouse input, edits a row and returns to the main screen", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.SWB_TEST_VIM !== "1",
+    "Requires an isolated terminal Vim",
+  );
+  const ansi = await openAnsi(page);
+  await ansi.feed("BEFORE VIM");
+  await expect(ansi.rows).toContainText("BEFORE VIM");
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  await ansi.viewer.getByRole("switch", { name: "Send mouse reports" }).click();
+  await expect(ansi.input).toBeFocused();
+  const lines = ansi.rows.locator(":scope > div");
+  const summary = ansi.viewer.locator(".workbench-ansi-history summary");
+  await expect
+    .poll(async () =>
+      (await summary.innerText()).includes(" × " + (await lines.count())),
+    )
+    .toBe(true);
+  const size = (await summary.innerText()).match(/(\d+) × (\d+)/);
+  if (!size) throw new Error("Missing terminal geometry");
+  const rows = size[2]!;
+  const vim = startVim(page, size[1]!, rows, ansi.feed);
+  try {
+    await expect
+      .poll(async () => {
+        await vim.receive();
+        return await lines.nth(2).textContent();
+      })
+      .toMatch(/^SWB-3\s*$/);
+    expect(vim.output).toContain("\x1b[?1049h");
+    expect(vim.output).toContain("\x1b[?25l");
+    expect(vim.output).toContain("\x1b[1;" + rows + "r");
+    const row = await lines.nth(2).boundingBox();
+    if (!row) throw new Error("Missing third Vim row");
+    await page.mouse.click(row.x + 3, row.y + row.height / 2);
+    await vim.forward("\x1b[<0;1;3M\x1b[<0;1;3m");
+    await ansi.input.press("r");
+    await ansi.input.press("Z");
+    await vim.forward("rZ");
+    await expect
+      .poll(async () => {
+        await vim.receive();
+        return await lines.nth(2).textContent();
+      })
+      .toMatch(/^ZWB-3\s*$/);
+    await ansi.input.press("G");
+    await vim.forward("G");
+    await expect
+      .poll(async () => {
+        await vim.receive();
+        return await ansi.rows.textContent();
+      })
+      .toContain("SWB-80");
+    await expect(ansi.rows).not.toContainText("ZWB-3");
+    await page.keyboard.type(":qa!");
+    await ansi.input.press("Enter");
+    await vim.forward(":qa!\r");
+    await vim.finish();
+    expect(vim.output).toContain("\x1b[?1049l");
+    await expect(ansi.rows).toContainText("BEFORE VIM");
+    await expect(ansi.rows).not.toContainText("SWB-80");
+  } finally {
+    await vim.dispose();
+  }
 });
 
 test("ANSI full-screen peer redraws from the reported size after shrink and grow", async ({
