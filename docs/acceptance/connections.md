@@ -196,7 +196,9 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 [本机管道参考包](../../packages/plugin-sdk/examples/reference-pipe/)通过 SDK 传输接口返回字节流，不声明串口控制。用 `node --test scripts/reference-pipe.test.mjs` 在 Windows 创建随机命名管道，在 Linux 和 macOS 创建临时 Unix 域套接字。核对含零字节的回显、短读后 EOF、取消读取后续读、停用时关闭和无效端点拒绝。
 
-Windows 已通过受控对端验证。Unix 两平台、管道签名安装与工作台打开和关闭待验。
+Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/plugin-transport.spec.ts) 从「本机管道」表单取得端点，核对非法输入不提交、打开后仅显示字节流能力。在无头浏览器中发送 `00 FF 0D 0A`，夹具把请求交给真实 SDK 连接，分次读取回显并送回接收区。点击关闭会话后等待对端关闭，再交付关闭回执。全程只有一次发送。
+
+四目标 CI 的 Rust 矩阵分别运行本机管道 SDK 测试。Unix 两平台实跑、签名安装后由真实 Host 驱动的工作台联测、脚本和录制回读仍待验。
 
 文件回放用 `e2e/browser/replay-layout.spec.ts` 核对只读边界。读取后仍可编辑草稿，Ctrl+Enter 保留草稿且不写入，发送与发送文件按钮说明只读原因。可以复制和定位原始字节。检查没有发起连接或写请求。向独立目标重放另见 `replay-transmit.spec.ts`。
 

@@ -4063,6 +4063,12 @@ export const en = {
   "tcpConnection.connecting": "Connecting…",
   "tcpConnection.listen": "Start listening",
   "tcpConnection.starting": "Starting listener…",
+  "pipeConnection.title": "Local pipe",
+  "pipeConnection.endpoint": "Pipe name or socket path",
+  "pipeConnection.hint":
+    "Use a bare pipe name on Windows (e.g. swb-test) or an absolute socket path on Linux or macOS (e.g. /tmp/swb.sock). The endpoint is local to the Host.",
+  "pipeConnection.invalid":
+    "Enter a local Windows pipe name or an absolute Unix socket path.",
   "udpConnection.title": "UDP datagrams",
   "udpConnection.family": "Address family",
   "udpConnection.mode": "Mode",

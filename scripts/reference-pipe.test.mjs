@@ -6,9 +6,23 @@ import { createServer } from "node:net";
 import test from "node:test";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import manifest from "../packages/plugin-sdk/examples/reference-pipe/manifest.json" with { type: "json" };
+import { validPipeEndpoint } from "../packages/plugin-sdk/examples/reference-pipe/endpoint.ts";
 import { register } from "../packages/plugin-sdk/examples/reference-pipe/main.ts";
 
 const windows = process.platform === "win32";
+
+test("endpoint validation uses Host platform limits including UTF-8 byte lengths", () => {
+  const path = "/" + "界".repeat(34);
+  assert.ok(validPipeEndpoint(path, "darwin"));
+  assert.equal(validPipeEndpoint(path + "a", "darwin"), false);
+  assert.ok(validPipeEndpoint(path + "abcd", "linux"));
+  assert.equal(validPipeEndpoint(path + "abcde", "linux"), false);
+  assert.ok(validPipeEndpoint(path + "abcd"));
+  assert.equal(validPipeEndpoint(path, "win32"), false);
+  assert.ok(validPipeEndpoint("swb-demo", "win32"));
+  assert.equal(validPipeEndpoint("swb-demo", "linux"), false);
+  assert.equal(validPipeEndpoint("../peer"), false);
+});
 
 test("pipe transport declares the local endpoint and device permission", () => {
   assert.ok(validateNodePackageManifest(manifest));

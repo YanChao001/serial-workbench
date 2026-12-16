@@ -3705,6 +3705,11 @@ export const zhCN = {
   "tcpConnection.connecting": "正在连接…",
   "tcpConnection.listen": "开始侦听",
   "tcpConnection.starting": "正在启动侦听…",
+  "pipeConnection.title": "本机管道",
+  "pipeConnection.endpoint": "管道名或套接字路径",
+  "pipeConnection.hint":
+    "Windows 填管道名，如 swb-test。Linux 和 macOS 填绝对路径，如 /tmp/swb.sock。端点位于 Host 所在计算机。",
+  "pipeConnection.invalid": "请输入 Windows 本机管道名或 Unix 套接字绝对路径。",
   "udpConnection.title": "UDP 数据报",
   "udpConnection.family": "地址族",
   "udpConnection.mode": "模式",

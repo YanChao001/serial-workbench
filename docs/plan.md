@@ -10,7 +10,7 @@
 
 **以可交付功能和逐项验收推进全部规划。** 每次接续先查[需求账本](./feature-status.json)，选一个能完成的用户操作，写清需求 ID、缺少的行为和通过条件。先修阻塞使用或可能误发、丢数据的故障，再推进下列功能。按依赖并行审查、实现与回归，共用 Rust target 串行使用并检查磁盘余量。
 
-1. **补齐 CONN-15 统一连接入口。** 已按[连接类型与能力](./acceptance/connections.md#连接类型与能力conn-15)展示参数。Windows 命名管道已验证 SDK 收发，文件回放已核对只读操作。Virtual Echo 和随包 TCP 已通过同一用户脚本收发。TCP 录制回读已核对原始事件。PTY 脚本和录制回读已在 Linux x64 和 macOS 双架构分别通过。按[四目标候选 `23c80361`](https://github.com/YanChao001/serial-workbench/actions/runs/49592278539)核对收发与显示回归。管道插件签名安装后补工作台联测。LINE-11 [收发模式独立](./acceptance/connections.md#在线配置恢复conn-16)已通过软件验收，覆盖行输入、映射清空和内置序列重放，原生输入法另验。
+1. **补齐 CONN-15 统一连接入口。** 已按[连接类型与能力](./acceptance/connections.md#连接类型与能力conn-15)展示参数。Windows 命名管道已通过工作台夹具与真实 SDK 的收发、关闭验证，文件回放已核对只读操作。Virtual Echo 和随包 TCP 已通过同一用户脚本收发。TCP 录制回读已核对原始事件。PTY 脚本和录制回读已在 Linux x64 和 macOS 双架构分别通过。按[四目标候选 `23c80361`](https://github.com/YanChao001/serial-workbench/actions/runs/49592278539)核对收发与显示回归。下一轮四目标核对 Unix 域套接字，管道插件签名安装后补真实 Host、脚本及录制联测。LINE-11 [收发模式独立](./acceptance/connections.md#在线配置恢复conn-16)已通过软件验收，覆盖行输入、映射清空和内置序列重放，原生输入法另验。
 2. **复验工作台跨平台交互。** VIZ-11 [分页仪表](./acceptance/clients.md#分页仪表viz-11)已通过软件验收。与 UX-05 一起复验原生拖动、键盘移动和布局恢复。DISP-04 与 PERF-11 [时间格式与精度](./acceptance/display.md#时间格式与精度disp-04perf-11)已通过软件验收，真实两机和外部仪器精度留待 T10。
 3. **推进内置功能与插件能力。** VIZ-01 [轮询电压候选](./acceptance/charts.md#有效样本横轴viz-01)已通过单通道及多通道软件验收，签名和随包升级待验。AUTO-14 [有序会话钩子](./acceptance/automation.md#有序会话钩子)已通过后台与用户脚本的软件验收。VIZ-14 [阈值报警](./acceptance/charts.md#阈值报警viz-14)已接入实时字段图。[后台单次通知草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。获签名授权后更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。持续后台监测另验。VIZ-03 [寄存器仪表](./acceptance/protocols.md#寄存器仪表viz-03)已验证统一读写与双客户端只读跟随。PROTO-06 [脚本帧编解码](./acceptance/protocols.md#脚本帧编解码proto-06)已验证选帧到受管 Worker 回执、取消和公开 SDK 类型，按[原生联测](./acceptance/protocols.md#脚本帧编解码proto-06)独立核对脚本回执，另查下文原生复验结果。VIZ-15 [设备时间轴](./acceptance/charts.md#多设备时间轴viz-15)与 PERF-11 已通过受控 LAN 只读测时和工作台联动的软件验收。两台实机间的时钟漂移与仪器精度留待 T10。VIZ-10 [总线负载](./acceptance/protocols.md#总线负载viz-10)已验证实时和回放趋势，物理线路错误待仪器实测。VIZ-12 [视图图表绑定](./acceptance/clients.md#视图图表绑定viz-12)和 AUTO-16 [跨环境共享](./acceptance/clients.md#跨环境共享与版本恢复auto-16)已通过软件验收。SESS-03 [会话模板](./acceptance/clients.md#会话模板sess-03)已验证缺包恢复与按模板打开。SESS-01 [跨窗查看会话](./acceptance/clients.md#跨窗查看会话sess-01)已通过软件验收，覆盖原生双向拖出、次窗位置恢复和配对浏览器关窗续读。异缩放多屏及移除显示器另验。SESS-08 [布局恢复](./acceptance/clients.md#布局恢复sess-08)已通过软件验收，覆盖侧栏停靠、分隔条、字段表列设置、双窗独立阅读与缺插件恢复。UX-05 [收发区停靠](./acceptance/clients.md#收发区停靠ux-05)已通过软件验收，覆盖侧栏与收发区拖动、键盘替代、折叠和双窗恢复。其余按[后续功能依赖](#后续功能依赖)推进，保留原基座、内置和市场归属。
 
@@ -87,7 +87,7 @@
 
 ### 软件验收进展
 
-FUT-03 [外部 AI 操作跟随与接管](./acceptance/lan.md#本机接管)通过软件验收。暂停跟随只停止自动导航，接管按客户端和会话收回写权。FUT-04 [MCP 工具发现与调用](./acceptance/host.md#mcp-工具发现与调用fut-04)通过软件验收。SEC-12 [默认只读与正文授权](./acceptance/host.md#agent-默认只读与正文授权sec-12)通过软件验收。FUT-01 [外部协议草案](./acceptance/host.md#外部协议草案fut-01)通过声明式定义的软件验收。FUT-02 [日志诊断](./acceptance/host.md#日志诊断fut-02)通过实时事件和已停止录制的软件验收。下一步回到 CONN-15，核对管道参考包在各平台的受控收发和工作台接线。
+FUT-03 [外部 AI 操作跟随与接管](./acceptance/lan.md#本机接管)通过软件验收。暂停跟随只停止自动导航，接管按客户端和会话收回写权。FUT-04 [MCP 工具发现与调用](./acceptance/host.md#mcp-工具发现与调用fut-04)通过软件验收。SEC-12 [默认只读与正文授权](./acceptance/host.md#agent-默认只读与正文授权sec-12)通过软件验收。FUT-01 [外部协议草案](./acceptance/host.md#外部协议草案fut-01)通过声明式定义的软件验收。FUT-02 [日志诊断](./acceptance/host.md#日志诊断fut-02)通过实时事件和已停止录制的软件验收。
 
 UX-13 [中英文与本地化](./acceptance/desktop.md#已打开视图的语言切换ux-13)通过软件验收。界面语言与会话编码独立，终端和图表按各自的浏览器与原生记录复验。
 

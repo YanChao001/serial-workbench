@@ -147,6 +147,7 @@ export type WorkbenchFixture = {
   readonly watchingSession: boolean;
   exposeSessionScope: () => string;
   publishSession: (snapshot: SessionSnapshot) => number;
+  holdOpenSessionClose?: boolean;
   finishSessionClose?: () => void;
   publishDeviceDirectory: (
     devices: DeviceDescriptor[],
@@ -3327,7 +3328,9 @@ export async function seedWorkbenchFixture(
                 if (
                   watchSessionChanges &&
                   call.actionId === "session.close" &&
-                  currentSession.state === "disconnected"
+                  (currentSession.state === "disconnected" ||
+                    (currentSession.state === "open" &&
+                      fixture.holdOpenSessionClose))
                 ) {
                   if (
                     fixture.finishSessionClose ||

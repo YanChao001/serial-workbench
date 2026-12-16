@@ -283,6 +283,9 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec vite build
 
+      - name: 本机管道与 Unix 域套接字（CONN-15）
+        run: node --test scripts/reference-pipe.test.mjs
+
       # 读取 rust-toolchain.toml，工具链与组件只维护一处。
       - name: 安装 Rust 工具链
         run: rustup toolchain install

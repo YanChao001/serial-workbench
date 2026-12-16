@@ -116,6 +116,13 @@ test("Rust job keeps separate standard and extended budgets on all four runners"
   );
 });
 
+test("the native matrix exercises local pipes on each Host platform", () => {
+  assert.match(
+    job("rust"),
+    / +name: 本机管道与 Unix 域套接字（CONN-15）\n\s+run: node --test scripts\/reference-pipe\.test\.mjs/,
+  );
+});
+
 test("marketplace milestone checks use the candidate submodule on each Rust target", () => {
   assert.match(ci, /^ {6}marketplace_e2e:\n[\s\S]+?default: false/m);
   const rust = job("rust");

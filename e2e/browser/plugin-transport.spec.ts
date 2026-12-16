@@ -2,12 +2,15 @@ import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test } from "@playwright/test";
 import { once } from "node:events";
 import { createServer as createHttpServer } from "node:http";
-import { createServer } from "node:net";
+import { randomUUID } from "node:crypto";
+import { register as registerPipe } from "../../packages/plugin-sdk/examples/reference-pipe/main";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { createServer, type Socket } from "node:net";
 import type { TransportOpenHandler } from "../../packages/plugin-sdk/src/node";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
-import type { DeviceDescriptor } from "@serial-workbench/contracts";
+import type { DeviceDescriptor, OpenParams } from "@serial-workbench/contracts";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { register as registerDeviceWebsocket } from "../../packages/plugin-sdk/examples/reference-websocket/builtin";
 
@@ -161,6 +164,166 @@ const networkCapabilities = {
   purgeRx: false,
   purgeTx: false,
 } satisfies DeviceDescriptor["capabilities"];
+
+test("local pipe form and HEX exchange use the SDK stream without serial controls", async ({
+  page,
+}) => {
+  const pipe = {
+    ...device,
+    systemName: "reference.pipe.transport",
+    driver: "reference.pipe",
+    capabilities: networkCapabilities,
+  };
+  const windows = process.platform === "win32";
+  const name = "swb-e2e-" + randomUUID();
+  const endpoint = windows ? name : "/tmp/" + name;
+  await seedWorkbenchFixture(page, {
+    device: pipe,
+    openedCapabilities: networkCapabilities,
+    manualSendReceipts: true,
+    watchSessionChanges: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Local pipe", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Local pipe" });
+  const field = dialog.getByRole("textbox", {
+    name: "Pipe name or socket path",
+  });
+  const open = dialog.getByRole("button", { name: "Open", exact: true });
+  await expect(field).toBeFocused();
+  await field.fill("../a");
+  await open.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await field.fill(endpoint);
+  await open.click();
+  await expect(dialog).toBeHidden();
+  const requests = await page.evaluate(
+    () => window.workbenchFixture.connectRequests,
+  );
+  expect(requests).toEqual([
+    {
+      deviceId: pipe.deviceId,
+      params: expect.objectContaining({ transportParams: { endpoint } }),
+    },
+  ]);
+  const params = (requests[0]?.params as OpenParams).transportParams;
+  if (!params) throw new Error("Missing pipe endpoint");
+  const settings = page.getByRole("button", {
+    name: en["workbench.tools.parameters"],
+    exact: true,
+  });
+  await expect(settings).toHaveAttribute(
+    "aria-description",
+    "Local pipe · " + en["workbench.transport.stream"],
+  );
+  await settings.click();
+  await expect(
+    page.getByText(en["workbench.transport.configurationUnavailable"]),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", {
+      name: en["workbench.tools.baudRate"],
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Bridge the fixture's open and TX requests to a real SDK connection, not a signed Host install.
+  const registered: { open?: TransportOpenHandler } = {};
+  const dispose = await registerPipe({
+    transports: {
+      register(id: string, handler: TransportOpenHandler) {
+        expect(id).toBe(pipe.systemName);
+        registered.open = handler;
+      },
+    },
+  } as Parameters<typeof registerPipe>[0]);
+  let peer: Socket | undefined;
+  const server = createServer((socket) => {
+    peer = socket;
+    socket.pipe(socket);
+  });
+  try {
+    server.listen(windows ? "\\\\.\\pipe\\" + endpoint : endpoint);
+    await once(server, "listening");
+    if (!registered.open) throw new Error("Pipe transport not registered");
+    const signal = AbortSignal.timeout(15000);
+    const ready = once(server, "connection", { signal });
+    const connection = await registered.open({ params, signal });
+    await ready;
+    if (!peer || !("read" in connection))
+      throw new Error("Expected pipe stream");
+    const sender = page.getByRole("region", { name: "Send", exact: true });
+    await sender.getByRole("radio", { name: "HEX", exact: true }).click();
+    await sender.locator("textarea.workbench-draft").fill("00 FF 0D 0A");
+    await sender.getByRole("button", { name: "Send", exact: true }).click();
+    const sent = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+    await expect.poll(sent).toEqual(["AP8NCg=="]);
+    const [payload] = await sent();
+    if (!payload) throw new Error("Missing HEX payload");
+    const bytes = Buffer.from(payload, "base64");
+    expect(await connection.write({ bytes, signal, waitMs: 2000 })).toBe(
+      bytes.length,
+    );
+    const echo: number[] = [];
+    while (echo.length < bytes.length) {
+      const chunk = await connection.read({
+        maxBytes: 2,
+        signal,
+        waitMs: 2000,
+      });
+      if (!chunk?.length) throw new Error("Missing pipe echo");
+      echo.push(...chunk);
+    }
+    expect(echo).toEqual([...bytes]);
+    const rx = workbenchStreamItems().find(
+      (item) => item.kind === "source" && item.event.kind === "rx",
+    );
+    if (rx?.kind !== "source" || rx.event.kind !== "rx")
+      throw new Error("Missing RX fixture");
+    rx.event.payload.bytesBase64 = Buffer.from(echo).toString("base64");
+    await page.evaluate(
+      (item: unknown) => window.workbenchFixture.emitRaw([item]),
+      rx as unknown,
+    );
+    const receiver = page.getByRole("region", { name: "Receive", exact: true });
+    await receiver.getByRole("radio", { name: "HEX", exact: true }).click();
+    await expect(
+      receiver.locator("[data-direction=rx] [data-hex-source]"),
+    ).toHaveText("00 FF 0D 0A");
+    await page.evaluate(() => {
+      window.workbenchFixture.holdOpenSessionClose = true;
+    });
+    const close = page.getByRole("button", {
+      name: "Close session",
+      exact: true,
+    });
+    await close.click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.workbenchFixture.finishSessionClose),
+      )
+      .toBe(true);
+    const closed = once(peer, "close", { signal });
+    await connection.close();
+    await closed;
+    await page.evaluate(() => window.workbenchFixture.finishSessionClose?.());
+    await expect(
+      page.getByRole("button", { name: "Open Local pipe", exact: true }),
+    ).toBeVisible();
+    await expect.poll(sent).toEqual(["AP8NCg=="]);
+  } finally {
+    peer?.destroy();
+    await dispose();
+    if (server.listening)
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
 
 const builtinTcp = {
   ...device,

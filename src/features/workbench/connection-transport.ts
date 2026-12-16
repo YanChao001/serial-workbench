@@ -22,7 +22,20 @@ import {
   builtinWebsocketPackageId,
   builtinWebsocketProviderId,
 } from "../../../packages/plugin-sdk/examples/reference-websocket/endpoint";
+import {
+  pipePackageId,
+  pipeProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-pipe/endpoint";
 const transportForms = [
+  {
+    provider: pipeProviderId,
+    packageId: pipePackageId,
+    form: lazy(async () => ({
+      default: (await import("./pipe-connection-parameters"))
+        .PipeConnectionParameters,
+    })),
+    title: "pipeConnection.title",
+  },
   {
     provider: builtinTcpProviderId,
     packageId: builtinTcpPackageId,
