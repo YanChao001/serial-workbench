@@ -19,6 +19,14 @@ export interface ReadOnlyView {
   close(): void;
 }
 
+/** 结束当前隔离页面的读取，保留已显示的数据和所属设备会话。 */
+export function stopViewReading(view: ReadOnlyView) {
+  view.close();
+  // 空闲时没有待确认批次，需显式通知壳释放独立读取连接。
+  const [frameId] = window.location.hash.slice(1).split(".");
+  window.parent.postMessage({ frameId, kind: "viewStopped" }, "*");
+}
+
 type ViewHandlers = {
   onSession(snapshot: SessionSnapshot): void;
   onLocale?(locale: ViewLocale): void;

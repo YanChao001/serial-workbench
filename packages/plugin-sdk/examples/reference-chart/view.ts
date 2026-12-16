@@ -1,5 +1,8 @@
 /// <reference lib="dom" />
-import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
+import {
+  connectDerivedView,
+  stopViewReading,
+} from "@serial-workbench/plugin-sdk/web";
 import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
 import { voltageCycles, channelStatistics } from "./voltage-cycles";
 import { VoltageWindow } from "./sample-window";
@@ -246,7 +249,6 @@ const render = () => {
       draw(plot, paint);
     } catch {
       // 绘制已移出 SDK 的逐页回调，失败时仍需结束读取并告知用户。
-      view.close();
       stopReading();
     }
   });
@@ -255,9 +257,7 @@ function stopReading() {
   if (state === "stopped") return;
   observer.disconnect();
   if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
-  // 本页可能已经确认，关闭本地端口不会通知宿主停止轮询。
-  const [frameId] = window.location.hash.slice(1).split(".");
-  window.parent.postMessage({ frameId, kind: "viewStopped" }, "*");
+  stopViewReading(view);
   state = "stopped";
   updateControls();
   renderStatus();

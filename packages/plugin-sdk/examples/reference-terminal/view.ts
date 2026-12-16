@@ -1,16 +1,20 @@
 /// <reference lib="dom" />
-import { connectReadOnlyView } from "@serial-workbench/plugin-sdk/web";
+import {
+  connectReadOnlyView,
+  stopViewReading,
+} from "@serial-workbench/plugin-sdk/web";
 import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
 
 const status = document.querySelector<HTMLElement>("#connection");
 const receive = document.querySelector<HTMLPreElement>("#receive");
-if (!status || !receive) throw new Error("Monitor layout is missing");
+const stop = document.querySelector<HTMLButtonElement>("#stop");
+if (!status || !receive || !stop) throw new Error("Monitor layout is missing");
 
 const displayLimit = 256 * 1024;
 let displayed = 0;
 let lineStart = true;
 let zh = false;
-let state: "connecting" | "waiting" | "receiving" | "disconnected" =
+let state: "connecting" | "waiting" | "receiving" | "stopped" | "disconnected" =
   "connecting";
 let rx = new TextDecoder();
 let rxEndsWithCarriageReturn = false;
@@ -71,12 +75,14 @@ function renderStatus() {
         connecting: "正在连接…",
         waiting: "等待串口数据…",
         receiving: "",
+        stopped: "读取已停止",
         disconnected: "监听已断开",
       }[state]
     : {
         connecting: "Connecting…",
         waiting: "Waiting for serial data…",
         receiving: "",
+        stopped: "Reading stopped",
         disconnected: "Monitor disconnected",
       }[state];
 }
@@ -84,6 +90,7 @@ function renderStatus() {
 function renderLocale(locale: ViewLocale) {
   zh = locale === "zh-CN";
   document.documentElement.lang = locale;
+  if (stop) stop.textContent = zh ? "停止读取" : "Stop reading";
   document.title = zh ? "串口监听" : "Serial Monitor";
   receive?.setAttribute("aria-label", zh ? "串口数据" : "Serial data");
   renderStatus();
@@ -91,6 +98,7 @@ function renderLocale(locale: ViewLocale) {
 
 const view = connectReadOnlyView({
   onSession() {
+    stop.disabled = false;
     state = "waiting";
     renderStatus();
   },
@@ -124,9 +132,19 @@ const view = connectReadOnlyView({
     append(text);
   },
   onError() {
-    state = "disconnected";
-    renderStatus();
+    finish("disconnected");
   },
 });
+
+function finish(reason: "stopped" | "disconnected") {
+  if (!stop || !receive || state === "stopped" || state === "disconnected")
+    return;
+  stopViewReading(view);
+  state = reason;
+  if (reason === "stopped" || document.activeElement === stop) receive.focus();
+  stop.disabled = true;
+  renderStatus();
+}
+stop.addEventListener("click", () => finish("stopped"));
 document.documentElement.dataset.theme = view.dark ? "dark" : "light";
 renderLocale(view.locale);
