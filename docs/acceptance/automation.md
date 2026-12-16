@@ -223,7 +223,7 @@ recorded_send_2                   recorded_send_2
 
 在隔离环境运行 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP> --manual-recording`，核对实际配对录制和重绑。同源 Host 相邻放置固定 Node 资源。独立 CLI 从录制前的游标核对浏览器预览零 TX，显式发送后同一操作留下三个分块。停止录制后下载 `manual-file-range-sequence.json`，重新导入并核对偏移、长度、时序和文件槽。编辑时添加第二槽和首尾字节。分别选择两份替换文件，核对预览没有任何上传或 TX。用键盘显式运行，检查只有一次 `begin`、`append`、`seal` 和 `submitSequence`，后者与内部调用共用请求 ID。独立 Raw 逐字节核对 `FE`、第一槽 `[1, 769)` 的三个分块、第二槽 `[5, 517)` 的两个分块和 `FD`。本地 `manual-recording-receipt.json` 和 CI 总回执中的 `manualRecording.recordedFileRange` 均保留事件号、操作 ID、范围、分块长度和 SHA-256。总回执还记录 Host 退出结果。
 
-[配对专项 `55c7a0ef`](https://github.com/YanChao001/serial-workbench/actions/runs/49849129712) 在 Windows x64、Linux x64 和 Intel Mac 通过。逐平台核对 `candidate.json` 和总回执的 SHA-256。两次手工写入按引用重绑后回放两次，取消预览、冲突重试均无额外写入。重开文件定义后，预览零上传、零写入。显式运行后，独立 Raw 读端收到四个操作的七段数据，共 1,282 字节，SHA-256 均为 `26cbfabb2fbf9b63e79418360971ffe6706bf0ebf18d584ee826737713493d1f`。Apple Silicon 首轮未分配到托管运行器，待补验。
+[配对专项 `fd0aa7ce`](https://github.com/YanChao001/serial-workbench/actions/runs/49860372817) 在 Windows x64、Linux x64、Intel Mac 和 Apple Silicon Mac 通过。逐平台核对 `candidate.json` 和总回执的 SHA-256。两次手工写入按引用重绑后回放两次，取消预览、冲突重试均无额外写入。重开文件定义后，预览零上传、零写入。显式运行后，独立 Raw 读端收到四个操作的七段数据，共 1,282 字节，SHA-256 均为 `26cbfabb2fbf9b63e79418360971ffe6706bf0ebf18d584ee826737713493d1f`。本地 25 项录制和发送历史单测、33 项命令序列与选区浏览器用例均通过，覆盖重开草稿、历史重发、会话换代和预览取消。AUTO-04 软件通过，实际线路时序与正式发行另验。
 
 2026-11-29 的 Windows 签名 Host 与配对 Chromium 通过完整配对套件。两个文件槽合计 1,280 字节，加上首尾两次普通发送，共 7 笔确认写入。本机收据和宽窄窗截图在 `.cache/recorded-command-sequence/paired-multi-slot-079a8000afa94e428f76ca778801575b/evidence-verified/`。另用 `cargo test --locked -p serial-workbench-host --test browser_pairing` 回归进行中的浏览器文件回执、跨连接上传拒绝、同键查回和撤权回收。
 

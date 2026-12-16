@@ -1,6 +1,6 @@
 # 路线与进度
 
-**项目开发中（2026-12-16）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
+**项目开发中（2026-12-17）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
 
 [接续开发](#接续开发) · [当前任务](#当前任务顺序) · [验收统计](#验收统计) · [首发范围](#首发范围与平台决策) · [合并与暂缓](#合并与暂缓) · [发行准备](#发行准备与验收顺序) · [后续功能依赖](#后续功能依赖) · [历史证据](#历史证据与阶段交付)
 
@@ -36,7 +36,7 @@
 
 **按依赖选任务。** 先按[持续开发目标](#持续开发目标)选择可交付功能，再按下表核对依赖，用[专项验收](./acceptance.md)确认已有覆盖。前置能力已满足时直接进入下一项。因本版范围或依赖调整顺序时，在任务中说明原因和前置验证结果。
 
-**手工录制复验。** [#817](https://github.com/YanChao001/serial-workbench/pull/817)（`test/paired-recording-receipt`）已取得[三个目标的配对回执](./acceptance/automation.md#长文件范围的录制和重绑)。待核对 [Apple Silicon 补验](https://github.com/YanChao001/serial-workbench/actions/runs/49849129712)的 `manualRecording` 和独立 Raw 写入，再判定 AUTO-04 软件状态。
+**手工录制。** [AUTO-04](./acceptance/automation.md#长文件范围的录制和重绑) 已通过四目标软件验收。使用 Virtual Echo 核对确认写入、引用重绑和文件分块回放，实机时序另验。
 
 **当前接续点。** 真实 Host、内存对端与无头浏览器已连通下列流程。
 
@@ -79,7 +79,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  191 |     37 |     16 |    0 |      0 |
+| 软件 |  192 |     36 |     16 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -89,7 +89,7 @@
 | -------- | ---: | -----: | -----: | ---: | -----: |
 | 先做     |   65 |     18 |      0 |    0 |      0 |
 | 跟进     |   91 |      8 |      0 |    0 |      0 |
-| 按需     |   35 |     11 |      6 |    0 |      0 |
+| 按需     |   36 |     10 |      6 |    0 |      0 |
 | 暂缓     |    0 |      0 |     10 |    0 |      0 |
 
 `in-progress` 表示已有工作、验收未完成。`blocked` 用于有明确阻塞条件的场景。当前纳入项没有 `failed`，出现时单列统计。三阶段分别判定，纳入项的软件阶段不能标为 `not-applicable`。
