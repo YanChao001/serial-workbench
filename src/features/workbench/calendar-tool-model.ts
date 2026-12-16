@@ -14,6 +14,7 @@ import type {
 } from "@/providers/host-context";
 import {
   builtinCalendarTaskAction,
+  calendarMaxPlanMs,
   calendarMaxRuns,
   calendarTaskAction,
 } from "../../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
@@ -40,9 +41,19 @@ export type CalendarDraft = {
 };
 
 export type CalendarInput = NonNullable<HostInvocation["params"]>;
+export type CalendarPreview = {
+  asOf: string;
+  slots: string[] | "beyondWindow";
+};
 type Preparation =
   | { problem: "hex" | "schedule"; params?: never }
-  | { params: CalendarInput; size: number; previewAt: string; problem?: never };
+  | {
+      params: CalendarInput;
+      size: number;
+      previewAt: string;
+      preview?: (now: number) => CalendarPreview;
+      problem?: never;
+    };
 
 export function prepareCalendar(draft: CalendarDraft): Preparation {
   let bytes: Uint8Array;
@@ -76,11 +87,25 @@ export function prepareCalendar(draft: CalendarDraft): Preparation {
       timeZone: draft.timeZone.trim(),
     };
     const endAt = draft.endAt.trim();
-    compileCalendarSchedule(schedule);
+    const compiled = compileCalendarSchedule(schedule);
     const endMs = parseCalendarInstant(endAt);
     return {
       size: bytes.length,
       previewAt: new Date(endMs).toISOString(),
+      preview(now) {
+        const asOf = new Date(now).toISOString();
+        if (endMs - now > calendarMaxPlanMs)
+          return { asOf, slots: "beyondWindow" };
+        const slots: string[] = [];
+        let cursor = now;
+        while (slots.length < Math.min(3, count)) {
+          const next = compiled.nextOccurrence(cursor, endMs);
+          if (next === undefined) break;
+          slots.push(new Date(next).toISOString());
+          cursor = next;
+        }
+        return { asOf, slots };
+      },
       params: { bytesBase64, schedule, count, endAt },
     };
   } catch {

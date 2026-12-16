@@ -93,6 +93,47 @@ test("a signed calendar plan previews an explicit UTC instant and submits on use
   });
 });
 
+test("cron previews show upcoming UTC slots without dispatching and clear on edits", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  await dialog.getByRole("radio", { name: "Repeat with cron" }).click();
+  // Use a future whole hour to avoid a minute boundary while filling the form.
+  const hour = 60 * 60 * 1000;
+  const now = await page.evaluate(() => Date.now());
+  const first = (Math.floor(now / hour) + 6) * hour;
+  const localHour = new Date(first + 8 * hour).getUTCHours();
+  const slots = [0, 1, 2].map((day) =>
+    new Date(first + day * 24 * hour).toISOString(),
+  );
+  await dialog
+    .getByRole("textbox", { name: "Cron expression" })
+    .fill("0 " + localHour + " * * *");
+  await dialog
+    .getByRole("textbox", { name: "IANA time zone" })
+    .fill("Asia/Shanghai");
+  await dialog
+    .getByRole("textbox", { name: "End at (with UTC offset)" })
+    .fill(new Date(first + 4 * 24 * hour).toISOString());
+  const count = dialog.getByRole("spinbutton", { name: "Maximum attempts" });
+  const bytes = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await count.fill("4");
+  await bytes.fill("FF");
+  const preview = dialog.getByRole("button", { name: "Preview times" });
+  const list = dialog.getByRole("list", { name: "Upcoming slots (UTC)" });
+  await preview.click();
+  await expect(list.getByRole("listitem")).toHaveText(slots);
+  await count.fill("2");
+  await expect(list).toBeHidden();
+  await preview.click();
+  await expect(list.getByRole("listitem")).toHaveText(slots.slice(0, 2));
+  await bytes.fill("AA");
+  await expect(list).toBeHidden();
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+});
+
 test("a cron plan survives panel close and stops by its accepted operation ID", async ({
   page,
 }, info) => {

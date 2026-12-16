@@ -2783,6 +2783,12 @@ export const zhCN = {
   "calendar.unavailable": "请启用提供日历定时任务的签名自动化包。",
   "calendar.policy": "Host 会跳过错过的时隙。Host 重启后需重新武装计划。",
   "calendar.previewAt": "{at} · 发送 {bytes} 字节",
+  "calendar.previewTimes": "预览触发时间",
+  "calendar.upcoming": "接下来的触发时刻（UTC）",
+  "calendar.previewClock":
+    "按本机时间 {at} 预览之后最多三次触发，实际执行以 Host 时钟为准。",
+  "calendar.noSlots": "截至结束时间没有匹配的触发时刻。",
+  "calendar.beyondWindow": "结束时间距当前超过 366 天。",
   "calendar.previewEnd": "截至 {at} · 每轮发送 {bytes} 字节",
   "calendar.invalidSchedule":
     "请检查时刻、UTC 偏移、cron 字段、时区和尝试次数。",

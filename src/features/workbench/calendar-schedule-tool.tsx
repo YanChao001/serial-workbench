@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ContractValidationError,
   type Operation,
@@ -25,6 +25,7 @@ import {
   type CalendarActionId,
   type CalendarDraft,
   type CalendarInput,
+  type CalendarPreview,
   type CalendarReport,
 } from "./calendar-tool-model";
 import { repeatSendFrameBytes } from "./repeat-send-model";
@@ -132,7 +133,8 @@ export function CalendarScheduleTool({
       ? projected
       : undefined;
   const busy = !!phase || waiting || !!active;
-  const prepared = prepareCalendar(draft);
+  const prepared = useMemo(() => prepareCalendar(draft), [draft]);
+  const [preview, setPreview] = useState<CalendarPreview>();
   const latest = useRef({ access, watched });
   latest.current = { access, watched };
 
@@ -178,13 +180,17 @@ export function CalendarScheduleTool({
     label: t("calendar.title"),
     dirty: JSON.stringify(draft) !== JSON.stringify(saved),
     retainAfterUnmount: false,
-    discard: () => setDraft(saved),
+    discard: () => {
+      setPreview(undefined);
+      setDraft(saved);
+    },
   });
 
   function update<Key extends keyof CalendarDraft>(
     key: Key,
     value: CalendarDraft[Key],
   ) {
+    setPreview(undefined);
     setDraft((old) => ({ ...old, [key]: value }));
   }
 
@@ -231,6 +237,7 @@ export function CalendarScheduleTool({
     setProblem(undefined);
     requestedStop.current = undefined;
     setStopId(undefined);
+    setPreview(undefined);
     setPhase("preparing");
     admittedId.current = undefined;
     setAdmitted(undefined);
@@ -427,6 +434,49 @@ export function CalendarScheduleTool({
           {t("repeatSend.invalidHex")}
         </p>
       ) : null}
+      {draft.mode === "cron" && (
+        <div className="grid min-w-0 justify-items-start gap-1 text-sm">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!prepared.params || busy}
+            onClick={() => {
+              if (prepared.params) setPreview(prepared.preview?.(Date.now()));
+            }}
+          >
+            {t("calendar.previewTimes")}
+          </Button>
+          <div
+            aria-live="polite"
+            className="min-w-0 wrap-anywhere tabular-nums"
+          >
+            {preview && (
+              <>
+                <p className="text-muted-foreground">
+                  {t("calendar.previewClock", { at: preview.asOf })}
+                </p>
+                {preview.slots === "beyondWindow" ? (
+                  <p>{t("calendar.beyondWindow")}</p>
+                ) : preview.slots.length === 0 ? (
+                  <p>{t("calendar.noSlots")}</p>
+                ) : (
+                  <ol
+                    aria-label={t("calendar.upcoming")}
+                    className="list-inside list-decimal"
+                  >
+                    {preview.slots.map((at) => (
+                      <li key={at}>
+                        <time dateTime={at}>{at}</time>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
         <Button
           type="button"
