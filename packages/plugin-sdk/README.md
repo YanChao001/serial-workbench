@@ -179,6 +179,10 @@ await task.streams.followSession(params, {
 
 [参考包](./examples/reference-esp-backtrace/)注册 Host 动作 `swb.market.esp-backtrace.convert`。输入 `elfSha256` 为原始构建的完整小写 SHA-256，`trace` 为一行 ESP-IDF 回溯。输出为按序的 `pc` 和 `sp` 字符串对及原摘要，不能完整解释时返回 `invalid`。不依赖工具或设备。运行 `pnpm plugin-sdk:fixture` 后以 `.cache/plugin-sdk/examples/reference-esp-backtrace/main.js` 为清单入口 `dist/main.mjs`。组包另含清单和许可材料，按市场流程交付。见[输入样本和验收](../../docs/acceptance/firmware.md#esp-回溯转换diag-07)。
 
+## BLE UART 模拟器
+
+`pnpm plugin-sdk:fixture` 将 [模拟器](./examples/reference-ble-simulator/) 打包到 `.cache/plugin-sdk/examples/reference-ble-simulator/main.mjs`，对应清单入口 `dist/main.mjs`。它只提供内存回显，不使用本机蓝牙。目录和打开参数共用版本；修改固定服务时同步更新版本和工作台校验。请求写逐片确认，无响应写返回已排队的字节数，调用方从未接纳处继续。每连接最多保留 128 条通知。见[验收步骤](../../docs/acceptance/connections.md#ble-uart-模拟net-12conn-13)。
+
 ## 验证示例
 
 从仓库根目录运行 `pnpm plugin-sdk:fixture` 检查类型和误用约束，编译[验收示例](./examples/native-parity.ts)。[原生夹具](../../crates/host/tests/client_parity/node_plugins.rs)会替换占位 ID，把动作或查询入口导出为 `register`，再签名、安装并通过 CLI 和 MCP 调用。权限、重放和结果读取按[运行时验收](../../docs/acceptance/extensions.md#签名运行时与-sdk)验证。

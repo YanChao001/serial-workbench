@@ -26,7 +26,21 @@ import {
   pipePackageId,
   pipeProviderId,
 } from "../../../packages/plugin-sdk/examples/reference-pipe/endpoint";
+import {
+  blePackageId,
+  bleProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
+
 const transportForms = [
+  {
+    provider: bleProviderId,
+    packageId: blePackageId,
+    title: "bleSim.title",
+    form: lazy(async () => ({
+      default: (await import("./ble-connection-parameters"))
+        .BleConnectionParameters,
+    })),
+  },
   {
     provider: pipeProviderId,
     packageId: pipePackageId,
