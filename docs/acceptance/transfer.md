@@ -34,6 +34,8 @@ Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file
 
 [原生预检 `a53a665d`](https://github.com/YanChao001/serial-workbench/actions/runs/49775568207)的四份 `file-transfer-receipt.json` 均已核对。Windows、Linux 和两种 macOS 架构均发送 2,192 字节，接收回复为 `43 15 06 06 06 06`，各自的源和目标均为 1,025 字节且 SHA-256 与固定样本一致。Intel Mac 随后的示例保存失败，双 Mac 的终端确认也未通过。此记录仅覆盖 XMODEM 原生收发。
 
+[完整候选 `3613f9d9`](https://github.com/YanChao001/serial-workbench/actions/runs/49787339491) 需逐目标核对 Host 与桌面收据。[ZMODEM 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49783205961) 单独定位桌面交互和协议问题。
+
 文件传输里程碑启用 `desktop_e2e=true` 和 `file_transfer_e2e=true`。四目标的 `file-transfer-host-*` 收据应包含同一随包协议摘要下的 XMODEM 重试去重、YMODEM 批传取消、ZMODEM 双向续传和单次自动接收。自动接收需实等至少 60 秒，确认到期无发送。原生桌面预检用系统对话框选择源和目标，独立 TCP 对端检查 1,025 字节样本的 1K 块、短尾块、NAK 重传、坏 CRC 和重复块。最终 ACK 到达时文件必须已完整可读。CI 复核 `file-transfer-receipt.json` 的发送字节数、握手序列、源和目标摘要及实际内容。Host 收据与实机互通单独验收。
 
 Windows 代码候选 `c53ce453` 的签名包 SHA-256 为 `e41bc38296bb6b7f29302a9ae7ded6ffe654aed2e475f05c1b5369715b4230ba`。7 项 Node 字节协议、2 项原生 Host 签名专项、8 项产品包签名和启动测试、92 项定向 Vitest、5 项无头 Chromium、桌面与 Web 构建和契约检查通过。本机输出、截图散列和合入核对见 `.cache/xmodem-transfer/candidate-receipt.json`。 [交付 PR #128](https://github.com/YanChao001/serial-workbench/pull/128)
@@ -47,6 +49,8 @@ Windows 使用首方签名文件协议包和固定 Node 26.13.0。运行 `node -
 ## YMODEM 批量收发（XFER-01）
 
 Windows 代码候选 `a673b7a0` 的 0.2.0 签名包 SHA-256 为 `d99ccc23d56dd1de1348f6381073da9dc542f94104c3128ac9b3282fd27e4525`。14 项 Node 协议、2 项原生 Host 签名回归、8 项产品包、8 项文件回执回归、94 项定向 Vitest、7 项无头 Chromium、桌面与 Web 构建、Host 契约和 Tauri 绑定通过。测试输出和两张无头截图的散列见 `.cache/ymodem-batch/candidate-receipt.json`。 [交付 PR #129](https://github.com/YanChao001/serial-workbench/pull/129)
+
+[候选 `cbaed714` 的原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49779696994) 在 Windows x64、Linux x64、Apple Silicon 和 Intel Mac 全部通过。四份收据的 XMODEM 线上发送量均为 2,192 字节，源与保存文件摘要一致。YMODEM 均发送 1,565 字节，完整和中断批次的应答序列分别为 `4306430606150643064315064306` 和 `4306430606150643064306`。从产物复核，`FIRST.BIN` 和 `KEEP.BIN` 的摘要均与源文件一致，`EMPTY.BIN` 为零字节，未发布 `STOP.BIN`。
 
 原生桌面预检通过系统文件框选取 1,025 字节源和空文件，先验证对端名称仅大小写不同也会阻止启动，再核对改名后的发送顺序。接收选择隔离目录 `ymodem-in`，独立对端在每份文件的第二次 EOT 获确认时立即读取。再次接收时，在第二份的首块获确认后点取消，核对已停止、仅登记一份、`KEEP.BIN` 内容完整、`STOP.BIN` 未发布且没有待写临时文件。CI 复核收据内的握手序列和实际文件。
 
