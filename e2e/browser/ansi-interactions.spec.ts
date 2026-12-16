@@ -294,7 +294,7 @@ for (const app of ["htop", "menuconfig"] as const) {
     );
     await page.setViewportSize({ width: 1440, height: 1050 });
     const ansi = await openAnsi(page);
-    await ansi.feed("BEFORE CURSES");
+    await ansi.feed("BEFORE CURSES\r\n");
     await expect(ansi.rows).toContainText("BEFORE CURSES");
     await ansi.viewer
       .getByRole("switch", { name: "Send keyboard input" })
@@ -322,7 +322,7 @@ for (const app of ["htop", "menuconfig"] as const) {
         await screen(/F1Help/);
         await ansi.input.press("h");
         await peer.forward("h");
-        await screen(/Press any key/i);
+        await screen(/htop \d+\.\d+.*CPU usage bar:.*Memory bar:/s);
         await ansi.input.press("Space");
         await peer.forward(" ");
         await screen(/F1Help/);
