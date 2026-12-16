@@ -87,7 +87,7 @@
 
 ### 软件验收进展
 
-UX-02 在 [Apple Silicon 原生测试](https://github.com/YanChao001/serial-workbench/actions/runs/49706586194/job/153137881168)中，ANSI 键盘模式下 F1 已聚焦速查搜索框，单次原生 Esc 后未观察到关闭。核对 WebView 事件与焦点，保留单次按键和零发送断言，双 Mac 定向复验。
+UX-02 在 [Apple Silicon 原生测试](https://github.com/YanChao001/serial-workbench/actions/runs/49706586194/job/153137881168)中，ANSI 键盘模式下 F1 已聚焦速查搜索框，单次原生 Esc 后未观察到关闭。已补充[搜索框首按处理和原生事件回执](./acceptance/desktop.md#快捷键速查diag-05)，双 Mac 定向复验时核对单次按键与零发送。同一候选的[浏览器测试](https://github.com/YanChao001/serial-workbench/actions/runs/49706586194/job/153137881569)两次从运行状态转入故障排查后，问题选择框未获得焦点，单独排查。
 
 UX-01 [工作台命令搜索](./acceptance/clients.md#工作台命令搜索ux-01)已接入工具菜单、常用连接栏、局域网、共享录制、已安装插件详情、本地回放、模拟录制对端和工作区文件菜单。接续核对布局保存和关闭视图等操作的可达性与目标变化。
 

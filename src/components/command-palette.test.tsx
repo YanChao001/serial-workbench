@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppCommand } from "@/commands/types";
 import { CommandsContext } from "@/providers/commands-context";
 import { CommandPalette } from "./command-palette";
+import ShortcutReference from "./shortcut-reference";
 
 vi.mock("@/providers/i18n", async () => {
   const { createTranslator } = await import("@/i18n/translate");
@@ -127,4 +128,46 @@ it("finds editor keys and marks collisions between available registered commands
   expect(screen.getByText("Send editor in Text or HEX mode")).toBeVisible();
   expect(screen.queryByText("Registered action")).not.toBeInTheDocument();
   expect(execute).not.toHaveBeenCalled();
+});
+
+it("closes shortcut search with one Escape before the dialog listener is ready", () => {
+  const close = vi.fn();
+  render(<ShortcutReference context={{ commands, setPaletteOpen: close }} />);
+  const search = screen.getByRole("searchbox");
+  search.focus();
+  fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+  fireEvent.keyDown(search, { key: "Escape", repeat: true });
+  fireEvent.keyDown(search, { key: "Escape", keyCode: 229 });
+  expect(close).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(false);
+  expect(close).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it("recognizes an unidentified Escape by physical code only in the focused shortcut search", () => {
+  const close = vi.fn();
+  render(<ShortcutReference context={{ commands, setPaletteOpen: close }} />);
+  const search = screen.getByRole("searchbox");
+  const key = { key: "Unidentified", code: "Escape" };
+  fireEvent.keyDown(search, key);
+  search.focus();
+  fireEvent.keyDown(search, { key: "Unidentified", code: "KeyA" });
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.keyDown(search, key);
+  expect(close).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it("keeps the shortcut dialog open for IME or repeated Escape before a fresh press", async () => {
+  render(<Palette shortcutHelp />);
+  const search = await screen.findByRole("searchbox");
+  search.focus();
+  for (const detail of [
+    { isComposing: true },
+    { keyCode: 229 },
+    { repeat: true },
+  ]) {
+    fireEvent.keyDown(search, { key: "Escape", ...detail });
+    expect(search).toHaveFocus();
+  }
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

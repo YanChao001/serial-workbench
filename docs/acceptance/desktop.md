@@ -58,6 +58,8 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 ## 快捷键速查（DIAG-05）
 
+在 ANSI 键盘发送模式按 F1，搜索框聚焦后单按 Esc，速查应关闭，焦点回到终端，Virtual Echo 无新增字节。输入法组合或长按重复的 Esc 应保留弹窗。双 Mac [原生预检](../testing.md#原生预检)选 `macos`，查看 `ANSI shortcut Escape route`。实际投递后，`down.trusted`、`down.search`、`down.focused` 均须为真。缺少按下回执时先检查投递和 WebView 焦点；有回执但未关闭时核对组合输入、默认处理和弹窗状态。原生输入不可用时的合成按键不算原生通过。
+
 按 F1、从帮助菜单选择“键盘快捷键”，或在快捷操作中选择同名命令。用 `pnpm test:ui e2e/browser/smoke.spec.ts` 核对搜索焦点、按键与文本联合过滤、收发工作台的文本和 HEX 发送模式，以及 Escape 后的焦点恢复。注册命令共享按键时，速查显示冲突提示。发送快捷键仅在发送编辑区生效。
 
 在速查中修改快速操作、设置、侧栏或全屏的绑定。核对冲突提示、应用新绑定、重新加载、取消与恢复默认键位。F1、Escape 和会话发送键沿用固定作用域。

@@ -15,6 +15,7 @@ import {
   ready,
   reloadDocument,
 } from "../helpers.mjs";
+import { observeShortcutEscape } from "../shortcut-escape.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
 import { fileDropChecks } from "./file-drop.mjs";
 import { checkSessionDrag } from "./session-drag.mjs";
@@ -885,10 +886,42 @@ export function workbenchChecks() {
     // Exercise one real Escape on the same isolated Mac that sends terminal keys.
     if (
       process.platform === "darwin" &&
-      process.env.GITHUB_ACTIONS === "true" &&
-      (await sendAnsiKeys("AnsiEscape"))
+      process.env.GITHUB_ACTIONS === "true"
     ) {
-      await (await shortcutDialog()).waitForExist({ reverse: true });
+      let posted;
+      let route;
+      try {
+        assert.equal(
+          await browser.execute(observeShortcutEscape, search),
+          true,
+          "Shortcut search lost focus before Escape",
+        );
+        posted = await sendAnsiKeys("AnsiEscape");
+        if (posted)
+          await (await shortcutDialog()).waitForExist({ reverse: true });
+      } finally {
+        route = await browser.execute(
+          () => window.finishShortcutEscape?.() ?? null,
+        );
+        console.info("ANSI shortcut Escape route", JSON.stringify(route));
+      }
+      if (posted) {
+        assert.equal(
+          route?.down?.trusted,
+          true,
+          "The WebView did not receive native Escape",
+        );
+        assert.equal(
+          route.down.search,
+          true,
+          "Escape missed the shortcut search",
+        );
+        assert.equal(
+          route.down.focused,
+          true,
+          "Escape arrived after search lost focus",
+        );
+      } else await closeShortcutHelp();
     } else {
       await closeShortcutHelp();
     }
