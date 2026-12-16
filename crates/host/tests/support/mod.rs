@@ -108,6 +108,7 @@ pub struct Probe {
     pub rx_during_drain: AtomicUsize,
     pub read_gate: Mutex<Option<Arc<Gate>>>,
     pub read_fails: AtomicBool,
+    pub line_reports: Mutex<Option<LineErrorSource>>,
     pub configured_reads: AtomicUsize,
     pub last_read_wait_ms: std::sync::atomic::AtomicU64,
     pub opens: AtomicUsize,
@@ -482,6 +483,9 @@ struct ScriptedTransport {
     closed: bool,
 }
 impl Transport for ScriptedTransport {
+    fn line_error_reports(&self) -> Option<LineErrorSource> {
+        self.probe.line_reports.lock().unwrap().clone()
+    }
     fn capabilities(&self) -> TransportCapabilities {
         TransportCapabilities {
             semantics: TransportSemantics::Stream,

@@ -1346,6 +1346,8 @@ export const en = {
   "workbench.txAcceptedBytesPerSecond": "Accepted send rate",
   "workbench.metricUnavailable": "Unavailable",
   "workbench.lineErrors": "Driver line error reports",
+  "workbench.lineReportScope":
+    "Counts reset on reconnect. The driver may combine multiple errors into one report.",
   "workbench.lineFraming": "Framing",
   "workbench.lineParity": "Parity",
   "workbench.lineOverrun": "Hardware overrun",

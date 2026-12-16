@@ -247,9 +247,12 @@ async fn metrics_are_shared_and_count_only_unique_final_accepted_and_unknown_ran
 
 // Break caught: reconnect resets totals, starts duration before native open, or keeps duration running after disconnect.
 #[tokio::test]
-async fn reconnect_preserves_totals_and_restarts_only_connection_duration() {
+async fn reconnect_preserves_session_totals_but_replaces_driver_reports_and_duration() {
     let h = Harness::new().await;
+    let old = LineErrorSource::default();
+    *h.probe.line_reports.lock().unwrap() = Some(old.clone());
     let first = h.open("observability-reconnect").await;
+    old.lock().unwrap().framing = 7.into();
     h.send(&first).await;
     h.clock.advance_ms(750);
     h.probe.read_fails.store(true, Ordering::SeqCst);
@@ -257,17 +260,24 @@ async fn reconnect_preserves_totals_and_restarts_only_connection_duration() {
     let disconnected = metrics(&h, &h.actor, &first).await;
     assert_eq!(disconnected["connectionDurationMs"], "750");
     assert_eq!(disconnected["rxReadErrors"], "1");
+    assert_eq!(disconnected["lineErrorReports"]["framing"], "7");
     h.clock.advance_ms(2250);
     assert_eq!(
         metrics(&h, &h.actor, &first).await["connectionDurationMs"],
         "750"
     );
     h.probe.read_fails.store(false, Ordering::SeqCst);
+    let next = LineErrorSource::default();
+    *h.probe.line_reports.lock().unwrap() = Some(next.clone());
     let second = h.open("observability-reconnect").await;
+    old.lock().unwrap().framing = 8.into();
+    next.lock().unwrap().parity = 2.into();
     assert_eq!(first.id, second.id);
     assert_ne!(first.session_epoch, second.session_epoch);
     h.clock.advance_ms(20);
     let reconnected = metrics(&h, &h.actor, &second).await;
+    assert_eq!(reconnected["lineErrorReports"]["framing"], "0");
+    assert_eq!(reconnected["lineErrorReports"]["parity"], "2");
     assert_eq!(reconnected["txAcceptedBytes"], "5");
     assert_eq!(reconnected["rxReadErrors"], "1");
     assert_eq!(reconnected["connectionDurationMs"], "20");
@@ -280,6 +290,15 @@ async fn reconnect_preserves_totals_and_restarts_only_connection_duration() {
         )
         .await;
     assert_eq!(stale.unwrap_err().code, "EPOCH_MISMATCH");
+
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    support::until(|| h.probe.closes.load(Ordering::SeqCst) == 2).await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+    *h.probe.line_reports.lock().unwrap() = None;
+    let third = h.open("observability-reconnect").await;
+    let unsupported = metrics(&h, &h.actor, &third).await;
+    assert!(unsupported.get("lineErrorReports").is_none());
+    assert_eq!(unsupported["rxReadErrors"], "2");
     h.host.shutdown().await.unwrap();
 }
 

@@ -1230,6 +1230,8 @@ export const zhCN = {
   "workbench.txAcceptedBytesPerSecond": "接纳发送速率",
   "workbench.metricUnavailable": "不可用",
   "workbench.lineErrors": "驱动线路错误报告次数",
+  "workbench.lineReportScope":
+    "重新连接后从零计数。驱动可能将多次错误合并为一次报告。",
   "workbench.lineFraming": "帧格式错误",
   "workbench.lineParity": "奇偶校验错误",
   "workbench.lineOverrun": "硬件溢出",

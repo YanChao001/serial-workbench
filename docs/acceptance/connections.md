@@ -182,11 +182,12 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 线路错误统计（LINE-14）
 
-从底栏打开「运行状态」，查看当前连接的驱动线路错误报告。支持该能力的原生串口分别显示帧格式、奇偶校验、硬件接收溢出、接收缓冲区溢出和 BREAK。Windows 显示各标志的报告次数，驱动可能合并同类错误。Linux 显示连接以来驱动计数的增量。零次表示尚未观察到该类错误。无报告源显示不可用。读写错误、协议 CRC、仪器测量分别记录。
+从底栏打开「运行状态」，查看当前连接的驱动线路错误报告。支持该能力的原生串口分别显示帧格式、奇偶校验、硬件接收溢出、接收缓冲区溢出和 BREAK。Windows 显示各标志的报告次数，驱动可能合并同类错误。Linux 显示连接以来驱动计数的增量。零次表示尚未观察到该类错误。报告随连接重新计数，收发总量与读写错误按会话累计。无报告源显示不可用。读写错误、协议 CRC、仪器测量分别记录。
 
 - 用 `cargo test --locked -p serial-workbench-host --lib driver_reports` 检查模拟标志、饱和、重新打开清零及溢出错误。用 `--test session_observability` 检查查询不采样、不清零，不影响会话累计量。
 - 用 `cargo test --locked -p serial-workbench-host --lib linux_line_reports` 核对历史基线、各字段增量、采样失败、回绕和计数重置。Linux 另测不支持查询的描述符。托管 PTY 和当前 macOS 后端不提供线路计数。
-- `m1b-observability.spec.ts` 验证窄窗、零值、不可用及大整数。Windows 和 Linux 实机待核对驱动与仪器记录。Linux 还需在错误发生后重新连接，确认上次累计量未带入新会话。
+- `session_observability` 使用同一会话连续打开三次。首代断开后仍可查看最后报告，第二代忽略旧来源的晚到更新，第三代没有报告源时省略计数。[Linux 原生检查](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915)已覆盖不支持计数查询的描述符和独立增量。
+- `m1b-observability.spec.ts` 验证窄窗、连接范围说明、零值、不可用及大整数。Windows 和 Linux 实机待核对驱动与仪器记录。Linux 还需在错误发生后重新连接，确认上次累计量未带入新会话。
 
 ## 连接类型与能力（CONN-15）
 

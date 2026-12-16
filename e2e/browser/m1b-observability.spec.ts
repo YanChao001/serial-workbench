@@ -716,6 +716,9 @@ for (const theme of ["light", "dark"] as const)
     await expect(
       metrics.getByText(en["workbench.lineErrors"], { exact: true }),
     ).toBeVisible();
+    await expect(
+      metrics.getByText(en["workbench.lineReportScope"]),
+    ).toHaveCount(0);
     const host = dialog.getByRole("region", {
       name: en["workbench.metrics"],
       exact: true,
@@ -865,6 +868,9 @@ test("driver line reports distinguish zero from missing data in a narrow window"
   });
   const reports = metricValue(metrics, en["workbench.lineErrors"]);
   await reports.scrollIntoViewIfNeeded();
+  await expect(
+    reports.getByText(en["workbench.lineReportScope"]),
+  ).toBeVisible();
   await expect(reports.getByText("0", { exact: true })).toBeVisible();
   await expect(reports.getByTitle(lineErrorReports.breakSignal)).toHaveText(
     "9,007,199,254,740,993",

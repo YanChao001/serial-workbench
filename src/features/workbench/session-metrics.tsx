@@ -169,6 +169,11 @@ export function SessionMetricsView({
                     </span>
                   ))
                 : labels.metricUnavailable}
+              {reports && (
+                <span className="mt-1 block text-left text-xs whitespace-normal text-muted-foreground">
+                  {labels.lineReportScope}
+                </span>
+              )}
             </dd>
           </div>
           <div>
