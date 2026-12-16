@@ -36,6 +36,8 @@
 
 **按依赖选任务。** 先按[持续开发目标](#持续开发目标)选择可交付功能，再按下表核对依赖，用[专项验收](./acceptance.md)确认已有覆盖。前置能力已满足时直接进入下一项。因本版范围或依赖调整顺序时，在任务中说明原因和前置验证结果。
 
+**手工录制复验。** [#817](https://github.com/YanChao001/serial-workbench/pull/817)（`test/paired-recording-receipt`）已通过 42 项工作流和管道测试。[四目标配对](https://github.com/YanChao001/serial-workbench/actions/runs/49849129712)使用 `55c7a0ef`，待逐平台核对 `paired/receipt.json` 的 `manualRecording` 和独立 Raw 写入。缺失时先看 `failure-receipt.json`，修复后重验，原 `--fut-08` 结果仅证明配对。
+
 **当前接续点。** 真实 Host、内存对端与无头浏览器已连通下列流程。
 
 - [打开回执](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)按设备、会话、代次和修订核对。目录按本轮候选行回填身份，提供方重复使用临时 ID 时仍按各自指纹匹配。晚到的结果不能恢复旧权限或重新接入已关闭的会话。两个设备即使共用同一插件也应持有独立会话，拒绝同代跨设备回执。关闭后保留已收数据，不重开原始流。
