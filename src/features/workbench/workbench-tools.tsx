@@ -616,6 +616,7 @@ export function WorkbenchTools({
                 key={documentKey}
                 base={base}
                 value={editorDocument}
+                initialFileActionsOpen={context.openWorkspaceFiles}
                 initialSelectedViewId={context.selectedViewId}
                 devices={host.state.devices.map((device) => ({
                   value: device.deviceId,

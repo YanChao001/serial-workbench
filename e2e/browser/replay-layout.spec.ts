@@ -2333,9 +2333,63 @@ for (const options of [
   );
 }
 
-test("keeps interactive recorded sends on the simulated peer and clears responses on lost access", async ({
+async function selectReplayCommand(page: Page, name: string) {
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("combobox");
+  await expect(search).toBeFocused();
+  await search.fill(name);
+  await expect(
+    palette.getByRole("option", { name, exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
+}
+
+test("quick actions open the chosen read-only replay without serial writes", async ({
   page,
-}, info) => {
+}) => {
+  function recording(id: string): ReplayLayoutFixture {
+    return {
+      session: { ...session(id), readOnly: true },
+      files: {},
+      page: {
+        records: [],
+        readerGeneration: "1",
+        nextRecord: "1",
+        atEnd: true,
+      },
+    };
+  }
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    replay: recording("replay-existing"),
+    replayPeer: recording("replay-selected"),
+  });
+  await page.goto("./#/");
+  await expect(
+    page.getByRole("button", { name: "Workspace menu" }),
+  ).toBeEnabled();
+  await selectReplayCommand(page, "Open replay");
+  await page
+    .getByRole("region", { name: "Replay", exact: true })
+    .getByRole("button", { name: "Read replay" })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.queryInputs
+          .filter(({ actionId }) => actionId === "replay.read")
+          .map(({ target }) => target.id),
+      ),
+    )
+    .toEqual(["replay-selected"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+async function seedRecordedPeer(page: Page) {
   await page.setViewportSize({ width: 420, height: 660 });
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
@@ -2599,6 +2653,34 @@ test("keeps interactive recorded sends on the simulated peer and clears response
       receiptJson: JSON.stringify(operation(crypto.randomUUID())),
     },
   );
+}
+
+test("quick actions open the simulated peer without serial writes", async ({
+  page,
+}) => {
+  await seedRecordedPeer(page);
+  await selectReplayCommand(page, "Simulate recorded peer");
+  await expect(
+    page.getByRole("tab", {
+      name: "Recorded peer · controller.swbc",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page
+      .getByRole("region", { name: "Recorded peer", exact: true })
+      .getByRole("textbox", { name: "Input HEX" }),
+  ).toBeVisible();
+  await expect(page.locator(".workbench-send")).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("keeps interactive recorded sends on the simulated peer and clears responses on lost access", async ({
+  page,
+}, info) => {
+  await seedRecordedPeer(page);
   await page
     .getByRole("button", { name: "Workspace menu", exact: true })
     .click();

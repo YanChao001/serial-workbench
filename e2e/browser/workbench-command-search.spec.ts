@@ -79,3 +79,38 @@ test("控制线入口随会话解锁，未连接时说明原因", async ({ page 
     [],
   );
 });
+
+test("searching for workspace export opens the file menu without writing a file", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  const menu = page.getByRole("button", { name: "Workspace menu" });
+  await expect(menu).toBeEnabled();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  await palette.getByRole("combobox").fill("Export workspace file");
+  await expect(
+    palette.getByRole("option", { name: "Workspace · Files" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  const files = page.getByRole("dialog", { name: "Files", exact: true });
+  await expect(
+    files.getByRole("button", { name: "Export workspace file" }),
+  ).toBeVisible();
+  await expect(files.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(files).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Files", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter((call) =>
+        call.actionId.startsWith("workspace.export"),
+      ),
+    ),
+  ).toEqual([]);
+});

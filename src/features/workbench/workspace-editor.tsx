@@ -211,6 +211,7 @@ export type WorkspaceEditorLabels = {
 export type WorkspaceEditorProps = {
   base: WorkspaceDocumentResult;
   value?: WorkspaceDocument;
+  initialFileActionsOpen?: boolean;
   initialSelectedViewId?: string;
   selectedViewId?: string;
   bindingNames?: Readonly<Record<string, string>>;
@@ -296,6 +297,7 @@ export function WorkspaceEditor(props: WorkspaceEditorProps) {
 function WorkspaceEditorDraft({
   base,
   value,
+  initialFileActionsOpen = false,
   initialSelectedViewId,
   selectedViewId,
   bindingNames,
@@ -329,7 +331,9 @@ function WorkspaceEditorDraft({
   const addViewButton = useRef<HTMLButtonElement>(null);
   const workspaceNameInput = useRef<HTMLInputElement>(null);
   const removedLastView = useRef(false);
-  const [fileActionsOpen, setFileActionsOpen] = useState(false);
+  const [fileActionsOpen, setFileActionsOpen] = useState(
+    initialFileActionsOpen,
+  );
   const [exportOpen, setExportOpen] = useState(false);
   const [local, setLocal] = useState(base.document.value);
   const [localSelection, setLocalSelection] = useState(

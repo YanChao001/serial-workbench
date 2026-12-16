@@ -92,6 +92,7 @@ export function WorkbenchConnection({
   labels,
   toolLabels,
   workspaceName,
+  hasWorkspace,
   devices,
   deviceId,
   deviceListOpen,
@@ -145,6 +146,7 @@ export function WorkbenchConnection({
   labels: WorkbenchLabels;
   toolLabels: WorkspaceLayoutProps["toolLabels"];
   workspaceName: string;
+  hasWorkspace: boolean;
   devices: readonly DeviceDescriptor[];
   deviceId: string;
   deviceListOpen: boolean;
@@ -179,7 +181,13 @@ export function WorkbenchConnection({
   toolsAvailable: boolean;
   onDeviceChange: (id: string, preset?: ConnectionPreset) => void;
   onTool: (
-    tool: WorkbenchTool | "tasks" | "metrics" | "logs" | "sendHistory",
+    tool:
+      | WorkbenchTool
+      | "workspaceFiles"
+      | "tasks"
+      | "metrics"
+      | "logs"
+      | "sendHistory",
     returnPoint?: HTMLElement | null,
   ) => void;
   onOpen: () => void;
@@ -242,13 +250,41 @@ export function WorkbenchConnection({
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const menuOpensDialog = useRef(false);
   const register = useContext(CommandsContext)?.register;
+  // 回放回调随工作台刷新；只有入口或权限变化才更新命令目录。
+  const replayActions = useRef({ onReplay, onReplayPeer });
+  useLayoutEffect(() => {
+    replayActions.current = { onReplay, onReplayPeer };
+  }, [onReplay, onReplayPeer]);
+  const canReplayPeer = !!onReplayPeer;
+  const replayTools = useMemo(
+    () => [
+      {
+        id: "openReplay",
+        label: labels.openReplay,
+        icon: Play,
+        enabled: canReplay,
+        open: () => replayActions.current.onReplay(menuTrigger.current),
+      },
+      ...(canReplayPeer
+        ? [
+            {
+              id: "replayPeer",
+              label: t("workbench.replayPeer.open"),
+              icon: Clapperboard,
+              enabled: true,
+              open: () => replayActions.current.onReplayPeer?.(),
+            },
+          ]
+        : []),
+    ],
+    [canReplay, canReplayPeer, labels.openReplay, t],
+  );
   const lanTools = useMemo(() => {
     const entries: {
       id: string;
       label: string;
       icon: LucideIcon;
       open: (trigger: HTMLButtonElement | null) => void;
-      keywords?: string[];
     }[] = [];
     if (lan)
       entries.push({
@@ -263,26 +299,29 @@ export function WorkbenchConnection({
         label: t("lanRecording.title"),
         icon: ScrollText,
         open: onSharedRecordings,
-        keywords: canReplay ? [labels.openReplay] : undefined,
       });
     return entries;
-  }, [lan, onSharedRecordings, t, canReplay, labels.openReplay]);
+  }, [lan, onSharedRecordings, t]);
   // 失联时仍可打开连接选择器，录制目录则只属于当前远端。
   useLayoutEffect(() => {
-    if (!register || !lanTools.length) return;
+    if (!register) return;
+    const commands = [
+      ...lanTools,
+      ...replayTools.filter((item) => item.enabled),
+    ];
+    if (!commands.length) return;
     return registerScopedCommands(
       register,
-      lanTools.map(({ id, label, icon, open, keywords }) => ({
+      commands.map(({ id, label, icon, open }) => ({
         id: "workbench:" + id,
         group: "tools",
         labelKey: "commands.groupTools",
         label,
         icon,
-        keywords,
         run: () => open(menuTrigger.current),
       })),
     );
-  }, [register, lanTools, connectionScope]);
+  }, [register, lanTools, replayTools, connectionScope]);
   type Tool = Parameters<typeof onTool>[0];
   const menuTools = useMemo(() => {
     const items: { tool: Tool; label: string; icon?: LucideIcon }[] = [];
@@ -333,6 +372,13 @@ export function WorkbenchConnection({
       if (label) entries.push({ tool, label, unavailableReason });
     }
     add("workspace", toolLabels.workspace);
+    if (hasWorkspace)
+      add(
+        "workspaceFiles",
+        toolLabels.workspace +
+          " · " +
+          t("workbench.tools.workspaceFileActions"),
+      );
     add("devices", toolLabels.devices);
     add("captureTools", toolLabels.captureTools);
     if (!recordedPeer) {
@@ -359,6 +405,15 @@ export function WorkbenchConnection({
         label,
         icon,
         unavailableReason,
+        keywordKeys:
+          tool === "workspaceFiles"
+            ? [
+                "workbench.tools.import",
+                "workbench.tools.exportWorkspaceFile",
+                "workbench.configuration.export",
+                "workbench.tools.manageExperimentPackages",
+              ]
+            : undefined,
         run: () => onTool(tool, menuTrigger.current),
       })),
     );
@@ -367,6 +422,7 @@ export function WorkbenchConnection({
     connectionScope,
     toolsAvailable,
     toolLabels,
+    hasWorkspace,
     menuTools,
     recordedPeer,
     readOnly,
@@ -791,22 +847,20 @@ export function WorkbenchConnection({
               {label}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuItem
-            disabled={!canReplay}
-            onSelect={() => {
-              if (onSharedRecordings) menuOpensDialog.current = true;
-              onReplay(menuTrigger.current);
-            }}
-          >
-            <Play aria-hidden="true" />
-            {labels.openReplay}
-          </DropdownMenuItem>
-          {onReplayPeer && (
-            <DropdownMenuItem onSelect={onReplayPeer}>
-              <Clapperboard aria-hidden="true" />
-              {t("workbench.replayPeer.open")}
+          {replayTools.map(({ id, label, icon: Icon, enabled, open }) => (
+            <DropdownMenuItem
+              key={id}
+              disabled={!enabled}
+              onSelect={() => {
+                if (id === "openReplay" && onSharedRecordings)
+                  menuOpensDialog.current = true;
+                open();
+              }}
+            >
+              <Icon aria-hidden="true" />
+              {label}
             </DropdownMenuItem>
-          )}
+          ))}
           {canReplayTransmit && (
             <DropdownMenuItem
               disabled={!toolsAvailable}
