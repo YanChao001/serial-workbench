@@ -10,7 +10,7 @@ import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
-import { canWriteSession } from "./session-write";
+import { canWriteSession, sessionWriteConflict } from "./session-write";
 import type {
   HostContextValue,
   HostInvocation,
@@ -385,7 +385,11 @@ export function RepeatSendTool({
       )}
       {blocked && (
         <p className="text-sm text-muted-foreground">
-          {t(blockedLabels[session.txGate])}
+          {t(
+            sessionWriteConflict(session) === "configurationTrial"
+              ? "nativeError.configurationTrial"
+              : blockedLabels[session.txGate],
+          )}
         </p>
       )}
       {!actionId && (

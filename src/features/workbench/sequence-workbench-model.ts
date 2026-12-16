@@ -5,7 +5,7 @@ import {
   type SessionSnapshot,
   type Target,
 } from "@serial-workbench/contracts";
-import { requireNoFileProtocol } from "./session-write";
+import { requireNoWriteConflict } from "./session-write";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { matchesSessionOperation, sameTarget } from "@/lib/host-target";
@@ -130,7 +130,7 @@ export async function readWritableAutomationSession(
   )
     throw { code: "AUTOMATION_SESSION_CHANGED" };
   const current = result.value;
-  requireNoFileProtocol(current);
+  requireNoWriteConflict(current);
   if (
     current.state !== "open" ||
     current.readOnly ||

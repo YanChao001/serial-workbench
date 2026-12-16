@@ -303,6 +303,11 @@ impl<T> OwnerReply<T> {
         }
     }
 }
+enum ConfigurationAdmission {
+    Client(Box<BackendAdmission>),
+    Restore { lease_id: Id, session_epoch: U64 },
+}
+
 enum BackendCommand {
     SampleInputs(InputSample),
     Drain(
@@ -318,7 +323,7 @@ enum BackendCommand {
     ),
     Configure(
         SerialConfiguration,
-        BackendAdmission,
+        ConfigurationAdmission,
         oneshot::Sender<OwnerReply<ConfigApplication>>,
         mpsc::Receiver<()>,
     ),
@@ -1742,6 +1747,28 @@ impl Session {
         config: SerialConfiguration,
         admission: BackendAdmission,
     ) -> HostResult<ConfigurationChange> {
+        self.submit_configuration(config, ConfigurationAdmission::Client(Box::new(admission)))
+            .await
+    }
+    pub(crate) async fn restore_trial_configuration(
+        &self,
+        config: SerialConfiguration,
+        lease: &Lease,
+    ) -> HostResult<ConfigurationChange> {
+        self.submit_configuration(
+            config,
+            ConfigurationAdmission::Restore {
+                lease_id: lease.lease_id.clone(),
+                session_epoch: lease.session_epoch,
+            },
+        )
+        .await
+    }
+    async fn submit_configuration(
+        &self,
+        config: SerialConfiguration,
+        admission: ConfigurationAdmission,
+    ) -> HostResult<ConfigurationChange> {
         let (send, receive) = oneshot::channel();
         let (resume, resumed) = mpsc::sync_channel(1);
         self.sender
@@ -2384,7 +2411,30 @@ fn owner_loop(
                         "Pending I/O owns the configuration boundary",
                     ))
                 } else {
-                    admission.begin(&snapshot, clock.as_ref(), false)
+                    match admission {
+                        ConfigurationAdmission::Client(client) => {
+                            client.begin(&snapshot, clock.as_ref(), false)
+                        }
+                        ConfigurationAdmission::Restore {
+                            lease_id,
+                            session_epoch,
+                        } => {
+                            // Only the same revoking lease may restore its saved configuration.
+                            if snapshot.lock().is_ok_and(|state| {
+                                state.state == SessionState::Open
+                                    && state.session_epoch == session_epoch
+                                    && state.lease.as_ref().is_some_and(|lease| {
+                                        lease.lease_id == lease_id
+                                            && lease.kind == LeaseKind::ConfigurationTrial
+                                            && lease.state == LeaseState::Revoking
+                                    })
+                            }) {
+                                Ok(())
+                            } else {
+                                Err(unavailable())
+                            }
+                        }
+                    }
                 };
                 if let Err(error) = admitted {
                     let _ = send.send(OwnerReply::NotStarted(error));

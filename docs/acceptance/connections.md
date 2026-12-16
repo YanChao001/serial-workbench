@@ -216,7 +216,9 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 - 运行 `node --test scripts/baud-sync.test.mjs` 核对 9600、115200、反相 VCD、缺口、冲突和取消。1 MHz 采样下的 115200 和 117600 波特长串应分别保留完整 100 帧，按首末边沿计算速率。`pnpm test:ui e2e/browser/uart-waveform.spec.ts` 验证选文件、测量、手动应用与随包解码。
 - 执行 `pnpm plugin-sdk:fixture`，设置固定 Node 的 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_waveform_measures_sync -- --ignored --nocapture`。Windows 隔离 Host 已验证安装、选定文件内容核对、两帧 VCD 测得 100000 波特、重试复用原任务、历史不留原始波形和撤权后拒读报告与回执。
 
-受控样本只验离线流程。另验真实采样时钟误差和在线候选轮试，含停止与恢复原配置。
+在线轮试的[临时配置租约](../contracts/stream-and-operations-v0.md#会话与租约)用 `cargo test --locked -p serial-workbench-host --test control_state configuration_trial` 验证。脚本化对端从 9600 切换到 115200，试探时携带租约发送必须零写入。分别在释放、取消、到期和撤权后核对同代恢复、两条配置边界与写入权限。恢复读回不全时租约结果未知，发送保持隔离。
+
+下一步从连接配置确认候选列表，按每次配置边界后的同修订 RX 识别连续同步串，验证冲突、停止和手动应用。真实采样时钟与线路另验。
 
 ## BLE UART 模拟（NET-12、CONN-13）
 

@@ -2192,7 +2192,8 @@ export type ExperimentRun = {
   settledAt: Timestamp;
 };
 
-export type ExplicitLeaseKind = "transaction" | "exclusive" | "file_protocol";
+export type ExplicitLeaseKind =
+  "transaction" | "exclusive" | "file_protocol" | "configuration_trial";
 
 export type FavoritesSaveParams = {
   bindingIds: Id[];
@@ -3754,7 +3755,11 @@ export type LeaseAcquireParams = {
 };
 
 export type LeaseKind =
-  "ordinary" | "transaction" | "exclusive" | "file_protocol";
+  | "ordinary"
+  | "transaction"
+  | "exclusive"
+  | "file_protocol"
+  | "configuration_trial";
 
 export type LeaseReleaseParams = {
   leaseId: Id;

@@ -480,6 +480,7 @@ export type WorkbenchLabels = {
   | "lineBreak"
   | "emptyDraft"
   | "sendLimit"
+  | "configurationTrial"
   | "fileProtocolConflict"
   | "sendNotAllowed"
   | "streamUnavailable"

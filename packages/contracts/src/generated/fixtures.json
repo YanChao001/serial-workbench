@@ -16369,6 +16369,16 @@
       "value": "exclusive"
     },
     {
+      "name": "lease-kind-file_protocol",
+      "schema": "LeaseKind",
+      "value": "file_protocol"
+    },
+    {
+      "name": "lease-kind-configuration_trial",
+      "schema": "LeaseKind",
+      "value": "configuration_trial"
+    },
+    {
       "name": "explicit-lease-kind-transaction",
       "schema": "ExplicitLeaseKind",
       "value": "transaction"
@@ -16377,6 +16387,16 @@
       "name": "explicit-lease-kind-exclusive",
       "schema": "ExplicitLeaseKind",
       "value": "exclusive"
+    },
+    {
+      "name": "explicit-lease-kind-file_protocol",
+      "schema": "ExplicitLeaseKind",
+      "value": "file_protocol"
+    },
+    {
+      "name": "explicit-lease-kind-configuration_trial",
+      "schema": "ExplicitLeaseKind",
+      "value": "configuration_trial"
     },
     {
       "name": "lease-state-active",

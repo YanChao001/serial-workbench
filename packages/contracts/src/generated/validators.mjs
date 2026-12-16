@@ -14918,7 +14918,13 @@ function validate532(
   return errors === 0;
 }
 var schema158 = {
-  enum: ["ordinary", "transaction", "exclusive", "file_protocol"],
+  enum: [
+    "ordinary",
+    "transaction",
+    "exclusive",
+    "file_protocol",
+    "configuration_trial",
+  ],
   type: "string",
 };
 function validate535(
@@ -14935,7 +14941,8 @@ function validate535(
     data === "ordinary" ||
     data === "transaction" ||
     data === "exclusive" ||
-    data === "file_protocol"
+    data === "file_protocol" ||
+    data === "configuration_trial"
   )) {
     const err1 = __swbError_enum(instancePath, "#", schema158.enum);
     vErrors = __swbAppend(vErrors, err1);
@@ -33810,7 +33817,7 @@ function validate1149(
 }
 var validateExplicitLeaseKind = validate1155;
 var schema343 = {
-  enum: ["transaction", "exclusive", "file_protocol"],
+  enum: ["transaction", "exclusive", "file_protocol", "configuration_trial"],
   type: "string",
 };
 function validate1155(
@@ -33826,7 +33833,8 @@ function validate1155(
   if (!(
     data === "transaction" ||
     data === "exclusive" ||
-    data === "file_protocol"
+    data === "file_protocol" ||
+    data === "configuration_trial"
   )) {
     const err1 = __swbError_enum(instancePath, "#", schema343.enum);
     vErrors = __swbAppend(vErrors, err1);
@@ -58110,7 +58118,8 @@ function validate1954(
     data === "ordinary" ||
     data === "transaction" ||
     data === "exclusive" ||
-    data === "file_protocol"
+    data === "file_protocol" ||
+    data === "configuration_trial"
   )) {
     const err1 = __swbError_enum(instancePath, "#", schema158.enum);
     vErrors = __swbAppend(vErrors, err1);

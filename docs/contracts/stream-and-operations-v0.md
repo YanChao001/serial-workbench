@@ -10,18 +10,22 @@
 
 Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevision,state,configuration,readOnly,txGate,controlState,capabilities,reconnect?,lease?`。`state=closed|opening|open|disconnected|closing`；打开成功进入 open 并发布新 sessionEpoch，失败回 closed/disconnected 且保存稳定错误。连接重开先完成上代关闭/清线结算，再递增代次，不自动重放旧队列。`txGate=ready|configuration_pending|control_unknown|closing|disconnected`；gate 非 ready 拒绝新 TX。capabilities 按真实后端声明字段配置、信号、队列、drain、purge、有限 BREAK、流控、时间精度与报文语义；不支持的能力返回 UNSUPPORTED_CAPABILITY，不伪造成功。
 
-普通发送也经过仲裁，但无需独占持有整个观察会话。Host 为单次普通动作创建内部 `ordinary` 调度占用，确保一次 TX 提交的字节不与其他发送穿插；其余调用者只能观察/排队。显式租约类型为 `transaction`（发出至响应/超时全过程）、`exclusive`（传输/工具任务全过程）和 `file_protocol`（文件协议全过程）。显式租约彼此互斥，阻止普通 TX、配置和控制线插入。观察者和 reader 不获得写权。
+普通发送也经过仲裁，但无需独占持有整个观察会话。Host 为单次普通动作创建内部 `ordinary` 调度占用，确保一次 TX 提交的字节不与其他发送穿插；其余调用者只能观察/排队。显式租约类型为 `transaction`（发出至响应/超时全过程）、`exclusive`（传输/工具任务全过程）、`file_protocol`（文件协议全过程）和 `configuration_trial`（临时配置）。显式租约彼此互斥，阻止普通 TX、配置和控制线插入。观察者和 reader 不获得写权。
 
-`Lease={leaseId,sessionId,sessionEpoch,actorId,ownerOperationId,kind,state,executionMode,expiresAtMonoNs}`，kind 为 `ordinary|transaction|exclusive|file_protocol`，state 为 `active|revoking|released|expired`。`expiresAtMonoNs` 是资源 Host 的单调时钟 U64，不可拿 A 的时钟比较 B 的期限。Lease 由 Host 创建，不能客户端自造。
+`Lease={leaseId,sessionId,sessionEpoch,actorId,ownerOperationId,kind,state,executionMode,expiresAtMonoNs}`，kind 为 `ordinary|transaction|exclusive|file_protocol|configuration_trial`，state 为 `active|revoking|released|expired`。`expiresAtMonoNs` 是资源 Host 的单调时钟 U64，不可拿 A 的时钟比较 B 的期限。Lease 由 Host 创建，不能客户端自造。
 
 | 动作 ID            | params                                                               | 结果/语义                                                                                    |
 | ------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `device.open`      | `configuration: SerialConfiguration`，可选 `binding,transportParams` | `sessionId,sessionEpoch,revision,reused: boolean,recentError?`；相同资源/config 并发只开一次 |
 | `session.close`    | 空对象                                                               | 等待句柄、在途写入及清线结算后返回最终 session 状态                                          |
-| `lease.acquire`    | `kind: transaction\|exclusive\|file_protocol,ttlMs: U64`             | Lease；需要 device.modify；目标 epoch 与 txGate 检查                                         |
+| `lease.acquire`    | `kind: transaction\|exclusive\|file_protocol\|configuration_trial,ttlMs: U64`             | Lease；需要 device.modify；目标 epoch 与 txGate 检查                                         |
 | `lease.renew`      | `leaseId,ttlMs`                                                      | 当前 Lease；只允许同 actor/owner 与 active 租约，不能续活已失效租约                          |
 | `lease.release`    | `leaseId`                                                            | 先结算在途工作，再 released；未完成清线不释放为可写                                          |
 | `session.takeover` | `actorId,reason: user`                                               | 由有控制管理权限的用户操作，撤销指定 actor 对该会话的修改权并返回结算状态                    |
+
+临时配置租约要求 `lease.acquire` 携带当前 `expectedRevision`，仅用于支持在线改参的会话。取得活动租约后重新读取会话修订，每次 `session.configure` 携带该修订与租约 ID。租约不能用于发送。调用方须等待改参终态，按完整字段读回和 `txGate` 判断实际效果。
+
+释放、取消、到期或撤权时，Host 等待该租约的在途操作结算，再恢复同一代会话的原配置。未改参时跳过恢复。恢复的配置边界引用原 `lease.acquire` 操作。调用方需核对租约终态和会话快照；恢复无法确认时为 `unknown`，并以 `control_unknown` 隔离发送。设备断开后不对新代次补写。
 
 接管撤销指定 actor 对该 session 代次的 `device.modify`，取消并等待其排队、执行和持租操作真实结算，其他 actor 的任务继续。接管按已认证的 actor 寻址。对于 LAN 转发身份，B 保留同一配对内的客户端级撤权，重连仍按该规则验权。B 可在共享操作权限内向该附着返回的 `clientId` 明确重新授权。重新获准后用新编号发起写入。重复提交已接纳的旧编号返回原回执。
 

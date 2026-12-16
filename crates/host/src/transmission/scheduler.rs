@@ -26,6 +26,7 @@ pub(super) struct Runtime {
     pub lease: Arc<Mutex<Option<Lease>>>,
     pub(super) file_protocol: Mutex<Option<super::file_protocol::FileProtocolMark>>,
     pub lease_transition: tokio::sync::Mutex<()>,
+    pub trial_origin: Mutex<Option<(U64, SerialConfiguration)>>,
     pub closing: AtomicBool,
 }
 pub(super) struct QueueReservation {

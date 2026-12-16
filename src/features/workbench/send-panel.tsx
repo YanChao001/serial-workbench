@@ -108,7 +108,7 @@ import {
 } from "@/lib/text-encoding";
 import { useTextEncoding } from "@/hooks/use-text-encoding";
 import { bytesToBase64 } from "@/lib/base64";
-import { canWriteSession, fileProtocolOwnsSession } from "./session-write";
+import { canWriteSession, sessionWriteConflict } from "./session-write";
 import type {
   HostContextValue,
   SendSourceMetadata,
@@ -620,6 +620,7 @@ export function SendPanel({
   useLayoutEffect(() => {
     admissionVersion.current++;
   }, [sessionScope, session?.revision, disabled, lineInput]);
+  const conflict = session && sessionWriteConflict(session);
   const disabledReason = closing
     ? labels.closing
     : draftReadOnly
@@ -632,8 +633,8 @@ export function SendPanel({
             ? labels.readOnly
             : session.txGate !== "ready"
               ? workbenchStatus(session.txGate, labels)
-              : fileProtocolOwnsSession(session)
-                ? labels.fileProtocolConflict
+              : conflict
+                ? labels[conflict]
                 : permissionAllowed === false &&
                     (preview.prepared?.byteLength ?? 0) > 0
                   ? labels.sendNotAllowed

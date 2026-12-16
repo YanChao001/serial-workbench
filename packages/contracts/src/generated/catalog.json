@@ -27523,7 +27523,13 @@
             "type": "object"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -33425,7 +33431,13 @@
             "type": "object"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -43672,7 +43684,13 @@
             "type": "object"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -49361,7 +49379,13 @@
             "type": "object"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -50110,7 +50134,13 @@
             "type": "object"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -54119,7 +54149,13 @@
             "type": "object"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -54466,7 +54502,12 @@
             "type": "string"
           },
           "ExplicitLeaseKind": {
-            "enum": ["transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           }
         },
@@ -54496,7 +54537,13 @@
             "type": "string"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -54605,7 +54652,13 @@
             "type": "string"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {
@@ -54704,7 +54757,13 @@
             "type": "string"
           },
           "LeaseKind": {
-            "enum": ["ordinary", "transaction", "exclusive", "file_protocol"],
+            "enum": [
+              "ordinary",
+              "transaction",
+              "exclusive",
+              "file_protocol",
+              "configuration_trial"
+            ],
             "type": "string"
           },
           "LeaseState": {

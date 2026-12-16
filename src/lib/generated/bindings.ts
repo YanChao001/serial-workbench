@@ -4252,7 +4252,11 @@ export type Lease = {
 };
 
 export type LeaseKind =
-  "ordinary" | "transaction" | "exclusive" | "file_protocol";
+  | "ordinary"
+  | "transaction"
+  | "exclusive"
+  | "file_protocol"
+  | "configuration_trial";
 
 export type LeaseState = "active" | "revoking" | "released" | "expired";
 
