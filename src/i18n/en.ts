@@ -2972,6 +2972,8 @@ export const en = {
   "commandSequence.previewSend": "Send",
   "commandSequence.sequenceFiles": "File inputs",
   "commandSequence.bindSequenceFile": "Bind file for {name}",
+  "commandSequence.unbindSequenceFile": "Unbind file for {name}",
+  "commandSequence.unbindFile": "Unbind",
   "commandSequence.sequenceFileBound": "Bound to {name}",
   "commandSequence.sequenceFileRequired": "Choose a file before running.",
   "commandSequence.sequenceFileSmall":

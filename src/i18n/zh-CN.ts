@@ -2715,6 +2715,8 @@ export const zhCN = {
   "commandSequence.previewSend": "发送",
   "commandSequence.sequenceFiles": "文件输入",
   "commandSequence.bindSequenceFile": "为 {name} 绑定文件",
+  "commandSequence.unbindSequenceFile": "解除 {name} 的文件绑定",
+  "commandSequence.unbindFile": "解除绑定",
   "commandSequence.sequenceFileBound": "已绑定 {name}",
   "commandSequence.sequenceFileRequired": "运行前请选择文件。",
   "commandSequence.sequenceFileSmall": "请选择至少 {bytes} 字节的文件。",

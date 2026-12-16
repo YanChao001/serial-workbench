@@ -190,14 +190,32 @@ test("a long file step exports its range and runs only after a file is rebound",
     id: "replacement-file",
     revision: "2",
   };
+  const source = {
+    reference: sourceRef,
+    name: "replacement.bin",
+    length: "770",
+    mime: "application/octet-stream",
+  };
   await seedWorkbenchFixture(page, {
     automation: { action, state: "ready" },
-    transferSource: {
-      reference: sourceRef,
-      name: "replacement.bin",
-      length: "770",
-      mime: "application/octet-stream",
-    },
+    transferSource: source,
+    batchSources: [
+      source,
+      {
+        ...source,
+        name: "second.bin",
+        reference: { ...sourceRef, id: "second-file" },
+      },
+      source,
+      {
+        ...source,
+        name: "short.bin",
+        length: "768",
+        reference: { ...sourceRef, id: "short-file" },
+      },
+      source,
+      source,
+    ],
   });
   await selectSerial(page);
   const dialog = await openSequence(page);
@@ -248,10 +266,56 @@ test("a long file step exports its range and runs only after a file is rebound",
   await expect(run).toBeDisabled();
 
   await editor.fill(definition);
+  const bind = dialog.getByRole("button", {
+    name: "Bind file for recorded_file_1",
+    exact: true,
+  });
+  const bound = dialog.getByText("Bound to replacement.bin");
+  const pair = JSON.stringify({
+    version: 2,
+    steps: [file, { ...file, input: "recorded_file_2" }],
+  });
+  await editor.fill(pair);
+  await bind.click();
   await dialog
-    .getByRole("button", { name: "Bind file for recorded_file_1" })
+    .getByRole("button", { name: "Bind file for recorded_file_2", exact: true })
     .click();
-  await expect(dialog.getByText("Bound to replacement.bin")).toBeVisible();
+  await expect(run).toBeEnabled();
+  await dialog
+    .getByRole("button", { name: "Unbind file for recorded_file_1" })
+    .click();
+  await expect(dialog.getByText("Bound to second.bin")).toBeVisible();
+  await expect(run).toBeDisabled();
+  await dialog.getByRole("button", { name: "Save JSON" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.savedTextExports.at(-1)?.content,
+      ),
+    )
+    .toBe(pair);
+  await dialog.getByText("Bound to second.bin").scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("file-inputs.png") });
+  await editor.fill(definition);
+  await bind.click();
+  await expect(bound).toBeVisible();
+  await bind.click();
+  await expect(
+    dialog.getByText("Choose a file with at least 769 bytes."),
+  ).toBeVisible();
+  await expect(bound).toBeHidden();
+  await expect(run).toBeDisabled();
+  await bind.click();
+  await expect(bound).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Unbind file for recorded_file_1" })
+    .click();
+  await expect(bind).toBeFocused();
+  await expect(run).toBeDisabled();
+  await bind.click();
+  await expect(bound).toBeVisible();
+  await bind.click(); // Exhausted picker queue represents cancellation.
+  await expect(bound).toBeVisible();
   await expect(editor).toHaveValue(definition);
   await expect(run).toBeEnabled();
   const submissions = () =>
