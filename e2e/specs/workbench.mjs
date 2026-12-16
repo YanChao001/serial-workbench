@@ -884,6 +884,7 @@ export function workbenchChecks() {
             document.hasFocus() &&
             document.activeElement === field &&
             !!dialog &&
+            !document.querySelector('[data-slot="tooltip-content"]') &&
             getComputedStyle(dialog).opacity === "1" &&
             !dialog
               .getAnimations()

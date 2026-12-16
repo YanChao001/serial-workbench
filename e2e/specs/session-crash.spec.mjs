@@ -95,31 +95,51 @@ describe("Crash recovery on the real desktop", () => {
         "]";
       // The restored panes can resize after the recording toolbar first appears.
       await focusMainWindow();
-      let previous;
+      // 授权重新确认会替换同位置的按钮。等同一节点稳定跨过一轮有效期，只点击一次。
+      await browser.execute(() => {
+        delete window.recordingReady;
+      });
       await browser.waitUntil(
         async () => {
-          const bounds = await browser.execute((selector) => {
+          return browser.execute((selector) => {
             const button = document.querySelector(selector);
-            if (!button || button.disabled || !document.hasFocus()) return null;
+            if (!button || button.disabled || !document.hasFocus()) {
+              delete window.recordingReady;
+              return false;
+            }
             const { x, y, width, height } = button.getBoundingClientRect();
             const hit = document.elementFromPoint(
               x + width / 2,
               y + height / 2,
             );
-            return button.contains(hit)
-              ? [x, y, width, height].join(",")
-              : null;
+            if (!button.contains(hit)) {
+              delete window.recordingReady;
+              return false;
+            }
+            const bounds = [x, y, width, height].join(",");
+            const previous = window.recordingReady;
+            if (previous?.button !== button || previous.bounds !== bounds) {
+              window.recordingReady = {
+                button,
+                bounds,
+                since: performance.now(),
+              };
+              return false;
+            }
+            return performance.now() - previous.since >= 1000;
           }, triggerSelector);
-          const stable = bounds !== null && bounds === previous;
-          previous = bounds;
-          return stable;
         },
         { timeoutMsg: "Recording details button did not settle in view" },
       );
       // 仅记录真实点击和展开状态，失败时区分未命中、按钮替换与展开后关闭。
       await browser.execute((selector) => {
-        const button = document.querySelector(selector);
-        if (!button || !document.hasFocus())
+        const button = window.recordingReady?.button;
+        delete window.recordingReady;
+        if (
+          !button ||
+          button !== document.querySelector(selector) ||
+          !document.hasFocus()
+        )
           throw new Error(
             "Recording details lost focus or target before click",
           );
@@ -165,6 +185,7 @@ describe("Crash recovery on the real desktop", () => {
           return {
             events,
             sameTrigger: document.querySelector(selector) === button,
+            connected: button.isConnected,
           };
         };
       }, triggerSelector);
