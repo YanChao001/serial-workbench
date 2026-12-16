@@ -68,6 +68,8 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 - `pnpm test:ui e2e/browser/ansi-interactions.spec.ts -g "paired PTY|ANSI reports local"` 核对探测、调整、关闭与零发送。
 - 在 Unix 上用 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs` 验证真实 Host 的授权、代次、修订、忙端和独立从端读回。用 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests` 验证双向选择、零字节和旧实例失效。
 
+[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49738439090) 与 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49738476292) 在同一候选 `935e407c` 上通过上述两组原生测试。两端读回验证内核尺寸，应用重绘另见下文的 Vim 实测。
+
 **单次回复。** 开启键盘发送后，对端发来 `CSI 18 t` 时显示查询提示。点击「发送一次尺寸」按当时的行列回复一次。分片查询可识别，多余参数、历史重放和设备设置窗口的请求不能触发回复。撤销键盘授权、接收缺口或 TX 暂停后旧提示失效。用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "CSI 18t|size queries expire"` 复验。
 
 **持续上报。** 仅对已约定接收 CSI 行列报告的对端开启键盘发送和“发送 CSI 窗口尺寸”。当前尺寸显示为列 × 行，发送顺序是行、列。以 80 列 24 行为例，字节为 `ESC [ 8 ; 2 4 ; 8 0 t`（不含空格）。开启时及调整窗口稳定后发送，连续调整合并到最后一次。收到设备发来的窗口操作序列不自动修改窗口或回送。
