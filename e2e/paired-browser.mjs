@@ -426,7 +426,11 @@ try {
 
   stage = "pairing";
   browser = await chromium.launch({ headless: true });
-  page = await browser.newPage({ viewport: { width: 1240, height: 800 } });
+  // 单页快捷入口会在关闭首个页面时连同弹出的次窗一起关闭。
+  const pairedContext = await browser.newContext({
+    viewport: { width: 1240, height: 800 },
+  });
+  page = await pairedContext.newPage();
   // Fault injection keeps Chromium's real sockets, Origin and frames intact.
   await page.addInitScript(() => {
     const sockets = new Set();
@@ -1202,6 +1206,11 @@ try {
       path: join(output, "browser-takeover-requested.png"),
     });
     await page.close();
+    assert.equal(
+      otherWindow.isClosed(),
+      false,
+      "Closing a client must keep its sibling alive",
+    );
     page = otherWindow;
     await expect.poll(pendingTakeover).toBeUndefined();
     stage = "remaining-window-session";
