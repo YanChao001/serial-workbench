@@ -45,6 +45,10 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 另验只读拒绝、授权收发与回执、显式取消部分配置后的回读和发送限制。取消等待不代表设备操作已停止。[已有 CI](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915) 覆盖内置工具 schema 解析及 Node 动态命令、查询和撤权。第三方产品客户端兼容性留在 M3 契约冻结前核对，正文访问范围按 SEC-12 单验。
 
+#### 会话正文授权（SEC-12）
+
+在上述 stdio 专项的 `sdk_stdio_virtual_open_tx_raw_read_receipt_and_close` 中，保留设备操作权并撤回 Host 范围的读取权。发送接纳后，`stream.read` 应不可见，`operation.input` 和 `operation.get` 应拒绝读取。仅给当前会话授予读取权，核对原操作回执与 TX 字节。撤权后用原参数复查三处拒绝，仍可关闭会话。重新授予读取权并重启 Host，按原操作 ID 取回相同回执。日志、文件引用、快照与事件投递另验。
+
 ### 受控高吞吐短测（PERF-01）
 
 在根目录运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::controlled_capture_rate::records_and_reads_three_payload_rates -- --exact --ignored --nocapture --test-threads=1`。只需本机临时目录和内存对端，无需物理串口、浏览器或签名包。[短测实现](../../crates/host/tests/support/controlled_capture_rate.rs)复用受控设备、IPC 和[录制读回](../../crates/host/tests/support/paired_browser_recording.rs)。
