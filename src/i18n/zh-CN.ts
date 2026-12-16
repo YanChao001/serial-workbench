@@ -4169,6 +4169,11 @@ export const zhCN = {
   "httpPush.retries": "重试次数",
   "httpPush.help":
     "填写 Host 启动时批准的完整地址，不含凭据或查询参数。仅在接收端支持去重时启用重试。",
+  "httpPush.preview": "预览本批",
+  "httpPush.discard": "放弃本次预览",
+  "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
+  "httpPush.previewError":
+    "未能读取批次，请核对地址、会话和权限。预览不会发送 HTTP 请求。",
   "httpPush.confirm":
     "确认向上述地址发送当前会话的一批接收数据，最多 16 个事件、64 KiB。",
   "httpPush.send": "发送本批接收数据",

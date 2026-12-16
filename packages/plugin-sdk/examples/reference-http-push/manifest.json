@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.market.http-push",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "HTTP Push",
   "description": "Post one bounded batch of received serial data to an approved endpoint",
   "license": "Apache-2.0",
@@ -44,6 +44,28 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 3
+            },
+            "batch": {
+              "type": "object",
+              "properties": {
+                "endEventSeq": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,19}$",
+                  "maxLength": 20
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
+                },
+                "byteCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65536
+                }
+              },
+              "required": ["endEventSeq", "sha256", "byteCount"],
+              "additionalProperties": false
             }
           },
           "required": ["url", "startEventSeq"],
@@ -78,6 +100,99 @@
             },
             "hasMore": {
               "type": "boolean"
+            }
+          },
+          "required": [
+            "outcome",
+            "attempts",
+            "status",
+            "rxCount",
+            "nextEventSeq",
+            "hasMore"
+          ],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "plugins"
+        }
+      },
+      {
+        "actionId": "swb.market.http-push.preview",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            }
+          },
+          "required": ["url", "startEventSeq"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": ["preview", "empty", "busy", "gap"]
+            },
+            "attempts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 599
+            },
+            "rxCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16
+            },
+            "nextEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            },
+            "hasMore": {
+              "type": "boolean"
+            },
+            "batch": {
+              "type": "object",
+              "properties": {
+                "endEventSeq": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,19}$",
+                  "maxLength": 20
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
+                },
+                "byteCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65536
+                }
+              },
+              "required": ["endEventSeq", "sha256", "byteCount"],
+              "additionalProperties": false
             }
           },
           "required": [

@@ -177,7 +177,9 @@ await task.streams.followSession(params, {
 
 ### HTTP 单批推送
 
-[HTTP Push](./examples/reference-http-push/) 在会话上注册 `swb.market.http-push.post`。运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`，将 `.cache/plugin-sdk/examples/reference-http-push/` 下的 `main.js` 作为 `dist/main.mjs`，同目录保留 `endpoint.js`。清单与许可材料按市场包流程提供。见[作用域、输入和回执](../../docs/acceptance/lan.md#单批-http-推送net-05)。
+[HTTP Push](./examples/reference-http-push/) 0.2.0 的 `swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或空页才推进游标。旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
+
+运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`，将 `.cache/plugin-sdk/examples/reference-http-push/` 下的 `main.js` 作为 `dist/main.mjs`，同目录保留 `endpoint.js`。清单与许可材料按市场包流程提供。见[作用域、输入和回执](../../docs/acceptance/lan.md#单批-http-推送net-05)。
 
 ### ESP 回溯转换
 

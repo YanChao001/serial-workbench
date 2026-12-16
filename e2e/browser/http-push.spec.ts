@@ -6,17 +6,24 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
 const actionId = "swb.market.http-push.post";
+const previewId = "swb.market.http-push.preview";
+const batch = { endEventSeq: "3", sha256: "a".repeat(64), byteCount: 3 };
 
-function receipt(outcome: "delivered" | "failed") {
-  const delivered = outcome === "delivered";
+function receipt(outcome: "preview" | "delivered" | "failed") {
+  const [attempts, status] = {
+    preview: [0, 0],
+    delivered: [1, 204],
+    failed: [2, 503],
+  }[outcome];
   const bytes = Buffer.from(
     JSON.stringify({
       outcome,
-      attempts: delivered ? 1 : 2,
-      status: delivered ? 204 : 503,
+      attempts,
+      status,
       rxCount: 1,
-      nextEventSeq: "3",
+      nextEventSeq: outcome === "delivered" ? batch.endEventSeq : "1",
       hasMore: true,
+      ...(outcome === "preview" ? { batch } : {}),
     }),
   );
   return {
@@ -45,7 +52,11 @@ async function openPush(page: Page, language: "zh" | "en") {
   const action = manifest.contributes.actions.find(
     (entry) => entry.actionId === actionId,
   );
-  if (!action) throw new Error("Missing HTTP push action");
+  const preview = manifest.contributes.actions.find(
+    (entry) => entry.actionId === previewId,
+  );
+  if (!action || !preview) throw new Error("Missing HTTP push actions");
+  expect(manifest.version).toBe("0.2.0");
   const archiveSha256 = "e".repeat(64);
   const verifiedSource = {
     source: "Workbench",
@@ -86,10 +97,11 @@ async function openPush(page: Page, language: "zh" | "en") {
     },
     framing: {
       action,
+      additionalActions: [preview],
       dependencies: [
         { id: manifest.id, version: manifest.version, digest: archiveSha256 },
       ],
-      page: receipt("delivered"),
+      page: receipt("preview"),
     },
   });
   await page.goto("./#/plugins");
@@ -105,10 +117,14 @@ test("narrow Chinese push panel rejects an unapproved URL form before dispatch",
   await page.setViewportSize({ width: 390, height: 720 });
   const panel = await openPush(page, "zh");
   const endpoint = panel.getByLabel("HTTP 接收地址");
+  const preview = panel.getByRole("button", { name: "预览本批" });
   await endpoint.fill("http://127.0.0.1:8765/rx?debug=true");
   await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(preview).toBeDisabled();
   await expect(panel.getByRole("checkbox")).toBeDisabled();
   await endpoint.fill("http://127.0.0.1:8765/rx");
+  await expect(panel.getByRole("checkbox")).toBeDisabled();
+  await preview.click();
   await expect(panel.getByRole("checkbox")).toBeEnabled();
   await expect(
     panel.getByRole("button", { name: "发送本批接收数据" }),
@@ -116,6 +132,31 @@ test("narrow Chinese push panel rejects an unapproved URL form before dispatch",
   expect(
     await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
+  await panel.getByRole("checkbox").check();
+  await endpoint.fill("http://127.0.0.1:8765/another");
+  await expect(panel.getByRole("checkbox")).not.toBeChecked();
+  await expect(panel.getByRole("checkbox")).toBeDisabled();
+  await endpoint.fill("http://127.0.0.1:8765/rx");
+  await expect(panel.getByRole("checkbox")).toBeDisabled();
+});
+
+test("editing the first event invalidates the preview even if restored", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  const consent = panel.getByRole("checkbox");
+  await consent.check();
+  const first = panel.getByLabel("First event");
+  await first.fill("2");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await first.fill("1");
+  await expect(consent).toBeDisabled();
+  await expect(
+    panel.getByRole("button", { name: "Send RX batch" }),
+  ).toBeDisabled();
 });
 
 test("HTTP push requires consent per batch and advances only after delivery", async ({
@@ -125,32 +166,26 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   const first = panel.getByLabel("First event");
   const consent = panel.getByRole("checkbox");
   const send = panel.getByRole("button", { name: "Send RX batch" });
-  const pushes = () =>
+  const calls = () =>
     page.evaluate(
-      (id) =>
+      (ids) =>
         window.workbenchFixture.invocations
-          .filter((call) => call.actionId === id)
-          .map(({ target, params }) => ({ target, params: params as unknown })),
-      actionId,
+          .filter((call) => ids.includes(call.actionId))
+          .map(({ actionId, target, params }) => ({
+            actionId,
+            target,
+            params: params as unknown,
+          })),
+      [previewId, actionId],
     );
   const url = "http://127.0.0.1:8765/rx";
   await panel.getByLabel("HTTP endpoint").fill(url);
   await first.fill("1");
   await panel.getByLabel("Retries").fill("1");
   await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
   await expect(send).toBeDisabled();
-  expect(await pushes()).toHaveLength(0);
-  await consent.check();
-  await first.fill("2");
-  await expect(consent).not.toBeChecked();
-  await expect(send).toBeDisabled();
-  await first.fill("1");
-  await consent.check();
-  await send.click();
-  await expect(panel).toContainText("Next event 3");
-  await expect(first).toHaveValue("3");
-  await expect(consent).not.toBeChecked();
-  await expect(send).toBeDisabled();
+  expect(await calls()).toHaveLength(0);
   const target = {
     kind: "session",
     hostId,
@@ -158,9 +193,13 @@ test("HTTP push requires consent per batch and advances only after delivery", as
     sessionId: "session",
     sessionEpoch: "1",
   };
-  expect(await pushes()).toEqual([
-    { target, params: { url, startEventSeq: "1", retries: 1 } },
-  ]);
+  const params = { url, startEventSeq: "1" };
+  const preview = { actionId: previewId, target, params };
+  const post = { actionId, target, params: { ...params, retries: 1, batch } };
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await expect(consent).toBeEnabled();
+  await expect(send).toBeDisabled();
+  expect(await calls()).toEqual([preview]);
 
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),
@@ -169,10 +208,22 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await consent.check();
   await send.click();
   await expect(panel).toContainText("HTTP 503");
-  await expect(first).toHaveValue("3");
+  await expect(first).toHaveValue("1");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeEnabled();
   await expect(send).toBeDisabled();
-  expect(await pushes()).toEqual([
-    { target, params: { url, startEventSeq: "1", retries: 1 } },
-    { target, params: { url, startEventSeq: "3", retries: 1 } },
-  ]);
+  expect(await calls()).toEqual([preview, post]);
+
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("delivered"),
+  );
+  await consent.check();
+  await send.click();
+  await expect(panel).toContainText("Next event 3");
+  await expect(first).toHaveValue("3");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await expect(send).toBeDisabled();
+  expect(await calls()).toEqual([preview, post, post]);
 });
