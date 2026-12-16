@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { appConfig } from "./json-fixtures";
 import { seedBrowserSettings } from "./browser-settings.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -168,6 +169,25 @@ test("a plugin theme follows the saved archive and restores the base accent when
   await page.reload();
   await expect(picker).toHaveText("Harbor");
   await expect.poll(() => primaryPixel(page)).toEqual(applied);
+  await page.getByRole("button", { name: "Export colors" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.savedTextExports.at(-1)?.content,
+      ),
+    )
+    .toBe(
+      JSON.stringify(
+        {
+          format: "serial-workbench.colors",
+          version: 1,
+          theme: "dark",
+          accent: theme.accent,
+        },
+        null,
+        2,
+      ),
+    );
 
   await page.goto("./#/");
   await page.getByRole("button", { name: "Workspace menu" }).click();
@@ -262,6 +282,134 @@ async function primaryButtonContrast(button: Locator) {
     };
   });
 }
+
+test("applying an imported preset detaches the plugin only after confirmation", async ({
+  page,
+}) => {
+  const reference = {
+    packageId: "swb.reference.theme",
+    themeId: "swb.reference.theme.accent",
+    archiveSha256: "a".repeat(64),
+  };
+  await seedWorkbenchFixture(page, {
+    theme: "light",
+    nodeThemes: [{ ...reference, displayName: "Harbor", accent: "#1A6A73" }],
+    sharedSettings: {
+      nodeTheme: reference,
+      accent: "rose",
+      customAccent: "#8A3957",
+    },
+  });
+  await page.goto("./#/settings");
+  const picker = page.getByRole("combobox", { name: "Plugin theme" });
+  await expect(picker).toHaveText("Harbor");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import colors" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "preset.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: "serial-workbench.colors",
+        version: 1,
+        theme: "dark",
+        accent: "indigo",
+      }),
+    ),
+  });
+  await expect(page.getByText(/Applying these colors/)).toBeVisible();
+  await expect(picker).toHaveText("Harbor");
+  await page.getByRole("button", { name: "Apply colors" }).click();
+  await expect(picker).toHaveText("Use base accent");
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "indigo");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.settingsWrites.at(-1)),
+    )
+    .toMatchObject({
+      accent: "indigo",
+      theme: "dark",
+      customAccent: "#8A3957",
+    });
+  await page.reload();
+  await expect(picker).toHaveText("Use base accent");
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "indigo");
+});
+
+test("color schemes preview before applying and export only portable settings", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await seed(page);
+  await page.goto("./#/settings");
+  const load = page.getByRole("button", { name: "Import colors" });
+  const apply = page.getByRole("button", { name: "Apply colors" });
+  const root = page.locator("html");
+  const colors = {
+    format: "serial-workbench.colors",
+    version: 1,
+    theme: "dark",
+    accent: "#3ad",
+  };
+  async function choose(value: unknown) {
+    const chooser = page.waitForEvent("filechooser");
+    await load.click();
+    await (
+      await chooser
+    ).setFiles({
+      name: "colors.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(value)),
+    });
+  }
+  for (const invalid of [
+    { ...colors, version: 2 },
+    { ...colors, language: "zh-CN" },
+    { ...colors, accent: "red" },
+    "x".repeat(4096),
+  ]) {
+    await choose(invalid);
+    await expect(
+      page.getByText(/Choose a valid Workbench color scheme/),
+    ).toBeVisible();
+    await expect(apply).toBeHidden();
+  }
+  await choose(colors);
+  await expect(apply).toBeVisible();
+  await expect(page.getByText(/Button text contrast/)).toBeVisible();
+  await expect(page.getByText("Light 4.81∶1 #257A9F")).toBeVisible();
+  await expect(root).toHaveAttribute("data-accent", "neutral");
+  await expect(root).not.toHaveClass(/\bdark\b/);
+  await apply.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("scheme-preview.png") });
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(load).toBeFocused();
+  await expect(root).toHaveAttribute("data-accent", "neutral");
+  await choose(colors);
+  await apply.press("Enter");
+  await expect(root).toHaveClass(/\bdark\b/);
+  await expect
+    .poll(() => savedAccent(page))
+    .toMatchObject({ accent: "custom", customAccent: "#33AADD" });
+  await page.reload();
+  await expect(root).toHaveClass(/\bdark\b/);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export colors" }).click();
+  const result = await download;
+  expect(result.suggestedFilename()).toBe("workbench-colors.json");
+  expect(JSON.parse(await readFile(await result.path(), "utf8"))).toEqual({
+    ...colors,
+    accent: "#33AADD",
+  });
+  await choose({ ...colors, theme: "system", accent: "rose" });
+  await apply.click();
+  await expect(root).toHaveAttribute("data-accent", "rose");
+  await expect
+    .poll(() => savedAccent(page))
+    .toMatchObject({ accent: "rose", customAccent: "#33AADD" });
+});
 
 test("custom accent normalizes, survives reload and preset switching, and cancels invalid drafts", async ({
   page,

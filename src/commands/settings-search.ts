@@ -47,6 +47,9 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
       "settings.customAccentHex",
       "settings.customAccentPicker",
       "settings.nodeTheme",
+      "settings.importColors",
+      "settings.exportColors",
+      "settings.colorContrast",
     ],
     keywords: [
       "accent",

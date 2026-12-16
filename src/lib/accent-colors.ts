@@ -76,6 +76,15 @@ function readableColor(seed: Rgb, foreground: Rgb, endpoint: number) {
   return hex(result);
 }
 
+export function customAccentSamples(value: string) {
+  const palette = customAccentPalette(value);
+  return (["light", "dark"] as const).map((mode) => {
+    const color = palette[mode];
+    const label = mode === "light" ? "#FFFFFF" : "#171717";
+    return { mode, color, label, ratio: contrast(rgb(color), rgb(label)) };
+  });
+}
+
 export function customAccentPalette(value: string) {
   const seed = rgb(normalizeAccentColor(value) ?? DEFAULT_CUSTOM_ACCENT);
   return {

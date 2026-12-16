@@ -11,6 +11,7 @@ import { notifyMessage } from "@/lib/notifications";
 import { LanguageSwitch } from "@/components/language-switch";
 import { SkinPicker } from "@/components/skin-picker";
 import { AccentPicker } from "@/components/accent-picker";
+import { ColorSchemeControls } from "@/components/color-scheme-controls";
 import { NodeThemePicker } from "@/components/node-theme-picker";
 import { SettingsSearch } from "@/components/settings-search";
 import {
@@ -360,6 +361,7 @@ export default function Settings() {
 
           <AccentPicker />
           <NodeThemePicker />
+          <ColorSchemeControls />
 
           <SettingRow
             id="settings-radius"
