@@ -54,9 +54,13 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 导入后先看预览。自定义色显示浅色与深色按钮的文字对比度，自动调整过的样本另列实际色值。确认应用才替换当前配色并解除插件主题选择，选择预设保留上次自定义色。取消后焦点回到导入按钮。版本 1 使用 `{"format":"serial-workbench.colors","version":1,"theme":"system","accent":"#33AADD"}`，文件上限 4 KiB。未知版本、额外字段、非法模式或颜色均不改动当前偏好。
 
-运行 `pnpm test:ui e2e/browser/theme-colors.spec.ts e2e/browser/theme-cache.spec.ts --workers=1`。在 390×720 窗口核对拒绝、预览、取消、键盘应用、重载和下载内容。桌面桥接夹具另验插件色值导出、替换前提示和确认后重载。Windows 终端原生专项从外观页保存 `active-colors.json`，核对窗口归属、返回焦点、文件内容及设置修订未变。
+运行 `pnpm test:ui e2e/browser/theme-colors.spec.ts e2e/browser/theme-cache.spec.ts e2e/browser/plugin-view.spec.ts --workers=1`。在 390×720 窗口核对拒绝、预览、取消、键盘应用、重载和下载内容。桌面桥接夹具另验插件色值导出、替换前提示和确认后重载。Windows 终端原生专项从外观页保存 `active-colors.json`，核对窗口归属、返回焦点、文件内容及设置修订未变。
 
 [四目标配对验收](./lan.md#配对浏览器)在浏览器导入深色与 `#33AADD`。预览时 CLI 读回的原文档不变，按回车后共享修订恰好加一，其他设置保持原值，下载内容与输入相同。Windows 桌面同时核对深色与实际强调色，再从桌面选择玫瑰色，检查原浏览器实时跟随，控制权和虚拟会话继续按原流程验收。核对 `paired/receipt.json` 和 `native.json` 中的 `colorScheme`。
+
+软件验收已通过。三种模式均可往返，跟随系统在重载后仍响应深浅变化。13 组预设和 4 组自定义色在两种模式下的常态与悬停共 68 种组合，主按钮文字对比度均达到 4.5∶1。参考终端在隔离 iframe 中将打开时的主题标记应用到 `data-theme` 和 `color-scheme`。
+
+`cfdb43a0` 的[四目标配对回执](https://github.com/YanChao001/serial-workbench/actions/runs/49805247040)均记录修订从 1 到 2，导出深色与 `#33AADD`。[Windows 原生保存](https://github.com/YanChao001/serial-workbench/actions/runs/49806118333/job/153450589473)另验浅色 `lime`、焦点返回和修订不变。
 
 ## 签名主题
 
@@ -68,7 +72,7 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 pnpm test:ui e2e/browser/theme-colors.spec.ts --workers=1
 ```
 
-Host 用例通过实际 IPC 安装测试签名包、确认执行信任、启用、停用和撤权。核对目录的包和主题 ID、原归档摘要、颜色及实际配置查询。另测签名正确但含未知字段或违反发布者 schema 的资源被拒绝执行确认，以及通过执行确认的未签名包不提供主题。无头界面用受控 Host 回复核对选色、保存引用、归档变更和断线时的回退。原生桌面与真实配对浏览器的同源显示按阶段出口复验。
+Host 用例通过实际 IPC 安装测试签名包、确认执行信任、启用、停用和撤权。核对目录的包和主题 ID、原归档摘要、颜色及实际配置查询。另测签名正确但含未知字段或违反发布者 schema 的资源被拒绝执行确认，以及通过执行确认的未签名包不提供主题。无头界面用受控 Host 回复核对选色、保存引用、归档变更和断线时的回退。签名主题包在桌面与配对浏览器的同源显示仍按阶段出口复验。
 
 签名工具读取单独准备的 32 字节 Ed25519 测试种子，生成桌面安装夹具。
 

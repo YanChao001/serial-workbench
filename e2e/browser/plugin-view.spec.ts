@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import type {
@@ -12,9 +12,16 @@ const shellOrigin = "https://plugin-shell.example";
 const assetOrigin = "https://plugin-assets.example";
 const identity = "a".repeat(43);
 
-test("signed monitor renderer accepts scoped read-only batches in an opaque iframe", async ({
-  page,
-}, info) => {
+for (const scheme of ["dark", "light"] as const) {
+  test(`signed monitor renderer accepts scoped read-only batches in an opaque iframe (${scheme})`, async ({
+    page,
+  }, info) => checkMonitor(page, info, scheme));
+}
+async function checkMonitor(
+  page: Page,
+  info: TestInfo,
+  scheme: "dark" | "light",
+) {
   await page.setViewportSize({ width: 360, height: 240 });
   const [shell, shellCss, html, css, bundle, fixturesJson] = await Promise.all([
     readFile("src-tauri/src/node_view/shell.js", "utf8"),
@@ -154,10 +161,10 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
         headers: {
           "content-security-policy": `default-src 'none'; script-src ${shellOrigin}; style-src ${shellOrigin}; frame-src ${assetOrigin}; form-action 'none'`,
         },
-        body: `<!doctype html><html lang="zh-CN"><head><meta name="color-scheme" content="dark"><link rel="stylesheet" href="shell.css"><script defer src="shell.js"></script></head>
+        body: `<!doctype html><html lang="zh-CN"><head><meta name="color-scheme" content="${scheme}"><link rel="stylesheet" href="shell.css"><script defer src="shell.js"></script></head>
           <body data-frame="${identity}"><p role="status">Opening plugin view…</p>
           <template><iframe sandbox="allow-scripts" title="Plugin view" referrerpolicy="no-referrer"
-            data-src="${assetOrigin}/index.html#${identity}.zh-CN.dark.locale"></iframe></template></body></html>`,
+            data-src="${assetOrigin}/index.html#${identity}.zh-CN.${scheme}.locale"></iframe></template></body></html>`,
       });
     }
     if (path === "/shell.js")
@@ -227,7 +234,7 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
   await expect(view.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("iframe")).toHaveAttribute(
     "src",
-    `${assetOrigin}/index.html#${identity}.zh-CN.dark.locale`,
+    `${assetOrigin}/index.html#${identity}.zh-CN.${scheme}.locale`,
   );
   await changeShellLanguage("zh-CN");
   await expect(view.getByRole("status")).toHaveText("等待串口数据…");
@@ -235,7 +242,8 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
   const frameBox = await page.locator("iframe").boundingBox();
   expect(frameBox).toEqual({ x: 0, y: 0, width: 360, height: 240 });
   dataReady = true;
-  await expect(view.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(view.locator("html")).toHaveAttribute("data-theme", scheme);
+  await expect(view.locator("html")).toHaveCSS("color-scheme", scheme);
   await expect(view.locator("#receive")).toHaveJSProperty(
     "textContent",
     `${rxLine}[TX] X\n[部分串口数据缺失]\n${afterGap}\n`,
@@ -279,4 +287,4 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
   expect(wide.width).toBeLessThanOrEqual(480);
   expect(wide.x + wide.width / 2).toBeCloseTo(500, 0);
   await expect.poll(() => stops).toBe(1);
-});
+}
