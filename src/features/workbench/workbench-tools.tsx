@@ -51,7 +51,7 @@ import { resolveViewDevice } from "./view-device";
 import { connectionKey } from "@/lib/client-connection-defaults";
 import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
 import { UartWaveformTool } from "./uart-waveform-tool";
-import { waveformActions } from "./uart-waveform-model";
+import { baudSyncAction, waveformActions } from "./uart-waveform-model";
 import type { CommandSequenceDraft } from "./command-sequence-tool";
 import {
   builtinCommandSequenceAction,
@@ -1154,6 +1154,13 @@ export function WorkbenchTools({
     return (
       <UartWaveformTool
         key={JSON.stringify([attachmentKey, actions.inspect])}
+        measureAction={
+          catalog.find(
+            (spec) =>
+              spec.actionId === baudSyncAction &&
+              spec.targetKinds.includes("file"),
+          )?.actionId
+        }
         actions={actions}
         target={connection.hostTarget}
         access={{ ...host, invoke }}

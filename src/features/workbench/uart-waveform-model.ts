@@ -163,6 +163,33 @@ export function waveformClock(value: unknown) {
 }
 
 export type WaveformClock = ReturnType<typeof waveformClock>;
+export const baudSyncAction = "swb.market.baud-sync.measure";
+export function baudMeasurement(value: unknown, clock: WaveformClock) {
+  if (!isRecord(value)) invalid();
+  const { status, baud, frames } = value;
+  if (status === "insufficient" || status === "ambiguous")
+    return { status } as const;
+  if (
+    status !== "detected" ||
+    typeof baud !== "string" ||
+    !parseU64(baud) ||
+    typeof frames !== "number" ||
+    !Number.isSafeInteger(frames) ||
+    frames < 2 ||
+    frames > 40000
+  )
+    invalid();
+  const startTick = tick(value.startTick),
+    endTick = tick(value.endTick);
+  if (
+    BigInt(startTick) < BigInt(clock.startTick) ||
+    BigInt(endTick) > BigInt(clock.endTick) ||
+    BigInt(startTick) >= BigInt(endTick)
+  )
+    invalid();
+  return { status, baud, frames, startTick, endTick } as const;
+}
+
 const frameIssues = new Set(["unknown", "truncated", "framing", "parity"]);
 
 function waveformEvent(value: unknown, clock: WaveformClock) {

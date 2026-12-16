@@ -208,6 +208,13 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 - `session_observability` 使用同一会话连续打开三次。首代断开后仍可查看最后报告，第二代忽略旧来源的晚到更新，第三代没有报告源时省略计数。[Linux 原生检查](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915)已覆盖不支持计数查询的描述符和独立增量。
 - `m1b-observability.spec.ts` 验证窄窗、连接范围说明、零值、不可用及大整数。Windows 和 Linux 实机待核对驱动与仪器记录。Linux 还需在错误发生后重新连接，确认上次累计量未带入新会话。
 
+## 同步串波特率测量（LINE-13）
+
+安装并启用可选 [UART Sync Baud](../../packages/plugin-sdk/examples/reference-baud-sync/) 后，打开 UART 波形，选择 VCD 或数字 CSV，CSV 另填实际采样率。读取通道后选 RX，若要测 TX 则跳过 RX。按接线设置反相，点击「测量波特率」。核对估算值、同步帧数与首末跳变位置后，点击「应用到解码」，再解码检查字节。测量不会打开设备或调整在线配置。
+
+- 使用已知连续 8N1 同步串，至少两个 0x55，每位至少 8 个采样点。按源时钟与跳变间隔推算，结果不证明线路身份。有缺口的区间不拼接；不同同步段估算值相差超过 2% 时不提供候选。无候选时检查通道、极性、采样率和截取范围。
+- 运行 `node --test scripts/baud-sync.test.mjs` 核对 9600、115200、反相 VCD、缺口、冲突和取消。`pnpm test:ui e2e/browser/uart-waveform.spec.ts` 验证选文件、测量、手动应用与随包解码。受控样本只验离线流程；另验真实采样时钟误差和在线候选轮试，含停止与恢复原配置。
+
 ## BLE UART 模拟（NET-12、CONN-13）
 
 使用可选 [BLE UART 模拟包](../../packages/plugin-sdk/examples/reference-ble-simulator/)，无需配对或接线。工作台选模拟器，刷新服务，明确选择通知特征、写入特征和模式，再打开连接。UART A 可试两种写入，UART B 只允许无响应写入。切换服务后核对可用特征；打开失败保留草稿，目录查询失败禁止打开，刷新成功后再试。

@@ -11,6 +11,7 @@ import { useToolAction } from "./transfer-capture-actions";
 import { UartWaveformResult } from "./uart-waveform-result";
 import { WorkbenchFileField } from "./workbench-file-field";
 import {
+  baudMeasurement,
   callWaveform,
   pickWaveform,
   WaveformInputError,
@@ -43,10 +44,12 @@ export function UartWaveformTool({
   access,
   target,
   actions,
+  measureAction,
 }: {
   access: WaveformAccess;
   target: Target;
   actions: WaveformActions;
+  measureAction?: string;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -57,7 +60,11 @@ export function UartWaveformTool({
   const [draft, setDraft] = useState(initialDraft);
   const [applied, setApplied] = useState(initialDraft);
   const [page, setPage] = useState<WaveformPage>();
-  const [stage, setStage] = useState<"choose" | "inspect" | "decode">();
+  const [measurement, setMeasurement] =
+    useState<ReturnType<typeof baudMeasurement>>();
+  const [stage, setStage] = useState<
+    "choose" | "inspect" | "decode" | "measure"
+  >();
   const action = useToolAction((error) =>
     error instanceof WaveformInputError
       ? t(error.key)
@@ -71,6 +78,7 @@ export function UartWaveformTool({
     label: t("workbench.uart.title"),
     dirty,
     discard: () => {
+      setMeasurement(undefined);
       setDraft(applied);
       setRate(appliedRate);
     },
@@ -102,6 +110,8 @@ export function UartWaveformTool({
     key: K,
     value: (typeof draft)[K],
   ) {
+    if (key === "rx" || key === "tx" || key === "inverted")
+      setMeasurement(undefined);
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
@@ -110,6 +120,7 @@ export function UartWaveformTool({
       setStage("choose");
       const selected = await pickWaveform(access, signal);
       if (!selected) return;
+      setMeasurement(undefined);
       setCapture(selected);
       setRate("");
       setAppliedRate("");
@@ -123,6 +134,7 @@ export function UartWaveformTool({
   function inspect() {
     if (!capture || !input || !rateValid) return;
     void action.run(async (signal) => {
+      setMeasurement(undefined);
       setStage("inspect");
       const found = waveformClock(
         await callWaveform(
@@ -152,6 +164,26 @@ export function UartWaveformTool({
       setAppliedRate(sampleRateHz);
       setClock(found);
       setPage(undefined);
+    });
+  }
+
+  const channel = rx ?? tx;
+  function measure() {
+    if (!capture || !input || !clock || !channel || !measureAction || rx === tx)
+      return;
+    void action.run(async (signal) => {
+      setStage("measure");
+      setMeasurement(undefined);
+      const result = await callWaveform(
+        access,
+        target,
+        capture.sourceRef,
+        measureAction,
+        { ...input, channel, inverted: draft.inverted },
+        signal,
+      );
+      signal.throwIfAborted();
+      setMeasurement(baudMeasurement(result, clock));
     });
   }
 
@@ -212,6 +244,7 @@ export function UartWaveformTool({
               maxLength={20}
               aria-invalid={sampleRateHz !== "" && !rateValid}
               onChange={(event) => {
+                setMeasurement(undefined);
                 setRate(event.target.value);
                 setClock(undefined);
                 setPage(undefined);
@@ -266,6 +299,43 @@ export function UartWaveformTool({
                 />
               </label>
             </div>
+            {measureAction && (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!channel || rx === tx}
+                  onClick={measure}
+                >
+                  {t("workbench.uart.measure")}
+                </Button>
+                <span className="text-muted-foreground wrap-anywhere">
+                  {t("workbench.uart.measureHint", { channel: channel ?? "—" })}
+                </span>
+                {measurement && (
+                  <span role="status" className="wrap-anywhere">
+                    {measurement.status === "detected"
+                      ? t("workbench.uart.detected", {
+                          baud: measurement.baud,
+                          frames: measurement.frames,
+                          start: measurement.startTick,
+                          end: measurement.endTick,
+                        })
+                      : t(`workbench.uart.${measurement.status}`)}
+                  </span>
+                )}
+                {measurement?.status === "detected" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => update("baud", measurement.baud)}
+                  >
+                    {t("workbench.uart.applyBaud")}
+                  </Button>
+                )}
+              </div>
+            )}
             <div className={parameterGrid}>
               <div className={labelStyle}>
                 <label htmlFor={`${id}-data`}>

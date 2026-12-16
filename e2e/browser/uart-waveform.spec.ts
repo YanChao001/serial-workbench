@@ -224,3 +224,43 @@ test("imports measured VCD and follows the exact continuation after 48 parity-ch
     .textContent();
   expect(firstRemainingRange?.split("–")[0]).toBe(calls[2]?.params.txAfter);
 });
+
+test("measure 0x55 on a selected capture before applying the rate to the offline decoder", async ({
+  page,
+}) => {
+  const bits = "11" + "01".repeat(10) + "11";
+  const rows = ["Sample,RX"];
+  for (const level of bits)
+    for (let i = 0; i < 16; i++) rows.push(rows.length - 1 + "," + level);
+  const calls = await seedMeasuredUartWorkbench(page, {
+    name: "sync.csv",
+    captureBase64: Buffer.from(rows.join("\n")).toString("base64"),
+    baudSync: true,
+  });
+  const { dialog } = await openWaveformTool(page);
+  await dialog.getByRole("button", { name: "Choose capture" }).click();
+  await dialog
+    .getByRole("textbox", { name: "Sample rate (Hz)" })
+    .fill("153600");
+  await dialog.getByRole("button", { name: "Read channels" }).click();
+  await dialog
+    .getByRole("button", { name: en["workbench.uart.measure"] })
+    .click();
+  const baud = dialog.getByRole("textbox", { name: "Baud rate", exact: true });
+  await expect(dialog.getByText(/9600 baud/)).toBeVisible();
+  await expect(baud).toHaveValue("115200");
+  await dialog
+    .getByRole("button", { name: en["workbench.uart.applyBaud"] })
+    .click();
+  await expect(baud).toHaveValue("9600");
+  expect(calls.map((c) => c.actionId)).toEqual([
+    "swb.builtin.uart-waveform.inspect",
+    "swb.market.baud-sync.measure",
+  ]);
+  await dialog.getByRole("button", { name: "Decode", exact: true }).click();
+  const frames = dialog
+    .getByRole("region", { name: "RX", exact: true })
+    .locator("summary");
+  await expect(frames).toHaveCount(2);
+  await expect(frames).toHaveText([/55/, /55/]);
+});

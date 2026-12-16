@@ -10,7 +10,10 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function captureFrom(params: Record<string, unknown>, signal: AbortSignal) {
+export function captureFrom(
+  params: Record<string, unknown>,
+  signal: AbortSignal,
+) {
   const { captureBase64, format, sampleRateHz } = params;
   if (
     typeof captureBase64 !== "string" ||

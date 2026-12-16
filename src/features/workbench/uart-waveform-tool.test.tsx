@@ -31,7 +31,7 @@ const startTick = "9007199254740998";
 const endTick = "9007199254741158";
 const clock = {
   startTick,
-  endTick: "9007199254742000",
+  endTick: "9007199254745000",
   tickFs: "1000000000000000",
   tickDivisor: "1843200",
   channels: ["top.rx", "top.tx"],
@@ -79,7 +79,12 @@ function file(fileRef: ObjectRef, text: string): FileReadResult {
   };
 }
 
-function fixture() {
+const measureAction = "swb.market.baud-sync.measure";
+
+function fixture(
+  measurement?: "detected" | "insufficient" | "ambiguous",
+  channels = clock.channels,
+) {
   const capture = file(source, "Sample,top.rx,top.tx\n9007199254740998,0,1");
   const reference = (id: string): ObjectRef => ({
     ...source,
@@ -121,16 +126,39 @@ function fixture() {
       .fn<WaveformAccess["readFile"]>()
       .mockImplementation(async ({ fileRef }) => {
         if (fileRef.id === source.id) return capture;
+        if (fileRef.id === measureAction)
+          return file(
+            fileRef,
+            JSON.stringify(
+              measurement === "detected"
+                ? {
+                    status: measurement,
+                    baud: "9600",
+                    frames: 2,
+                    startTick,
+                    endTick: String(BigInt(startTick) + 3648n),
+                  }
+                : { status: measurement },
+            ),
+          );
+
         return file(
           fileRef,
-          JSON.stringify(fileRef.id === actions.inspect ? clock : decoded),
+          JSON.stringify(
+            fileRef.id === actions.inspect ? { ...clock, channels } : decoded,
+          ),
         );
       }),
   } satisfies WaveformAccess;
 
   const view = render(
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
-      <UartWaveformTool access={access} target={target} actions={actions} />
+      <UartWaveformTool
+        access={access}
+        target={target}
+        actions={actions}
+        measureAction={measurement ? measureAction : undefined}
+      />
     </I18nContext.Provider>,
   );
   return { access, capture, view };
@@ -179,6 +207,9 @@ it("uses explicit CSV timing, preserves a cancelled selection, and displays exac
   fireEvent.click(inspect);
   const decode = await screen.findByRole("button", { name: "Decode" });
   await waitFor(() => expect(decode).toBeEnabled());
+  expect(
+    screen.queryByRole("button", { name: en["workbench.uart.measure"] }),
+  ).toBeNull();
   access.pickFile.mockResolvedValueOnce(null);
   fireEvent.click(choose);
   await waitFor(() => expect(decode).toBeEnabled());
@@ -244,3 +275,73 @@ it("rejects a result from another Host before reading its file", async () => {
     screen.queryByRole("button", { name: "Decode" }),
   ).not.toBeInTheDocument();
 });
+
+async function inspectForMeasurement() {
+  fireEvent.click(screen.getByRole("button", { name: "Choose capture" }));
+  const rate = await screen.findByLabelText("Sample rate (Hz)");
+  fireEvent.change(rate, { target: { value: "1843200" } });
+  fireEvent.click(screen.getByRole("button", { name: "Read channels" }));
+  const measure = await screen.findByRole("button", {
+    name: en["workbench.uart.measure"],
+  });
+  await waitFor(() => expect(measure).toBeEnabled());
+  return measure;
+}
+
+it("measures the selected RX only on request and applies the candidate without decoding", async () => {
+  const { access, capture } = fixture("detected");
+  const measure = await inspectForMeasurement();
+  expect(access.invoke).toHaveBeenCalledTimes(1);
+  const baud = screen.getByLabelText(en["workbench.uart.baud"]);
+  const apply = { name: en["workbench.uart.applyBaud"] };
+  fireEvent.click(measure);
+  await screen.findByRole("button", apply);
+  expect(access.invoke).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      actionId: measureAction,
+      target: { hostId: source.hostId, kind: source.kind, id: source.id },
+      params: {
+        format: "csv",
+        captureBase64: capture.bytesBase64,
+        sourceRef: source,
+        sampleRateHz: "1843200",
+        channel: "top.rx",
+        inverted: false,
+      },
+    }),
+    expect.any(AbortSignal),
+  );
+  expect(baud).toHaveValue("115200");
+  fireEvent.click(screen.getByLabelText(en["workbench.uart.inverted"]));
+  expect(screen.queryByRole("button", apply)).toBeNull();
+  fireEvent.click(measure);
+  fireEvent.click(await screen.findByRole("button", apply));
+  expect(baud).toHaveValue("9600");
+  expect(access.invoke).toHaveBeenCalledTimes(3);
+  expect(access.invoke.mock.calls[2]?.[0].params).toMatchObject({
+    channel: "top.rx",
+    inverted: true,
+  });
+});
+
+it.each(["insufficient", "ambiguous"] as const)(
+  "uses TX when RX is absent and offers no candidate for %s evidence",
+  async (status) => {
+    const { access } = fixture(status, ["top.tx"]);
+    const measure = await inspectForMeasurement();
+    fireEvent.click(measure);
+    expect(
+      await screen.findByText(en[`workbench.uart.${status}`]),
+    ).toBeInTheDocument();
+    expect(access.invoke.mock.calls[1]?.[0].params).toMatchObject({
+      channel: "top.tx",
+      inverted: false,
+    });
+    expect(
+      screen.queryByRole("button", { name: en["workbench.uart.applyBaud"] }),
+    ).toBeNull();
+    expect(screen.getByLabelText(en["workbench.uart.baud"])).toHaveValue(
+      "115200",
+    );
+  },
+);

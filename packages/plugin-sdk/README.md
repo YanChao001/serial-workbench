@@ -179,6 +179,10 @@ await task.streams.followSession(params, {
 
 [参考包](./examples/reference-esp-backtrace/)注册 Host 动作 `swb.market.esp-backtrace.convert`。输入 `elfSha256` 为原始构建的完整小写 SHA-256，`trace` 为一行 ESP-IDF 回溯。输出为按序的 `pc` 和 `sp` 字符串对及原摘要，不能完整解释时返回 `invalid`。不依赖工具或设备。运行 `pnpm plugin-sdk:fixture` 后以 `.cache/plugin-sdk/examples/reference-esp-backtrace/main.js` 为清单入口 `dist/main.mjs`。组包另含清单和许可材料，按市场流程交付。见[输入样本和验收](../../docs/acceptance/firmware.md#esp-回溯转换diag-07)。
 
+## UART 同步串测量
+
+`pnpm plugin-sdk:fixture` 将[可选插件](./examples/reference-baud-sync/)打包到 `.cache/plugin-sdk/examples/reference-baud-sync/main.mjs`，对应清单入口 `dist/main.mjs`。动作 `swb.market.baud-sync.measure` 只读用户选定的波形文件，沿用 UART 波形输入，另传通道名 `channel` 和反相标记 `inverted`。见[测量与验收](../../docs/acceptance/connections.md#同步串波特率测量line-13)。
+
 ## BLE UART 模拟器
 
 `pnpm plugin-sdk:fixture` 将 [模拟器](./examples/reference-ble-simulator/) 打包到 `.cache/plugin-sdk/examples/reference-ble-simulator/main.mjs`，对应清单入口 `dist/main.mjs`。它只提供内存回显，不使用本机蓝牙。目录和打开参数共用版本；修改固定服务时同步更新版本和工作台校验。请求写在同一次调用内逐片确认，无响应写批量排队。队列满或分片间取消时只返回已接纳的连续前缀。Host 将短写记为部分写入，不自动重发。每连接最多保留 128 条通知。见[验收步骤](../../docs/acceptance/connections.md#ble-uart-模拟net-12conn-13)。

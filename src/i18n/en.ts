@@ -2621,6 +2621,17 @@ export const en = {
   "workbench.uart.sampleRate": "Sample rate (Hz)",
   "workbench.uart.inspect": "Read channels",
   "workbench.uart.skipChannel": "Skip this direction",
+  "workbench.uart.measure": "Measure baud",
+  "workbench.uart.measureHint":
+    "{channel} · Use at least two consecutive 8N1 0x55 frames.",
+  "workbench.uart.detected":
+    "≈ {baud} baud · {frames} sync frames · edges {start}–{end}",
+  "workbench.uart.applyBaud": "Apply to decoder",
+  "workbench.uart.insufficient":
+    "Insufficient sync data. Check polarity and capture at least 8 samples per bit.",
+  "workbench.uart.ambiguous":
+    "Conflicting sync rates. Select a capture with one rate.",
+  "workbench.uart.pending.measure": "Measuring sync edges…",
   "workbench.uart.baud": "Baud rate",
   "workbench.uart.dataBits": "Data bits",
   "workbench.uart.parity": "Parity",
