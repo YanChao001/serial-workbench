@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
@@ -169,6 +170,68 @@ function terminalMarket(holdInstall = false) {
     NonNullable<Parameters<typeof seedWorkbenchFixture>[1]["plugin"]>["market"]
   >;
   return { ...plugin, market };
+}
+
+for (const language of ["en", "zh"] as const) {
+  test(`plugin keyboard navigation and accessibility (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize(
+      zh ? { width: 410, height: 520 } : { width: 1240, height: 840 },
+    );
+    await seedWorkbenchFixture(page, {
+      plugin: terminalMarket(),
+      language,
+      theme: zh ? "dark" : "light",
+      backgroundIntensity: 0,
+    });
+    await page.goto("./#/plugins");
+    async function audit(view: string) {
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      await info.attach(view, {
+        body: JSON.stringify(violations, null, 2),
+        contentType: "application/json",
+      });
+      expect.soft(violations, view).toEqual([]);
+    }
+    const installed = page.getByRole("tab", { selected: true });
+    await expect(installed).toBeVisible();
+    await audit("installed");
+    await installed.focus();
+    await page.keyboard.press("ArrowRight");
+    const market = page.getByRole("tab", {
+      name: zh ? "插件市场" : "Plugin market",
+    });
+    await expect(market).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(market).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Tab");
+    const search = page.getByRole("searchbox");
+    await expect(search).toBeFocused();
+    await search.press("Enter");
+    const card = page.getByRole("button", { name: /Serial Terminal Market/ });
+    await expect(card).toHaveAccessibleName("Serial Terminal Market 0.1.3");
+    await audit("market");
+    for (
+      let i = 0;
+      i < 8 && !(await card.evaluate((el) => el === document.activeElement));
+      i++
+    )
+      await page.keyboard.press("Tab");
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Enter");
+    const details = page.getByRole("dialog", {
+      name: "Serial Terminal Market",
+    });
+    await expect(details).toBeVisible();
+    await audit("details");
+    await page.keyboard.press("Escape");
+    await expect(details).toBeHidden();
+    await expect(card).toBeFocused();
+  });
 }
 
 test("market searches, cites ratings, binds pagination and installs the selected release", async ({
