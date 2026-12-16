@@ -45,6 +45,25 @@ export function startVim(
   return connectPeer(page, peer, feed);
 }
 
+export function startResizableVim(
+  page: Page,
+  feed: (text: string) => Promise<void>,
+) {
+  const peer = spawn(
+    "python3",
+    ["-I", "-B", "scripts/fixtures/ansi-size-peer.py", "--vim"],
+    {
+      timeout: 25000,
+      env: {
+        PATH: process.env.PATH,
+        TERM: "xterm-256color",
+        LC_ALL: "C.UTF-8",
+      },
+    },
+  );
+  return connectPeer(page, peer, feed);
+}
+
 export function startCurses(
   page: Page,
   application: "htop" | "menuconfig",
@@ -121,6 +140,7 @@ function connectPeer(
       | "rZ"
       | "G"
       | ":qa!\r"
+      | `\x1b[8;${number};${number}t`
       | "h"
       | " "
       | "q"

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { startVim, startCurses } from "./terminal-peer";
+import { startVim, startCurses, startResizableVim } from "./terminal-peer";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -416,6 +416,60 @@ test("real Vim negotiates mouse input, edits a row and returns to the main scree
     await expect(ansi.rows).not.toContainText("SWB-80");
   } finally {
     await vim.dispose();
+  }
+});
+
+test("real Vim redraws on a Linux PTY after each agreed CSI size report", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.SWB_TEST_CURSES !== "1" || process.env.SWB_TEST_VIM !== "1",
+    "Requires isolated Linux Vim and Python",
+  );
+  const ansi = await openAnsi(page);
+  await ansi.feed("BEFORE RESIZE\r\n");
+  await expect(ansi.rows).toContainText("BEFORE RESIZE");
+  const lines = ansi.rows.locator(":scope > div");
+  const peer = startResizableVim(page, ansi.feed);
+  async function checkSize() {
+    const [width, height] = await terminalGeometry(ansi.viewer, ansi.rows);
+    const cols = Number(width),
+      rows = Number(height);
+    await peer.forward(`\x1b[8;${rows};${cols}t`);
+    // Read Vim's own &columns and &lines on the status line above its command line.
+    await expect
+      .poll(async () => {
+        await peer.receive();
+        return lines.nth(rows - 2).textContent();
+      })
+      .toContain(`SWB:${cols}x${rows}`);
+    return { cols, rows };
+  }
+  try {
+    await ansi.viewer
+      .getByRole("switch", { name: "Send keyboard input" })
+      .click();
+    await ansi.viewer
+      .getByRole("switch", { name: "Send CSI window size" })
+      .click();
+    const initial = await checkSize();
+    await page.setViewportSize({ width: 950, height: 650 });
+    await expect.poll(() => lines.count()).toBeLessThan(initial.rows);
+    const small = await checkSize();
+    expect(small.cols).toBeLessThan(initial.cols);
+    await page.setViewportSize({ width: 1240, height: 900 });
+    await expect.poll(() => lines.count()).toBeGreaterThan(small.rows);
+    const large = await checkSize();
+    expect(large.cols).toBeGreaterThan(small.cols);
+    await ansi.input.focus();
+    await page.keyboard.type(":qa!");
+    await ansi.input.press("Enter");
+    await peer.forward(":qa!\r");
+    await peer.finish();
+    await expect(ansi.rows).toContainText("BEFORE RESIZE");
+    await expect(ansi.rows).not.toContainText("SWB:");
+  } finally {
+    await peer.dispose();
   }
 });
 
