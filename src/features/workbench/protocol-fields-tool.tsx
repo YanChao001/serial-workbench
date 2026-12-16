@@ -23,6 +23,7 @@ const ModbusTimelineTool = lazy(() => import("./modbus-timeline-tool"));
 const ModbusRegisterTool = lazy(() => import("./modbus-register-tool"));
 const EscapedFrameTool = lazy(() => import("./escaped-frame-tool"));
 const ProtocolCatalog = lazy(() => import("./protocol-catalog"));
+const MidiTool = lazy(() => import("./midi-tool"));
 const NmeaTool = lazy(() => import("./nmea-tool"));
 const AtTool = lazy(() => import("./at-tool"));
 
@@ -53,6 +54,7 @@ export function ProtocolFieldsTool({
 }) {
   const { t } = useI18n();
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [loadedMidi, loadMidi] = useState(false);
   const [loadedEscapes, loadEscapes] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   return (
@@ -139,6 +141,22 @@ export function ProtocolFieldsTool({
         {loadedEscapes && (
           <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
             <EscapedFrameTool frames={frames} />
+          </Suspense>
+        )}
+      </details>
+      <details
+        data-protocol-tool="midi"
+        className="border-t pt-3"
+        onToggle={(event) => {
+          if (event.currentTarget.open) loadMidi(true);
+        }}
+      >
+        <summary className="cursor-pointer text-sm font-medium">
+          {t("workbench.midi.title")}
+        </summary>
+        {loadedMidi && (
+          <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+            <MidiTool frames={frames} />
           </Suspense>
         )}
       </details>

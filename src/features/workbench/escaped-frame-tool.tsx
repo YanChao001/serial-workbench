@@ -18,23 +18,13 @@ import {
   payloadLimit,
   frameLimit,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/escaped-frame";
-import { frameId, type FramingFrame } from "./framing-model";
+import type { FramingFrame } from "./framing-model";
+import { byteSpan, FrameSamplePicker } from "./frame-sample-picker";
 
 type Result =
   { encoded: string } | { decoded: ReturnType<typeof decodeEscaped> };
 type Issue = EscapeError | HexInputError | "textLimit";
 const textLimit = wireLimit * 4;
-
-// parseHex has already validated complete pairs. Preserve offsets in the original paste.
-function byteSpan(text: string, start: number, end: number) {
-  let index = 0,
-    from = text.length;
-  for (const match of text.matchAll(/[0-9a-f]{2}/gi)) {
-    if (index === start) from = match.index;
-    if (++index === end) return [from, match.index + 2] as const;
-  }
-  return [from, text.length] as const;
-}
 
 export default function EscapedFrameTool({
   frames,
@@ -97,7 +87,6 @@ export default function EscapedFrameTool({
       setIssue(error);
     }
   }
-  const samples = frames.filter((entry) => entry.hex.length <= wireLimit * 3);
   return (
     <div className="mt-2 space-y-2 text-sm">
       <div className="flex flex-wrap gap-2">
@@ -118,32 +107,12 @@ export default function EscapedFrameTool({
             ]}
           />
         </div>
-        {samples.length > 0 && (
-          <div className="grid gap-1">
-            <label htmlFor={id + "-sample"}>
-              {t("workbench.escape.sample")}
-            </label>
-            <OptionsSelect
-              id={id + "-sample"}
-              value=""
-              placeholder={t("workbench.escape.choose")}
-              disabled={!!text}
-              options={samples.map((entry) => ({
-                value: frameId(entry),
-                label: t("workbench.fields.byteRange", {
-                  start: entry.byteStart,
-                  end: entry.byteEnd,
-                }),
-              }))}
-              onValueChange={(value) => {
-                const sample = samples.find(
-                  (entry) => frameId(entry) === value,
-                );
-                if (sample && !text) change(sample.hex);
-              }}
-            />
-          </div>
-        )}
+        <FrameSamplePicker
+          frames={frames}
+          limit={wireLimit}
+          text={text}
+          change={change}
+        />
       </div>
       <p className="text-xs text-muted-foreground" id={id + "-help"}>
         {t(`workbench.escape.${protocol}`)}{" "}

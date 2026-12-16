@@ -19,6 +19,7 @@ type Entry = {
   id: string;
   tool:
     | "modbus"
+    | "midi"
     | "nmea"
     | "at"
     | "escape"
@@ -32,6 +33,7 @@ type Entry = {
   need: Need;
   description:
     | "frames"
+    | "midi"
     | "navigation"
     | "responses"
     | "slip"
@@ -72,6 +74,15 @@ const entries: Entry[] = [
     role: "reader",
     need: "offline",
     description: "navigation",
+  },
+  {
+    id: "midi",
+    tool: "midi",
+    name: "MIDI 1.0",
+    sample: "midi",
+    role: "reader",
+    need: "offline",
+    description: "midi",
   },
   {
     id: "slip",
