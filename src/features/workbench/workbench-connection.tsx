@@ -4,7 +4,17 @@ import type {
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { CommandsContext } from "@/providers/commands-context";
+import type { LucideIcon } from "lucide-react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { LanWorkbenchContext } from "@/features/lan/lan-workbench-context";
 import {
   Plug,
@@ -228,6 +238,110 @@ export function WorkbenchConnection({
   }, [disabled, onDeviceListOpenChange]);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const menuOpensDialog = useRef(false);
+  const register = useContext(CommandsContext)?.register;
+  type Tool = Parameters<typeof onTool>[0];
+  const menuTools = useMemo(() => {
+    const items: { tool: Tool; label: string; icon?: LucideIcon }[] = [];
+    function add(
+      tool: Tool,
+      label: string | false | undefined,
+      icon?: LucideIcon,
+    ) {
+      if (label) items.push({ tool, label, icon });
+    }
+    add("sessionTemplates", toolLabels?.sessionTemplates, ListOrdered);
+    add(
+      "connectionSequence",
+      canConnectionSequence && toolLabels?.connectionSequence,
+      ListOrdered,
+    );
+    add("serialBridge", canSerialBridge && t("serialBridge.title"), Cable);
+    add("diagnostics", toolLabels?.diagnostics ?? labels.title, Stethoscope);
+    add("transfer", toolLabels?.transfer ?? labels.sendFile, FileUp);
+    add("framing", toolLabels?.framing, Brackets);
+    add("uartWaveform", toolLabels?.uartWaveform, Activity);
+    add("liveComparison", toolLabels?.liveComparison, Columns2);
+    add("repeatSend", toolLabels?.repeatSend, Timer);
+    add("broadcastSend", toolLabels?.broadcastSend, Network);
+    add("calendarSchedule", toolLabels?.calendarSchedule, Timer);
+    add("commandSequence", toolLabels?.commandSequence, ListOrdered);
+    add("testSuite", toolLabels?.testSuite);
+    add("characterRemap", toolLabels?.characterRemap, CaseSensitive);
+    add("trustedScript", toolLabels?.trustedScript);
+    add("loopback", toolLabels?.loopback);
+    add("ruleTrigger", toolLabels?.ruleTrigger, Zap);
+    add("sendHistory", labels.sendHistory, History);
+    add("tasks", labels.tasks, ListTodo);
+    add("metrics", labels.metrics, Gauge);
+    add("logs", labels.logs, ScrollText);
+    return items;
+  }, [canConnectionSequence, canSerialBridge, labels, t, toolLabels]);
+
+  useLayoutEffect(() => {
+    if (!register || !toolsAvailable || !toolLabels) return;
+    let active = true;
+    const entries: {
+      tool: Tool;
+      label: string;
+      icon?: LucideIcon;
+      unavailableReason?: string;
+    }[] = [...menuTools];
+    function add(tool: Tool, label?: string, unavailableReason?: string) {
+      if (label) entries.push({ tool, label, unavailableReason });
+    }
+    add("workspace", toolLabels.workspace);
+    add("devices", toolLabels.devices);
+    add("captureTools", toolLabels.captureTools);
+    if (!recordedPeer) {
+      add(
+        "parameters",
+        toolLabels.parameters,
+        readOnly ? labels.readOnly : undefined,
+      );
+      add(
+        "controls",
+        toolLabels.controls,
+        canControl ? undefined : t("workbench.controlsRequireSession"),
+      );
+    }
+    if (canReplayTransmit)
+      add("replayTransmit", t("workbench.replayTransmit.title"));
+    if (isTauri()) add("offlineFixture", toolLabels.offlineFixture);
+    const unregister = register(
+      entries.map(({ tool, label, icon, unavailableReason }) => ({
+        id: "workbench:" + tool,
+        group: "tools",
+        labelKey: "commands.groupTools",
+        label,
+        icon,
+        unavailableReason,
+        available: () => active,
+        run: () => {
+          if (active && !unavailableReason) onTool(tool, menuTrigger.current);
+        },
+      })),
+    );
+    return () => {
+      active = false;
+      unregister();
+    };
+  }, [
+    register,
+    toolsAvailable,
+    toolLabels,
+    menuTools,
+    recordedPeer,
+    readOnly,
+    labels.readOnly,
+    canControl,
+    t,
+    canReplayTransmit,
+    onTool,
+    deviceId,
+    session?.sessionId,
+    session?.sessionEpoch,
+    viewSessionId,
+  ]);
   function selectToolFromMenu(tool: Parameters<typeof onTool>[0]) {
     menuOpensDialog.current = true;
     onTool(tool, menuTrigger.current);
@@ -640,155 +754,15 @@ export function WorkbenchConnection({
                 {toolLabels?.[tool] ?? tool}
               </DropdownMenuItem>
             ))}
-          {
-            <>
-              {toolLabels?.sessionTemplates && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("sessionTemplates")}
-                >
-                  <ListOrdered aria-hidden="true" />
-                  {toolLabels.sessionTemplates}
-                </DropdownMenuItem>
-              )}
-              {canConnectionSequence && toolLabels?.connectionSequence && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("connectionSequence")}
-                >
-                  <ListOrdered aria-hidden="true" />
-                  {toolLabels.connectionSequence}
-                </DropdownMenuItem>
-              )}
-              {canSerialBridge && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("serialBridge")}
-                >
-                  <Cable aria-hidden="true" />
-                  {t("serialBridge.title")}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                onSelect={() => selectToolFromMenu("diagnostics")}
-              >
-                <Stethoscope aria-hidden="true" />
-                {toolLabels?.diagnostics ?? labels.title}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => selectToolFromMenu("transfer")}>
-                <FileUp aria-hidden="true" />
-                {toolLabels?.transfer ?? labels.sendFile}
-              </DropdownMenuItem>
-              {toolLabels?.framing ? (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("framing")}
-                >
-                  <Brackets aria-hidden="true" />
-                  {toolLabels.framing}
-                </DropdownMenuItem>
-              ) : null}
-              {toolLabels?.uartWaveform && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("uartWaveform")}
-                >
-                  <Activity aria-hidden="true" />
-                  {toolLabels.uartWaveform}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.liveComparison && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("liveComparison")}
-                >
-                  <Columns2 aria-hidden="true" />
-                  {toolLabels.liveComparison}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.repeatSend && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("repeatSend")}
-                >
-                  <Timer aria-hidden="true" />
-                  {toolLabels.repeatSend}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.broadcastSend && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("broadcastSend")}
-                >
-                  <Network aria-hidden="true" />
-                  {toolLabels.broadcastSend}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.calendarSchedule && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("calendarSchedule")}
-                >
-                  <Timer aria-hidden="true" />
-                  {toolLabels.calendarSchedule}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.commandSequence && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("commandSequence")}
-                >
-                  <ListOrdered aria-hidden="true" />
-                  {toolLabels.commandSequence}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.testSuite && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("testSuite")}
-                >
-                  {toolLabels.testSuite}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.characterRemap && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("characterRemap")}
-                >
-                  <CaseSensitive aria-hidden="true" />
-                  {toolLabels.characterRemap}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.trustedScript && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("trustedScript")}
-                >
-                  {toolLabels.trustedScript}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.loopback && (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("loopback")}
-                >
-                  {toolLabels.loopback}
-                </DropdownMenuItem>
-              )}
-              {toolLabels?.ruleTrigger ? (
-                <DropdownMenuItem
-                  onSelect={() => selectToolFromMenu("ruleTrigger")}
-                >
-                  <Zap aria-hidden="true" />
-                  {toolLabels.ruleTrigger}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                onSelect={() => selectToolFromMenu("sendHistory")}
-              >
-                <History aria-hidden="true" />
-                {labels.sendHistory}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => selectToolFromMenu("tasks")}>
-                <ListTodo aria-hidden="true" />
-                {labels.tasks}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => selectToolFromMenu("metrics")}>
-                <Gauge aria-hidden="true" />
-                {labels.metrics}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => selectToolFromMenu("logs")}>
-                <ScrollText aria-hidden="true" />
-                {labels.logs}
-              </DropdownMenuItem>
-            </>
-          }
+          {menuTools.map(({ tool, label, icon: Icon }) => (
+            <DropdownMenuItem
+              key={tool}
+              onSelect={() => selectToolFromMenu(tool)}
+            >
+              {Icon && <Icon aria-hidden="true" />}
+              {label}
+            </DropdownMenuItem>
+          ))}
           <DropdownMenuItem
             disabled={!canReplay}
             onSelect={() => {

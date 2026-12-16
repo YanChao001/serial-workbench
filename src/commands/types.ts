@@ -18,10 +18,11 @@ export type AppCommand = {
   shortcuts?: readonly Shortcut[];
   rebindable?: boolean;
   defaultShortcut?: Shortcut;
+  unavailableReason?: string;
   available?: () => boolean;
   run: () => void | Promise<unknown>;
 };
 
 export function commandAvailable(command: AppCommand): boolean {
-  return command.available?.() ?? true;
+  return !command.unavailableReason && (command.available?.() ?? true);
 }

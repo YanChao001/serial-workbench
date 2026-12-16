@@ -6,6 +6,15 @@
 
 [会话模板](#会话模板sess-03)
 
+## 工作台命令搜索（UX-01）
+
+在工作台按 Ctrl+K 输入工具名称。完整标题优先于其他命令的模糊关键词。打开工具只进入对应界面，发送、脚本执行和线路变更仍需在工具内操作。
+
+- 打开 ANSI 键盘发送，搜索「运行状态」并回车。焦点进入工具，Esc 返回工作区菜单按钮，对端应收到零字节。改绑后另验 [Ctrl+K 回到终端](../../e2e/browser/ansi-screen.spec.ts)。
+- 未连接时搜索「控制线与回执」，应看到禁用原因。打开可控制的会话后重新搜索，入口可用。仅原生环境支持的工具不在浏览器显示。
+
+[中英文模拟用例](../../e2e/browser/workbench-command-search.spec.ts) · [工具目录](../../src/features/workbench/workbench-connection.tsx)
+
 ## 原生桌面
 
 按[桌面边界](../testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。按需选择[签名参考包](./extensions.md#签名参考包)、[本机接管](./lan.md#本机接管)和[双 Host](./lan.md#双-host)的专项参数。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../../e2e/run.mjs)
