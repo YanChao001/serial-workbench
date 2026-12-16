@@ -3212,10 +3212,20 @@ export function WorkspaceLayout({
         workspaceKey,
         workspaceSelection,
         workspaceRevision,
+        nativeOwnershipKey,
+        target,
         selected,
         tabs.map((tab) => tab.id),
       ]),
-    [workspaceKey, workspaceSelection, workspaceRevision, selected, tabs],
+    [
+      workspaceKey,
+      workspaceSelection,
+      workspaceRevision,
+      nativeOwnershipKey,
+      target,
+      selected,
+      tabs,
+    ],
   );
   const comparisonScope = JSON.stringify([
     captureOwnerScope,
@@ -3496,6 +3506,7 @@ export function WorkspaceLayout({
         }
         viewTabs={
           <SessionTabs
+            commandScope={viewCommandScope}
             windowAction={windowAction}
             onEmptyFocus={focusConnection}
             tabs={orderedTabs}

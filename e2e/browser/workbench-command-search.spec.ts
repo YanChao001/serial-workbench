@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -115,9 +115,7 @@ test("searching for workspace export opens the file menu without writing a file"
   ).toEqual([]);
 });
 
-test("quick actions save both views and close views without closing the serial session", async ({
-  page,
-}) => {
+async function openViewCommands(page: Page) {
   await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
@@ -139,7 +137,44 @@ test("quick actions save both views and close views without closing the serial s
     }
     await expect(palette).toBeHidden();
   }
+  return { tabs, command };
+}
 
+test("quick actions create and close the selected view while preserving the original draft", async ({
+  page,
+}) => {
+  const { tabs, command } = await openViewCommands(page);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("keep this draft");
+  await command("New view");
+  await expect(tabs).toHaveCount(2);
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(draft).toHaveValue("");
+  await command("Close view");
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs).toHaveAttribute("aria-selected", "true");
+  await expect(draft).toHaveValue("keep this draft");
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+  expect(
+    await page.evaluate(() => {
+      const { connectCalls, invocations, sentBytes } = window.workbenchFixture;
+      return {
+        connectCalls,
+        closes: invocations.filter(
+          ({ actionId }) => actionId === "session.close",
+        ),
+        sentBytes,
+      };
+    }),
+  ).toEqual({ connectCalls: ["device"], closes: [], sentBytes: [] });
+});
+
+test("quick actions save both views and close views without closing the serial session", async ({
+  page,
+}) => {
+  const { tabs, command } = await openViewCommands(page);
   await command("Close other views", false);
   await page
     .getByRole("button", { name: "New view", exact: true })

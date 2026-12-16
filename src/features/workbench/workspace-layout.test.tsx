@@ -3444,12 +3444,16 @@ it("invalidates view commands when the tab selection or workspace revision chang
   fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
   const first = await screen.findByRole("tab", { name: "Virtual serial" });
   fireEvent.click(screen.getByRole("button", { name: "New view" }));
+  const duplicate = find("duplicateView");
+  const closeTab = find("closeView");
   const other = find("closeOtherViews");
   expect(commandAvailable(other)).toBe(true);
   fireEvent.click(first);
-  expect(commandAvailable(other)).toBe(false);
-  await act(() => other.run());
-  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  for (const stale of [other, duplicate, closeTab]) {
+    expect(commandAvailable(stale)).toBe(false);
+    await act(() => stale.run());
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+  }
   const oldSave = find("saveCurrentLayout");
   const oldClose = find("closeAllViews");
   view.rerender(content("2"));
