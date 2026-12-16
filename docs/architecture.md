@@ -38,7 +38,7 @@ Host 在实例锁内准备本机 IPC 端点、请求处理器和随包组件，�
 - 桌面：`main.tsx`、`App.tsx` 组装 Provider 与 HashRouter；[路由表](../src/routes.tsx)负责布局和导航，菜单、命令面板与快捷键共用 `src/commands/`。手写代码只经 [Tauri 门面](../src/lib/tauri.ts)访问系统能力。浏览器预览使用自己的存储，不是生产 Host 的故障回退。
 - 启动：先挂载工作台，窗口草稿读取与 Host 附着并行；设备和历史数据可以稍后就绪。物理窗口、WebView 文档 instance 和 Host epoch 不可互换。切页沿用连接，文档重载退休旧连接；只有明确附着可建立新代次，普通 RPC 不隐式启动 Host。
 - IPC：原生桥只投递一次。发送前检查完整帧是否超限。部分写入失败后断开物理连接，避免重发可能已产生副作用的请求。已写入的请求 ID 保留至收到实际回复或物理连接关闭，取消本地等待不会释放该 ID。普通本机客户端和配对浏览器的状态投影按 scope 的实际读授权绑定规则代次，新增其他目标的权限不会中止该订阅。LAN 投影仍服从远端共享与会话绑定。验收覆盖新会话授权与状态投递并行、实际撤权和会话换代。失去授权后只能按当前权限重读或重订阅，不能补授权、重放发送或恢复旧 reader。
-- CLI/MCP：Rust 客户端认证到同一 Host，使用当前授权的目录。MCP 在同一连接上完成分页发现和执行；目录版本或可见性变化应重新发现，而非重试业务。见[目录适配](../crates/mcp/src/catalog.rs)与[调用示例](./development.md#hostcli-与-mcp)。
+- CLI/MCP：Rust 客户端认证到同一 Host，使用当前授权的目录。MCP 在同一连接上完成分页发现和执行。握手、重连及无游标发现遇到 `CATALOG_CHANGED` 时，首屏最多重读三次。旧游标失效交由客户端重新发现。业务请求不重放。见[目录适配](../crates/mcp/src/catalog.rs)与[调用示例](./development.md#hostcli-与-mcp)。
 
 本机握手与 `host.attach` 共用 [Host 版本契约](./contracts/README.md)，身份挑战绑定所选协议。IPC、HTTP、配对 WebSocket 和 LAN TCP 各自认证并返回同源升级目标。桌面、Host、CLI 和 MCP 整套升级，浏览器刷新 Host 页面，LAN 两端分别升级。配置、录制、凭据及操作记录各自版本化。验收覆盖拒绝旧版、正常附着、同 profile 升级及恢复。
 

@@ -43,6 +43,8 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 运行 `cargo test --locked -p serial-workbench-mcp --test stdio_roundtrip`。官方 Rust SDK 通过 stdio 启动 MCP，临时 Host 只提供 Virtual Echo。两种客户端生命周期都要收到本身份的授权变化通知。完整授权时必须实际翻页，逐页核对工具名唯一、输入输出 schema 和游标。授权及撤权后分别与同一身份的 `catalog.list`（每页 75 项）对照全部动作与顺序。撤权后旧游标应返回 `CATALOG_CHANGED`，重新发现时发送工具消失。
 
+[Apple Silicon 冷启动失败](https://github.com/YanChao001/serial-workbench/actions/runs/49701768160/job/153103646056)发生在首次目录查询，随包动作登记期间返回 `CATALOG_CHANGED`。用 `first_page_restarts_only_for_transient_catalog_changes` 核对短暂变化恢复、连续变化达到上限、权限拒绝和关闭时立即返回。固定 Node 环境下，使用新临时配置运行 `native_node_mcp_protocol_draft_roundtrip`，验证初始化、工具发现、调用与结果读取。旧游标失效用例保留。
+
 另验只读拒绝、授权收发与回执、显式取消部分配置后的回读和发送限制。取消等待不代表设备操作已停止。[已有 CI](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970219915) 覆盖内置工具 schema 解析及 Node 动态命令、查询和撤权。第三方产品客户端兼容性留在 M3 契约冻结前核对，正文访问范围按 SEC-12 单验。
 
 #### Agent 默认只读与正文授权（SEC-12）
