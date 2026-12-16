@@ -206,6 +206,8 @@ private final class Picker {
     }
 
     func select(_ name: String, in panel: Panel) throws {
+        var requestedReveal = false
+        var visibleFrame: CGRect?
         let row = try waitFor("the named file list entry " + name + " inside the visible panel") {
             guard self.isForeground, let panelBounds = self.bounds(panel.element) else {
                 return nil as AXUIElement?
@@ -222,21 +224,33 @@ private final class Picker {
                 let area = viewport ?? panelBounds
                 if rect.minY >= area.minY, rect.maxY <= area.maxY,
                    rect.midX >= area.minX, rect.midX < area.maxX {
+                    // Re-read the row after AppKit finishes scrolling before posting a click.
+                    guard visibleFrame == rect else {
+                        visibleFrame = rect
+                        return nil
+                    }
                     return item
+                }
+            }
+            visibleFrame = nil
+            // A posted wheel event does not mean that the list moved. Reveal the matched
+            // row first, then use the wheel only if the next observation is still clipped.
+            if !requestedReveal, !matches.isEmpty {
+                requestedReveal = true
+                for match in matches {
+                    var item = match
+                    for _ in 0..<6 {
+                        if AXUIElementPerformAction(item, "AXScrollToVisible" as CFString) == .success {
+                            return nil
+                        }
+                        guard let parent = relatedElement(item, "AXParent"),
+                              !CFEqual(parent, panel.element), role(parent) != "AXScrollArea" else { break }
+                        item = parent
+                    }
                 }
             }
             for (_, rect, viewport) in positions {
                 if let viewport, self.scroll(rect, into: viewport) { return nil }
-            }
-            for match in matches {
-                var item = match
-                for _ in 0..<6 {
-                    if AXUIElementPerformAction(item, "AXScrollToVisible" as CFString) == .success {
-                        return nil
-                    }
-                    guard let parent = relatedElement(item, "AXParent"), !CFEqual(parent, panel.element) else { break }
-                    item = parent
-                }
             }
             return nil
         }
@@ -272,7 +286,11 @@ private final class Picker {
                                                 wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0) else {
             return false
         }
-        event.location = CGPoint(x: viewport.midX, y: viewport.midY)
+        let point = CGPoint(x: viewport.midX, y: viewport.midY)
+        guard let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                 mouseCursorPosition: point, mouseButton: .left) else { return false }
+        move.post(tap: .cgSessionEventTap)
+        event.location = point
         event.post(tap: .cgSessionEventTap)
         return true
     }
