@@ -234,6 +234,31 @@ impl ViewContext {
             }
             _ => rejected(),
         };
+        // 仅在隔离终端验收中暂缓壳脚本，不阻塞主线程或改变产品加载顺序。
+        #[cfg(feature = "e2e")]
+        if request.uri().path().strip_prefix(&prefix) == Some("shell.js")
+            && std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("terminal-automated")
+            && let Some(root) = std::env::var_os("STARTER_E2E_TERMINAL_DIR")
+            && let gate = std::path::PathBuf::from(root).join("hold-terminal-shell")
+            && gate.is_file()
+        {
+            log::info!(
+                "e2e_terminal_shell_waiting view=node-view-{}",
+                self.frame_id
+            );
+            tauri::async_runtime::spawn(async move {
+                let started = std::time::Instant::now();
+                while gate.is_file() {
+                    if *self.stopped.borrow() || started.elapsed().as_secs() >= 30 {
+                        responder.respond(rejected());
+                        return;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+                responder.respond(content);
+            });
+            return;
+        }
         responder.respond(content);
     }
 

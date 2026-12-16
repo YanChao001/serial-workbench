@@ -233,6 +233,32 @@ async function openPlugin(label = "Open plugin") {
   return view;
 }
 
+async function openWhileChangingLanguage() {
+  const gate = file("hold-terminal-shell");
+  writeFileSync(gate, "", { flag: "wx" });
+  let view;
+  try {
+    view = await openPlugin();
+    await browser.waitUntil(
+      () =>
+        readFileSync(file("terminal-automated/native.log"), "utf8").includes(
+          `e2e_terminal_shell_waiting view=${view}`,
+        ),
+      { timeoutMsg: "The first terminal shell did not pause before loading" },
+    );
+    await closePluginDetails();
+    await language("zh");
+    await expectCommittedLanguage("zh");
+  } finally {
+    unlinkSync(gate);
+  }
+  await expectNativeLocale(view, "zh-CN");
+  await language("en");
+  await expectCommittedLanguage("en");
+  await expectNativeLocale(view, "en");
+  return view;
+}
+
 async function closePlugin(view) {
   await nativeValue("host_close_node_view", { id: view });
   await waitEvent(
@@ -409,7 +435,7 @@ describe("Signed terminal on the real desktop", () => {
     const baseline = await readerBytes();
 
     await verifyWindowsZoom("main");
-    const first = await openPlugin();
+    const first = await openWhileChangingLanguage();
     await send(beforeClose);
     await expectAcknowledgedRx(first, beforeClose);
     const open = await readerBytes();
