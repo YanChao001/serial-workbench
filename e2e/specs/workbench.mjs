@@ -884,7 +884,6 @@ export function workbenchChecks() {
             document.hasFocus() &&
             document.activeElement === field &&
             !!dialog &&
-            !document.querySelector('[data-slot="tooltip-content"]') &&
             getComputedStyle(dialog).opacity === "1" &&
             !dialog
               .getAnimations()
@@ -894,6 +893,16 @@ export function workbenchChecks() {
       {
         timeoutMsg:
           "F1 did not transfer keyboard focus from ANSI to shortcut search",
+      },
+    );
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () => !document.querySelector('[data-slot="tooltip-content"]'),
+        ),
+      {
+        timeoutMsg:
+          "A background tooltip remained above shortcut search after F1",
       },
     );
     // Exercise one real Escape on the same isolated Mac that sends terminal keys.
