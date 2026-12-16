@@ -3,7 +3,7 @@ import { sourceLines } from "./dwarf-lines.ts";
 
 export const imageLimit = 64 * 1024 * 1024;
 export const reportLimit = 16 * 1024;
-export const decoderVersion = "ELF32 / DWARF 2–4 · v1";
+export const decoderVersion = "ELF32 / DWARF 2–5 · v2";
 
 export type DecodedAddress = {
   address: string;
@@ -57,7 +57,7 @@ export async function decodeFirmware(
   let locations: ReturnType<typeof sourceLines> | undefined;
   if (elf.debugLine) {
     try {
-      locations = sourceLines(elf.debugLine, addresses);
+      locations = sourceLines(elf.debugLine, addresses, elf);
     } catch {
       // 行表独立于函数符号，无法解析时保留已核实的函数信息。
     }

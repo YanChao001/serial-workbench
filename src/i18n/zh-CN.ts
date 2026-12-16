@@ -4218,7 +4218,7 @@ export const zhCN = {
   "symbols.expected": "记录 SHA-256",
   "symbols.unknown": "未知",
   "symbols.missing": "未找到行表，仅查询函数符号。",
-  "symbols.unsupported": "无法读取行表，请使用 DWARF 2–4 查看源行。",
+  "symbols.unsupported": "无法读取行表，请检查 DWARF 2–5 格式和字符串表。",
   "symbols.count": "共 {count} 个地址",
   "symbols.address": "地址",
   "symbols.function": "函数与偏移",

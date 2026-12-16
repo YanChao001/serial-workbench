@@ -30,6 +30,8 @@ pnpm test:ui e2e/browser/firmware-symbols.spec.ts
 
 - 样本编译参数为 `clang --target=riscv32-none-elf -march=rv32i -mabi=ilp32 -g -gdwarf-4 '-fdebug-compilation-dir=.' -ffreestanding -nostdlib -O0 '-Wl,-e,sample,--image-base=0,-Ttext=0x1000,-N' -o rebuilt.elf scripts/fixtures/symbol-demo.c`。
 - 核对第 1 行结果为 `increment +0x14`、源文件第 2 行，第 2 行结果为 `sample +0x14`、源文件第 6 行。函数结束地址 `0x1054` 显示未知，重复地址保留原序。替换同名不同内容的文件后旧结果消失，摘要不符时不显示任何映射。
+- [DWARF 5 样本](../../scripts/fixtures/symbol-demo-v5.base64)沿用上方命令，将 `-gdwarf-4` 改为 `-gdwarf-5`。固定镜像 SHA-256 为 `69338506a147a0b739501b6c64570954719651277fa5d3f52e2c8a643af99015`。按相同地址核对行号，使用旧摘要必须拒绝解码。
+- 解析 [DWARF 5 行表](https://dwarfstd.org/doc/DWARF5.pdf)时支持 32 位无分段地址、内联路径及 `.debug_line_str`、`.debug_str` 的直接偏移。引用缺失、越界或表单不支持时不显示源行。仅查镜像内数据，不读取本机源码。
 - 通用模块与浏览器工作台已用样本验证。独立随包 Node 动作和实际设备样本另验。
 
 ### ESP 回溯转换（DIAG-07）

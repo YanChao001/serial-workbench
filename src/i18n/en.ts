@@ -4624,7 +4624,7 @@ export const en = {
   "symbols.unknown": "Unknown",
   "symbols.missing": "No line table. Only function symbols are available.",
   "symbols.unsupported":
-    "Cannot read the line table. Use DWARF 2–4 for source lines.",
+    "Cannot read the line table. Check the DWARF 2–5 format and string tables.",
   "symbols.count": "Addresses: {count}",
   "symbols.address": "Address",
   "symbols.function": "Function + offset",
