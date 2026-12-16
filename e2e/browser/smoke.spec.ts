@@ -251,9 +251,12 @@ test("shortcut edits reject conflicts and survive a reload", async ({
   });
   await expect(capture).toBeFocused();
   const save = help.getByRole("button", { name: "Save", exact: true });
-  await capture.press("Control+b");
-  await expect(help.getByRole("status")).toContainText("Already used by");
-  await expect(save).toBeDisabled();
+  for (const shortcut of ["Control+b", "Shift+F10"]) {
+    await capture.press(shortcut);
+    await expect(help.getByRole("status")).toContainText("Already used by");
+    await expect(save).toBeDisabled();
+  }
+  await expect(capture).toHaveValue("Shift+F10");
   await capture.press("Control+Shift+y");
   await expect(capture).toHaveValue("Ctrl+Shift+Y");
   await capture.press("Shift+ArrowRight");

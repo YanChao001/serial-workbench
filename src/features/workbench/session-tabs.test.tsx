@@ -39,6 +39,15 @@ function setup() {
   };
 }
 
+it("reserves held Shift+F10 but leaves Ctrl+Shift+F10 available", () => {
+  const { button } = setup();
+  const element = button;
+  const menuKey = { key: "F10", shiftKey: true };
+  expect(fireEvent.keyDown(element, { ...menuKey, ctrlKey: true })).toBe(true);
+  expect(fireEvent.keyDown(element, { ...menuKey, repeat: true })).toBe(false);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
 it.each(["Shift+F10", "ContextMenu", "mouse"])(
   "通过 %s 在另一窗口打开并保留原标签",
   async (key) => {

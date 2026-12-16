@@ -10,6 +10,26 @@ export type Shortcut = {
   allowInTerminal?: boolean;
 };
 
+export const CONTEXT_MENU_SHORTCUT: Shortcut = {
+  key: "F10",
+  shift: true,
+  allowInEditable: true,
+};
+
+export function isContextMenuShortcut(event: KeyboardEvent) {
+  return (
+    shortcutClaimsKey(event, CONTEXT_MENU_SHORTCUT) ||
+    shortcutClaimsKey(event, { key: "ContextMenu", allowInEditable: true })
+  );
+}
+
+export function isEditingShortcut({ primary, alt, shift, key }: Shortcut) {
+  if (!primary || alt) return false;
+  return (shift ? ["z", "v"] : ["a", "c", "v", "x", "z", "y"]).includes(
+    key.toLowerCase(),
+  );
+}
+
 export const SEND_EDITOR_SHORTCUT: Shortcut = {
   key: "Enter",
   primary: true,

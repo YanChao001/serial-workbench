@@ -1,3 +1,4 @@
+import { isContextMenuShortcut } from "@/commands/shortcuts";
 import {
   useEffect,
   useId,
@@ -199,16 +200,11 @@ export function StreamContextMenu({
           onKeyDownCapture={(event) => {
             if (
               event.defaultPrevented ||
-              event.nativeEvent.isComposing ||
-              event.repeat
-            )
-              return;
-            if (
-              event.key !== "ContextMenu" &&
-              !(event.shiftKey && event.key === "F10")
+              !isContextMenuShortcut(event.nativeEvent)
             )
               return;
             event.preventDefault();
+            if (event.repeat) return;
             const bounds = event.currentTarget.getBoundingClientRect();
             const selected =
               event.currentTarget.ownerDocument.getSelection()?.anchorNode

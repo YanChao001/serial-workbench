@@ -1,3 +1,4 @@
+import { isContextMenuShortcut } from "@/commands/shortcuts";
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
 import type { PointerEvent, ReactElement } from "react";
 import {
@@ -104,13 +105,11 @@ function WindowTab({
         onKeyDownCapture={(event) => {
           if (
             event.defaultPrevented ||
-            event.nativeEvent.isComposing ||
-            event.repeat ||
-            (event.key !== "ContextMenu" &&
-              !(event.shiftKey && event.key === "F10"))
+            !isContextMenuShortcut(event.nativeEvent)
           )
             return;
           event.preventDefault();
+          if (event.repeat) return;
           const bounds = event.currentTarget.getBoundingClientRect();
           event.currentTarget.dispatchEvent(
             new MouseEvent("contextmenu", {

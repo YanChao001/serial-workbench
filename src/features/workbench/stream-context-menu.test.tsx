@@ -60,6 +60,15 @@ function renderMenu() {
   return { view, menu, read, sender, viewport };
 }
 
+it("reserves held Shift+F10 but leaves Ctrl+Shift+F10 available", () => {
+  const { viewport } = renderMenu();
+  const element = viewport.current!;
+  const menuKey = { key: "F10", shiftKey: true };
+  expect(fireEvent.keyDown(element, { ...menuKey, ctrlKey: true })).toBe(true);
+  expect(fireEvent.keyDown(element, { ...menuKey, repeat: true })).toBe(false);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
 it("explains the missing HEX selection on the keyboard menu and send item", async () => {
   const { viewport, read } = renderMenu();
   read.mockReturnValueOnce({});
