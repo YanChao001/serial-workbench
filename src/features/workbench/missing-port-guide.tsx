@@ -89,8 +89,10 @@ export function MissingPortGuide({
           variant="outline"
           size="sm"
           className="h-auto max-w-full justify-self-start whitespace-normal"
-          disabled={disabled || action.busy}
-          onClick={refresh}
+          disabled={disabled}
+          aria-disabled={action.busy || undefined}
+          aria-busy={action.busy || undefined}
+          onClick={action.busy ? undefined : refresh}
         >
           {t("workbench.tools.recheckPorts")}
         </Button>

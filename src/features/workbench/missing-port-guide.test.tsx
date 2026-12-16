@@ -54,7 +54,8 @@ it("deduplicates pending refresh, avoids stale counts and reports the updated di
   fireEvent.click(check);
   fireEvent.click(check);
   expect(onRefresh).toHaveBeenCalledTimes(1);
-  expect(check).toBeDisabled();
+  expect(check).toHaveAttribute("aria-disabled", "true");
+  expect(check).toHaveAttribute("aria-busy", "true");
   finish();
   await screen.findByText(t("workbench.tools.deviceListStale"));
   view.rerender(guide({ onRefresh, ports: 1 }));

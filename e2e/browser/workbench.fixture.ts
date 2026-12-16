@@ -244,6 +244,8 @@ export type WorkbenchFixture = {
   credentialSequenceWrites: string[];
   debugCommands: ScriptDebugCommand[];
   debugDenied: boolean;
+  deviceRefreshGate?: Promise<void>;
+  releaseDeviceRefresh?: () => void;
   debugAck?: Promise<void>;
   releaseDebugAck?: () => void;
   holdNextDebugRead: boolean;
@@ -5675,11 +5677,13 @@ export async function seedWorkbenchFixture(
                   },
                 };
               }
-              if (query.actionId === "device.refresh")
+              if (query.actionId === "device.refresh") {
+                if (fixture.deviceRefreshGate) await fixture.deviceRefreshGate;
                 return {
                   ok: true,
                   result: hostQueryResults["device.list"],
                 };
+              }
               if (query.actionId === "recent.list")
                 return {
                   ok: true,
