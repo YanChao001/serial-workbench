@@ -15,6 +15,8 @@ import { useI18n } from "@/providers/i18n";
 import { validThreshold } from "../../../packages/plugin-sdk/examples/reference-automation/threshold-rule";
 import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
 
+import { createAlarmTone } from "./alarm-tone";
+
 type AlertStatus = "requesting" | "submitted" | "skipped" | "unavailable";
 
 export function useLiveFieldAlarm(
@@ -32,6 +34,28 @@ export function useLiveFieldAlarm(
     consecutive: "2",
   });
   const [tray, setTray] = useState(false);
+  const [sound, setSound] = useState(false);
+  const [silent, setSilent] = useState(false);
+  const tone = useRef<ReturnType<typeof createAlarmTone> | undefined>(
+    undefined,
+  );
+  function mute() {
+    tone.current?.close();
+    tone.current = undefined;
+  }
+  function enableTone() {
+    mute();
+    setSilent(false);
+    const fail = () => {
+      setSilent(true);
+      setSound(false);
+    };
+    try {
+      tone.current = createAlarmTone(fail);
+    } catch {
+      fail();
+    }
+  }
   const background = useContext(SettingsContext)?.settings.runInBackground;
   // 监测跨设置变更持续运行，每次提醒读取最新已提交的后台偏好。
   const backgroundEnabled = useRef(background);
@@ -76,6 +100,10 @@ export function useLiveFieldAlarm(
   // 通知与图表共用同一次状态变化。后台只合并提醒，不合并事件计数。
   function observe(signal: AbortSignal) {
     if (!rule) return;
+    if (signal.aborted) return;
+    if (sound) enableTone();
+    signal.addEventListener("abort", mute, { once: true });
+    let nextTone = 0;
     let nextNotice = 0;
     let pending = false;
     let last = 0;
@@ -84,6 +112,12 @@ export function useLiveFieldAlarm(
       const count = alarm.total - last;
       last = alarm.total;
       setHistory({ field: rule.field, alarm });
+      const raised = alarm.events.slice(0, count).find((event) => event.active);
+      if (!raised) return;
+      if (tone.current && !document.hidden && performance.now() >= nextTone) {
+        nextTone = performance.now() + 5000;
+        tone.current.play();
+      }
       if (
         !tray ||
         !backgroundEnabled.current ||
@@ -91,8 +125,6 @@ export function useLiveFieldAlarm(
         performance.now() < nextNotice
       )
         return;
-      const raised = alarm.events.slice(0, count).find((event) => event.active);
-      if (!raised) return;
       pending = true;
       nextNotice = performance.now() + 5000;
       const update = (status: AlertStatus) => {
@@ -114,7 +146,7 @@ export function useLiveFieldAlarm(
     };
   }
 
-  const controls = (
+  const configuration = (
     <fieldset disabled={running} className="mt-2 grid min-w-0 gap-2 text-sm">
       <label className="flex w-fit items-center gap-2">
         <Checkbox
@@ -122,6 +154,8 @@ export function useLiveFieldAlarm(
           disabled={running}
           onCheckedChange={(checked) => {
             setEnabled(checked === true);
+            setSilent(false);
+            setSound(false);
             clear();
           }}
         />
@@ -194,6 +228,32 @@ export function useLiveFieldAlarm(
     </fieldset>
   );
 
+  const controls = (
+    <>
+      {configuration}
+      {rule && (
+        <div className="mt-2 grid gap-1 text-sm">
+          <label className="flex w-fit items-center gap-2">
+            <Checkbox
+              checked={sound}
+              onCheckedChange={(value) => {
+                setSilent(false);
+                setSound(value === true);
+                if (value !== true) mute();
+                else if (running) enableTone();
+              }}
+            />
+            {t("workbench.alarm.sound")}
+          </label>
+          {silent && (
+            <p role="status" className="text-muted-foreground">
+              {t("workbench.alarm.soundUnavailable")}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
   const log = (
     oldest: number,
     total: number,

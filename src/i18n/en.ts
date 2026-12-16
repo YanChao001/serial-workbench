@@ -3962,6 +3962,9 @@ export const en = {
     "Select a field and enter a limit, nonnegative hysteresis and 1–10,000 consecutive samples.",
   "workbench.alarm.tray":
     "Tray notification and sound while hidden (once per 5 seconds)",
+  "workbench.alarm.sound": "Play a tone while visible (once per 5 seconds)",
+  "workbench.alarm.soundUnavailable":
+    "Sound unavailable. Alarm events are still recorded.",
   "workbench.alarm.events": "Alarm events",
   "workbench.alarm.active": "Alarm",
   "workbench.alarm.recovered": "Recovered",
