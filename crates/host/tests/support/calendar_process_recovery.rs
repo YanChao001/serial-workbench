@@ -140,6 +140,15 @@ async fn wait_operation(
     .expect("Operation did not reach its observed state")
 }
 
+fn calendar_workspace() -> tempfile::TempDir {
+    let root = tempfile::Builder::new()
+        .prefix("starter-e2e-")
+        .tempdir_in(std::env::temp_dir().canonicalize().unwrap())
+        .unwrap();
+    fs::create_dir(root.path().join("host-profile")).unwrap();
+    root
+}
+
 async fn launch(
     executable: &Path,
     profile: &Path,
@@ -150,6 +159,11 @@ async fn launch(
 ) -> (OwnedChild, HostClient, HostClient) {
     let mut command = Command::new(executable);
     command.arg("--profile").arg(profile);
+    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+    command
+        .arg("--e2e-virtual-only")
+        .env("STARTER_E2E_VIRTUAL_ONLY", "1")
+        .env("STARTER_TEST_DATA_DIR", profile.parent().unwrap());
     launch_command(command, profile, evidence, label, client, host).await
 }
 
@@ -526,7 +540,8 @@ async fn prepare_native_desktop_crash_profile() {
 
 async fn check_host_process_loss(physical_port: Option<&str>) {
     let (executable, output) = evidence_paths();
-    let profile = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let workspace = calendar_workspace();
+    let profile = workspace.path().join("host-profile");
     let CrashedHost {
         identity,
         bundle,
@@ -536,7 +551,7 @@ async fn check_host_process_loss(physical_port: Option<&str>) {
         due,
     } = crash_host(
         &executable,
-        profile.path(),
+        &profile,
         &output,
         physical_port,
         id("crash-recovery"),
@@ -545,7 +560,7 @@ async fn check_host_process_loss(physical_port: Option<&str>) {
     .await;
     let (mut restarted, actor, control) = launch(
         &executable,
-        profile.path(),
+        &profile,
         &output,
         "after-crash",
         CLIENT,
@@ -676,10 +691,11 @@ async fn check_host_process_loss(physical_port: Option<&str>) {
 #[ignore = "Requires a prepared production Host layout and an isolated headless environment"]
 async fn signed_calendar_checks_reconfiguration_and_revocation_before_writing() {
     let (executable, output) = evidence_paths();
-    let profile = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let workspace = calendar_workspace();
+    let profile = workspace.path().join("host-profile");
     let (mut host, actor, control) = launch(
         &executable,
-        profile.path(),
+        &profile,
         &output,
         "guarded-calendar",
         CLIENT,

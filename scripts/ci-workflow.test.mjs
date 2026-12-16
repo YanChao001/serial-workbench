@@ -917,6 +917,23 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
   assert.match(recording, /test -s "\$output\/browser-receipt\.json"/);
   assert.match(rust, /name: mapped-capture-\$\{\{ matrix\.target \}\}/);
 
+  const calendar = step("session-crash-process");
+  assert.match(
+    calendar,
+    /signed_calendar_does_not_replay_after_host_process_loss/,
+  );
+  assert.match(
+    calendar,
+    /signed_calendar_checks_reconfiguration_and_revocation_before_writing/,
+  );
+  assert.match(calendar, /\/calendar-guards"/);
+  assert.equal(
+    calendar.match(/test -s "\$SWB_TEST_CALENDAR_CRASH_OUTPUT\/receipt\.json"/g)
+      ?.length,
+    2,
+  );
+  assert.match(rust, /calendar-guards\/receipt\.json/);
+
   const restore = step("session-crash-workbench");
   assert.match(restore, /steps\.session-crash-process\.outcome == 'success'/);
   assert.doesNotMatch(restore, /runner\.os/);
