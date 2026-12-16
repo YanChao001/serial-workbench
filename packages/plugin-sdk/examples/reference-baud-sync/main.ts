@@ -1,4 +1,5 @@
 import type { NodeRegister } from "@serial-workbench/plugin-sdk/node";
+import { observe } from "./observe.ts";
 import { captureFrom } from "../reference-uart-waveform/main.ts";
 import {
   fsPerSecond,
@@ -94,6 +95,7 @@ function measure(
 }
 
 export const register: NodeRegister = (context) => {
+  context.actions.register("swb.market.baud-sync.observe", observe);
   context.actions.register(
     "swb.market.baud-sync.measure",
     ({ params }, task) => {

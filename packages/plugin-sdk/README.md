@@ -183,6 +183,8 @@ await task.streams.followSession(params, {
 
 `pnpm plugin-sdk:fixture` 将[可选插件](./examples/reference-baud-sync/)打包到 `.cache/plugin-sdk/examples/reference-baud-sync/main.mjs`，对应清单入口 `dist/main.mjs`。动作 `swb.market.baud-sync.measure` 只读用户选定的波形文件，沿用 UART 波形输入，另传通道名 `channel` 和反相标记 `inverted`。见[测量与验收](../../docs/acceptance/connections.md#同步串波特率测量line-13)。
 
+`swb.market.baud-sync.observe` 使用会话的 `content.read` 权限，接收配置回执的 `boundaryEventSeq` 和 `configurationRevision`，返回 `matched`、`insufficient` 或 `interrupted`。租约和改参由工作台管理，插件不持有写权限。
+
 ## BLE UART 模拟器
 
 `pnpm plugin-sdk:fixture` 将 [模拟器](./examples/reference-ble-simulator/) 打包到 `.cache/plugin-sdk/examples/reference-ble-simulator/main.mjs`，对应清单入口 `dist/main.mjs`。它只提供内存回显，不使用本机蓝牙。目录和打开参数共用版本；修改固定服务时同步更新版本和工作台校验。请求写在同一次调用内逐片确认，无响应写批量排队。队列满或分片间取消时只返回已接纳的连续前缀。Host 将短写记为部分写入，不自动重发。每连接最多保留 128 条通知。见[验收步骤](../../docs/acceptance/connections.md#ble-uart-模拟net-12conn-13)。

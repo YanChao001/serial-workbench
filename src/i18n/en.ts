@@ -2585,6 +2585,29 @@ export const en = {
     "{tag} · {errors} / {bits} · Mean latency (ms) {latency} · Throughput (B/s) {rate}",
   "loopback.seriesEnded": "Series ended early. No further rounds will start.",
   "loopback.preview": "The test will send {bytes} B.",
+  "baudTrial.title": "Try baud rates",
+  "baudTrial.hint":
+    "Keep the peer sending 0x55 (U) in 8N1. Each rate is monitored for about 500 ms. No test bytes are sent.",
+  "baudTrial.rates": "Candidate rates",
+  "baudTrial.format": "Apply 8N1 to the session before testing.",
+  "baudTrial.invalid":
+    "Enter 2–8 different whole numbers from 1 to 4000000, separated by commas.",
+  "baudTrial.confirm":
+    "Allow temporary changes to the live baud rate. The Host will try to restore the original settings when testing ends.",
+  "baudTrial.start": "Start trial",
+  "baudTrial.stop": "Stop trial",
+  "baudTrial.starting": "Preparing trial…",
+  "baudTrial.stopping": "Stopping and checking restoration…",
+  "baudTrial.listening": "Listening at {rate} baud…",
+  "baudTrial.detected": "One match at {rate} baud.",
+  "baudTrial.stale": "The session settings have changed. Run the trial again.",
+  "baudTrial.ambiguous": "Multiple rates matched. Check the sync pattern.",
+  "baudTrial.insufficient":
+    "No reliable match. Check the peer and the candidate rates.",
+  "baudTrial.stopped": "Trial stopped.",
+  "baudTrial.apply": "Copy to draft",
+  "baudTrial.restoreFailed":
+    "Restoration could not be confirmed. Check the connection settings before sending.",
   "loopback.starting": "Preparing the loopback test.",
   "loopback.running": "Running. Compared {completed} / {total} frames.",
   "loopback.stopping": "Waiting for the test to stop.",

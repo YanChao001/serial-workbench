@@ -37,6 +37,7 @@ import { SerialConfigurationFields } from "./serial-configuration-fields";
 import { validSerialConfiguration } from "./serial-configuration";
 import { Button } from "@/components/ui/button";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { baudTrialAction } from "./baud-trial";
 import { SessionControls } from "./session-controls";
 import { MissingPortGuide } from "./missing-port-guide";
 import { DeviceLibrary } from "./device-library";
@@ -407,6 +408,36 @@ export function WorkbenchTools({
         )}
         {context.session ? (
           <SessionControls
+            baudTrial={
+              tool === "parameters" &&
+              connection &&
+              !context.isReplay &&
+              hasSerialSettings(context.connectionDevice) &&
+              catalog.some(
+                (spec) =>
+                  spec.actionId === baudTrialAction &&
+                  spec.targetKinds.includes("session"),
+              )
+                ? {
+                    checkAction: host.checkAction,
+                    invoke: host.invoke,
+                    requireAllowed,
+                    waitForOperation: host.waitForOperation,
+                    readFile: host.readFile,
+                    async readSession(target, signal) {
+                      if (connection.attachment.hostId !== target.hostId)
+                        throw new ContractValidationError();
+                      const result = await connection.client.query(
+                        connection.buildQuery("session.get", target, {}),
+                        signal,
+                      );
+                      if (result.kind !== "session")
+                        throw new ContractValidationError();
+                      return result.value;
+                    },
+                  }
+                : undefined
+            }
             mode={tool}
             writeWaitLabels={writeWaitLabels}
             writeWaitMode={context.writeWaitMode}
