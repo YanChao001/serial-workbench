@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { startVim } from "./vim-peer";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
   SharedSettings,
@@ -984,6 +985,55 @@ test("ANSI replay follows local sizes and discards events before a receive gap",
     "o",
     "\x1b[2;4r\x1b[4;1Hrow\r\nnext",
   ]);
+  const playerPage = await page.context().newPage();
+  try {
+    await playerPage.addScriptTag({
+      path: fileURLToPath(
+        import.meta
+          .resolve("asciinema-player/dist/bundle/asciinema-player.min.js"),
+      ),
+    });
+    await playerPage.addStyleTag({
+      path: fileURLToPath(
+        import.meta
+          .resolve("asciinema-player/dist/bundle/asciinema-player.css"),
+      ),
+    });
+    const player = await playerPage.evaluateHandle((data) => {
+      const { AsciinemaPlayer } = window as Window & {
+        AsciinemaPlayer?: typeof import("asciinema-player");
+      };
+      if (!AsciinemaPlayer) throw new Error("Asciinema player did not load");
+      return AsciinemaPlayer.create({ data, minFrameTime: 0 }, document.body, {
+        preload: true,
+        fit: "none",
+        controls: false,
+      });
+    }, file.content);
+    const screen = playerPage.locator(".ap-term");
+    const rows = screen.locator(".ap-row");
+    const seek = async (time: number, dimensions: number[]) => {
+      await player.evaluate((instance, t) => instance.seek(t), time);
+      await expect(screen).toHaveCSS("--term-cols", String(dimensions[0]));
+      await expect(rows).toHaveCount(dimensions[1]!);
+    };
+    const times = events.map((event) => {
+      if (!Array.isArray(event) || typeof event[0] !== "number")
+        throw new Error("Invalid cast timestamp");
+      return event[0];
+    });
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    await seek(times[1]! / 2, initial!);
+    await expect(rows.first()).toHaveText("TOP");
+    await seek((times.at(-2)! + times.at(-1)!) / 2, resized!);
+    await expect(rows.first()).toHaveText("TOP");
+    await expect(rows.nth(3)).toHaveText("next");
+    await seek(times.at(-1)!, resized!);
+    await expect(screen).toContainText("old");
+    await expect(screen).not.toContainText("TOP");
+  } finally {
+    await playerPage.close();
+  }
   await ansi.feed("fresh", true);
   await expect(ansi.rows).toContainText("fresh");
   await save.click();
