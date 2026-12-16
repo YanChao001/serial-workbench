@@ -32,6 +32,8 @@ Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file
 
 ## XMODEM 收发（XFER-01）
 
+[原生预检 `a53a665d`](https://github.com/YanChao001/serial-workbench/actions/runs/49775568207)的四份 `file-transfer-receipt.json` 均已核对。Windows、Linux 和两种 macOS 架构均发送 2,192 字节，接收回复为 `43 15 06 06 06 06`，各自的源和目标均为 1,025 字节且 SHA-256 与固定样本一致。Intel Mac 随后的示例保存失败，双 Mac 的终端确认也未通过。此记录仅覆盖 XMODEM 原生收发。
+
 文件传输里程碑启用 `desktop_e2e=true` 和 `file_transfer_e2e=true`。四目标的 `file-transfer-host-*` 收据应包含同一随包协议摘要下的 XMODEM 重试去重、YMODEM 批传取消、ZMODEM 双向续传和单次自动接收。自动接收需实等至少 60 秒，确认到期无发送。原生桌面预检用系统对话框选择源和目标，独立 TCP 对端检查 1,025 字节样本的 1K 块、短尾块、NAK 重传、坏 CRC 和重复块。最终 ACK 到达时文件必须已完整可读。CI 复核 `file-transfer-receipt.json` 的发送字节数、握手序列、源和目标摘要及实际内容。Host 收据与实机互通单独验收。
 
 Windows 代码候选 `c53ce453` 的签名包 SHA-256 为 `e41bc38296bb6b7f29302a9ae7ded6ffe654aed2e475f05c1b5369715b4230ba`。7 项 Node 字节协议、2 项原生 Host 签名专项、8 项产品包签名和启动测试、92 项定向 Vitest、5 项无头 Chromium、桌面与 Web 构建和契约检查通过。本机输出、截图散列和合入核对见 `.cache/xmodem-transfer/candidate-receipt.json`。 [交付 PR #128](https://github.com/YanChao001/serial-workbench/pull/128)

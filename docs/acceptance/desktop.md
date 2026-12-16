@@ -14,6 +14,8 @@ Windows、macOS 和 Linux 在独立桌面分开记录系统通知权限、启用
 
 ## 示例工程（UX-09）
 
+[候选 `a53a665d`](https://github.com/YanChao001/serial-workbench/actions/runs/49775568207)已核对 Windows、Linux 和 Apple Silicon 的导出收据及文件。Intel Mac 保存 `SwbExample.ino` 时系统对话框未关闭。用包含 [#773](https://github.com/YanChao001/serial-workbench/pull/773) 的候选复验，四目标均保留导出收据后再登记软件通过。
+
 打开工作台「会话模板」，分别选择 Arduino 采样、AT 模组和 Modbus RTU 读寄存器，查看线路、发送格式和应答金样。保存 `swb-example-peer.mjs`，在 Host 所在机器用 `node swb-example-peer.mjs arduino`、`at` 或 `modbus` 启动对应模式。默认监听 `127.0.0.1:7411`。端口占用时，在模板中修改模拟对端端口，核对连接地址和命令第二参数同步变化。输入为空、非十进制或超出 1–65535 时隐藏命令和地址。切换示例恢复默认值。预览和导出不自动连接或发送。
 
 启动对端后点「预填 TCP 客户端参数」，核对客户端角色、`127.0.0.1` 和端口，再点连接。此入口仅在随包 TCP 可用且没有活动 TCP 会话时显示。手动连接也可使用相同地址。确认期间切换端口或提供方时，旧操作失效。连接成功后从发送区明确发送请求。实机串口按模板和实际设备调整线路参数。
