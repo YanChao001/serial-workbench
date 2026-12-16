@@ -27,13 +27,14 @@ import { checkRuleCommand } from "./paired-rule-evidence.mjs";
 import { sessionScopes } from "./session-scopes.mjs";
 
 const fut08Only = process.argv.at(-1) === "--fut-08";
+const withRecording = process.argv.at(-1) === "--manual-recording";
 const [hostPath, cliPath, assetsPath, outputPath, mcpPath] = process.argv.slice(
   2,
-  fut08Only ? -1 : undefined,
+  fut08Only || withRecording ? -1 : undefined,
 );
 assert.ok(
   hostPath && cliPath && assetsPath && outputPath,
-  "Usage: node e2e/paired-browser.mjs <Host> <CLI> <workbench assets> <evidence> [MCP] [--fut-08]",
+  "Usage: node e2e/paired-browser.mjs <Host> <CLI> <workbench assets> <evidence> [MCP] [--fut-08 | --manual-recording]",
 );
 const hostExecutable = resolve(hostPath);
 const output = resolve(outputPath);
@@ -672,6 +673,22 @@ try {
     assert.equal(result.value.hasMore, false);
     return result.value;
   }
+  async function recordAndReplay(source) {
+    stage = "manual-recording";
+    const manualRecording = await checkManualRecording({
+      page,
+      readRaw,
+      source,
+      output,
+      handoffs: () => frames.filter(({ handoff }) => handoff !== undefined),
+    });
+    await writeFile(
+      join(output, "manual-recording-receipt.json"),
+      JSON.stringify(manualRecording, null, 2) + "\n",
+      { flag: "wx" },
+    );
+    return manualRecording;
+  }
   async function checkAdditionalWorkflows() {
     collectingRawEvidence = true;
     const downloadSamples = [
@@ -694,6 +711,8 @@ try {
       assert.deepEqual(actual, event);
       return actual;
     });
+    if (withRecording)
+      return { manualRecording: await recordAndReplay(firstExport) };
     const selectionDownloads = await checkSelectionDownloads(
       page,
       firstExport,
@@ -744,18 +763,8 @@ try {
         );
       },
     });
-    const manualRecording = await checkManualRecording({
-      page,
-      readRaw,
-      source: firstExport,
-      output,
-      handoffs: () => frames.filter(({ handoff }) => handoff !== undefined),
-    });
-    await writeFile(
-      join(output, "manual-recording-receipt.json"),
-      JSON.stringify(manualRecording, null, 2) + "\n",
-      { flag: "wx" },
-    );
+    const manualRecording = await recordAndReplay(firstExport);
+    stage = "multiport-broadcast";
     await expect
       .poll(async () => {
         const { result } = await query("device.refresh", hostTargetPath);

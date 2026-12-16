@@ -180,7 +180,7 @@ UTC 预览 [武装] [停止]                 [次数] [发送字节 / 载入]
 
 打开可写会话，在发送区选择「录制手工发送」，明确开始后手工发送一段普通字节。从接收区选取连续 HEX 字节，先预览并取消，再打开预览并明确确认。再在发送历史预览一条旧发送，确认重发前没有新增写入。明确确认重发后，以本次写入的回执加入录制。停止录制并检查完整回执计数，在命令序列中预览相同的 HEX、写入期限和有证据的等待。单次写入期限超出 5 秒时，录制保留已确认前缀。等待用工作台观察到完整写入后到下次手工提交的单调时钟，线级时序继续用实际线路采样核对。预览、另存和运行分别触发。首次预览时延迟加载命令序列编辑器，按 Esc 关闭，再次打开录制弹层，已确认数量和预览入口应保留。重试后核对原始 HEX 和写入期限。此时关闭编辑器应提示处理未保存内容，明确放弃后不再保留原录制，全程不重复发送。独立对端验收记录原始 TX 和发送顺序。
 
-用 `pnpm test src/features/workbench/manual-send-recording.test.ts src/features/workbench/send-history.test.tsx` 核对完整回执、顺序、缺失证据、写入交错及等待上限。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/receive-context.spec.ts --workers 1` 核对录制稿、选区取消、精确修订和显式运行。真实配对浏览器沿用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。先用 CLI 核对取消选区预览后仅有原手工 TX，再确认发送两字节并立即关闭预览，观察录制仍保留两项真实回执。复核草稿的发送顺序、写入期限和选区 HEX，显式运行后用独立 Raw 读数核对新增两次 TX。`receipt.json` 的 `manualRecording` 保存证据。用 `node --test scripts/command-sequence.test.mjs` 核对执行器使用指定写入期限，旧定义沿用默认期限。首方自动化 0.1.2 保留 0.1.0、0.1.1 作为可验证前驱。长文件和系统密钥分别按下方的录制与重绑流程验收。
+用 `pnpm test src/features/workbench/manual-send-recording.test.ts src/features/workbench/send-history.test.tsx` 核对完整回执、顺序、缺失证据、写入交错及等待上限。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/receive-context.spec.ts --workers 1` 核对录制稿、选区取消、精确修订和显式运行。真实配对浏览器沿用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。先用 CLI 核对取消选区预览后仅有原手工 TX，再确认发送两字节并立即关闭预览，观察录制仍保留两项真实回执。复核草稿的发送顺序、写入期限和选区 HEX，显式运行后用独立 Raw 读数核对新增两次 TX。`receipt.json` 的 `manualRecording` 保存证据。四目标配对专项用 `--manual-recording` 运行，检查两笔原始发送与两笔重放、取消预览零发送、重试零额外写入。再导入录制的文件范围，预览不上传、不发送。重绑后确认七笔写入长度依次为 1、256、256、256、256、256、1 字节，并逐段比对实际内容。用 `node --test scripts/command-sequence.test.mjs` 核对执行器使用指定写入期限，旧定义沿用默认期限。首方自动化 0.1.2 保留 0.1.0、0.1.1 作为可验证前驱。长文件和系统密钥分别按下方的录制与重绑流程验收。
 
 ### 录制字节的输入引用
 
@@ -195,7 +195,7 @@ UTC 预览 [武装] [停止]                 [次数] [发送字节 / 载入]
                                       [发送引用、等待] [运行]
 ```
 
-从原录制切到引用模式，发送两段测试字节后生成草稿。核对 JSON 只含名称、占位符、顺序及时限。保存并重新打开，确认临时值为空。输入不完整的 HEX 时不接纳 Host 操作。输入替换字节后，预览显示引用，显式运行使用本次值。再次另存和重开均只含引用。退出面板或替换定义会清除临时输入。用独立 Raw 读端对照原发送与替换后的实际 TX。引用使用版本 1 的 `variables`，值为 `null`，须用于顶层发送步骤的完整 HEX 模板，原有字面变量继续适用。工作台在运行前绑定为普通版本 1 JSON。`manual-reference-sequence.json` 与收据 `manualRecording` 可从配对专项取用。
+从原录制切到引用模式，发送两段测试字节后生成草稿。核对 JSON 只含名称、占位符、顺序及时限。保存并重新打开，确认临时值为空。输入不完整的 HEX 时不接纳 Host 操作。输入替换字节后，预览显示引用，显式运行使用本次值。再次另存和重开均只含引用。退出面板或替换定义会清除临时输入。用独立 Raw 读端对照原发送与替换后的实际 TX。引用使用版本 1 的 `variables`，值为 `null`，须用于顶层发送步骤的完整 HEX 模板，原有字面变量继续适用。工作台在运行前绑定为普通版本 1 JSON。本地运行在证据目录保留 `manual-reference-sequence.json`。配对 CI 归档 `paired/receipt.json`，从其中的 `manualRecording` 核对引用、重绑和写入次数。
 
 每项引用可在掩码输入旁选择二进制文件。宽栏保持输入和「选择文件」并排，窄栏在同一引用下排列，状态紧随对应输入。选择后显示绑定的字节数。取消、空文件、超过 256 字节及读取失败保留该输入原有值。关闭工具或更换定义后忽略未完成的文件读取。
 
@@ -221,7 +221,9 @@ recorded_send_2                   recorded_send_2
 
 签名 Host 回执专项复用固定 Node 资源根 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 `cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。文件来源无读取权时，序列在接纳前返回 `PERMISSION_DENIED`。授权后以同一会话执行 `FE`、文件范围、`FD`，查询父子记录和 768 字节接纳回执，再从独立 Raw 按游标读完所有页，逐字节核对两个普通发送和三个文件分块。第二次执行在源授权有效时查询前一序列的文件回执，期望 `PERMISSION_DENIED`。再在本次文件子任务回执交付前撤权，核对原文件子任务终态仍为成功，父任务以 `PERMISSION_DENIED` 停止，尾部 `F1` 的发送未接纳。
 
-实际配对录制和重绑沿用 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。同源 Host 相邻放置固定 Node 资源。独立 CLI 从录制前的游标核对浏览器预览零 TX，显式发送后同一操作留下三个分块。停止录制后下载 `manual-file-range-sequence.json`，重新导入并核对偏移、长度、时序和文件槽。编辑时添加第二槽和首尾字节。分别选择两份替换文件，核对预览没有任何上传或 TX。用键盘显式运行，检查只有一次 `begin`、`append`、`seal` 和 `submitSequence`，后者与内部调用共用请求 ID。独立 Raw 逐字节核对 `FE`、第一槽 `[1, 769)` 的三个分块、第二槽 `[5, 517)` 的两个分块和 `FD`。`manual-recording-receipt.json` 保留事件号、操作 ID、范围、分块长度和 SHA-256。完整配对套件通过时，`receipt.json` 同时记录 Host 的正常退出结果。
+在隔离环境运行 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP> --manual-recording`，核对实际配对录制和重绑。同源 Host 相邻放置固定 Node 资源。独立 CLI 从录制前的游标核对浏览器预览零 TX，显式发送后同一操作留下三个分块。停止录制后下载 `manual-file-range-sequence.json`，重新导入并核对偏移、长度、时序和文件槽。编辑时添加第二槽和首尾字节。分别选择两份替换文件，核对预览没有任何上传或 TX。用键盘显式运行，检查只有一次 `begin`、`append`、`seal` 和 `submitSequence`，后者与内部调用共用请求 ID。独立 Raw 逐字节核对 `FE`、第一槽 `[1, 769)` 的三个分块、第二槽 `[5, 517)` 的两个分块和 `FD`。本地 `manual-recording-receipt.json` 和 CI 总回执中的 `manualRecording.recordedFileRange` 均保留事件号、操作 ID、范围、分块长度和 SHA-256。总回执还记录 Host 退出结果。
+
+[配对专项 `fd0aa7ce`](https://github.com/YanChao001/serial-workbench/actions/runs/49860372817) 在 Windows x64、Linux x64、Intel Mac 和 Apple Silicon Mac 通过。逐平台核对 `candidate.json` 和总回执的 SHA-256。两次手工写入按引用重绑后回放两次，取消预览、冲突重试均无额外写入。重开文件定义后，预览零上传、零写入。显式运行后，独立 Raw 读端收到四个操作的七段数据，共 1,282 字节，SHA-256 均为 `26cbfabb2fbf9b63e79418360971ffe6706bf0ebf18d584ee826737713493d1f`。本地 25 项录制和发送历史单测、33 项命令序列与选区浏览器用例均通过，覆盖重开草稿、历史重发、会话换代和预览取消。AUTO-04 软件通过，实际线路时序与正式发行另验。
 
 2026-11-29 的 Windows 签名 Host 与配对 Chromium 通过完整配对套件。两个文件槽合计 1,280 字节，加上首尾两次普通发送，共 7 笔确认写入。本机收据和宽窄窗截图在 `.cache/recorded-command-sequence/paired-multi-slot-079a8000afa94e428f76ca778801575b/evidence-verified/`。另用 `cargo test --locked -p serial-workbench-host --test browser_pairing` 回归进行中的浏览器文件回执、跨连接上传拒绝、同键查回和撤权回收。
 

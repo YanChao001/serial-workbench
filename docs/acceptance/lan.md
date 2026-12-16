@@ -49,7 +49,7 @@ Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless she
 
 #### 四目标浏览器工作台验收（FUT-08）
 
-在 `ci.yml` 的手动运行中选择 `paired_workbench=true`，一次提交覆盖 Windows x64、Ubuntu x64 和两种架构的 macOS。各作业先执行现有 Host 配对与授权测试，再构建本平台实际使用的桌面和组件。
+在 `ci.yml` 的手动运行中选择 `paired_workbench=true`，一次提交覆盖 Windows x64、Ubuntu x64 和两种架构的 macOS。各作业先执行现有 Host 配对与授权测试，再构建本平台实际使用的桌面和组件。四目标脚本使用 `--manual-recording`，在配对会话内同时复验[手工录制](./automation.md#手工发送录制auto-04)。`paired/receipt.json` 必须包含 `manualRecording`。单独传 `--fut-08` 只测配对链路，不作为录制证据。
 
 首轮 Ubuntu 和 Apple Silicon 在 Host 交接前退出。Unix 上 Node 启动子进程时的默认流基于 socketpair，而 Host 只通过实际继承管道交接凭据。夹具在自己的私有目录创建 FIFO，打开读写句柄后移除路径，再启动 Host。`node --test e2e/host-startup-handoff.test.mjs` 核对 stdout 的实际类型、完整帧交付和提前退出。
 
@@ -59,7 +59,7 @@ Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless she
 
 Windows 原生作业在同一份构建上运行桌面配对及撤权，再用相同命令附加 `--verify-native` 复核原生收据。取证归档保留摘要、明确的断言结果和脱敏诊断。一次性码、重连凭据与测试配置目录只用于隔离运行。
 
-[主线 `ce9cd27a` 的四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655)中，四个平台各断开两条连接，由 CLI 在断开期间将共享设置从修订 2 更新到 3。浏览器在原页面恢复原身份、Host 和会话代次，读到修订 3。已复核浏览器收据摘要、独立 Raw 收发、绑定窗口跟随和草稿保留。Windows 原生设置页另验接管与撤权，停用浏览器后，另一 MCP 仍能在原会话收发。四目标作业使用 `--fut-08`，跨事件选区写入按[独立内存对端场景](./display.md#接收区右键操作ux-08)核对。
+[主线 `ce9cd27a` 的四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655)中，四个平台各断开两条连接，由 CLI 在断开期间将共享设置从修订 2 更新到 3。浏览器在原页面恢复原身份、Host 和会话代次，读到修订 3。已复核浏览器收据摘要、独立 Raw 收发、绑定窗口跟随和草稿保留。Windows 原生设置页另验接管与撤权，停用浏览器后，另一 MCP 仍能在原会话收发。该候选使用 `--fut-08`，跨事件选区写入按[独立内存对端场景](./display.md#接收区右键操作ux-08)核对。
 
 [上轮收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535) · 本轮收据 · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16698379209) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16699213657) · [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16700271194) · [Apple 芯片 Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49168681655/artifacts/16698817985)
 
