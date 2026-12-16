@@ -429,6 +429,8 @@ jobs:
           assert.equal(receipt.candidate, process.env.GITHUB_SHA);
           assert.equal(receipt.ascii.sendHex, "410d0a420d0a4343");
           assert.equal(receipt.ascii.cancelledPrefixHex, "410d0a");
+          assert.equal(receipt.ascii.leaseReturnedOnSameSession, true);
+          assert.equal(receipt.ascii.manualHex, "524553554d45");
           assert.equal(receipt.ascii.peerConfirmed, false);
           assert.equal(receipt.kermit.peerConfirmed, true);
           assert.equal(receipt.kermit.receivedHex, "000a232680ff");

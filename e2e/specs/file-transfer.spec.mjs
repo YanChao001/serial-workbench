@@ -20,7 +20,13 @@ import {
   selectNativeFile,
 } from "./native-file-picker.mjs";
 import { byText, click } from "./reference-plugin.mjs";
-import { connectTcp, openTool, tcpConnectionName } from "./workbench.mjs";
+import {
+  connectTcp,
+  openTool,
+  sendDraft,
+  singleSessionReader,
+  tcpConnectionName,
+} from "./workbench.mjs";
 
 const output = process.env.STARTER_E2E_FILE_TRANSFER_DIR;
 const dialog = "//*[@role='dialog']";
@@ -118,12 +124,17 @@ async function checkAscii(peer) {
   ).waitForDisplayed();
   assert.deepEqual(peer.receivedSince(start), expected);
 
+  const readSession = await singleSessionReader();
   const cancelDelay = 5000;
   await lineDelay.setValue(String(cancelDelay));
   const beforeCancel = peer.received();
   await click(send);
   const prefix = Buffer.from("A\r\n");
   assert.deepEqual(await peer.read(prefix.length), prefix);
+  const active = await readSession();
+  assert.equal(active.kind, "session");
+  assert.equal(active.value.lease?.kind, "file_protocol");
+  assert.equal(active.value.lease.state, "active");
   await click(inside(panel, "button", "Cancel"));
   await status(panel, "Stopped").waitForDisplayed();
   await send.waitForEnabled();
@@ -131,7 +142,30 @@ async function checkAscii(peer) {
   await delay(Math.max(0, nextLineDue + 100 - performance.now()));
   assert.deepEqual(peer.receivedSince(beforeCancel), prefix);
   await browser.saveScreenshot(join(output, "ascii-stop.png"));
+  const released = await readSession();
+  assert.equal(released.kind, "session");
+  assert.equal(released.value.sessionId, active.value.sessionId);
+  assert.equal(released.value.sessionEpoch, active.value.sessionEpoch);
+  assert.equal(released.value.state, "open");
+  assert.equal(released.value.txGate, "ready");
+  if (released.value.lease) {
+    assert.equal(released.value.lease.leaseId, active.value.lease.leaseId);
+    assert.ok(["released", "expired"].includes(released.value.lease.state));
+  }
+  await browser.keys(Key.Escape);
+  await $(dialog).waitForDisplayed({ reverse: true });
+  const manual = Buffer.from("RESUME");
+  await (await sendDraft()).setValue(manual.toString());
+  await click($("button[aria-label='Send']"));
+  assert.deepEqual(await peer.read(manual.length), manual);
+  await openTool("File transfer");
+  assert.deepEqual(
+    peer.receivedSince(beforeCancel),
+    Buffer.concat([prefix, manual]),
+  );
   return {
+    leaseReturnedOnSameSession: true,
+    manualHex: manual.toString("hex"),
     sendHex: expected.toString("hex"),
     lineSpacingMs: Math.round(spacing),
     cancelledPrefixHex: prefix.toString("hex"),

@@ -265,7 +265,7 @@ export async function openVirtual() {
   await $("button[aria-label='Close session']").waitForEnabled();
 }
 
-async function closeVirtualWithoutReaderFault() {
+export async function singleSessionReader() {
   const { attachment, generation } = await nativeValue("host_attachment");
   async function query(actionId, target, params = {}) {
     const reply = await nativeValue("host_request", {
@@ -291,9 +291,14 @@ async function closeVirtualWithoutReaderFault() {
   const scopes = await hostQuery("state.scopes", "host");
   assert.equal(scopes.kind, "scopes");
   const sessions = sessionScopes(scopes.value.scopes);
-  assert.equal(sessions.length, 1, "The restarted owned Host has one session");
+  assert.equal(sessions.length, 1, "Expected one session on the isolated Host");
   const target = sessions[0].target;
-  const beforeSession = await query("session.get", target);
+  return () => query("session.get", target);
+}
+
+async function closeVirtualWithoutReaderFault() {
+  const readSession = await singleSessionReader();
+  const beforeSession = await readSession();
   assert.equal(beforeSession.kind, "session");
   assert.equal(beforeSession.value.deviceId, "virtual:echo");
   assert.equal(beforeSession.value.state, "open");
@@ -340,7 +345,7 @@ async function closeVirtualWithoutReaderFault() {
     await clickEnabled("button[aria-label='Close session']");
     await $("button[aria-label='Open virtual:echo']").waitForEnabled();
     await browser.waitUntil(async () => {
-      const result = await query("session.get", target);
+      const result = await readSession();
       assert.equal(result.kind, "session");
       assert.equal(result.value.sessionId, beforeSession.value.sessionId);
       assert.equal(result.value.sessionEpoch, beforeSession.value.sessionEpoch);

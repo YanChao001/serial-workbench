@@ -25,12 +25,18 @@ function run(name, selector, ...receipts) {
   return evidence;
 }
 
+const lease = run(
+  "file-lease",
+  "native_node_file_protocol_lease_stops_stale_tasks_and_preserves_raw_stream",
+  /file_protocol_lease archive=(?<archive>[a-f0-9]{64}) exact_bytes=000a0aff unauthorized_roots_blocked=true stale_restart_required=true cancel_expired=true observed_rx_tx=12/,
+);
 const ascii = run(
   "ascii",
   "native_node_builtin_ascii_normalizes_and_paces_writes_and_cancels_at_line_boundary",
   /ascii_file archive=(?<archive>[a-f0-9]{64}) peer_bytes=7 spacing_ms=(?<spacingMs>\d+) rejected_source_offset=3 cancelled_prefix_bytes=2/,
 );
 assert.ok(Number(ascii.spacingMs) >= 500);
+assert.notEqual(lease.archive, ascii.archive);
 const xmodem = run(
   "xmodem",
   "native_node_builtin_xmodem_transfers_registered_files_with_independent_peer",
@@ -80,6 +86,15 @@ assert.notEqual(marketReadback.referenceArchive, ascii.archive);
 const receipt = {
   ...provenance,
   archiveSha256: ascii.archive,
+  fileLease: {
+    archiveSha256: lease.archive,
+    rawHex: "000a0aff",
+    unauthorizedRootsBlocked: true,
+    staleRestartRequired: true,
+    cancelExpired: true,
+    bytesPerDirection: 12,
+    logSha256: lease.logSha256,
+  },
   ascii: {
     sentBytes: 7,
     lineSpacingMs: Number(ascii.spacingMs),
