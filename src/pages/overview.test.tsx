@@ -505,6 +505,15 @@ describe("Serial Workbench 首页", () => {
       );
       const view = render(content(first));
       await clickEnabledButton("Workspace");
+      // 无可连接设备时，工具加载并读回当前工作区的脚本计划后才显示入口。
+      await waitFor(
+        () =>
+          expect(first.readWorkspaceStartupPlan).toHaveBeenCalledWith(
+            first.state.workspace,
+            expect.objectContaining({ aborted: false }),
+          ),
+        { timeout: 5000 },
+      );
       await clickEnabledButton("Connections & scripts");
       await clickEnabledButton("Select script example.startup.status");
       fireEvent.click(screen.getByRole("combobox", { name: "Run target" }));
