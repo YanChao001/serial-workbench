@@ -485,6 +485,12 @@ macOS 26 的前一轮发现签名预留区残留旧页哈希，已按 SuperBlob 
 
 ## 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
+**AUTO-18 软件验收通过。** [Windows x64 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49840061147)在 `8c570ba9` 使用同一桌面和 Host，核对 [原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/49840061147/artifacts/17019797755)中 `native-firmware-lifecycle.json` 的两个程序摘要与 `candidate.json` 一致。Hex 和 Percent 分属两个签名来源。Hex 1.0.0 校验成功，Percent 1.0.0 返回 `TOOL_FAILED`，同源升级至 2.0.0 后取消。三次交还后均有一条发送和一条接收。停用后只剩升级配方，撤权后列表为空，两包均卸载。
+
+同版 Host 的 `transmission::tool_handoff`、`device::serial::handoff_tests` 和 `storage::serial_tool_guards::tests` 在 Windows 通过 11 项，覆盖写入结算、取消、身份变化、失联隔离和持久预约。进程双故障见下方链接。新增失联提示由 [#813](https://github.com/YanChao001/serial-workbench/pull/813) 的无头用例验证。真实板卡、系统重启和各配方分发另验。
+
+用 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts --workers=1` 复验失联提示。仅有 `unknown` 时提示核对结果。回执含 `ownershipUnconfirmed` 时按实际工具标明串口、USB 设备或调试探针仍被保留。即使读回一致，也不能据此报告设备已交还。页面只显示回执，资源隔离另按 [Host 失联验收](#linux-烧录失联后的串口隔离auto-18xfer-07)核对。
+
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
 
 无头 Chromium 使用两种配方摘要模拟桌面命令，从实际文件传输菜单进入烧录页签。核对宽窗英文的范围确认与验证回执，窄窗中文的长文件名、取消和串口交还。核对未对齐的偏移禁用提交、确认层初始焦点为取消，以及关闭面板或丢失接纳回执后仍用原请求 ID 查询终态。测试截图位于 `artifacts/browser-firmware-recipes-final`。

@@ -2095,7 +2095,13 @@ export const en = {
   "workbench.firmware.verified": "Write verified",
   "workbench.firmware.cancelled": "Flashing cancelled",
   "workbench.firmware.unknown":
+    "Flashing outcome unknown. Check the device before retrying.",
+  "workbench.firmware.portReserved":
     "Tool exit is unconfirmed. The port remains reserved.",
+  "workbench.firmware.usbReserved":
+    "Tool exit is unconfirmed. The USB device remains reserved.",
+  "workbench.firmware.probeReserved":
+    "Tool exit is unconfirmed. The debug probe remains reserved.",
   "workbench.firmware.failed": "Flashing did not complete successfully",
   "workbench.firmware.binaryRequired":
     "Choose a raw binary firmware file (.bin).",

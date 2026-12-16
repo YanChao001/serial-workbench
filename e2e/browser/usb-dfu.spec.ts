@@ -48,11 +48,14 @@ const device: UsbDfuTarget = {
   serialNumber: "306E2D5E3137",
 };
 
-for (const narrow of [false, true]) {
+for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
+  const narrow = terminal === "cancelled";
   test(
-    narrow
-      ? "USB DFU cancels on a narrow layout and discards late scans"
-      : "USB DFU confirms a nonuniform erase range without opening a serial port",
+    terminal === "unknown"
+      ? "USB DFU keeps the USB device reserved when tool exit is unconfirmed"
+      : narrow
+        ? "USB DFU cancels on a narrow layout and discards late scans"
+        : "USB DFU confirms a nonuniform erase range without opening a serial port",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (narrow ? zh : en);
       const file = {
@@ -80,7 +83,7 @@ for (const narrow of [false, true]) {
       });
       await page.goto("./#/");
       await page.evaluate(
-        ({ profiles, device, narrow, initialJson, expectedHost }) => {
+        ({ profiles, device, narrow, terminal, initialJson, expectedHost }) => {
           const initial = JSON.parse(initialJson) as Operation;
           const api = Reflect.get(window, "__TAURI_INTERNALS__") as {
             invoke(
@@ -173,7 +176,7 @@ for (const narrow of [false, true]) {
                 };
               return {
                 ...admitted,
-                state: narrow ? "cancelled" : "succeeded",
+                state: terminal,
                 result: {
                   kind: "usb_dfu_flash",
                   value: {
@@ -186,8 +189,8 @@ for (const narrow of [false, true]) {
                       readbackSha256: "a".repeat(64),
                     }),
                     writeVerified: !narrow,
-                    deviceRevalidated: !narrow,
-                    ownershipUnconfirmed: false,
+                    deviceRevalidated: terminal === "succeeded",
+                    ownershipUnconfirmed: terminal === "unknown",
                   },
                 },
               };
@@ -204,6 +207,7 @@ for (const narrow of [false, true]) {
           profiles: { profiles: [profile, other] } satisfies UsbDfuProfileList,
           device,
           narrow,
+          terminal,
           initialJson: JSON.stringify(operation("usb-dfu-receipt")),
           expectedHost: hostId,
         },
@@ -316,12 +320,20 @@ for (const narrow of [false, true]) {
       await page.evaluate(() => {
         Reflect.get(window, "usbDfuFixture").finish = true;
       });
-      await expect(
-        panel.getByRole("status").filter({
-          hasText: label("烧录已取消", "Write verified"),
-        }),
-      ).toBeVisible();
-      if (!narrow)
+      const receipt = panel.getByRole("status").filter({
+        hasText:
+          terminal === "unknown"
+            ? "Tool exit is unconfirmed. The USB device remains reserved."
+            : label("烧录已取消", "Write verified"),
+      });
+      await expect(receipt).toBeVisible();
+      if (terminal === "unknown") {
+        await expect(receipt).not.toContainText("Write verified");
+        await expect(
+          panel.getByText("USB released. Device remains in DFU mode."),
+        ).toHaveCount(0);
+      }
+      if (terminal === "succeeded")
         await expect(
           panel.getByText("USB released. Device remains in DFU mode."),
         ).toBeVisible();

@@ -64,11 +64,14 @@ const bossacSelection: SerialToolRecipeSummary = {
 
 for (const scenario of [
   "wide",
+  "unknown",
+  "reserved",
   "narrow",
   "whole-flash",
   "binary-required",
   "format-unsupported",
 ]) {
+  const unknown = scenario === "unknown" || scenario === "reserved";
   const chinese = scenario === "narrow";
   const wholeFlash = scenario === "whole-flash";
   const binaryRequired = scenario === "binary-required";
@@ -89,15 +92,17 @@ for (const scenario of [
     ? bossacSelection
     : recipes[fixtureRecipe ? 1 : 0]!;
   test(
-    wholeFlash
-      ? "BOSSA confirms the whole flash before submitting a four-byte image"
-      : chinese
-        ? "narrow firmware confirmation preserves scope through cancellation"
-        : binaryRequired
-          ? "esptool format rejection tells the user which firmware file to choose"
-          : formatUnsupported
-            ? "a signed recipe format rejection gives a readable file hint"
-            : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+    unknown
+      ? `serial firmware distinguishes ${scenario} ownership after loss of contact`
+      : wholeFlash
+        ? "BOSSA confirms the whole flash before submitting a four-byte image"
+        : chinese
+          ? "narrow firmware confirmation preserves scope through cancellation"
+          : binaryRequired
+            ? "esptool format rejection tells the user which firmware file to choose"
+            : formatUnsupported
+              ? "a signed recipe format rejection gives a readable file hint"
+              : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const file = {
@@ -135,6 +140,7 @@ for (const scenario of [
       await page.evaluate(
         ({
           recipes,
+          scenario,
           initialJson,
           chinese,
           fileRejection,
@@ -205,6 +211,17 @@ for (const scenario of [
                   state: fixture.cancels ? "cancel_requested" : "running",
                   progress: { completed: "50", total: "100", unit: "percent" },
                 };
+              if (scenario === "unknown")
+                return { ...admitted, state: "unknown" };
+              if (scenario === "reserved")
+                return {
+                  ...admitted,
+                  state: "unknown",
+                  result: {
+                    kind: "tool_handoff",
+                    value: { ownershipUnconfirmed: true },
+                  },
+                };
               const recipe = firmware.recipe;
               return {
                 ...admitted,
@@ -244,6 +261,7 @@ for (const scenario of [
         },
         {
           recipes: [...recipes, bossacSelection],
+          scenario,
           initialJson: JSON.stringify(operation("firmware-receipt")),
           chinese,
           fileRejection,
@@ -432,6 +450,20 @@ for (const scenario of [
       await page.evaluate(() => {
         Reflect.get(window, "firmwareFixture").finish = true;
       });
+      if (unknown) {
+        const status = panel.getByRole("status").filter({
+          hasText:
+            scenario === "reserved"
+              ? "Tool exit is unconfirmed. The port remains reserved."
+              : "Flashing outcome unknown. Check the device before retrying.",
+        });
+        await expect(status).toBeVisible();
+        await expect(status).not.toContainText(
+          /Write verified|Serial port returned/,
+        );
+        await expect(review).toBeDisabled();
+        return;
+      }
       await expect(
         panel.getByText(label("烧录已取消", "Write verified")),
       ).toBeVisible();

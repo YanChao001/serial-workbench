@@ -77,11 +77,14 @@ type Fixture = {
   releaseChip?: () => void;
 };
 
-for (const narrow of [false, true]) {
+for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
+  const narrow = terminal === "cancelled";
   test(
-    narrow
-      ? "OpenOCD drops a late chip read and waits for cancellation on a narrow window"
-      : "OpenOCD confirms the exact unprotected erase range and recovers admission",
+    terminal === "unknown"
+      ? "OpenOCD keeps the debug probe reserved when tool exit is unconfirmed"
+      : narrow
+        ? "OpenOCD drops a late chip read and waits for cancellation on a narrow window"
+        : "OpenOCD confirms the exact unprotected erase range and recovers admission",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (narrow ? zh : en);
       const file = {
@@ -109,7 +112,7 @@ for (const narrow of [false, true]) {
       });
       await page.goto("./#/");
       await page.evaluate(
-        ({ hostId, profiles, chip, narrow, initialJson }) => {
+        ({ hostId, profiles, chip, narrow, terminal, initialJson }) => {
           const initial = JSON.parse(initialJson) as Operation;
           const api = Reflect.get(window, "__TAURI_INTERNALS__") as {
             invoke(
@@ -201,9 +204,7 @@ for (const narrow of [false, true]) {
                   requestId: submission.requestId,
                   actionId: "debug.openOcdFlash",
                   state: data.finish
-                    ? narrow
-                      ? "cancelled"
-                      : "succeeded"
+                    ? terminal
                     : data.cancels
                       ? "cancel_requested"
                       : "running",
@@ -225,8 +226,8 @@ for (const narrow of [false, true]) {
                             readbackSha256: "a".repeat(64),
                           }),
                       writeVerified: !narrow,
-                      deviceRevalidated: !narrow,
-                      ownershipUnconfirmed: false,
+                      deviceRevalidated: terminal === "succeeded",
+                      ownershipUnconfirmed: terminal === "unknown",
                     },
                   };
                 return operation;
@@ -243,6 +244,7 @@ for (const narrow of [false, true]) {
           profiles,
           chip,
           narrow,
+          terminal,
           initialJson: JSON.stringify(operation("openocd-receipt")),
         },
       );
@@ -390,12 +392,20 @@ for (const narrow of [false, true]) {
       await page.evaluate(() => {
         (Reflect.get(window, "openOcdFixture") as Fixture).finish = true;
       });
-      await expect(
-        panel
-          .getByRole("status")
-          .filter({ hasText: label("烧录已取消", "Write verified") }),
-      ).toBeVisible();
-      if (!narrow)
+      const receipt = panel.getByRole("status").filter({
+        hasText:
+          terminal === "unknown"
+            ? "Tool exit is unconfirmed. The debug probe remains reserved."
+            : label("烧录已取消", "Write verified"),
+      });
+      await expect(receipt).toBeVisible();
+      if (terminal === "unknown") {
+        await expect(receipt).not.toContainText("Write verified");
+        await expect(
+          panel.getByText("Probe revalidated. Start the chip manually."),
+        ).toHaveCount(0);
+      }
+      if (terminal === "succeeded")
         await expect(
           panel.getByText("Probe revalidated. Start the chip manually."),
         ).toBeVisible();
