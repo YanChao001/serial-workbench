@@ -120,6 +120,10 @@ it("窗口内释放、位移不足、取消、捕获丢失、禁用和目标切�
   fireEvent.keyDown(button, { key: "Escape" });
   up();
   down();
+  fireEvent.pointerMove(button, { clientX: -10 });
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  up();
+  down();
   update("second");
   update("first");
   up();

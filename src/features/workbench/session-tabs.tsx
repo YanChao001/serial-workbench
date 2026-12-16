@@ -59,7 +59,12 @@ function WindowTab({
   const enabled = action.canOpen(tab);
   const scope = action.scope?.(tab);
   const menuValid = useRef(false);
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    finish: () => void;
+  } | null>(null);
   const suppressClick = useRef(false);
 
   // 同一标签可能在手势或菜单期间重新连接。旧操作即使切回原目标也不能恢复。
@@ -67,7 +72,7 @@ function WindowTab({
     return () => {
       menuValid.current = false;
       if (drag.current) suppressClick.current = true;
-      drag.current = null;
+      drag.current?.finish();
     };
   }, [enabled, scope, tab.sessionId, tab.source?.session.sessionEpoch]);
 
@@ -79,21 +84,20 @@ function WindowTab({
     );
   }
   function cancel(event: PointerEvent) {
-    if (drag.current?.id === event.pointerId) drag.current = null;
+    if (drag.current?.id === event.pointerId) drag.current.finish();
   }
 
   return (
     <ContextMenu
       onOpenChange={(open) => {
         menuValid.current = open && enabled;
-        drag.current = null;
+        drag.current?.finish();
       }}
     >
       <ContextMenuTrigger
         asChild
         aria-haspopup="menu"
         onKeyDownCapture={(event) => {
-          if (event.key === "Escape") drag.current = null;
           if (
             event.defaultPrevented ||
             event.nativeEvent.isComposing ||
@@ -115,11 +119,23 @@ function WindowTab({
         }}
         onPointerDown={(event) => {
           suppressClick.current = false;
-          drag.current = null;
+          drag.current?.finish();
           if (!enabled || event.button !== 0 || event.pointerType !== "mouse")
             return;
           event.currentTarget.setPointerCapture(event.pointerId);
+          // 指针捕获不转移键盘焦点。仅在当前手势期间监听整个窗口。
+          const finish = () => {
+            window.removeEventListener("keydown", onEscape, true);
+            drag.current = null;
+          };
+          const onEscape = (key: KeyboardEvent) => {
+            if (key.key !== "Escape") return;
+            suppressClick.current = true;
+            finish();
+          };
+          window.addEventListener("keydown", onEscape, true);
           drag.current = {
+            finish,
             id: event.pointerId,
             x: event.clientX,
             y: event.clientY,
@@ -133,7 +149,7 @@ function WindowTab({
         onPointerUp={(event) => {
           if (drag.current?.id !== event.pointerId) return;
           const dragged = moved(event);
-          drag.current = null;
+          drag.current.finish();
           if (!dragged || event.button !== 0) return;
           suppressClick.current = true;
           const { clientX: x, clientY: y } = event;
