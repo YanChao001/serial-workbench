@@ -117,14 +117,14 @@ async fn check(host: &Fixture) {
     assert_eq!(tx.len(), 768);
     assert_eq!(rx, tx);
     let mut seen = std::collections::HashSet::new();
-    for (round, tag) in tx.chunks_exact(256).zip(tags) {
+    for (round, tag) in tx.as_chunks::<256>().0.iter().zip(tags) {
         let run = &round[8..16];
         assert!(seen.insert(run));
         assert_eq!(
             tag.as_str().unwrap(),
             format!("{:016x}", u64::from_be_bytes(run.try_into().unwrap()))
         );
-        for (index, frame) in round.chunks_exact(64).enumerate() {
+        for (index, frame) in round.as_chunks::<64>().0.iter().enumerate() {
             assert_eq!(&frame[..4], &1_u32.to_le_bytes());
             assert_eq!(&frame[4..8], &((index + 1) as u32).to_le_bytes());
             assert_eq!(&frame[8..16], run);
