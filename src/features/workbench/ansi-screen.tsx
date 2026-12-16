@@ -100,6 +100,7 @@ type Projection = {
   wanted: readonly AnsiReceive[];
   offset: number;
   writing: boolean;
+  queryAfter?: number;
   disposed: boolean;
   encoding: TextEncoding;
   convertEol: boolean;
@@ -127,7 +128,8 @@ function project(
     screenReaderMode: true,
     convertEol,
     scrollback,
-    windowOptions: { setWinSizeChars: false },
+    // xterm 仅将允许的窗口操作交给自定义解析器。下方处理器消费查询，不调用内置回复。
+    windowOptions: { getWinSizeChars: true, setWinSizeChars: false },
     cursorInactiveStyle: "none",
     theme: palette,
   });
@@ -292,6 +294,8 @@ export default function AnsiScreen({
   const [mouseArmed, setMouseArmed] = useState<string | null>(null);
   const sizeHintId = useId();
   const [writtenSize, setWrittenSize] = useState<string | null>(null);
+  const [sizeRequested, setSizeRequested] = useState(false);
+  const [oncePending, setOncePending] = useState(false);
   const [sizeArmed, setSizeArmed] = useState<string | null>(null);
   const [localEcho, setLocalEcho] = useState<string | null>(null);
   const [failure, setFailure] = useState<
@@ -308,7 +312,7 @@ export default function AnsiScreen({
   if (mouseArmed !== null && !mouseEnabled) setMouseArmed(null);
   const sizeReportEnabled = enabled && sizeArmed === keyboardScope;
   if (sizeArmed !== null && !sizeReportEnabled) setSizeArmed(null);
-  if (!sizeReportEnabled && writtenSize !== null) setWrittenSize(null);
+  if (!enabled && writtenSize !== null) setWrittenSize(null);
   const paste = useAnsiPaste(
     enabled && keyboard?.paste ? keyboardScope : null,
     keyboard?.paste,
@@ -316,6 +320,7 @@ export default function AnsiScreen({
   );
   const hasPastePreview = !!paste.preview;
   const pasteBlocksKeys = hasPastePreview || paste.busy;
+  if ((!enabled || pasteBlocksKeys) && oncePending) setOncePending(false);
   const { resolvedTheme } = useTheme();
   const palette =
     resolvedTheme === "dark" ? ANSI_PALETTES.dark : ANSI_PALETTES.light;
@@ -441,7 +446,10 @@ export default function AnsiScreen({
         setFailure(reason);
         setArmed(null);
       },
-      setWrittenSize,
+      (sequence) => {
+        setOncePending(false);
+        setWrittenSize(sequence);
+      },
     );
     writer.current = current;
     return () => {
@@ -466,6 +474,8 @@ export default function AnsiScreen({
   }, [localEcho]);
   useLayoutEffect(() => {
     if (!sizeReportEnabled) writer.current?.clearWindowSize();
+  }, [sizeReportEnabled]);
+  useLayoutEffect(() => {
     if (status !== "ready" || !element.current) {
       dispose(active.current);
       active.current = null;
@@ -518,6 +528,17 @@ export default function AnsiScreen({
       );
       terminal.onKey(({ key, domEvent }) => receiveKey(key, domEvent));
       const current = screen;
+      terminal.parser.registerCsiHandler({ final: "t" }, (params) => {
+        if (params.length !== 1 || params[0] !== 18) return true;
+        // 只提示本轮授权后的新增数据。查询本身永远不触发写入。
+        if (
+          active.current === current &&
+          current.queryAfter !== undefined &&
+          current.offset > current.queryAfter
+        )
+          setSizeRequested(true);
+        return true;
+      });
       terminal.onResize((size) => {
         current.cast.observe(size, current.offset);
         reportWindowSize(terminal, size);
@@ -556,6 +577,13 @@ export default function AnsiScreen({
       "aria-readonly",
       String(!enabled || pasteBlocksKeys),
     );
+    if (!enabled || pasteBlocksKeys || sizeReportEnabled) {
+      screen.queryAfter = undefined;
+      setSizeRequested(false);
+    } else if (screen.queryAfter === undefined) {
+      screen.queryAfter = packets.length;
+      setSizeRequested(false);
+    }
     screen.wanted = packets;
     drain(screen);
     reportWindowSize(screen.terminal, screen.terminal);
@@ -621,13 +649,47 @@ export default function AnsiScreen({
               <Switch
                 aria-describedby={sizeHintId}
                 checked={sizeReportEnabled}
-                disabled={pasteBlocksKeys}
-                onCheckedChange={(next) =>
-                  setSizeArmed(next ? keyboardScope : null)
-                }
+                disabled={pasteBlocksKeys || oncePending}
+                onCheckedChange={(next) => {
+                  setWrittenSize(null);
+                  setSizeArmed(next ? keyboardScope : null);
+                }}
               />
               {labels.ansiSizeReport}
             </label>
+          )}
+          {enabled && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-describedby={
+                sizeRequested ? sizeHintId + "-status" : undefined
+              }
+              disabled={
+                !sizeRequested ||
+                sizeReportEnabled ||
+                pasteBlocksKeys ||
+                oncePending
+              }
+              onClick={() => {
+                const terminal = active.current?.terminal;
+                if (
+                  terminal &&
+                  writer.current?.reportWindowSize(
+                    terminal.rows,
+                    terminal.cols,
+                    "once",
+                  )
+                ) {
+                  setSizeRequested(false);
+                  setOncePending(true);
+                  setWrittenSize(null);
+                }
+              }}
+            >
+              {labels.ansiSizeOnce}
+            </Button>
           )}
           {enabled && (
             <label className="flex items-center gap-2">
@@ -674,17 +736,25 @@ export default function AnsiScreen({
         </div>
         {enabled && (
           <div className="mb-2 text-xs text-muted-foreground">
-            <p id={sizeHintId}>{labels.ansiSizeReportHint}</p>
-            {sizeReportEnabled && (
-              <output className="block overflow-x-auto whitespace-nowrap tabular-nums">
-                {writtenSize
+            <p id={sizeHintId} hidden>
+              {labels.ansiSizeReportHint}
+            </p>
+            <p
+              id={sizeHintId + "-status"}
+              aria-live="polite"
+              className="block overflow-x-auto whitespace-nowrap tabular-nums"
+            >
+              {sizeRequested
+                ? labels.ansiSizeQuery
+                : writtenSize
                   ? labels.ansiSizeWritten.replace(
                       "{sequence}",
                       writtenSize.replace("\x1b[", "CSI "),
                     )
-                  : labels.ansiSizeWaiting}
-              </output>
-            )}
+                  : sizeReportEnabled || oncePending
+                    ? labels.ansiSizeWaiting
+                    : labels.ansiSizeReportHint}
+            </p>
           </div>
         )}
         {enabled && localEcho !== null && (

@@ -136,13 +136,24 @@ export function createAnsiKeyboardWriter(
   return {
     cancel,
     clearWindowSize,
-    reportWindowSize(rows: number, cols: number) {
+    reportWindowSize(
+      rows: number,
+      cols: number,
+      mode: "resize" | "once" = "resize",
+    ) {
       if (
         controller.signal.aborted ||
         ![rows, cols].every(isAnsiWindowDimension)
       )
         return;
       const size = `${ESC}[8;${rows};${cols}t`;
+      if (mode === "once") {
+        if (pendingSize || resizeTimer !== undefined || wantedSize)
+          return false;
+        pendingSize = { sequence: size };
+        schedule();
+        return true;
+      }
       if (wantedSize === size) return;
       wantedSize = size;
       clearTimeout(resizeTimer);

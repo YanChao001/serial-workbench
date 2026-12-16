@@ -380,6 +380,8 @@ export type WorkbenchLabels = {
   | "ansiLocalEchoHint"
   | "ansiMouse"
   | "ansiSizeReport"
+  | "ansiSizeOnce"
+  | "ansiSizeQuery"
   | "ansiSizeWaiting"
   | "ansiSizeWritten"
   | "ansiSizeReportHint"

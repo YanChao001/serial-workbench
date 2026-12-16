@@ -967,6 +967,9 @@ export const zhCN = {
   "workbench.ansiLocalEchoHint": "本机输入。发送结果见活动。",
   "workbench.ansiMouse": "发送鼠标报告",
   "workbench.ansiSizeReport": "发送 CSI 窗口尺寸",
+  "workbench.ansiSizeOnce": "发送一次尺寸",
+  "workbench.ansiSizeQuery":
+    "对端查询窗口尺寸（CSI 18 t）。可选择发送一次尺寸。",
   "workbench.ansiSizeWaiting": "等待首次尺寸写入回执",
   "workbench.ansiSizeWritten": "Host 最近写入 {sequence} · 对端未确认",
   "workbench.ansiSizeReportHint":

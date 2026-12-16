@@ -350,6 +350,104 @@ test("ANSI full-screen peer redraws from the reported size after shrink and grow
   }
 });
 
+test("ANSI answers a split CSI 18t query only on explicit one-shot consent", async ({
+  page,
+}) => {
+  const ansi = await openAnsi(page);
+  const summary = ansi.viewer.locator(".workbench-ansi-history summary");
+  const request = ansi.viewer.getByText(/Peer requested the window size/);
+  const once = ansi.viewer.getByRole("button", { name: "Send size once" });
+  const report = ansi.viewer.getByRole("switch", {
+    name: "Send CSI window size",
+  });
+  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  const expected: string[] = [];
+  async function replyOnce() {
+    await expect(request).toBeVisible();
+    await expect(once).toBeEnabled();
+    await expect(report).not.toBeChecked();
+    await expect(summary).toContainText(/\d+ × \d+/);
+    await delay(200);
+    expect(await writes()).toEqual(expected);
+    const size = (await summary.innerText()).match(/(\d+) × (\d+)/);
+    if (!size) throw new Error("Missing terminal geometry");
+    const [, cols, rows] = size;
+    await expect(ansi.rows.locator(":scope > div")).toHaveCount(Number(rows));
+    await once.click();
+    expected.push(
+      Buffer.from("\x1b[8;" + rows + ";" + cols + "t").toString("base64"),
+    );
+    await expect.poll(writes).toEqual(expected);
+    await expect(ansi.viewer.getByText(/^Last Host write: CSI/)).toHaveText(
+      "Last Host write: CSI 8;" + rows + ";" + cols + "t · Peer unconfirmed",
+    );
+    await expect(once).toBeDisabled();
+    await expect(summary).toContainText(cols + " × " + rows);
+    await expect(report).not.toBeChecked();
+    return cols;
+  }
+
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  await expect(once).toBeDisabled();
+  await ansi.feed("\x1b[18;1t\x1b[8;99;199tREADY");
+  await expect(ansi.rows).toContainText("READY");
+  await expect(request).toHaveCount(0);
+  await ansi.feed("\x1b[1");
+  await expect(request).toHaveCount(0);
+  await ansi.feed("8t");
+  const firstCols = await replyOnce();
+
+  await page.setViewportSize({ width: 950, height: 650 });
+  await expect(summary).not.toContainText(firstCols + " × ");
+  await delay(200);
+  expect(await writes()).toEqual(expected);
+  await ansi.feed("\x1b[18t");
+  expect(await replyOnce()).not.toBe(firstCols);
+});
+
+test("ANSI size queries expire on keyboard revocation, RX gaps and TX gate changes", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "en",
+    watchSessionChanges: true,
+  });
+  await page.goto("./#/");
+  const ansi = await showAnsi(page);
+  const keyboard = ansi.viewer.getByRole("switch", {
+    name: "Send keyboard input",
+  });
+  const once = ansi.viewer.getByRole("button", { name: "Send size once" });
+  await ansi.feed("\x1b[18tBEFORE");
+  await expect(ansi.rows).toContainText("BEFORE");
+  await keyboard.click();
+  await expect(once).toBeDisabled();
+  await ansi.feed("\x1b[18t");
+  await expect(once).toBeEnabled();
+  await keyboard.click();
+  await keyboard.click();
+  await expect(once).toBeDisabled();
+  await ansi.feed("\x1b[18t");
+  await expect(once).toBeEnabled();
+  await ansi.feed("AFTER GAP", true);
+  await expect(ansi.rows).toContainText("AFTER GAP");
+  await expect(once).toBeDisabled();
+  await ansi.feed("\x1b[18t");
+  await expect(once).toBeEnabled();
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+  await expect(keyboard).toBeDisabled();
+  await expect(once).toHaveCount(0);
+  await publishSessionChange(page, 3);
+  await keyboard.click();
+  await expect(once).toBeDisabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("ANSI reports local window sizes only after explicit session consent", async ({
   page,
 }) => {
