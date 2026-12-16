@@ -1,3 +1,4 @@
+import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test } from "@playwright/test";
 import { once } from "node:events";
@@ -13,15 +14,6 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import type { DeviceDescriptor, OpenParams } from "@serial-workbench/contracts";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { register as registerDeviceWebsocket } from "../../packages/plugin-sdk/examples/reference-websocket/builtin";
-
-const device = {
-  deviceId: "device",
-  hostId: "workbench-gui-host",
-  systemName: "reference.transport.tcp",
-  driver: "reference.transport",
-  fingerprint: { transport: "plugin", evidence: "unreliable" },
-  capabilities: session().capabilities,
-} satisfies DeviceDescriptor;
 
 for (const dismiss of [true, false]) {
   test(`a late transport form respects ${dismiss ? "Escape" : "keyboard focus"} while loading`, async ({
@@ -152,18 +144,6 @@ test("successful plugin connection clears its parameter draft from window work",
   await expect(dialog).toBeHidden();
   await expect.poll(hasWindowWork).toBe(false);
 });
-
-const networkCapabilities = {
-  semantics: "stream",
-  configuration: false,
-  dtr: false,
-  rts: false,
-  finiteBreak: false,
-  queueStatus: false,
-  drain: false,
-  purgeRx: false,
-  purgeTx: false,
-} satisfies DeviceDescriptor["capabilities"];
 
 test("local pipe form and HEX exchange use the SDK stream without serial controls", async ({
   page,
@@ -324,13 +304,6 @@ test("local pipe form and HEX exchange use the SDK stream without serial control
       await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
-
-const builtinTcp = {
-  ...device,
-  systemName: "swb.builtin.tcp.transport",
-  driver: "swb.builtin.tcp",
-  capabilities: networkCapabilities,
-} satisfies DeviceDescriptor;
 
 test("the bundled TCP server validates fields and opens through the normal device action", async ({
   page,

@@ -3828,6 +3828,7 @@ export const zhCN = {
   "sessionProject.hex": "HEX，不追加行尾",
   "sessionProject.crlf": "文本，使用 CRLF 行尾",
   "sessionProject.port": "模拟对端端口",
+  "sessionProject.prepareTcp": "预填 TCP 客户端参数",
   "sessionProject.simulator":
     "在 Host 所在计算机上用 Node 运行保存的模拟对端，再打开 TCP 客户端连接 127.0.0.1:{port} 并发送请求。",
   "sessionProject.device.arduino":

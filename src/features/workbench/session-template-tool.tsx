@@ -17,7 +17,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { formatSerialLine } from "./serial-configuration";
-import { SampleProject } from "./sample-project";
+import { SampleProject, type ExampleTcp } from "./sample-project";
 import { sessionTemplates } from "./session-templates";
 import type { ModbusSlaveAccess } from "./modbus-server-tool";
 
@@ -30,6 +30,7 @@ export type SessionTemplateConnection = {
   canOpen: boolean;
   opening: boolean;
   open: (configuration: SerialConfiguration) => void;
+  exampleTcp?: ExampleTcp;
   resumeModbus?: boolean;
   close: (entryKey: string) => void;
 };
@@ -208,7 +209,12 @@ export default function SessionTemplateTool({
         </div>
       )}
       {"project" in template && (
-        <SampleProject key={template.project} project={template.project} />
+        <SampleProject
+          key={template.project}
+          project={template.project}
+          exampleTcp={connection.exampleTcp}
+          beforeReplace={beforeReplace}
+        />
       )}
       {(selected === "at" || selected === "modbus") && (
         <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
