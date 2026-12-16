@@ -12,6 +12,8 @@
 
 ## 文件协议独占会话（XFER-10）
 
+文件传输里程碑的 Host 收据在 `fileLease` 单独记录虚拟回环测试包摘要和每方向 12 字节的原始流结果。原生工作台用独立 TCP 对端，在 ASCII 第一行到达时核对活动租约。取消后等过下一行的发送时间，确认未多发、原会话代次未变、租约已交还且写入门就绪。再从发送区手动发送 `RESUME`，对端只应收到首行和这次新发送。
+
 **自动化任务启动前复查。** 运行 `pnpm test:ui calendar-schedule.spec.ts rule-trigger.spec.ts test-suite.spec.ts repeat-send.spec.ts command-sequence.spec.ts loopback-tool.spec.ts trusted-script-tool.spec.ts --workers=2`。在授权等待期间让 Host 取得独占或开始释放，保持工作台旧快照可写。授权返回后重新查询 `session.get`，核对会话代次、会话与配置修订、可写状态及租约。命令序列、回环、日历发送、规则和测试套件遇冲突均不提交。当前规则动作声明 `device.modify`，[Host 按动作检查独占](../../crates/host/src/node_actions.rs)，纯通知也不能启动。释放后须主动重试。
 
 - 浏览器文件序列在上传封存后复查，失败时丢弃上传，不留下待恢复的提交。用 `pnpm test browser-file-transfer` 验证清理和回执恢复。
