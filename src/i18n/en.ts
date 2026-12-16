@@ -2573,6 +2573,8 @@ export const en = {
   "loopback.invalid": "Enter an integer from {min} to {max}.",
   "loopback.duration":
     "Frame count times wait per frame must be 15 seconds or less.",
+  "loopback.nextRoundChanged":
+    "The session changed or is no longer writable. The next round was not submitted.",
   "loopback.rounds": "Test rounds",
   "loopback.seriesHint":
     "Each round starts after the previous report is verified. Closing this panel prevents further rounds. An accepted test can still finish.",

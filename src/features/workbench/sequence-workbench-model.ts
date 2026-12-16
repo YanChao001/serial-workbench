@@ -101,6 +101,22 @@ export async function verifyAutomationSession(
   expected: SessionSnapshot,
   signal?: AbortSignal,
 ) {
+  const current = await readWritableAutomationSession(
+    connection,
+    target,
+    expected,
+    signal,
+  );
+  if (current.revision !== expected.revision)
+    throw { code: "AUTOMATION_SESSION_CHANGED" };
+}
+
+export async function readWritableAutomationSession(
+  connection: HostConnection,
+  target: Target,
+  expected: SessionSnapshot,
+  signal?: AbortSignal,
+) {
   const result = await connection.client.query(
     connection.buildQuery("session.get", target),
     signal,
@@ -119,10 +135,11 @@ export async function verifyAutomationSession(
     current.state !== "open" ||
     current.readOnly ||
     current.txGate !== "ready" ||
-    current.configurationRevision !== expected.configurationRevision ||
-    current.revision !== expected.revision
+    current.deviceId !== expected.deviceId ||
+    current.configurationRevision !== expected.configurationRevision
   )
     throw { code: "AUTOMATION_SESSION_CHANGED" };
+  return current;
 }
 
 function path(value: unknown): value is string {

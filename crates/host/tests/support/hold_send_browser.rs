@@ -1,6 +1,6 @@
 use super::*;
-use std::{path::PathBuf, process::Stdio};
-use tokio::{io::AsyncWriteExt, time::timeout};
+use std::path::PathBuf;
+use tokio::time::timeout;
 
 #[tokio::test]
 #[ignore = "Requires built web assets and headless Chromium"]
@@ -18,82 +18,10 @@ async fn paired_browser_held_send_settles_two_writes_and_stops_on_release() {
 
 async fn check(host: &Fixture) {
     const WAIT: Duration = Duration::from_secs(10);
-    let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let output = PathBuf::from(
         std::env::var_os("SWB_TEST_HOLD_SEND_OUTPUT").expect("Hold-send evidence directory"),
     );
-    std::fs::create_dir_all(&output).unwrap();
-    let assets = repository
-        .join("dist-web")
-        .canonicalize()
-        .expect("Build browser assets");
-    let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
-    let current = settings.read().unwrap();
-    settings
-        .save(
-            current.revision,
-            SharedSettings {
-                language: Language::En,
-                ..current.value
-            },
-        )
-        .unwrap();
-    let session = host.open().await;
-
-    let RpcResult::BrowserAccess(BrowserAccessResult {
-        browser_access: BrowserAccessState::Pairing { entry, .. },
-    }) = success(
-        host.control
-            .request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
-                assets_dir: assets.to_str().unwrap().into(),
-                mode: BrowserAccessMode::Operate,
-            }))
-            .await
-            .unwrap(),
-    )
-    else {
-        panic!("Expected real Host pairing");
-    };
-    for (target, permissions) in [
-        (host.host(), vec!["metadata.read", "content.read"]),
-        (
-            session.clone(),
-            vec!["metadata.read", "content.read", "device.modify"],
-        ),
-    ] {
-        host.auth
-            .authorize(
-                &host.operator,
-                AuthorizeParams {
-                    client_id: entry.client_id.clone(),
-                    permissions: permissions.into_iter().map(str::to_string).collect(),
-                    targets: vec![target],
-                    expires_at: None,
-                },
-            )
-            .unwrap();
-    }
-    let mut browser = tokio::process::Command::new("node")
-        .arg(repository.join("e2e/paired-browser-hold-send.mjs"))
-        .arg(&output)
-        .stdin(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let descriptor = json!({"url":entry.url, "pairingCode":entry.pairing_code});
-    browser
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(format!("{descriptor}\n").as_bytes())
-        .await
-        .unwrap();
-    let status = timeout(Duration::from_secs(60), browser.wait())
-        .await
-        .expect("Hold-send Chromium timeout")
-        .unwrap();
-    assert!(status.success(), "Paired hold-send Chromium: {status}");
-
+    let session = run_echo_browser(host, &output, "paired-browser-hold-send.mjs").await;
     let raw = host.user.connect_raw().await.unwrap();
     let request = RpcRequest::Query(host.query(
         &host.user,
