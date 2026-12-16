@@ -448,7 +448,27 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     }),
   ]);
 
-  await dialog.getByRole("button", { name: "Step into", exact: true }).click();
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.debugAck = new Promise<void>((resolve) => {
+      fixture.releaseDebugAck = resolve;
+    });
+  });
+  const step = dialog.getByRole("button", { name: "Step into", exact: true });
+  await step.click();
+  await expect(editor.locator(".script-paused-line")).toContainText(
+    "function compute",
+  );
+  await expect(step).toBeDisabled({ timeout: 2000 });
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Waiting for the debugger…",
+  );
+  await step.press("Enter");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.debugCommands),
+  ).toHaveLength(1);
+  await page.evaluate(() => window.workbenchFixture.releaseDebugAck?.());
+  await expect(step).toBeEnabled();
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
   await expect(dialog.getByRole("region", { name: "Variables" })).toContainText(
     "16",

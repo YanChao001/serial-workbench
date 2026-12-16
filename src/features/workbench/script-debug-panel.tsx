@@ -30,7 +30,11 @@ type Observation = {
   snapshot?: ScriptDebugSnapshot;
   sawDebugger: boolean;
 };
-type CommandState = { scope: DebugScope; revision: string; failure?: unknown };
+type CommandState = { scope: DebugScope } & (
+  | { phase: "sending" }
+  | { phase: "accepted"; revision: string }
+  | { phase: "failed"; revision: string; failure: unknown }
+);
 
 export function useScriptDebug(
   operation: Operation | undefined,
@@ -45,10 +49,16 @@ export function useScriptDebug(
   const observed = observation?.scope === scope ? observation : undefined;
   const snapshot = observed?.snapshot;
   const currentCommand =
-    commandState?.scope === scope &&
-    commandState?.revision === snapshot?.revision
+    commandState &&
+    commandState.scope === scope &&
+    (commandState.phase === "sending" ||
+      commandState.revision === snapshot?.revision)
       ? commandState
       : undefined;
+
+  // A poll can show the next pause before the command acknowledgement arrives.
+  const waiting =
+    currentCommand !== undefined && currentCommand.phase !== "failed";
 
   const inspect = useEffectEvent(async (owner: DebugWatch) => {
     const { scope: observedScope, controller, inspectEpoch } = owner;
@@ -113,13 +123,13 @@ export function useScriptDebug(
       snapshot?.phase !== "paused" ||
       command.revision !== snapshot.revision ||
       requesting.current === owner.controller ||
-      (currentCommand && currentCommand.failure === undefined)
+      waiting
     )
       return;
     const { controller } = owner;
     requesting.current = controller;
     const pending = { scope, revision: command.revision };
-    setCommandState(pending);
+    setCommandState({ scope, phase: "sending" });
     try {
       const reply = await rpc(
         operation,
@@ -127,6 +137,8 @@ export function useScriptDebug(
         controller.signal,
       );
       if (reply.kind !== "accepted") throw new ContractValidationError();
+      if (!controller.signal.aborted)
+        setCommandState({ ...pending, phase: "accepted" });
     } catch (failure) {
       if (controller.signal.aborted) return;
       const code = nativeErrorCode(failure);
@@ -136,7 +148,7 @@ export function useScriptDebug(
         setCommandState(undefined);
         return;
       }
-      setCommandState({ ...pending, failure });
+      setCommandState({ ...pending, phase: "failed", failure });
     } finally {
       if (requesting.current === controller) requesting.current = null;
     }
@@ -147,9 +159,9 @@ export function useScriptDebug(
     observed: observed !== undefined,
     unavailable: observed?.sawDebugger === true && !snapshot,
     send,
-    waiting:
-      currentCommand !== undefined && currentCommand.failure === undefined,
-    failure: currentCommand?.failure,
+    waiting,
+    failure:
+      currentCommand?.phase === "failed" ? currentCommand.failure : undefined,
   };
 }
 
