@@ -472,14 +472,23 @@ private final class Picker {
 
 @main
 struct MacFilePicker {
-    private static func acceptsChartMdf4Input(_ path: String, action: String, output: String, phase: String?) -> Bool {
-        guard phase == "chart-automated" else { return false }
+    private static func acceptsPickerInput(_ path: String, action: String, output: String, phase: String?) -> Bool {
         let directory = URL(fileURLWithPath: output).standardizedFileURL
         let target = URL(fileURLWithPath: path).standardizedFileURL
         let name = target.lastPathComponent
+        if phase == "file-transfer" {
+            guard action == "Open", ["zmodem-source.bin", "zmodem-prefix.bin"].contains(name) else { return false }
+            return matchesFixture(target, in: directory, fixtures: "zmodem-picker-inputs")
+        }
+        guard phase == "chart-automated" else { return false }
         guard (action == "Open" && name == "reference-mdf4.zip") ||
                 (action == "Folder" && name == "图表回放") else { return false }
         let fixtures = "mdf4-picker-inputs"
+        return matchesFixture(target, in: directory, fixtures: fixtures)
+    }
+
+    private static func matchesFixture(_ target: URL, in directory: URL, fixtures: String) -> Bool {
+        let name = target.lastPathComponent
         let expected = directory.appendingPathComponent(fixtures, isDirectory: true)
         let resolvedTarget = directory.resolvingSymlinksInPath()
             .appendingPathComponent(fixtures, isDirectory: true)
@@ -536,7 +545,7 @@ struct MacFilePicker {
                   args[1] == "Cancel" ||
                     URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
                     URL(fileURLWithPath: output).standardizedFileURL.path ||
-                    acceptsChartMdf4Input(args[2], action: args[1], output: output, phase: phase) else {
+                    acceptsPickerInput(args[2], action: args[1], output: output, phase: phase) else {
                 throw PickerError("Native picker paths must be inside the hosted suite output directory")
             }
             if phase == "file-transfer" && args[1] == "Folder" {

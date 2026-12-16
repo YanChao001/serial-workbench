@@ -27,6 +27,7 @@ import {
   startPartialYmodem,
 } from "../ymodem-peer.mjs";
 import { receiveZmodem, sendZmodem, zmodemRequest } from "../zmodem-peer.mjs";
+import { zmodemInputDirectory } from "../zmodem-evidence.mjs";
 import { hostQuery } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -638,8 +639,10 @@ async function closeTransferSession() {
 async function checkZmodem(peer) {
   const panel = await panelFor("ZMODEM");
   const readSession = await singleSessionReader();
-  const source = join(output, "zmodem-source.bin");
-  const prefix = join(output, "zmodem-prefix.bin");
+  const inputs = zmodemInputDirectory(output, nativeFilePickerPlatform);
+  if (inputs !== output) mkdirSync(inputs);
+  const source = join(inputs, "zmodem-source.bin");
+  const prefix = join(inputs, "zmodem-prefix.bin");
   writeFileSync(source, xmodemExample, { flag: "wx" });
   writeFileSync(prefix, xmodemExample.subarray(0, 512), { flag: "wx" });
   const opened = await chooseTransferFile(panel, "source", "Open", source);
