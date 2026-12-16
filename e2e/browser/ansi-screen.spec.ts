@@ -204,12 +204,22 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
     );
   const expected = Buffer.from("\x1b[A\x1bOA\x1bOQ\x01\x0b\x1bx\t", "ascii");
   await expect.poll(sent).toEqual(expected);
+  // Leave the pointer on the toolbar while the keyboard opens the modal.
+  await page.getByRole("button", { name: "New view", exact: true }).hover();
+  const hint = page.locator('[data-slot="tooltip-content"]').filter({
+    hasText: "New view",
+  });
+  await expect(hint).toBeVisible();
+  await expect(input).toBeFocused();
   await page.keyboard.down("F1");
   const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(shortcuts).toBeVisible();
+  await expect(shortcuts.getByRole("searchbox")).toBeFocused();
+  await expect(hint).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(shortcuts).toBeHidden();
   await expect(input).toBeFocused();
+  expect(await sent()).toEqual(expected);
   // The key is still held when the shortcut dialog returns focus.
   await page.keyboard.down("F1");
   await page.keyboard.up("F1");

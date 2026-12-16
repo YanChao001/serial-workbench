@@ -55,21 +55,67 @@ function TooltipProvider({
   )
 }
 
+const TooltipOwner = React.createContext<React.RefObject<HTMLElement | null> | null>(null)
+
+function behindModal(trigger: HTMLElement | null) {
+  if (!trigger) return false
+  const modal = trigger.ownerDocument.activeElement?.closest(
+    '[role="dialog"][aria-modal="true"]:not([data-state="closed"]),[role="alertdialog"]:not([data-state="closed"])'
+  )
+  return modal && !modal.contains(trigger)
+}
+
 function Tooltip({
+  open,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const trigger = React.useRef<HTMLElement>(null)
+  const [localOpen, setLocalOpen] = React.useState(defaultOpen)
+  const visible = open ?? localOpen
+  const change = React.useCallback((next: boolean) => {
+    if (next && behindModal(trigger.current)) return
+    if (open === undefined) setLocalOpen(next)
+    onOpenChange?.(next)
+  }, [open, onOpenChange])
+
+  // 键盘打开模态框时，背景按钮不一定收到 pointerleave。撤下已打开的提示，
+  // 延迟回调也须核对当前焦点，避免旧提示先消费 Esc。
+  React.useLayoutEffect(() => {
+    if (!visible) return
+    const owner = trigger.current?.ownerDocument
+    function dismissBackground() {
+      if (behindModal(trigger.current)) change(false)
+    }
+    dismissBackground()
+    owner?.addEventListener("focusin", dismissBackground, true)
+    return () => owner?.removeEventListener("focusin", dismissBackground, true)
+  }, [visible, change])
+
+  return (
+    <TooltipOwner.Provider value={trigger}>
+      <TooltipPrimitive.Root data-slot="tooltip" open={visible} onOpenChange={change} {...props} />
+    </TooltipOwner.Provider>
+  )
 }
 
 function TooltipTrigger({
+  onPointerMove,
   onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  const trigger = React.useContext(TooltipOwner)
   return (
     <TooltipPrimitive.Trigger
       data-slot="tooltip-trigger"
       {...props}
+      onPointerMove={(event) => {
+        if (trigger) trigger.current = event.currentTarget
+        onPointerMove?.(event)
+      }}
       onFocus={(event) => {
+        if (trigger) trigger.current = event.currentTarget
         onFocus?.(event)
         // 点击、Esc 关闭浮层后的恢复焦点不代表查看提示；主动键盘导航仍即时显示。
         if (!focusFromNavigation) event.preventDefault()
