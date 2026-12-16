@@ -292,7 +292,12 @@ export async function buildArtifacts(files) {
   }
   await writeValidators(artifacts, "validators", full);
 
-  // 独立编译视图输入，使无关 RPC DTO 不改变签名视图的编译产物。
+  await writeViewValidators(artifacts, schemas);
+  return artifacts;
+}
+
+// 独立编译视图输入，使无关 RPC DTO 不改变签名视图的编译产物。
+export async function writeViewValidators(artifacts, schemas) {
   const viewSchemas = Object.fromEntries(
     VIEW_SCHEMAS.map((name) => {
       if (!Object.hasOwn(schemas.schemas, name))
@@ -305,7 +310,6 @@ export async function buildArtifacts(files) {
     "view-validators",
     validatorCompiler(viewSchemas),
   );
-  return artifacts;
 }
 
 export function exportRustContracts(

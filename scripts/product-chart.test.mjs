@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { build } from "esbuild";
+import { writeViewValidators } from "./generate-host-contracts.mjs";
 import { voltageFormats } from "../packages/plugin-sdk/examples/reference-chart/voltage-scale.ts";
 import { VoltageWindow } from "../packages/plugin-sdk/examples/reference-chart/sample-window.ts";
 import {
@@ -27,7 +29,41 @@ const readChart = () =>
   readShippedPackage("chart", source + "builtin-manifest.json");
 const read = (path) => readFileSync(new URL(path, root));
 
-test("the bundled chart locks the shared implementation and a separate package identity", () => {
+// 仅在复现旧包时使用当时的会话租约，当前候选始终编译工作区的完整契约。
+async function rebuildChart013() {
+  const schemas = JSON.parse(
+    read("packages/contracts/src/generated/schemas.json"),
+  );
+  schemas.schemas.SessionSnapshot.definitions.LeaseKind.enum = [
+    "ordinary",
+    "transaction",
+    "exclusive",
+    "file_protocol",
+  ];
+  const artifacts = new Map();
+  await writeViewValidators(artifacts, schemas);
+  const result = await build({
+    entryPoints: [source + frozenView],
+    bundle: true,
+    write: false,
+    charset: "utf8",
+    legalComments: "none",
+    ...viewOptions,
+    plugins: [
+      {
+        name: "chart-0.1.3",
+        setup(builder) {
+          builder.onLoad({ filter: /[\\/]view-validators\.mjs$/ }, () => ({
+            contents: artifacts.get("view-validators.mjs"),
+          }));
+        },
+      },
+    ],
+  });
+  return result.outputFiles[0].contents;
+}
+
+test("the bundled chart locks the shared implementation and a separate package identity", async () => {
   const { manifest, descriptor, archive } = readChart();
   const reference = JSON.parse(read(source + "manifest.json"));
   assert.equal(manifest.id, "swb.builtin.chart");
@@ -50,11 +86,11 @@ test("the bundled chart locks the shared implementation and a separate package i
     backendOptions,
     descriptor.compiledModuleSha256,
   );
-  const view = assertEsbuildDigest(
-    source + (manifest.version === "0.1.3" ? frozenView : "view.ts"),
-    viewOptions,
-    descriptor.viewScriptSha256,
-  );
+  const view =
+    manifest.version === "0.1.3"
+      ? await rebuildChart013()
+      : buildPackageEntry(source + "view.ts", viewOptions).bytes;
+  assert.equal(sha256(view), descriptor.viewScriptSha256);
 
   const packaged = archiveReader(archive);
   for (const [path, expected] of [
