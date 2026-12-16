@@ -76,7 +76,7 @@ function Waterfall({
         role="img"
         aria-label={t("plugins.spectrum.waterfallImage")}
         className="block h-36 w-full [image-rendering:pixelated]"
-        onPointerDown={(event) => {
+        onClick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           if (box.height <= 0) return;
           const index = Math.floor(

@@ -1,3 +1,4 @@
+import { selectPlotPoint } from "@/lib/chart-selection";
 import { useMemo } from "react";
 import { useI18n } from "@/providers/i18n";
 import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
@@ -71,22 +72,9 @@ export function FieldXyPlot({
         viewBox="0 0 640 166"
         data-surface="artwork"
         className="w-full rounded border text-primary"
-        onPointerDown={(event) => {
-          const transform = event.currentTarget.getScreenCTM();
-          if (!transform) return;
-          const location = new DOMPoint(
-            event.clientX,
-            event.clientY,
-          ).matrixTransform(transform.inverse());
-          const distance = (point: (typeof plotPoints)[number]) =>
-            (point.x - location.x) ** 2 + (point.y - location.y) ** 2;
-          const nearest = plotPoints.reduce(
-            (closest, point) =>
-              distance(point) < distance(closest) ? point : closest,
-            active ?? plotPoints[0]!,
-          );
-          onSelect(nearest.index);
-        }}
+        onClick={(event) =>
+          selectPlotPoint(event, plotPoints, onSelect, active)
+        }
       >
         <path
           d={`M ${left} ${top} V ${bottom} H ${right}`}

@@ -1,3 +1,4 @@
+import { selectPlotFrame } from "@/lib/chart-selection";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
@@ -468,21 +469,7 @@ export function FieldChart({
                 viewBox="0 0 640 160"
                 data-surface="artwork"
                 className="w-full rounded border text-primary"
-                onPointerDown={(event) => {
-                  const { left, width } =
-                    event.currentTarget.getBoundingClientRect();
-                  if (!width) return;
-                  const ratio = Math.max(
-                    0,
-                    Math.min(
-                      1,
-                      (((event.clientX - left) * 640) / width - 16) / 608,
-                    ),
-                  );
-                  select(
-                    start + Math.round(ratio * (entries.length - start - 1)),
-                  );
-                }}
+                onClick={(event) => selectPlotFrame(event, start, end, select)}
               >
                 <line
                   x1={x(selected)}

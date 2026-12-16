@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { checkChartSelection } from "./chart-selection";
 import type {
   ReplayReadResult,
   ReplayRecord,
@@ -189,6 +190,10 @@ test("recording range decodes a million paged frames and releases them on revoca
   await expect(missing).toBeVisible();
   await expect(range.getByText(/Invalid readings/)).toHaveCount(0);
   const cursor = range.getByRole("slider", { name: "Frame cursor" });
+  const plot = range.getByRole("img");
+  await checkChartSelection(plot, () => expect(cursor).toHaveValue("0"));
+  await expect(cursor).not.toHaveValue("0");
+  await cursor.press("Home");
   await cursor.press("ArrowRight");
   await expect(
     range.getByText(`Record 1–2 · Bytes [${origin + 2n}, ${origin + 4n})`),
