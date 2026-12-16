@@ -50,7 +50,7 @@ async fn browser_file_upload_sends_the_selected_range_once_and_returns_quota_aft
     };
     let mut server = HostServer::bind(&profile).await.unwrap();
     let auth = server.auth();
-    let host = Arc::new(Host::new(server.store(), auth.clone()).await.unwrap());
+    let host = control_lease::virtual_host(&server).await;
     let (stop, stopped) = oneshot::channel();
     let serving = tokio::spawn(async move {
         server
@@ -170,6 +170,14 @@ async fn browser_file_upload_sends_the_selected_range_once_and_returns_quota_aft
     )) else {
         panic!("Missing browser attachment")
     };
+    control_lease::cancel_lease(
+        &mut async |_, message| {
+            reply(exchange(&mut browser, IpcChannel::Control, request(message)).await)
+        },
+        &attachment,
+        &target,
+    )
+    .await;
     let mut raw = browser_socket(&entry.url, Some(&entry.url)).await.unwrap();
     assert!(matches!(
         exchange(

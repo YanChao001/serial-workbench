@@ -1,44 +1,18 @@
+#[path = "support/control_lease.rs"]
+mod control_lease;
+use control_lease::{call, operation, virtual_host};
 use serde_json::{Value, json};
 use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
 use serial_workbench_core::*;
-use serial_workbench_host::{Host, ipc::HostServer};
+use serial_workbench_host::ipc::HostServer;
 use serial_workbench_ipc::identity::random_token;
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
     sync::oneshot,
     time::timeout,
 };
-
-struct VirtualOnly;
-
-impl serial_workbench_host::device::DeviceProvider for VirtualOnly {
-    fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
-        Ok(vec![])
-    }
-
-    fn open(
-        &self,
-        _: &DeviceDescriptor,
-        _: &SerialConfiguration,
-    ) -> BackendResult<Box<dyn Transport>> {
-        panic!("only Virtual Echo is available")
-    }
-}
-
-async fn virtual_host(server: &HostServer) -> Arc<Host> {
-    Arc::new(
-        Host::with_device_provider(
-            server.store(),
-            server.auth(),
-            Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap()),
-            Arc::new(VirtualOnly),
-        )
-        .await
-        .unwrap(),
-    )
-}
 
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
@@ -336,47 +310,6 @@ async fn real_http_listener_authenticates_an_independent_actor_and_uses_the_host
     assert!(TcpStream::connect(authority).await.is_err());
 }
 
-fn call(attachment: &AttachResult, target: Target, action: &str, params: Value) -> Call {
-    let query = query(attachment, target, action, params);
-    Call {
-        protocol_version: query.protocol_version,
-        host_id: query.host_id,
-        instance_epoch: query.instance_epoch,
-        actor_id: query.actor_id,
-        request_id: query.request_id,
-        request_context: attachment.request_context.clone(),
-        action_id: query.action_id,
-        target: query.target,
-        params: query.params,
-        reveal_target: query.reveal_target,
-        expected_revision: None,
-        lease_id: None,
-        execution_mode: None,
-        workspace_startup: None,
-    }
-}
-
-#[track_caller]
-fn operation(reply: RpcReply) -> Operation {
-    let RpcResult::Operation(result) = success(reply) else {
-        panic!("Host operation receipt expected");
-    };
-    result.operation
-}
-
-fn operation_query(attachment: &AttachResult, operation_id: &Id) -> Query {
-    query(
-        attachment,
-        Target {
-            kind: ResourceKind::try_from("operation").unwrap(),
-            id: operation_id.clone(),
-            ..host_target(&attachment.host_id)
-        },
-        "operation.get",
-        json!({"operationId": operation_id}),
-    )
-}
-
 fn read_query(attachment: &AttachResult, target: &Target, start: U64, limit: U64) -> Query {
     query(
         attachment,
@@ -532,84 +465,12 @@ async fn http_writes_once_and_pages_the_same_source_until_its_session_grant_is_r
     )
     .unwrap();
 
-    let wait_for = async |operation_id: &Id, until_lease: bool| {
-        timeout(Duration::from_secs(5), async {
-            loop {
-                let query = operation_query(&http, operation_id);
-                let request_id = query.request_id.clone();
-                let state = operation(
-                    rpc(
-                        &entry.url,
-                        &entry.credential,
-                        &request_id,
-                        &RpcRequest::OperationGet(query),
-                    )
-                    .await,
-                );
-                if state.state.is_terminal()
-                    || (until_lease && matches!(state.result, Some(ActionResult::Lease(_))))
-                {
-                    break state;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .expect("HTTP operation did not reach the expected state")
+    let mut send = async |id: RequestId, message: RpcRequest| {
+        rpc(&entry.url, &entry.credential, &id, &message).await
     };
-
-    let lease = operation(
-        invoke(call(
-            &http,
-            target.clone(),
-            "lease.acquire",
-            json!({"kind":"exclusive","ttlMs":"30000"}),
-        ))
-        .await,
-    );
-    let held = wait_for(&lease.operation_id, true).await;
-    assert_eq!(held.state, OperationState::Running, "{:?}", held.error);
-    let Some(ActionResult::Lease(active)) = held.result else {
-        panic!("expected a running lease");
-    };
-    assert_eq!(active.state, LeaseState::Active);
-    assert_eq!(active.owner_operation_id, lease.operation_id);
-    let cancel = call(
-        &http,
-        operation_query(&http, &lease.operation_id).target,
-        "operation.cancel",
-        json!({"reason":"user"}),
-    );
-    let cancel_id = cancel.request_id.clone();
-    let receipt = operation(
-        rpc(
-            &entry.url,
-            &entry.credential,
-            &cancel_id,
-            &RpcRequest::OperationCancel(cancel),
-        )
-        .await,
-    );
-    assert_ne!(receipt.operation_id, lease.operation_id);
-    let cancelled = wait_for(&receipt.operation_id, false).await;
+    let stopped = control_lease::cancel_lease(&mut send, &http, &target).await;
     assert_eq!(
-        cancelled.state,
-        OperationState::Succeeded,
-        "{:?}",
-        cancelled.error
-    );
-    assert_eq!(cancelled.request_id, cancel_id);
-    let stopped = wait_for(&lease.operation_id, false).await;
-    assert_eq!(stopped.state, OperationState::Cancelled);
-    assert_eq!(stopped.actor_id, http.actor_id);
-    assert_eq!(stopped.target, target);
-    let Some(ActionResult::Lease(expired)) = stopped.result else {
-        panic!("expected the cancelled lease");
-    };
-    assert_eq!(expired.lease_id, active.lease_id);
-    assert_eq!(expired.state, LeaseState::Expired);
-    assert_eq!(
-        store.get(&operator, &lease.operation_id).unwrap().state,
+        store.get(&operator, &stopped.operation_id).unwrap().state,
         stopped.state
     );
 
@@ -623,7 +484,7 @@ async fn http_writes_once_and_pages_the_same_source_until_its_session_grant_is_r
 
     let request = call(&http, target.clone(), "session.tx", tx_params.clone());
     let accepted = operation(invoke(request.clone()).await);
-    let settled = wait_for(&accepted.operation_id, false).await;
+    let settled = control_lease::wait_for(&mut send, &http, &accepted.operation_id, false).await;
     assert_eq!(settled.state, OperationState::Succeeded);
     assert_eq!(settled.request_id, request.request_id);
     assert_eq!(settled.actor_id, http.actor_id);

@@ -1,5 +1,8 @@
 #[path = "support/browser_control.rs"]
 mod browser_control;
+#[path = "support/control_lease.rs"]
+mod control_lease;
+
 #[path = "browser_pairing/file_handoff.rs"]
 mod file_handoff;
 #[path = "browser_pairing/signed_terminal.rs"]
@@ -77,6 +80,7 @@ async fn send_message(socket: &mut Socket, channel: IpcChannel, body: IpcMessage
             RpcRequest::Query(query)
             | RpcRequest::OperationGet(query)
             | RpcRequest::StreamRead(query) => Some(&query.request_id),
+            RpcRequest::Invoke(call) | RpcRequest::OperationCancel(call) => Some(&call.request_id),
             RpcRequest::BrowserFileHandoff(
                 BrowserFileHandoffParams::Submit { call, .. }
                 | BrowserFileHandoffParams::SubmitSequence { call, .. },
@@ -139,11 +143,11 @@ async fn browser_takeover_requires_live_local_approval_for_the_named_actor_and_p
     let profile = directory.path().join("profile");
     let mut server = HostServer::bind(&profile).await.unwrap();
     let auth = server.auth();
-    let host = Host::new(server.store(), auth.clone()).await.unwrap();
+    let host = control_lease::virtual_host(&server).await;
     let (stop, done) = oneshot::channel();
     let serving = tokio::spawn(async move {
         server
-            .serve_until(Arc::new(host), async {
+            .serve_until(host, async {
                 let _ = done.await;
             })
             .await
@@ -438,7 +442,7 @@ async fn explicit_browser_pairing_attaches_to_the_live_host_and_owns_its_raw_con
         ContextToken::try_from(std::str::from_utf8(&local_control).unwrap()).unwrap();
     let host_id = server.identity().host_id.clone();
     let entry = server.enable_browser(&assets).await.unwrap();
-    let host = Arc::new(Host::new(server.store(), server.auth()).await.unwrap());
+    let host = control_lease::virtual_host(&server).await;
     let (stop, stop_requested) = oneshot::channel();
     let serving = tokio::spawn(async move {
         server
@@ -651,7 +655,7 @@ async fn local_user_control_revokes_browser_access_without_closing_the_serial_se
     std::fs::write(assets.join("index.html"), "<html><head></head></html>").unwrap();
     let mut server = HostServer::bind(&profile).await.unwrap();
     let auth = server.auth();
-    let host = Arc::new(Host::new(server.store(), auth.clone()).await.unwrap());
+    let host = control_lease::virtual_host(&server).await;
     let (stop, stop_requested) = oneshot::channel();
     let serving = tokio::spawn(async move {
         server
