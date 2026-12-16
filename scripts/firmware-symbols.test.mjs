@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { decodeFirmware } from "../packages/plugin-sdk/examples/reference-symbols/decode.ts";
-import { sourceLines } from "../packages/plugin-sdk/examples/reference-symbols/dwarf-lines.ts";
-import { readElf } from "../packages/plugin-sdk/examples/reference-symbols/elf.ts";
+import { buildSync } from "esbuild";
+import { decodeFirmware } from "@serial-workbench/plugin-sdk/firmware-symbols";
+import { sourceLines } from "../packages/plugin-sdk/src/firmware-symbols/dwarf-lines.ts";
+import { readElf } from "../packages/plugin-sdk/src/firmware-symbols/elf.ts";
 
 function fixture(name) {
   return Uint8Array.from(
@@ -52,6 +53,47 @@ for (const [version, bytes, expected] of [
     );
   });
 }
+
+test("digest and mapping use one snapshot even when the caller reuses the input", async () => {
+  const report = digest5 + " 0x1014 0x1040";
+  const expected = await decodeFirmware(new Blob([image5]), report);
+  assert.equal(expected.lines, "ok");
+  for (const bytes of [image5.slice().buffer, Buffer.from(image5)]) {
+    const result = decodeFirmware(bytes, report);
+    if (ArrayBuffer.isView(bytes)) bytes.fill(0);
+    else new Uint8Array(bytes).fill(0);
+    assert.deepEqual(await result, expected);
+  }
+});
+
+test("a Node plugin bundles the public decoder and reads only the supplied Buffer range", async () => {
+  const { outputFiles } = buildSync({
+    stdin: {
+      contents:
+        'export { decodeFirmware } from "@serial-workbench/plugin-sdk/firmware-symbols";',
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    platform: "node",
+    target: "node26",
+    format: "esm",
+    write: false,
+  });
+  const code = Buffer.from(outputFiles[0].contents).toString("base64");
+  const plugin = await import("data:text/javascript;base64," + code);
+  const storage = Buffer.alloc(image5.length + 12, 0xff);
+  storage.set(image5, 7);
+  const slice = storage.subarray(7, 7 + image5.length);
+  const report = digest5 + " 0x1040 0x1014 0x1054 0x1040";
+  const expected = await decodeFirmware(image5.buffer, report);
+  assert.equal(expected.lines, "ok");
+  assert.deepEqual(await plugin.decodeFirmware(slice, report), expected);
+  assert.deepEqual(await plugin.decodeFirmware(slice, digest + " 0x1014"), {
+    error: "mismatch",
+    actual: digest5,
+    expected: digest,
+  });
+});
 
 test("same function addresses do not allow substituting a DWARF 5 image", async () => {
   assert.deepEqual(await decodeFirmware(image5.buffer, digest + " 0x1014"), {

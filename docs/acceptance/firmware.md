@@ -32,7 +32,8 @@ pnpm test:ui e2e/browser/firmware-symbols.spec.ts
 - 核对第 1 行结果为 `increment +0x14`、源文件第 2 行，第 2 行结果为 `sample +0x14`、源文件第 6 行。函数结束地址 `0x1054` 显示未知，重复地址保留原序。替换同名不同内容的文件后旧结果消失，摘要不符时不显示任何映射。
 - [DWARF 5 样本](../../scripts/fixtures/symbol-demo-v5.base64)沿用上方命令，将 `-gdwarf-4` 改为 `-gdwarf-5`。固定镜像 SHA-256 为 `69338506a147a0b739501b6c64570954719651277fa5d3f52e2c8a643af99015`。按相同地址核对行号，使用旧摘要必须拒绝解码。
 - 解析 [DWARF 5 行表](https://dwarfstd.org/doc/DWARF5.pdf)时支持 32 位无分段地址、内联路径及 `.debug_line_str`、`.debug_str` 的直接偏移。引用缺失、越界或表单不支持时不显示源行。仅查镜像内数据，不读取本机源码。
-- 通用模块与浏览器工作台已用样本验证。独立随包 Node 动作和实际设备样本另验。
+- 运行 `node --test scripts/firmware-symbols.test.mjs scripts/esp-backtrace.test.mjs`，核对 [SDK 入口](../../packages/plugin-sdk/README.md#离线固件符号)在 Node 插件打包后仍能解码非零偏移的 Buffer 切片。调用后立即复用输入缓冲区，摘要与映射应来自同一快照。
+- 先运行 `pnpm build`，再运行 `node e2e/firmware-symbols-desktop.mjs`。无头 Chromium 只加载桌面面板引用的构建版 Worker。两版样本各用正确与错误摘要，逐项比对 SDK 返回的行号、重复项、未知地址与错版结果。原生 WebView、独立随包 Node 动作与实际设备样本另验。
 
 ### ESP 回溯转换（DIAG-07）
 

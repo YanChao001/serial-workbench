@@ -4,13 +4,13 @@ import {
   imageLimit,
   reportLimit,
   type DecodeResult,
-} from "../../../packages/plugin-sdk/examples/reference-symbols/decode";
+} from "@serial-workbench/plugin-sdk/firmware-symbols";
 
 async function read(image: File, report: File): Promise<DecodeResult> {
   if (image.size > imageLimit || report.size > reportLimit)
     return { error: "size" };
   try {
-    return await decodeFirmware(await image.arrayBuffer(), await report.text());
+    return await decodeFirmware(image, await report.text());
   } catch {
     return { error: "read" };
   }
