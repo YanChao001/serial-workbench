@@ -3,7 +3,7 @@
   "id": "swb.market.baud-sync",
   "version": "0.1.0",
   "displayName": "UART Sync Baud",
-  "description": "Measure the line rate of adjacent 8N1 0x55 frames in a digital capture",
+  "description": "Measure 0x55 timing in a digital capture or observe sync bytes after a confirmed configuration change",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE"],
   "hostProtocolVersion": "0.1",
@@ -17,6 +17,10 @@
       {
         "permissions": ["content.read"],
         "targetKinds": ["file"]
+      },
+      {
+        "permissions": ["content.read"],
+        "targetKinds": ["session"]
       }
     ],
     "executionPurposes": ["uart-baud-measurement"],
@@ -114,6 +118,45 @@
           "additionalProperties": false
         },
         "targetKinds": ["file"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench"
+        }
+      },
+      {
+        "actionId": "swb.market.baud-sync.observe",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "boundaryEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "configurationRevision": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          },
+          "required": ["boundaryEventSeq", "configurationRevision"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": ["matched", "insufficient", "interrupted"]
+            }
+          },
+          "required": ["status"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
         "executionLocation": "resource_host",
         "permissions": ["content.read"],
         "stateScopes": [],

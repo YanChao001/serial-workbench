@@ -1,3 +1,5 @@
+import { BaudTrialPanel } from "./baud-trial-panel";
+import type { BaudTrialAccess } from "./baud-trial";
 import {
   useEffect,
   useId,
@@ -149,6 +151,7 @@ export type SessionControlsLabels = Record<
   failure(code: string | undefined): string;
 };
 export type SessionControlsProps = {
+  baudTrial?: BaudTrialAccess;
   mode?: "parameters" | "controls";
   writeWaitLabels?: import("./serial-configuration-fields").SerialConfigurationFieldsProps["writeWaitLabels"];
   writeWaitMode?: import("@/lib/generated/bindings").WriteWaitMode;
@@ -193,6 +196,7 @@ export function SessionControls(props: SessionControlsProps) {
 }
 
 function ControlsForm({
+  baudTrial,
   mode = "parameters",
   readInputs,
   readQueue,
@@ -220,7 +224,15 @@ function ControlsForm({
   const [lastConfiguration, setLastConfiguration] = useState(
     session.configuration,
   );
-  if (!sameSerialConfiguration(session.configuration, lastConfiguration)) {
+  const [trialBusy, setTrialBusy] = useState(false);
+  const leased =
+    session.lease?.state === "active" || session.lease?.state === "revoking";
+  const trialHeld =
+    trialBusy || (leased && session.lease?.kind === "configuration_trial");
+  if (
+    !trialHeld &&
+    !sameSerialConfiguration(session.configuration, lastConfiguration)
+  ) {
     // 同一会话可由其他视图配置，只让未编辑的字段跟随最新确认值。
     const next = { ...session.configuration };
     for (const field of CONFIG_FIELDS)
@@ -261,6 +273,7 @@ function ControlsForm({
   const pendingConfiguration = session.txGate === "configuration_pending";
   const configurable = session.capabilities.configuration;
   const blocked =
+    trialHeld ||
     disabled ||
     session.readOnly ||
     session.state !== "open" ||
@@ -723,7 +736,7 @@ function ControlsForm({
           </div>
         )}
         {mode === "parameters" && (
-          <fieldset disabled={disabled || session.readOnly}>
+          <fieldset disabled={disabled || session.readOnly || trialHeld}>
             {configurable ? (
               <legend>{labels.configuration}</legend>
             ) : (
@@ -737,7 +750,7 @@ function ControlsForm({
               value={draft}
               onChange={setDraft}
               labels={labels}
-              disabled={disabled || session.readOnly}
+              disabled={disabled || session.readOnly || trialHeld}
               writeWaitMode={writeWaitMode}
               onWriteWaitModeChange={onWriteWaitModeChange}
               writeWaitLabels={writeWaitLabels}
@@ -749,6 +762,18 @@ function ControlsForm({
               {configurable && invalid ? labels.invalidConfiguration : ""}
             </p>
           </fieldset>
+        )}
+        {mode === "parameters" && configurable && actionTarget && baudTrial && (
+          <BaudTrialPanel
+            access={baudTrial}
+            session={session}
+            target={actionTarget}
+            disabled={
+              blocked || busy || dirty || pendingConfiguration || leased
+            }
+            onBusy={setTrialBusy}
+            onApply={(baudRate) => setDraft({ ...draft, baudRate })}
+          />
         )}
         {mode === "controls" && (
           <Tabs defaultValue="controls" className="workbench-session-tools">

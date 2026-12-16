@@ -6,7 +6,7 @@ import manifest from "../packages/plugin-sdk/examples/reference-baud-sync/manife
 import { register } from "../packages/plugin-sdk/examples/reference-baud-sync/main.ts";
 
 const action = "swb.market.baud-sync.measure";
-const [spec] = manifest.contributes.actions;
+const [spec, observation] = manifest.contributes.actions;
 const ajv = new Ajv();
 const handlers = new Map();
 register({ actions: { register: (id, handler) => handlers.set(id, handler) } });
@@ -42,12 +42,126 @@ function csv(bits, gap = -1) {
   return rows.join("\n");
 }
 
-test("baud sync exposes a file-scoped measurement action", () => {
+test("baud sync separates file measurement and read-only session observation", () => {
   assert.ok(validateNodePackageManifest(manifest));
   assert.equal(spec.actionId, action);
   assert.deepEqual(spec.targetKinds, ["file"]);
   assert.deepEqual(spec.permissions, ["content.read"]);
-  assert.equal(handlers.size, 1);
+  assert.equal(handlers.size, 2);
+  assert.equal(observation.actionId, "swb.market.baud-sync.observe");
+  assert.deepEqual(observation.targetKinds, ["session"]);
+  assert.deepEqual(observation.permissions, ["content.read"]);
+});
+
+const source = {
+  hostId: "host",
+  instanceEpoch: "2",
+  sessionId: "session",
+  sessionEpoch: "3",
+  configurationRevision: "7",
+};
+const boundary = {
+  ...source,
+  eventSeq: "42",
+  kind: "configuration_boundary",
+  payload: { revision: "7", certainty: "confirmed" },
+};
+function rx(seq, offset, data) {
+  return {
+    ...source,
+    eventSeq: String(seq),
+    kind: "rx",
+    payload: {
+      byteStart: String(offset),
+      byteEnd: String(offset + data.length),
+      bytesBase64: Buffer.from(data).toString("base64"),
+    },
+  };
+}
+
+async function observe(read, signal = new AbortController().signal) {
+  const params = { boundaryEventSeq: "42", configurationRevision: "7" };
+  assert.ok(ajv.validate(observation.inputSchema, params));
+  const result = await handlers.get(observation.actionId)(
+    {
+      instanceEpoch: source.instanceEpoch,
+      target: { ...source, kind: "session", id: source.sessionId },
+      params,
+    },
+    { signal, streams: { read } },
+  );
+  assert.ok(ajv.validate(observation.outputSchema, result), ajv.errorsText());
+  return result.status;
+}
+
+function pages(...groups) {
+  let cursor = 42;
+  return ({ startEventSeq, sessionId, sessionEpoch }) => {
+    assert.equal(sessionId, source.sessionId);
+    assert.equal(sessionEpoch, source.sessionEpoch);
+    assert.equal(startEventSeq, String(cursor));
+    const events = groups.shift() ?? [];
+    cursor += events.length;
+    return { events, nextEventSeq: String(cursor), hasMore: groups.length > 0 };
+  };
+}
+
+test("observe requires four contiguous sync bytes after the boundary", async () => {
+  const first = [boundary, rx(43, 50, "AUU")];
+  const matched = observe(pages(first, [rx(44, 53, "UU")]));
+  const noise = observe(pages(first, [rx(44, 53, "XUUU")]));
+  assert.deepEqual(await Promise.all([matched, noise]), [
+    "matched",
+    "insufficient",
+  ]);
+});
+
+test("observe discards evidence when the source or its continuity changes", async () => {
+  const start = [boundary, rx(43, 0, "UUUU")];
+  for (const event of [
+    { ...source, eventSeq: "44", kind: "gap" },
+    { ...boundary, eventSeq: "44" },
+    { ...rx(44, 4, "U"), sessionEpoch: "4" },
+    { ...rx(44, 4, "U"), hostId: "other" },
+    { ...rx(44, 4, "U"), instanceEpoch: "9" },
+    { ...rx(44, 4, "U"), configurationRevision: "8" },
+    rx(44, 5, "U"),
+    rx(45, 4, "U"),
+  ])
+    assert.equal(await observe(pages(start, [event])), "interrupted");
+  for (const payload of [
+    { revision: "7", certainty: "uncertain" },
+    { revision: "6", certainty: "confirmed" },
+  ])
+    assert.equal(
+      await observe(pages([{ ...boundary, payload }, rx(43, 0, "UUUU")])),
+      "interrupted",
+    );
+  assert.equal(
+    await observe(() => {
+      throw Object.assign(new Error("expired"), { code: "CURSOR_EXPIRED" });
+    }),
+    "interrupted",
+  );
+});
+
+test("observe bounds backlog and honors cancellation during a read", async () => {
+  let reads = 0;
+  const status = await observe(({ startEventSeq }) => {
+    const seq = Number(startEventSeq);
+    const event = reads++ === 0 ? boundary : rx(seq, seq - 43, "U");
+    return { events: [event], nextEventSeq: String(seq + 1), hasMore: true };
+  });
+  assert.equal(status, "interrupted");
+  assert.equal(reads, 32);
+  const controller = new AbortController();
+  await assert.rejects(
+    observe(() => {
+      controller.abort();
+      return { events: [], nextEventSeq: "42", hasMore: false };
+    }, controller.signal),
+    { name: "AbortError" },
+  );
 });
 
 test("two adjacent 8N1 sync bytes identify the sample rate ratio on the selected lane", async () => {
