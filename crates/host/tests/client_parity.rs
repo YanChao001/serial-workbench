@@ -55,13 +55,23 @@ fn request_id() -> RequestId {
 }
 
 fn query(client: &HostClient, action: &str, target: &Target, params: Value) -> Query {
-    let attached = client.attachment();
     let mut reveal_target = BuiltinAction::find(action)
         .unwrap()
         .spec()
         .reveal_target
         .clone();
     reveal_target.session_id = target.session_id.clone();
+    query_with_reveal(client, action, target, params, reveal_target)
+}
+
+fn query_with_reveal(
+    client: &HostClient,
+    action: &str,
+    target: &Target,
+    params: Value,
+    reveal_target: RevealTarget,
+) -> Query {
+    let attached = client.attachment();
     Query {
         protocol_version: attached.protocol_version,
         host_id: attached.host_id.clone(),

@@ -21,6 +21,9 @@ use tokio::{
 
 use support::node_package::{archive, with_metadata};
 
+#[path = "ble_simulator.rs"]
+mod ble_simulator;
+
 #[path = "udp_interfaces.rs"]
 mod udp_interfaces;
 
@@ -36,6 +39,7 @@ const WAIT: Duration = Duration::from_secs(5);
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TransportScenario {
     Normal,
+    BleSimulator,
     Server,
     Rfc2217,
     OwnerExit,
@@ -131,6 +135,12 @@ async fn native_node_dynamic_transport_opens_bundled_websocket_and_preserves_fra
     signed_transport(TransportScenario::BundledWebsocket).await;
 }
 
+#[tokio::test]
+#[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_transport_ble_simulator() {
+    signed_transport(TransportScenario::BleSimulator).await;
+}
+
 async fn signed_transport(scenario: TransportScenario) {
     let rfc2217 = matches!(
         scenario,
@@ -158,6 +168,12 @@ async fn signed_transport(scenario: TransportScenario) {
         TransportScenario::BundledRfc2217 => bundled_rfc2217,
         #[cfg(target_os = "linux")]
         TransportScenario::Ser2net => bundled_rfc2217,
+        TransportScenario::BleSimulator => (
+            "swb.market.ble-simulator",
+            "swb.market.ble-simulator.transport",
+            "reference-ble-simulator",
+            None,
+        ),
         TransportScenario::Rfc2217 => (
             "reference.rfc2217",
             "reference.rfc2217.transport",
@@ -177,7 +193,11 @@ async fn signed_transport(scenario: TransportScenario) {
                 package_root
                     .join(".cache/plugin-sdk/examples")
                     .join(example)
-                    .join("main.js"),
+                    .join(if scenario == TransportScenario::BleSimulator {
+                        "main.mjs"
+                    } else {
+                        "main.js"
+                    }),
             )
             .expect("Compile the public SDK transport fixture"),
         )
@@ -213,13 +233,19 @@ async fn signed_transport(scenario: TransportScenario) {
     let operator = auth
         .authenticate_user_control(&operator_id, &credential)
         .unwrap();
-    let host = Host::with_verified_node_runtime_native(
-        server.store(),
-        auth.clone(),
-        Arc::new(SystemClock::new().unwrap()),
-        runtime,
-    )
-    .await
+    let host = if scenario == TransportScenario::BleSimulator {
+        let config = serial_workbench_ipc::startup_config::resolve(Some(path.clone())).unwrap();
+        Host::with_bundled_virtual_devices(server.store(), auth.clone(), config.snapshot(), runtime)
+            .await
+    } else {
+        Host::with_verified_node_runtime_native(
+            server.store(),
+            auth.clone(),
+            Arc::new(SystemClock::new().unwrap()),
+            runtime,
+        )
+        .await
+    }
     .unwrap();
     let (stop, done) = oneshot::channel();
     let running = tokio::spawn(async move {
@@ -388,6 +414,10 @@ async fn signed_transport(scenario: TransportScenario) {
                 TransportScenario::BundledRfc2217 => {}
                 _ => unreachable!("Expected a bundled transport"),
             }
+        }
+        if scenario == TransportScenario::BleSimulator {
+            ble_simulator::check(&client, &auth, &operator, &host_target, &device).await;
+            return;
         }
         if scenario == TransportScenario::Messages {
             check_messages(
@@ -985,19 +1015,7 @@ async fn signed_transport(scenario: TransportScenario) {
         let revision = if let Some(enabled) = enabled {
             enabled.revision
         } else {
-            let QueryResult::NodePackages(packages) = query_result(success(
-                manager
-                    .request(RpcRequest::Query(query(
-                        &manager,
-                        "node.packages.list",
-                        &host_target,
-                        json!({}),
-                    )))
-                    .await
-                    .unwrap(),
-            )) else {
-                panic!("Expected the bundled package registry revision")
-            };
+            let packages = package_list(&manager, &host_target).await;
             assert!(packages.packages.iter().any(|package| {
                 package.id.as_str() == package_id
                     && package.archive_sha256 == archive
@@ -2554,6 +2572,23 @@ async fn verify_owner_exit(
     );
 }
 
+async fn package_list(manager: &HostClient, host: &Target) -> NodePackageListResult {
+    let QueryResult::NodePackages(packages) = query_result(success(
+        manager
+            .request(RpcRequest::Query(query(
+                manager,
+                "node.packages.list",
+                host,
+                json!({}),
+            )))
+            .await
+            .unwrap(),
+    )) else {
+        panic!("Expected the package registry revision")
+    };
+    packages
+}
+
 async fn install_signed_provider(
     admin: &HostClient,
     manager: &HostClient,
@@ -2594,7 +2629,12 @@ async fn install_signed_provider(
     let mut payload = BTreeMap::from([
         (
             "manifest.json".into(),
-            if scenario == TransportScenario::Rfc2217 {
+            if scenario == TransportScenario::BleSimulator {
+                include_bytes!(
+                    "../../../../packages/plugin-sdk/examples/reference-ble-simulator/manifest.json"
+                )
+                .to_vec()
+            } else if scenario == TransportScenario::Rfc2217 {
                 include_bytes!(
                     "../../../../packages/plugin-sdk/examples/reference-rfc2217/manifest.json"
                 )
@@ -2638,7 +2678,7 @@ async fn install_signed_provider(
     let installed = package_change(
         manager, host, "node.packages.install",
         json!({"archiveRef":reference.file_ref,"source":{"kind":"trusted","source":"test-source","keyId":"test-key"}}),
-        0.into(),
+        package_list(manager,host).await.revision,
     ).await;
     assert!(installed.package.source_verified);
     assert_eq!(installed.package.id.as_str(), package_id);

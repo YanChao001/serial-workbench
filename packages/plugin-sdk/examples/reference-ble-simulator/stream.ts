@@ -59,7 +59,7 @@ export function simulatedStream(
       signal.throwIfAborted();
       if (closed) return 0;
 
-      // 请求逐片应答，无响应写仅确认进入本地队列的连续前缀。
+      // Host 将短写作为终态。请求写在同一次调用内逐片确认，取消时保留已接纳前缀。
       let accepted = 0;
       while (
         accepted < bytes.length &&
@@ -68,7 +68,11 @@ export function simulatedStream(
         const end = Math.min(accepted + payloadBytes, bytes.length);
         notifications.push(Uint8Array.from(bytes.subarray(accepted, end)));
         accepted = end;
-        if (writeMode === "request") break;
+        if (writeMode === "request" && accepted < bytes.length) {
+          wake.read?.();
+          await Promise.resolve();
+          if (closed || signal.aborted) break;
+        }
       }
       if (accepted) wake.read?.();
       return accepted;
