@@ -1409,10 +1409,11 @@ async fn assert_tool_changes(lifecycle: ClientLifecycleMode) {
     checked.unwrap();
 }
 
-#[tokio::test]
-async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
-    let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-    let mut server = HostServer::bind(directory.path()).await.unwrap();
+async fn with_stdio_client<F: Future<Output = ()> + Send + 'static>(
+    directory: &std::path::Path,
+    mut server: HostServer,
+    check: impl FnOnce(rmcp::Peer<rmcp::RoleClient>, HostClient) -> F,
+) {
     let host = virtual_host(&server).await;
     let (stop, done) = oneshot::channel();
     let handler = host.clone();
@@ -1424,17 +1425,14 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
             .await
     });
     let client = HostClient::connect(ConnectOptions::new(
-        directory.path().to_path_buf(),
-        id("observer"),
-        ClientKind::Cli,
+        directory.to_path_buf(),
+        id("serial-workbench-mcp"),
+        ClientKind::Mcp,
     ))
     .await
     .unwrap();
-    let target = serde_json::json!({
-        "hostId":client.attachment().host_id,"kind":"host","id":client.attachment().host_id,
-    });
     let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-mcp"));
-    command.arg("--profile").arg(directory.path());
+    command.arg("--profile").arg(directory);
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     let transport = TokioChildProcess::new(command).unwrap();
@@ -1443,7 +1441,34 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
         .await
         .unwrap()
         .unwrap();
-    let (listed, _) = all_tools(sdk.peer()).await;
+    let outcome = tokio::spawn(check(sdk.peer().clone(), client)).await;
+    sdk.cancel().await.unwrap();
+    // MCP 退出后 Host 仍然能接纳另一个已认证客户端。
+    let after = HostClient::connect(ConnectOptions::new(
+        directory.to_path_buf(),
+        id("after-mcp"),
+        ClientKind::Cli,
+    ))
+    .await;
+    host.shutdown().await.unwrap();
+    stop.send(()).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(after.is_ok());
+    outcome.unwrap();
+}
+
+#[tokio::test]
+async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
+    let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let server = HostServer::bind(directory.path()).await.unwrap();
+    with_stdio_client(directory.path(), server, check_default_catalog).await;
+}
+
+async fn check_default_catalog(sdk: rmcp::Peer<rmcp::RoleClient>, client: HostClient) {
+    let target = serde_json::json!({
+        "hostId":client.attachment().host_id,"kind":"host","id":client.attachment().host_id,
+    });
+    let (listed, _) = all_tools(&sdk).await;
     let result = sdk
         .call_tool(
             CallToolRequestParams::new("swb_catalog_x2E_list").with_arguments(
@@ -1470,18 +1495,6 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
                 .with_cursor(Some("invalid-page-token".into())),
         ))
         .await;
-    sdk.cancel().await.unwrap();
-    // MCP 退出后 Host 仍然能接纳另一个已认证客户端。
-    let after = HostClient::connect(ConnectOptions::new(
-        directory.path().to_path_buf(),
-        id("after-mcp"),
-        ClientKind::Cli,
-    ))
-    .await;
-    host.shutdown().await.unwrap();
-    stop.send(()).unwrap();
-    running.await.unwrap().unwrap();
-    assert!(after.is_ok());
     let invalid = invalid.unwrap();
     assert_eq!(invalid.is_error, Some(true));
     assert!(invalid.structured_content.is_none());
@@ -1494,7 +1507,17 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
             .iter()
             .any(|tool| tool.name == "swb_catalog_x2E_list")
     );
-    assert!(!listed.iter().any(|tool| tool.name == "swb_session_x2E_tx"));
+    for restricted in [
+        "swb_session_x2E_tx",
+        "swb_stream_x2E_read",
+        "swb_file_x2E_read",
+        "swb_file_x2E_register",
+    ] {
+        assert!(
+            !listed.iter().any(|tool| tool.name == restricted),
+            "{restricted}"
+        );
+    }
     let result = result.unwrap();
     assert_ne!(result.is_error, Some(true));
     let value = result.structured_content.unwrap();
@@ -1503,4 +1526,118 @@ async fn sdk_stdio_lists_authorized_host_tools_and_returns_domain_values() {
         value.get("kind").is_none(),
         "QueryResult wire wrapper leaked: {value}"
     );
+}
+
+#[tokio::test]
+async fn sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection() {
+    let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let server = HostServer::bind(directory.path()).await.unwrap();
+    let auth = server.auth();
+    let control = serial_workbench_client::read_user_control_credential(directory.path()).unwrap();
+    let operator = auth
+        .authenticate_user_control(&id("test-local-user"), &control)
+        .unwrap();
+    let files = serial_workbench_host::files::FileService::new(
+        server.store(),
+        auth.clone(),
+        server.store().identity().unwrap(),
+    );
+    let register = |name: &str, bytes: &[u8]| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let reference = files
+            .register(
+                RegisterFileParams {
+                    path: path.to_str().unwrap().into(),
+                    purpose: FilePurpose::ReadFile,
+                },
+                &operator,
+            )
+            .unwrap();
+        let target = Target {
+            host_id: reference.host_id.clone(),
+            kind: reference.kind.clone(),
+            id: reference.id.clone(),
+            session_id: None,
+            session_epoch: None,
+        };
+        (target, reference)
+    };
+    let first = register("first.bin", b"alpha");
+    let second = register("second.bin", b"bravo");
+    with_stdio_client(directory.path(), server, move |sdk, client| async move {
+        let grant = |file: &(Target, ObjectRef)| {
+            auth.authorize(
+                &operator,
+                AuthorizeParams {
+                    client_id: client.attachment().client_id.clone(),
+                    permissions: vec!["content.read".into()],
+                    targets: vec![file.0.clone()],
+                    expires_at: None,
+                },
+            )
+            .unwrap();
+        };
+        let read = async |(target, reference): &(Target, ObjectRef), offset: &str| {
+            tool(
+                &sdk,
+                "file.read",
+                target,
+                serde_json::json!({"fileRef":reference,"offset":offset,"maxBytes":"3"}),
+                None,
+            )
+            .await
+        };
+        let denied = |result: rmcp::model::CallToolResult| {
+            assert_eq!(result.is_error, Some(true));
+            assert!(result.structured_content.is_none());
+            assert_eq!(result.content.len(), 1);
+            let error: HostError =
+                serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap();
+            assert_eq!(error.code, "PERMISSION_DENIED");
+            assert!(error.details.is_none() && error.reveal_target.is_none());
+            for private in ["first.bin", "second.bin", "alpha", "bravo", "YWxw", "YnJh"] {
+                assert!(!error.message.contains(private));
+            }
+        };
+        let metadata = async || {
+            let result = tool(
+                &sdk,
+                "file.metadata",
+                &first.0,
+                serde_json::json!({"fileRef":first.1}),
+                None,
+            )
+            .await;
+            let metadata: FileMetadata =
+                serde_json::from_value(result.structured_content.unwrap()).unwrap();
+            assert_eq!(metadata.file_ref, first.1);
+            assert_eq!(metadata.length, U64::from(5));
+        };
+        metadata().await;
+        grant(&first);
+        denied(read(&second, "0").await);
+        let page: FileReadResult =
+            serde_json::from_value(read(&first, "0").await.structured_content.unwrap()).unwrap();
+        assert_eq!(page.bytes_base64.as_str(), "YWxw");
+        assert_eq!(page.next_offset, U64::from(3));
+        assert!(!page.at_end);
+        grant(&second);
+        auth.revoke(
+            &operator,
+            RevokeParams {
+                actor_id: client.attachment().actor_id.clone(),
+                permissions: vec!["content.read".into()],
+                targets: vec![first.0.clone()],
+            },
+        )
+        .unwrap();
+        denied(read(&first, &page.next_offset.get().to_string()).await);
+        metadata().await;
+        let other: FileReadResult =
+            serde_json::from_value(read(&second, "0").await.structured_content.unwrap()).unwrap();
+        assert_eq!(other.bytes_base64.as_str(), "YnJh");
+        assert_eq!(other.file_ref, second.1);
+    })
+    .await;
 }
