@@ -205,8 +205,14 @@ jobs:
         run: |
           source scripts/ci-linux-deps.sh
           prepare_linux_index
+          if ! command -v vim >/dev/null; then
+            "${ci_apt_command[@]}" install -y --no-install-recommends vim
+          fi
+          vim --version
           pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm exec playwright test
+        env:
+          SWB_TEST_VIM: "1"
       - name: 保留浏览器截图与失败 trace
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

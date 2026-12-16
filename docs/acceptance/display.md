@@ -44,7 +44,15 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 首帧记录初始行列，后续输出与尺寸按本地显示时间排序。授权向对端报告尺寸与导出相互独立。接收缺口、来源替换或重建终端后重新计时。若原始事件保留范围短于显示历史，回退到显示历史重建。超过 16,384 个记录点或 8 MiB 时提示超限，不导出残缺文件。需要设备原始时序和字节时使用[原始录制](./logging.md)。
 
-用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI replay follows|ANSI reports local"` 核对备用屏、固定标题与滚动区、恢复主屏、调整窗口、缺口及零发送。用 `pnpm exec vitest run stream-long-record.test.ts` 核对跨批次多字节字符、事件上限和原始范围。真实 Vim、htop、menuconfig 交互样本与独立播放器复验仍待完成。
+用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI replay follows|ANSI reports local"` 核对备用屏、固定标题与滚动区、恢复主屏、调整窗口、缺口及零发送。用 `pnpm exec vitest run stream-long-record.test.ts` 核对跨批次多字节字符、事件上限和原始范围。Vim 交互见下节。htop、menuconfig 与独立播放器复验仍待完成。
+
+### Vim、鼠标与链接（TERM-02、TERM-11）
+
+设置 `SWB_TEST_VIM=1` 后运行 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/capture-tail.spec.ts --workers=1 -g "real Vim|negotiated mouse|OSC 8"`。Windows 使用 Git 自带的 `C:/Program Files/Git/usr/bin/vim.exe`，Linux 完整浏览器任务准备并启用 Vim。未启用时跳过真实编辑器用例。
+
+[独立 Vim 对端](../../e2e/browser/vim-peer.ts)通过管道读取工作台发出的按键和鼠标报告。按当前行列启动空白编辑器，在备用屏点击第三行，用 `rZ` 改首字符，按 `G` 跳到第 80 行，退出后恢复原屏。只转发逐字节核对过的输入。此场景只验证初始行列与交互，运行中调整 PTY 尺寸另验。
+
+鼠标须经对端协商、用户开启并聚焦。模拟点击、失焦点击和按修饰键选区不得发送。实时 OSC 8 只响应显式激活并走宿主外链入口，录制中的链接保持纯文本。
 
 ## 尺寸上报（TERM-03）
 

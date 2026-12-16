@@ -18,6 +18,15 @@ const job = (name, source = ci) => {
 
 // These assertions lock repository policy; actionlint and an actual manual run
 // validate GitHub syntax, runner availability and the commands themselves.
+test("the full browser run exercises a real terminal Vim", () => {
+  const smoke = job("browser-smoke");
+  assert.match(smoke, /install -y --no-install-recommends vim\n/);
+  assert.match(
+    smoke,
+    /vim --version[\s\S]+?run: pnpm exec playwright test\n +env:\n +SWB_TEST_VIM: "1"/,
+  );
+});
+
 test("paired workbench uses four native targets and a Windows-only companion from the same candidate", () => {
   assert.match(ci, /^ {6}paired_workbench:\n[\s\S]+?default: false/m);
   assert.match(job("paired-workbench"), /^ {4}if: inputs\.paired_workbench$/m);
