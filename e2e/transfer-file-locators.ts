@@ -4,6 +4,11 @@ export const transferFileLocators = {
     field:
       '//input[@readonly and @id=//label[normalize-space()="Source file"]/@for]',
   },
+  prefix: {
+    button: '//button[@aria-label="Choose partial file"]',
+    field:
+      '//input[@readonly and @id=//label[normalize-space()="Previous partial file (optional)"]/@for]',
+  },
   target: {
     button: '//button[@aria-label="Choose save location"]',
     field:

@@ -425,6 +425,8 @@ jobs:
           import { verifyExampleExport } from "./e2e/example-export-evidence.mjs";
           const platform = {linux:"linux", win32:"windows", darwin:"macos"}[process.platform];
           verifyExampleExport(join(root,dirs[0]),process.env.GITHUB_SHA,platform);
+          import { verifyZmodem } from "./e2e/zmodem-evidence.mjs";
+          verifyZmodem(join(root,dirs[0]),process.env.GITHUB_SHA,platform);
           const receipt = JSON.parse(readFileSync(join(root, dirs[0], "file-transfer-receipt.json")));
           assert.equal(receipt.candidate, process.env.GITHUB_SHA);
           assert.equal(receipt.ascii.sendHex, "410d0a420d0a4343");

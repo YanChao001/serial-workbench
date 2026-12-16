@@ -26,6 +26,7 @@ import {
   sendYmodem,
   startPartialYmodem,
 } from "../ymodem-peer.mjs";
+import { receiveZmodem, sendZmodem, zmodemRequest } from "../zmodem-peer.mjs";
 import { hostQuery } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -616,27 +617,131 @@ async function checkReadback(peer, originalSha256) {
   };
 }
 
-describe("native ASCII, Kermit, XMODEM and YMODEM file transfers and readback", () => {
+async function openTransferSession(peer) {
+  await ready();
+  await language("en");
+  await navigate("/");
+  await connectTcp(peer.port);
+  await peer.connected();
+  await openTool("File transfer");
+}
+
+async function closeTransferSession() {
+  await browser.keys(Key.Escape);
+  await $(dialog).waitForDisplayed({ reverse: true });
+  await click($("button[aria-label='Close session']"));
+  await $(
+    "button[aria-label='Open " + tcpConnectionName + "']",
+  ).waitForEnabled();
+}
+
+async function checkZmodem(peer) {
+  const panel = await panelFor("ZMODEM");
+  const readSession = await singleSessionReader();
+  const source = join(output, "zmodem-source.bin");
+  const prefix = join(output, "zmodem-prefix.bin");
+  writeFileSync(source, xmodemExample, { flag: "wx" });
+  writeFileSync(prefix, xmodemExample.subarray(0, 512), { flag: "wx" });
+  const opened = await chooseTransferFile(panel, "source", "Open", source);
+  const name = $(
+    panel + "//label[./span[normalize-space()='Name on peer']]//input",
+  );
+  await name.setValue("payload.bin");
+  const send = inside(panel, "button", "Send with ZMODEM");
+  await send.waitForEnabled();
+  assert.equal(peer.received(), 0);
+  await click(send);
+  await receiveZmodem(peer);
+  await send.waitForEnabled();
+  const resumed = "Resumed at byte 512";
+  await status(panel, resumed).waitForDisplayed();
+  const sentWireBytes = peer.received();
+
+  await click(inside(panel, "*[@role='radio']", "Receive"));
+  const receive = inside(panel, "button", "Receive with ZMODEM");
+  const arm = inside(panel, "button", "Wait for peer");
+  await arm.waitForEnabled({ reverse: true });
+  const partial = await chooseTransferFile(panel, "prefix", "Open", prefix);
+  const picker = { opened, partial };
+  const replies = {};
+  let operationId;
+  for (const mode of ["resume", "restart", "auto"]) {
+    const before = peer.received();
+    if (mode === "auto") {
+      await click(inside(panel, "button", "Remove partial file"));
+      await $(panel + transferFileLocators.prefix.field).waitForDisplayed();
+      assert.equal(
+        await $(panel + transferFileLocators.prefix.field).getValue(),
+        "",
+      );
+    }
+    const target = join(output, "zmodem-" + mode + ".bin");
+    picker[mode] = await chooseTransferFile(
+      panel,
+      "target",
+      "Save",
+      target,
+      "received.bin",
+    );
+    assert.equal(existsSync(target), false);
+    assert.equal(peer.received(), before);
+    if (mode === "auto") {
+      await click(arm);
+      await status(panel, "Waiting for the peer to start").waitForDisplayed();
+      const session = await readSession();
+      assert.equal(session.value.txGate, "ready");
+      assert.notEqual(session.value.lease?.state, "active");
+      const snapshot = await hostQuery("state.snapshot", "host", undefined, {
+        scopeId: "host.operations",
+      });
+      const waiting = snapshot.value.state.items.filter(
+        (item) =>
+          item.actionId === "swb.builtin.file-protocol.zmodem-arm-receive" &&
+          item.target.sessionId === session.value.sessionId &&
+          item.target.sessionEpoch === session.value.sessionEpoch &&
+          ["running", "queued"].includes(item.state),
+      );
+      assert.equal(waiting.length, 1);
+      operationId = waiting[0].operationId;
+      assert.equal(peer.received(), before);
+    } else {
+      await click(receive);
+    }
+    await sendZmodem(peer, target, mode);
+    await receive.waitForEnabled();
+    await status(
+      panel,
+      mode === "resume" ? resumed : "Completed ·",
+    ).waitForDisplayed();
+    assert.deepEqual(readFileSync(prefix), xmodemExample.subarray(0, 512));
+    replies[mode] = peer.received() - before;
+  }
+  const detail = await hostQuery("operation.get", "host", undefined, {
+    operationId,
+  });
+  assert.equal(detail.kind, "operation");
+  const settled = detail.value.operation;
+  assert.equal(settled.operationId, operationId);
+  assert.equal(settled.state, "succeeded");
+  assert.equal(settled.rootOperationId, operationId);
+  const atCompletion = peer.received();
+  await peer.write(zmodemRequest);
+  await delay(300);
+  assert.equal(peer.received(), atCompletion);
+  return { sentWireBytes, replies, operationId, picker };
+}
+
+describe("native file transfers and readback", () => {
   it("uses the real file picker and exchanges files with an independent TCP peer", async () => {
     assert.ok(isAbsolute(output));
     const report = await withFileTransferPeer(async (peer) => {
-      await ready();
-      await language("en");
-      await navigate("/");
-      await connectTcp(peer.port);
-      await peer.connected();
-      await openTool("File transfer");
+      await openTransferSession(peer);
       const ascii = await checkAscii(peer);
       const kermit = await checkKermit(peer);
       const readback = await checkReadback(peer, kermit.sourceSha256);
       const xmodem = await checkXmodem(peer);
       const ymodem = await checkYmodem(peer);
-      await browser.keys(Key.Escape);
-      await $(dialog).waitForDisplayed({ reverse: true });
-      await click($("button[aria-label='Close session']"));
-      await $(
-        "button[aria-label='Open " + tcpConnectionName + "']",
-      ).waitForEnabled();
+      await closeTransferSession();
       const installed = await hostQuery(
         "node.packages.list",
         "host",
@@ -735,6 +840,29 @@ describe("native ASCII, Kermit, XMODEM and YMODEM file transfers and readback", 
           platform: nativeFilePickerPlatform,
           cancelledWithoutWrite: true,
           picker: { cancel, peer, sketch: sketchSave },
+        },
+        null,
+        2,
+      ) + "\n",
+      { flag: "wx" },
+    );
+  });
+
+  it("resumes ZMODEM in both directions, restarts and accepts one automatic transfer", async () => {
+    assert.ok(isAbsolute(output));
+    const report = await withFileTransferPeer(async (peer) => {
+      await openTransferSession(peer);
+      const result = await checkZmodem(peer);
+      await closeTransferSession();
+      return result;
+    });
+    writeFileSync(
+      join(output, "zmodem-receipt.json"),
+      JSON.stringify(
+        {
+          candidate: process.env.GITHUB_SHA,
+          platform: nativeFilePickerPlatform,
+          ...report,
         },
         null,
         2,
