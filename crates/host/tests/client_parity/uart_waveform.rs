@@ -43,19 +43,12 @@ $end
 #251
 "#;
 
-async fn execute(fixture: &Fixture, action: &str, params: Value) -> Operation {
-    let accepted = fixture
-        .invoke(
-            &fixture.client,
-            fixture.call(&fixture.client, &fixture.target, action, params),
-        )
-        .await;
-    fixture.wait(&fixture.client, &accepted.operation_id).await
-}
-
-#[tokio::test]
-#[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
-async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
+async fn install_analysis(
+    package_id: &str,
+    example: &str,
+    manifest: &[u8],
+    candidate: Option<std::ffi::OsString>,
+) -> (Fixture, Digest) {
     let fixture = Fixture::connected(
         vec![
             "plugins.manage".into(),
@@ -66,24 +59,20 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
     )
     .await;
     fixture.approve_test_source().await;
-    let path = fixture.dir.path().join("uart-waveform.zip");
-    if let Some(candidate) = std::env::var_os("SWB_TEST_SIGNED_UART_WAVEFORM") {
+    let path = fixture.dir.path().join("uart-analysis.zip");
+    if let Some(candidate) = candidate {
         std::fs::copy(candidate, &path).unwrap();
     } else {
         let module = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs");
+            .join("../../.cache/plugin-sdk/examples")
+            .join(example)
+            .join("main.mjs");
         let payloads = BTreeMap::from([
             (
                 "dist/main.mjs".into(),
                 std::fs::read(module).expect("Compile the waveform fixture"),
             ),
-            (
-                "manifest.json".into(),
-                include_bytes!(
-                    "../../../../packages/plugin-sdk/examples/reference-uart-waveform/manifest.json"
-                )
-                .to_vec(),
-            ),
+            ("manifest.json".into(), manifest.to_vec()),
             (
                 "LICENSE".into(),
                 include_bytes!("../../../../LICENSE").to_vec(),
@@ -105,13 +94,13 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
     let Some(ActionResult::NodePackageInstalled(package)) = installed.result else {
         panic!("Expected the signed UART package");
     };
-    assert_eq!(package.package.id.as_str(), PACKAGE);
+    assert_eq!(package.package.id.as_str(), package_id);
     assert!(
         package.package.source_verified
             && !package.package.enabled
             && !package.package.execution_approved
     );
-    let identity = json!({"id":PACKAGE, "archiveSha256":package.package.archive_sha256});
+    let identity = json!({"id":package_id, "archiveSha256":package.package.archive_sha256});
     let trusted = fixture
         .mutate(
             &fixture.user,
@@ -136,14 +125,62 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
         .await;
     assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
 
-    check_waveforms(
-        &fixture,
-        INSPECT,
-        DECODE,
-        PACKAGE,
-        &package.package.archive_sha256,
+    (fixture, package.package.archive_sha256)
+}
+
+#[tokio::test]
+#[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_uart_waveform_measures_sync() {
+    let (fixture, _) = install_analysis(
+        "swb.market.baud-sync",
+        "reference-baud-sync",
+        include_bytes!(
+            "../../../../packages/plugin-sdk/examples/reference-baud-sync/manifest.json"
+        ),
+        None,
     )
     .await;
+    let mut vcd = String::from(
+        "$timescale 100ns $end\n$var wire 1 ! RX $end\n$enddefinitions $end\n#0\n1!\n",
+    );
+    for edge in 0..20 {
+        vcd.push_str(&format!("#{}\n{}!\n", 100 + edge * 100, edge % 2));
+    }
+    vcd.push_str("#2100\n");
+    check_source_authority(
+        &fixture,
+        "swb.market.baud-sync.measure",
+        &vcd,
+        json!({"channel":"RX","inverted":false}),
+        json!({"status":"detected","baud":"100000","startTick":"100","endTick":"2000","frames":2}),
+    )
+    .await;
+    let _profile = fixture.finish().await;
+}
+
+async fn execute(fixture: &Fixture, action: &str, params: Value) -> Operation {
+    let accepted = fixture
+        .invoke(
+            &fixture.client,
+            fixture.call(&fixture.client, &fixture.target, action, params),
+        )
+        .await;
+    fixture.wait(&fixture.client, &accepted.operation_id).await
+}
+
+#[tokio::test]
+#[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
+    let (fixture, digest) = install_analysis(
+        PACKAGE,
+        "reference-uart-waveform",
+        include_bytes!(
+            "../../../../packages/plugin-sdk/examples/reference-uart-waveform/manifest.json"
+        ),
+        std::env::var_os("SWB_TEST_SIGNED_UART_WAVEFORM"),
+    )
+    .await;
+    check_waveforms(&fixture, INSPECT, DECODE, PACKAGE, &digest).await;
     let _profile = fixture.finish().await;
 }
 
@@ -187,13 +224,26 @@ async fn native_node_dynamic_uart_waveform_uses_the_bundled_archive_on_first_sta
         &digest,
     )
     .await;
-    check_source_authority(&fixture).await;
+    check_source_authority(
+        &fixture,
+        BUILTIN_INSPECT,
+        VCD,
+        json!({}),
+        json!({"channels":["instrument.uart[0]", "instrument.uart[1]"]}),
+    )
+    .await;
     let _profile = fixture.finish().await;
 }
 
-async fn check_source_authority(fixture: &Fixture) {
+async fn check_source_authority(
+    fixture: &Fixture,
+    action: &str,
+    vcd: &str,
+    options: Value,
+    expected: Value,
+) {
     let path = fixture.dir.path().join("selected-uart-capture.vcd");
-    std::fs::write(&path, VCD).unwrap();
+    std::fs::write(&path, vcd).unwrap();
     let registered = fixture
         .invoke(
             &fixture.user,
@@ -218,17 +268,17 @@ async fn check_source_authority(fixture: &Fixture) {
         session_epoch: None,
     };
     let client = &fixture.client;
-    let capture = STANDARD.encode(VCD);
-    let params = json!({"format":"vcd","captureBase64":capture,"sourceRef":source});
+    let capture = STANDARD.encode(vcd);
+    let mut params = options;
+    params["format"] = json!("vcd");
+    params["captureBase64"] = json!(capture);
+    params["sourceRef"] = json!(source);
     let mut changed = params.clone();
-    changed["captureBase64"] = json!(STANDARD.encode(VCD.replace("100ns", "100ps")));
+    changed["captureBase64"] = json!(STANDARD.encode(vcd.replace("100ns", "100ps")));
     let wrong = client
-        .request(RpcRequest::Invoke(fixture.call(
-            client,
-            &target,
-            BUILTIN_INSPECT,
-            changed,
-        )))
+        .request(RpcRequest::Invoke(
+            fixture.call(client, &target, action, changed),
+        ))
         .await
         .unwrap();
     assert_error(wrong, "REVISION_CONFLICT");
@@ -236,7 +286,7 @@ async fn check_source_authority(fixture: &Fixture) {
         .request(RpcRequest::Invoke(fixture.call(
             client,
             &fixture.target,
-            BUILTIN_INSPECT,
+            action,
             params.clone(),
         )))
         .await
@@ -245,16 +295,16 @@ async fn check_source_authority(fixture: &Fixture) {
         matches!(wrong_target, RpcReply::Failure { .. }),
         "{wrong_target:?}"
     );
-    let call = fixture.call(client, &target, BUILTIN_INSPECT, params);
+    let call = fixture.call(client, &target, action, params);
     let accepted = fixture.invoke(client, call.clone()).await;
     let report = fixture.wait(client, &accepted.operation_id).await;
     assert_eq!(report.state, OperationState::Succeeded, "{report:?}");
     assert_eq!(report.target, target);
     let raw = client.connect_raw().await.unwrap();
-    assert_eq!(
-        fixture.result_on_raw(client, &raw, &report).await["channels"],
-        json!(["instrument.uart[0]", "instrument.uart[1]"])
-    );
+    let result = fixture.result_on_raw(client, &raw, &report).await;
+    for (key, value) in expected.as_object().unwrap() {
+        assert_eq!(&result[key], value, "{result:?}");
+    }
     let replay = fixture.invoke(client, call).await;
     assert_eq!(replay.operation_id, report.operation_id);
     let stored: String = rusqlite::Connection::open_with_flags(
@@ -317,7 +367,7 @@ async fn check_source_authority(fixture: &Fixture) {
         .unwrap();
     assert_error(observed, "PERMISSION_DENIED");
     println!(
-        "uart_source indexed_channels=true exact_source=true input_body_ephemeral=true replay_same=true revoked_raw_and_receipt_denied=true"
+        "uart_source action={action} exact_source=true input_body_ephemeral=true replay_same=true revoked_raw_and_receipt_denied=true"
     );
 }
 

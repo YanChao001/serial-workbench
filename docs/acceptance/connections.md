@@ -213,7 +213,10 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 安装并启用可选 [UART Sync Baud](../../packages/plugin-sdk/examples/reference-baud-sync/) 后，打开 UART 波形，选择 VCD 或数字 CSV，CSV 另填实际采样率。读取通道后选 RX，若要测 TX 则跳过 RX。按接线设置反相，点击「测量波特率」。核对估算值、同步帧数与首末跳变位置后，点击「应用到解码」，再解码检查字节。测量不会打开设备或调整在线配置。
 
 - 使用已知连续 8N1 同步串，至少两个 0x55，每位至少 8 个采样点。按源时钟与跳变间隔推算，结果不证明线路身份。有缺口的区间不拼接；不同同步段估算值相差超过 2% 时不提供候选。无候选时检查通道、极性、采样率和截取范围。
-- 运行 `node --test scripts/baud-sync.test.mjs` 核对 9600、115200、反相 VCD、缺口、冲突和取消。`pnpm test:ui e2e/browser/uart-waveform.spec.ts` 验证选文件、测量、手动应用与随包解码。受控样本只验离线流程；另验真实采样时钟误差和在线候选轮试，含停止与恢复原配置。
+- 运行 `node --test scripts/baud-sync.test.mjs` 核对 9600、115200、反相 VCD、缺口、冲突和取消。1 MHz 采样下的 115200 和 117600 波特长串应分别保留完整 100 帧，按首末边沿计算速率。`pnpm test:ui e2e/browser/uart-waveform.spec.ts` 验证选文件、测量、手动应用与随包解码。
+- 执行 `pnpm plugin-sdk:fixture`，设置固定 Node 的 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_waveform_measures_sync -- --ignored --nocapture`。Windows 隔离 Host 已验证安装、选定文件内容核对、两帧 VCD 测得 100000 波特、重试复用原任务、历史不留原始波形和撤权后拒读报告与回执。
+
+受控样本只验离线流程。另验真实采样时钟误差和在线候选轮试，含停止与恢复原配置。
 
 ## BLE UART 模拟（NET-12、CONN-13）
 

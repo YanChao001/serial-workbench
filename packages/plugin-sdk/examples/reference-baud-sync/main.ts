@@ -41,14 +41,30 @@ function measure(
       ? scale / (capture.tickFs * capture.sampleRateHz)
       : 1n;
     const tolerance = 19n * resolution + span / 50n;
+    // Intersect the feasible bit periods instead of extrapolating the rounded
+    // first 19 periods across a long train. Keep both bounds as exact ratios.
+    let lower = span - tolerance;
+    let upper = span + tolerance;
+    let lowerCount = 19n;
+    let upperCount = 19n;
     let edges = 1;
     while (i + edges < changes.length) {
       const edge = changes[i + edges]!;
-      if (
-        edge.level === "x" ||
-        abs((edge.tick - first.tick) * 19n - BigInt(edges) * span) > tolerance
-      )
+      if (edge.level === "x") break;
+      const elapsed = (edge.tick - first.tick) * 19n;
+      const count = BigInt(edges) * 19n;
+      const min = elapsed - tolerance;
+      const max = elapsed + tolerance;
+      if (min * upperCount > upper * count || max * lowerCount < lower * count)
         break;
+      if (min * lowerCount > lower * count) {
+        lower = min;
+        lowerCount = count;
+      }
+      if (max * upperCount < upper * count) {
+        upper = max;
+        upperCount = count;
+      }
       edges++;
     }
     let frames = Math.floor(edges / 10);

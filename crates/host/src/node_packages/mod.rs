@@ -68,6 +68,7 @@ pub(crate) fn is_uart_waveform_action(action: &str) -> bool {
             | "swb.builtin.uart-waveform.decode"
             | "swb.reference.uart-waveform.inspect"
             | "swb.reference.uart-waveform.decode"
+            | "swb.market.baud-sync.measure"
     )
 }
 
