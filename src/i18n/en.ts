@@ -4279,7 +4279,13 @@ export const en = {
   "pipeConnection.hint":
     "Use a bare pipe name on Windows (e.g. swb-test) or an absolute socket path on Linux or macOS (e.g. /tmp/swb.sock). The endpoint is local to the Host.",
   "pipeConnection.invalid":
-    "Enter a local Windows pipe name or an absolute Unix socket path.",
+    "Enter an absolute Unix socket path or just the Windows pipe name. Use letters A–Z, digits, _ or - and dots after the first character.",
+  "pipeConnection.pathLimit":
+    "{count} UTF-8 bytes · Maximum on the Host: macOS {macos}, Linux {linux}.",
+  "pipeConnection.linuxOnly":
+    "{count} UTF-8 bytes · Fits Linux ({linux} max). Shorten to {macos} bytes for a macOS Host.",
+  "pipeConnection.nameLimit":
+    "{count} characters · Windows pipe names allow up to {windows}.",
   "udpConnection.title": "UDP datagrams",
   "udpConnection.family": "Address family",
   "udpConnection.mode": "Mode",
