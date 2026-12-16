@@ -1347,7 +1347,28 @@ export function WorkbenchTools({
       ? diagnosticStream
       : undefined;
   return (
-    <div className="space-y-3">
+    <DiagnosticPanel
+      {...context.diagnostic}
+      framing={context.framingSummary?.value}
+      slave={context.slaveSummary?.value}
+      sourceHostId={context.target?.hostId}
+      sourceInstanceEpoch={host.connection?.attachment.instanceEpoch}
+      latestReaderGap={activeStream?.latestReaderGap}
+      latestSourceGap={activeStream?.latestSourceGap}
+      device={host.state.devices.find(
+        (device) =>
+          device.deviceId ===
+          (context.session?.deviceId ?? context.openError?.deviceId),
+      )}
+      labels={labels.diagnostics}
+      items={context.sourceItems ?? context.items}
+      session={context.session}
+      openError={context.openError}
+      streamError={diagnosticStream?.error}
+      onInspectMetrics={context.onInspectMetrics}
+      onReconnect={context.onReconnect}
+      onInspectBytes={context.onInspectBytes}
+    >
       {ready &&
         !context.isReplay &&
         activeStream &&
@@ -1372,29 +1393,7 @@ export function WorkbenchTools({
             items={context.sourceItems ?? context.items}
           />
         )}
-      <DiagnosticPanel
-        {...context.diagnostic}
-        framing={context.framingSummary?.value}
-        slave={context.slaveSummary?.value}
-        sourceHostId={context.target?.hostId}
-        sourceInstanceEpoch={host.connection?.attachment.instanceEpoch}
-        latestReaderGap={activeStream?.latestReaderGap}
-        latestSourceGap={activeStream?.latestSourceGap}
-        device={host.state.devices.find(
-          (device) =>
-            device.deviceId ===
-            (context.session?.deviceId ?? context.openError?.deviceId),
-        )}
-        labels={labels.diagnostics}
-        items={context.sourceItems ?? context.items}
-        session={context.session}
-        openError={context.openError}
-        streamError={diagnosticStream?.error}
-        onInspectMetrics={context.onInspectMetrics}
-        onReconnect={context.onReconnect}
-        onInspectBytes={context.onInspectBytes}
-      />
-    </div>
+    </DiagnosticPanel>
   );
 }
 
