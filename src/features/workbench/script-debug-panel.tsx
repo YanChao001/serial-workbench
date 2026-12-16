@@ -15,6 +15,7 @@ import {
   type ScriptDebugFrame,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
 import type { HostContextValue } from "@/providers/host-context";
@@ -269,7 +270,7 @@ export function ScriptDebugDetails({
           {t("scriptDebug.locate", { line: frame.line, column: frame.column })}
         </Button>
       )}
-      <div className="grid min-w-0 gap-3 @min-[33rem]/script:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="workbench-debug-columns grid min-w-0 gap-3 @min-[33rem]/script:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section
           aria-labelledby={id + "-stack"}
           className="grid min-w-0 content-start gap-1"
@@ -314,21 +315,7 @@ export function ScriptDebugDetails({
             {t("scriptDebug.variables")}
           </h3>
           {pause.variables.length ? (
-            <dl className="max-h-40 min-w-0 space-y-1 overflow-y-auto font-mono text-xs">
-              {pause.variables.map(({ name, preview, type }, index) => (
-                <div
-                  key={index}
-                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 border-b border-border/60 py-1"
-                >
-                  <dt className="wrap-anywhere">{name}</dt>
-                  <dd className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">
-                    {type === "string"
-                      ? JSON.stringify(preview)
-                      : preview || t("scriptDebug.noValue")}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <FrameVariables key={pause.revision} variables={pause.variables} />
           ) : (
             <p className="text-sm text-muted-foreground">
               {t("scriptDebug.noVariables")}
@@ -337,5 +324,62 @@ export function ScriptDebugDetails({
         </section>
       </div>
     </div>
+  );
+}
+
+function FrameVariables({ variables }: { variables: Pause["variables"] }) {
+  const { t } = useI18n();
+  const [filter, setFilter] = useState("");
+  const query = filter.trim().toLowerCase();
+  const matches = query
+    ? variables.filter(({ name }) => name.toLowerCase().includes(query))
+    : variables;
+  const label = t("scriptDebug.filterVariables");
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-2">
+        <Input
+          type="search"
+          className="h-8 flex-1 text-sm"
+          aria-label={label}
+          placeholder={label}
+          value={filter}
+          onChange={(event) => setFilter(event.currentTarget.value)}
+        />
+        <span
+          aria-live="polite"
+          aria-atomic="true"
+          className="text-xs text-muted-foreground tabular-nums"
+        >
+          {matches.length} / {variables.length}
+        </span>
+      </div>
+      {matches.length ? (
+        <dl className="max-h-40 min-w-0 space-y-1 overflow-y-auto font-mono text-xs">
+          {matches.map(({ name, preview, type }, index) => (
+            <div
+              key={index}
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 border-b border-border/60 py-1"
+            >
+              <dt className="wrap-anywhere">
+                <span>{name}</span>
+                {type !== "unavailable" && (
+                  <span className="block text-muted-foreground">{type}</span>
+                )}
+              </dt>
+              <dd className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+                {type === "string"
+                  ? JSON.stringify(preview)
+                  : preview || t("scriptDebug.noValue")}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {t("scriptDebug.noMatchingVariables")}
+        </p>
+      )}
+    </>
   );
 }

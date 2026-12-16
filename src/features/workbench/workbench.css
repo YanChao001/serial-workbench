@@ -1905,6 +1905,7 @@
   align-content: start;
   gap: 0.5rem;
 }
+.workbench-dialog .workbench-debug-columns > section + section,
 .workbench-dialog .workbench-experiment-columns > section + section {
   margin-block-start: 0;
 }

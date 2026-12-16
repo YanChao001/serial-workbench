@@ -2174,7 +2174,10 @@ export async function seedWorkbenchFixture(
                         { name: "run", line: 3, column: 3 },
                       ]
                     : [{ name: "run", line: 5, column: 3 }],
-                variables: [{ name: "next", type: "number", preview: "16" }],
+                variables: [
+                  { name: "value", type: "number", preview: "14" },
+                  { name: "next", type: "number", preview: "16" },
+                ],
               };
             }
             await fixture.debugAck;
