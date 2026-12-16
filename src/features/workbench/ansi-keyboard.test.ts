@@ -104,6 +104,32 @@ it("replaces a pending window size while an earlier send is awaiting its receipt
   expect(send).toHaveBeenCalledTimes(2);
 });
 
+it("queues a one-shot size behind keys and can answer the same size again", async () => {
+  vi.useFakeTimers();
+  const first = deferredOperation();
+  const send = vi
+    .fn(async () => receipt("accepted"))
+    .mockReturnValueOnce(first.promise);
+  const written = vi.fn();
+  const writer = createAnsiKeyboardWriter(send, vi.fn(), written);
+  writer.enqueue(Uint8Array.of(65));
+  await vi.runAllTimersAsync();
+  expect(writer.reportWindowSize(24, 80, "once")).toBe(true);
+  expect(writer.reportWindowSize(24, 80, "once")).toBe(false);
+  await vi.runAllTimersAsync();
+  expect(send).toHaveBeenCalledOnce();
+  first.resolve(receipt("accepted"));
+  await vi.runAllTimersAsync();
+  expect(written).toHaveBeenCalledExactlyOnceWith("\x1b[8;24;80t");
+  expect(writer.reportWindowSize(24, 80, "once")).toBe(true);
+  await vi.runAllTimersAsync();
+  expect(written).toHaveBeenCalledTimes(2);
+  writer.reportWindowSize(25, 81, "once");
+  writer.cancel();
+  await vi.runAllTimersAsync();
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
 it("does not credit a late receipt to a new grant at the same size", async () => {
   vi.useFakeTimers();
   const old = deferredOperation(),

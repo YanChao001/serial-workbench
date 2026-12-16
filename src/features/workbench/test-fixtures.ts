@@ -426,6 +426,9 @@ export const labels: WorkbenchLabels = {
   ansiKeyboardExit: "Shift+Tab moves focus out of the terminal",
   ansiMouse: "Send mouse reports",
   ansiSizeReport: "Send CSI window size",
+  ansiSizeOnce: "Send size once",
+  ansiSizeQuery:
+    "Peer requested the window size (CSI 18 t). Send once to reply.",
   ansiSizeWaiting: "Waiting for the first size write receipt",
   ansiSizeWritten: "Last Host write: {sequence} · Peer unconfirmed",
   ansiSizeReportHint:

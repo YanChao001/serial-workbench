@@ -48,11 +48,13 @@ Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核
 
 ## 尺寸上报（TERM-03）
 
-仅对已约定接收 CSI 行列报告的对端开启键盘发送和“发送 CSI 窗口尺寸”。当前尺寸显示为列 × 行，发送顺序是行、列。以 80 列 24 行为例，字节为 `ESC [ 8 ; 2 4 ; 8 0 t`（不含空格）。开启时及调整窗口稳定后发送，连续调整合并到最后一次。收到设备发来的窗口操作序列不自动修改窗口或回送。
+**单次回复。** 开启键盘发送后，对端发来 `CSI 18 t` 时显示查询提示。点击「发送一次尺寸」按当时的行列回复一次。分片查询可识别，多余参数、历史重放和设备设置窗口的请求不能触发回复。撤销键盘授权、接收缺口或 TX 暂停后旧提示失效。用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "CSI 18t|size queries expire"` 复验。
+
+**持续上报。** 仅对已约定接收 CSI 行列报告的对端开启键盘发送和“发送 CSI 窗口尺寸”。当前尺寸显示为列 × 行，发送顺序是行、列。以 80 列 24 行为例，字节为 `ESC [ 8 ; 2 4 ; 8 0 t`（不含空格）。开启时及调整窗口稳定后发送，连续调整合并到最后一次。收到设备发来的窗口操作序列不自动修改窗口或回送。
 
 [写入状态](https://github.com/YanChao001/serial-workbench/pull/669)只在当前授权下收到成功的 TX 接受回执时更新。Host 写入成功不能证明对端已重排。关闭后再开启相同尺寸，旧回执不能点亮新状态。按键与尺寸混合写入时，部分成功仍停止键盘发送。用 `pnpm exec vitest run ansi-keyboard.test.ts` 和 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "reports local window"` 复验。另用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "full-screen peer"` 验证约定的对端。测试只从实际发送流读取行列，回传备用屏标题与等宽页脚，核对初始、缩小、放大及退出备用屏后的内容。
 
-Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)把三份报告按顺序应用到同一个私有伪终端，从另一端读回尺寸。需要 Python 3，其他系统只跑受控对端。此处由测试对端翻译 CSI，产品仍须分别验证通道能力探测、原生 PTY 路径和真实全屏程序重排。
+Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)把三份报告按顺序应用到同一个私有伪终端，从另一端读回尺寸。需要 Python 3，其他系统只跑受控对端。此处由测试对端翻译 CSI，收到字符尺寸查询只说明对端请求这次回复。原生 PTY 能力探测、尺寸更新和真实全屏程序重排仍须分别验证。
 
 ## 键盘映射（TERM-04）
 

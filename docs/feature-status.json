@@ -752,7 +752,8 @@
         "status": "in-progress",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/669",
-          "https://github.com/YanChao001/serial-workbench/pull/734"
+          "https://github.com/YanChao001/serial-workbench/pull/734",
+          "https://github.com/YanChao001/serial-workbench/pull/735"
         ]
       },
       "hardware": {
