@@ -2698,6 +2698,11 @@ export const en = {
   "loopback.seriesHint":
     "Each round starts after the previous report is verified. Closing this panel prevents further rounds. An accepted test can still finish.",
   "loopback.roundProgress": "Rounds completed {done} / {total}",
+  "loopback.frameCounts":
+    "Frames planned {planned} · Confirmed {confirmed} · Compared {compared}",
+  "loopback.uncompared": " · Confirmed without comparison {count}",
+  "loopback.unconfirmed": " · Transmission unconfirmed {count}",
+  "loopback.unreported": " · No frame report {count}",
   "loopback.exportRounds": "Export rounds (JSON)",
   "loopback.exportFailed": "Could not export the test results.",
   "loopback.frameUnknown": "unknown",
