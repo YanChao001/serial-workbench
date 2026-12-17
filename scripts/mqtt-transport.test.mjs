@@ -125,6 +125,8 @@ test(
     t.after(close);
     const params = { url, ...topics, qos: 1, ...will };
     assert.ok(schema(params));
+    assert.ok(schema({ ...params, originTag: true }));
+    assert.equal(schema({ ...params, originTag: "true" }), false);
     for (const ignoreRetained of [true, false]) {
       const input = { ...params, ignoreRetained };
       assert.ok(schema(input));
@@ -160,6 +162,7 @@ test(
               { ignoreRetained: "false" },
               { ignoreRetained: 1 },
               { ignoreRetained: null },
+              { originTag: 1 },
             ]) {
           const input = { ...params, ...change };
           if (configured === url) assert.equal(validMqttEndpoint(input), false);
@@ -235,6 +238,116 @@ test(
     await assert.rejects(read(max + 1), /limits/);
   },
 );
+
+test(
+  "MQTT tagged peers exchange raw payloads and reopen with a fresh origin",
+  timeout,
+  async (t) => {
+    const { broker, url, close } = await startBroker();
+    const plugin = adapter(url);
+    t.after(async () => {
+      await plugin.stop();
+      await close();
+    });
+    const open = (reverse) =>
+      plugin.open({
+        params: {
+          url,
+          qos: 1,
+          originTag: true,
+          ...(reverse
+            ? {
+                subscribeTopic: topics.publishTopic,
+                publishTopic: topics.subscribeTopic,
+              }
+            : topics),
+        },
+        signal: t.signal,
+      });
+    const first = await open(false);
+    const second = await open(true);
+    const origins = [];
+    const observed = new Promise((resolve) => {
+      broker.on("publish", (packet, client) => {
+        if (client && packet.topic === topics.publishTopic) {
+          origins.push(Buffer.from(packet.payload.subarray(4, 20)));
+          if (origins.length === 2) resolve();
+        }
+      });
+    });
+    const exchange = async (sender, receiver) => {
+      const bytes = Buffer.from([0, 255, 1]);
+      assert.equal(
+        await sender.write({ bytes, waitMs: 3000, signal: t.signal }),
+        bytes.length,
+      );
+      const received = await receiver.readMessage({
+        maxBytes: bytes.length,
+        waitMs: 3000,
+        signal: t.signal,
+      });
+      assert.deepEqual(Buffer.from(received.bytes), bytes);
+    };
+    await exchange(first, second);
+    await exchange(second, first);
+    await first.close();
+    await exchange(await open(false), second);
+    await observed;
+    assert.equal(origins.length, 2);
+    assert.notDeepEqual(origins[0], origins[1]);
+  },
+);
+
+test(
+  "MQTT SWB v1 suppresses a reflected packet but keeps repeated peer data",
+  timeout,
+  async (t) => {
+    const { connection, peer, read } = await fixture(t, 1, { originTag: true });
+    const bytes = Buffer.alloc(128 * 1024, 0xab);
+    const write = async () => {
+      const arrived = once(peer, "message", { signal: t.signal });
+      assert.equal(
+        await connection.write({ bytes, waitMs: 3000, signal: t.signal }),
+        bytes.length,
+      );
+      return (await arrived)[1];
+    };
+    const packet = await write();
+    assert.equal(packet.length, bytes.length + 20);
+    assert.deepEqual([...packet.subarray(0, 4)], [83, 87, 66, 1]);
+    assert.deepEqual(packet.subarray(20), bytes);
+    assert.deepEqual(await write(), packet);
+    const publish = (payload) =>
+      peer.publishAsync(topics.subscribeTopic, payload, { qos: 1 });
+    await publish(packet);
+    const other = Buffer.from(packet);
+    other[4] ^= 1;
+    await publish(other);
+    await publish(other);
+    const sentinel = other.subarray(0, 20);
+    await publish(sentinel);
+    for (const expected of [bytes, bytes, Buffer.alloc(0)])
+      assert.deepEqual(Buffer.from((await read(bytes.length)).bytes), expected);
+  },
+);
+
+for (const invalid of [
+  Buffer.from([1]),
+  Buffer.alloc(20),
+  Buffer.alloc(128 * 1024 + 21),
+])
+  test(
+    "MQTT tagged mode rejects invalid input of length " + invalid.length,
+    timeout,
+    async (t) => {
+      const { peer, read } = await fixture(t, 1, { originTag: true });
+      await peer.publishAsync(topics.subscribeTopic, invalid, { qos: 1 });
+      await assert.rejects(
+        read(),
+        invalid.length > 20 ? /limits/ : /origin tag/,
+      );
+    },
+  );
 
 for (const qos of [0, 1, 2])
   test(

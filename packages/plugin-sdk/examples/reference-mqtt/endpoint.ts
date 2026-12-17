@@ -6,6 +6,7 @@ export type MqttEndpoint = {
   publishTopic: string;
   qos: 0 | 1 | 2;
   ignoreRetained?: boolean;
+  originTag?: boolean;
   willTopic?: string;
   willMessage?: string;
 };
@@ -75,6 +76,8 @@ export function mqttEndpointIssue(
     return "qos";
   if ("ignoreRetained" in value && typeof value.ignoreRetained !== "boolean")
     return "ignoreRetained";
+  if ("originTag" in value && typeof value.originTag !== "boolean")
+    return "originTag";
   if ("willTopic" in value || "willMessage" in value) {
     if (
       !("willTopic" in value) ||

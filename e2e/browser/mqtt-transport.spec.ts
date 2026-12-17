@@ -34,6 +34,11 @@ async function openMqtt(page: Page, language: "en" | "zh" = "en") {
     name: t["mqttConnection.ignoreRetained"],
     exact: true,
   });
+  const originTag = dialog.getByRole("checkbox", {
+    name: t["mqttConnection.originTag"],
+    exact: true,
+  });
+  await expect(originTag).not.toBeChecked();
   await expect(ignoreRetained).not.toBeChecked();
   await subscribe.fill(topics.subscribeTopic);
   await publish.fill(topics.publishTopic);
@@ -43,6 +48,7 @@ async function openMqtt(page: Page, language: "en" | "zh" = "en") {
     subscribe,
     publish,
     ignoreRetained,
+    originTag,
     willTopic: field(t["mqttConnection.willTopic"]),
     willMessage: field(t["mqttConnection.willMessage"]),
     qos: dialog.getByRole("combobox", {
@@ -91,6 +97,9 @@ test("MQTT accepts loopback plaintext and omits an unused will", async ({
   await expect(form.qos).toHaveText("0");
   await form.ignoreRetained.check();
   await form.ignoreRetained.uncheck();
+  await form.originTag.check();
+  await expect(form.originTag).toHaveAccessibleDescription(/20 bytes/);
+  await form.originTag.uncheck();
   await verifyConnection(form, { url, ...topics, qos: 0 });
 });
 
@@ -103,9 +112,11 @@ test("Chinese MQTT form can ignore retained messages without a will", async ({
   await form.url.fill(url);
   await form.ignoreRetained.check();
   await expect(form.ignoreRetained).toBeInViewport();
+  await form.originTag.check();
+  await expect(form.originTag).toHaveAccessibleDescription(/20 字节/);
   await verifyConnection(
     form,
-    { url, ...topics, qos: 0, ignoreRetained: true },
+    { url, ...topics, qos: 0, ignoreRetained: true, originTag: true },
     info.outputPath("mqtt-narrow-zh.png"),
   );
 });

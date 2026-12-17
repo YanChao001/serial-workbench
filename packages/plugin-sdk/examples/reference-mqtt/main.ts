@@ -1,4 +1,4 @@
-import { X509Certificate } from "node:crypto";
+import { randomBytes, X509Certificate } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { connect } from "mqtt";
 import type {
@@ -13,6 +13,9 @@ import {
 } from "./endpoint.ts";
 
 const messageLimit = 128 * 1024;
+// Optional SWB v1 envelope: three ASCII bytes, version, 16-byte connection ID.
+// A relay must preserve this header. It does not authenticate the sender.
+const prefix = Buffer.from([0x53, 0x57, 0x42, 1]);
 const queueLimit = 1024 * 1024;
 
 async function untilAbort<T>(work: Promise<T>, signal: AbortSignal) {
@@ -52,6 +55,9 @@ async function open(
   signal.throwIfAborted();
   const { url, subscribeTopic, publishTopic, qos, willTopic, willMessage } =
     endpoint;
+  const origin = endpoint.originTag
+    ? Buffer.concat([prefix, randomBytes(16)])
+    : undefined;
   const client = connect(url, {
     manualConnect: true,
     protocolVersion: 4,
@@ -105,10 +111,23 @@ async function open(
       return;
     if (
       topic !== subscribeTopic ||
-      payload.length > messageLimit ||
-      incoming.length >= 256 ||
-      queued + payload.length > queueLimit
+      payload.length > messageLimit + (origin?.length ?? 0)
     ) {
+      fail(new Error("MQTT input outside session limits"));
+      return;
+    }
+    if (origin) {
+      if (
+        payload.length < origin.length ||
+        !payload.subarray(0, prefix.length).equals(prefix)
+      ) {
+        fail(new Error("Expected MQTT SWB v1 origin tag"));
+        return;
+      }
+      if (payload.subarray(0, origin.length).equals(origin)) return;
+      payload = payload.subarray(origin.length);
+    }
+    if (incoming.length >= 256 || queued + payload.length > queueLimit) {
       fail(new Error("MQTT input outside session limits"));
       return;
     }
@@ -171,10 +190,14 @@ async function open(
       ]);
       try {
         await untilAbort(
-          client.publishAsync(publishTopic, Buffer.from(bytes), {
-            qos,
-            retain: false,
-          }),
+          client.publishAsync(
+            publishTopic,
+            origin ? Buffer.concat([origin, bytes]) : Buffer.from(bytes),
+            {
+              qos,
+              retain: false,
+            },
+          ),
           deadline,
         );
         return bytes.length;

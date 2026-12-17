@@ -4183,6 +4183,9 @@ export const zhCN = {
   "mqttConnection.subscribeTopic": "订阅主题",
   "mqttConnection.publishTopic": "发布主题",
   "mqttConnection.ignoreRetained": "忽略订阅时的保留消息",
+  "mqttConnection.originTag": "使用 SWB v1 来源标记过滤回送",
+  "mqttConnection.originHint":
+    "需对端支持。每条数据消息增加 20 字节，忽略带本连接标记的回送。收到无标记数据会断开连接。",
   "mqttConnection.qos": "服务质量（QoS）",
   "mqttConnection.will": "遗嘱（可选）",
   "mqttConnection.willTopic": "遗嘱主题",

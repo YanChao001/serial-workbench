@@ -4585,6 +4585,9 @@ export const en = {
   "mqttConnection.subscribeTopic": "Subscribe topic",
   "mqttConnection.publishTopic": "Publish topic",
   "mqttConnection.ignoreRetained": "Ignore retained messages on subscribe",
+  "mqttConnection.originTag": "Use SWB v1 origin tags to filter echoes",
+  "mqttConnection.originHint":
+    "Requires a compatible peer. Adds 20 bytes per data message. Echoes with this connection’s tag are ignored. Untagged input closes the connection.",
   "mqttConnection.qos": "QoS",
   "mqttConnection.will": "Last will (optional)",
   "mqttConnection.willTopic": "Will topic",
