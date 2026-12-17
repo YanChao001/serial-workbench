@@ -2585,6 +2585,9 @@ export const en = {
   "scriptDebug.frame": "{name} · {line}:{column}",
   "scriptDebug.watch": "Watch {name}",
   "scriptDebug.removeWatch": "Stop watching {name}",
+  "scriptDebug.watchExact": "Watch exact name “{name}”",
+  "scriptDebug.watchTooLong":
+    "A watched name can contain up to {limit} UTF-16 code units.",
   "scriptDebug.watched": "Watched names",
   "scriptDebug.notInSnapshot": "Not in this snapshot",
   "scriptDebug.filterVariables": "Filter variables by name",

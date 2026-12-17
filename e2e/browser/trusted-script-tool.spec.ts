@@ -504,6 +504,18 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
       fixture.releaseDebugAck = resolve;
     });
   });
+  const preset = dialog.getByRole("searchbox", {
+    name: "Filter variables by name",
+  });
+  await preset.fill(" value ");
+  await dialog
+    .getByRole("checkbox", { name: "Watch exact name “value”" })
+    .press("Space");
+  const pendingWatch = dialog.getByRole("region", { name: "Watched names" });
+  await expect(pendingWatch).toContainText("Not in this snapshot");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.debugCommands),
+  ).toHaveLength(0);
   const step = dialog.getByRole("button", { name: "Step into", exact: true });
   await step.click();
   await expect(editor.locator(".script-paused-line")).toContainText(
@@ -542,6 +554,9 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     name: "Filter variables by name",
   });
   await expect(variables).toContainText("16");
+  await expect(pendingWatch).toContainText("number · 14");
+  await variables.getByRole("checkbox", { name: "Watch value" }).uncheck();
+  await expect(pendingWatch).toBeHidden();
   await expect(variables).toContainText("2 / 2");
   const stackHeading = dialog.getByRole("heading", { name: "Call stack" });
   const variablesHeading = variables.getByRole("heading", {
@@ -703,6 +718,14 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await expect(watched).toContainText("number · 14");
   await filter.fill("COUNT");
   await expect(variables).toContainText("1 / 1");
+  await variables
+    .getByRole("checkbox", { name: "按完整名称监视“COUNT”" })
+    .check();
+  await expect(watched).toContainText("当前快照中未返回");
+  await expect(watched).toContainText("number · 14");
+  await filter.fill("x".repeat(97));
+  await expect(variables).toContainText("96");
+  await expect(variables.getByRole("checkbox")).toHaveCount(0);
 
   await page.evaluate(() => {
     window.workbenchFixture.debugDenied = true;
