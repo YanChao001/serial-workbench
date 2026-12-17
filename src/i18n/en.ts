@@ -4537,6 +4537,8 @@ export const en = {
     "Enter the local IPv4 address on the target network.",
   "udpConnection.destinationPortDefault": "Defaults to the destination port.",
   "udpConnection.automaticPort": "Leave blank for an automatic port.",
+  "udpConnection.macNetwork":
+    "If a nearby device gets no data, check System Settings → Privacy & Security → Local Network on this Mac. Opening a UDP socket does not confirm delivery.",
   "udpConnection.open": "Open session",
   "udpConnection.opening": "Opening socket…",
   "websocketConnection.title": "WebSocket device",

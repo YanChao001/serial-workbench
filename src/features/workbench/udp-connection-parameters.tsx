@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
+import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,10 +32,12 @@ function numericPort(value: string) {
 
 export function UdpConnectionParameters({
   opening,
+  localHostPlatform,
   error,
   onSubmit,
 }: {
   opening: boolean;
+  localHostPlatform?: NodeRuntimePlatform;
   error?: string;
   onSubmit: (params: NonNullable<OpenParams["transportParams"]>) => void;
 }) {
@@ -155,7 +158,11 @@ export function UdpConnectionParameters({
   }
 
   return (
-    <form className="grid min-w-0 gap-3" aria-busy={opening} onSubmit={submit}>
+    <form
+      className="grid min-w-0 gap-3 pb-1"
+      aria-busy={opening}
+      onSubmit={submit}
+    >
       <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-2">
         <div className="grid min-w-0 gap-1.5">
           <label className="text-sm" htmlFor={id + "-family"}>
@@ -278,12 +285,27 @@ export function UdpConnectionParameters({
           },
         )}
       </fieldset>
+      {localHostPlatform === "darwin" ? (
+        <p
+          id={id + "-network"}
+          className="text-sm text-muted-foreground wrap-anywhere"
+        >
+          {t("udpConnection.macNetwork")}
+        </p>
+      ) : null}
       {hostError ? (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
           {hostError}
         </p>
       ) : null}
-      <Button type="submit" disabled={opening} className="justify-self-end">
+      <Button
+        type="submit"
+        disabled={opening}
+        className="justify-self-end"
+        aria-describedby={
+          localHostPlatform === "darwin" ? id + "-network" : undefined
+        }
+      >
         {t(opening ? "udpConnection.opening" : "udpConnection.open")}
       </Button>
     </form>

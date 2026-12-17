@@ -595,6 +595,7 @@ test("the wide UDP form submits the IPv6 multicast interface and preserves mode 
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
     device: builtinUdp,
+    localHostPlatform: "linux",
     openedCapabilities: { ...builtinUdp.capabilities, semantics: "message" },
   });
   await page.goto("./#/");
@@ -640,6 +641,9 @@ test("the wide UDP form submits the IPv6 multicast interface and preserves mode 
   await expect(
     dialog.getByRole("textbox", { name: "Local port", exact: true }),
   ).toHaveAccessibleDescription("Defaults to the destination port.");
+  await expect(
+    dialog.getByText(/Privacy & Security → Local Network/),
+  ).toHaveCount(0);
   await expect(group).toHaveValue("");
   await group.fill("ff02::114");
   await port.fill("42000");
@@ -706,12 +710,61 @@ test("the wide UDP form submits the IPv6 multicast interface and preserves mode 
     .not.toContain(en["udpConnection.title"]);
 });
 
+test("UDP on a local Mac retains the endpoint until an explicit retry", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 960, height: 680 });
+  await seedWorkbenchFixture(page, {
+    device: builtinUdp,
+    localHostPlatform: "darwin",
+    openedCapabilities: { ...builtinUdp.capabilities, semantics: "message" },
+    language: "en",
+    connectFailure: {
+      code: "PERMISSION_DENIED",
+      message: "Fixture access denied",
+      retryable: false,
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open UDP datagrams", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "UDP datagrams",
+    exact: true,
+  });
+  const hint = dialog.getByText(/Privacy & Security → Local Network/);
+  await expect(hint).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: en["udpConnection.open"] }),
+  ).toHaveAccessibleDescription(en["udpConnection.macNetwork"]);
+  const host = dialog.getByRole("textbox", { name: "Destination address" });
+  const port = dialog.getByRole("textbox", { name: "Destination port" });
+  await host.fill("192.0.2.14");
+  await port.fill("42000");
+  await port.press("Enter");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(host).toHaveValue("192.0.2.14");
+  await expect(port).toHaveValue("42000");
+  await expect(hint).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("udp-mac-permission.png") });
+  await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  const initial = await requests();
+  expect(initial).toHaveLength(1);
+  await port.press("Enter");
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual([...initial, ...initial]);
+});
+
 test("the narrow Chinese UDP form retains a failed broadcast draft and returns focus", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 420, height: 540 });
   await seedWorkbenchFixture(page, {
     device: builtinUdp,
+    localHostPlatform: "darwin",
     language: "zh",
     theme: "dark",
     connectFailure: {
@@ -731,6 +784,7 @@ test("the narrow Chinese UDP form retains a failed broadcast draft and returns f
   await page.getByRole("option", { name: "广播", exact: true }).click();
   const host = dialog.getByRole("textbox", { name: "广播地址", exact: true });
   const port = dialog.getByRole("textbox", { name: "目标端口", exact: true });
+  await expect(dialog.getByText(/隐私与安全性 → 本地网络/)).toBeVisible();
   await host.fill("255.255.255.255");
   await port.fill("42000");
   const [hostBox, portBox] = await Promise.all([
@@ -747,6 +801,12 @@ test("the narrow Chinese UDP form retains a failed broadcast draft and returns f
   ).toHaveCount(1);
   await expect(host).toHaveValue("255.255.255.255");
   await expect(port).toHaveValue("42000");
+  const retry = dialog.getByRole("button", { name: "打开会话", exact: true });
+  await retry.scrollIntoViewIfNeeded();
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await expect(retry).toHaveAccessibleDescription(
+    zhCN["udpConnection.macNetwork"],
+  );
   await dialog.screenshot({
     path: info.outputPath("udp-broadcast-narrow.png"),
   });
