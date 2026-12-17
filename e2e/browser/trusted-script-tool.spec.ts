@@ -464,6 +464,14 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await expect(
     dialog.getByRole("button", { name: "Remove breakpoint on line 3" }),
   ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Remove breakpoint on line 3" })
+    .press("Space");
+  await expect(editor).toBeFocused();
+  await expect(dialog.locator(".script-breakpoint")).toHaveCount(0);
+  await dialog
+    .getByRole("button", { name: "Toggle breakpoint at cursor" })
+    .click();
   await expect(dialog.locator(".script-breakpoint")).toHaveText("3");
   await dialog.getByRole("button", { name: "Review and debug…" }).click();
   const confirm = page.getByRole("dialog", {
@@ -603,6 +611,18 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   const gutterLine = dialog
     .locator(".cm-lineNumbers .cm-gutterElement")
     .getByText("3", { exact: true });
+  await gutterLine.click();
+  const clear = dialog.getByRole("button", { name: "清除全部断点" });
+  await expect(clear).toHaveCount(0);
+  await dialog
+    .locator(".cm-lineNumbers .cm-gutterElement")
+    .getByText("4", { exact: true })
+    .click();
+  await clear.press("Enter");
+  await expect(editor).toBeFocused();
+  await expect(dialog.locator(".script-breakpoint")).toHaveCount(0);
+  await expect(dialog.getByRole("group", { name: "断点" })).toHaveCount(0);
+  expect(await submitted(page)).toEqual({ native: [], generic: [] });
   await gutterLine.click();
   await expect(
     dialog.getByRole("button", { name: "移除第 3 行断点" }),
