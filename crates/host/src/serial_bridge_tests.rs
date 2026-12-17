@@ -473,3 +473,138 @@ async fn serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration() {
     stop_host.send(()).unwrap();
     timeout(DEADLINE, job).await.unwrap().unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn session_link_forwards_complete_rx_in_both_directions_and_owns_both_endpoints() {
+    use crate::test_support::{Harness, until};
+
+    let h = Harness::new().await;
+    let operator = h
+        .auth
+        .authenticate_user_control(
+            &id("operator"),
+            &ContextToken::try_from("test-user-control").unwrap(),
+        )
+        .unwrap();
+    let stream = h.open("bridge-stream").await;
+    let messages = h.open("bridge-messages").await;
+    let devices = h.host.devices();
+    let serial = devices.session(&stream).unwrap();
+    let broker = devices.session(&messages).unwrap();
+    // The scripted backend records writes without echo. Inject message fragments at the ring.
+    broker.snapshot.lock().unwrap().capabilities.semantics = TransportSemantics::Message;
+
+    let link = |target: &Target, peer: &Target| SerialBridgeParams::Link {
+        target: target.clone(),
+        peer: peer.clone(),
+    };
+    let manage = |params| h.host.manage_serial_bridge(&operator, params);
+    let status = |target: &Target| SerialBridgeParams::Status {
+        target: target.clone(),
+    };
+    assert_eq!(
+        h.host
+            .manage_serial_bridge(&h.actor, link(&stream, &messages))
+            .await
+            .unwrap_err()
+            .code,
+        "PERMISSION_DENIED"
+    );
+    assert_eq!(
+        manage(link(&stream, &stream)).await.unwrap_err().code,
+        "INVALID_ARGUMENT"
+    );
+    assert_eq!(
+        manage(link(&stream, &messages))
+            .await
+            .unwrap()
+            .serial_bridge,
+        SerialBridgeState::Linked {
+            peer: messages.clone(),
+            stopping: false
+        }
+    );
+    assert_eq!(
+        manage(status(&messages)).await.unwrap().serial_bridge,
+        SerialBridgeState::Linked {
+            peer: stream.clone(),
+            stopping: false
+        }
+    );
+    assert_eq!(
+        manage(link(&messages, &stream)).await.unwrap_err().code,
+        "SERIAL_BRIDGE_ACTIVE"
+    );
+
+    let payload: Arc<[u8]> = vec![0xa5; 20_001].into();
+    for name in ["first", "second"] {
+        broker
+            .source
+            .append_rx(
+                devices.meta(&broker).unwrap(),
+                payload.clone(),
+                Some(MessageFragment {
+                    message_id: id(name),
+                    fragment_offset: 0.into(),
+                    message_length: (payload.len() as u64).into(),
+                    message_type: "binary".into(),
+                }),
+            )
+            .unwrap();
+    }
+    until(|| h.write_count() >= 2).await;
+    serial
+        .source
+        .append_rx(
+            devices.meta(&serial).unwrap(),
+            Arc::from([0, 255, 42]),
+            None,
+        )
+        .unwrap();
+    until(|| h.write_count() >= 3).await;
+    assert_eq!(
+        timeout(
+            DEADLINE,
+            manage(SerialBridgeParams::Stop {
+                target: messages.clone()
+            })
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .serial_bridge,
+        SerialBridgeState::Stopped {}
+    );
+    assert_eq!(
+        manage(status(&stream)).await.unwrap().serial_bridge,
+        SerialBridgeState::Stopped {}
+    );
+    {
+        let writes = h.probe.writes.lock().unwrap();
+        assert_eq!(writes.len(), 3);
+        for (target, bytes, _) in &writes[..2] {
+            assert_eq!(target, "bridge-stream");
+            assert_eq!(bytes.as_slice(), payload.as_ref());
+        }
+        assert_eq!(writes[2].0, "bridge-messages");
+        assert_eq!(writes[2].1, [0, 255, 42]);
+    }
+
+    manage(link(&messages, &stream)).await.unwrap();
+    assert_eq!(
+        h.action(&stream, "session.close", json!({})).await.state,
+        OperationState::Succeeded
+    );
+    timeout(DEADLINE, async {
+        while manage(status(&messages)).await.unwrap().serial_bridge
+            != (SerialBridgeState::Stopped {})
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(manage(link(&messages, &stream)).await.is_err());
+    assert_eq!(broker.snapshot().unwrap().state, SessionState::Open);
+    h.host.shutdown().await.unwrap();
+}

@@ -6396,18 +6396,25 @@ export type SerialBridgeParams_Deserialize =
       address?: never;
       allowWrite?: never;
       allowedPeers?: never;
+      peer?: never;
     })
-  | {
+  | ({
       kind: "start";
       target: Target_Deserialize;
       address: string;
       allowedPeers: string[];
       allowWrite: boolean;
-    }
+    } & { peer?: never })
+  | ({ kind: "link"; target: Target_Deserialize; peer: Target_Deserialize } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+    })
   | ({ kind: "stop"; target: Target_Deserialize } & {
       address?: never;
       allowWrite?: never;
       allowedPeers?: never;
+      peer?: never;
     });
 
 export type SerialBridgeParams_Serialize =
@@ -6415,18 +6422,25 @@ export type SerialBridgeParams_Serialize =
       address?: never;
       allowWrite?: never;
       allowedPeers?: never;
+      peer?: never;
     })
-  | {
+  | ({
       kind: "start";
       target: Target_Serialize;
       address: string;
       allowedPeers: string[];
       allowWrite: boolean;
-    }
+    } & { peer?: never })
+  | ({ kind: "link"; target: Target_Serialize; peer: Target_Serialize } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+    })
   | ({ kind: "stop"; target: Target_Serialize } & {
       address?: never;
       allowWrite?: never;
       allowedPeers?: never;
+      peer?: never;
     });
 
 export type SerialBridgePeerStatus = {
@@ -6436,27 +6450,79 @@ export type SerialBridgePeerStatus = {
 };
 
 export type SerialBridgeState =
-  | { kind: "stopped" }
-  | {
+  SerialBridgeState_Serialize | SerialBridgeState_Deserialize;
+
+export type SerialBridgeState_Deserialize =
+  | ({ kind: "stopped" } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+      peer?: never;
+      peers?: never;
+      stopping?: never;
+    })
+  | ({ kind: "linked"; peer: Target_Deserialize; stopping: boolean } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+      peers?: never;
+    })
+  | ({
       kind: "listening";
       address: string;
       allowedPeers: string[];
       allowWrite: boolean;
       peers: SerialBridgePeerStatus[];
-    }
-  | { kind: "stopping"; address: string };
+    } & { peer?: never; stopping?: never })
+  | ({ kind: "stopping"; address: string } & {
+      allowWrite?: never;
+      allowedPeers?: never;
+      peer?: never;
+      peers?: never;
+      stopping?: never;
+    });
+
+export type SerialBridgeState_Serialize =
+  | ({ kind: "stopped" } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+      peer?: never;
+      peers?: never;
+      stopping?: never;
+    })
+  | ({ kind: "linked"; peer: Target_Serialize; stopping: boolean } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+      peers?: never;
+    })
+  | ({
+      kind: "listening";
+      address: string;
+      allowedPeers: string[];
+      allowWrite: boolean;
+      peers: SerialBridgePeerStatus[];
+    } & { peer?: never; stopping?: never })
+  | ({ kind: "stopping"; address: string } & {
+      allowWrite?: never;
+      allowedPeers?: never;
+      peer?: never;
+      peers?: never;
+      stopping?: never;
+    });
 
 export type SerialBridgeStatus =
   SerialBridgeStatus_Serialize | SerialBridgeStatus_Deserialize;
 
 export type SerialBridgeStatus_Deserialize = {
   target: Target_Deserialize;
-  serialBridge: SerialBridgeState;
+  serialBridge: SerialBridgeState_Deserialize;
 };
 
 export type SerialBridgeStatus_Serialize = {
   target: Target_Serialize;
-  serialBridge: SerialBridgeState;
+  serialBridge: SerialBridgeState_Serialize;
 };
 
 export type SerialConfiguration = {

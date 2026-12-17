@@ -20,6 +20,10 @@ pub enum SerialBridgeParams {
         allowed_peers: Vec<String>,
         allow_write: bool,
     },
+    Link {
+        target: Target,
+        peer: Target,
+    },
     Stop {
         target: Target,
     },
@@ -41,6 +45,10 @@ pub struct SerialBridgeStatus {
 )]
 pub enum SerialBridgeState {
     Stopped {},
+    Linked {
+        peer: Target,
+        stopping: bool,
+    },
     Listening {
         address: String,
         allowed_peers: Vec<String>,

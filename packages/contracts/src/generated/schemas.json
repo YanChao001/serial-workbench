@@ -21430,6 +21430,23 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "link",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target", "peer"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "stop",
                   "type": "string"
                 },
@@ -30801,6 +30818,23 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "link",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target", "peer"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "stop",
                   "type": "string"
                 },
@@ -30840,6 +30874,23 @@
                 }
               },
               "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "linked",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "stopping": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["kind", "peer", "stopping"],
               "type": "object"
             },
             {
@@ -77455,6 +77506,23 @@
             {
               "additionalProperties": false,
               "properties": {
+                "kind": {
+                  "const": "linked",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "stopping": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["kind", "peer", "stopping"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "address": {
                   "type": "string"
                 },
@@ -81304,6 +81372,23 @@
                 "allowedPeers",
                 "allowWrite"
               ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "link",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target", "peer"],
               "type": "object"
             },
             {
@@ -89705,6 +89790,23 @@
             {
               "additionalProperties": false,
               "properties": {
+                "kind": {
+                  "const": "linked",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "stopping": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["kind", "peer", "stopping"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "address": {
                   "type": "string"
                 },
@@ -92054,6 +92156,23 @@
           "additionalProperties": false,
           "properties": {
             "kind": {
+              "const": "link",
+              "type": "string"
+            },
+            "peer": {
+              "$ref": "#/definitions/Target"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["kind", "target", "peer"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
               "const": "stop",
               "type": "string"
             },
@@ -92106,6 +92225,23 @@
                 }
               },
               "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "linked",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "stopping": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["kind", "peer", "stopping"],
               "type": "object"
             },
             {
@@ -110096,6 +110232,23 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "link",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target", "peer"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "stop",
                   "type": "string"
                 },
@@ -110135,6 +110288,23 @@
                 }
               },
               "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "linked",
+                  "type": "string"
+                },
+                "peer": {
+                  "$ref": "#/definitions/Target"
+                },
+                "stopping": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["kind", "peer", "stopping"],
               "type": "object"
             },
             {

@@ -364,6 +364,8 @@ export function WorkbenchTools({
               (device) => device.deviceId === context.session?.deviceId,
             )?.systemName
           }
+          sessions={host.state.sessions}
+          devices={host.state.devices}
           manage={manage}
           takeover={host.takeover}
         />

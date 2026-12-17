@@ -2939,7 +2939,17 @@ export const en = {
   "liveCompare.next": "Next bytes",
   "connectionSequence.title": "Connection sequence",
   "serialBridge.title": "Serial bridge",
-  "serialBridge.port": "Serial port",
+  "serialBridge.destination": "Destination",
+  "serialBridge.tcp": "TCP listener",
+  "serialBridge.choose": "Choose a session",
+  "serialBridge.needMessage":
+    "Open a writable message session to link it to this stream.",
+  "serialBridge.needStream":
+    "Open a writable byte stream to link it to this message session.",
+  "serialBridge.confirm":
+    "I confirm both sessions can send automatically. Device echo can cause a loop.",
+  "serialBridge.linked": "Forwarding both ways",
+  "serialBridge.port": "Current session",
   "serialBridge.address": "Listen address",
   "serialBridge.allowedPeers": "Allowed IPs",
   "serialBridge.peerExample": "e.g. 192.168.1.21",

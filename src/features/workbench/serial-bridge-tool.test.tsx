@@ -15,7 +15,7 @@ import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import SerialBridgeTool from "./serial-bridge-tool";
-import { operation } from "./test-fixtures";
+import { operation, session } from "./test-fixtures";
 
 const target: Target = {
   hostId: "host",
@@ -26,6 +26,95 @@ const target: Target = {
 };
 
 afterEach(cleanup);
+
+it("requires explicit consent and never follows a reopened peer automatically", async () => {
+  const stream = session("serial");
+  const peer = session("mqtt");
+  peer.capabilities.semantics = "message";
+  const readOnly = { ...peer, sessionId: "observer", readOnly: true };
+  let serialBridge: SerialBridgeState = { kind: "stopped" };
+  const manage = vi.fn(async (params: SerialBridgeParams) => {
+    if (params.kind === "link")
+      serialBridge = { kind: "linked", peer: params.peer, stopping: false };
+    if (params.kind === "stop") serialBridge = { kind: "stopped" };
+    return { target, serialBridge };
+  });
+  const view = (epoch: string) => (
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <SerialBridgeTool
+        target={target}
+        sessions={[
+          stream,
+          readOnly,
+          session("other"),
+          { ...peer, sessionEpoch: epoch },
+        ]}
+        manage={manage}
+      />
+    </I18nContext.Provider>
+  );
+  const { rerender } = render(view("2"));
+  async function choose() {
+    const select = await screen.findByRole("combobox", { name: "Destination" });
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    const choice = await screen.findByRole("option", { name: /mqtt/ });
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    fireEvent.click(choice);
+  }
+  await choose();
+  const start = () => screen.getByRole("button", { name: "Start bridge" });
+  const confirm = () => screen.getByRole("checkbox", { name: /I confirm/ });
+  expect(start()).toBeDisabled();
+  fireEvent.click(confirm());
+  expect(start()).toBeEnabled();
+  rerender(view("3"));
+  expect(start()).toBeDisabled();
+  await choose();
+  expect(confirm()).not.toBeChecked();
+  fireEvent.click(confirm());
+  fireEvent.click(start());
+  await screen.findByText("Forwarding both ways");
+  expect(manage).toHaveBeenCalledWith(
+    {
+      kind: "link",
+      target,
+      peer: { ...target, id: "mqtt", sessionId: "mqtt", sessionEpoch: "3" },
+    },
+    expect.any(AbortSignal),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Stop bridge" }));
+  await screen.findByText("Stopped");
+  expect(confirm()).not.toBeChecked();
+});
+
+it("lets the message endpoint stop forwarding even if the peer disappeared", async () => {
+  const current = session("mqtt");
+  current.capabilities.semantics = "message";
+  const message = { ...target, id: "mqtt", sessionId: "mqtt" };
+  let serialBridge: SerialBridgeState = {
+    kind: "linked",
+    peer: target,
+    stopping: false,
+  };
+  const manage = vi.fn(async (params: SerialBridgeParams) => {
+    if (params.kind === "stop") serialBridge = { kind: "stopped" };
+    return { target: message, serialBridge };
+  });
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <SerialBridgeTool target={message} sessions={[current]} manage={manage} />
+    </I18nContext.Provider>,
+  );
+  await screen.findByText("Forwarding both ways");
+  fireEvent.click(screen.getByRole("button", { name: "Stop bridge" }));
+  await screen.findByText("Stopped");
+  expect(manage).toHaveBeenCalledWith(
+    { kind: "stop", target: message },
+    expect.any(AbortSignal),
+  );
+  expect(screen.queryByLabelText("Listen address")).toBeNull();
+  expect(screen.getByRole("button", { name: "Start bridge" })).toBeDisabled();
+});
 
 it("starts a read-only bridge by default and displays the actual listening address", async () => {
   let serialBridge: SerialBridgeState = { kind: "stopped" };
