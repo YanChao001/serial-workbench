@@ -29,6 +29,22 @@ function port(systemName: string) {
   };
 }
 
+it("only locates an unambiguous current port", async () => {
+  const onInspect = vi.fn();
+  const a = port("COM5");
+  const view = render(guide({ onInspect }));
+  expand();
+  fireEvent.click(
+    screen.getByRole("button", { name: t("workbench.tools.recheckPorts") }),
+  );
+  await screen.findByText(t("workbench.tools.noSerialFound"));
+  view.rerender(guide({ onInspect, ports: [a, { ...a, deviceId: "second" }] }));
+  expect(screen.getByRole("status").querySelector("button")).toBeNull();
+  view.rerender(guide({ onInspect, ports: [a] }));
+  fireEvent.click(screen.getByText("COM5"));
+  expect(onInspect).toHaveBeenCalledWith(a.deviceId);
+});
+
 it("compares duplicate names by ID, prioritizes fingerprint changes and resets the baseline", async () => {
   const a = { ...port("COM5"), driver: "1" };
   const b = { ...a, deviceId: "second" };

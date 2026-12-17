@@ -4041,6 +4041,7 @@ export const zhCN = {
   "workbench.tools.portIdentityChanged": "身份信息有变化，连接前请核对设备",
   "workbench.tools.portMoves": "端口名可能已变，请核对设备",
   "workbench.tools.portDriverChanged": "驱动信息有变化",
+  "workbench.tools.inspectPort": "查看 {name} 的设备信息",
   "workbench.tools.portsAdded": "新增端口名",
   "workbench.tools.portsRemoved": "消失的端口名",
   "workbench.tools.serialFound": "当前有 {count} 个串口，请在连接栏选择设备。",

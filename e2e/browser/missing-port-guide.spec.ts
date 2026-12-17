@@ -151,6 +151,21 @@ for (const language of ["en", "zh"] as const) {
     ]);
     await status.screenshot({ path: info.outputPath("port-changes.png") });
     await auditAccessibility(page, info, "port-changes");
+    const filter = dialog.getByRole("searchbox", {
+      name: t["workbench.tools.filterDevices"],
+    });
+    await filter.fill("no-such-port");
+    const inspect = status.getByRole("button");
+    await expect(inspect).toHaveCount(1);
+    await inspect.press("Enter");
+    await expect(
+      dialog.getByRole("heading", { name: next, exact: true }),
+    ).toBeFocused();
+    await expect(filter).toHaveValue("");
+    await filter.fill("Workbench_Test");
+    await inspect.press("Enter");
+    await expect(filter).toHaveValue("Workbench_Test");
+    expect(await refreshCount()).toBe(before + 2);
     expect(
       await page.evaluate(() => window.workbenchFixture.connectRequests),
     ).toEqual([]);

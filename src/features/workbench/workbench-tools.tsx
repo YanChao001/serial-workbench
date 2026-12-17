@@ -551,8 +551,9 @@ export function WorkbenchTools({
           recentLoading={recentLoading}
           recentError={recentError}
           onRetryRecent={retryRecent}
-          portGuide={
+          portGuide={(inspect) => (
             <MissingPortGuide
+              onInspect={inspect}
               key={attachmentKey}
               platform={connection?.localHostPlatform}
               disabled={!ready}
@@ -564,7 +565,7 @@ export function WorkbenchTools({
               )}
               onRefresh={() => host.refresh({ enumerateDevices: true })}
             />
-          }
+          )}
           virtualPairs={
             isTauri() &&
             host.connection &&
