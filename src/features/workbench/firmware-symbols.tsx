@@ -46,12 +46,19 @@ function FileChoice({
   );
 }
 
-export function FirmwareSymbols({ record }: { record?: string }) {
+type FirmwareSymbolsProps =
+  | { record: string; draft?: never; onDraftChange?: never }
+  | { record?: never; draft: string; onDraftChange: (value: string) => void };
+
+export function FirmwareSymbols({
+  record,
+  draft,
+  onDraftChange,
+}: FirmwareSymbolsProps) {
   const { t } = useI18n();
   const [image, setImage] = useState<File>();
   const [file, setFile] = useState<File>();
-  const [paste, setPaste] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [paste, setPaste] = useState(!!draft);
   const text = record ?? (paste ? draft : undefined);
   const hasRecord = text === undefined ? !!file : text.trim().length > 0;
   const [busy, setBusy] = useState(false);
@@ -151,7 +158,7 @@ export function FirmwareSymbols({ record }: { record?: string }) {
               value={draft}
               onChange={(event) => {
                 reset();
-                setDraft(event.currentTarget.value);
+                onDraftChange(event.currentTarget.value);
               }}
             />
           )}

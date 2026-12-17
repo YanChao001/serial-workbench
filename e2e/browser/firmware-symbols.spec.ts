@@ -154,6 +154,32 @@ for (const [language, sample] of [
       t["symbols.mismatch"],
     );
     await expect(rows).toHaveCount(0);
+    await dialog.getByRole("button", { name: t["symbols.paste"] }).click();
+    await text.fill(record(digest));
+    const check = dialog.getByRole("combobox", {
+      name: t["workbench.guide.check"],
+    });
+    await check.click();
+    await page
+      .getByRole("option", { name: t["workbench.guide.overview"] })
+      .click();
+    await expect(page.getByRole("listbox")).toBeHidden();
+    await expect(check).toBeFocused();
+    await page.keyboard.press("Escape");
+    const unsaved = page.getByRole("dialog", { name: t["lifecycle.title"] });
+    await expect(
+      unsaved.getByText(t["workbench.guide.symbolsProblem"], { exact: true }),
+    ).toBeVisible();
+    await unsaved.getByRole("button", { name: t["common.cancel"] }).click();
+    await check.click();
+    await page
+      .getByRole("option", { name: t["workbench.guide.symbolsProblem"] })
+      .click();
+    await expect(text).toHaveValue(record(digest));
+    await expect(page.getByRole("listbox")).toBeHidden();
+    await text.press("Escape");
+    await unsaved.getByRole("button", { name: t["lifecycle.discard"] }).click();
+    await expect(dialog).toBeHidden();
     expect(
       await page.evaluate(() => window.workbenchFixture.connectRequests),
     ).toEqual([]);
