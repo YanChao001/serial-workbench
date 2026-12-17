@@ -542,20 +542,31 @@ export default function TrustedScriptTool({
                 className="flex min-w-0 flex-wrap items-center gap-1.5"
               >
                 {draft.breakpoints.map((line) => (
-                  <Button
-                    key={line}
-                    size="sm"
-                    variant="outline"
-                    disabled={editorLocked}
-                    aria-label={t("scriptDebug.remove", { line })}
-                    onClick={() => {
-                      toggleBreakpoint(line);
-                      sourceField.current?.focus();
-                    }}
-                  >
-                    {t("scriptDebug.line", { line })}{" "}
-                    <span aria-hidden="true">×</span>
-                  </Button>
+                  <div key={line} className="inline-flex items-center">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-r-none focus-visible:z-10"
+                      aria-label={t("scriptDebug.gotoBreakpoint", { line })}
+                      onClick={() => sourceField.current?.locate(line, 1)}
+                    >
+                      {t("scriptDebug.line", { line })}
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="outline"
+                      className="-ml-px rounded-l-none focus-visible:z-10"
+                      disabled={editorLocked}
+                      aria-label={t("scriptDebug.remove", { line })}
+                      title={t("scriptDebug.remove", { line })}
+                      onClick={() => {
+                        toggleBreakpoint(line);
+                        sourceField.current?.focus();
+                      }}
+                    >
+                      <span aria-hidden="true">×</span>
+                    </Button>
+                  </div>
                 ))}
                 {draft.breakpoints.length > 1 && (
                   <Button
