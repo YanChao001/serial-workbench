@@ -747,6 +747,8 @@ export default function Overview({
       copyDone: t("workbench.copyDone"),
       streamLocation: t("workbench.streamLocation"),
       receiveContext: t("workbench.receiveContext"),
+      messageCopyUnavailable: t("workbench.messageCopyUnavailable"),
+      contextCopyMessage: t("workbench.contextCopyMessage"),
       contextCopyAs: t("workbench.contextCopyAs"),
       contextHexHint: t("workbench.contextHexHint"),
       contextWritableHint: t("workbench.replayTransmit.unwritable"),

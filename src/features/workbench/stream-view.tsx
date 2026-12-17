@@ -145,7 +145,7 @@ import {
   LongStreamRecordView,
   type LongRecordReading,
 } from "./stream-long-record-view";
-import { readStreamCopySample } from "./stream-copy";
+import { readStreamCopySample, readWholeMessage } from "./stream-copy";
 import { useSelectionActivation } from "./stream-selection-activation";
 import { indexStreamSourceEvents } from "./stream-record-source";
 import { useTerminalHexFont } from "./terminal-hex-font";
@@ -1802,6 +1802,13 @@ export function StreamView({
         : undefined;
     return {
       anchor: source && streamEventBookmark(source),
+      message:
+        !selectionInView &&
+        source?.kind === "rx" &&
+        source.payload.message &&
+        source.payload.message.messageLength !== "0"
+          ? source
+          : undefined,
       text:
         selectionInView && !error
           ? (plainPayloadSelection(root, selected) ?? selected?.toString())
@@ -2878,6 +2885,9 @@ export function StreamView({
           sourceAvailable={!error && !showMapped}
           read={readContext}
           retained={readCopySample}
+          readMessage={(event) =>
+            readWholeMessage(locationSource ?? displayed, event)
+          }
           onCopyFeedback={setContextCopyFeedback}
           onBookmark={bookmark}
           onSplit={splitAt}

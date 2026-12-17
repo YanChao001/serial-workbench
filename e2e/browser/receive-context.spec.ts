@@ -2,7 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
-async function receive(page: Page, readOnly = false, splitRecord = false) {
+async function receive(
+  page: Page,
+  readOnly = false,
+  splitRecord: boolean | "message" = false,
+) {
   await seedWorkbenchFixture(page, {
     language: "en",
     sidebarCollapsed: true,
@@ -24,6 +28,17 @@ async function receive(page: Page, readOnly = false, splitRecord = false) {
     if (item?.kind !== "source" || item.event.kind !== "rx")
       throw new Error("Expected the source RX fixture");
     const event = item.event;
+    const message = (fragmentOffset: string) =>
+      splitRecord === "message"
+        ? {
+            message: {
+              messageId: "mqtt-1",
+              messageLength: "4",
+              messageType: "binary",
+              fragmentOffset,
+            },
+          }
+        : {};
     input.splice(
       0,
       1,
@@ -32,7 +47,12 @@ async function receive(page: Page, readOnly = false, splitRecord = false) {
         event: {
           ...event,
           time: { ...event.time, sourceWallTime: "2026-11-10T11:22:33.450Z" },
-          payload: { ...event.payload, bytesBase64: "T0s=", byteEnd: "2" },
+          payload: {
+            ...event.payload,
+            bytesBase64: "T0s=",
+            byteEnd: "2",
+            ...message("0"),
+          },
         },
       },
       {
@@ -45,7 +65,12 @@ async function receive(page: Page, readOnly = false, splitRecord = false) {
             sourceMonoNs: "1001000",
             receivedWallTime: "2026-11-10T11:22:33.457Z",
           },
-          payload: { ...event.payload, bytesBase64: "DQo=", byteStart: "2" },
+          payload: {
+            ...event.payload,
+            bytesBase64: "DQo=",
+            byteStart: "2",
+            ...message("2"),
+          },
         },
       },
     );
@@ -74,6 +99,24 @@ async function receive(page: Page, readOnly = false, splitRecord = false) {
     menu: page.getByRole("menu", { name: "Receive actions" }),
   };
 }
+
+test("a read-only session copies one complete fragmented message without selecting or sending", async ({
+  page,
+}) => {
+  const { hex, menu } = await receive(page, true, "message");
+  await hex.click({ button: "right" });
+  await menu
+    .getByRole("menuitem", { name: "Copy whole message as HEX" })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
+    )
+    .toBe("4F 4B 0D 0A");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("receive context copies, previews exact selected bytes, and locates the original bookmarked record", async ({
   page,
