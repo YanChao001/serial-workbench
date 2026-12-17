@@ -430,4 +430,8 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 **Lua 离线编解码。** 从根目录运行 `pnpm plugin-sdk:fixture`，本地安装 `.cache/plugin-sdk/examples/reference-lua-codec/lua-codec.zip`。核对包来源、版本与摘要，确认执行信任后启用。使用有 `content.read` 的 Host 目标，按[命令行提交与查询](../development.md#查询提交与重试)调用 `swb.market.lua-codec.convert`。参数 `{"direction":"encode","bytesBase64":"AP+A"}` 应返回 `{"status":"ok","bytesBase64":"qgD/gA=="}`。以 `decode` 解码原输入应报 `scriptError`，随后解码带帧头的结果应还原 `00 FF 80`。只提交测试字节，不开串口。
 
+**工作台选帧。** 启用 Lua Codec 后，在「协议分帧」扫描当前会话的接收数据。在结果行展开「Lua 编解码」，选择「解码」或「编码」。两个方向都从该行原始帧开始。默认插件将 `AA 00 FF 80` 解码为 `00 FF 80`，编码为 `AA AA 00 FF 80`。「复制 HEX」复制完整结果，不向设备发送。未登记动作时入口隐藏，超时或脚本错误可重新尝试。切换订阅、换页或修改分帧参数后需重新核对来源。
+
+运行 `pnpm test:ui e2e/browser/lua-codec.spec.ts --workers=1`，在受控 Host 下使用实际 ZIP 的 Worker 回执，核对双向字节、复制、窄屏和零发送。运行 `pnpm exec vitest run frame-codec-model framing-tool` 核对来源淘汰、插件重启、归档错配及超长结果。原生 Host 安装联测另见下文。
+
 [自定义源码和限制](../../packages/plugin-sdk/README.md#lua-编解码)。运行 `node --test scripts/lua-codec.test.mjs scripts/node-backend-cancellation.test.mjs` 复查全字节往返、包内容、无效脚本、取消与死循环超时。准备固定 Node 并设置 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `cargo test --locked -p serial-workbench-host --test client_parity node_plugins::lua_codec::native_node_dynamic_lua_codec -- --ignored --exact`，直接安装构建出的 ZIP。Windows 已通过，其他目标随 `native_node_dynamic_` 组复验。Python 适配、外部语言调试及市场分发另验。

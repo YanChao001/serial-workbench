@@ -12,6 +12,8 @@ export function supportsModbusSlave(catalog: readonly ActionSpec[]) {
   return supportsSessionAction(catalog, modbusSlaveAction);
 }
 
+export const frameCodecPackage = "swb.market.lua-codec";
+export const frameCodecAction = frameCodecPackage + ".convert";
 export const framingAction = "swb.reference.framing.scan";
 
 function supportsSessionAction(catalog: readonly ActionSpec[], id: string) {

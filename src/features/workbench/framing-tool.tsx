@@ -55,62 +55,10 @@ import type {
 } from "./stream-chart-selection";
 import type { HostConnection } from "@/lib/host-client";
 import type { ProtocolLearningAccess } from "./protocol-learning-model";
-import { LongRecordNavigation } from "./stream-long-record-view";
+import { FramingHex } from "./framing-hex";
+const FrameCodec = lazy(() => import("./frame-codec"));
 
 const ProtocolLearningTool = lazy(() => import("./protocol-learning-tool"));
-
-const framingPreviewPageBytes = 256;
-
-function FoldedFramingFrame({
-  frame,
-  length,
-}: {
-  frame: FramingFrame;
-  length: number;
-}) {
-  const { t } = useI18n();
-  const [opened, setOpened] = useState(false);
-  const [page, setPage] = useState(0);
-  const from = page * framingPreviewPageBytes;
-  const to = Math.min(from + framingPreviewPageBytes, length);
-  const frameStart = BigInt(frame.byteStart);
-
-  return (
-    <details
-      className="workbench-long-record"
-      open={opened}
-      onToggle={(event) => setOpened(event.currentTarget.open)}
-    >
-      <summary>
-        {t("workbench.longRecord")} · {length} B
-      </summary>
-      {opened && (
-        <div className="workbench-long-record-page">
-          <LongRecordNavigation
-            labels={{
-              offset: t("workbench.offset"),
-              longRecordPrevious: t("workbench.longRecordPrevious"),
-              longRecordNext: t("workbench.longRecordNext"),
-            }}
-            offset={frameStart + BigInt(from)}
-            end={frameStart + BigInt(to)}
-            page={page}
-            pageCount={Math.ceil(length / framingPreviewPageBytes)}
-            onPageChange={setPage}
-          />
-          <pre
-            className="workbench-payload"
-            dir="ltr"
-            tabIndex={0}
-            aria-label={t("workbench.hex")}
-          >
-            <code>{frame.hex.slice(from * 3, to * 3 - 1)}</code>
-          </pre>
-        </div>
-      )}
-    </details>
-  );
-}
 
 const modes: readonly [FramingMode, MessageKey][] = [
   ["fixed", "workbench.framing.fixed"],
@@ -125,6 +73,7 @@ export function FramingTool({
   rawSourceKey,
   onReport,
   scriptFrame,
+  codecAvailable,
   connection,
   target,
   sourceName,
@@ -144,6 +93,7 @@ export function FramingTool({
   items: readonly StreamItem[];
   rawSourceKey?: string;
   scriptFrame?: FramingFrame;
+  codecAvailable?: boolean;
   onReport?: (report: FramingSummary) => void;
   connection?: HostConnection;
   target: Target;
@@ -167,6 +117,7 @@ export function FramingTool({
     initialFramingDraft(selectedFramingRange(items, target, sourceSelection)),
   );
   const [applied, setApplied] = useState(draft);
+  const [codecFrame, setCodecFrame] = useState<FramingFrame>();
   const [learningOpened, setLearningOpened] = useState(false);
   const [resolved, setResult] = useState<{
     operationId: string;
@@ -529,11 +480,11 @@ export function FramingTool({
               const range = t("workbench.framing.range", { ...frame });
               return (
                 <li key={frame.eventStart + ":" + frame.byteStart}>
-                  {length > framingPreviewPageBytes ? (
-                    <FoldedFramingFrame frame={frame} length={length} />
-                  ) : (
-                    <code>{frame.hex}</code>
-                  )}
+                  <FramingHex
+                    hex={frame.hex}
+                    length={length}
+                    byteStart={frame.byteStart}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     {onRevealSource && rawSourceKey ? (
                       <Button
@@ -549,6 +500,24 @@ export function FramingTool({
                       </Button>
                     ) : (
                       <span>{range}</span>
+                    )}
+                    {codecAvailable && connection && rawSourceKey && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={action.busy || dirty}
+                        aria-expanded={
+                          codecFrame === frame && !action.busy && !dirty
+                        }
+                        onClick={() =>
+                          setCodecFrame(
+                            codecFrame === frame ? undefined : frame,
+                          )
+                        }
+                      >
+                        {t("frameCodec.title")}
+                      </Button>
                     )}
                     {onReport && (
                       <Button
@@ -567,6 +536,28 @@ export function FramingTool({
                       </Button>
                     )}
                   </div>
+                  {codecAvailable &&
+                    connection &&
+                    rawSourceKey &&
+                    codecFrame === frame &&
+                    !dirty &&
+                    !action.busy && (
+                      <Suspense fallback={null}>
+                        <FrameCodec
+                          access={{
+                            connection,
+                            host: { invoke, waitForOperation, readFile },
+                            readSource: () =>
+                              latest.current.result === result
+                                ? frameSources(
+                                    target,
+                                    latest.current.items,
+                                  )(frame)?.bytes
+                                : undefined,
+                          }}
+                        />
+                      </Suspense>
+                    )}
                 </li>
               );
             })}

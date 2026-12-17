@@ -18,11 +18,13 @@ export async function openVerifiedFrame(
     prepareWorkspace,
     workspace,
     fixedOnly,
+    plugin,
   }: {
     script?: ActionSpec;
     prepareWorkspace?: () => Promise<void>;
     workspace?: WorkspaceDocument;
     fixedOnly?: boolean;
+    plugin?: Parameters<typeof seedWorkbenchFixture>[1]["plugin"];
   } = {},
 ) {
   const hex = bytes
@@ -89,7 +91,19 @@ export async function openVerifiedFrame(
   await seedWorkbenchFixture(page, {
     language: "en",
     workspace,
-    framing: { action, page: anchorPage(fileRef.id, 3, 0, bytes) },
+    plugin,
+    framing: {
+      action,
+      page: anchorPage(fileRef.id, 3, 0, bytes),
+      additionalActions: plugin?.installation.manifest.contributes.actions,
+      dependencies: plugin && [
+        {
+          id: plugin.installation.manifest.id,
+          version: plugin.installation.manifest.version,
+          digest: plugin.installation.archiveSha256,
+        },
+      ],
+    },
     automation: script ? { action: script, state: "ready" } : undefined,
   });
   await page.goto("./#/");
