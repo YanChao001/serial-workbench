@@ -24,7 +24,11 @@ async fn native_node_dynamic_reference_framing_reads_real_session_and_preserves_
         .expect("Compile the public SDK framing plugin");
     let fixture = Arc::new(
         Fixture::connected(
-            vec!["plugins.manage".into(), "content.read".into()],
+            vec![
+                "plugins.manage".into(),
+                "content.read".into(),
+                "metadata.read".into(),
+            ],
             DeviceService::virtual_opener(),
         )
         .await,
@@ -85,6 +89,10 @@ async fn check_scan(fixture: &Fixture, backend: Vec<u8>) {
         .await;
     assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
 
+    let Some(ActionResult::NodePackageChanged(change)) = enabled.result else {
+        panic!("Expected the enabled package revision");
+    };
+    assert!(has_scan(fixture).await);
     let device = Target {
         kind: ResourceKind::try_from("device").unwrap(),
         id: id("virtual:echo"),
@@ -195,6 +203,7 @@ async fn check_scan(fixture: &Fixture, backend: Vec<u8>) {
         LanShareAccess::ReadOnly,
     )
     .await;
+    let stale = fixture.call(&fixture.client, &session, SCAN, params.clone());
     let routed = settle(fixture, &remote, &session, SCAN, params).await;
     assert_eq!(routed.state, OperationState::Succeeded, "{routed:?}");
     assert_eq!(routed.execution_host_id, session.host_id);
@@ -249,6 +258,69 @@ async fn check_scan(fixture: &Fixture, backend: Vec<u8>) {
     drop(remote_raw);
     drop(remote);
     stop(caller_task).await;
+
+    let removed = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.uninstall",
+            json!({"id":PACKAGE,"archiveSha256":digest}),
+            change.revision.get(),
+        )
+        .await;
+    assert_eq!(removed.state, OperationState::Succeeded, "{removed:?}");
+    let Some(ActionResult::NodePackageUninstalled(receipt)) = removed.result else {
+        panic!("Expected the framing uninstall receipt");
+    };
+    assert_eq!(receipt.id.as_str(), PACKAGE);
+    assert_eq!(receipt.archive_sha256, digest);
+    assert_eq!(receipt.revision, change.revision.checked_next().unwrap());
+    assert!(!has_scan(fixture).await);
+    let reply = fixture
+        .client
+        .request(RpcRequest::Invoke(stale))
+        .await
+        .unwrap();
+    assert!(
+        matches!(&reply, RpcReply::Failure {error,..} if error.code == "UNSUPPORTED_CAPABILITY"),
+        "{reply:?}"
+    );
+    let sent = settle(
+        fixture,
+        &fixture.client,
+        &session,
+        "session.tx",
+        json!({"bytesBase64":STANDARD.encode(WIRE),"writeWaitMs":"1000"}),
+    )
+    .await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{sent:?}");
+    assert_eq!(sent.target, session);
+    eprintln!(
+        "reference_framing_uninstall signed_archive={digest} operation={} stale_rejected=true session_tx={}",
+        removed.operation_id, sent.operation_id
+    );
+}
+
+async fn has_scan(fixture: &Fixture) -> bool {
+    let mut params = json!({"pageSize":"100"});
+    loop {
+        let QueryResult::Catalog(page) = fixture
+            .query(&fixture.client, &fixture.target, "catalog.list", params)
+            .await
+        else {
+            panic!("Expected the Host action catalog");
+        };
+        if page
+            .items
+            .iter()
+            .any(|item| item.action_id.as_str() == SCAN)
+        {
+            return true;
+        }
+        let Some(token) = page.next_page_token else {
+            return false;
+        };
+        params = json!({"pageSize":"100","pageToken":token});
+    }
 }
 
 async fn grant(fixture: &Fixture, target: &Target, permissions: &[&str]) {
