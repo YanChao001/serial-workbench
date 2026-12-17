@@ -165,6 +165,14 @@ for (const language of ["en", "zh"] as const) {
     await filter.fill("Workbench_Test");
     await inspect.press("Enter");
     await expect(filter).toHaveValue("Workbench_Test");
+    await expect(
+      dialog.getByRole("heading", { name: next, exact: true }),
+    ).toBeFocused();
+    await page.evaluate(() =>
+      window.workbenchFixture.publishDeviceDirectory([]),
+    );
+    await expect(filter).toBeFocused();
+    await expect(filter).toHaveValue("Workbench_Test");
     expect(await refreshCount()).toBe(before + 2);
     expect(
       await page.evaluate(() => window.workbenchFixture.connectRequests),
