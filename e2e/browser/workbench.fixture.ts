@@ -579,6 +579,7 @@ export async function seedWorkbenchFixture(
       firstScriptCompletes?: boolean;
       delayAutomationCheck?: number;
       shortLoopbackRound?: number;
+      bitErrorRound?: number;
       sequenceRetry?: boolean;
       sequenceWriteUnconfirmed?: boolean;
       connectionReport?: { steps: unknown[]; [key: string]: unknown };
@@ -4118,6 +4119,8 @@ export async function seedWorkbenchFixture(
                 if (connection && automation.connectionReport)
                   automationFile = JSON.stringify(automation.connectionReport);
                 if (loopback) {
+                  const bitErrors =
+                    automation.bitErrorRound === loopbackRuns ? 2 : 0;
                   const size = Number(call.params.frameBytes);
                   automationFile = JSON.stringify({
                     outcome: "completed",
@@ -4131,8 +4134,10 @@ export async function seedWorkbenchFixture(
                     comparedFrames: count,
                     sentBytes: count * size,
                     comparedBits: count * (size - 16) * 8,
-                    bitErrors: 0,
-                    bitErrorRate: 0,
+                    bitErrors,
+                    bitErrorRate: bitErrors
+                      ? bitErrors / (count * (size - 16) * 8)
+                      : 0,
                     throughputBytesPerSecond: 12800,
                     latencyNs: { min: 5000000, max: 5000000, mean: 5000000 },
                     frames: Array.from({ length: count }, (_, index) => ({
@@ -4141,7 +4146,7 @@ export async function seedWorkbenchFixture(
                       outcome: "compared",
                       receivedBytes: size,
                       comparedBits: (size - 16) * 8,
-                      bitErrors: 0,
+                      bitErrors: index === 0 ? bitErrors : 0,
                       latencyNs: 5000000,
                       source: {
                         hostId: call.target.hostId,

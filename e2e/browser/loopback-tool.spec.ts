@@ -75,6 +75,7 @@ const openVirtualLoopback = async (
   page: Page,
   delayAutomationCheck?: number,
   shortLoopbackRound?: number,
+  bitErrorRound?: number,
 ) => {
   await seedWorkbenchFixture(page, {
     device: {
@@ -90,6 +91,7 @@ const openVirtualLoopback = async (
       state: "ready",
       delayAutomationCheck,
       shortLoopbackRound,
+      bitErrorRound,
     },
   });
   await page.goto("./#/");
@@ -170,6 +172,44 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(menu).toBeFocused();
+});
+
+test("a verified bit error stops subsequent rounds and preserves the original policy", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 680 });
+  const { dialog } = await openVirtualLoopback(page, undefined, undefined, 2);
+  const option = dialog.getByRole("checkbox", {
+    name: "Stop after the first round with bit errors",
+  });
+  await expect(option).toHaveCount(0);
+  await dialog.getByRole("spinbutton", { name: "Test rounds" }).fill("3");
+  await option.press("Space");
+  await expect(
+    dialog.getByText("The test will send up to 768 B."),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Run self-test" }).click();
+  const message = dialog.getByText(
+    "Stopped after round 2 due to bit errors (2).",
+  );
+  await expect(message).toBeVisible();
+  await message.scrollIntoViewIfNeeded();
+  await dialog.screenshot({
+    path: info.outputPath("loopback-stop-on-error.png"),
+  });
+  await option.press("Space");
+  const report = await downloadSeries(page);
+  expect(report).toMatchObject({
+    complete: false,
+    completedRounds: 2,
+    plannedRounds: 3,
+    settings: { stopOnBitError: true },
+    stopReason: "bit_errors",
+    totals: { sentBytes: 512, comparedBits: 3072, bitErrors: 2 },
+    rounds: [{ bitErrors: 0 }, { bitErrors: 2 }],
+  });
+  expect(report).not.toHaveProperty("interruptedRound");
+  expect(await starts(page)).toHaveLength(2);
 });
 
 test("a short response stops the series and exports the interrupted round separately", async ({

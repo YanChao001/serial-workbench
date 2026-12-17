@@ -259,7 +259,7 @@ function interrupted(outcome: string, receivedBytes: number) {
   };
 }
 
-async function exportInterruptedSeries() {
+async function runAndExportSeries() {
   const save = vi.mocked(saveTextExport).mockResolvedValueOnce(null);
   fireEvent.click(start());
   const button = await screen.findByRole("button", {
@@ -281,7 +281,7 @@ it.each([
   "exports a first-round $outcome with $received bytes without inventing loss",
   async ({ outcome, received, missing, confirmed }) => {
     const { access } = seriesSetup(3, { 1: interrupted(outcome, received) });
-    expect(await exportInterruptedSeries()).toMatchObject({
+    expect(await runAndExportSeries()).toMatchObject({
       schemaVersion: 1,
       complete: false,
       plannedRounds: 3,
@@ -304,7 +304,7 @@ it.each([
 
 it("stops on a short echo and keeps it separate from the completed rounds", async () => {
   const { access } = seriesSetup(3, { 2: interrupted("missing_bytes", 41) });
-  expect(await exportInterruptedSeries()).toMatchObject({
+  expect(await runAndExportSeries()).toMatchObject({
     complete: false,
     completedRounds: 1,
     totals: { sentBytes: 64, comparedBits: 384, bitErrors: 4 },
@@ -442,6 +442,60 @@ it.each(["stop", "unmount"])(
     expect(access.cancel).not.toHaveBeenCalled();
   },
 );
+
+it("stops before the interval after a verified round with bit errors", async () => {
+  const { access } = seriesSetup();
+  const prepare = vi.spyOn(access, "prepare");
+  fireEvent.change(screen.getByRole("spinbutton", intervalLabel), {
+    target: { value: "3600" },
+  });
+  const option = screen.getByRole("checkbox", {
+    name: en["loopback.stopOnBitError"],
+  });
+  expect(option).not.toBeChecked();
+  fireEvent.click(option);
+  fireEvent.click(start());
+  await screen.findByText("Stopped after round 1 due to bit errors (4).");
+  expect(access.invoke).toHaveBeenCalledOnce();
+  expect(prepare).toHaveBeenCalledOnce();
+  expect(access.cancel).not.toHaveBeenCalled();
+  expect(start()).toBeEnabled();
+  fireEvent.click(option);
+  expect(
+    screen.getByText("Stopped after round 1 due to bit errors (4)."),
+  ).toBeVisible();
+});
+
+it("keeps a final round with bit errors complete without an early stop reason", async () => {
+  const { access } = seriesSetup(2, {
+    1: {
+      bitErrors: 0,
+      bitErrorRate: 0,
+      frames: [
+        {
+          sequence: 1,
+          outcome: "compared",
+          operationId: "clean-tx",
+          receivedBytes: 64,
+          bitErrors: 0,
+          comparedBits: 384,
+          latencyNs: 5000000,
+        },
+      ],
+    },
+  });
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: en["loopback.stopOnBitError"] }),
+  );
+  const report = await runAndExportSeries();
+  expect(report).toMatchObject({
+    complete: true,
+    completedRounds: 2,
+    totals: { bitErrors: 4 },
+  });
+  expect(report).not.toHaveProperty("stopReason");
+  expect(access.invoke).toHaveBeenCalledTimes(2);
+});
 
 it("shows the sampled peak separately from the first and last completed rounds", async () => {
   const { access } = seriesSetup();

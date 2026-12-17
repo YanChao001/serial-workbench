@@ -20,8 +20,10 @@ export type LoopbackSeries = {
     frameBytes: number;
     timeoutMs: number;
     intervalSeconds: number;
+    stopOnBitError: boolean;
   };
   rows: Round[];
+  stopReason?: "bit_errors";
   interruptedRound?: Round & {
     outcome: string;
     confirmedFrames: number;
@@ -66,6 +68,7 @@ export function SeriesExport({
         completedRounds: series.rows.length,
         complete: series.rows.length === series.total,
         settings: series.settings,
+        stopReason: series.stopReason,
         totals,
         interruptedRound: series.interruptedRound,
         rounds: series.rows.map((row) => ({
