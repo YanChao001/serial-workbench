@@ -138,6 +138,8 @@ Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows
 
 ### 原生预检
 
+Linux 托管桌面首次运行保留运行器的 Ubuntu 镜像顺序，重跑时优先使用 Ubuntu 主站。依赖下载限时 480 秒，退出码 124 时先核对 `APT source` 和下载日志。下载失败不进入安装，单次重跑可对照另一条下载路径。
+
 常规桌面场景启用 `desktop_e2e=true`。`native_preflight_target` 可选单个目标，`macos` 覆盖两种架构，`windows-and-macos` 还包括 Windows。其他选择见下表。
 
 | 预检目标                                                                    | 复验范围与附加条件                                                                                                                                                 |
