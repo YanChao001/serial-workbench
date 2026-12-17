@@ -6,51 +6,20 @@ import { promisify } from "node:util";
 import { chromium, expect } from "@playwright/test";
 import { $, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
-import {
-  pairingCode,
-  pairingMode,
-  takeoverNotice,
-} from "../browser-takeover-locators.ts";
+import { takeoverNotice } from "../browser-takeover-locators.ts";
 import { language, navigate, ready } from "../helpers.mjs";
 import { startMcpFixture } from "../mcp-fixture.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
 import { hostQuery, readSettings } from "../settings.mjs";
 import { checkPairedColors } from "../paired-colors.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
+import { configureBrowser, openPairing } from "./desktop-pairing.mjs";
 import { openVirtual } from "./workbench.mjs";
 
 const execute = promisify(execFile);
 const profile = process.env.SWB_PROFILE;
 const selectedClient = "native-bench-primary";
 const otherClient = "native-bench-secondary";
-const configureBrowser = () =>
-  $("button[aria-label='Configure browser access']");
-
-async function openPairing() {
-  await click(configureBrowser());
-  await click($(pairingMode));
-  await click(byText("*[@role='option']", "View and operate"));
-  await click(dialogButton("Generate pairing code"));
-  try {
-    const field = $(pairingCode);
-    await field.waitForDisplayed();
-    const code = await field.getValue();
-    const url = await byText("a", "Open in browser").getAttribute("href");
-    assert.ok(
-      /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(url),
-      "Expected a loopback browser entry",
-    );
-    assert.ok(
-      /^[A-Za-z0-9_-]{43}$/.test(code),
-      "Expected a one-time pairing code",
-    );
-    return { url, code };
-  } finally {
-    await browser.keys(Key.Escape);
-    await $(pairingCode).waitForExist({ reverse: true });
-  }
-}
-
 async function grantWrites(clientId, target) {
   const params = join(
     process.env.STARTER_E2E_DATA_ROOT,

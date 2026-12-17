@@ -141,7 +141,13 @@ export type ReplayLayoutFixture = {
 type FixtureExtensionReply =
   | Extract<
       QueryResult,
-      { kind: "extension" | "lan_recordings" | "node_packages" }
+      {
+        kind:
+          | "extension"
+          | "lan_recordings"
+          | "node_packages"
+          | "node_package_sources";
+      }
     >
   | { error: HostError };
 

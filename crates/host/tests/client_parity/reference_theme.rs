@@ -133,7 +133,7 @@ struct Browser {
 }
 
 impl Browser {
-    async fn pair(fixture: &Fixture) -> Self {
+    async fn pair(fixture: &Fixture, digest: &Digest) -> Self {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let assets = root
             .join("dist-web")
@@ -165,8 +165,8 @@ impl Browser {
         let mut browser = Self { child, output };
         browser
             .exchange(
-                "selected",
-                json!({"url":entry.url,"pairingCode":entry.pairing_code,"phase":"selected"}),
+                "base",
+                json!({"url":entry.url,"pairingCode":entry.pairing_code,"phase":"base","archiveSha256":digest}),
             )
             .await;
         browser
@@ -257,6 +257,11 @@ async fn verify_theme(paired: bool) {
         result.document
     };
     let before = read_settings().await;
+    let mut browser = if paired {
+        Some(Browser::pair(&fixture, digest).await)
+    } else {
+        None
+    };
     let mut selected = before.value.clone();
     selected.node_theme = Some(Box::new(NodeThemeReference {
         package_id: theme.package_id.clone(),
@@ -280,11 +285,7 @@ async fn verify_theme(paired: bool) {
 
     let selection = read_settings().await;
     assert_eq!(selection.value, selected);
-    let mut browser = if paired {
-        Some(Browser::pair(&fixture).await)
-    } else {
-        None
-    };
+    observe(&mut browser, "selected").await;
     let disabled = changed(enable(&fixture, digest, false, active.revision.get()).await);
     assert!(themes(&fixture, &reader).await.is_empty());
 

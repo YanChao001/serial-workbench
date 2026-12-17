@@ -603,6 +603,7 @@ const PluginManager = memo(function PluginManager({
             {!connection.browser && sources ? (
               <Button
                 ref={sourceButton}
+                disabled={blocked}
                 variant="ghost"
                 size="sm"
                 aria-haspopup="dialog"
