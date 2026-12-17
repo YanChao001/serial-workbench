@@ -48,6 +48,8 @@ Windows 无头 Chromium 另验跨页淘汰、选区、微伏和中英切换。�
 
 ## 字段折线降采样（VIZ-02）
 
+**窗口键盘输入（UX-02）。** 在实时图表暂停跟随后，首个保留点为 8 时清空起点，逐键输入 12，核对游标下界为 11（从零计）。改填 1 后按 Tab，应恢复到 12。回放窗口输入 1.5 不移动游标，按 Enter 恢复当前整数页并保留焦点。复验 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/replay-range-chart.spec.ts --workers=1`。
+
 **读数和坐标。** 普通折线、实时窗口、回放和 XY 图共用[量程换算](../../src/features/workbench/field-chart-scale.ts)。用 [精度用例](../../src/features/workbench/field-chart-scale.test.ts)核对从 `1e17` 开始、间距 16 的三个点。旧算法把中点画在量程的三分之二处，修正后位于正中。正负极值相减溢出时先减半。计数和序号保留全部整数位，游标读数和量程端点沿用图表插件的读数精度。
 
 测试用 `pnpm exec vitest run src/features/workbench/field-chart-trace.test.ts src/features/workbench/field-chart-model.test.ts src/pages/overview.test.tsx` 核对 LTTB 点位、段边界、极大有限值和单通道百万点的选点数量。实际实时字段图表与回放入口用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --grep 'replay chart traces|scans only visible receive data' --workers=1`。回放从 46 个有效点绘制 32 个，曲线仍分两段，压缩前后均缺 1 / 47，来自固定帧位置缺失。切至最近 32 帧后应缺 1 / 33。另用单帧校验失败样本核对缺 1 / 1，归入已识别帧中字段不可用。非定长帧只统计已识别帧，绘制时略去的有效点不计缺失。CSV 保留全部有效记录，游标能定位压缩曲线对应的原始帧及跨记录字节。

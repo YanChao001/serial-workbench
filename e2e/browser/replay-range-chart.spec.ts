@@ -200,6 +200,11 @@ test("recording range decodes a million paged frames and releases them on revoca
   ).toBeVisible();
 
   const plotWindow = range.getByRole("spinbutton", { name: "Plot window" });
+  await plotWindow.fill("1.5");
+  await expect(cursor).toHaveValue("1");
+  await plotWindow.press("Enter");
+  await expect(plotWindow).toHaveValue("1");
+  await expect(plotWindow).toBeFocused();
   await plotWindow.fill(String(Math.floor(gapIndex / 4096) + 1));
   await expect(range.getByRole("img").locator("polyline")).toHaveCount(2);
   await plotWindow.fill(String(Math.ceil(count / 4096)));

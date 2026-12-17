@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ChartWindowInput } from "./chart-window-input";
 import { useI18n } from "@/providers/i18n";
 import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -241,18 +242,12 @@ function RangePlot({
         </WorkbenchIconButton>
         <label className="ml-1 flex items-center gap-2">
           {t("workbench.fieldChart.rangeWindow")}
-          <Input
+          <ChartWindowInput
             className="w-25 tabular-nums"
-            type="number"
             min={1}
             max={Math.ceil(columns.length / replayChartWindow)}
             value={Math.floor(windowStart / replayChartWindow) + 1}
-            onChange={(event) => {
-              const next =
-                (event.currentTarget.valueAsNumber - 1) * replayChartWindow;
-              if (Number.isInteger(next) && next >= 0 && next < columns.length)
-                shift(next);
-            }}
+            onSelect={(page) => shift((page - 1) * replayChartWindow)}
           />
         </label>
         <span className="ml-auto tabular-nums">
