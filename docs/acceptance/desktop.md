@@ -85,6 +85,8 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 准备好 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `node scripts/test-worker-isolation.mjs`。七个原生 Host 用例只使用 Virtual Echo，串行核对取消、线程故障、进度与内存、V8 超限、Raw 读取上限、主进程退出和解析器无响应。超限用例要求收到真正的 V8 内存错误、线程退出、任务中断，再同时占用八个名额并拒绝第九个。超限前、中断后、满额和释放后分别通过虚拟会话收发，停止录制后逐字节核对 RX 和来源连续性。[四目标原生专项](https://github.com/YanChao001/serial-workbench/actions/runs/49991998631)在 `2e702c2e` 各通过六个用例，超限场景的 73 字节 RX 均与录制一致。
 
+[四目标隔离专项](https://github.com/YanChao001/serial-workbench/actions/runs/49995447940)在 `a8d32cdd` 通过。Windows x64、Linux x64、macOS Intel 和 Apple Silicon 各通过 55 项 Node 测试、1 项 Rust 解码边界测试和 7 项原生隔离用例。四个目标的无响应场景均核实旧进程回收、新请求成功和旧请求未重放，五段原始 RX 与归档均为 93 字节且逐字节一致。结合任务详情的采样展示回归，SEC-09 软件验收通过。虚拟会话不替代实机及发行包验收。
+
 无响应场景在会话解析器中阻塞主线程。核对 Rust 报告 `backendHeartbeat`，旧进程实际退出后以新进程和新代次恢复同一归档。原请求已派发，效果无法确认，重查须保持 `unknown` 且不重放。新请求应成功。分别在阻塞前、阻塞时、进程退出后、恢复后和停用插件后写入虚拟会话，停止录制后核对五段 RX 与归档一致。
 
 解析器边界另用 `node --test scripts/reference-framing.test.mjs scripts/protocol-field-actions.test.mjs scripts/node-backend-cancellation.test.mjs` 验证。
