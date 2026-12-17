@@ -4368,6 +4368,10 @@ export const zhCN = {
   "httpPush.receipts": "最近提交（{count}）",
   "httpPush.retention":
     "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。",
+  "httpPush.overlap":
+    "本批与此前提交的事件范围 [{start}, {end}) 重叠，幂等键不同。发送前请核对接收端是否已有这些事件。",
+  "httpPush.unconfirmed":
+    "此批次尚未确认送达。再次发送前，请先核对接收端记录。",
   "httpPush.duplicate":
     "此批次已收到成功响应。再次发送前，请确认接收端按幂等键去重。",
   "httpPush.acceptedBatch": "已送达 · 尝试 {attempts} 次",

@@ -20,6 +20,7 @@ function receipt(
     | "cooldown",
   cursor = "1",
   retryAfterSeconds?: number,
+  candidate = batch,
 ) {
   const [attempts, status] = {
     cooldown: [0, 0],
@@ -44,7 +45,7 @@ function receipt(
             : cursor,
       hasMore: true,
       retryAfterSeconds,
-      ...(outcome === "preview" ? { batch } : {}),
+      ...(outcome === "preview" ? { batch: candidate } : {}),
     }),
   );
   return {
@@ -296,6 +297,9 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await consent.check();
   await send.click();
   await expect(panel).toContainText("No HTTP response. Attempts: 2");
+  await expect(panel.getByRole("alert")).toContainText(
+    "Delivery of this batch is unconfirmed",
+  );
   await expect(first).toHaveValue("1");
   await expect(consent).not.toBeChecked();
   await expect(send).toBeDisabled();
@@ -335,6 +339,26 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(consent).not.toBeChecked();
   await expect(send).toBeDisabled();
   expect(await calls()).toEqual([preview, post, post, post, preview]);
+  for (const start of ["2", "3"]) {
+    await first.fill(start);
+    await page.evaluate(
+      (result) => window.workbenchFixture.setFramingResult(result),
+      receipt("preview", start, undefined, {
+        ...batch,
+        endEventSeq: "4",
+        sha256: start.repeat(64),
+      }),
+    );
+    await panel.getByRole("button", { name: "Preview batch" }).click();
+    await expect(consent).toBeEnabled();
+    await expect(consent).not.toBeChecked();
+    await expect(send).toBeDisabled();
+    if (start === "2")
+      await expect(panel.getByRole("alert")).toContainText(
+        "overlaps a previous submission [1, 3)",
+      );
+    else await expect(panel.getByRole("alert")).toHaveCount(0);
+  }
   await panel.getByLabel("HTTP endpoint").fill(url + "/other");
   await expect(panel.getByText(/Recent submissions/)).toHaveCount(0);
   await expect(panel.getByRole("alert")).toHaveCount(0);
