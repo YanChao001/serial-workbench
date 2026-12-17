@@ -617,6 +617,7 @@ export default function TrustedScriptTool({
       )}
       {pause && (
         <ScriptDebugDetails
+          variablesWatch={debuggerState}
           pause={pause}
           restoreFocus={restoreDebugFocus}
           disabled={debugDisabled}

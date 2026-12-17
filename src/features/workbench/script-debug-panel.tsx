@@ -15,6 +15,7 @@ import {
   type ScriptDebugFrame,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
@@ -30,6 +31,7 @@ type Observation = {
   scope: DebugScope;
   snapshot?: ScriptDebugSnapshot;
   sawDebugger: boolean;
+  names?: string[];
 };
 type CommandState = { scope: DebugScope } & (
   | { phase: "sending" }
@@ -88,6 +90,10 @@ export function useScriptDebug(
       return {
         scope: observedScope,
         snapshot: projection,
+        names:
+          projection && known?.scope === observedScope
+            ? known.names
+            : undefined,
         sawDebugger:
           projection !== undefined ||
           (known?.scope === observedScope && known.sawDebugger),
@@ -160,7 +166,26 @@ export function useScriptDebug(
     }
   }
 
+  function toggleName(name: string) {
+    setObservation((known) => {
+      if (
+        !known ||
+        known.scope !== scope ||
+        known.snapshot !== snapshot ||
+        snapshot?.phase !== "paused"
+      )
+        return known;
+      const names = known.names ?? [];
+      if (names.includes(name))
+        return { ...known, names: names.filter((item) => item !== name) };
+      if (!snapshot.variables.some((item) => item.name === name)) return known;
+      return { ...known, names: [...names, name] };
+    });
+  }
+
   return {
+    names: observed?.names ?? [],
+    toggleName,
     snapshot,
     observed: observed !== undefined,
     unavailable: observed?.sawDebugger === true && !snapshot,
@@ -229,7 +254,13 @@ export function ScriptDebugActions({
   );
 }
 
+type VariableWatch = Pick<
+  ReturnType<typeof useScriptDebug>,
+  "names" | "toggleName"
+>;
+
 export function ScriptDebugDetails({
+  variablesWatch,
   pause,
   disabled,
   failure,
@@ -239,6 +270,7 @@ export function ScriptDebugDetails({
 }: {
   pause: Pause;
   disabled: boolean;
+  variablesWatch: VariableWatch;
   failure?: unknown;
   send: CommandSender;
   locate?: (frame: ScriptDebugFrame) => void;
@@ -315,7 +347,11 @@ export function ScriptDebugDetails({
             {t("scriptDebug.variables")}
           </h3>
           {pause.variables.length ? (
-            <FrameVariables key={pause.revision} variables={pause.variables} />
+            <FrameVariables
+              key={pause.revision}
+              variables={pause.variables}
+              variablesWatch={variablesWatch}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">
               {t("scriptDebug.noVariables")}
@@ -323,11 +359,63 @@ export function ScriptDebugDetails({
           )}
         </section>
       </div>
+      {variablesWatch.names.length > 0 && (
+        <section aria-labelledby={id + "-watch"} className="grid min-w-0 gap-1">
+          <h3 id={id + "-watch"} className="text-sm font-medium">
+            {t("scriptDebug.watched")}
+          </h3>
+          <ul className="max-h-40 overflow-y-auto text-xs">
+            {variablesWatch.names.map((name) => {
+              const current = pause.variables.filter(
+                (variable) => variable.name === name,
+              );
+              return (
+                <li
+                  key={name}
+                  className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 py-1 font-mono wrap-anywhere"
+                >
+                  <label className="flex min-w-0 items-start gap-2">
+                    <Checkbox
+                      checked
+                      aria-label={t("scriptDebug.removeWatch", { name })}
+                      onCheckedChange={() => variablesWatch.toggleName(name)}
+                    />
+                    <span className="min-w-0">{name}</span>
+                  </label>
+                  <div className="min-w-0 whitespace-pre-wrap">
+                    {current.length
+                      ? current.map((variable, index) => (
+                          <p key={index}>
+                            {variable.type} ·{" "}
+                            {previewValue(variable, t("scriptDebug.noValue"))}
+                          </p>
+                        ))
+                      : t("scriptDebug.notInSnapshot")}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
 
-function FrameVariables({ variables }: { variables: Pause["variables"] }) {
+function previewValue(
+  { type, preview }: Pause["variables"][number],
+  unavailable: string,
+) {
+  return type === "string" ? JSON.stringify(preview) : preview || unavailable;
+}
+
+function FrameVariables({
+  variables,
+  variablesWatch,
+}: {
+  variables: Pause["variables"];
+  variablesWatch: VariableWatch;
+}) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const query = filter.trim().toLowerCase();
@@ -356,24 +444,32 @@ function FrameVariables({ variables }: { variables: Pause["variables"] }) {
       </div>
       {matches.length ? (
         <dl className="max-h-40 min-w-0 space-y-1 overflow-y-auto font-mono text-xs">
-          {matches.map(({ name, preview, type }, index) => (
-            <div
-              key={index}
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 border-b border-border/60 py-1"
-            >
-              <dt className="wrap-anywhere">
-                <span>{name}</span>
-                {type !== "unavailable" && (
-                  <span className="block text-muted-foreground">{type}</span>
-                )}
-              </dt>
-              <dd className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">
-                {type === "string"
-                  ? JSON.stringify(preview)
-                  : preview || t("scriptDebug.noValue")}
-              </dd>
-            </div>
-          ))}
+          {matches.map((variable, index) => {
+            const { name, type } = variable;
+            return (
+              <div
+                key={index}
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 border-b border-border/60 py-1"
+              >
+                <dt className="wrap-anywhere">
+                  <label className="flex items-start gap-1">
+                    <Checkbox
+                      aria-label={t("scriptDebug.watch", { name })}
+                      checked={variablesWatch.names.includes(name)}
+                      onCheckedChange={() => variablesWatch.toggleName(name)}
+                    />
+                    <span className="min-w-0">{name}</span>
+                  </label>
+                  {type !== "unavailable" && (
+                    <span className="block text-muted-foreground">{type}</span>
+                  )}
+                </dt>
+                <dd className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+                  {previewValue(variable, t("scriptDebug.noValue"))}
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       ) : (
         <p className="text-sm text-muted-foreground">

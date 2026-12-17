@@ -534,7 +534,10 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     "function compute",
   );
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
-  const variables = dialog.getByRole("region", { name: "Variables" });
+  const variables = dialog.getByRole("region", {
+    name: "Variables",
+    exact: true,
+  });
   const filter = dialog.getByRole("searchbox", {
     name: "Filter variables by name",
   });
@@ -565,6 +568,13 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   expect(
     await page.evaluate(() => window.workbenchFixture.debugCommands),
   ).toEqual([{ action: "stepInto", revision: "2" }]);
+  const watch = variables.getByRole("checkbox", { name: "Watch next" });
+  await watch.press("Space");
+  const watched = dialog.getByRole("region", { name: "Watched names" });
+  await expect(watched).toContainText("number · 16");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.debugCommands),
+  ).toHaveLength(1);
   const caller = dialog.getByRole("button", { name: "run · 3:3", exact: true });
   await caller.click();
   await expect(caller).toHaveAttribute("aria-pressed", "true");
@@ -576,6 +586,8 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     "Paused on line 4. Viewing caller variables at line 3.",
   );
   await expect(filter).toHaveValue("");
+  await expect(watched).toContainText("Not in this snapshot");
+  await expect(watched).not.toContainText("16");
   await expect(variables).toContainText("count");
   await expect(variables).toContainText("14");
   await expect(variables).not.toContainText("next");
@@ -587,6 +599,10 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await dialog.screenshot({ path: info.outputPath("script-debug-wide.png") });
   await dialog.getByRole("button", { name: "Step out", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 5");
+  await expect(watched).toContainText("number · 18");
+  await expect(watch).toBeChecked();
+  await watch.uncheck();
+  await expect(watched).toBeHidden();
   await page.evaluate(() => {
     window.workbenchFixture.holdNextDebugRead = true;
   });
@@ -664,7 +680,7 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
     .getByRole("button", { name: "开始调试" })
     .click();
   await expect(dialog.getByRole("status")).toHaveText("暂停于第 3 行");
-  const variables = dialog.getByRole("region", { name: "变量" });
+  const variables = dialog.getByRole("region", { name: "变量", exact: true });
   await expect(variables).toContainText("14");
   await dialog.getByRole("button", { name: "单步进入", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("暂停于第 4 行");
@@ -678,6 +694,13 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await expect(variables).toContainText("14");
   await expect(dialog.getByRole("button", { name: /定位至第/ })).toBeHidden();
   const filter = variables.getByRole("searchbox", { name: "按名称筛选变量" });
+  const countWatch = variables.getByRole("checkbox", { name: "监视 count" });
+  await countWatch.check();
+  const watched = dialog.getByRole("region", {
+    name: "监视变量名",
+    exact: true,
+  });
+  await expect(watched).toContainText("number · 14");
   await filter.fill("COUNT");
   await expect(variables).toContainText("1 / 1");
 
@@ -694,6 +717,8 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   });
   await expect(variables).toContainText("14");
   await expect(filter).toHaveValue("");
+  await expect(countWatch).not.toBeChecked();
+  await expect(watched).toBeHidden();
 
   await page.evaluate(() => {
     window.workbenchFixture.holdNextDebugRead = true;
