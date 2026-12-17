@@ -1,119 +1,7 @@
 //! Verifies the signed appearance contribution through the real Host IPC.
 use super::*;
-use support::node_package::{archive, with_metadata};
+use support::node_theme::*;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-
-const ID: &str = "swb.reference.theme";
-const CONFIGURATION: &str = "swb.reference.theme.configuration";
-const THEME: &str = "swb.reference.theme.bench-teal";
-const ASSET: &str = "themes/bench-teal.json";
-const MANIFEST: &[u8] =
-    include_bytes!("../../../../packages/plugin-sdk/examples/reference-theme/manifest.json");
-const TOKENS: &[u8] =
-    include_bytes!("../../../../packages/plugin-sdk/examples/reference-theme/theme.json");
-
-async fn fixture() -> Fixture {
-    Fixture::connected(
-        vec![
-            "plugins.manage".into(),
-            "settings.modify".into(),
-            "content.read".into(),
-        ],
-        serial_workbench_host::device::DeviceService::virtual_opener(),
-    )
-    .await
-}
-
-async fn install(
-    fixture: &Fixture,
-    signed: bool,
-    metadata: &[u8],
-    tokens: &[u8],
-) -> NodePackageChangeResult {
-    let compiled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.cache/plugin-sdk/examples/reference-theme/main.js");
-    let program = std::fs::read(compiled).expect("Compile the public SDK theme fixture");
-    let files = [
-        ("LICENSE", include_bytes!("../../../../LICENSE").as_slice()),
-        ("NOTICE", include_bytes!("../../../../NOTICE").as_slice()),
-        ("dist/main.mjs", program.as_slice()),
-        ("manifest.json", metadata),
-        (ASSET, tokens),
-    ]
-    .into_iter()
-    .map(|(name, contents)| (name.to_owned(), contents.to_vec()))
-    .collect();
-    let path = fixture.dir.path().join("reference-theme.zip");
-    std::fs::write(&path, archive(&with_metadata(files, signed))).unwrap();
-    if signed {
-        fixture.approve_test_source().await;
-    }
-    install_existing(fixture, signed, 0).await
-}
-
-async fn install_existing(
-    fixture: &Fixture,
-    signed: bool,
-    revision: u64,
-) -> NodePackageChangeResult {
-    let source = if signed {
-        json!({"kind":"trusted","source":"test-source","keyId":"test-key"})
-    } else {
-        json!({"kind":"local"})
-    };
-    let installed = fixture
-        .install_archive_at(
-            &fixture.dir.path().join("reference-theme.zip"),
-            source,
-            revision,
-        )
-        .await;
-    assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
-    let Some(ActionResult::NodePackageInstalled(installed)) = installed.result else {
-        panic!("Expected installed theme package");
-    };
-    *installed
-}
-
-fn changed(operation: Operation) -> NodePackageChangeResult {
-    assert_eq!(operation.state, OperationState::Succeeded, "{operation:?}");
-    let Some(ActionResult::NodePackageChanged(change)) = operation.result else {
-        panic!("Expected theme package change");
-    };
-    *change
-}
-
-async fn confirm(fixture: &Fixture, installed: &NodePackageChangeResult) -> Operation {
-    fixture
-        .mutate(
-            &fixture.user,
-            "node.packages.confirmExecutionTrust",
-            json!({"id":ID,"archiveSha256":installed.package.archive_sha256}),
-            installed.revision.get(),
-        )
-        .await
-}
-
-async fn themes(fixture: &Fixture, reader: &HostClient) -> Vec<NodeThemeEntry> {
-    let QueryResult::NodeThemes(result) = fixture
-        .query(reader, &fixture.target, "node.themes.list", json!({}))
-        .await
-    else {
-        panic!("Expected live Host theme catalog");
-    };
-    result.themes
-}
-
-async fn enable(fixture: &Fixture, digest: &Digest, enabled: bool, revision: u64) -> Operation {
-    fixture
-        .mutate(
-            &fixture.client,
-            "node.packages.setEnabled",
-            json!({"id":ID,"archiveSha256":digest,"enabled":enabled}),
-            revision,
-        )
-        .await
-}
 
 #[tokio::test]
 #[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
@@ -239,52 +127,14 @@ async fn verify_theme(paired: bool) {
         "{reply:?}"
     );
 
-    let settings = Target {
-        host_id: fixture.target.host_id.clone(),
-        kind: ResourceKind::try_from("settings").unwrap(),
-        id: id("shared"),
-        session_id: None,
-        session_epoch: None,
-    };
-    eprintln!("signed_theme reading base settings");
-    let read_settings = || async {
-        let QueryResult::Settings(result) = fixture
-            .query(&reader, &settings, "settings.read", json!({}))
-            .await
-        else {
-            panic!("Expected shared settings");
-        };
-        result.document
-    };
+    let read_settings = || read_selection(&fixture, &reader);
     let before = read_settings().await;
     let mut browser = if paired {
         Some(Browser::pair(&fixture, digest).await)
     } else {
         None
     };
-    let mut selected = before.value.clone();
-    selected.node_theme = Some(Box::new(NodeThemeReference {
-        package_id: theme.package_id.clone(),
-        theme_id: theme.theme_id.clone(),
-        archive_sha256: theme.archive_sha256.clone(),
-    }));
-    let mut choose = fixture.call(
-        &fixture.client,
-        &settings,
-        "settings.save",
-        json!({ "value": selected }),
-    );
-    choose.expected_revision = Some(before.revision);
-    eprintln!(
-        "signed_theme saving selection against revision {}",
-        before.revision.get()
-    );
-    let accepted = fixture.invoke(&fixture.client, choose).await;
-    let saved = fixture.wait(&fixture.client, &accepted.operation_id).await;
-    assert_eq!(saved.state, OperationState::Succeeded, "{saved:?}");
-
-    let selection = read_settings().await;
-    assert_eq!(selection.value, selected);
+    let selection = save_selection(&fixture, &reader, &before, theme).await;
     observe(&mut browser, "selected").await;
     let disabled = changed(enable(&fixture, digest, false, active.revision.get()).await);
     assert!(themes(&fixture, &reader).await.is_empty());

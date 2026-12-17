@@ -110,9 +110,12 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 ```sh
 pnpm plugin-sdk:fixture
+cargo test --locked -p serial-workbench-host --lib native_node_theme_restart_preserves_selection_and_restores_configuration -- --ignored --test-threads=1 --nocapture
 cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_theme_ -- --ignored --test-threads=1 --nocapture
 pnpm test:ui e2e/browser/theme-colors.spec.ts --workers=1
 ```
+
+`paired-theme` 专项另用测试包在首次配置查询时退出 Node 进程。恢复前核对旧进程已回收、主题目录为空。恢复后核对运行代次增加、原归档与配色重新出现、旧查询未重放，再显式查询并停用。全程核对保存的主题引用、基础色和设置修订号不变。证据见 `restart.log`。
 
 Host 用例通过实际 IPC 安装测试签名包、确认执行信任、启用、停用、卸载、重装和撤权。卸载后目录清空，设置和修订号不变。重装原归档须重新确认执行并启用，才能再次列出主题。核对目录的包和主题 ID、原归档摘要、颜色及实际配置查询。另测签名正确但含未知字段或违反发布者 schema 的资源被拒绝执行确认，以及通过执行确认的未签名包不提供主题。无头界面用受控 Host 回复核对选色、保存引用和断线回退。目录读取失败时显示重试，正常空目录不报读取错误。对比基础色和主题色的渲染结果，重试或重新登记后仅恢复摘要一致的主题，自动回退与恢复均不写设置。`paired_browser_tracks_signed_theme_lifecycle` 用真实 Host 配对无头 Chromium，在设置页核对 Bench Teal 的目录、提示、主色像素与回退。停用和卸载后恢复基础色，重装后刷新页面仍须等待重新确认与启用，撤权后再次回退。结束时核对偏好与修订号不变。原生预检选择 `native_preflight_chart=true`，用系统文件选择器安装签名主题包，在设置页选择 Bench Teal。核对 Host 保存的包 ID、主题 ID 与归档摘要，停用和撤权后恢复基础色，重新启用后恢复所选主题，自动切换不改变共享设置与修订号。在桌面选色前从该窗口配对 Chromium，核对浏览器初始基础色和主题目录。桌面选色、停用、恢复、撤权时，浏览器不刷新页面，逐次核对目录、提示和主色像素。`native-theme.json` 记录候选、主色和两端归档摘要，须与本次安装包一致。[四目标配对专项](https://github.com/YanChao001/serial-workbench/actions/runs/49998873649)已通过，原生窗口与浏览器共用同一包的结果单独核对。
 

@@ -1489,6 +1489,12 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ),
   );
   assert.doesNotMatch(theme, /pnpm build/);
+  for (const check of [
+    "cargo test --locked -p serial-workbench-host --lib native_node_theme_restart_preserves_selection_and_restores_configuration -- --ignored --test-threads=1 --nocapture",
+    `grep -F 'test result: ok. 1 passed; 0 failed' "$output/restart.log"`,
+    `grep -F 'absent_during_recovery=true settings_unchanged=true query_replayed=false disabled_after_recovery=true' "$output/restart.log"`,
+  ])
+    assert.ok(theme.includes(check), check);
   const fullTheme = job("rust")
     .split("node_transport::paired_browser_opens_installed_pipe")[1]
     ?.split("native_macos_")[0];
