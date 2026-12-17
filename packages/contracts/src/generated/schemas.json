@@ -30380,6 +30380,24 @@
             }
           ]
         },
+        "Rs485Turnaround": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "beforeMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": ["txRts", "beforeMs", "afterMs"],
+          "type": "object"
+        },
         "RxPayload": {
           "additionalProperties": false,
           "properties": {
@@ -32108,6 +32126,9 @@
             },
             "queueWaitMs": {
               "$ref": "#/definitions/DurationMs"
+            },
+            "rs485": {
+              "$ref": "#/definitions/Rs485Turnaround"
             },
             "sourceInputRef": {
               "$ref": "#/definitions/ObjectRef"
@@ -47845,6 +47866,24 @@
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
           "type": "string"
         },
+        "Rs485Turnaround": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "beforeMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": ["txRts", "beforeMs", "afterMs"],
+          "type": "object"
+        },
         "SafeInteger": {
           "maximum": 9007199254740991,
           "minimum": -9007199254740991,
@@ -48222,6 +48261,9 @@
             },
             "queueWaitMs": {
               "$ref": "#/definitions/DurationMs"
+            },
+            "rs485": {
+              "$ref": "#/definitions/Rs485Turnaround"
             },
             "sourceInputRef": {
               "$ref": "#/definitions/ObjectRef"
@@ -60751,6 +60793,24 @@
           "required": ["pageId"],
           "type": "object"
         },
+        "Rs485Turnaround": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "beforeMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": ["txRts", "beforeMs", "afterMs"],
+          "type": "object"
+        },
         "RxPayload": {
           "additionalProperties": false,
           "properties": {
@@ -61995,6 +62055,9 @@
             },
             "queueWaitMs": {
               "$ref": "#/definitions/DurationMs"
+            },
+            "rs485": {
+              "$ref": "#/definitions/Rs485Turnaround"
             },
             "sourceInputRef": {
               "$ref": "#/definitions/ObjectRef"
@@ -77127,6 +77190,24 @@
             }
           ]
         },
+        "Rs485Turnaround": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "beforeMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": ["txRts", "beforeMs", "afterMs"],
+          "type": "object"
+        },
         "RxPayload": {
           "additionalProperties": false,
           "properties": {
@@ -78623,6 +78704,9 @@
             },
             "queueWaitMs": {
               "$ref": "#/definitions/DurationMs"
+            },
+            "rs485": {
+              "$ref": "#/definitions/Rs485Turnaround"
             },
             "sourceInputRef": {
               "$ref": "#/definitions/ObjectRef"
@@ -89356,6 +89440,24 @@
           "required": ["pageId"],
           "type": "object"
         },
+        "Rs485Turnaround": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "beforeMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": ["txRts", "beforeMs", "afterMs"],
+          "type": "object"
+        },
         "RxPayload": {
           "additionalProperties": false,
           "properties": {
@@ -90853,6 +90955,9 @@
             "queueWaitMs": {
               "$ref": "#/definitions/DurationMs"
             },
+            "rs485": {
+              "$ref": "#/definitions/Rs485Turnaround"
+            },
             "sourceInputRef": {
               "$ref": "#/definitions/ObjectRef"
             },
@@ -91748,6 +91853,26 @@
         }
       },
       "title": "RpcResult"
+    },
+    "Rs485Turnaround": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "afterMs": {
+          "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+          "type": "string"
+        },
+        "beforeMs": {
+          "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+          "type": "string"
+        },
+        "txRts": {
+          "type": "boolean"
+        }
+      },
+      "required": ["txRts", "beforeMs", "afterMs"],
+      "title": "Rs485Turnaround",
+      "type": "object"
     },
     "RxPayload": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -98602,6 +98727,24 @@
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
           "type": "string"
         },
+        "Rs485Turnaround": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "beforeMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": ["txRts", "beforeMs", "afterMs"],
+          "type": "object"
+        },
         "TextEncoding": {
           "enum": [
             "utf-8",
@@ -98720,6 +98863,9 @@
         },
         "queueWaitMs": {
           "$ref": "#/definitions/DurationMs"
+        },
+        "rs485": {
+          "$ref": "#/definitions/Rs485Turnaround"
         },
         "sourceInputRef": {
           "$ref": "#/definitions/ObjectRef"
@@ -109529,6 +109675,24 @@
             }
           ]
         },
+        "Rs485Turnaround": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "beforeMs": {
+              "pattern": "^(?:1000|[1-9][0-9]{0,2}|0)$",
+              "type": "string"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": ["txRts", "beforeMs", "afterMs"],
+          "type": "object"
+        },
         "RxPayload": {
           "additionalProperties": false,
           "properties": {
@@ -111257,6 +111421,9 @@
             },
             "queueWaitMs": {
               "$ref": "#/definitions/DurationMs"
+            },
+            "rs485": {
+              "$ref": "#/definitions/Rs485Turnaround"
             },
             "sourceInputRef": {
               "$ref": "#/definitions/ObjectRef"

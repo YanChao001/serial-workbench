@@ -302,6 +302,7 @@ import type {
   RpcReply,
   RpcRequest,
   RpcResult,
+  Rs485Turnaround,
   RxPayload,
   SafeInteger,
   SerialBridgeParams,
@@ -1245,6 +1246,9 @@ export declare function validateRevokeParams(
 export declare function validateRpcReply(value: unknown): value is RpcReply;
 export declare function validateRpcRequest(value: unknown): value is RpcRequest;
 export declare function validateRpcResult(value: unknown): value is RpcResult;
+export declare function validateRs485Turnaround(
+  value: unknown,
+): value is Rs485Turnaround;
 export declare function validateRxPayload(value: unknown): value is RxPayload;
 export declare function validateSafeInteger(
   value: unknown,

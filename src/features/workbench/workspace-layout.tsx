@@ -55,7 +55,11 @@ import {
 } from "@/components/ui/popover";
 import { HistoryIcon, InfoIcon, LockKeyholeIcon } from "lucide-react";
 import type { WorkbenchLabels } from "./labels";
-import type { SendSourceMetadata } from "@/providers/host-context";
+import { useRs485 } from "./rs485-settings";
+import type {
+  SendSourceMetadata,
+  SendTurnaround,
+} from "@/providers/host-context";
 import {
   WorkbenchDialog,
   WorkbenchPanels,
@@ -2848,6 +2852,13 @@ export function WorkspaceLayout({
     readFileReceipts,
     toolLabels?.manualRecording?.title ?? "",
   );
+  const turnaround = useRs485(
+    session,
+    nativeOwnershipKey,
+    !!writableViewScope &&
+      !isClosing(session) &&
+      recording.snapshot?.phase !== "recording",
+  );
   const invoke = host.invoke;
   const pty =
     invoke &&
@@ -2906,12 +2917,23 @@ export function WorkspaceLayout({
     expectedRevision?: string,
     recordedWriteWaitMs?: string,
     source?: SendSourceMetadata,
+    rs485?: SendTurnaround,
   ) {
     if (isCapture || !session || !target) throw new Error(labels.unavailable);
     const writeWaitMs =
       recordedWriteWaitMs ??
       sendWaitMs(session.configuration, bytes.length, writeWaitMode);
     // Host admission remains authoritative for the session epoch selected here.
+    if (rs485)
+      return host.send(
+        target,
+        bytes,
+        signal,
+        writeWaitMs,
+        expectedRevision,
+        source,
+        rs485,
+      );
     if (source)
       return host.send(
         target,
@@ -4132,8 +4154,10 @@ export function WorkspaceLayout({
             key={draftKey}
             draftCaption={isCapture ? labels.unconnectedDraft : undefined}
             commandLibrary={commandLibrary}
+            turnaround={turnaround}
             draftActions={
               <>
+                {turnaround.trigger}
                 {panelHandle("send")}
                 {credential && (
                   <CredentialSendControl
@@ -4142,7 +4166,9 @@ export function WorkspaceLayout({
                       target?.id,
                       target?.sessionEpoch,
                     ])}
-                    destination={credentialDestination}
+                    destination={
+                      turnaround.enabled ? undefined : credentialDestination
+                    }
                     credential={{
                       save: credential.save,
                       send: (intent, signal) =>
@@ -4158,7 +4184,11 @@ export function WorkspaceLayout({
                   <ManualRecordingControls
                     labels={toolLabels.manualRecording}
                     recording={recording}
-                    available={!!recordingScope && !!historyDestination}
+                    available={
+                      !turnaround.enabled &&
+                      !!recordingScope &&
+                      !!historyDestination
+                    }
                     onReview={(definition, trigger) => {
                       showDialog("commandSequence", trigger);
                       const revision = ++recordingRevision.current;
@@ -4277,13 +4307,23 @@ export function WorkspaceLayout({
             }
             sendRemap={sendRules}
             onClearSendRemap={() => setAppliedSend(undefined)}
-            onSend={(bytes, signal, source, expectedRevision) =>
-              submitManualBytes(
-                bytes,
-                signal,
-                expectedRevision ?? (source ? session?.revision : undefined),
-                source,
-              )
+            onSend={(bytes, signal, source, expectedRevision, rs485) =>
+              rs485
+                ? submitBytes(
+                    bytes,
+                    signal,
+                    expectedRevision,
+                    undefined,
+                    source,
+                    rs485,
+                  )
+                : submitManualBytes(
+                    bytes,
+                    signal,
+                    expectedRevision ??
+                      (source ? session?.revision : undefined),
+                    source,
+                  )
             }
             onSendFile={
               onSendFile &&

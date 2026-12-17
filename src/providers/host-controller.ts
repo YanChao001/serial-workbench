@@ -45,7 +45,7 @@ import {
 import { matchesOperationUpdate, sameTarget } from "@/lib/host-target";
 import { isOperationTerminal } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
-import type { SendSourceMetadata } from "./host-context";
+import type { SendSourceMetadata, SendTurnaround } from "./host-context";
 import {
   hasPendingBrowserFile,
   hasPendingBrowserSequence,
@@ -2523,6 +2523,7 @@ export function createHostWorkspace(
     writeWaitMs?: string,
     expectedRevision?: string,
     source?: SendSourceMetadata,
+    rs485?: SendTurnaround,
   ) {
     const session = sessionById(target.id);
     if (
@@ -2544,6 +2545,7 @@ export function createHostWorkspace(
         params: {
           bytesBase64: bytesToBase64(bytes),
           writeWaitMs: writeWaitMs ?? session.configuration.writeWaitMs,
+          ...(rs485 && { rs485 }),
           ...(source && {
             sourceText: source.sourceText,
             transforms: source.transforms,

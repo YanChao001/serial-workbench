@@ -80,6 +80,7 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 
+export type SendTurnaround = NonNullable<TxParams["rs485"]>;
 export type SendSourceMetadata = Required<
   Pick<TxParams, "sourceText" | "transforms">
 >;
@@ -425,6 +426,7 @@ export type HostContextValue = {
     writeWaitMs?: string,
     expectedRevision?: string,
     source?: SendSourceMetadata,
+    rs485?: SendTurnaround,
   ): Promise<Operation>;
   takeover?(
     target: Target,

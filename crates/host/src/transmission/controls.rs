@@ -632,6 +632,40 @@ impl TransmissionService {
         let _ = session.source.fail(error.clone());
         let _ = self.devices.persist(session).await;
     }
+    pub(super) async fn wait_control_delay(
+        &self,
+        accepted: &AcceptedCall,
+        token: &ControlToken,
+        runtime: &Runtime,
+        end: u64,
+    ) -> HostResult<()> {
+        let mut grants = self.devices.inner.auth.subscribe_changes();
+        loop {
+            if token.cancelled.load(Ordering::SeqCst) {
+                return Err(cancelled());
+            }
+            self.require_token(accepted, token).await?;
+            self.check_lease(runtime, accepted)?;
+            if self.now() >= end {
+                return Ok(());
+            }
+            let wake_at = runtime
+                .lease
+                .lock()
+                .map_err(|_| invalid())?
+                .as_ref()
+                .filter(|lease| accepted.call.lease_id.as_ref() == Some(&lease.lease_id))
+                .map_or(end, |lease| end.min(lease.expires_at_mono_ns.get()));
+            tokio::select! {
+                _ = token.wake.notified() => {},
+                _ = runtime.changed.notified() => {},
+                _ = grants.changed() => {},
+                _ = self.devices.inner.auth.wait_grant_expiry(token.grant_stamp.as_ref()) => {},
+                _ = crate::clock::wait_until(self.devices.inner.clock.as_ref(), wake_at) => {},
+            }
+        }
+    }
+
     async fn break_signal(
         &self,
         accepted: &AcceptedCall,
@@ -673,38 +707,10 @@ impl TransmissionService {
                 .lock()
                 .map_err(|_| invalid())?
                 .control_state = ControlState::Asserted;
-            let mut grants = self.devices.inner.auth.subscribe_changes();
-            loop {
-                if token.cancelled.load(Ordering::SeqCst) {
-                    interruption = Some(cancelled());
-                    break;
-                }
-                if let Err(error) = self.require_token(accepted, token).await {
-                    interruption = Some(error);
-                    break;
-                }
-                if let Err(error) = self.check_lease(runtime, accepted) {
-                    interruption = Some(error);
-                    break;
-                }
-                if self.now() >= end {
-                    break;
-                }
-                let wake_at = runtime
-                    .lease
-                    .lock()
-                    .map_err(|_| invalid())?
-                    .as_ref()
-                    .filter(|lease| accepted.call.lease_id.as_ref() == Some(&lease.lease_id))
-                    .map_or(end, |lease| end.min(lease.expires_at_mono_ns.get()));
-                tokio::select! {
-                    _ = token.wake.notified() => {},
-                    _ = runtime.changed.notified() => {},
-                    _ = grants.changed() => {},
-                    _ = self.devices.inner.auth.wait_grant_expiry(token.grant_stamp.as_ref()) => {},
-                    _ = crate::clock::wait_until(self.devices.inner.clock.as_ref(), wake_at) => {},
-                }
-            }
+            interruption = self
+                .wait_control_delay(accepted, token, runtime, end)
+                .await
+                .err();
         }
         session
             .snapshot

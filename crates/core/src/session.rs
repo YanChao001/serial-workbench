@@ -619,7 +619,41 @@ pub struct TxDispatchWindow {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Rs485Turnaround {
+    pub tx_rts: bool,
+    #[serde(deserialize_with = "turnaround_delay")]
+    #[schemars(schema_with = "turnaround_delay_schema")]
+    #[specta(type=U64)]
+    pub before_ms: U64,
+    #[serde(deserialize_with = "turnaround_delay")]
+    #[schemars(schema_with = "turnaround_delay_schema")]
+    #[specta(type=U64)]
+    pub after_ms: U64,
+}
+
+fn turnaround_delay<'de, D: serde::Deserializer<'de>>(d: D) -> Result<U64, D::Error> {
+    let delay = U64::deserialize(d)?;
+    if delay.get() > 1000 {
+        return Err(serde::de::Error::custom("RS-485 delay exceeds 1000 ms"));
+    }
+    Ok(delay)
+}
+
+fn turnaround_delay_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({"type": "string", "pattern": crate::identity::decimal_pattern(1000, 0)})
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TxParams {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "Rs485Turnaround")]
+    #[specta(type=Rs485Turnaround, optional)]
+    pub rs485: Option<Rs485Turnaround>,
     #[serde(deserialize_with = "tx_bytes")]
     #[schemars(schema_with = "tx_bytes_schema")]
     #[specta(type=Bytes)]

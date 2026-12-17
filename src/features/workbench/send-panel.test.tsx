@@ -1785,6 +1785,42 @@ function holdSendFixture() {
   };
 }
 
+it("reports unconfirmed direction even if all bytes reached the driver", async () => {
+  const { full, wait, props } = holdSendFixture();
+  if (full.result?.kind !== "tx") throw new Error("Expected TX receipt");
+  wait.mockResolvedValue({
+    ...full,
+    state: "unknown",
+    result: {
+      kind: "tx",
+      value: {
+        ...full.result.value,
+        backendError: {
+          code: "CONTROL_UNKNOWN",
+          message: "RTS not confirmed",
+          retryable: false,
+        },
+      },
+    },
+  });
+  render(
+    <SendPanel
+      {...props}
+      turnaround={{
+        enabled: true,
+        params: { txRts: true, beforeMs: "0", afterMs: "0" },
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  const receipt = await openReceipt();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    labels.controlUnknown,
+  );
+  expect(receipt).toHaveTextContent(labels.unknown);
+  expect(receipt).toHaveTextContent(labels.accepted);
+});
+
 it("repeats only after complete Host settlement and stops on a partial write", async () => {
   vi.useFakeTimers();
   try {
