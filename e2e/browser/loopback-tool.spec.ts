@@ -38,6 +38,23 @@ async function openLoopback(page: Page, title: string) {
   return { dialog, menu };
 }
 
+const exportRounds = (page: Page) =>
+  page.getByRole("button", { name: "Export rounds (JSON)", exact: true });
+
+async function downloadSeries(page: Page) {
+  await exportRounds(page).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  const files = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports,
+  );
+  expect(files[0]!.name).toBe("loopback-series.json");
+  return JSON.parse(files[0]!.content) as unknown;
+}
+
 const starts = (page: Page) =>
   page.evaluate(
     (id) =>
@@ -187,6 +204,41 @@ test("virtual loopback runs three independent rounds from one explicit start", a
   await expect(
     dialog.getByText("Run ab1234567890cdf1 · Seed 1 · 64 B per frame"),
   ).toBeVisible();
+  await rounds.fill("5");
+  await dialog.getByRole("spinbutton", { name: "Frame count" }).fill("2");
+  const exported = await downloadSeries(page);
+  expect(exported).toMatchObject({
+    schemaVersion: 1,
+    source: "virtual_echo",
+    plannedRounds: 3,
+    completedRounds: 3,
+    complete: true,
+    settings: {
+      frameBytes: 64,
+      count: 4,
+      seed: 1,
+      timeoutMs: 500,
+      intervalSeconds: 0,
+    },
+    totals: { sentBytes: 768, bitErrors: 0, comparedBits: 4608 },
+    rounds: ["ab1234567890cdef", "ab1234567890cdf0", "ab1234567890cdf1"].map(
+      (runTag, index) => ({
+        operationId:
+          index === 0 ? "fixture-loopback" : "fixture-loopback-" + (index + 1),
+        runTag,
+        elapsedMs: expect.any(Number),
+        sentBytes: 256,
+        bitErrors: 0,
+        comparedBits: 1536,
+        latencyMs: 5,
+        throughputBytesPerSecond: 12800,
+      }),
+    ),
+  });
+  expect(exported).toHaveProperty(
+    "rounds.0.rssBytes",
+    observations.hostMetrics.rssBytes,
+  );
   const calls = await starts(page);
   expect(calls).toHaveLength(3);
   expect(new Set(calls.map((call) => call.requestId)).size).toBe(3);
@@ -226,6 +278,7 @@ test("virtual loopback stops between rounds and can restart with a shorter inter
   await expect(
     dialog.getByText("Waiting 60 s before round 2."),
   ).toBeInViewport();
+  await expect(exportRounds(page)).toBeHidden();
   await expect(start).toBeFocused();
   await expect(start).toBeDisabled();
   await page.keyboard.press("Space");
@@ -248,6 +301,17 @@ test("virtual loopback stops between rounds and can restart with a shorter inter
 
   await expect(complete).toBeHidden();
   await interval.fill("1");
+  await exportRounds(page).scrollIntoViewIfNeeded();
+  await expect(exportRounds(page)).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("partial-series.png") });
+  expect(await downloadSeries(page)).toMatchObject({
+    plannedRounds: 2,
+    completedRounds: 1,
+    complete: false,
+    settings: { intervalSeconds: 60 },
+    totals: { sentBytes: 256, bitErrors: 0, comparedBits: 1536 },
+    rounds: [{ operationId: "fixture-loopback", runTag: "ab1234567890cdef" }],
+  });
   await start.click();
   await expect(dialog.getByText(/Rounds completed 2 \/ 2/)).toBeVisible();
   await expect(complete).toBeVisible();

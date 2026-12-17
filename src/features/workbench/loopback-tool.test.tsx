@@ -10,10 +10,13 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import type { Operation } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
+import { saveTextExport } from "@/lib/tauri";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { operation } from "./test-fixtures";
+
+vi.mock("@/lib/tauri", () => ({ saveTextExport: vi.fn() }));
 
 const queued: Operation = {
   ...operation(),
@@ -120,6 +123,7 @@ function setup(
 
 afterEach(() => {
   cleanup();
+  vi.mocked(saveTextExport).mockReset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -357,6 +361,42 @@ it("keeps the series running after metrics permission is denied without repeatin
   await screen.findByText("Rounds completed 3 / 3");
   expect(screen.getByText(en["loopback.noMemorySamples"])).toBeVisible();
   expect(access.metrics).toHaveBeenCalledOnce();
+});
+
+it("exports verified rounds without filling missing RSS or repeating writes on retry", async () => {
+  const { access } = seriesSetup();
+  access.metrics.mockRejectedValueOnce({ code: "PERMISSION_DENIED" });
+  const pending = pendingReply<string | null>();
+  const save = vi
+    .mocked(saveTextExport)
+    .mockReturnValueOnce(pending.promise)
+    .mockRejectedValueOnce(new Error("disk"))
+    .mockResolvedValueOnce("loopback-series.json");
+  fireEvent.click(start());
+  const button = await screen.findByRole("button", {
+    name: en["loopback.exportRounds"],
+  });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(save).toHaveBeenCalledOnce();
+  expect(JSON.parse(save.mock.calls[0]![1])).toMatchObject({
+    totals: { sentBytes: 192, comparedBits: 1152, bitErrors: 12 },
+    rounds: [1, 2, 3].map((index) => ({
+      operationId: "round-" + index,
+      rssBytes: null,
+    })),
+  });
+  await act(async () => pending.resolve(null));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(button);
+  await screen.findByText(en["loopback.exportFailed"]);
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(save).toHaveBeenCalledTimes(3);
+  expect(save.mock.calls[2]).toEqual(save.mock.calls[0]);
+  expect(access.invoke).toHaveBeenCalledTimes(3);
 });
 
 it("never queues slow observations or attaches their replies to another series", async () => {

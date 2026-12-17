@@ -2380,6 +2380,8 @@ export const zhCN = {
   "loopback.seriesHint":
     "逐轮核对报告后再启动下一轮。关闭面板后不再启动新一轮，已受理的任务仍可继续执行。",
   "loopback.roundProgress": "已完成 {done} / {total} 轮",
+  "loopback.exportRounds": "导出轮次（JSON）",
+  "loopback.exportFailed": "无法导出自检结果。",
   "loopback.roundSummary":
     "已完成轮次 · 发送 {bytes} B · 误码 {errors} / {bits} 位",
   "loopback.memoryTrend":
