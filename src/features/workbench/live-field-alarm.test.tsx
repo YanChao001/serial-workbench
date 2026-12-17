@@ -302,6 +302,29 @@ it("uses the sampled event for a single tray request, keeps logging and drops la
   expect(screen.getByRole("listitem")).toHaveTextContent("Frame 4");
 });
 
+it("describes the same retained window that the alarm file exports", async () => {
+  const { start, send } = fixture(false);
+  fireEvent.click(start);
+  send(1, true);
+  const button = screen.getByRole("button", { name: "Export alarm events" });
+  expect(button).toHaveAccessibleDescription(/Stopping clears/);
+  send(5, true);
+  send(6, false, true);
+  expect(button).toHaveAccessibleDescription(/latest 2 events.*omitted: 4/);
+  vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  const report: unknown = JSON.parse(
+    vi.mocked(saveTextExport).mock.lastCall![1],
+  );
+  expect(report).toMatchObject({
+    total: 6,
+    dropped: 4,
+    events: [{ index: 5 }, { index: 6 }],
+  });
+});
+
 it("keeps separate tray outcomes on retained events and snapshots them in export order", async () => {
   const clock = vi.spyOn(performance, "now").mockReturnValue(1);
   vi.mocked(presentBackgroundRuleAlert)

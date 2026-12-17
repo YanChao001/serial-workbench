@@ -4177,6 +4177,10 @@ export const en = {
   "workbench.alarm.soundUnavailable":
     "Sound unavailable. Alarm events are still recorded.",
   "workbench.alarm.export": "Export alarm events",
+  "workbench.alarm.exportAll":
+    "Export before stopping. Stopping clears the event list.",
+  "workbench.alarm.exportPartial":
+    "Export before stopping. Only the latest {retained} events are included. Earlier events omitted: {dropped}.",
   "workbench.alarm.events": "Alarm events",
   "workbench.alarm.active": "Alarm",
   "workbench.alarm.recovered": "Recovered",
