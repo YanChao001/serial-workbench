@@ -16,6 +16,7 @@ import {
 } from "./endpoint.ts";
 // Never hold the shared push lock for a receiver-controlled delay.
 // An unrecognised value still stops retries, without exposing raw headers.
+const retryable = [408, 429, 500, 502, 503, 504];
 function retryDelay(value: string) {
   if (/^\d+$/.test(value)) {
     const seconds = Number(value);
@@ -29,6 +30,9 @@ function retryDelay(value: string) {
 export const register: NodeRegister = (context) => {
   // The operator supplies one non-secret endpoint when starting the Host.
   const endpoint = process.env.SWB_HTTP_PUSH_URL;
+  // One approved receiver per activation, shared by all session actions.
+  let retryUntil = 0;
+  const remaining = () => Math.ceil((retryUntil - performance.now()) / 1000);
   const handler =
     (preview: boolean): NodeActionHandler =>
     async (call, task) => {
@@ -72,6 +76,9 @@ export const register: NodeRegister = (context) => {
         };
         task.signal.throwIfAborted();
         if (!lock) return { ...receipt, outcome: "busy" };
+        const wait = remaining();
+        if (!preview && wait > 0)
+          return { ...receipt, outcome: "cooldown", retryAfterSeconds: wait };
         const read = (count: number) =>
           task.streams.read({
             sessionId,
@@ -144,8 +151,10 @@ export const register: NodeRegister = (context) => {
           events,
         });
         const key = createHash("sha256").update(body).digest("hex");
-        if (preview)
+        if (preview) {
+          const seconds = remaining();
           return {
+            ...(seconds > 0 ? { retryAfterSeconds: seconds } : {}),
             ...receipt,
             outcome: "preview",
             hasMore: page.hasMore,
@@ -155,6 +164,7 @@ export const register: NodeRegister = (context) => {
               byteCount: size,
             },
           };
+        }
         if (batch && (key !== batch.sha256 || size !== batch.byteCount))
           return gap();
         for (let attempt = 0; attempt <= retries; attempt++) {
@@ -174,6 +184,7 @@ export const register: NodeRegister = (context) => {
           receipt.attempts++;
           receipt.status = 0;
           let retryAfter: string | null = null;
+          let seconds: number | undefined;
           try {
             const response = await fetch(endpoint, {
               method: "POST",
@@ -187,6 +198,11 @@ export const register: NodeRegister = (context) => {
             });
             receipt.status = response.status;
             retryAfter = response.headers.get("retry-after");
+            // Record the deadline before cancellation can discard the caller's result.
+            if (retryAfter !== null && retryable.includes(receipt.status)) {
+              seconds = retryDelay(retryAfter);
+              if (seconds) retryUntil = performance.now() + seconds * 1000;
+            }
             await response.body?.cancel().catch(() => {});
           } catch {
             task.signal.throwIfAborted();
@@ -194,10 +210,9 @@ export const register: NodeRegister = (context) => {
           task.signal.throwIfAborted();
           if (receipt.status >= 200 && receipt.status < 300)
             return { ...receipt, ...consumed, outcome: "delivered" };
-          if (![0, 408, 429, 500, 502, 503, 504].includes(receipt.status))
+          if (receipt.status !== 0 && !retryable.includes(receipt.status))
             break;
           if (retryAfter !== null) {
-            const seconds = retryDelay(retryAfter);
             if (seconds === undefined) break;
             if (seconds > 0)
               return {

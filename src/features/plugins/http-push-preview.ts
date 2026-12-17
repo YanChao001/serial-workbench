@@ -6,11 +6,22 @@ import {
   type PushBatch,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
 
+export function retrySeconds(value: unknown) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)
+    throw new Error("Invalid receiver delay");
+  return value;
+}
+
 export const previewPages = 8;
 export type RxPreview = { batch: PushBatch; rxCount: number; hasMore: boolean };
 
 type ScanResult =
-  | { outcome: "preview"; cursor: string; preview: RxPreview }
+  | {
+      outcome: "preview";
+      cursor: string;
+      preview: RxPreview;
+      retryAfterSeconds?: number;
+    }
   | { outcome: "empty"; cursor: string; hasMore: boolean }
   | { outcome: "gap" | "busy" };
 
@@ -59,6 +70,13 @@ export async function findRxBatch(
       rxCount > batch.byteCount
     )
       throw new Error("Invalid RX page");
-    return { outcome, cursor, preview: { batch, rxCount, hasMore } };
+    return {
+      outcome,
+      cursor,
+      preview: { batch, rxCount, hasMore },
+      ...(report.retryAfterSeconds === undefined
+        ? {}
+        : { retryAfterSeconds: retrySeconds(report.retryAfterSeconds) }),
+    };
   }
 }

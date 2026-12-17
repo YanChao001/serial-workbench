@@ -30,7 +30,9 @@ const server = createServer(async (request, response) => {
       key: request.headers["idempotency-key"],
       body: Buffer.concat(chunks),
     });
-    response.writeHead(requests.length === 1 ? 503 : 204).end();
+    if (requests.length >= 3)
+      response.writeHead(429, { "Retry-After": "60" }).end();
+    else response.writeHead(requests.length === 1 ? 503 : 204).end();
   } catch {
     requests.push(null);
     response.destroy();
@@ -74,10 +76,11 @@ try {
   await closed;
 }
 
-assert.equal(requests.length, 2);
-const [first, retry] = requests;
+assert.equal(requests.length, 3);
+const [first, retry, limited] = requests;
 assert.ok(first);
 assert.deepEqual(retry, first);
+assert.deepEqual(limited, first);
 assert.equal(first.method, "POST");
 assert.equal(first.path, "/rx");
 assert.equal(first.key, createHash("sha256").update(first.body).digest("hex"));
@@ -89,5 +92,5 @@ const received = Buffer.concat(
 );
 assert.deepEqual(received, Buffer.from("SWB-HTTP-test"));
 console.log(
-  "HTTP push verified 503 → 204 with identical body and idempotency key",
+  "HTTP push verified 503 → 204 with identical body and idempotency key, then 429 and no further POST",
 );

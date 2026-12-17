@@ -10,10 +10,19 @@ const previewId = "swb.market.http-push.preview";
 const batch = { endEventSeq: "3", sha256: "a".repeat(64), byteCount: 3 };
 
 function receipt(
-  outcome: "preview" | "delivered" | "failed" | "noResponse" | "empty" | "gap",
+  outcome:
+    | "preview"
+    | "delivered"
+    | "failed"
+    | "noResponse"
+    | "empty"
+    | "gap"
+    | "cooldown",
   cursor = "1",
+  retryAfterSeconds?: number,
 ) {
   const [attempts, status] = {
+    cooldown: [0, 0],
     empty: [0, 0],
     preview: [0, 0],
     delivered: [1, 204],
@@ -26,7 +35,7 @@ function receipt(
       outcome: outcome === "noResponse" ? "failed" : outcome,
       attempts,
       status,
-      rxCount: outcome === "empty" ? 0 : 1,
+      rxCount: outcome === "empty" || outcome === "cooldown" ? 0 : 1,
       nextEventSeq:
         outcome === "delivered"
           ? batch.endEventSeq
@@ -34,7 +43,7 @@ function receipt(
             ? String(BigInt(cursor) + 1n)
             : cursor,
       hasMore: true,
-      ...(outcome === "failed" ? { retryAfterSeconds: 60 } : {}),
+      retryAfterSeconds,
       ...(outcome === "preview" ? { batch } : {}),
     }),
   );
@@ -85,7 +94,7 @@ async function openPush(page: Page, language: "zh" | "en") {
     (entry) => entry.actionId === previewId,
   );
   if (!action || !preview) throw new Error("Missing HTTP push actions");
-  expect(manifest.version).toBe("0.4.0");
+  expect(manifest.version).toBe("0.5.0");
   const archiveSha256 = "e".repeat(64);
   const verifiedSource = {
     source: "Workbench",
@@ -224,7 +233,7 @@ test("HTTP push requires consent per batch and advances only after delivery", as
 
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),
-    receipt("failed"),
+    receipt("failed", "1", 60),
   );
   await consent.check();
   await send.click();
@@ -270,6 +279,54 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(send).toBeDisabled();
   await expect(panel).not.toContainText("More events follow this batch");
   expect(await calls()).toEqual([preview, post, post, post]);
+});
+
+test("receiver cooldown survives a fresh preview and a competing send", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const panel = await openPush(page, "en");
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  const timer = panel.getByRole("timer");
+  const first = panel.getByLabel("First event");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("preview", "1", 60),
+  );
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await expect(timer).toContainText("Retry available in 60 s");
+  await expect(consent).toBeDisabled();
+  await expect(send).toBeDisabled();
+  await page.clock.fastForward(61000);
+  await expect(timer).toHaveCount(0);
+  await expect(consent).not.toBeChecked();
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+  ]);
+
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("cooldown", "1", 30),
+  );
+  await consent.check();
+  await send.click();
+  await expect(timer).toContainText("Retry available in 30 s");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await expect(send).toBeDisabled();
+  await page.clock.fastForward(31000);
+  await expect(timer).toHaveCount(0);
+  await expect(first).toHaveValue("1");
+  await expect(panel).toContainText(batch.sha256);
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+    actionId,
+  ]);
 });
 
 test("a retry gap retires consent but preserves the sent batch key for reconciliation", async ({
