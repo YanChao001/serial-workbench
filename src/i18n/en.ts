@@ -2551,6 +2551,7 @@ export const en = {
   "scriptDebug.confirm": "Confirm script debugging",
   "scriptDebug.start": "Start debugging",
   "scriptDebug.breakpoints": "Breakpoints",
+  "scriptDebug.clearBreakpoints": "Clear all breakpoints",
   "scriptDebug.toggle": "Toggle breakpoint at cursor",
   "scriptDebug.remove": "Remove breakpoint on line {line}",
   "scriptDebug.line": "Line {line}",

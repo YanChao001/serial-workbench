@@ -345,7 +345,7 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 运行 `node --test scripts/node-backend-cancellation.test.mjs scripts/trusted-script-worker.test.mjs scripts/product-automation.test.mjs` 复查生产 Node 启动器、相邻任务、栈帧、取消和签名归档。在 `node-backend-cancellation.test.mjs` 中核对生产调试器从第 7 行进入 `compute`，查看调用者后拒绝旧版本，单步越过嵌套调用停在第 5 行，`count` 为 16。单步退出回到第 8 行，继续前脚本没有读取 Raw，继续后只读一次，取消路径不读取。固定原生运行时用 [AUTO-01 签名 Host 命令](#用户脚本运行auto-01) 复验普通脚本、实际暂停中独立业务身份读取 Raw、取消及撤权后的 worker 回收。运行 `cargo test --locked -p serial-workbench-host --lib queued_debug_snapshot_requires_its_business_actor_at_delivery`，核对已经排队的快照在业务撤权后返回拒绝。外部语言按 M5 对应运行时另验。
 
-运行 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts e2e/browser/loopback-tool.spec.ts --workers=1`，保存英文宽窗及中文窄窗的无头画面。检查行号和键盘断点、确切源码和断点确认、切换调用帧、源码定位、等待与焦点移交。窄窗重开后保持当前任务可停止，撤权或实际终态到达后丢弃迟到的变量和调用栈。
+运行 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts e2e/browser/loopback-tool.spec.ts --workers=1`，保存英文宽窗及中文窄窗的无头画面。单个断点用空格移除，两个及以上可用回车「清除全部断点」。两种操作都应将焦点送回源码，保留文本和光标，不提交任务。重新设点后核对确切源码和断点确认、切换调用帧、源码定位、等待与焦点移交。窄窗重开后保持当前任务可停止，撤权或实际终态到达后丢弃迟到的变量和调用栈。
 
 ## 有序会话钩子
 

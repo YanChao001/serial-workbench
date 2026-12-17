@@ -548,12 +548,28 @@ export default function TrustedScriptTool({
                     variant="outline"
                     disabled={editorLocked}
                     aria-label={t("scriptDebug.remove", { line })}
-                    onClick={() => toggleBreakpoint(line)}
+                    onClick={() => {
+                      toggleBreakpoint(line);
+                      sourceField.current?.focus();
+                    }}
                   >
                     {t("scriptDebug.line", { line })}{" "}
                     <span aria-hidden="true">×</span>
                   </Button>
                 ))}
+                {draft.breakpoints.length > 1 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={editorLocked}
+                    onClick={() => {
+                      update({ ...draft, breakpoints: [] });
+                      sourceField.current?.focus();
+                    }}
+                  >
+                    {t("scriptDebug.clearBreakpoints")}
+                  </Button>
+                )}
                 {draft.breakpoints.length === 32 && (
                   <p className="text-xs text-muted-foreground">
                     {t("scriptDebug.limit")}
