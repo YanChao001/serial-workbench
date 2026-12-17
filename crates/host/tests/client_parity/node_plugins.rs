@@ -10,6 +10,9 @@ mod reference_theme;
 #[path = "reference_statistics.rs"]
 mod reference_statistics;
 
+#[path = "esp_backtrace.rs"]
+mod esp_backtrace;
+
 #[path = "protocol_learning.rs"]
 mod protocol_learning;
 
