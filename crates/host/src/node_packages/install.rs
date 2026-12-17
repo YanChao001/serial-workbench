@@ -379,21 +379,50 @@ impl NodePackageInstaller {
         )
     }
 
-    /// 首次接线在 Host 独占 profile、对外服务前执行。
+    /// 仅在 Host 独占 profile、对外服务前复用本轮已校验的安装清单。
+    pub(super) fn provision_bundles(
+        &self,
+        bundles: &[product::ProductPackage],
+        limits: &NodePackageLimits,
+        cancel: &AtomicBool,
+    ) -> HostResult<()> {
+        let mut first_error = None;
+        let mut state = Self::load(&self.store)?;
+        for bundle in bundles {
+            if let Err(error) = self.provision_one(bundle, limits, cancel, &mut state) {
+                first_error.get_or_insert(error);
+                // 暂存或 CAS 失败可能留下未提交的内存变更。后续包只能使用持久化版本。
+                match Self::load(&self.store) {
+                    Ok(committed) => state = committed,
+                    Err(_) => break,
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+
+    #[cfg(test)]
     pub(super) fn provision_bundled_package(
         &self,
         bundle: &product::ProductPackage,
         limits: &NodePackageLimits,
         cancel: &AtomicBool,
     ) -> HostResult<()> {
+        self.provision_bundles(std::slice::from_ref(bundle), limits, cancel)
+    }
+
+    fn provision_one(
+        &self,
+        bundle: &product::ProductPackage,
+        limits: &NodePackageLimits,
+        cancel: &AtomicBool,
+        state: &mut (U64, InstallDocument),
+    ) -> HostResult<()> {
         let marker = Id::try_from(bundle.marker)?;
         let control = Control::new(cancel, limits.timeout)?;
         control.check()?;
-        let snapshot = self.snapshot()?;
-        let installed = snapshot
-            .packages
-            .iter()
-            .find(|package| &package.manifest.id == bundle.id());
+        let (revision, document) = state;
+        let installed = document.packages.get(bundle.id().as_str());
         let provisioned = self.store.read_document(&marker)?.is_some();
         let upgrade = if provisioned {
             let Some(previous) = installed.filter(|package| {
@@ -425,11 +454,14 @@ impl NodePackageInstaller {
         }) {
             return Ok(());
         }
-        self.install_authorized(
+        let control = Control::new(cancel, limits.timeout)?;
+        control.check()?;
+        verified.manifest().validate_usb_dfu_installation()?;
+        let receipt = self.install_loaded(
             verified,
-            snapshot.revision,
+            (*revision, document),
             limits,
-            cancel,
+            control,
             InstallLifecycle {
                 authorize: || Ok(()),
                 before_commit: || Ok(()),
@@ -438,6 +470,7 @@ impl NodePackageInstaller {
             },
             |_, _| Ok(()),
         )?;
+        *revision = receipt.revision;
         Ok(())
     }
 
@@ -451,7 +484,7 @@ impl NodePackageInstaller {
             impl FnMut() -> HostResult<G>,
             impl FnMut() -> HostResult<()>,
         >,
-        mut report: impl FnMut(u64, u64) -> HostResult<()>,
+        report: impl FnMut(u64, u64) -> HostResult<()>,
     ) -> HostResult<NodePackageInstallReceipt> {
         let control = Control::new(cancel, limits.timeout)?;
         control.check()?;
@@ -463,6 +496,28 @@ impl NodePackageInstaller {
         if revision != expected_revision {
             return Err(conflict());
         }
+        self.install_loaded(
+            package,
+            (revision, &mut document),
+            limits,
+            control,
+            lifecycle,
+            report,
+        )
+    }
+
+    fn install_loaded<G>(
+        &self,
+        package: VerifiedNodePackage,
+        (revision, document): (U64, &mut InstallDocument),
+        limits: &NodePackageLimits,
+        control: Control<'_>,
+        mut lifecycle: InstallLifecycle<
+            impl FnMut() -> HostResult<G>,
+            impl FnMut() -> HostResult<()>,
+        >,
+        mut report: impl FnMut(u64, u64) -> HostResult<()>,
+    ) -> HostResult<NodePackageInstallReceipt> {
         let previous = document.packages.get(package.manifest().id.as_str());
         if let Some(digest) = &lifecycle.product_upgrade
             && !previous.is_some_and(|installed| {

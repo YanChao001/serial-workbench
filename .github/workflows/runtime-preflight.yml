@@ -567,6 +567,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts/runtime-preflight
+          cargo test --locked -p serial-workbench-host --test ipc_security actual_host_process_holds_profile_and_transfers_bootstrap_only_over_pipe -- --exact \
+            | tee artifacts/runtime-preflight/host-process-startup.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/host-process-startup.log
+          cargo test --locked -p serial-workbench-host --lib node_packages::product::tests::bundled_startup_ -- --test-threads=1 --nocapture 2>&1 \
+            | tee artifacts/runtime-preflight/host-bundled-startup.log
+          grep -F 'test result: ok. 2 passed; 0 failed' artifacts/runtime-preflight/host-bundled-startup.log
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1 \
               | tee artifacts/runtime-preflight/tool-handoff-linux-owner.log
@@ -861,6 +867,7 @@ jobs:
           path: |
             artifacts/runtime-preflight/**/suite.json
             artifacts/runtime-preflight/session-tx.log
+            artifacts/runtime-preflight/host-*-startup.log
             artifacts/runtime-preflight/tool-handoff-*.log
             artifacts/runtime-preflight/dfu-regression.log
             artifacts/runtime-preflight/openocd-regression.log
