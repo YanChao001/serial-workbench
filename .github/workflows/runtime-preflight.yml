@@ -813,7 +813,7 @@ jobs:
           mkdir -p artifacts/runtime-preflight
           pnpm plugin-sdk:fixture
           failed=0
-          node --test scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/websocket-transport.test.mjs scripts/mqtt-transport.test.mjs scripts/http-push.test.mjs \
+          node --test scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/websocket-transport.test.mjs scripts/mqtt-transport.test.mjs scripts/http-push.test.mjs scripts/scpi-identity.test.mjs \
             2>&1 | tee artifacts/runtime-preflight/remote-serial-protocols.log || failed=1
           check_case() {
             local name="$1" test_name="$2"
@@ -825,6 +825,8 @@ jobs:
           }
           node scripts/test-mqtt-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-mqtt.log || failed=1
           node scripts/test-http-push-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
+          pnpm exec esbuild packages/plugin-sdk/examples/reference-scpi-identity/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=.cache/plugin-sdk/examples/reference-scpi-identity/main.mjs
+          check_case scpi-identity node_plugins::scpi_identity::host_scpi_identity_reads_only_confirmed_exchange --test client_parity || failed=1
           check_case tcp dispatch::tests::native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes --lib || failed=1
           check_case tcp-listen node_transport::native_node_dynamic_transport_listens_for_one_peer_per_generation --test client_parity || failed=1
           check_case rfc2217 node_transport::native_node_dynamic_transport_bundled_rfc2217_requires_confirmed_serial_settings --test client_parity || failed=1

@@ -101,3 +101,48 @@ pub(super) async fn local_action(
     }));
     settled
 }
+
+pub(super) async fn denied(fixture: &Fixture, target: &Target, action: &str, params: Value) {
+    let call = fixture.call(&fixture.client, target, action, params);
+    let reply = fixture
+        .client
+        .request(RpcRequest::Invoke(call))
+        .await
+        .unwrap();
+    assert!(
+        matches!(&reply, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"),
+        "{reply:?}"
+    );
+}
+
+pub(super) async fn wait_for_rx(
+    fixture: &Fixture,
+    raw: &serial_workbench_client::RawConnection,
+    session: &Target,
+    byte_end: usize,
+) -> StreamReadResult {
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let query = fixture.query_call(
+                &fixture.client,
+                session,
+                "stream.read",
+                json!({"sessionId":session.id,"sessionEpoch":session.session_epoch,
+                       "startEventSeq":"1","maxEvents":"16","maxBytes":"65536"}),
+            );
+            let RpcResult::Query(QueryResult::StreamRead(page)) =
+                success(raw.request(RpcRequest::Query(query)).await.unwrap())
+            else {
+                panic!("Expected raw stream")
+            };
+            if page.events.iter().any(|event| {
+                matches!(&event.payload, RawPayload::Rx(rx) if rx.byte_end.get() == byte_end as u64)
+            }) {
+                break page;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("Expected controlled RX")
+}

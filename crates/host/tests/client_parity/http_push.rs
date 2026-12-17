@@ -1,24 +1,12 @@
 //! HTTP 推送只使用脚本创建的环回接收端及 Virtual Echo 的合成数据。
 use super::*;
 use crate::lan_route::open_virtual_echo;
+use local_example::{denied, wait_for_rx};
 
 const PACKAGE: &str = "swb.market.http-push";
 const PREVIEW: &str = "swb.market.http-push.preview";
 const POST: &str = "swb.market.http-push.post";
 const PAYLOAD: &[u8] = b"SWB-HTTP-test";
-
-async fn denied(fixture: &Fixture, target: &Target, action: &str, params: Value) {
-    let call = fixture.call(&fixture.client, target, action, params);
-    let reply = fixture
-        .client
-        .request(RpcRequest::Invoke(call))
-        .await
-        .unwrap();
-    assert!(
-        matches!(&reply, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"),
-        "{reply:?}"
-    );
-}
 
 async fn exercise(fixture: &Fixture, url: String) {
     let digest = install_local_example(fixture, PACKAGE, "reference-http-push", "main.mjs").await;
@@ -45,30 +33,9 @@ async fn exercise(fixture: &Fixture, url: String) {
     target_access(fixture, &fixture.client, &session, "device.modify", false).await;
     assert_eq!(sent.state, OperationState::Succeeded, "{sent:?}");
     let raw = fixture.client.connect_raw().await.unwrap();
-    let next = timeout(Duration::from_secs(5), async {
-        loop {
-            let query = fixture.query_call(
-                &fixture.client,
-                &session,
-                "stream.read",
-                json!({"sessionId":session.id,"sessionEpoch":session.session_epoch,
-                       "startEventSeq":"1","maxEvents":"16","maxBytes":"65536"}),
-            );
-            let RpcResult::Query(QueryResult::StreamRead(page)) =
-                success(raw.request(RpcRequest::Query(query)).await.unwrap())
-            else {
-                panic!("Expected raw stream")
-            };
-            if page.events.iter().any(|event| {
-                matches!(&event.payload, RawPayload::Rx(rx) if rx.byte_end.get() == PAYLOAD.len() as u64)
-            }) {
-                break page.next_event_seq;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("Virtual Echo RX");
+    let next = wait_for_rx(fixture, &raw, &session, PAYLOAD.len())
+        .await
+        .next_event_seq;
     let preview_action = local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params).await;
     let preview = fixture
         .result_on_raw(&fixture.client, &raw, &preview_action)
