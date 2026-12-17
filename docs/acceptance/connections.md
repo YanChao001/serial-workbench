@@ -50,7 +50,7 @@
 
 ## 端口枚举与友好名（CONN-01）
 
-在目标系统运行 `cargo test --locked -p serial-workbench-host --test serial_backend`。用两只同型号适配器核对 Host 只读枚举，并在配对的工作台分别选中两个端口，比较端口名、友好名称、制造商和驱动。Windows 以 `Win32_PnPEntity` 的端口名称、制造商及按设备实例连接的 `Win32_PnPSignedDriver` 提供商与版本作为独立来源。Linux 以 tty 对应的 sysfs 和 USB 祖先取值，macOS 读取 IOKit 注册表。
+在目标系统运行 `cargo test --locked -p serial-workbench-host --test serial_backend`。用两只同型号适配器核对 Host 只读枚举，并在配对的工作台分别选中两个端口，比较端口名、友好名称、制造商和驱动。Windows 以 `Win32_PnPEntity` 的端口名称、制造商及按设备实例连接的 `Win32_PnPSignedDriver` 提供商与版本作为独立来源。Linux 按 tty 对应的 sysfs 和 USB 祖先取值。驱动名取自 `driver` 链接，仅在同一驱动的 `module/version` 有值时追加版本，缺失时只显示名称。`srcversion`、内核版本和固件版本不作替代。macOS 读取 IOKit 注册表。
 
 在窄窗打开「设备身份」，核对可读的 USB 标识、序列号、拓扑与身份依据。按 Esc 返回详情按钮，再切换设备，核对两只设备各自的字段。用缺少制造商、驱动或 USB 字段的夹具复验摘要仍可用。最近连接使用同一身份浮层。枚举和查看期间从 Host 请求记录核对实际打开端口次数为零。 [端口发现](../../crates/host/src/device/serial/mod.rs) · [设备库测试](../../src/features/workbench/device-library.test.tsx)
 

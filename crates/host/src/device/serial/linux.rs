@@ -182,12 +182,7 @@ pub(super) fn enumerate(host_id: &Id) -> HostResult<Vec<DeviceDescriptor>> {
         let mut driver = tty0tty.then(|| TTY0TTY_DRIVER.to_owned());
         for ancestor in path.ancestors().take(16) {
             if driver.is_none() {
-                driver = std::fs::read_link(ancestor.join("driver"))
-                    .ok()
-                    .and_then(|link| {
-                        link.file_name()
-                            .map(|value| value.to_string_lossy().into_owned())
-                    });
+                driver = driver_label(ancestor);
             }
             if let (Some(vendor), Some(product)) = (
                 property(ancestor, "idVendor"),
@@ -302,6 +297,17 @@ fn tty0tty_capabilities() -> TransportCapabilities {
     }
 }
 
+fn driver_label(device: &Path) -> Option<String> {
+    let link = fs::read_link(device.join("driver")).ok()?;
+    let name = link.file_name()?.to_string_lossy();
+    // 只取该驱动所属模块的版本。内核版本、源码校验值和设备固件版本含义不同。
+    let module = device.join(&link).join("module");
+    Some(match property(&module, "version") {
+        Some(version) => format!("{name} {version}"),
+        None => name.into_owned(),
+    })
+}
+
 fn property(path: &Path, name: &str) -> Option<String> {
     fs::read_to_string(path.join(name))
         .ok()
@@ -312,6 +318,33 @@ fn property(path: &Path, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn serial_driver_version_comes_only_from_the_linked_module() {
+        use std::os::unix::fs::symlink;
+        let tree = tempfile::tempdir().unwrap();
+        let root = tree.path();
+        let device = root.join("ttyUSB0");
+        let driver = root.join("usb_serial");
+        let module = root.join("adapter");
+        for dir in [&device, &driver, &module] {
+            fs::create_dir(dir).unwrap();
+        }
+        assert_eq!(driver_label(&device), None);
+        symlink("../usb_serial", device.join("driver")).unwrap();
+        assert_eq!(driver_label(&device).as_deref(), Some("usb_serial"));
+        symlink(&module, driver.join("module")).unwrap();
+        fs::write(module.join("srcversion"), "ABCD").unwrap();
+        fs::write(module.join("version"), "  \n").unwrap();
+        assert_eq!(driver_label(&device).as_deref(), Some("usb_serial"));
+        fs::write(module.join("version"), "2.1-beta\n").unwrap();
+        assert_eq!(
+            driver_label(&device).as_deref(),
+            Some("usb_serial 2.1-beta")
+        );
+        fs::remove_file(device.join("driver")).unwrap();
+        assert_eq!(driver_label(&device), None);
+    }
+
     #[test]
     fn tty0tty_requires_the_registered_driver_node_class_and_range() {
         let drivers = "serial /dev/ttyS 4 64-111 serial\ntty0tty /dev/tnt 240 0-7 serial\n";
