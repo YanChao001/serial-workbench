@@ -309,6 +309,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 用户脚本运行（AUTO-01）
 
+AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/YanChao001/serial-workbench/actions/runs/50062971740)在 Windows、Linux、Intel Mac 和 Apple Silicon 上验证了 JS/TS 的日志、定时器、串口读写与任务回收。各目标的签名 Host 均只写一次 `00 FF`，取消和撤权后存活 worker 均为零。Lua 与 MicroPython 传感器包分别通过坏帧拒绝和双向转换，归档摘要与各自构建一致。外部语言调试归 AUTO-03，实机及发行安装另验。
+
 ### 按需脚本适配（M5）
 
 [Lua](../../packages/plugin-sdk/examples/reference-lua-codec/sensor.lua) 与 [MicroPython](../../packages/plugin-sdk/examples/reference-python-codec/sensor.py) 提供同一种测试台传感器帧的离线适配。脚本固定在可选包内，复用[选帧与执行授权](./protocols.md#脚本帧编解码proto-06)。不从调用参数接收源码，不调用系统解释器。外部语言断点调试另验。
