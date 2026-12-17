@@ -1,0 +1,191 @@
+import { EventEmitter } from "node:events";
+import { connect } from "mqtt";
+import type {
+  NodeRegister,
+  TransportMessageConnection,
+} from "@serial-workbench/plugin-sdk/node";
+import { waitForActivity } from "../reference-websocket/connection.ts";
+import {
+  mqttProviderId,
+  validMqttEndpoint,
+  type MqttEndpoint,
+} from "./endpoint.ts";
+
+const messageLimit = 128 * 1024;
+const queueLimit = 1024 * 1024;
+
+async function untilAbort<T>(work: Promise<T>, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let abort: () => void;
+  const interrupted = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    return await Promise.race([work, interrupted]);
+  } finally {
+    signal.removeEventListener("abort", abort!);
+  }
+}
+
+async function open(
+  endpoint: MqttEndpoint,
+  signal: AbortSignal,
+  release: () => void,
+): Promise<TransportMessageConnection> {
+  signal.throwIfAborted();
+  const { url, subscribeTopic, publishTopic, qos, willTopic, willMessage } =
+    endpoint;
+  const client = connect(url, {
+    manualConnect: true,
+    protocolVersion: 4,
+    clean: true,
+    connectTimeout: 3000,
+    reconnectPeriod: 0,
+    queueQoSZero: false,
+    resubscribe: false,
+    rejectUnauthorized: true,
+    ...(willTopic &&
+      willMessage && {
+        will: {
+          topic: willTopic,
+          payload: Buffer.from(willMessage),
+          qos,
+          retain: false,
+        },
+      }),
+  });
+  const events = new EventEmitter();
+  const ended = new AbortController();
+  const incoming: Buffer[] = [];
+  let queued = 0;
+  let stopping: Promise<void> | undefined;
+  let fault: Error | undefined;
+
+  function close(force = false) {
+    if (!stopping) {
+      ended.abort();
+      events.emit("ready");
+      const timer = setTimeout(() => client.stream.destroy(), 750);
+      stopping = client.endAsync(force).finally(() => {
+        clearTimeout(timer);
+        release();
+      });
+    }
+    return stopping;
+  }
+  function fail(error: Error) {
+    if (ended.signal.aborted) return;
+    fault = error;
+    void close(true).catch(() => {});
+  }
+  client.on("error", fail);
+  client.once("close", () => fail(new Error("MQTT broker disconnected")));
+  client.on("message", (topic, payload) => {
+    if (ended.signal.aborted) return;
+    if (
+      topic !== subscribeTopic ||
+      payload.length > messageLimit ||
+      incoming.length >= 256 ||
+      queued + payload.length > queueLimit
+    ) {
+      fail(new Error("MQTT input outside session limits"));
+      return;
+    }
+    incoming.push(payload);
+    queued += payload.length;
+    events.emit("ready");
+  });
+  try {
+    const opening = AbortSignal.any([
+      signal,
+      ended.signal,
+      AbortSignal.timeout(5000),
+    ]);
+    const connected = new Promise<void>((resolve) => {
+      client.once("connect", () => resolve());
+    });
+    client.connect();
+    await untilAbort(connected, opening);
+    opening.throwIfAborted();
+    const [grant] = await untilAbort(
+      client.subscribeAsync(subscribeTopic, { qos }),
+      opening,
+    );
+    if (grant?.topic !== subscribeTopic || grant.qos !== qos)
+      throw new Error("MQTT subscription or requested QoS not granted");
+    opening.throwIfAborted();
+  } catch (error) {
+    await close(true);
+    throw fault ?? error;
+  }
+  return {
+    async readMessage({ maxBytes, waitMs, signal }) {
+      signal.throwIfAborted();
+      if (!incoming.length && !ended.signal.aborted)
+        await waitForActivity(events, waitMs, signal);
+      signal.throwIfAborted();
+      const bytes = incoming.shift();
+      if (bytes) {
+        queued -= bytes.length;
+        if (bytes.length > maxBytes)
+          throw new Error("MQTT message exceeds the receive budget");
+        return { bytes, messageType: "binary" };
+      }
+      if (fault) throw fault;
+      return ended.signal.aborted ? null : undefined;
+    },
+    async write({ bytes, waitMs, signal }) {
+      signal.throwIfAborted();
+      if (
+        !client.connected ||
+        ended.signal.aborted ||
+        !bytes.length ||
+        bytes.length > messageLimit
+      )
+        return 0;
+      const deadline = AbortSignal.any([
+        signal,
+        ended.signal,
+        AbortSignal.timeout(waitMs),
+      ]);
+      try {
+        await untilAbort(
+          client.publishAsync(publishTopic, Buffer.from(bytes), {
+            qos,
+            retain: false,
+          }),
+          deadline,
+        );
+        return bytes.length;
+      } catch (error) {
+        await close(true);
+        throw fault ?? error;
+      }
+    },
+    close: () => close(),
+  };
+}
+
+export const register: NodeRegister = (context) => {
+  const approved = process.env.SWB_MQTT_URL;
+  const lifetime = new AbortController();
+  const connections = new Map<symbol, TransportMessageConnection>();
+  context.transports.register(mqttProviderId, async ({ params, signal }) => {
+    if (!validMqttEndpoint(params) || !approved || params.url !== approved)
+      throw new Error("Invalid MQTT topics or unapproved broker");
+    const opening = AbortSignal.any([signal, lifetime.signal]);
+    const id = Symbol();
+    const session = await open(params, opening, () => connections.delete(id));
+    if (opening.aborted) {
+      await session.close();
+      opening.throwIfAborted();
+    }
+    connections.set(id, session);
+    return session;
+  });
+  return async () => {
+    lifetime.abort();
+    await Promise.all([...connections.values()].map((c) => c.close()));
+  };
+};

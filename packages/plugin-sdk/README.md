@@ -177,6 +177,10 @@ await task.streams.followSession(params, {
 
 ### HTTP 单批推送
 
+[MQTT](./examples/reference-mqtt/) 使用 MQTT 3.1.1。运行 `node scripts/build-mqtt-transport.mjs`，从本地安装 `.cache/plugin-sdk/examples/reference-mqtt/mqtt.zip`。启动 Host 前将 `SWB_MQTT_URL` 设为指定的 `mqtts://主机:端口` 或本机测试地址（如 `mqtt://127.0.0.1:1883`）。打开 MQTT 连接，填入相同地址，分别订阅和发布到不同主题，例如 `line/1/rx` 与 `line/1/tx`。选择 QoS 0–2。可选遗嘱需另设主题，内容会发给订阅者，勿填口令。传输不自动重连、补发或转发其他会话。
+
+npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件打包并附依赖许可，后者仅用于[本机测试](../../docs/acceptance/lan.md#mqtt-发布订阅net-04)。Node 26 构建的本地包约 175 KiB，默认应用不加载。接收队列最多 256 条、合计 1 MiB，单条最多 128 KiB，超限断开。
+
 [HTTP Push](./examples/reference-http-push/) 0.2.0 的 `swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或空页才推进游标。旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
 
 运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`，将 `.cache/plugin-sdk/examples/reference-http-push/` 下的 `main.js` 作为 `dist/main.mjs`，同目录保留 `endpoint.js`。清单与许可材料按市场包流程提供。见[作用域、输入和回执](../../docs/acceptance/lan.md#单批-http-推送net-05)。

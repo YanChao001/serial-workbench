@@ -2,13 +2,23 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-[单批 HTTP 推送](#单批-http-推送net-05) · [配对浏览器与 LAN](#配对浏览器与-lan) · [配对浏览器](#配对浏览器) · [真实配对工作台专项](#真实配对工作台专项) · [双 Host](#双-host) · [IPv6 链路本地地址](#ipv6-链路本地地址net-09)
+[MQTT 发布订阅](#mqtt-发布订阅net-04) · [单批 HTTP 推送](#单批-http-推送net-05) · [配对浏览器与 LAN](#配对浏览器与-lan) · [配对浏览器](#配对浏览器) · [真实配对工作台专项](#真实配对工作台专项) · [双 Host](#双-host) · [IPv6 链路本地地址](#ipv6-链路本地地址net-09)
 
 [多客户端写入仲裁](#多客户端写入仲裁net-11) · [固定版本录制共享](#固定版本录制共享) · [从 A 发起 B 端录制](#从-a-发起-b-端录制) · [LAN 远端完整回放](#lan-远端完整回放) · [LAN 同样本字段与图表](#lan-同样本字段与图表)
 
 [LAN 签名分帧与独立定时发送](#lan-签名分帧与独立定时发送) · [COM5 实机封存录制与 LAN 回放](#com5-实机封存录制与-lan-回放) · [LAN MCP 断线恢复与串口回环](#lan-mcp-断线恢复与串口回环) · [LAN 慢读者的 Raw 缺口](#lan-慢读者的-raw-缺口) · [LAN 文件发送](#lan-文件发送)
 
 [本机接管](#本机接管)
+
+## MQTT 发布订阅（NET-04）
+
+Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实设备或云服务。
+
+- `node --test scripts/mqtt-transport.test.mjs` 核对地址与主题限制、QoS 0/1/2、异常断链遗嘱、读取消及 128 KiB 边界。
+- 准备受管 Node 和 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `node scripts/test-mqtt-host.mjs`。隔离 Host 通过插件向 `swb/tx` 发两条二进制消息，对端转发到 `swb/rx`，核对原始字节、消息标识和边界。
+- `pnpm test:ui e2e/browser/mqtt-transport.spec.ts` 验证中英文表单、窄窗和连接请求。填写 mqtts 地址只验证请求参数。
+
+待验用户服务 TLS 与凭据引用、受信安装、串口双向桥接和多端回环抑制。
 
 ## 单批 HTTP 推送（NET-05）
 

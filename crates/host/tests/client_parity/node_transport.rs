@@ -43,6 +43,7 @@ const WAIT: Duration = Duration::from_secs(5);
 enum TransportScenario {
     Normal,
     BleSimulator,
+    Mqtt,
     PairedPipe,
     Server,
     Rfc2217,
@@ -145,6 +146,12 @@ async fn native_node_dynamic_transport_ble_simulator() {
     signed_transport(TransportScenario::BleSimulator).await;
 }
 
+#[tokio::test]
+#[ignore = "Requires the MQTT fixture, SWB_NODE_RUNTIME_TEST_ROOT and SWB_MQTT_URL"]
+async fn mqtt_loopback_transport() {
+    signed_transport(TransportScenario::Mqtt).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires dist-web, Chromium, pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn paired_browser_opens_installed_pipe() {
@@ -190,6 +197,12 @@ async fn signed_transport(scenario: TransportScenario) {
             "reference-ble-simulator/main.mjs",
             None,
         ),
+        TransportScenario::Mqtt => (
+            "swb.market.mqtt",
+            "swb.market.mqtt.connect",
+            "reference-mqtt/main.mjs",
+            None,
+        ),
         TransportScenario::Rfc2217 => (
             "reference.rfc2217",
             "reference.rfc2217.transport",
@@ -201,7 +214,7 @@ async fn signed_transport(scenario: TransportScenario) {
     let package_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let virtual_only = matches!(
         scenario,
-        TransportScenario::BleSimulator | TransportScenario::PairedPipe
+        TransportScenario::BleSimulator | TransportScenario::PairedPipe | TransportScenario::Mqtt
     );
     let program = if bundled_descriptor.is_some() {
         None
@@ -436,6 +449,10 @@ async fn signed_transport(scenario: TransportScenario) {
         }
         if scenario == TransportScenario::BleSimulator {
             ble_simulator::check(&client, &auth, &operator, &host_target, &device).await;
+            return;
+        }
+        if scenario == TransportScenario::Mqtt {
+            check_mqtt(&client, &auth, &operator, &host_target, &device).await;
             return;
         }
         if scenario == TransportScenario::Messages {
@@ -1095,6 +1112,115 @@ fn denied(reply: RpcReply) {
     );
 }
 
+async fn wait_for_rx_chunks(
+    client: &HostClient,
+    raw: &serial_workbench_client::RawConnection,
+    session: &Target,
+    count: usize,
+) -> Vec<RxPayload> {
+    timeout(WAIT, async {
+        loop {
+            let QueryResult::StreamRead(page) = query_result(success(
+                raw.request(RpcRequest::Query(query(
+                    client,
+                    "stream.read",
+                    session,
+                    json!({
+                        "sessionId":session.session_id, "sessionEpoch":session.session_epoch,
+                        "startEventSeq":"1", "maxEvents":"20", "maxBytes":"65536",
+                    }),
+                )))
+                .await
+                .unwrap(),
+            )) else {
+                panic!("Expected Raw events");
+            };
+            let chunks = page
+                .events
+                .into_iter()
+                .filter_map(|event| match event.payload {
+                    RawPayload::Rx(rx) => Some(rx),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            if chunks.len() >= count {
+                break chunks;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Timed out waiting for RX messages")
+}
+
+async fn check_mqtt(
+    client: &HostClient,
+    auth: &AuthService,
+    operator: &AuthenticatedActor,
+    host: &Target,
+    device: &Target,
+) {
+    let url = std::env::var("SWB_MQTT_URL").expect("Set the loopback broker URL");
+    let endpoint: SocketAddr = url.strip_prefix("mqtt://").unwrap().parse().unwrap();
+    assert!(endpoint.ip().is_loopback());
+    grant(auth, operator, client, device, &["device.modify"]);
+    let session = open_session(
+        client,
+        host,
+        device,
+        json!({
+            "configuration": SerialConfiguration::default(),
+            "transportParams": {
+                "url": url, "subscribeTopic": "swb/rx", "publishTopic": "swb/tx", "qos": 1
+            }
+        }),
+    )
+    .await;
+    grant(
+        auth,
+        operator,
+        client,
+        &session,
+        &["metadata.read", "content.read", "device.modify"],
+    );
+    let raw = client.connect_raw().await.unwrap();
+    let messages: [&[u8]; 2] = [&[0, 255, 128], b"A\0B\n"];
+    for bytes in messages {
+        let sent = completed(client, host, tx_call(client, &session, bytes)).await;
+        let Some(ActionResult::Tx(receipt)) = sent.result else {
+            panic!("Expected MQTT TX receipt");
+        };
+        assert_eq!(receipt.outcome, TxOutcome::Accepted, "{receipt:?}");
+        assert!(receipt.unknown_ranges.is_empty());
+        assert_eq!(
+            receipt.accepted_ranges,
+            vec![ByteRange {
+                start: 0.into(),
+                end: (bytes.len() as u64).into(),
+            }]
+        );
+    }
+    let chunks = wait_for_rx_chunks(client, &raw, &session, messages.len()).await;
+    assert_eq!(chunks.len(), messages.len());
+    let mut previous = None;
+    for (chunk, bytes) in chunks.iter().zip(messages) {
+        assert_eq!(STANDARD.decode(chunk.bytes_base64.as_str()).unwrap(), bytes);
+        let message = chunk.message.as_ref().expect("MQTT message metadata");
+        assert_eq!(message.message_type, "binary");
+        assert_eq!(message.fragment_offset.get(), 0);
+        assert_eq!(message.message_length.get(), bytes.len() as u64);
+        assert_ne!(previous, Some(&message.message_id));
+        previous = Some(&message.message_id);
+    }
+    raw.close().await.unwrap();
+    completed(
+        client,
+        host,
+        call(client, "session.close", &session, json!({})),
+    )
+    .await;
+}
+
 async fn check_bundled_websocket(
     client: &HostClient,
     auth: &AuthService,
@@ -1225,39 +1351,7 @@ async fn check_bundled_websocket(
         peer.send(Message::Binary(binary.clone().into()))
             .await
             .unwrap();
-        let chunks = timeout(WAIT, async {
-            loop {
-                let QueryResult::StreamRead(page) = query_result(success(
-                    raw.request(RpcRequest::Query(query(
-                        client,
-                        "stream.read",
-                        &session,
-                        json!({
-                            "sessionId":session.session_id, "sessionEpoch":session.session_epoch,
-                            "startEventSeq":"1", "maxEvents":"20", "maxBytes":"65536",
-                        }),
-                    )))
-                    .await
-                    .unwrap(),
-                )) else {
-                    panic!("Expected WebSocket Raw events");
-                };
-                let chunks = page
-                    .events
-                    .into_iter()
-                    .filter_map(|event| match event.payload {
-                        RawPayload::Rx(rx) => Some(rx),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
-                if chunks.len() >= 4 {
-                    break chunks;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let chunks = wait_for_rx_chunks(client, &raw, &session, 4).await;
         let [short, empty, first, last] = chunks.as_slice() else {
             panic!("Expected text, empty text and two binary fragments");
         };
@@ -1667,35 +1761,7 @@ async fn check_bundled_udp(
         let payload = vec![0x81; 20_001];
         assert_eq!(peer.send_to(&[], sender).await.unwrap(), 0);
         assert_eq!(peer.send_to(&payload, sender).await.unwrap(), payload.len());
-        let fragments =
-            timeout(WAIT, async {
-                loop {
-                    let QueryResult::StreamRead(page) = query_result(success(
-                    raw.request(RpcRequest::Query(query(client, "stream.read", &session, json!({
-                        "sessionId":session.session_id, "sessionEpoch":session.session_epoch,
-                        "startEventSeq":"1", "maxEvents":"20", "maxBytes":"65536",
-                    }))))
-                    .await
-                    .unwrap(),
-                )) else {
-                    panic!("Expected UDP Raw events");
-                };
-                    let fragments: Vec<_> = page
-                        .events
-                        .into_iter()
-                        .filter_map(|event| match event.payload {
-                            RawPayload::Rx(rx) => Some(rx),
-                            _ => None,
-                        })
-                        .collect();
-                    if fragments.len() >= 3 {
-                        break fragments;
-                    }
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                }
-            })
-            .await
-            .unwrap();
+        let fragments = wait_for_rx_chunks(client, &raw, &session, 3).await;
         let [empty, first, last] = fragments.as_slice() else {
             panic!("Expected the empty datagram and two fragments");
         };
@@ -1980,40 +2046,7 @@ async fn check_messages(
         assert_eq!(peer.send_to(bytes, address).await.unwrap(), bytes.len());
     }
     let raw = client.connect_raw().await.unwrap();
-    let read_params = json!({
-        "sessionId":session.session_id, "sessionEpoch":session.session_epoch,
-        "startEventSeq":"1", "maxEvents":"20", "maxBytes":"65536",
-    });
-    let chunks = timeout(WAIT, async {
-        loop {
-            let QueryResult::StreamRead(read) = query_result(success(
-                raw.request(RpcRequest::Query(query(
-                    client,
-                    "stream.read",
-                    &session,
-                    read_params.clone(),
-                )))
-                .await
-                .unwrap(),
-            )) else {
-                panic!("Expected Raw read");
-            };
-            let chunks = read
-                .events
-                .into_iter()
-                .filter_map(|event| match event.payload {
-                    RawPayload::Rx(chunk) => Some(chunk),
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
-            if chunks.len() >= 4 {
-                break chunks;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .unwrap();
+    let chunks = wait_for_rx_chunks(client, &raw, &session, 4).await;
     assert_eq!(chunks.len(), 4, "Idle reads must not create RX events");
     let [short, zero, head, tail] = chunks.as_slice() else {
         unreachable!()
@@ -2656,6 +2689,11 @@ async fn install_signed_provider(
             } else if scenario == TransportScenario::BleSimulator {
                 include_bytes!(
                     "../../../../packages/plugin-sdk/examples/reference-ble-simulator/manifest.json"
+                )
+                .to_vec()
+            } else if scenario == TransportScenario::Mqtt {
+                include_bytes!(
+                    "../../../../packages/plugin-sdk/examples/reference-mqtt/manifest.json"
                 )
                 .to_vec()
             } else if scenario == TransportScenario::Rfc2217 {

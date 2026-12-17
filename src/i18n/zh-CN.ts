@@ -4024,6 +4024,22 @@ export const zhCN = {
   "tcpConnection.connecting": "正在连接…",
   "tcpConnection.listen": "开始侦听",
   "tcpConnection.starting": "正在启动侦听…",
+  "mqttConnection.title": "MQTT",
+  "mqttConnection.url": "服务器地址",
+  "mqttConnection.subscribeTopic": "订阅主题",
+  "mqttConnection.publishTopic": "发布主题",
+  "mqttConnection.qos": "服务质量（QoS）",
+  "mqttConnection.will": "遗嘱（可选）",
+  "mqttConnection.willTopic": "遗嘱主题",
+  "mqttConnection.willMessage": "遗嘱消息",
+  "mqttConnection.hint":
+    "地址须与 Host 的 SWB_MQTT_URL 完全一致。各项均为明文，请勿填写密钥。",
+  "mqttConnection.invalidUrl":
+    "请使用 mqtts://主机:端口。明文 mqtt:// 仅限 127.0.0.1 或 [::1]，须填写端口。",
+  "mqttConnection.invalidTopic":
+    "各主题须互异，长度 1–128 个字符，不含通配符、$share/ 前缀或首尾空格。",
+  "mqttConnection.invalidWill":
+    "请同时填写遗嘱主题和 1–256 个字符的遗嘱消息，或将两项都留空。",
   "bleSim.title": "BLE UART 模拟器",
   "bleSim.service": "服务",
   "bleSim.notify": "通知特征",
