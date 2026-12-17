@@ -59,6 +59,9 @@ for (const mode of ["MQTT", "MQTTS", "MQTTS tagged"]) {
           await publish(reply);
           await publish(reply);
           await publish(Buffer.concat([peer, Buffer.alloc(20001, 0xa7)]));
+        } else if (index === 3) {
+          assert.deepEqual(wire.subarray(20), Buffer.from([0x5c]));
+          await publish(Buffer.concat([peer, Buffer.from([0x33])]));
         } else await publish(reply);
       })
       .catch((error) => errors.push(error));
@@ -99,6 +102,7 @@ for (const mode of ["MQTT", "MQTTS", "MQTTS tagged"]) {
     const expected = [
       [0, 255, 128],
       [65, 0, 66, 10],
+      ...(tagged ? [[0x5c]] : []),
     ];
     await pending;
     assert.deepEqual(errors, []);

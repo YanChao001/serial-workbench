@@ -463,7 +463,8 @@ async fn signed_transport(scenario: TransportScenario) {
         if scenario == TransportScenario::Mqtt {
             let installed = enabled.expect("MQTT reference package requires trusted installation");
             assert!(installed.package.source_verified && installed.package.execution_approved);
-            let session = check_mqtt(&client, &auth, &operator, &host_target, &device).await;
+            let session =
+                check_mqtt(&admin, &client, &auth, &operator, &host_target, &device).await;
             let current = if std::env::var("SWB_MQTT_URL")
                 .unwrap()
                 .starts_with("mqtts://")
@@ -497,8 +498,15 @@ async fn signed_transport(scenario: TransportScenario) {
                 assert_eq!(package_list(&manager, &host_target).await, before);
                 assert_eq!(before.revision, revoked.revision);
                 let (restored_device, _) = reinstall(before).await;
-                let next =
-                    check_mqtt(&client, &auth, &operator, &host_target, &restored_device).await;
+                let next = check_mqtt(
+                    &admin,
+                    &client,
+                    &auth,
+                    &operator,
+                    &host_target,
+                    &restored_device,
+                )
+                .await;
                 assert_eq!(next.id, session.id);
                 assert!(next.session_epoch > session.session_epoch);
                 assert_stale_tx(&client, &session).await;
@@ -1353,7 +1361,69 @@ async fn assert_stale_tx(client: &HostClient, session: &Target) {
     );
 }
 
+async fn bridge_state(admin: &HostClient, params: SerialBridgeParams) -> SerialBridgeState {
+    let RpcResult::SerialBridge(status) = success(
+        admin
+            .request(RpcRequest::SerialBridge(params))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("Expected a session bridge status");
+    };
+    status.serial_bridge
+}
+
+async fn link_mqtt_stream(
+    admin: &HostClient,
+    client: &HostClient,
+    auth: &AuthService,
+    operator: &AuthenticatedActor,
+    host: &Target,
+    mqtt: &Target,
+) -> (Target, TcpStream) {
+    // A real stream provider and a controlled, non-echoing peer. Never enumerate system ports.
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let device =
+        discover_provider(client, host, "swb.builtin.tcp", "swb.builtin.tcp.transport").await;
+    grant(auth, operator, client, &device, &["device.modify"]);
+    let stream = open_session(
+        client,
+        host,
+        &device,
+        json!({
+            "configuration": SerialConfiguration::default(),
+            "transportParams": {"role":"client","host":"127.0.0.1","port":endpoint.port()}
+        }),
+    )
+    .await;
+    grant(
+        auth,
+        operator,
+        client,
+        &stream,
+        &["metadata.read", "content.read", "device.modify"],
+    );
+    let peer = connect_peer(Some(&listener), endpoint).await;
+    assert_eq!(
+        bridge_state(
+            admin,
+            SerialBridgeParams::Link {
+                target: stream.clone(),
+                peer: mqtt.clone()
+            }
+        )
+        .await,
+        SerialBridgeState::Linked {
+            peer: mqtt.clone(),
+            stopping: false
+        }
+    );
+    (stream, peer)
+}
+
 async fn check_mqtt(
+    admin: &HostClient,
     client: &HostClient,
     auth: &AuthService,
     operator: &AuthenticatedActor,
@@ -1402,6 +1472,11 @@ async fn check_mqtt(
         &["metadata.read", "content.read", "device.modify"],
     );
     let raw = client.connect_raw().await.unwrap();
+    let bridge = if tagged {
+        Some(link_mqtt_stream(admin, client, auth, operator, host, &session).await)
+    } else {
+        None
+    };
     let messages: [&[u8]; 2] = [&[0, 255, 128], b"A\0B\n"];
     for bytes in messages {
         let sent = completed(client, host, tx_call(client, &session, bytes)).await;
@@ -1448,6 +1523,55 @@ async fn check_mqtt(
         }
     }
     assert!(remaining.next().is_none(), "unexpected MQTT echo");
+    if let Some((stream, mut peer)) = bridge {
+        let mut received = vec![0; offset as usize];
+        timeout(WAIT, peer.read_exact(&mut received))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(received, expected.concat(), "MQTT to stream");
+        // One byte has a deterministic chunk boundary. The broker reflects our
+        // tagged publish before sending a distinct peer reply.
+        peer.write_all(&[0x5c]).await.unwrap();
+        let mut reply = [0; 1];
+        timeout(WAIT, peer.read_exact(&mut reply))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(reply, [0x33]);
+        assert_eq!(
+            bridge_state(
+                admin,
+                SerialBridgeParams::Stop {
+                    target: session.clone()
+                }
+            )
+            .await,
+            SerialBridgeState::Stopped {}
+        );
+        assert_eq!(
+            bridge_state(
+                admin,
+                SerialBridgeParams::Status {
+                    target: stream.clone()
+                }
+            )
+            .await,
+            SerialBridgeState::Stopped {}
+        );
+        completed(
+            client,
+            host,
+            call(client, "session.close", &stream, json!({})),
+        )
+        .await;
+        assert_eq!(
+            timeout(WAIT, peer.read(&mut reply)).await.unwrap().unwrap(),
+            0,
+            "unexpected trailing bytes"
+        );
+        eprintln!("mqtt bridge stream_received={offset} reverse=1 stopped=true");
+    }
     eprintln!(
         "mqtt tagged={tagged} messages={} chunks={} rx_bytes={offset}",
         ids.len(),
