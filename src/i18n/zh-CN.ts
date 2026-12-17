@@ -4402,8 +4402,10 @@ export const zhCN = {
   "httpPush.discard": "放弃本次预览",
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
   "httpPush.receipts": "最近提交（{count}）",
+  "httpPush.export": "导出最近提交（JSON）",
+  "httpPush.exportFailed": "提交记录保存失败，请重试。",
   "httpPush.retention":
-    "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。",
+    "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。导出不含接收地址和正文。",
   "httpPush.overlap":
     "本批与此前提交的事件范围 [{start}, {end}) 重叠，幂等键不同。发送前请核对接收端是否已有这些事件。",
   "httpPush.unconfirmed":
