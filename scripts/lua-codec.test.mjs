@@ -23,6 +23,7 @@ test("local archive is repeatable and includes the codec licenses", async () => 
   assert.deepEqual(await packageLuaCodec(), bytes);
   const archive = await JSZip.loadAsync(bytes, { checkCRC32: true });
   const entry = await archive.file(manifest.main).async("string");
+  assert.doesNotMatch(entry, /event:\s*["']paused["']|Atomics\.wait\(/);
   assert.match(entry, /Giannangeli/);
   assert.match(entry, /Alexandru/);
   const integrity = JSON.parse(
