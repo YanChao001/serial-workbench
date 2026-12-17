@@ -1968,15 +1968,13 @@ it.each([
       },
     ];
     adapter.state.sessions = [];
-    const connect = vi
-      .fn<WorkbenchHost["open"]>()
-      .mockRejectedValue(
-        new HostRequestError({
-          code: "ACCESS_DENIED",
-          message: "Access denied",
-          retryable: false,
-        }),
-      );
+    const connect = vi.fn<WorkbenchHost["open"]>().mockRejectedValue(
+      new HostRequestError({
+        code: "ACCESS_DENIED",
+        message: "Access denied",
+        retryable: false,
+      }),
+    );
     adapter.trustedConnect = connect;
     const agent = vi
       .spyOn(navigator, "userAgent", "get")
