@@ -237,6 +237,14 @@ node scripts/debug-lua-codec.mjs packages/plugin-sdk/examples/reference-lua-code
 
 提供全局函数 `encode(bytes)` 与 `decode(frame)`，输入和返回值均为 Lua 二进制字符串。UTF-8 源码上限 64 KiB，构建时只检查语法。解释器为 Fengari 0.1.5，使用基础、string、table、math、utf8 库，移除 load、loadfile、dofile 和 print。每次调用新建状态，不提供文件、网络、串口、包加载或跨帧状态。仅使用可信脚本。
 
+**定位 MicroPython 异常。** 在仓库根目录运行以下命令，检查末字节校验失败的合成帧。把最后的 `a8` 改为 `a9` 可核对正常结果。
+
+```sh
+node scripts/debug-python-codec.mjs packages/plugin-sdk/examples/reference-python-codec/sensor.py decode a5011efbe40ca8
+```
+
+使用与打包相同的 MicroPython WASM 和转换逻辑，仅运行可信脚本。返回 `exception` 时退出码为 1，`phase` 区分加载、调用和输出校验，`frames` 从出错位置向外显示最多 24 层脚本调用，每行截取前 240 个 UTF-16 代码单元。示例应指向 `decode` 第 26 行。输出校验器抛出的错误不归到用户代码行。成功时 `result.hex` 为完整字节。持续运行超过 5 秒会终止。诊断输出可能含源码和异常文本，不向 Host 发送。该入口只复现和定位异常，不支持暂停或单步。
+
 [Python Codec](./examples/reference-python-codec/) 使用 `node scripts/build-python-codec.mjs my-codec.py my-codec.zip` 打包，省略两个参数构建[默认样本](./examples/reference-python-codec/codec.py)。输出路径、信任、语法检查及源码大小限制同上。两个同名函数接收 `bytes`，返回 `bytes` 或 `bytearray`。每次调用启动独立的 MicroPython 1.29 WebAssembly 实例，离线运行。仅使用 MicroPython 支持的语法和模块，不依赖系统 CPython。解释器具有 JavaScript 桥接能力，Worker 不能隔离不可信脚本。
 
 Host 动作 `swb.market.lua-codec.convert` 和 `swb.market.python-codec.convert` 接受 `direction` 和规范的 `bytesBase64`，输入输出各限 16 KiB。成功返回 `ok` 与结果，输入错误返回 `invalid`，执行失败、缺函数、返回类型错误或超长结果返回 `scriptError`，超过 1.5 秒则停止 Worker 并返回 `timeout`。任务取消按 Host 终态处理。见[安装与调用示例](../../docs/acceptance/protocols.md#脚本帧编解码proto-06)。
