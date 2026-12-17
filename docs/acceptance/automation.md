@@ -317,6 +317,12 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 运行 `node --test scripts/trusted-script-worker.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs` 复查源码摘要、失败日志、worker 终态、任务 Raw 通道与归档。无头工作台复验使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts --workers=1`。Lua/Python 与外部适配器按 M5 的专用运行时另行验收。
 
+### 停止与撤权（SEC-03）
+
+本机脚本按操作系统用户权限运行。确认源码只允许提交该脚本，Host API 仍逐次核对设备权限。点「停止」后，由原 Host 连接按操作 ID 处理。延迟取消预检，关闭再打开工具，原任务仍显示运行中，停止按钮禁用。放行后只提交一次，先显示停止请求，再按真实终态更新。拒绝时保留该任务的错误并允许重试。更换 Host 连接不续发旧请求。
+
+[四目标 Host 验证](https://github.com/YanChao001/serial-workbench/actions/runs/49972330386)覆盖脚本执行、调试、取消、撤权与 Node 退出。核对 `script_host` 的四个 worker 回收计数均为零，越权读取被拒绝。`native_node_restart_preserves_rust_raw_and_capture_continuity` 在旧进程退出、恢复前和新进程运行后核对同一会话的原始字节与录制。Windows 使用当前实现复验四阶段共 79 字节一致。面板重开由无头用例另验。SEC-03 软件验收通过，实机收发另验。
+
 ## 脚本编辑器（AUTO-02）
 
 在无头或隔离本机工作台打开 Virtual Echo 和「运行脚本」。以宽窗检查片段与源码、行号与高亮、语法诊断和回执；在窄窗检查片段菜单、滚动边界和底部按钮。切换 JS/TS 后复查同一草稿。语法错误跳回具体行，修改后消失。输入 `serial.s` 后用补全选 `send`。Esc 先关闭补全，Tab 可走出源码区。插入片段和撤销都保留当前选区的编辑次序，操作前后核对 Host 无新增任务。

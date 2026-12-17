@@ -13,7 +13,12 @@ if (!validateActionSpec(scriptContribution))
   throw new Error("Missing signed script action");
 const spec = scriptContribution;
 
-async function openScript(page: Page, state: "ready" | "held", narrow = false) {
+async function openScript(
+  page: Page,
+  state: "ready" | "held",
+  narrow = false,
+  delayRuleReply?: "cancelCheck",
+) {
   await page.setViewportSize(
     narrow ? { width: 420, height: 530 } : { width: 1240, height: 760 },
   );
@@ -28,7 +33,12 @@ async function openScript(page: Page, state: "ready" | "held", narrow = false) {
       fingerprint: { transport: "virtual", evidence: "unreliable" },
       capabilities: session().capabilities,
     },
-    automation: { action: spec, state, firstScriptCompletes: narrow },
+    automation: {
+      action: spec,
+      state,
+      firstScriptCompletes: narrow,
+      delayRuleReply,
+    },
   });
   await page.goto("./#/");
   await page
@@ -678,6 +688,53 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   });
   await expect(dialog.getByRole("status")).toHaveText("已停止");
   await expect(variables).toBeHidden();
+  expect((await submitted(page)).native).toHaveLength(1);
+});
+
+test("a script stop survives closing and reopening during cancellation authorization", async ({
+  page,
+}) => {
+  const dialog = await openScript(page, "held", false, "cancelCheck");
+  await dialog
+    .getByRole("textbox", { name: "Source code" })
+    .fill("export default async ({ delay }) => { await delay(30000); };");
+  await dialog.getByRole("button", { name: "Review and run…" }).click();
+  await page
+    .getByRole("dialog", { name: "Confirm script execution" })
+    .getByRole("button", { name: "Run script", exact: true })
+    .click();
+  const status = dialog.getByRole("status");
+  const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+  const cancellations = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((call) => call.actionId === "operation.cancel")
+        .map((call) => call.target.id),
+    );
+  await expect(status).toHaveText("Running");
+  await stop.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationRuleReplyHeld),
+    )
+    .toBe("cancelCheck");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openTool(page, false);
+  await expect(status).toHaveText("Running");
+  await expect(stop).toBeDisabled();
+  expect(await cancellations()).toEqual([]);
+  await page.evaluate(() =>
+    window.workbenchFixture.releaseAutomationRuleReply(),
+  );
+  await expect.poll(cancellations).toEqual(["fixture-script-1"]);
+  await expect(status).toHaveText("Stop requested");
+  await expect(stop).toBeDisabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(status).toHaveText("Stopped");
+  expect(await cancellations()).toEqual(["fixture-script-1"]);
   expect((await submitted(page)).native).toHaveLength(1);
 });
 

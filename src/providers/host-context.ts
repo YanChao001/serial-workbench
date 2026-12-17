@@ -133,6 +133,10 @@ export type HostState = {
   sessions: SessionSnapshot[];
   replaySessionEpochs?: ReadonlyMap<string, string>;
   operations: Operation[];
+  scriptStops?: ReadonlyMap<
+    string,
+    { pending: true } | { pending: false; failure: unknown }
+  >;
   operationSummaries: OperationSummary[];
   operationSummariesReady: boolean;
   activities?: readonly ActivitySummary[];
@@ -195,6 +199,7 @@ export type HostContextValue = {
       signal: AbortSignal,
     ): Promise<Operation>;
   };
+  stopScript?(operationId: string): void;
   runConfirmedScript?(
     intent: LocalScriptIntent,
     signal: AbortSignal,

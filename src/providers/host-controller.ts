@@ -43,6 +43,7 @@ import {
   waitForHost,
 } from "@serial-workbench/host-client";
 import { matchesOperationUpdate, sameTarget } from "@/lib/host-target";
+import { requestOperationCancel } from "@/lib/operation-cancel";
 import { isOperationTerminal } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
 import type { SendSourceMetadata, SendTurnaround } from "./host-context";
@@ -249,6 +250,22 @@ export function createHostWorkspace(
   ) => {
     if (lifetime.signal.aborted) return;
     state = { ...state, ...patch };
+    if (patch.operations && state.scriptStops?.size) {
+      const stops = new Map(state.scriptStops);
+      for (const id of stops.keys()) {
+        const operation = patch.operations.find(
+          (item) => item.operationId === id,
+        );
+        if (
+          !operation ||
+          isOperationTerminal(operation.state) ||
+          operation.state === "cancel_requested"
+        )
+          stops.delete(id);
+      }
+      if (stops.size !== state.scriptStops.size)
+        state = { ...state, scriptStops: stops };
+    }
     if (patch.catalog !== undefined || patch.status !== undefined)
       commandLibrary = commandLibraryForState();
     snapshot = undefined;
@@ -2039,6 +2056,40 @@ export function createHostWorkspace(
       );
       return waitForHost(pending, waiting);
     });
+  // A confirmed stop belongs to this Host connection, even when its tool closes.
+  function stopScript(operationId: string) {
+    const operation = state.operations.find(
+      (item) => item.operationId === operationId,
+    );
+    if (
+      lifetime.signal.aborted ||
+      state.scriptStops?.get(operationId)?.pending ||
+      !operation ||
+      operation.actionId !== "swb.builtin.automation.script" ||
+      operation.actorId !== connection.attachment.actorId ||
+      operation.executionHostId !== connection.attachment.hostId ||
+      operation.target.hostId !== connection.attachment.hostId ||
+      (operation.state !== "queued" && operation.state !== "running")
+    )
+      return;
+    const request = { pending: true } as const;
+    change({
+      scriptStops: new Map(state.scriptStops).set(operationId, request),
+    });
+    void requestOperationCancel(
+      { checkAction, invoke, waitForOperation },
+      operation,
+      lifetime.signal,
+    ).catch((failure: unknown) => {
+      if (state.scriptStops?.get(operationId) !== request) return;
+      change({
+        scriptStops: new Map(state.scriptStops).set(operationId, {
+          pending: false,
+          failure,
+        }),
+      });
+    });
+  }
   const saveCredential = userActions?.saveSerialCredential;
   const sendCredential = userActions?.sendConfirmedCredential;
   const credential: HostContextValue["credential"] =
@@ -2778,6 +2829,7 @@ export function createHostWorkspace(
     trustedConnect,
     connectionSequenceIntent,
     runConfirmedScript,
+    stopScript,
     runConfirmedCredentialSequence,
     scriptDebug,
     readFile,
