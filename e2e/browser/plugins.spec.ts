@@ -678,6 +678,33 @@ test("Chinese product cards have distinct icons and keep their positions through
   );
 });
 
+test("external execution trust revocation updates open details and the installed card", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { plugin: statisticsPlugin() });
+  await page.goto("./#/plugins");
+  const card = page.getByRole("button", {
+    name: /Sample Window Statistics and XY Alignment/,
+  });
+  await expect(card).toContainText("Enabled");
+  await card.click();
+  const dialog = page.getByRole("dialog");
+  const trust = dialog.getByRole("button", { name: "Trust this plugin" });
+  await expect(
+    dialog.getByRole("button", { name: "More actions", exact: true }),
+  ).toBeEnabled();
+  await expect(trust).toHaveCount(0);
+  await page.evaluate(() => window.workbenchFixture.revokePluginExternally());
+  await expect(trust).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toContainText("Needs your approval");
+  await card.click();
+  await expect(trust).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
 test("quick actions distinguish installed plugins by ID and open details without execution", async ({
   page,
 }) => {
