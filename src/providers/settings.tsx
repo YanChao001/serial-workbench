@@ -102,7 +102,7 @@ export function SettingsProvider({
   const supportsNodeThemes = host?.state.catalog?.some(
     (action) => action.actionId === "node.themes.list",
   );
-  const themes = useNodeThemes(
+  const { themes, retryNodeThemes } = useNodeThemes(
     hostBacked && supportsNodeThemes ? connection : undefined,
   );
   const nodeThemes = hostBacked ? themes : undefined;
@@ -435,6 +435,7 @@ export function SettingsProvider({
       media,
       connections,
       nodeThemes,
+      retryNodeThemes,
     }),
     [
       settings,
@@ -448,6 +449,7 @@ export function SettingsProvider({
       media,
       connections,
       nodeThemes,
+      retryNodeThemes,
     ],
   );
   return (

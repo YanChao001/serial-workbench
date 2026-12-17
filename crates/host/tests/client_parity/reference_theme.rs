@@ -44,18 +44,42 @@ async fn install(
     .collect();
     let path = fixture.dir.path().join("reference-theme.zip");
     std::fs::write(&path, archive(&with_metadata(files, signed))).unwrap();
-    let source = if signed {
+    if signed {
         fixture.approve_test_source().await;
+    }
+    install_existing(fixture, signed, 0).await
+}
+
+async fn install_existing(
+    fixture: &Fixture,
+    signed: bool,
+    revision: u64,
+) -> NodePackageChangeResult {
+    let source = if signed {
         json!({"kind":"trusted","source":"test-source","keyId":"test-key"})
     } else {
         json!({"kind":"local"})
     };
-    let installed = fixture.install_archive(&path, source).await;
+    let installed = fixture
+        .install_archive_at(
+            &fixture.dir.path().join("reference-theme.zip"),
+            source,
+            revision,
+        )
+        .await;
     assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
     let Some(ActionResult::NodePackageInstalled(installed)) = installed.result else {
         panic!("Expected installed theme package");
     };
     *installed
+}
+
+fn changed(operation: Operation) -> NodePackageChangeResult {
+    assert_eq!(operation.state, OperationState::Succeeded, "{operation:?}");
+    let Some(ActionResult::NodePackageChanged(change)) = operation.result else {
+        panic!("Expected theme package change");
+    };
+    *change
 }
 
 async fn confirm(fixture: &Fixture, installed: &NodePackageChangeResult) -> Operation {
@@ -95,8 +119,7 @@ async fn enable(fixture: &Fixture, digest: &Digest, enabled: bool, revision: u64
 async fn native_node_dynamic_theme_publishes_signed_tokens_and_revokes_live_choice() {
     let fixture = fixture().await;
     let signed = install(&fixture, true, MANIFEST, TOKENS).await;
-    let confirmed = confirm(&fixture, &signed).await;
-    assert_eq!(confirmed.state, OperationState::Succeeded, "{confirmed:?}");
+    let confirmed = changed(confirm(&fixture, &signed).await);
     let reader = HostClient::connect(ConnectOptions::new(
         fixture.dir.path().to_path_buf(),
         id("theme-reader"),
@@ -107,8 +130,7 @@ async fn native_node_dynamic_theme_publishes_signed_tokens_and_revokes_live_choi
     let digest = &signed.package.archive_sha256;
     assert!(themes(&fixture, &reader).await.is_empty());
 
-    let active = enable(&fixture, digest, true, 2).await;
-    assert_eq!(active.state, OperationState::Succeeded, "{active:?}");
+    let active = changed(enable(&fixture, digest, true, confirmed.revision.get()).await);
     eprintln!("signed_theme reading registered theme");
     let listed = themes(&fixture, &reader).await;
     assert_eq!(listed.len(), 1);
@@ -142,13 +164,17 @@ async fn native_node_dynamic_theme_publishes_signed_tokens_and_revokes_live_choi
         session_epoch: None,
     };
     eprintln!("signed_theme reading base settings");
-    let QueryResult::Settings(before) = fixture
-        .query(&reader, &settings, "settings.read", json!({}))
-        .await
-    else {
-        panic!("Expected shared settings");
+    let read_settings = || async {
+        let QueryResult::Settings(result) = fixture
+            .query(&reader, &settings, "settings.read", json!({}))
+            .await
+        else {
+            panic!("Expected shared settings");
+        };
+        result.document
     };
-    let mut selected = before.document.value.clone();
+    let before = read_settings().await;
+    let mut selected = before.value.clone();
     selected.node_theme = Some(Box::new(NodeThemeReference {
         package_id: theme.package_id.clone(),
         theme_id: theme.theme_id.clone(),
@@ -160,50 +186,72 @@ async fn native_node_dynamic_theme_publishes_signed_tokens_and_revokes_live_choi
         "settings.save",
         json!({ "value": selected }),
     );
-    choose.expected_revision = Some(before.document.revision);
+    choose.expected_revision = Some(before.revision);
     eprintln!(
         "signed_theme saving selection against revision {}",
-        before.document.revision.get()
+        before.revision.get()
     );
     let accepted = fixture.invoke(&fixture.client, choose).await;
     let saved = fixture.wait(&fixture.client, &accepted.operation_id).await;
     assert_eq!(saved.state, OperationState::Succeeded, "{saved:?}");
 
-    let disabled = enable(&fixture, digest, false, 3).await;
-    assert_eq!(disabled.state, OperationState::Succeeded, "{disabled:?}");
+    let selection = read_settings().await;
+    assert_eq!(selection.value, selected);
+    let disabled = changed(enable(&fixture, digest, false, active.revision.get()).await);
     assert!(themes(&fixture, &reader).await.is_empty());
 
-    let reenabled = enable(&fixture, digest, true, 4).await;
-    assert_eq!(reenabled.state, OperationState::Succeeded, "{reenabled:?}");
+    let reenabled = changed(enable(&fixture, digest, true, disabled.revision.get()).await);
     assert_eq!(themes(&fixture, &reader).await, listed);
+    let removed = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.uninstall",
+            json!({"id":ID,"archiveSha256":digest}),
+            reenabled.revision.get(),
+        )
+        .await;
+    assert_eq!(removed.state, OperationState::Succeeded, "{removed:?}");
+    let Some(ActionResult::NodePackageUninstalled(removed)) = removed.result else {
+        panic!("Expected theme removal receipt");
+    };
+    assert_eq!(&removed.archive_sha256, digest);
+    assert!(themes(&fixture, &reader).await.is_empty());
+    assert_eq!(read_settings().await, selection);
+
+    let reinstalled = install_existing(&fixture, true, removed.revision.get()).await;
+    assert_eq!(&reinstalled.package.archive_sha256, digest);
+    assert!(reinstalled.package.source_verified);
+    assert!(!reinstalled.package.execution_approved && !reinstalled.package.enabled);
+    assert!(themes(&fixture, &reader).await.is_empty());
+    let denied = enable(&fixture, digest, true, reinstalled.revision.get()).await;
+    assert_eq!(denied.state, OperationState::Interrupted, "{denied:?}");
+    assert_eq!(denied.error.unwrap().code, "PERMISSION_DENIED");
+    let approved = changed(confirm(&fixture, &reinstalled).await);
+    assert!(approved.package.execution_approved && !approved.package.enabled);
+    assert!(themes(&fixture, &reader).await.is_empty());
+    let restored = changed(enable(&fixture, digest, true, approved.revision.get()).await);
+    assert_eq!(themes(&fixture, &reader).await, listed);
+    assert_eq!(read_settings().await, selection);
     let revoked = fixture
         .mutate(
             &fixture.user,
             "node.packages.revokeExecutionTrust",
             json!({"id":ID,"archiveSha256":digest}),
-            5,
+            restored.revision.get(),
         )
         .await;
     assert_eq!(revoked.state, OperationState::Succeeded, "{revoked:?}");
     assert!(themes(&fixture, &reader).await.is_empty());
 
-    let QueryResult::Settings(after) = fixture
-        .query(&reader, &settings, "settings.read", json!({}))
-        .await
-    else {
-        panic!("Expected saved shared settings after revocation");
-    };
-    assert_eq!(after.document.value, selected);
-    assert_eq!(after.document.value.accent, before.document.value.accent);
-    assert_eq!(
-        after.document.value.custom_accent,
-        before.document.value.custom_accent
-    );
+    let after = read_settings().await;
+    assert_eq!(after, selection);
+    assert_eq!(after.value.accent, before.value.accent);
+    assert_eq!(after.value.custom_accent, before.value.custom_accent);
 
     let receipt = serde_json::to_string(&listed).unwrap();
     let _ = fixture.finish().await;
     eprintln!(
-        "signed_theme archive={digest} tokens={receipt} disable_removed=true revocation_removed=true scoped_selection_persisted=true base_accent_preserved=true clean_shutdown=true"
+        "signed_theme archive={digest} tokens={receipt} disable_removed=true revocation_removed=true scoped_selection_persisted=true base_accent_preserved=true uninstall_removed=true reinstall_required_approval=true reenabled_restored=true clean_shutdown=true"
     );
 }
 

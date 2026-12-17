@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { SettingRow } from "@/components/setting-row";
 import {
   Select,
@@ -12,7 +13,29 @@ import { nodeThemeKey } from "@/providers/use-node-themes";
 
 export function NodeThemePicker() {
   const { t } = useI18n();
-  const { settings, update, nodeThemes } = useSettings();
+  const { settings, update, nodeThemes, retryNodeThemes } = useSettings();
+  if (retryNodeThemes)
+    return (
+      <SettingRow label={t("settings.nodeTheme")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span role="status" className="text-xs text-muted-foreground">
+            {t("settings.nodeThemeReadFailed")}
+          </span>
+          {settings.nodeTheme ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => update({ nodeTheme: undefined })}
+            >
+              {t("settings.nodeThemeBase")}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="outline" onClick={retryNodeThemes}>
+            {t("settings.retryNodeThemes")}
+          </Button>
+        </div>
+      </SettingRow>
+    );
   if (!nodeThemes || (!nodeThemes.length && !settings.nodeTheme)) return null;
 
   const selected = settings.nodeTheme

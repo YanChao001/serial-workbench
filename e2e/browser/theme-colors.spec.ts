@@ -123,7 +123,7 @@ async function primaryPixel(page: Page) {
 
 test("a plugin theme follows the saved archive and restores the base accent when unavailable", async ({
   page,
-}) => {
+}, info) => {
   const reference = {
     packageId: "swb.reference.theme",
     themeId: "swb.reference.theme.accent",
@@ -166,6 +166,44 @@ test("a plugin theme follows the saved archive and restores the base accent when
       accent: "rose",
       customAccent: "#8A3957",
     });
+
+  const writes = () =>
+    page.evaluate(() => window.workbenchFixture.settingsWrites.length);
+  const beforeRecovery = await writes();
+  const retry = page.getByRole("button", { name: "Retry theme list" });
+  await page.evaluate((theme) => {
+    window.workbenchFixture.setNodeThemes([theme], true);
+  }, theme);
+  await expect(retry).toBeVisible();
+  await expect(
+    page.getByText("Could not load themes. Using base accent."),
+  ).toBeVisible();
+  await expect(root).toHaveAttribute("data-accent", "rose");
+  await expect.poll(() => primaryPixel(page)).toEqual(base);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 410, height: 640 });
+  const row = page.locator(".settings-row").filter({ has: retry });
+  await expect(
+    row.getByRole("button", { name: "Use base accent" }),
+  ).toBeVisible();
+  await row.screenshot({ path: info.outputPath("theme-retry.png") });
+  await retry.click();
+  await page.setViewportSize(size);
+  await expect(picker).toHaveText("Harbor");
+  await expect(retry).toHaveCount(0);
+  await expect.poll(() => primaryPixel(page)).toEqual(applied);
+
+  await page.evaluate(() => window.workbenchFixture.setNodeThemes([]));
+  await expect(picker).toHaveText("Theme unavailable. Using base accent.");
+  await expect(retry).toHaveCount(0);
+  await expect.poll(() => primaryPixel(page)).toEqual(base);
+  await page.evaluate((theme) => {
+    window.workbenchFixture.setNodeThemes([theme]);
+  }, theme);
+  await expect(picker).toHaveText("Harbor");
+  await expect.poll(() => primaryPixel(page)).toEqual(applied);
+  expect(await writes()).toBe(beforeRecovery);
+
   await page.reload();
   await expect(picker).toHaveText("Harbor");
   await expect.poll(() => primaryPixel(page)).toEqual(applied);
@@ -210,6 +248,7 @@ test("a plugin theme follows the saved archive and restores the base accent when
   ).toEqual(["workbench-gui-host"]);
   await page.goto("./#/settings");
 
+  const beforeMismatch = await writes();
   await page.evaluate((theme) => {
     window.workbenchFixture.setNodeThemes([
       { ...theme, archiveSha256: "b".repeat(64), accent: "#437A24" },
@@ -222,6 +261,7 @@ test("a plugin theme follows the saved archive and restores the base accent when
     window.workbenchFixture.setNodeThemes([theme]);
   }, theme);
   await expect.poll(() => primaryPixel(page)).toEqual(applied);
+  expect(await writes()).toBe(beforeMismatch);
   await picker.click();
   await page.getByRole("option", { name: "Use base accent" }).click();
   await expect.poll(() => primaryPixel(page)).toEqual(base);

@@ -161,7 +161,7 @@ export type WorkbenchFixture = {
     reply: FixtureExtensionReply,
   ) => void;
   setExperimentRecordingReadable: (readable: boolean, notify: boolean) => void;
-  setNodeThemes: (themes: FixtureNodeThemes) => void;
+  setNodeThemes: (themes: FixtureNodeThemes, failOnce?: boolean) => void;
   offerSessionWindow: (payload: unknown) => number;
   dropTransferFile: (x: number, y: number, generation?: string) => number;
   transferDropClaims: string[];
@@ -1320,6 +1320,7 @@ export async function seedWorkbenchFixture(
     let nextCallback = 1;
     const catalogListeners = new Set<number>();
     let themes = nodeThemes;
+    let failNextThemeQuery = false;
     let browserAccess: BrowserAccessState = { kind: "disabled" };
     let lanStatusFailed = false;
     let lanAccess: LanAccessResult = {
@@ -1591,8 +1592,9 @@ export async function seedWorkbenchFixture(
         };
         return broadcastOperation(transferOperation);
       },
-      setNodeThemes(next) {
+      setNodeThemes(next, failOnce = false) {
         themes = next;
+        failNextThemeQuery = failOnce;
         catalogChanged();
       },
       browserTakeoverDecisions: [],
@@ -5563,11 +5565,23 @@ export async function seedWorkbenchFixture(
                   ok: true,
                   result: { kind: "settings", value: currentSettings },
                 };
-              if (query.actionId === "node.themes.list")
+              if (query.actionId === "node.themes.list") {
+                if (failNextThemeQuery) {
+                  failNextThemeQuery = false;
+                  return {
+                    ok: false,
+                    error: {
+                      code: "HOST_BUSY",
+                      message: "Busy",
+                      retryable: true,
+                    },
+                  };
+                }
                 return {
                   ok: true,
                   result: { kind: "node_themes", value: { themes } },
                 };
+              }
               if (query.actionId === "action.check") {
                 if (query.params.actionId === "session.configure") {
                   await new Promise<void>((resolve) =>

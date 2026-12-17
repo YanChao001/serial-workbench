@@ -16,6 +16,7 @@ export type SettingsContextValue = {
   retrySave: () => void;
   media?: MediaPort;
   connections?: ConnectionPreferences;
+  retryNodeThemes?: () => void;
   nodeThemes?: readonly AvailableNodeTheme[];
 };
 export const SettingsContext = createContext<SettingsContextValue | null>(null);

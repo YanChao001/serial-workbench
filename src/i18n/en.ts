@@ -382,6 +382,8 @@ export const en = {
   "settings.theme": "Theme",
   "settings.accent": "Accent",
   "settings.nodeTheme": "Plugin theme",
+  "settings.nodeThemeReadFailed": "Could not load themes. Using base accent.",
+  "settings.retryNodeThemes": "Retry theme list",
   "settings.nodeThemeBase": "Use base accent",
   "settings.nodeThemeUnavailable": "Theme unavailable. Using base accent.",
   "settings.color.neutral": "Neutral",

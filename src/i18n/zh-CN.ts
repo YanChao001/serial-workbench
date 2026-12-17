@@ -351,6 +351,8 @@ export const zhCN = {
   "settings.theme": "主题",
   "settings.accent": "主题色",
   "settings.nodeTheme": "插件主题",
+  "settings.nodeThemeReadFailed": "主题列表加载失败，正在使用基础主题色。",
+  "settings.retryNodeThemes": "重试加载主题列表",
   "settings.nodeThemeBase": "使用基础主题色",
   "settings.nodeThemeUnavailable": "插件主题不可用，正在使用基础主题色。",
   "settings.color.neutral": "中性色",

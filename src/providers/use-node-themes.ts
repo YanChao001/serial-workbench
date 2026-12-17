@@ -16,15 +16,25 @@ export function nodeThemeKey(theme: ThemeReference): string {
 }
 
 export function useNodeThemes(connection?: HostConnection) {
+  const [attempt, setAttempt] = useState(0);
   const [catalog, setCatalog] = useState<{
     connection: HostConnection;
     themes: readonly AvailableNodeTheme[];
+    retry?: () => void;
   }>();
   useEffect(() => {
     if (!connection) return;
     let active = true;
     let unsubscribe: (() => void) | undefined;
     let pending: AbortController | undefined;
+    const failed = () => {
+      if (active)
+        setCatalog({
+          connection,
+          themes: noThemes,
+          retry: () => setAttempt((current) => current + 1),
+        });
+    };
     const refresh = () => {
       if (!active) return;
       pending?.abort();
@@ -39,40 +49,38 @@ export function useNodeThemes(connection?: HostConnection) {
         )
         .then(
           (result) => {
-            if (
-              active &&
-              !request.signal.aborted &&
-              result.kind === "node_themes"
-            )
-              setCatalog({
-                connection,
-                themes: result.value.themes.filter((theme) =>
-                  accentColor.test(theme.accent),
-                ),
-              });
+            if (!active || request.signal.aborted) return;
+            if (result.kind !== "node_themes") return failed();
+            setCatalog({
+              connection,
+              themes: result.value.themes.filter((theme) =>
+                accentColor.test(theme.accent),
+              ),
+            });
           },
-          () => undefined,
+          () => {
+            if (!request.signal.aborted) failed();
+          },
         );
     };
     // Subscribe first so activation or revocation cannot be missed during the read.
-    void connection.onCatalogChanged(refresh).then(
-      (stop) => {
-        if (!active) {
-          stop();
-          return;
-        }
-        unsubscribe = stop;
-        refresh();
-      },
-      () => undefined,
-    );
+    void connection.onCatalogChanged(refresh).then((stop) => {
+      if (!active) {
+        stop();
+        return;
+      }
+      unsubscribe = stop;
+      refresh();
+    }, failed);
     return () => {
       active = false;
       pending?.abort();
       unsubscribe?.();
     };
-  }, [connection]);
-  return catalog?.connection === connection
-    ? (catalog?.themes ?? noThemes)
-    : noThemes;
+  }, [connection, attempt]);
+  const current = catalog?.connection === connection ? catalog : undefined;
+  return {
+    themes: current?.themes ?? noThemes,
+    retryNodeThemes: current?.retry,
+  };
 }
