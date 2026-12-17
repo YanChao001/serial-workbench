@@ -19,10 +19,10 @@ import {
   httpPushAction,
   httpPreviewAction,
   httpPushPackage,
-  type PushBatch,
-  validBatch,
+  maxEvents,
   validEndpoint,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
+import { findRxBatch, previewPages, type RxPreview } from "./http-push-preview";
 import { readAnalysisReport } from "./analysis-report";
 
 type Props = { hostId: string; archiveSha256: string };
@@ -104,11 +104,8 @@ function PushForm({
   const [confirmed, confirm] = useState(false);
   const [pendingAction, setPendingAction] = useState<"preview" | "post">();
   const busy = !!pendingAction;
-  const [preview, setPreview] = useState<{
-    batch: PushBatch;
-    rxCount: number;
-    hasMore: boolean;
-  }>();
+  const [preview, setPreview] = useState<RxPreview>();
+  const [page, setPage] = useState(1);
   const [message, setMessage] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -125,21 +122,58 @@ function PushForm({
     pending.current = owner;
     confirm(false);
     setMessage("");
+    setPage(1);
     setPendingAction(preview ? "post" : "preview");
     try {
+      if (!preview) {
+        const found = await findRxBatch(
+          cursor,
+          (startEventSeq, index) => {
+            setPage(index);
+            return readAnalysisReport(
+              host,
+              target,
+              archiveSha256,
+              httpPreviewAction,
+              { url, startEventSeq },
+              owner.signal,
+              httpPushPackage,
+            );
+          },
+          owner.signal,
+        );
+        if (owner.signal.aborted) return;
+        if (found.outcome === "preview") {
+          setCursor(found.cursor);
+          setPreview(found.preview);
+          if (found.cursor !== cursor)
+            setMessage(
+              t("httpPush.skipped", { start: cursor, end: found.cursor }),
+            );
+        } else if (found.outcome === "empty") {
+          setCursor(found.cursor);
+          setMessage(
+            t(found.hasMore ? "httpPush.limit" : "httpPush.empty", {
+              next: found.cursor,
+            }),
+          );
+        } else
+          setMessage(
+            t(found.outcome === "busy" ? "httpPush.busy" : "httpPush.gap"),
+          );
+        return;
+      }
       const report = await readAnalysisReport(
         host,
         target,
         archiveSha256,
-        preview ? httpPushAction : httpPreviewAction,
-        preview
-          ? {
-              url,
-              startEventSeq: cursor,
-              retries: Number(retries),
-              batch: preview.batch,
-            }
-          : { url, startEventSeq: cursor },
+        httpPushAction,
+        {
+          url,
+          startEventSeq: cursor,
+          retries: Number(retries),
+          batch: preview.batch,
+        },
         owner.signal,
         httpPushPackage,
       );
@@ -163,41 +197,22 @@ function PushForm({
         typeof rxCount !== "number" ||
         !Number.isInteger(rxCount) ||
         rxCount < 0 ||
-        rxCount > 16
+        rxCount > maxEvents
       )
         throw new Error();
-      if (outcome === "preview" && !preview) {
-        const { batch } = report;
+      if (outcome === "delivered") {
         if (
-          !validBatch(batch, cursor) ||
-          nextEventSeq !== cursor ||
-          attempts ||
-          status ||
-          !rxCount ||
-          BigInt(rxCount) > BigInt(batch.endEventSeq) - BigInt(cursor) ||
-          rxCount > batch.byteCount
-        )
-          throw new Error();
-        setPreview({ batch, rxCount, hasMore });
-      } else if (outcome === "delivered" || outcome === "empty") {
-        const delta = next - BigInt(cursor);
-        if (
-          delta < BigInt(rxCount) ||
-          delta > 16n ||
-          (outcome === "delivered"
-            ? !preview ||
-              preview.batch.endEventSeq !== nextEventSeq ||
-              preview.rxCount !== rxCount ||
-              !attempts ||
-              status < 200 ||
-              status >= 300
-            : preview || attempts || status || rxCount)
+          preview.batch.endEventSeq !== nextEventSeq ||
+          preview.rxCount !== rxCount ||
+          !attempts ||
+          status < 200 ||
+          status >= 300
         )
           throw new Error();
         setPreview(undefined);
         setCursor(nextEventSeq);
         setMessage(
-          t(outcome === "delivered" ? "httpPush.delivered" : "httpPush.empty", {
+          t("httpPush.delivered", {
             rxCount,
             status,
             attempts,
@@ -206,7 +221,6 @@ function PushForm({
         );
       } else if (
         outcome === "failed" &&
-        preview &&
         nextEventSeq === cursor &&
         attempts &&
         rxCount === preview.rxCount &&
@@ -225,8 +239,10 @@ function PushForm({
       if (!owner.signal.aborted)
         setMessage(t(preview ? "httpPush.unknown" : "httpPush.previewError"));
     } finally {
-      pending.current = null;
-      if (!owner.signal.aborted) setPendingAction(undefined);
+      if (pending.current === owner) {
+        pending.current = null;
+        if (!owner.signal.aborted) setPendingAction(undefined);
+      }
     }
   }
   return (
@@ -280,7 +296,21 @@ function PushForm({
           {t("httpPush.invalid")}
         </p>
       )}
-      {preview ? (
+      {pendingAction === "preview" ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
+          onClick={() => {
+            pending.current?.abort();
+            pending.current = null;
+            setPendingAction(undefined);
+            setMessage(t("httpPush.stopped"));
+          }}
+        >
+          {t("httpPush.stop")}
+        </Button>
+      ) : preview ? (
         <div className="grid gap-1 wrap-anywhere">
           <p>
             {t("httpPush.range", {
@@ -335,7 +365,7 @@ function PushForm({
       </Button>
       <p role="status" className="wrap-anywhere">
         {pendingAction === "preview"
-          ? t("common.loading")
+          ? t("httpPush.scanning", { page, limit: previewPages })
           : busy
             ? t("httpPush.sending")
             : message}

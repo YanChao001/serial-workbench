@@ -9,8 +9,12 @@ const actionId = "swb.market.http-push.post";
 const previewId = "swb.market.http-push.preview";
 const batch = { endEventSeq: "3", sha256: "a".repeat(64), byteCount: 3 };
 
-function receipt(outcome: "preview" | "delivered" | "failed" | "noResponse") {
+function receipt(
+  outcome: "preview" | "delivered" | "failed" | "noResponse" | "empty",
+  cursor = "1",
+) {
   const [attempts, status] = {
+    empty: [0, 0],
     preview: [0, 0],
     delivered: [1, 204],
     failed: [2, 503],
@@ -21,14 +25,23 @@ function receipt(outcome: "preview" | "delivered" | "failed" | "noResponse") {
       outcome: outcome === "noResponse" ? "failed" : outcome,
       attempts,
       status,
-      rxCount: 1,
-      nextEventSeq: outcome === "delivered" ? batch.endEventSeq : "1",
+      rxCount: outcome === "empty" ? 0 : 1,
+      nextEventSeq:
+        outcome === "delivered"
+          ? batch.endEventSeq
+          : outcome === "empty"
+            ? String(BigInt(cursor) + 1n)
+            : cursor,
       hasMore: true,
       ...(outcome === "preview" ? { batch } : {}),
     }),
   );
   return {
-    fileRef: { kind: "plugin_result", id: "http-push-" + outcome, hostId },
+    fileRef: {
+      kind: "plugin_result",
+      id: "http-push-" + outcome + "-" + cursor,
+      hostId,
+    },
     offset: "0",
     nextOffset: String(bytes.length),
     totalBytes: String(bytes.length),
@@ -37,6 +50,19 @@ function receipt(outcome: "preview" | "delivered" | "failed" | "noResponse") {
     fingerprint: createHash("sha256").update(bytes).digest("hex"),
   };
 }
+
+const pushCalls = (page: Page) =>
+  page.evaluate(
+    (ids) =>
+      window.workbenchFixture.invocations
+        .filter((call) => ids.includes(call.actionId))
+        .map(({ actionId, target, params }) => ({
+          actionId,
+          target,
+          params: params as unknown,
+        })),
+    [previewId, actionId],
+  );
 
 async function openPush(page: Page, language: "zh" | "en") {
   const manifest: unknown = JSON.parse(
@@ -169,18 +195,7 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   const first = panel.getByLabel("First event");
   const consent = panel.getByRole("checkbox");
   const send = panel.getByRole("button", { name: "Send RX batch" });
-  const calls = () =>
-    page.evaluate(
-      (ids) =>
-        window.workbenchFixture.invocations
-          .filter((call) => ids.includes(call.actionId))
-          .map(({ actionId, target, params }) => ({
-            actionId,
-            target,
-            params: params as unknown,
-          })),
-      [previewId, actionId],
-    );
+  const calls = () => pushCalls(page);
   const url = "http://127.0.0.1:8765/rx";
   await panel.getByLabel("HTTP endpoint").fill(url);
   await first.fill("1");
@@ -242,4 +257,94 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(send).toBeDisabled();
   await expect(panel).not.toContainText("More events follow this batch");
   expect(await calls()).toEqual([preview, post, post, post]);
+});
+
+test("preview skips non-RX pages and requires consent for the first RX page", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const url = "http://127.0.0.1:8765/rx";
+  await panel.getByLabel("HTTP endpoint").fill(url);
+  await page.evaluate(
+    ([empty, rx]) => window.workbenchFixture.setFramingResult(empty, rx),
+    [receipt("empty"), receipt("preview", "2")] as const,
+  );
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  const first = panel.getByLabel("First event");
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  await expect(consent).toBeEnabled();
+  await expect(first).toHaveValue("2");
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  const previews = ["1", "2"].map((startEventSeq) => ({
+    actionId: previewId,
+    params: { url, startEventSeq },
+  }));
+  expect(await pushCalls(page)).toMatchObject(previews);
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("delivered", "2"),
+  );
+  await consent.check();
+  await send.click();
+  await expect(first).toHaveValue("3");
+  await expect(consent).toBeDisabled();
+  expect(await pushCalls(page)).toMatchObject([
+    ...previews,
+    { actionId, params: { url, startEventSeq: "2", retries: 0, batch } },
+  ]);
+});
+test("preview stops at eight non-RX pages even when more events follow", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const url = "http://127.0.0.1:8765/rx";
+  await panel.getByLabel("HTTP endpoint").fill(url);
+  const cursors = Array.from({ length: 8 }, (_, index) => String(index + 1));
+  await page.evaluate(
+    ([first, ...rest]) =>
+      window.workbenchFixture.setFramingResult(first, ...rest),
+    [
+      receipt("empty"),
+      ...cursors.slice(1).map((cursor) => receipt("empty", cursor)),
+    ] as const,
+  );
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  await preview.click();
+  await expect(panel.getByLabel("First event")).toHaveValue("9");
+  await expect(preview).toBeEnabled();
+  await expect(panel.getByRole("checkbox")).toBeDisabled();
+  expect(await pushCalls(page)).toMatchObject(
+    cursors.map((startEventSeq) => ({
+      actionId: previewId,
+      params: { url, startEventSeq },
+    })),
+  );
+});
+
+test("stopping a pending preview keeps the original cursor and allows an explicit restart", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await page.evaluate(() => window.workbenchFixture.holdNextFraming());
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  await preview.click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.lastFramingOperation()?.state,
+      ),
+    )
+    .toBe("running");
+  await panel.getByRole("button", { name: "Stop preview" }).press("Enter");
+  await expect(panel.getByRole("status")).toContainText("Preview stopped");
+  await expect(panel.getByLabel("First event")).toHaveValue("1");
+  await expect(panel.getByRole("checkbox")).toBeDisabled();
+  await preview.click();
+  await expect(panel.getByRole("checkbox")).toBeEnabled();
+  expect(await pushCalls(page)).toMatchObject(
+    [1, 2].map(() => ({ actionId: previewId, params: { startEventSeq: "1" } })),
+  );
 });
