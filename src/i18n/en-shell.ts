@@ -15,6 +15,8 @@ export const enShell = {
   "commands.open": "Quick actions",
   "commands.shortcuts": "Keyboard shortcuts",
   "commands.shortcutSearch": "Search keyboard shortcuts",
+  "commands.shortcutNavigation":
+    "Use ↑ and ↓ to browse editable shortcuts. Press Enter to edit a single matching shortcut.",
   "commands.shortcutEmpty": "No matching shortcuts",
   "commands.shortcutConflict": "Shortcut is shared by multiple actions",
   "commands.shortcutSend": "Send draft",

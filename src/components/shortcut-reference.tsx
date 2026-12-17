@@ -28,6 +28,7 @@ export default function ShortcutReference({
 }) {
   const { commands, changeShortcut, globalSend } = context;
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string>();
@@ -66,6 +67,47 @@ export default function ShortcutReference({
     const owners = ownersByKey.get(key) ?? new Set<string>();
     owners.add(binding.id);
     ownersByKey.set(key, owners);
+  }
+  function navigate(
+    event: React.KeyboardEvent<HTMLInputElement | HTMLUListElement>,
+  ) {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !isInitialShortcutPress(event.nativeEvent) ||
+      !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)
+    )
+      return;
+    const search = searchRef.current;
+    const list = listRef.current;
+    if (!search || !list || search.ownerDocument.activeElement !== event.target)
+      return;
+    const buttons = Array.from(
+      list.querySelectorAll<HTMLButtonElement>("button:enabled"),
+    );
+    if (!buttons.length) return;
+    const atSearch = event.target === search;
+    if (event.key === "Enter") {
+      if (!atSearch || editing || matches.length !== 1 || buttons.length !== 1)
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      buttons[0]?.click();
+      return;
+    }
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const index = atSearch
+      ? step === 1
+        ? -1
+        : buttons.length
+      : buttons.findIndex((button) => button === event.target);
+    if (!atSearch && index < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    (buttons[index + step] ?? search).focus();
   }
   const rows = [
     ...bindings.map((binding) => ({
@@ -121,9 +163,11 @@ export default function ShortcutReference({
           type="search"
           aria-label={t("commands.shortcutSearch")}
           placeholder={t("commands.shortcutSearch")}
+          aria-describedby="shortcut-navigation"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
+            navigate(event);
             // 搜索框可能先于弹窗的全局监听器取得焦点。只接管尚未处理的 Esc。
             if (
               event.defaultPrevented ||
@@ -143,6 +187,12 @@ export default function ShortcutReference({
           }}
           className="w-full"
         />
+        <p
+          id="shortcut-navigation"
+          className="mt-1.5 text-xs text-muted-foreground"
+        >
+          {t("commands.shortcutNavigation")}
+        </p>
       </div>
       {selected && defaultShortcut && changeShortcut && (
         <ShortcutEditor
@@ -192,7 +242,7 @@ export default function ShortcutReference({
       )}
       <div className="h-[min(50vh,20rem)] overflow-y-auto p-2">
         {matches.length ? (
-          <ul>
+          <ul ref={listRef} onKeyDown={navigate}>
             {matches.map(({ id, key, label, note, editable }) => (
               <li
                 key={editable ? id : `${id}-${key}`}
