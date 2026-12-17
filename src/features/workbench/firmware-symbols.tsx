@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 
 import { useI18n } from "@/providers/i18n";
 import type { DecodeResult } from "@serial-workbench/plugin-sdk/firmware-symbols";
@@ -48,11 +49,11 @@ function FileChoice({
 export function FirmwareSymbols({ record }: { record?: string }) {
   const { t } = useI18n();
   const [image, setImage] = useState<File>();
-  const [report, setReport] = useState<File | undefined>(() =>
-    record
-      ? new File([record], "crash.txt", { type: "text/plain" })
-      : undefined,
-  );
+  const [file, setFile] = useState<File>();
+  const [paste, setPaste] = useState(false);
+  const [draft, setDraft] = useState("");
+  const text = record ?? (paste ? draft : undefined);
+  const hasRecord = text === undefined ? !!file : text.trim().length > 0;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DecodeResult>();
   const active = useRef<Worker | null>(null);
@@ -74,10 +75,14 @@ export function FirmwareSymbols({ record }: { record?: string }) {
     setResult(undefined);
   }
   function run() {
-    if (!image || !report || active.current) return;
+    if (!image || !hasRecord || active.current) return;
     setResult(undefined);
     setBusy(true);
     try {
+      const report =
+        text === undefined
+          ? file
+          : new File([text], "crash.txt", { type: "text/plain" });
       const worker = new Worker(
         new URL("./firmware-symbols.worker.ts", import.meta.url),
         { type: "module" },
@@ -109,21 +114,53 @@ export function FirmwareSymbols({ record }: { record?: string }) {
           setImage(file);
         }}
       />
-      {!record && (
-        <FileChoice
-          label={t("symbols.record")}
-          file={report}
-          accept=".txt,.log,text/plain"
-          onSelect={(file) => {
-            reset();
-            setReport(file);
-          }}
-        />
+      {record === undefined && (
+        <div className="my-2 grid min-w-0 gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!paste && (
+              <FileChoice
+                label={t("symbols.record")}
+                file={file}
+                accept=".txt,.log,text/plain"
+                onSelect={(selected) => {
+                  reset();
+                  setFile(selected);
+                }}
+              />
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                reset();
+                setPaste(!paste);
+              }}
+            >
+              {t(paste ? "symbols.useFile" : "symbols.paste")}
+            </Button>
+          </div>
+          {paste && (
+            <Textarea
+              aria-label={t("symbols.text")}
+              placeholder={t("symbols.text")}
+              className="w-full min-w-0 font-mono text-xs"
+              rows={4}
+              spellCheck={false}
+              autoCapitalize="off"
+              value={draft}
+              onChange={(event) => {
+                reset();
+                setDraft(event.currentTarget.value);
+              }}
+            />
+          )}
+        </div>
       )}
       <Button
         size="sm"
         ref={action}
-        disabled={!image || !report}
+        disabled={!image || !hasRecord}
         onClick={busy ? reset : run}
       >
         {busy ? t("common.cancel") : t("symbols.decode")}

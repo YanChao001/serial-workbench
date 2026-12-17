@@ -64,13 +64,14 @@ for (const [language, sample] of [
       buffer: image,
     });
     const rows = dialog.getByRole("row");
+    const record = (build: string) => build + "\n0x1014 0x1040 0x1054 0x1014";
     async function decodeRecord(build: string) {
       await (
         await choose(t["symbols.record"])
       ).setFiles({
         name: "trace.txt",
         mimeType: "text/plain",
-        buffer: Buffer.from(build + "\n0x1014 0x1040 0x1054 0x1014"),
+        buffer: Buffer.from(record(build)),
       });
       await decode.click();
     }
@@ -97,6 +98,49 @@ for (const [language, sample] of [
       await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1);
     await dialog.screenshot({ path: info.outputPath("symbols.png") });
+
+    const fromFile = await rows.allTextContents();
+    await dialog.getByRole("button", { name: t["symbols.paste"] }).click();
+    await expect(rows).toHaveCount(0);
+    const text = dialog.getByRole("textbox", { name: t["symbols.text"] });
+    await text.fill("  \n ");
+    await expect(decode).toBeDisabled();
+    await text.fill(record(digest));
+    expect(
+      await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await dialog.screenshot({ path: info.outputPath("symbols-paste.png") });
+    await decode.click();
+    await expect(rows).toHaveCount(fromFile.length);
+    expect(await rows.allTextContents()).toEqual(fromFile);
+
+    const other = await firmwareImage(
+      sample === "symbol-demo" ? "symbol-demo-v5" : "symbol-demo",
+    );
+    await text.fill(record(other.digest));
+    await expect(rows).toHaveCount(0);
+    await decode.click();
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toContainText(t["symbols.mismatch"]);
+    await expect(rows).toHaveCount(0);
+
+    // Valid trailing whitespace exceeds 16 KiB in UTF-8 but not in UTF-16 units.
+    const oversized = record(digest) + "\u3000".repeat(5500);
+    await text.fill(oversized);
+    await expect(alert).toHaveCount(0);
+    await decode.click();
+    await expect(alert).toContainText(t["symbols.size"]);
+    await expect(rows).toHaveCount(0);
+    await dialog.getByRole("button", { name: t["symbols.useFile"] }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(dialog.getByText("trace.txt", { exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: t["symbols.paste"] }).click();
+    await expect(text).toHaveValue(oversized);
+    await dialog.getByRole("button", { name: t["symbols.useFile"] }).click();
+    await decode.click();
+    await expect(rows).toHaveCount(fromFile.length);
+    expect(await rows.allTextContents()).toEqual(fromFile);
+
     await (
       await choose(t["symbols.elf"])
     ).setFiles({
