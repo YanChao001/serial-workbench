@@ -8,6 +8,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { hostRetry, listRetry } from "../plugin-recovery-locators";
 import { checkChartSelection } from "./chart-selection";
 import type {
   NodePackageInstallation,
@@ -785,6 +786,43 @@ test("a palette result cannot select a replaced archive on the open plugins page
   expect(
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual([]);
+});
+
+test("native plugin recovery distinguishes Host reconnect from catalog retry", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    hostStart: "failed",
+    plugin: terminalPlugin(),
+    extensionQueryResults: {
+      "node.sources.list": {
+        error: { code: "HOST_BUSY", message: "Busy", retryable: true },
+      },
+    },
+  });
+  await page.goto("./#/plugins");
+  const reconnect = page.locator(hostRetry);
+  const retry = page.locator(listRetry);
+  await expect(reconnect).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await page.evaluate(() => window.workbenchFixture.releaseHost());
+  await reconnect.click();
+  await expect(retry).toBeVisible();
+  await expect(reconnect).toHaveCount(0);
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      kind: "node_package_sources",
+      value: { revision: "2", keys: [] },
+    }),
+  );
+  await retry.click();
+  await expect(
+    page.getByRole("button", { name: "Manage sources" }),
+  ).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  await expect(
+    page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).resolves.toEqual([]);
 });
 
 test("source management waits for a successful refresh after returning to plugins", async ({
