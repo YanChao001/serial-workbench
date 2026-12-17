@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 async function openSender(page: Page, missing?: "rts" | "drain" | "rtsCts") {
   await page.setViewportSize({ width: 420, height: 640 });
@@ -105,3 +106,111 @@ for (const missing of ["rts", "drain", "rtsCts"] as const) {
     expect((await writes())[0]).not.toHaveProperty("rs485");
   });
 }
+
+for (const compact of [false, true])
+  test(
+    "RS-485 echo collapse preserves an identical reply after " +
+      (compact ? "compacted" : "separate") +
+      " reads",
+    async ({ page }, info) => {
+      const { trigger, sent } = await openSender(page);
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+        )
+        .toBe(1);
+      const receive = page.getByRole("region", {
+        name: "Receive",
+        exact: true,
+      });
+      const log = receive.getByRole("log");
+      const rows = log.locator('[data-direction="rx"] .workbench-payload');
+      const marker = log.getByText("Possible RS-485 echo collapsed", {
+        exact: false,
+      });
+      const dialog = page.getByRole("dialog", { name: "RS-485", exact: true });
+      const collapse = dialog.getByRole("checkbox", {
+        name: "Collapse RS-485 echo",
+      });
+      await trigger.click();
+      await dialog
+        .getByRole("checkbox", { name: "Control RTS for single sends" })
+        .check();
+      await expect(collapse).not.toBeChecked();
+      await collapse.check();
+      await page.keyboard.press("Escape");
+      await receive.getByRole("radio", { name: "Text", exact: true }).click();
+      const item = workbenchStreamItems().find(
+        (i) => i.kind === "source" && i.event.kind === "rx",
+      );
+      if (item?.kind !== "source") throw new Error("Missing RX sample");
+      // Exercise both sides of the default 100 ms grouping interval.
+      const time = (seq: number) => ({
+        ...item.event.time,
+        sourceMonoNs: String(seq * (compact ? 1_000_000 : 150_000_000)),
+      });
+      const rx = (seq: number, offset: number, text: string) => ({
+        kind: "source",
+        event: {
+          ...item.event,
+          eventSeq: String(seq),
+          time: time(seq),
+          payload: {
+            bytesBase64: Buffer.from(text).toString("base64"),
+            byteStart: String(offset),
+            byteEnd: String(offset + text.length),
+          },
+        },
+      });
+      async function emit(events: unknown[]) {
+        expect(
+          await page.evaluate(
+            (events: unknown[]) => window.workbenchFixture.emitRaw(events),
+            events,
+          ),
+        ).toBe(1);
+      }
+      const original = compact ? ["PING"] : ["PI", "NG"];
+      await emit([rx(3, 0, "PI"), rx(4, 2, "NG")]);
+      await expect(rows).toHaveText(original);
+      await expect(marker).toHaveCount(0);
+      await emit([
+        {
+          kind: "source",
+          event: {
+            ...item.event,
+            eventSeq: "5",
+            time: time(5),
+            kind: "control",
+            payload: {
+              kind: "rs485Echo",
+              operationId: "op",
+              firstEventSeq: "3",
+              lastEventSeq: "4",
+              byteStart: "0",
+              byteEnd: "4",
+            },
+          },
+        },
+        rx(6, 4, "PING"),
+      ]);
+      await expect(marker).toHaveCount(1);
+      await expect(rows).toHaveText(["PING"]);
+      await receive.getByRole("radio", { name: "HEX", exact: true }).click();
+      await expect(marker).toHaveCount(1);
+      await expect(rows).toHaveText(["50 49 4E 47"]);
+      await log.screenshot({ path: info.outputPath("rs485-echo.png") });
+      await trigger.click();
+      await collapse.uncheck();
+      await page.keyboard.press("Escape");
+      await expect(marker).toHaveCount(0);
+      await expect(rows).toHaveText(
+        compact
+          ? ["50 49 4E 47", "50 49 4E 47"]
+          : ["50 49", "4E 47", "50 49 4E 47"],
+      );
+      await receive.getByRole("radio", { name: "Text", exact: true }).click();
+      await expect(rows).toHaveText([...original, "PING"]);
+      expect(await sent()).toEqual([]);
+    },
+  );

@@ -1179,6 +1179,10 @@ export const en = {
   "rs485.enable": "Control RTS for single sends",
   "rs485.hint":
     "Use inverse RTS for RX. Hold to repeat, credentials and recording are unavailable while enabled.",
+  "rs485.echo": "Collapse RS-485 echo",
+  "rs485.echoHint":
+    "Only live text and HEX views collapse possible local echoes. Turn this off to review the original bytes.",
+  "rs485.echoCollapsed": "Possible RS-485 echo collapsed",
   "rs485.high": "RTS high during TX",
   "rs485.before": "Before TX (ms)",
   "rs485.after": "After drain (ms)",

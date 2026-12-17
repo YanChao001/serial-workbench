@@ -342,6 +342,7 @@ export type StreamViewProps = {
   playbackCursor?: PlaybackCursor;
   fixedPageKey?: number;
   allowTerminalLinks?: boolean;
+  collapseRs485Echo?: string;
   mappedReceive?: { rules: CharacterRemapRules; label: string };
   initialMode?: "text" | "hex";
   items: readonly HistoryStreamItem[];
@@ -402,6 +403,7 @@ export function StreamView({
   fixedPageKey,
   reading,
   allowTerminalLinks = false,
+  collapseRs485Echo,
   mappedReceive,
   onOpenCapture,
   onOpenActivity,
@@ -827,7 +829,17 @@ export function StreamView({
     position: number | "end";
     restoring: boolean;
   }>({ key: undefined, hasRows: false, position: 0, restoring: false });
-  const projected = useMemo(() => projectStreamItems(displayed), [displayed]);
+  const foldEcho =
+    !!collapseRs485Echo &&
+    !replay &&
+    !showMapped &&
+    !showAnsi &&
+    !rawSearchOpen &&
+    !chartReveal;
+  const projected = useMemo(
+    () => projectStreamItems(displayed, foldEcho),
+    [displayed, foldEcho],
+  );
   const detectEncoding = encoding === null || encodingMenuOpen;
   const mappedSource = freeze?.source ?? rawItems;
   const encodingSample = useMemo(
@@ -1019,6 +1031,12 @@ export function StreamView({
               return `${labels.sessionLabel} · ${labels.unknown}`;
           }
         }
+        if (
+          event.kind === "control" &&
+          event.payload.kind === "rs485Echo" &&
+          collapseRs485Echo
+        )
+          return collapseRs485Echo;
         return labels.controlEvent;
       })();
       return {
@@ -1066,6 +1084,7 @@ export function StreamView({
       .filter((row) => replay || row.kind !== "configuration_boundary");
   }, [
     projected,
+    collapseRs485Echo,
     displayed,
     mode,
     receiveCodec,

@@ -319,6 +319,7 @@ enum BackendCommand {
         WritePayload,
         Duration,
         BackendAdmission,
+        Option<Arc<OnceLock<u64>>>,
         oneshot::Sender<BackendResult<BackendWrite>>,
     ),
     Configure(
@@ -1720,11 +1721,24 @@ impl Session {
         wait: Duration,
         admission: BackendAdmission,
     ) -> BackendResult<BackendWrite> {
+        self.write_observed(bytes, wait, admission, None).await
+    }
+
+    pub(crate) async fn write_observed(
+        &self,
+        bytes: WritePayload,
+        wait: Duration,
+        admission: BackendAdmission,
+        first_event: Option<Arc<OnceLock<u64>>>,
+    ) -> BackendResult<BackendWrite> {
         let (send, receive) = oneshot::channel();
-        if let Err(error) = self
-            .sender
-            .try_send(BackendCommand::Write(bytes, wait, admission, send))
-        {
+        if let Err(error) = self.sender.try_send(BackendCommand::Write(
+            bytes,
+            wait,
+            admission,
+            first_event,
+            send,
+        )) {
             // try_send 返回命令本身：owner 未接纳，不能把已知零写入结算为 unknown。
             return Ok(BackendWrite {
                 accepted_ranges: vec![],
@@ -2249,7 +2263,7 @@ fn owner_loop(
                     BackendCommand::Close(reply) => {
                         close_reply = Some(reply);
                     }
-                    BackendCommand::Write(_, _, _, reply) => {
+                    BackendCommand::Write(_, _, _, _, reply) => {
                         let _ = reply.send(Ok(BackendWrite {
                             accepted_ranges: vec![],
                             unknown_ranges: vec![],
@@ -2281,6 +2295,7 @@ fn owner_loop(
                         request.bytes,
                         request.wait,
                         request.admission,
+                        None,
                         request.reply,
                     ))
                 }
@@ -2335,7 +2350,7 @@ fn owner_loop(
                     }
                 }
             }
-            Ok(BackendCommand::Write(bytes, wait, mut admission, send)) => {
+            Ok(BackendCommand::Write(bytes, wait, mut admission, first_event, send)) => {
                 let admitted = if closing.load(Ordering::SeqCst) {
                     Err(closing_error())
                 } else if pending.is_some()
@@ -2385,6 +2400,12 @@ fn owner_loop(
                 let native_cancelled = Arc::new(AtomicBool::new(false));
                 let deadline = backend_deadline(clock.as_ref(), wait);
                 let length = bytes.len();
+                // 设备 owner 在实际写入入口取边界，排队和发送前等待中的接收不属于本次回显。
+                if let Some(mark) = first_event
+                    && let Some(seq) = source.next_event_seq()
+                {
+                    let _ = mark.set(seq);
+                }
                 let started = (|| {
                     let result =
                         backend.begin_write(bytes, wait, native_cancelled.clone(), closing.clone());

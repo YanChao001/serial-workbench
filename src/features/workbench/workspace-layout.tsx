@@ -3926,6 +3926,11 @@ export function WorkspaceLayout({
           ) : (
             <StreamView
               allowTerminalLinks={!isReplay && !isCapture}
+              collapseRs485Echo={
+                !isReplay && !isCapture && turnaround.collapseEcho
+                  ? t("rs485.echoCollapsed")
+                  : undefined
+              }
               panelHandle={panelHandle("receive")}
               toolbarStatus={
                 historyScope && (

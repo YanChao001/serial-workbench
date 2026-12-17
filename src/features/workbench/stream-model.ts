@@ -103,11 +103,75 @@ export function sliceRawBytes(
   ).subarray(from - aligned, to - aligned);
 }
 
+type ProjectedItem = { item: StreamItem; itemIndex: number };
+
+function echoRowStart(rows: readonly ProjectedItem[], marker: RawEvent) {
+  if (marker.kind !== "control") return;
+  const { firstEventSeq, lastEventSeq, operationId, byteStart, byteEnd } =
+    marker.payload;
+  const counter = (value: unknown): value is string =>
+    typeof value === "string" && /^(0|[1-9]\d{0,19})$/.test(value);
+  if (
+    typeof operationId !== "string" ||
+    !operationId ||
+    !counter(firstEventSeq) ||
+    !counter(lastEventSeq) ||
+    !counter(byteStart) ||
+    !counter(byteEnd)
+  )
+    return;
+  const first = BigInt(firstEventSeq);
+  const last = BigInt(lastEventSeq);
+  if (
+    first === 0n ||
+    first > last ||
+    last + 1n !== BigInt(marker.eventSeq) ||
+    BigInt(byteStart) >= BigInt(byteEnd)
+  )
+    return;
+  // 接收历史可能将多次读合为一段，或按容量切开一条 RX，段内保留末次序号。
+  let nextByte = byteEnd;
+  let nextSeq = last;
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const { item } = rows[index]!;
+    if (item.kind !== "source" || item.event.kind !== "rx") return;
+    const { event } = item;
+    const seq = BigInt(event.eventSeq);
+    if (
+      !sameSessionIdentity(event, marker) ||
+      event.instanceEpoch !== marker.instanceEpoch ||
+      event.configurationRevision !== marker.configurationRevision ||
+      seq < first ||
+      seq > nextSeq ||
+      (index === rows.length - 1 && seq !== last) ||
+      event.payload.message ||
+      event.payload.byteEnd !== nextByte
+    )
+      return;
+    if (event.payload.byteStart === byteStart) return index;
+    nextSeq = seq;
+    nextByte = event.payload.byteStart;
+  }
+}
+
 /** 同一发送块的回执更新原行；文件任务的不同块保留各自字节和结果。 */
-export function projectStreamItems(items: readonly StreamItem[]) {
-  const rows: { item: StreamItem; itemIndex: number }[] = [];
+export function projectStreamItems(
+  items: readonly StreamItem[],
+  collapseEcho = false,
+) {
+  const rows: ProjectedItem[] = [];
   const txRows = new Map<string, number>();
   items.forEach((item, itemIndex) => {
+    if (
+      item.kind === "source" &&
+      item.event.kind === "control" &&
+      item.event.payload.kind === "rs485Echo"
+    ) {
+      // 只折叠完整连续的 RX 尾段，换代、缺页或插入其他事件时保留原文。
+      const start = collapseEcho ? echoRowStart(rows, item.event) : undefined;
+      if (start === undefined) return;
+      rows.length = start;
+    }
     if (
       item.kind === "source" &&
       (item.event.kind === "tx_intent" || item.event.kind === "tx")
