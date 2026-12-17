@@ -58,8 +58,20 @@ find "/usr/lib/$name/runtime" -type l -printf '%P -> %l\n'
 
 # 去掉管理员身份与环境。测试使用安装版的程序和资源，工作目录与 PATH 不提供 Node 后备。
 cd "$scratch"
-setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --inh-caps=-all --ambient-caps=-all \
-  env -i LANG=C.UTF-8 TMPDIR="$scratch" \
-  /bin/bash -c 'set -euo pipefail; source "$1"; run_offline_references "$2" "$3" /usr/bin "$4"' \
-  offline "$fixtures" "$output" "$test_bin" "/usr/lib/$name"
+run_group() {
+  setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --inh-caps=-all --ambient-caps=-all \
+    env -i LANG=C.UTF-8 TMPDIR="$scratch" \
+    /bin/bash -c 'set -euo pipefail; source "$1"; run_offline_references "$2" "$3" /usr/bin "$4" "" "$0"' \
+    "$1" "$fixtures" "$output" "$test_bin" "/usr/lib/$name"
+}
+run_group offline 2>&1 | tee "$output/installed-core.log"
+grep -F 'test result: ok. 7 passed; 0 failed' "$output/installed-core.log"
+
+# 保持独立网络命名空间，仅打开本机回环，仍无外部接口或默认路由。
+ip link set lo up
+ip -brief address show
+[[ $(ip -o link show | wc -l) == 1 && -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+run_group loopback 2>&1 | tee "$output/installed-transport.log"
+grep -F 'test result: ok. 1 passed; 0 failed' "$output/installed-transport.log"
+grep -F 'ble_installed archive=' "$output/installed-transport.log"
 OFFLINE

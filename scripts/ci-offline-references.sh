@@ -33,6 +33,22 @@ prepare_offline_references() (
 
 run_offline_references() {
   local output=$1 test_bin=$2 programs=$3 resources=$4 suffix=${5:-}
+  local ble=native_signed_ble_simulator_through_installed_host
+  local tests=(
+    native_reference_terminal_uses_installed_runtime_through_formal_host
+    native_signed_theme_uses_installed_runtime_through_formal_host
+    native_bundled_framing_scans_installed_host_echo
+    native_chart_samples_exact_rx_from_the_signed_reference_package
+    native_mdf4_saved_bytes_match_the_signed_mcp_export
+    native_automation_uses_exact_responses_and_keeps_capture_running
+    native_automation_long_script_survives_caller_disconnect_and_settles_workers
+  )
+  case ${6:?missing network scope} in
+    offline) ;;
+    loopback) tests=("$ble") ;;
+    staged) tests+=("$ble") ;;
+    *) return 2 ;;
+  esac
   SWB_NODE_RUNTIME_TEST_ROOT="$resources" \
   SWB_TEST_TERMINAL_HOST_BIN="$programs/serial-workbench-host$suffix" \
   SWB_TEST_CLI_BIN="$programs/serial-workbench-cli$suffix" \
@@ -45,14 +61,7 @@ run_offline_references() {
   SWB_TEST_SIGNED_MDF4_RECEIPT="$output/reference-mdf4/signed-mdf4.json" \
   SWB_TEST_MDF4_RESULT="$output/reference-mdf4/native-roundtrip.mf4" \
   "$test_bin" --ignored --test-threads=1 --nocapture \
-    native_reference_terminal_uses_installed_runtime_through_formal_host \
-    native_signed_theme_uses_installed_runtime_through_formal_host \
-    native_bundled_framing_scans_installed_host_echo \
-    native_signed_ble_simulator_through_installed_host \
-    native_chart_samples_exact_rx_from_the_signed_reference_package \
-    native_mdf4_saved_bytes_match_the_signed_mcp_export \
-    native_automation_uses_exact_responses_and_keeps_capture_running \
-    native_automation_long_script_survives_caller_disconnect_and_settles_workers
+    "${tests[@]}"
 }
 
 # 仅由已核对组件摘要的 Windows 暂存测试直接执行。Linux 和 macOS 在隔离前后分别调用上面的函数。
@@ -67,7 +76,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   done
   output=$(cygpath -m "$PWD/artifacts/windows-nsis-stage")
   test_bin=$(prepare_offline_references "$output")
-  run_offline_references "$output" "$(cygpath -u "$test_bin")" "$stage" "$stage" .exe \
+  run_offline_references "$output" "$(cygpath -u "$test_bin")" "$stage" "$stage" .exe staged \
     2>&1 | tee "$output/installed-reference.log"
   grep -F 'test result: ok. 8 passed; 0 failed' "$output/installed-reference.log"
 fi

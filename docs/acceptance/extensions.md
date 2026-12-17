@@ -21,7 +21,7 @@
 - **控件。** [Windows 原生终端](https://github.com/YanChao001/serial-workbench/actions/runs/50031991292)开窗时读者额度从 8 MiB 增至 12 MiB，关窗后回到 8 MiB。独立回读关窗前、关窗期间及重开后的录制，共 3 次接收、69 字节。配对浏览器和其他平台按[终端验收](#终端参考包验收)核对各自证据。
 - **主题。** [四目标原生与配对浏览器](./desktop.md#签名主题)已验证同一归档的启停、卸载、重装和撤权。崩溃恢复另查 Host 重启测试。
 
-[安装验收](./release.md#安装与发行验收)按候选分别记账。`b3dcf10c` 在 [Debian](https://github.com/YanChao001/serial-workbench/actions/runs/50033675183) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50033683762) 断网运行六项均通过，主题配置可读、停用后撤回、安装版 Host 正常退出。该版不含后加的随包分帧和 BLE 模拟器。核对八项时查 `framing_installed`、`ble_installed` 和测试汇总。Windows 暂存保留网络，正式断网安装另验。
+[安装验收](./release.md#安装与发行验收)按候选分别记账。`b3dcf10c` 在 [Debian](https://github.com/YanChao001/serial-workbench/actions/runs/50033675183) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50033683762) 断网运行六项均通过，主题配置可读、停用后撤回、安装版 Host 正常退出。该版不含后加的随包分帧和 BLE 模拟器。Debian 和 macOS 分别核对 `installed-reference.log` 中的 `framing_installed` 与七项通过，以及 `installed-transport.log` 中的 `ble_installed` 与单项通过。Windows 暂存一次核对八项。Windows 暂存保留网络，正式断网安装另验。
 
 ### 运行时准备
 

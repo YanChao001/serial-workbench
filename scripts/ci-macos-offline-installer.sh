@@ -93,6 +93,22 @@ test_bin=$(prepare_offline_references "$output")
 [[ -x "$test_bin" ]]
 
 cd "$scratch"
-/usr/bin/sandbox-exec -f "$profile" /usr/bin/env -i PATH=/usr/bin:/bin LANG=en_US.UTF-8 TMPDIR="$scratch" \
-  /bin/bash -c 'set -euo pipefail; source "$1"; run_offline_references "$2" "$3" "$4/Contents/MacOS" "$4/Contents/Resources"' \
-  offline "$fixtures" "$output" "$test_bin" "$installed" 2>&1 | tee "$output/installed-reference.log"
+run_group() {
+  /usr/bin/sandbox-exec -f "$1" /usr/bin/env -i PATH=/usr/bin:/bin LANG=en_US.UTF-8 TMPDIR="$scratch" \
+    /bin/bash -c 'set -euo pipefail; source "$1"; run_offline_references "$2" "$3" "$4/Contents/MacOS" "$4/Contents/Resources" "" "$0"' \
+    "$2" "$fixtures" "$output" "$test_bin" "$installed" 2>&1 | tee "$output/$3"
+}
+
+run_group "$profile" offline installed-reference.log
+grep -F 'test result: ok. 7 passed; 0 failed' "$output/installed-reference.log"
+
+# 仅连接扩展需要 Host 与 Node 通过 IPv4 本机回环握手。
+loopback="$output/loopback.sb"
+cp "$profile" "$loopback"
+cat >> "$loopback" <<'POLICY'
+(allow network-bind network-inbound (local ip4 "localhost:*"))
+(allow network-outbound (remote ip4 "localhost:*"))
+POLICY
+run_group "$loopback" loopback installed-transport.log
+grep -F 'test result: ok. 1 passed; 0 failed' "$output/installed-transport.log"
+grep -F 'ble_installed archive=' "$output/installed-transport.log"

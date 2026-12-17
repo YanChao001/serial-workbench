@@ -1437,6 +1437,19 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   }
   assert.ok(ci.includes("artifacts/reference-mdf4/native-roundtrip.mf4"));
   const offlineReferences = read("scripts/ci-offline-references.sh");
+  const mac = read("scripts/ci-macos-offline-installer.sh");
+  const linux = read("scripts/ci-linux-offline-installer.sh");
+  for (const [runner, enable] of [
+    [mac, '(remote ip4 "localhost:*")'],
+    [linux, "ip link set lo up"],
+  ]) {
+    assert.ok(runner.indexOf("7 passed; 0 failed") > 0);
+    assert.ok(runner.indexOf(enable) > runner.indexOf("7 passed; 0 failed"));
+    assert.ok(runner.indexOf("1 passed; 0 failed") > runner.indexOf(enable));
+    assert.ok(runner.includes("ble_installed archive="));
+  }
+  assert.ok(offlineReferences.includes('loopback) tests=("$ble")'));
+  assert.ok(offlineReferences.includes('staged) tests+=("$ble")'));
   assert.match(
     offlineReferences,
     /for reference in terminal chart automation mdf4 theme ble-simulator; do/,
