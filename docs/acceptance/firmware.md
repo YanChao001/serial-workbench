@@ -56,7 +56,7 @@ cargo test --locked -p serial-workbench-host --test client_parity node_plugins::
 node e2e/firmware-symbols-desktop.mjs
 ```
 
-测试只向插件提交构建摘要和模拟回溯行。桌面脚本核对两份回执中四对 PC、SP 的顺序，再将摘要与 PC 交给构建版 Worker。同版样本依次定位第 2 行、第 6 行、未知地址和第 2 行，交叉配对应拒绝。未设置回执路径时两个测试独立运行。里程碑 CI 的 `native_node_dynamic_` 组覆盖 Host 动作，桌面交叉配对需单独执行。
+测试只向插件提交构建摘要和模拟回溯行。桌面脚本核对两份回执中四对 PC、SP 的顺序，再将摘要与 PC 交给构建版 Worker。同版样本依次定位第 2 行、第 6 行、未知地址和第 2 行，交叉配对应拒绝。未设置回执路径时两个测试独立运行。完整里程碑 CI 在四个目标的 `native_node_dynamic_` 组生成回执并立即运行桌面交叉配对，缺少回执即失败。核对 `node-runtime-<目标>` 产物中 `esp-backtrace/receipt.json` 与 `desktop.log`，两版样本均应输出 `ESP receipt matched SDK`。单独的 runtime 预检仅覆盖 Host 动作。
 
 ## Windows esptool 单固件烧录（XFER-07）
 
