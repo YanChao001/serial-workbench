@@ -201,6 +201,41 @@ for (const options of [{}, { ignoreRetained: false }, { ignoreRetained: true }])
     },
   );
 
+test(
+  "MQTT rejects an oversized retained snapshot by default",
+  timeout,
+  async (t) => {
+    const oversized = Buffer.alloc(128 * 1024 + 1, 0x41);
+    await assert.rejects(async () => {
+      const { read } = await fixture(t, 1, {}, oversized);
+      await read(oversized.length);
+    }, /MQTT input outside session limits/);
+  },
+);
+
+test(
+  "MQTT ignores an oversized retained snapshot but still bounds live updates",
+  timeout,
+  async (t) => {
+    const max = 128 * 1024;
+    const oversized = Buffer.alloc(max + 1, 0x41);
+    const { peer, read } = await fixture(
+      t,
+      1,
+      { ignoreRetained: true },
+      oversized,
+    );
+    const live = Buffer.from([7, 0, 8]);
+    await peer.publishAsync(topics.subscribeTopic, live, { qos: 1 });
+    assert.deepEqual(Buffer.from((await read()).bytes), live);
+    await peer.publishAsync(topics.subscribeTopic, oversized, {
+      qos: 1,
+      retain: true,
+    });
+    await assert.rejects(read(max + 1), /limits/);
+  },
+);
+
 for (const qos of [0, 1, 2])
   test(
     "MQTT preserves binary message boundaries and QoS " + qos,
