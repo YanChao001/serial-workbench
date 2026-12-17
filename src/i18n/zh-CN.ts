@@ -628,6 +628,21 @@ export const zhCN = {
   "workbench.searchCase": "区分大小写",
   "workbench.diagnostics.port": "串口",
   "workbench.scpi.missing": "当前留存记录中没有确认成功的 TX。",
+  "workbench.atTrace.summary": "AT 状态回放",
+  "workbench.atTrace.help":
+    "选择已记录的 AT 命令，按文本结果码（ATV1）回放。只读历史，不发送命令。",
+  "workbench.atTrace.title": "AT 状态流转",
+  "workbench.atTrace.unavailable":
+    "没有可回放的完整 AT 应答行。请核对发送事件和记录缺口。",
+  "workbench.atTrace.waiting": "等待应答",
+  "workbench.atTrace.complete": "已完成",
+  "workbench.atTrace.error": "错误",
+  "workbench.atTrace.data-mode": "数据模式",
+  "workbench.atTrace.uncertain": "未确定",
+  "workbench.atTrace.source": "第 {line} 行 · RX #{first}–#{last}",
+  "workbench.atTrace.line": "第 {line} 行",
+  "workbench.atTrace.prev": "上一事件",
+  "workbench.atTrace.next": "下一事件",
   "workbench.scpi.title": "SCPI 仪器识别",
   "workbench.scpi.help":
     "填写已记录的 *IDN? 查询的 TX 回执序号。仅读取紧随其后的应答，不发送命令。请核对来源后使用。",

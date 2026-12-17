@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.market.at-state",
+  "version": "0.1.0",
+  "displayName": "AT State Replay",
+  "description": "Replay a recorded AT command and its response states without transmitting",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      {
+        "permissions": ["content.read"],
+        "targetKinds": ["session"]
+      }
+    ],
+    "executionPurposes": ["at-state"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.market.at-state.inspect",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            },
+            "configurationRevision": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            }
+          },
+          "required": ["startEventSeq", "configurationRevision"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": ["trace", "unavailable"]
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8192
+                  },
+                  "firstRxSeq": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,19}$",
+                    "maxLength": 20
+                  },
+                  "lastRxSeq": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,19}$",
+                    "maxLength": 20
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "echo",
+                      "response",
+                      "result",
+                      "urc",
+                      "prompt",
+                      "payload",
+                      "ambiguous",
+                      "invalid"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "complete",
+                      "data-mode",
+                      "uncertain",
+                      "error"
+                    ]
+                  },
+                  "code": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "line",
+                  "firstRxSeq",
+                  "lastRxSeq",
+                  "kind",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["outcome"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "plugins"
+        }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

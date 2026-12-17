@@ -435,3 +435,11 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 运行 `pnpm test:ui e2e/browser/lua-codec.spec.ts --workers=1`，在受控 Host 下使用实际 ZIP 的 Worker 回执，核对双向字节、复制、窄屏和零发送。两项动作同时登记时，切到另一项再切回来，结果与复制按钮都应清空，切换本身不能触发转换。运行 `pnpm exec vitest run frame-codec-model framing-tool` 核对来源淘汰、插件重启、归档错配及超长结果。原生 Host 安装联测另见下文。
 
 [自定义源码和限制](../../packages/plugin-sdk/README.md#lua-和-python-编解码)。运行 `node --test scripts/lua-codec.test.mjs scripts/node-backend-cancellation.test.mjs` 复查全字节往返、包内容、无效脚本、取消与死循环超时。准备固定 Node 并设置 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `cargo test --locked -p serial-workbench-host --test client_parity node_plugins::lua_codec:: -- --ignored --test-threads=1`，直接安装构建出的 ZIP。用 16,383 字节载荷加上单字节帧头，核对恰好 16 KiB 的编码输出和解码输入逐字节往返。[运行时预检](https://github.com/YanChao001/serial-workbench/actions/runs/49958629999)（`43303256`）中 Windows x64、Linux x64、Apple Silicon 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49958629999/job/153988160918) 均通过两个插件的 Host 安装、双向转换和错误帧恢复。新增 16 KiB 边界在 Windows Host 验证。外部语言调试及市场分发另验。
+
+## AT 状态回放（PROTO-15）
+
+[AT 状态包](../../packages/plugin-sdk/examples/reference-at-state/)使用已有 AT 文本应答模型。安装并启用后，在工作台工具中输入当前会话已确认的 `AT+CREG?` 发送事件序号。回放只读已记录事件，无需再次查询设备。
+
+- 让受控对端分段返回回显、注册状态和 `OK`，核对默认定位最后一步、前后切换、按行跳转和每行 RX 起止序号。未知行显示未确定，`ERROR` 显示错误，`CONNECT` 后停止解析。
+- 插入另一条发送、改变配置或制造数据缺口，应拒绝错误归因。修改序号或撤权清空旧结果。核对窄窗、键盘操作和零额外发送。
+- 运行 `node --test scripts/at-state.test.mjs` 与 `pnpm test:ui e2e/browser/at-state.spec.ts`。四目标 remote-serial 用例 `host_at_state_replays_confirmed_exchange` 核对真实 Host 安装、授权、撤权与受控收发。安装版桌面与设备互通另验。
