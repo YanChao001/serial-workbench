@@ -2555,6 +2555,18 @@ export const zhCN = {
   "workbench.uart.pending.inspect": "正在读取采样通道…",
   "workbench.uart.pending.decode": "正在解码 UART…",
   "workbench.uart.timeline": "原始采样时间轴",
+  "workbench.uart.align": "与串口日志对齐",
+  "workbench.uart.alignHelp":
+    "在同一会话、同一时钟下选两个共同事件，填写波形 tick 和日志 sourceMonoNs。只估算两个标记之间的事件起始时间。",
+  "workbench.uart.clockId": "时钟 ID",
+  "workbench.uart.tickA": "波形 tick A",
+  "workbench.uart.nsA": "串口纳秒 A",
+  "workbench.uart.tickB": "波形 tick B",
+  "workbench.uart.nsB": "串口纳秒 B",
+  "workbench.uart.invalidMarkers":
+    "请填写采集范围内递增的 tick 和递增的无符号 64 位整数纳秒值。",
+  "workbench.uart.delta": "串口时长减去波形标称时长约为 {ns} ns",
+  "workbench.uart.estimate": "≈ {ns} ns · {clock}",
   "workbench.uart.clock": "每 tick 为 {tick} / {divisor} 飞秒",
   "workbench.uart.anomalyCount": "本段 {total} 个事件，异常 {count} 个",
   "workbench.uart.onlyAnomalies": "仅列出本段异常",

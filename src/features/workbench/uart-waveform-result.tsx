@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { Input } from "@/components/ui/input";
+import { alignWaveform, emptyMarkers } from "./uart-waveform-alignment";
 import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/providers/i18n";
 import type { MessageKey } from "@/i18n/zh-CN";
@@ -47,6 +49,17 @@ export function UartWaveformResult({
   const { t } = useI18n();
   const label = useId();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
+  const [markers, setMarkers] = useState(emptyMarkers);
+  const alignment = alignWaveform(clock, markers);
+  function estimate(tick: string) {
+    const ns = alignment?.estimate(tick);
+    if (alignment && ns !== undefined)
+      return (
+        <span className="block break-all font-mono text-xs">
+          {t("workbench.uart.estimate", { ns, clock: alignment.clockId })}
+        </span>
+      );
+  }
   const lanes = [
     { direction: "RX", name: rx, lane: page.rx },
     { direction: "TX", name: tx, lane: page.tx },
@@ -129,6 +142,44 @@ export function UartWaveformResult({
             ),
         )}
       </div>
+      <details className="space-y-2 text-sm">
+        <summary className="cursor-pointer">
+          {t("workbench.uart.align")}
+        </summary>
+        <p className="text-xs text-muted-foreground">
+          {t("workbench.uart.alignHelp")}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {(["clockId", "tickA", "nsA", "tickB", "nsB"] as const).map(
+            (field) => (
+              <label
+                key={field}
+                className={field === "clockId" ? "col-span-2" : "min-w-0"}
+              >
+                {t(`workbench.uart.${field}`)}
+                <Input
+                  value={markers[field]}
+                  onChange={(event) =>
+                    setMarkers({ ...markers, [field]: event.target.value })
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.preventDefault();
+                  }}
+                />
+              </label>
+            ),
+          )}
+        </div>
+        <p role="status" className="break-all text-xs">
+          {alignment === null ? (
+            <span className="text-destructive">
+              {t("workbench.uart.invalidMarkers")}
+            </span>
+          ) : (
+            alignment && t("workbench.uart.delta", { ns: alignment.deltaNs })
+          )}
+        </p>
+      </details>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <label className="flex items-center gap-2">
           <Switch
@@ -174,6 +225,7 @@ export function UartWaveformResult({
                           <span className="font-mono text-xs text-muted-foreground">
                             {event.startTick}–{event.endTick}
                           </span>
+                          {estimate(event.startTick)}
                           {event.kind === "frame" &&
                             event.errors.map((error) => (
                               <span

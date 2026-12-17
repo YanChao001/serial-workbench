@@ -153,6 +153,32 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   await filter.click();
   await expect(tx.locator("summary")).toHaveCount(7);
   await expect(rx.getByText("1 @ 1781", { exact: true })).toBeVisible();
+
+  await dialog.getByText("Align with serial log", { exact: true }).click();
+  const field = (name: string) =>
+    dialog.getByRole("textbox", { name, exact: true });
+  await field("Clock ID").fill("host-1");
+  await field("Tick A").fill("58");
+  await field("Serial ns A").fill("9007199254740993");
+  await field("Tick B").fill("1058");
+  await field("Serial ns B").fill("9007199255240993");
+  await expect(rx.locator("summary").first()).toContainText(
+    "≈ 9007199254740993 ns · host-1",
+  );
+  await expect(
+    tx.locator("summary").filter({ hasText: "500–674" }),
+  ).toContainText("≈ 9007199254961993 ns · host-1");
+  await expect(rx.locator("summary").last()).not.toContainText("host-1");
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+
+  await field("Serial ns B").fill("9007199254740992");
+  await expect(
+    dialog.locator("summary").filter({ hasText: "host-1" }),
+  ).toHaveCount(0);
   expect(
     calls.map(({ actionId, params }) => [actionId, params.sampleRateHz]),
   ).toEqual([

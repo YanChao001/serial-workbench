@@ -145,8 +145,12 @@ function invalid(): never {
   throw new ContractValidationError("Invalid UART waveform result");
 }
 
+export function isWaveformTick(value: unknown): value is string {
+  return typeof value === "string" && /^-?\d{1,36}$/.test(value);
+}
+
 function tick(value: unknown) {
-  if (typeof value !== "string" || !/^-?\d{1,36}$/.test(value)) invalid();
+  if (!isWaveformTick(value)) invalid();
   return value;
 }
 
