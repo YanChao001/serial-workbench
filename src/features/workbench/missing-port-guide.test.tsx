@@ -14,7 +14,7 @@ function guide(props: Partial<ComponentProps<typeof MissingPortGuide>>) {
       <MissingPortGuide
         disabled={false}
         stale={false}
-        ports={0}
+        ports={[]}
         onRefresh={async () => {}}
         {...props}
       />
@@ -38,6 +38,32 @@ it.each([
     expect(onRefresh).not.toHaveBeenCalled();
   },
 );
+it("uses a late Host platform without enumerating", () => {
+  const view = render(guide({}));
+  expand();
+  view.rerender(guide({ platform: "linux" }));
+  expect(screen.getByRole("combobox")).toHaveTextContent("Linux");
+});
+it("compares names until the next check and hides changes while stale", async () => {
+  const view = render(guide({ ports: ["COM1", "COM2"] }));
+  expand();
+  fireEvent.click(
+    screen.getByRole("button", { name: t("workbench.tools.recheckPorts") }),
+  );
+  await screen.findByText(t("workbench.tools.serialFound", { count: 2 }));
+  view.rerender(guide({ ports: ["COM2", "COM1"] }));
+  expect(screen.queryByText(t("workbench.tools.portsAdded"))).toBeNull();
+  view.rerender(guide({ ports: ["COM2", "COM3"] }));
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent("COM3");
+  expect(status).toHaveTextContent("COM1");
+  expect(status).not.toHaveTextContent("COM2");
+  view.rerender(guide({ ports: ["COM2", "COM3"], stale: true }));
+  expect(status).not.toHaveTextContent("COM3");
+  view.rerender(guide({ ports: [] }));
+  expect(status).toHaveTextContent(t("workbench.tools.noSerialFound"));
+  expect(status).toHaveTextContent("COM2");
+});
 it("deduplicates pending refresh, avoids stale counts and reports the updated directory", async () => {
   let finish!: () => void;
   const onRefresh = vi.fn(
@@ -46,7 +72,9 @@ it("deduplicates pending refresh, avoids stale counts and reports the updated di
         finish = resolve;
       }),
   );
-  const view = render(guide({ onRefresh, stale: true, ports: 3 }));
+  const view = render(
+    guide({ onRefresh, stale: true, ports: ["COM1", "COM2", "COM3"] }),
+  );
   expand();
   const check = screen.getByRole("button", {
     name: t("workbench.tools.recheckPorts"),
@@ -58,10 +86,11 @@ it("deduplicates pending refresh, avoids stale counts and reports the updated di
   expect(check).toHaveAttribute("aria-busy", "true");
   finish();
   await screen.findByText(t("workbench.tools.deviceListStale"));
-  view.rerender(guide({ onRefresh, ports: 1 }));
+  view.rerender(guide({ onRefresh, ports: ["COM4"] }));
   expect(screen.getByRole("status")).toHaveTextContent(
     t("workbench.tools.serialFound", { count: 1 }),
   );
+  expect(screen.queryByText(t("workbench.tools.portsAdded"))).toBeNull();
 });
 it("lets the user retry after refresh fails", async () => {
   const onRefresh = vi

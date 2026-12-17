@@ -4233,12 +4233,14 @@ export const en = {
   "workbench.tools.checkingPorts": "Checking serial ports…",
   "workbench.tools.noSerialFound":
     "No serial ports found. Check the cable and driver.",
+  "workbench.tools.portsAdded": "New port names",
+  "workbench.tools.portsRemoved": "Missing port names",
   "workbench.tools.serialFound":
     "Serial ports available: {count}. Select one in the connection bar.",
   "workbench.tools.platformHelp":
     "Choose the operating system of the computer connected to the device. Follow the steps there.",
   "workbench.tools.platformRefresh":
-    "Refresh after checking. This does not open a port or change system settings.",
+    "Refresh to compare port names with the list before the refresh. No port opens and no system settings change.",
   "workbench.tools.windows": "Windows",
   "workbench.tools.windowsDeviceManager":
     "Find the port or USB device in Device Manager. Check its status and driver in Properties.",

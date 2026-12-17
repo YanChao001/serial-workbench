@@ -297,12 +297,12 @@ jobs:
             component_options=(--maxWorkers=1 --testTimeout=15000 --reporter=verbose)
           fi
           pnpm test src/features/workbench/connection- src/features/workbench/baud-trial \
-            src/features/workbench/view-device.test.ts \
+            src/features/workbench/view-device.test.ts src/features/workbench/missing-port-guide.test.tsx \
             src/features/workbench/device-library.test.tsx src/features/workbench/workspace-layout.test.tsx \
             src/features/workbench/workspace-startup.test.tsx "${component_options[@]}" 2>&1 | tee "$output/components.log"
           pnpm test:browser e2e/browser/workspace-workflow.spec.ts e2e/browser/session-reconnect.spec.ts \
             e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
-            e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"
+            e2e/browser/missing-port-guide.spec.ts e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash

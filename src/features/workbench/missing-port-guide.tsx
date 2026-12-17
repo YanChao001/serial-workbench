@@ -26,32 +26,63 @@ export function MissingPortGuide({
   onRefresh,
 }: {
   platform?: NodeRuntimePlatform;
-  ports: number;
+  ports: readonly string[];
   stale: boolean;
   disabled: boolean;
   onRefresh: () => Promise<void>;
 }) {
   const { t } = useI18n();
-  const [system, choose] = useState<System | "">(
-    platform ? systems[platform] : "",
-  );
-  const [checked, setChecked] = useState(false);
+  const [choice, choose] = useState<System | "">("");
+  const system = choice || (platform ? systems[platform] : "");
+  const [check, setCheck] = useState<{ before?: ReadonlySet<string> }>();
   const action = useToolAction((error) => nativeErrorText(error, t));
   const label = t("workbench.tools.portSystem");
   function status() {
     if (action.busy) return t("workbench.tools.checkingPorts");
-    if (!checked || disabled) return null;
+    if (!check || disabled) return null;
     if (stale) return t("workbench.tools.deviceListStale");
-    return ports
-      ? t("workbench.tools.serialFound", { count: ports })
-      : t("workbench.tools.noSerialFound");
+    const current = new Set(ports);
+    const { before } = check;
+    function changes(label: string, names: string[]) {
+      if (!names.length) return null;
+      return (
+        <span className="flex flex-wrap gap-x-2">
+          <span className="font-medium">{label}</span>
+          {names.map((name) => (
+            <bdi className="min-w-0 font-mono" key={name}>
+              {name}
+            </bdi>
+          ))}
+        </span>
+      );
+    }
+    return (
+      <>
+        <span>
+          {current.size
+            ? t("workbench.tools.serialFound", { count: current.size })
+            : t("workbench.tools.noSerialFound")}
+        </span>
+        {before &&
+          changes(
+            t("workbench.tools.portsAdded"),
+            [...current].filter((name) => !before.has(name)),
+          )}
+        {before &&
+          changes(
+            t("workbench.tools.portsRemoved"),
+            [...before].filter((name) => !current.has(name)),
+          )}
+      </>
+    );
   }
   function refresh() {
     void action.run(async (signal) => {
-      setChecked(false);
+      setCheck(undefined);
+      const before = stale ? undefined : new Set(ports);
       await onRefresh();
       signal.throwIfAborted();
-      setChecked(true);
+      setCheck({ before });
     });
   }
   return (
@@ -101,7 +132,9 @@ export function MissingPortGuide({
             {action.error}
           </p>
         ) : (
-          <p role="status">{status()}</p>
+          <div role="status" aria-atomic="true">
+            {status()}
+          </div>
         )}
       </div>
     </details>
