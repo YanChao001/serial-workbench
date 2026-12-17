@@ -48,8 +48,8 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
-          if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
+          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'worker-isolation', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'worker-isolation', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'macos-tool-owner' && !requested.endsWith('-apple-darwin')) throw new Error('The tool owner suite requires macOS');
           if (suite === 'macos-signed-serial' && !requested.endsWith('-apple-darwin')) throw new Error('The signed serial tool suite requires macOS');
@@ -254,6 +254,18 @@ jobs:
             pnpm exec playwright install --only-shell chromium
           fi
           pnpm build:web
+      - name: 验证 Worker 隔离与录制连续性
+        if: inputs.suite == 'worker-isolation'
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          output=artifacts/runtime-preflight/worker-isolation
+          mkdir -p "$output"
+          printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
+          node scripts/test-worker-isolation.mjs 2>&1 | tee "$output/host.log"
+          grep -F 'Worker isolation verified: 6 native cases' "$output/host.log"
       - name: 验证规则触发、SQLite 子动作与撤权
         if: inputs.suite == 'rule-sqlite'
         shell: bash
@@ -942,6 +954,7 @@ jobs:
             artifacts/runtime-preflight/udp-interfaces-*.log
             artifacts/runtime-preflight/firmware-symbols/
             artifacts/runtime-preflight/rule-sqlite/
+            artifacts/runtime-preflight/worker-isolation/
             artifacts/runtime-preflight/connection-presets/source.txt
             artifacts/runtime-preflight/connection-presets/*.log
             artifacts/runtime-preflight/raw-retention/**

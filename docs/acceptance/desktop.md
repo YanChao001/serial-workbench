@@ -81,7 +81,9 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 - 首次采样前显示「暂无样本」。取消后以 Host 回执为准，当前线程数归零时仍保留最后一次采样及峰值。没有线程观测的任务不显示这些字段。
 - 活动列表只有摘要时，须匹配同一 Host、任务 ID 和修订号的完整任务才能显示采样。切换目标或修订变化后不沿用旧样本。
-- [Host 观测用例](../../crates/host/src/node_actions/task_worker_tests/observation_tests.rs)核对进度合并、取消、内存和并行采集。界面回归用 `pnpm test src/features/workbench/workbench-dialog.test.tsx` 和 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "task details" --workers=1`。帧、输出和队列限制及失控回收另验。
+- [Host 观测用例](../../crates/host/src/node_actions/task_worker_tests/observation_tests.rs)核对进度合并、取消、内存和并行采集。界面回归用 `pnpm test src/features/workbench/workbench-dialog.test.tsx` 和 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "task details" --workers=1`。界面用例只验证回执展示。
+
+准备好 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `node scripts/test-worker-isolation.mjs`。六个原生 Host 用例只使用 Virtual Echo，串行核对取消、线程故障、进度与内存、V8 超限、Raw 读取上限和 Node 重启。超限用例要求收到真正的 V8 内存错误、线程退出、任务中断，再同时占用八个名额并拒绝第九个。超限前、中断后、满额和释放后分别通过虚拟会话收发，停止录制后逐字节核对 RX 和来源连续性。此专项不覆盖全部解析器的帧、输出及递归限制。
 
 ## 插件声明与入口（AUTO-13）
 

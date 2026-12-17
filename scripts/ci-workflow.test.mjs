@@ -1406,6 +1406,37 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
   assert.ok(receiveBuild?.includes("inputs.suite == 'firmware-symbols'"));
   assert.ok(receiveBuild?.includes("inputs.suite == 'rule-sqlite'"));
+  assert.ok(ci.includes("          - worker-isolation\n"));
+  assert.doesNotMatch(receiveBuild, /worker-isolation/);
+  const isolation = runtime
+    .split(/^ {6}- name: /m)
+    .find((step) => step.includes("if: inputs.suite == 'worker-isolation'"));
+  assert.ok(isolation);
+  assert.match(isolation, /set -euo pipefail/);
+  assert.ok(
+    isolation.includes("output=artifacts/runtime-preflight/worker-isolation"),
+  );
+  assert.ok(
+    isolation.includes(
+      '"$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"',
+    ),
+  );
+  assert.ok(
+    isolation.includes(
+      'node scripts/test-worker-isolation.mjs 2>&1 | tee "$output/host.log"',
+    ),
+  );
+  assert.ok(
+    isolation.includes(
+      `grep -F 'Worker isolation verified: 6 native cases' "$output/host.log"`,
+    ),
+  );
+  assert.doesNotMatch(isolation, /pnpm build|playwright/);
+  assert.ok(
+    runtime.includes(
+      "            artifacts/runtime-preflight/worker-isolation/",
+    ),
+  );
   const rules = runtime
     .split(/^ {6}- name: /m)
     .find((step) => step.includes("if: inputs.suite == 'rule-sqlite'"));
@@ -2059,6 +2090,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "connection-presets",
     "firmware-symbols",
     "rule-sqlite",
+    "worker-isolation",
     "sqlite-startup",
     "host-signed-t06",
   ]) {
@@ -2077,6 +2109,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
       "connection-presets",
       "firmware-symbols",
       "rule-sqlite",
+      "worker-isolation",
       "sqlite-startup",
       "host-signed-t06",
     ].flatMap((suite) =>
