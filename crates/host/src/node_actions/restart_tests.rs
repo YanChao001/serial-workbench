@@ -539,23 +539,28 @@ async fn check_management_during_recovery(action: &str) {
     assert_eq!(crashed.state, OperationState::Unknown, "{crashed:?}");
     finishing.entered().await;
 
+    let caller = match action {
+        "node.packages.uninstall" => &fixture.client,
+        "node.packages.confirmExecutionTrust" => &fixture.user,
+        _ => panic!("Unexpected management action: {action}"),
+    };
     let mut request = fixture.call(
-        &fixture.user,
+        caller,
         &fixture.target,
         action,
         json!({"id":installed.package.id,"archiveSha256":installed.package.archive_sha256}),
     );
     request.expected_revision = Some(installed.revision);
-    let accepted = fixture.invoke(&fixture.user, request.clone()).await;
+    let accepted = fixture.invoke(caller, request.clone()).await;
     tokio::select! {
         _ = joined.entered() => {}
-        terminal = fixture.wait(&fixture.user, &accepted.operation_id) => {
+        terminal = fixture.wait(caller, &accepted.operation_id) => {
             panic!("{action} settled before recovery released the work slot: {terminal:?}");
         }
     }
     let QueryResult::Operation(waiting) = fixture
         .query(
-            &fixture.user,
+            caller,
             &fixture.target,
             "operation.get",
             json!({"operationId":accepted.operation_id}),
@@ -570,10 +575,10 @@ async fn check_management_during_recovery(action: &str) {
 
     joined.release();
     finishing.release();
-    let settled = fixture.wait(&fixture.user, &accepted.operation_id).await;
+    let settled = fixture.wait(caller, &accepted.operation_id).await;
     assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
     assert!(settled.started_at.is_some());
-    assert_eq!(fixture.invoke(&fixture.user, request).await, settled);
+    assert_eq!(fixture.invoke(caller, request).await, settled);
     let QueryResult::NodePackages(packages) = fixture
         .query(
             &fixture.user,
