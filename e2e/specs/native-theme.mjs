@@ -19,6 +19,7 @@ import {
   click,
   closePluginDetails,
   dialogButton,
+  enablePlugin,
   installPlugin,
   showPluginDetails,
 } from "./reference-plugin.mjs";
@@ -129,7 +130,7 @@ export async function verifyNativeTheme(directory) {
     await button("Enable").waitForEnabled();
     await check("disabled");
     await showPluginDetails(name);
-    await click(button("Enable"));
+    await enablePlugin();
     await check("reenabled");
     await more("Remove plugin trust");
     await click(dialogButton("Remove plugin trust"));

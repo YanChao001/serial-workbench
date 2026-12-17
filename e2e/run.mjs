@@ -367,12 +367,11 @@ try {
       { flag: "wx" },
     );
     if (themeFixture) {
-      const directory = join(artifacts, "theme-inputs");
-      mkdirSync(directory);
+      // GTK and AppKit both accept files directly in the chart fixture root.
       writeFileSync(
         join(artifacts, "theme-inputs.json"),
         JSON.stringify(
-          prepareSignedReferenceEvidence(themeFixture, directory, "theme"),
+          prepareSignedReferenceEvidence(themeFixture, artifacts, "theme"),
           null,
           2,
         ),

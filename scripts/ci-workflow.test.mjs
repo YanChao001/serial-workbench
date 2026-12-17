@@ -707,7 +707,13 @@ test("preflight shares the full native runner and retains successful source rece
     /SWB_E2E_WINDOWS_NATIVE_PICKERS: .*runner\.os == 'Windows'/,
   );
   assert.match(chart, /SWB_E2E_MACOS_NATIVE_PICKERS: .*runner\.os == 'macOS'/);
-  const pickerInputs = read("e2e/run.mjs").match(
+  const runner = read("e2e/run.mjs");
+  assert.ok(
+    runner.includes(
+      'prepareSignedReferenceEvidence(themeFixture, artifacts, "theme")',
+    ),
+  );
+  const pickerInputs = runner.match(
     /macPickers\s*\? join\(artifacts, "([^"]+)"\)/,
   )?.[1];
   assert.equal(pickerInputs, "mdf4-picker-inputs");

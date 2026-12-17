@@ -151,8 +151,14 @@ export async function trustAndEnablePlugin({
   await byText("*", permission, confirmation).waitForDisplayed();
   await click(byText("button", trust, confirmation));
   await $(confirmation).waitForDisplayed({ reverse: true });
-  await click(button("Enable"));
+  await enablePlugin();
   if (opensView) await button("Open plugin").waitForEnabled();
+}
+
+export async function enablePlugin() {
+  await click(dialogButton("Enable"));
+  await dialogButton("Enable").waitForExist({ reverse: true });
+  await dialogButton("More actions").waitForEnabled();
 }
 
 export async function sendHex(hex) {
