@@ -512,6 +512,9 @@ jobs:
             $env:SWB_TEST_NSIS_NEXT_VERSION = $nextVersion
           }
           New-Item -ItemType Directory -Path artifacts/windows-nsis-stage | Out-Null
+          if ($env:NSIS_RUNTIME_SUITE -eq 'windows-nsis-stage') {
+            $env:SWB_TEST_NSIS_REFERENCES = '1'
+          }
           pnpm test:installer --interactive 2>&1 | Tee-Object -FilePath artifacts/windows-nsis-stage/installer-layout.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: 验证存档与 Windows 注册写入中断后的恢复
@@ -1002,6 +1005,8 @@ jobs:
             artifacts/offline-installer/components.json
             artifacts/offline-installer/reference-*/signed-*.json
             artifacts/windows-nsis-stage/installer-layout.log
+            artifacts/windows-nsis-stage/reference-*/signed-*.json
+            artifacts/windows-nsis-stage/installed-reference.log
             artifacts/windows-nsis-stage/registry-recovery.log
             artifacts/windows-desktop-update/receipt.json
             artifacts/windows-desktop-update/old-desktop.log

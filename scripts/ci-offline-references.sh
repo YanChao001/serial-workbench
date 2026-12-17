@@ -30,11 +30,11 @@ prepare_offline_references() (
 )
 
 run_offline_references() {
-  local output=$1 test_bin=$2 programs=$3 resources=$4
+  local output=$1 test_bin=$2 programs=$3 resources=$4 suffix=${5:-}
   SWB_NODE_RUNTIME_TEST_ROOT="$resources" \
-  SWB_TEST_TERMINAL_HOST_BIN="$programs/serial-workbench-host" \
-  SWB_TEST_CLI_BIN="$programs/serial-workbench-cli" \
-  SWB_TEST_MCP_BIN="$programs/serial-workbench-mcp" \
+  SWB_TEST_TERMINAL_HOST_BIN="$programs/serial-workbench-host$suffix" \
+  SWB_TEST_CLI_BIN="$programs/serial-workbench-cli$suffix" \
+  SWB_TEST_MCP_BIN="$programs/serial-workbench-mcp$suffix" \
   SWB_TEST_SIGNED_TERMINAL_RECEIPT="$output/reference-terminal/signed-terminal.json" \
   SWB_TEST_SIGNED_THEME_RECEIPT="$output/reference-theme/signed-theme.json" \
   SWB_TEST_SIGNED_CHART_RECEIPT="$output/reference-chart/signed-chart.json" \
@@ -49,3 +49,14 @@ run_offline_references() {
     native_automation_uses_exact_responses_and_keeps_capture_running \
     native_automation_long_script_survives_caller_disconnect_and_settles_workers
 }
+
+# 仅由已核对组件摘要的 Windows 暂存测试直接执行。Linux 和 macOS 在隔离前后分别调用上面的函数。
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  set -euo pipefail
+  stage=$(cygpath -m "${1:?missing verified NSIS stage}")
+  output=$(cygpath -m "$PWD/artifacts/windows-nsis-stage")
+  test_bin=$(prepare_offline_references "$output")
+  run_offline_references "$output" "$(cygpath -u "$test_bin")" "$stage" "$stage" .exe \
+    2>&1 | tee "$output/installed-reference.log"
+  grep -F 'test result: ok. 6 passed; 0 failed' "$output/installed-reference.log"
+fi
