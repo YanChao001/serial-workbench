@@ -4,6 +4,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import { notifyMessage } from "@/lib/notifications";
 import { isRecord } from "@/lib/settings-model";
 import { presentBackgroundRuleAlert } from "@/lib/tauri";
@@ -133,10 +134,11 @@ export function createRuleTaskObservations() {
         controller: new AbortController(),
         pending: true,
       };
+      // Reopening a previously observed task changes the selection, not its observer.
+      entries.delete(key);
+      entries.set(key, entry);
       if (!entry.outcome) {
         entry.pending = true;
-        entries.delete(key);
-        entries.set(key, entry);
         entry.outcome = observeRule(
           access,
           operation,
@@ -167,15 +169,27 @@ export function createRuleTaskObservations() {
         alertListeners.delete(listener);
       };
     },
-    recent(access: RuleTaskAccess) {
-      let result: Operation | undefined;
-      for (const entry of entries.values())
+    tasks(access: RuleTaskAccess, operations: readonly Operation[]) {
+      // A local admission can precede the operation stream or outlive its retained window.
+      const tasks = new Map<string, Operation>();
+      let recent: Operation | undefined;
+      for (const entry of entries.values()) {
         if (
-          entry.scope === access.scope &&
-          sameRule(entry.operation, access.target)
+          entry.scope !== access.scope ||
+          !sameRule(entry.operation, access.target)
         )
-          result = entry.operation;
-      return result;
+          continue;
+        recent = entry.operation;
+        if (entry.pending || !entry.outcome)
+          tasks.set(recent.operationId, recent);
+      }
+      for (const operation of operations) {
+        if (!sameRule(operation, access.target)) continue;
+        if (isOperationActive(operation.state))
+          tasks.set(operation.operationId, operation);
+        else tasks.delete(operation.operationId);
+      }
+      return { recent, active: [...tasks.values()] };
     },
     dispose() {
       for (const entry of entries.values()) entry.controller.abort();

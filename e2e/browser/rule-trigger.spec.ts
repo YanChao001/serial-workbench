@@ -269,6 +269,65 @@ test("refuses a stale Raw cursor without submitting a rule", async ({
   expect(await invocations(page)).toHaveLength(0);
 });
 
+test("switching active rules persists across panel closes and stops only the selected task", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  await seedWorkbenchFixture(page, {
+    sendHistory: true,
+    automation: { action, state: "held" },
+  });
+  const dialog = await openRule(page);
+  await dialog.getByRole("button", { name: "Save JSON", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  const status = dialog.getByRole("status");
+  const task = dialog.getByRole("combobox", { name: "Rule task", exact: true });
+  const original = "Task fixture-rule";
+  const peer = "Task fixture-rule-peer";
+  async function selectTask(name: string) {
+    await task.click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(status.getByText(name, { exact: true })).toBeVisible();
+  }
+  await dialog.getByRole("button", { name: "Arm rule", exact: true }).click();
+  await expect(status.getByText(original, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.emitRulePeer()),
+  ).toBeGreaterThan(0);
+  await openRuleMenu(page);
+  await expect(status.getByText(original, { exact: true })).toBeVisible();
+  await selectTask(peer);
+  await expect(task).toHaveText(peer);
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("rule-selection.png") });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openRuleMenu(page);
+  await expect(status.getByText(peer, { exact: true })).toBeVisible();
+  await selectTask(original);
+  await dialog.getByRole("button", { name: "Stop rule", exact: true }).click();
+  await waitForAutomationCancellation(page, "fixture-rule");
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((call) => call.actionId === "operation.cancel")
+        .map((call) => call.target.id),
+    ),
+  ).toEqual(["fixture-rule"]);
+  expect(await invocations(page)).toHaveLength(1);
+});
+
 test("a delayed stop reply cannot block stopping a newer rule", async ({
   page,
 }) => {

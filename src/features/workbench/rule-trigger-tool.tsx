@@ -14,6 +14,13 @@ import {
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorText } from "@/lib/native-error";
@@ -109,7 +116,7 @@ export function RuleTriggerTool({
   const [starting, setStarting] = useState<ArmRequest["phase"]>();
   const [stopQueued, setStopQueued] = useState(false);
   const admitted = useRef<string | undefined>(undefined);
-  const [accepted, setAccepted] = useState<Operation>();
+  const [selected, setSelected] = useState<Operation>();
   const [result, setResult] = useState<RuleObservation>();
   const [notice, setNotice] = useState<string>();
   const [cancelling, setCancelling] = useState<string>();
@@ -165,15 +172,11 @@ export function RuleTriggerTool({
       });
   }
   const target = access?.target;
-  const active = target
-    ? operations.reduce<Operation | undefined>(
-        (last, item) =>
-          sameRule(item, target) && isOperationActive(item.state) ? item : last,
-        undefined,
-      )
-    : undefined;
-  const watched =
-    accepted ?? active ?? (access && observations?.recent(access));
+  const tasks = access && observations?.tasks(access, operations);
+  const watched = selected ?? tasks?.recent ?? tasks?.active.at(-1);
+  const alternatives = (tasks?.active ?? []).filter(
+    (item) => item.operationId !== watched?.operationId,
+  );
   const shown =
     watched && target
       ? (operations.find(
@@ -280,7 +283,7 @@ export function RuleTriggerTool({
       if (!signal.aborted) {
         setBackgroundAlert(false);
         admitted.current = operation.operationId;
-        setAccepted(operation);
+        setSelected(operation);
       }
       if (
         current.stopRequested &&
@@ -489,6 +492,39 @@ export function RuleTriggerTool({
           {t("ruleTrigger.hexBoundary")}
         </p>
       )}
+      {watched && alternatives.length > 0 ? (
+        <Select
+          value={watched.operationId}
+          disabled={
+            Boolean(starting) || (cancelling === observedId && !finished)
+          }
+          onValueChange={(value) => {
+            const next = alternatives.find(
+              (item) => item.operationId === value,
+            );
+            if (!next) return;
+            setNotice(undefined);
+            admitted.current = undefined;
+            setSelected(next);
+          }}
+        >
+          <SelectTrigger
+            className="w-full min-w-0"
+            aria-label={t("ruleTrigger.task")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {[watched, ...alternatives].map((task) => (
+              <SelectItem key={task.operationId} value={task.operationId}>
+                <span className="whitespace-normal wrap-anywhere">
+                  {t("repeatSend.task", { id: task.operationId })}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : null}
       <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
         <Button
           type="button"
