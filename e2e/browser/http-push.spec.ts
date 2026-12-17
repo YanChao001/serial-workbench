@@ -63,6 +63,19 @@ function receipt(
   };
 }
 
+async function savedReceipts(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  const file = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports[0]!,
+  );
+  expect(file.name).toBe("http-push-receipts.json");
+  return file.content;
+}
+
 const pushCalls = (page: Page) =>
   page.evaluate(
     (ids) =>
@@ -214,6 +227,10 @@ test("narrow receipt history evicts older attempts without advancing the cursor"
     await expect(consent).not.toBeChecked();
   }
   await panel.getByText("最近提交（8）").click();
+  await panel.getByRole("button", { name: "导出最近提交（JSON）" }).click();
+  const content = await savedReceipts(page);
+  expect(JSON.parse(content).submissions).toHaveLength(8);
+  expect(content).not.toContain("127.0.0.1");
   await expect(panel.getByRole("listitem")).toHaveCount(8);
   await expect(panel).not.toContainText("HTTP 503");
   await expect(panel.getByRole("listitem").first()).toContainText("未确认送达");
@@ -383,6 +400,35 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(rows.nth(1)).toContainText("Delivery unconfirmed · Attempts: 2");
   await expect(rows.nth(1)).not.toContainText("HTTP 0");
   await expect(rows.nth(2)).toContainText("HTTP 503");
+  await panel
+    .getByRole("button", { name: "Export recent submissions (JSON)" })
+    .click();
+  const content = await savedReceipts(page);
+  const fields = {
+    startEventSeq: "1",
+    endEventSeq: "3",
+    rxCount: 1,
+    byteCount: 3,
+    idempotencyKey: batch.sha256,
+  };
+  expect(JSON.parse(content)).toEqual({
+    schemaVersion: 1,
+    origin: {
+      hostId,
+      instanceEpoch: "1",
+      sessionId: "session",
+      sessionEpoch: "1",
+      archiveSha256: "e".repeat(64),
+    },
+    limit: 8,
+    submissions: [
+      { ...fields, outcome: "delivered", attempts: 1, httpStatus: 204 },
+      { ...fields, outcome: "failed", attempts: 2, httpStatus: null },
+      { ...fields, outcome: "failed", attempts: 2, httpStatus: 503 },
+    ],
+  });
+  await expect(first).toHaveValue("3");
+  expect(await calls()).toEqual([preview, post, post, post]);
   await first.fill("1");
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),
@@ -467,6 +513,42 @@ test("receiver cooldown survives a fresh preview and a competing send", async ({
     previewId,
     actionId,
   ]);
+});
+
+test("exporting an unverifiable result preserves unknown attempts and leaves consent untouched", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  const consent = panel.getByRole("checkbox");
+  await consent.check();
+  // A preview is not a valid POST receipt, even when its body digest matches.
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("preview"),
+  );
+  await panel.getByRole("button", { name: "Send RX batch" }).click();
+  await expect(panel.getByRole("status")).toContainText("Delivery unconfirmed");
+  await expect(consent).not.toBeChecked();
+  await panel.getByText("Recent submissions (1)").click();
+  await panel
+    .getByRole("button", { name: "Export recent submissions (JSON)" })
+    .click();
+  const content = await savedReceipts(page);
+  expect(JSON.parse(content)).toMatchObject({
+    submissions: [
+      {
+        outcome: "unknown",
+        attempts: null,
+        httpStatus: null,
+        idempotencyKey: batch.sha256,
+      },
+    ],
+  });
+  await expect(consent).not.toBeChecked();
+  await expect(panel.getByLabel("First event")).toHaveValue("1");
+  expect(await pushCalls(page)).toHaveLength(2);
 });
 
 test("a retry gap retires consent but preserves the sent batch key for reconciliation", async ({

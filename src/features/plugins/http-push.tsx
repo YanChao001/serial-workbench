@@ -10,6 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { saveTextExport } from "@/lib/tauri";
+import { useToolAction } from "../workbench/transfer-capture-actions";
 import { parseU64 } from "@/lib/u64";
 import { isRecord } from "@/lib/settings-model";
 import { useI18n } from "@/providers/i18n";
@@ -112,6 +114,68 @@ type PushReceipt = {
 };
 
 const receiptLimit = 8;
+
+function ReceiptExport({
+  target,
+  archiveSha256,
+  receipts,
+}: {
+  target: Target;
+  archiveSha256: string;
+  receipts: readonly PushReceipt[];
+}) {
+  const { t } = useI18n();
+  const { connection } = useHost();
+  const action = useToolAction(() => t("httpPush.exportFailed"));
+  function save() {
+    if (!connection) return;
+    void action.run(async () => {
+      // 只保留核对送达所需的字段，地址、载荷和插件原始回执均不写入文件。
+      const report = {
+        schemaVersion: 1,
+        origin: {
+          hostId: target.hostId,
+          instanceEpoch: connection.attachment.instanceEpoch,
+          sessionId: target.sessionId,
+          sessionEpoch: target.sessionEpoch,
+          archiveSha256,
+        },
+        limit: receiptLimit,
+        submissions: receipts.map(
+          ({ start, batch, count, outcome, attempts, status }) => ({
+            startEventSeq: start,
+            endEventSeq: batch.endEventSeq,
+            rxCount: count,
+            byteCount: batch.byteCount,
+            idempotencyKey: batch.sha256,
+            outcome,
+            attempts: outcome === "unknown" ? null : attempts,
+            httpStatus: status || null,
+          }),
+        ),
+      };
+      await saveTextExport(
+        "http-push-receipts.json",
+        JSON.stringify(report, null, 2),
+      );
+    });
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={!connection}
+        aria-disabled={action.busy || undefined}
+        onClick={save}
+      >
+        {t("httpPush.export")}
+      </Button>
+      {action.error && <p role="alert">{action.error}</p>}
+    </>
+  );
+}
 
 function PushForm({
   supportsRange,
@@ -524,6 +588,11 @@ function PushForm({
           <p className="mt-1 text-muted-foreground">
             {t("httpPush.retention", { limit: receiptLimit })}
           </p>
+          <ReceiptExport
+            target={target}
+            archiveSha256={archiveSha256}
+            receipts={receipts}
+          />
           <ol className="divide-y">
             {receipts.map(
               ({ start, batch, count, outcome, attempts, status }, index) => (

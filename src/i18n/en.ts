@@ -4823,8 +4823,10 @@ export const en = {
   "httpPush.discard": "Discard preview",
   "httpPush.range": "Events [{start}, {end}) · {count} RX events · {bytes} B",
   "httpPush.receipts": "Recent submissions ({count})",
+  "httpPush.export": "Export recent submissions (JSON)",
+  "httpPush.exportFailed": "Could not save the submission history. Try again.",
   "httpPush.retention":
-    "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them.",
+    "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them. Exports omit the endpoint and payload.",
   "httpPush.overlap":
     "This batch overlaps a previous submission [{start}, {end}) with a different idempotency key. Check the receiver for duplicate events before sending.",
   "httpPush.unconfirmed":
