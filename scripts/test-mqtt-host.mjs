@@ -9,11 +9,17 @@ await buildMqttTransport();
 for (const tls of [false, true]) {
   console.log(tls ? "MQTTS loopback" : "MQTT loopback");
   const { broker, url, close } = await startBroker({ tls });
-  const received = [];
+  const connections = new Map();
+  const active = new Set();
+  broker.on("client", (client) => {
+    connections.set(client, []);
+    active.add(client);
+  });
+  broker.on("clientDisconnect", (client) => active.delete(client));
   const errors = [];
   broker.on("publish", (packet, client) => {
     if (!client || packet.topic !== "swb/tx") return;
-    received.push([...packet.payload]);
+    connections.get(client).push([...packet.payload]);
     broker.publish(
       {
         cmd: "publish",
@@ -70,12 +76,19 @@ for (const tls of [false, true]) {
     );
     const [code] = await once(child, "close");
     assert.equal(code, 0);
+
+    // Observe peer shutdown before broker cleanup can destroy leftover sockets.
+    const signal = AbortSignal.timeout(5000);
+    while (active.size) await once(broker, "clientDisconnect", { signal });
+    const expected = [
+      [0, 255, 128],
+      [65, 0, 66, 10],
+    ];
+    assert.equal(connections.size, tls ? 2 : 1);
+    for (const messages of connections.values())
+      assert.deepEqual(messages, expected);
   } finally {
     await close();
   }
   assert.deepEqual(errors, []);
-  assert.deepEqual(received, [
-    [0, 255, 128],
-    [65, 0, 66, 10],
-  ]);
 }

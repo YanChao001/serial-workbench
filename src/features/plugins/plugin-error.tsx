@@ -24,9 +24,16 @@ export function pluginErrorText(
   error: unknown,
   message: MessageKey,
   t: Translate,
+  action?: string,
 ) {
   const hostError = error instanceof HostRequestError ? error.details : error;
   if (isRecord(hostError)) {
+    if (
+      action === "uninstall" &&
+      hostError.code === "HOST_BUSY" &&
+      hostError.retryable === true
+    )
+      return t("plugins.uninstallBusy");
     if (hostError.code === "NODE_RUNTIME_MISSING")
       return t("plugins.runtimeMissing");
     if (

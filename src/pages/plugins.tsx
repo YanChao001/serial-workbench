@@ -276,13 +276,13 @@ const PluginManager = memo(function PluginManager({
     if (purpose === "marketInstall") {
       setMarketInstallation({ phase: "submitting" });
     }
-    let submitted = false;
+    let submitted: LocalNodeIntent["kind"] | undefined;
     let expectedFailureKey: string | undefined;
     try {
       const intent = await prepare(signal);
       signal.throwIfAborted();
       if (!intent) return;
-      submitted = true;
+      submitted = intent.kind;
       const initial = await hostApplyNodeIntent(connection.generation, intent);
       signal.throwIfAborted();
       if (intent.kind === "marketInstall") {
@@ -349,6 +349,7 @@ const PluginManager = memo(function PluginManager({
             ? "plugins.installError"
             : "plugins.actionError",
         t,
+        submitted,
       );
       const eventKey = operationFailureEventKey(reason);
       if (eventKey && eventKey === expectedFailureKey) {

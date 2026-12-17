@@ -580,6 +580,7 @@ export async function seedWorkbenchFixture(
       installation: NodePackageInstallation;
       source?: NodePackageSourceKey;
       initiallyInstalled?: boolean;
+      uninstallBusy?: boolean;
       sessionAction?: string;
       additionalInstalled?: NodePackageSummary[];
       market?: {
@@ -2865,17 +2866,19 @@ export async function seedWorkbenchFixture(
                   retryable: false,
                 };
               if (
-                intent.kind === "setEnabled" &&
-                fixture.pluginEnableFailure === "terminal"
+                (intent.kind === "setEnabled" &&
+                  fixture.pluginEnableFailure === "terminal") ||
+                (intent.kind === "uninstall" && plugin.uninstallBusy)
               ) {
                 const { result: _result, ...base } = sentOperation;
-                const operationId = "fixture-plugin-enable-failure";
+                const operationId =
+                  "fixture-plugin-" + intent.kind + "-failure";
                 const hostId = base.executionHostId;
                 const running: Operation = {
                   ...base,
                   operationId,
                   rootOperationId: operationId,
-                  actionId: "node.packages.setEnabled",
+                  actionId: "node.packages." + intent.kind,
                   target: { kind: "host", hostId, id: hostId },
                   state: "running",
                 };
@@ -2883,12 +2886,19 @@ export async function seedWorkbenchFixture(
                   ...running,
                   revision: "2",
                   state: "failed",
-                  error: {
-                    code: "PERMISSION_DENIED",
-                    message: "private signing details",
-                    retryable: false,
-                    details: { reason: "productSourceKey" },
-                  },
+                  error:
+                    intent.kind === "uninstall"
+                      ? {
+                          code: "HOST_BUSY",
+                          message: "private package path",
+                          retryable: true,
+                        }
+                      : {
+                          code: "PERMISSION_DENIED",
+                          message: "private signing details",
+                          retryable: false,
+                          details: { reason: "productSourceKey" },
+                        },
                 };
                 if (!broadcastOperation(failedPluginOperation))
                   throw new Error(
