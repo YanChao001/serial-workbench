@@ -638,6 +638,64 @@ test("a footer closes each frame when silence is also configured", async () => {
   );
 });
 
+test("framing rejects a 4097-byte frame setting before reading Raw", async () => {
+  const { result, cursors } = scanPages(new Map(), { fixedLength: 4097 });
+  await assert.rejects(result, /Invalid framing byte limit/);
+  assert.deepEqual(cursors, []);
+});
+
+test("a cross-page RX scan rejects 64 KiB plus one and retries at exactly 64 KiB", async () => {
+  const split = 64 * 1024 - 1;
+  const pages = new Map([
+    [
+      "10",
+      {
+        events: [rx(10, 0, Buffer.alloc(split, 0x41))],
+        nextEventSeq: "11",
+        hasMore: true,
+      },
+    ],
+    [
+      "11",
+      {
+        events: [rx(11, split, [0x42, 0x43])],
+        nextEventSeq: "12",
+        hasMore: false,
+      },
+    ],
+  ]);
+  const options = { fixedLength: 4096, endEventSeq: "12" };
+  await assert.rejects(
+    scanPages(pages, options).result,
+    /Framing scan exceeds the input byte limit/,
+  );
+
+  pages.set("11", {
+    events: [rx(11, split, [0x42])],
+    nextEventSeq: "12",
+    hasMore: false,
+  });
+  const { frames, incompleteBytes, nextCursor } = await scanPages(
+    pages,
+    options,
+  ).result;
+  assert.equal(frames.length, 16);
+  assert.equal(incompleteBytes, 0);
+  assert.equal(nextCursor, undefined);
+  const last = frames.at(-1);
+  assert.equal(
+    last.bytesBase64,
+    Buffer.from("A".repeat(4095) + "B").toString("base64"),
+  );
+  assert.deepEqual(last.source, {
+    ...source,
+    eventStart: "10",
+    eventEnd: "12",
+    byteStart: "61440",
+    byteEnd: "65536",
+  });
+});
+
 test("a large TX record does not consume the framing RX byte budget", async () => {
   const tx = {
     ...rx(11, 0, Buffer.alloc(128 * 1024)),

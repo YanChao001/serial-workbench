@@ -264,6 +264,9 @@ jobs:
           output=artifacts/runtime-preflight/worker-isolation
           mkdir -p "$output"
           printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
+          node --test scripts/reference-framing.test.mjs scripts/protocol-field-actions.test.mjs scripts/node-backend-cancellation.test.mjs 2>&1 | tee "$output/parser.log"
+          cargo test --locked -p serial-workbench-host --lib node_backend::owner::handler_result_depth_matches_node_control_frame -- --exact 2>&1 | tee "$output/depth.log"
+          grep -F 'test result: ok. 1 passed; 0 failed' "$output/depth.log"
           node scripts/test-worker-isolation.mjs 2>&1 | tee "$output/host.log"
           grep -F 'Worker isolation verified: 6 native cases' "$output/host.log"
       - name: 验证规则触发、SQLite 子动作与撤权

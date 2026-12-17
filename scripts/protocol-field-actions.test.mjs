@@ -203,6 +203,27 @@ test("Node field actions round trip versioned polynomial readings", async () => 
   });
 });
 
+test("deep JSON and YAML definitions fail before conversion and leave decoding usable", async () => {
+  for (const definitionFormat of ["json", "yaml"]) {
+    const invalid = await call("decode", {
+      definitionFormat,
+      definition: '{"x":[[[[[[1]]]]]]}',
+      bytesBase64: "QQ==",
+    });
+    assert.deepEqual(invalid, {
+      status: "invalid",
+      path: "x[0][0][0][0][0][0]",
+      position: { line: 1, column: 12 },
+    });
+    const valid = await call("decode", {
+      definitionFormat,
+      definition,
+      bytesBase64: "QUE=",
+    });
+    assert.equal(valid.status, "decoded");
+  }
+});
+
 test("Node field actions report invalid paths and keep cancellation distinct", async () => {
   assert.deepEqual(
     await call("decode", { definition: "{", bytesBase64: "QQ==" }),

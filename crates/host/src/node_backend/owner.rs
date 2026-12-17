@@ -119,6 +119,21 @@ pub(super) fn validate_invoke_frame(package: &NodePackageId, call: &Call) -> Hos
     })
     .map(|_| ())
 }
+#[test]
+fn handler_result_depth_matches_node_control_frame() {
+    for kind in ["action_completed", "queried"] {
+        for depth in [126, 127] {
+            let value = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+            let body = format!(r#"{{"kind":"{kind}","requestId":"1","value":{value}}}"#);
+            assert_eq!(
+                serde_json::from_str::<Frame>(&body).is_ok(),
+                depth == 126,
+                "{kind} depth {depth}"
+            );
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(
     tag = "kind",

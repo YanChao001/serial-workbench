@@ -35,6 +35,84 @@ test("a cancelled Raw reply aborts the task before the control frame arrives", (
 test("a registered parser uses the same Raw task and cancellation lane", (t) =>
   cancelRawTask(t, "parsers"));
 
+test("invalid parser and query results fail locally without breaking the next request", async (t) => {
+  const id = "example.bounds";
+  await withBackend(
+    t,
+    `export function register(context) {
+    function result({ params }) {
+      switch (params) {
+        case "path": return { status: "invalid", path: ("x".repeat(119) + "🚀").slice(0, 120) };
+        case "key": return { ["🚀"[1]]: 1 };
+        case "large": return "x".repeat(1024 * 1024);
+        case "deep": case "edge": return Array.from({length: params === "edge" ? 126 : 127}).reduce((v) => [v], 1);
+        default: return { label: "测量🚀", text: "\\\\ud800" };
+      }
+    }
+    context.parsers.register("example.bounds.parse", result);
+    context.queries.register("example.bounds.read", result);
+    return () => {};
+  }`,
+    async ({ root, entry, send, output }) => {
+      const next = async () => {
+        for (;;) {
+          const { done, value } = await output.next();
+          assert.equal(done, false);
+          if (value.frame.kind !== "heartbeat") return value.frame;
+        }
+      };
+      assert.equal((await next()).kind, "ready");
+      send({ kind: "activate", requestId: "1", id, root, entry });
+      assert.equal((await next()).kind, "registered");
+      let sequence = 1;
+      for (const query of [false, true]) {
+        for (const params of [
+          "path",
+          "key",
+          "deep",
+          "edge",
+          "large",
+          "valid",
+        ]) {
+          const requestId = String(++sequence);
+          send(
+            query
+              ? {
+                  kind: "query",
+                  requestId,
+                  id,
+                  query: { actionId: id + ".read", params },
+                }
+              : {
+                  kind: "invoke",
+                  requestId,
+                  id,
+                  call: { actionId: id + ".parse", params },
+                },
+          );
+          const reply = await next();
+          assert.equal(reply.requestId, requestId);
+          if (params === "edge") {
+            assert.equal(reply.kind, query ? "queried" : "action_completed");
+            assert.equal(
+              JSON.stringify(reply.value),
+              "[".repeat(126) + "1" + "]".repeat(126),
+            );
+          } else if (params === "valid") {
+            assert.equal(reply.kind, query ? "queried" : "action_completed");
+            assert.deepEqual(reply.value, { label: "测量🚀", text: "\\ud800" });
+          } else
+            assert.equal(
+              reply.kind,
+              query ? "query_failed" : "action_failed",
+              params,
+            );
+        }
+      }
+    },
+  );
+});
+
 test("configuration handlers must match the signed kind", async (t) => {
   const id = "example.config";
   const actionId = id + ".test";

@@ -1431,6 +1431,14 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
       `grep -F 'Worker isolation verified: 6 native cases' "$output/host.log"`,
     ),
   );
+  for (const check of [
+    "scripts/reference-framing.test.mjs",
+    "scripts/protocol-field-actions.test.mjs",
+    "scripts/node-backend-cancellation.test.mjs",
+    "node_backend::owner::handler_result_depth_matches_node_control_frame -- --exact",
+    `grep -F 'test result: ok. 1 passed; 0 failed' "$output/depth.log"`,
+  ])
+    assert.ok(isolation.includes(check), check);
   assert.doesNotMatch(isolation, /pnpm build|playwright/);
   assert.ok(
     runtime.includes(
