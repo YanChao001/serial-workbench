@@ -1948,6 +1948,64 @@ function connectionDiagnostic(adapter: WorkbenchHost) {
 }
 
 it.each([
+  ["linux", ["linuxPermissions", "linuxGroup"]],
+  ["darwin", ["macosRelease", "macosAccessory"]],
+  ["win32", ["windowsRelease", "windowsDeviceManager"]],
+  [undefined, ["systemCheck"]],
+] as const)(
+  "uses the local Host platform %s for an ambiguous port instead of the webview",
+  async (localHostPlatform, steps) => {
+    const adapter = host();
+    adapter.connection = {
+      ...(await namedSessionConnection()),
+      localHostPlatform,
+    };
+    adapter.state.devices = [
+      {
+        ...adapter.state.devices[0]!,
+        systemName: "/dev/ttyS0",
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+      },
+    ];
+    adapter.state.sessions = [];
+    const connect = vi
+      .fn<WorkbenchHost["open"]>()
+      .mockRejectedValue(
+        new HostRequestError({
+          code: "ACCESS_DENIED",
+          message: "Access denied",
+          retryable: false,
+        }),
+      );
+    adapter.trustedConnect = connect;
+    const agent = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    try {
+      const user = userEvent.setup();
+      const { content, diagnostics } = connectionDiagnostic(adapter);
+      render(content());
+      await user.click(screen.getByRole("button", { name: "Open /dev/ttyS0" }));
+      await user.click(
+        await screen.findByRole("button", {
+          name: en["workbench.diagnostics.openFailure"],
+        }),
+      );
+      const dialog = within(
+        await screen.findByRole("dialog", { name: diagnostics.diagnostics }),
+      );
+      expect(
+        dialog.getAllByRole("listitem").map((item) => item.textContent),
+      ).toEqual(steps.map((step) => diagnostics[step]));
+      expect(connect).toHaveBeenCalledOnce();
+      expect(adapter.open).not.toHaveBeenCalled();
+    } finally {
+      agent.mockRestore();
+    }
+  },
+);
+
+it.each([
   [
     "/dev/ttyUSB0",
     "ACCESS_DENIED",

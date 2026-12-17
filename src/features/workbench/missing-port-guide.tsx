@@ -5,6 +5,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { nativeErrorText } from "@/lib/native-error";
+import { hostPlatforms } from "@/lib/platform";
 import { useI18n } from "@/providers/i18n";
 import { useToolAction } from "./transfer-capture-actions";
 
@@ -14,11 +15,6 @@ const steps = {
   linux: ["linuxMissing", "linuxPermissions", "linuxGroup"],
 } as const;
 type System = keyof typeof steps;
-const systems: Record<NodeRuntimePlatform, System> = {
-  win32: "windows",
-  darwin: "macos",
-  linux: "linux",
-};
 
 type Port = Pick<
   DeviceDescriptor,
@@ -125,7 +121,7 @@ export function MissingPortGuide({
 }) {
   const { t } = useI18n();
   const [choice, choose] = useState<System | "">("");
-  const system = choice || (platform ? systems[platform] : "");
+  const system = choice || (platform ? hostPlatforms[platform] : "");
   const [check, setCheck] = useState<{ before?: Directory }>();
   const action = useToolAction((error) => nativeErrorText(error, t));
   const label = t("workbench.tools.portSystem");
@@ -191,7 +187,7 @@ export function MissingPortGuide({
           value={system}
           className="w-full min-w-0"
           onValueChange={choose}
-          options={Object.values(systems).map((value) => ({
+          options={Object.values(hostPlatforms).map((value) => ({
             value,
             label: t(`workbench.tools.${value}`),
           }))}
