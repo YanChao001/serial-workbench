@@ -1314,6 +1314,18 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   assert.match(nsisStage, /if: inputs\.suite == 'windows-nsis-stage'/);
   assert.match(nsisStage, /pnpm app:build .*--bundles nsis/);
   assert.match(nsisStage, /SWB_TEST_NSIS_STAGE_INSTALLER/);
+  assert.match(
+    nsisStage,
+    /windows-nsis-stage'\) \{\s+\$offlineConfig = .*tauri\.offline\.conf\.json[\s\S]*?--config[\s\S]*?pnpm app:build .*@configArgs/,
+  );
+  assert.ok(
+    nsisStage.includes(
+      "ci-windows-webview.ps1 -Installer $env:SWB_TEST_NSIS_STAGE_INSTALLER -Config $offlineConfig",
+    ),
+  );
+  assert.ok(
+    runtime.includes("            artifacts/windows-nsis-stage/webview2.json"),
+  );
   assert.match(nsisStage, /--features bindings --bin verify-updater/);
   assert.match(nsisStage, /SWB_TEST_NSIS_STAGE_VERIFIER/);
   assert.match(nsisStage, /windows-nsis-switch/);
