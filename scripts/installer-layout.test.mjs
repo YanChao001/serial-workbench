@@ -962,7 +962,7 @@ test("the verified NSIS stages pinned components without registering an installa
       "Running the staged Host changed installation keys",
     );
     assert.equal(readFileSync(installed, "utf8"), "original installation");
-    t.diagnostic("staged_references passed=6 registry_unchanged=true");
+    t.diagnostic("staged_references passed=7 registry_unchanged=true");
   }
   const next = process.env.SWB_TEST_NSIS_NEXT_INSTALLER;
   if (next) {

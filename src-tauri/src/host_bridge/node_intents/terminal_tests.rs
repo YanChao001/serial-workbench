@@ -5,6 +5,8 @@ mod parity_clients;
 mod reference_automation_tests;
 #[path = "reference_chart_tests.rs"]
 mod reference_chart_tests;
+#[path = "reference_framing_tests.rs"]
+mod reference_framing_tests;
 #[path = "reference_mdf4_tests.rs"]
 mod reference_mdf4_tests;
 #[path = "reference_theme_tests.rs"]
@@ -329,6 +331,60 @@ async fn install_signed_reference(
     };
     assert!(enabled.package.enabled);
     enabled.revision
+}
+
+async fn open_peer(
+    bridge: &DesktopHostBridge,
+    desktop: &super::super::DesktopAttachment,
+) -> Target {
+    let opened = bridge
+        .connect_device_intent(
+            "main",
+            desktop.generation,
+            Id::try_from("virtual:echo").unwrap(),
+            OpenParams {
+                transport_params: None,
+                configuration: SerialConfiguration::default(),
+                binding: None,
+            },
+        )
+        .await
+        .unwrap();
+    Target {
+        host_id: desktop.attachment.host_id.clone(),
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+    }
+}
+
+async fn reference_result(
+    bridge: &DesktopHostBridge,
+    client: &AttachResult,
+    operation: Operation,
+) -> serde_json::Value {
+    let operation = wait(bridge, client, operation).await;
+    let Some(ActionResult::Reference(output)) = operation.result else {
+        panic!("Missing plugin result reference: {operation:?}");
+    };
+    let RpcResult::Query(QueryResult::FileRead(page)) = read_reference_raw(
+        bridge,
+        client,
+        &resource_target(&output.result_ref),
+        "file.read",
+        serde_json::json!({"fileRef": output.result_ref, "offset": "0", "maxBytes": "8192"}),
+    )
+    .await
+    else {
+        panic!("Missing plugin result bytes");
+    };
+    decode_result(&page)
+}
+
+fn decode_result(page: &FileReadResult) -> serde_json::Value {
+    assert!(page.at_end);
+    serde_json::from_slice(&STANDARD.decode(page.bytes_base64.as_str()).unwrap()).unwrap()
 }
 
 async fn read_reference_raw(

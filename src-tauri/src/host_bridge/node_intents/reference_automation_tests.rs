@@ -1,3 +1,4 @@
+use super::reference_result as result;
 use super::*;
 use crate::host_bridge::DesktopAttachment;
 use rmcp::{ServiceError, model::ErrorCode};
@@ -189,48 +190,6 @@ impl Transport for ScheduledPeer {
     fn close(&mut self) -> BackendResult<()> {
         self.inner.close()
     }
-}
-
-async fn open_peer(bridge: &DesktopHostBridge, desktop: &DesktopAttachment) -> Target {
-    let opened = bridge
-        .connect_device_intent(
-            "main",
-            desktop.generation,
-            Id::try_from("virtual:echo").unwrap(),
-            OpenParams {
-                transport_params: None,
-                configuration: SerialConfiguration::default(),
-                binding: None,
-            },
-        )
-        .await
-        .unwrap();
-    Target {
-        host_id: desktop.attachment.host_id.clone(),
-        kind: ResourceKind::try_from("session").unwrap(),
-        id: opened.session_id.clone(),
-        session_id: Some(opened.session_id),
-        session_epoch: Some(opened.session_epoch),
-    }
-}
-
-async fn result(bridge: &DesktopHostBridge, client: &AttachResult, operation: Operation) -> Value {
-    let operation = wait(bridge, client, operation).await;
-    let Some(ActionResult::Reference(output)) = operation.result else {
-        panic!("Missing automation result reference: {operation:?}");
-    };
-    let RpcResult::Query(QueryResult::FileRead(page)) = read_reference_raw(
-        bridge,
-        client,
-        &resource_target(&output.result_ref),
-        "file.read",
-        json!({"fileRef": output.result_ref, "offset": "0", "maxBytes": "8192"}),
-    )
-    .await
-    else {
-        panic!("Missing automation result bytes");
-    };
-    decode_result(&page)
 }
 
 #[tokio::test]
@@ -965,9 +924,4 @@ async fn verify_public_automation(
         attempt["source"]["byteEnd"],
         (CAPTURED_RX.len() + PARITY_RX.len()).to_string()
     );
-}
-
-fn decode_result(page: &FileReadResult) -> Value {
-    assert!(page.at_end);
-    serde_json::from_slice(&STANDARD.decode(page.bytes_base64.as_str()).unwrap()).unwrap()
 }
