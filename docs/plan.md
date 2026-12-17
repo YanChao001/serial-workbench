@@ -81,7 +81,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  207 |     26 |     11 |    0 |      0 |
+| 软件 |  208 |     25 |     11 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -90,7 +90,7 @@
 | 软件分级 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | -------- | ---: | -----: | -----: | ---: | -----: |
 | 先做     |   70 |     13 |      0 |    0 |      0 |
-| 跟进     |   95 |      4 |      0 |    0 |      0 |
+| 跟进     |   96 |      3 |      0 |    0 |      0 |
 | 按需     |   42 |      9 |      2 |    0 |      0 |
 | 暂缓     |    0 |      0 |      9 |    0 |      0 |
 
@@ -280,7 +280,7 @@ M0–M6 描述能力归属和验收阶段。Host RPC 1.0 已合入，公开 SDK�
 | 图表与仪器     | 先用 VIZ-16 从 VIZ-01 折线回到原字节，再核对 VIZ-02/10 的连续性、负载来源和显示性能。VIZ-03/14 复用字段和事件，VIZ-07—09 分别用姿态、轨迹和图像样本。VIZ-15 与 FUT-09 沿用 PERF-11 时钟来源。[FUT-09 离线校时](./acceptance/analysis.md#离线-uart-波形包diag-08)已支持双标记，下一步接入具体仪器的采集与触发。SCPI 历史查询与直流读数归 DIAG-03，不作为触发采集证据。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 线路与设备     | LINE-15、DIAG-01 已通过虚拟环回软件验收，待实体短接。LINE-09 [手动单发 RTS 换向](./acceptance/connections.md#rs-485-方向控制line-09)已验证时序、失败隔离与可逆回显折叠。后续补驱动自动模式，实测需接线。LINE-13 [离线测量与在线轮试](./acceptance/connections.md#同步串波特率测量line-13)通过软件验收，在线轮试与恢复已通过四目标受控联测。新版插件签名安装、执行授权、报告读回和实采另验。LINE-14 [驱动报告](./acceptance/connections.md#线路错误统计line-14)已通过软件验收，待实机对照后汇总 DIAG-04。DIAG-08 离线解码已通过，实采另验。NET-12 已通过四目标 [BLE UART 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)软件验收。CONN-13 已统一系统映射端口、TCP 透传和 BLE 模拟器的选择入口。分平台复验 SPP 映射、透传模组、真实 BLE 后端和断连重连。CONN-14 直连、CONN-17 旁路分别验证后端能力。                                                                                                      |
 | 传输与烧录     | [XFER-10 独占与交还](./acceptance/transfer.md#文件协议独占会话xfer-10)已通过软件验收。XFER-01 已核对四目标同版收据，待验真实串口互通。[AUTO-18 通用交接](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)已通过软件验收。XFER-07 逐配方验真板与分发。XFER-08 逐型号验证引导时序。XFER-09 批量执行只接入已验证终态和交还的单设备配方。DIAG-07 [离线固件解码](./acceptance/firmware.md#离线固件解码diag-07)已核对两版 RISC-V ELF32 的文件与粘贴结果，v3 支持行表不可读时保留函数偏移。[ESP 回溯适配](./acceptance/firmware.md#esp-回溯转换diag-07)已通过[四目标软件专项](https://github.com/YanChao001/serial-workbench/actions/runs/49979458877)，同版定位与错版拒绝结果一致。签名安装、原生 WebView 和实机同版样本另验。                                                                                                                                                                              |
-| 网络与协作     | AUTO-12 [API 控制](./acceptance/clients.md#本机-http-控制)通过软件验收。HTTP、WebSocket 和 LAN TCP 已核对版本、来源、取消与撤权，CLI 和 MCP 已核对目录与原操作终态。真实双机随 T11 复验。NET-02 补系统权限，NET-04 续验凭据与桥接，NET-05 续验授权与积压。NET-10 先用一个数据库或网关验证重试与去重。FUT-06 [共享会话、定向接管与多人标注](./acceptance/lan.md#协作调试fut-06)通过软件验收，随 T11 复验真实双机。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 网络与协作     | AUTO-12 [API 控制](./acceptance/clients.md#本机-http-控制)通过软件验收。HTTP、WebSocket 和 LAN TCP 已核对版本、来源、取消与撤权，CLI 和 MCP 已核对目录与原操作终态。真实双机随 T11 复验。NET-02 [UDP](./acceptance/network.md#udpnet-02) 已通过四目标软件验收，正式签名 Mac 包另验系统授权。NET-04 已通过受控 TCP 双向桥接，续验凭据引用与实机串口，NET-05 续验授权与积压。NET-10 先用一个数据库或网关验证重试与去重。FUT-06 [共享会话、定向接管与多人标注](./acceptance/lan.md#协作调试fut-06)通过软件验收，随 T11 复验真实双机。                                                                                                                                                                                                                                                                                                                                                                                    |
 | 外部 AI 与市场 | 先验证 FUT-04、SEC-12 的读写范围和撤权，再用 FUT-03 验人工接管，按需补 FUT-01/02 解析草案和日志诊断。[SEC-10](./acceptance/extensions.md#完整性与认证分离sec-10) 已通过字节校验、来源与对端身份的软件验收。公开分发前核对 [FUT-07 市场](./acceptance/extensions.md#fut-07-software-acceptance)的发布者、安装、升级与撤销。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## 历史证据与阶段交付
