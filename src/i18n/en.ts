@@ -4842,6 +4842,10 @@ export const en = {
     "The system blocked the serial driver from loading.",
   "workbench.diagnostics.accessDenied":
     "The system denied access. The current evidence does not identify the cause.",
+  "workbench.diagnostics.reconnectPendingHelp":
+    "Automatic reconnect is active. Check the cable and wait, or stop reconnecting from the connection toolbar before opening manually.",
+  "workbench.diagnostics.reconnectExhausted":
+    "The retry limit was reached. Check the cable and selected device, then open the session manually.",
   "workbench.diagnostics.reconnectPermissionDenied":
     "Permission to reconnect was revoked. This session is still connected, but it won’t reconnect automatically if disconnected.",
   "workbench.diagnostics.permissionDenied":

@@ -443,6 +443,8 @@ export function workbenchToolLabels(t: Translate) {
     accessDenied: t("workbench.diagnostics.accessDenied"),
     driverBlocked: t("workbench.diagnostics.driverBlocked"),
     permissionDenied: t("workbench.diagnostics.permissionDenied"),
+    reconnectPendingHelp: t("workbench.diagnostics.reconnectPendingHelp"),
+    reconnectExhausted: t("workbench.diagnostics.reconnectExhausted"),
     reconnectPermissionDenied: t(
       "workbench.diagnostics.reconnectPermissionDenied",
     ),

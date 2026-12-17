@@ -162,6 +162,41 @@ async function checkDiagnosticCode(
   await expect(trigger).toBeFocused();
 }
 
+test("disconnect diagnostics follow retries without opening or writing", async ({
+  page,
+}) => {
+  await openSerial(page);
+  await waitForRetry(page);
+  const dialog = await openDiagnostics(page);
+  const pending = dialog.getByText(
+    en["workbench.diagnostics.reconnectPendingHelp"],
+  );
+  await expect(pending).toBeVisible();
+  await changeSession(page, {
+    ...disconnected,
+    revision: "4",
+    reconnect: {
+      state: "stopped",
+      attempts: "3",
+      lastError: {
+        code: "RECONNECT_EXHAUSTED",
+        message: "private device path",
+        retryable: false,
+      },
+    },
+  });
+  await expect(
+    dialog.getByText(en["workbench.diagnostics.reconnectExhausted"]),
+  ).toBeVisible();
+  await expect(pending).toHaveCount(0);
+  await expect(dialog).not.toContainText("private device path");
+  await checkDiagnosticCode(page, dialog, "RECONNECT_EXHAUSTED");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(1);
+  expect(await writes(page)).toEqual([]);
+});
+
 test("an online session reports revoked reconnect permission without reopening", async ({
   page,
 }) => {

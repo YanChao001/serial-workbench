@@ -4419,6 +4419,10 @@ export const zhCN = {
   "workbench.diagnostics.driverBlocked": "系统阻止了串口驱动加载。",
   "workbench.diagnostics.accessDenied":
     "系统拒绝访问。当前证据无法确定具体原因。",
+  "workbench.diagnostics.reconnectPendingHelp":
+    "自动重连中。请检查接线并等待，或先在连接工具栏停止重连，再手动打开会话。",
+  "workbench.diagnostics.reconnectExhausted":
+    "已达到自动重连次数上限。请检查接线并核对所选设备，再手动打开会话。",
   "workbench.diagnostics.reconnectPermissionDenied":
     "自动重连授权已撤销。当前会话仍在线，下次断线后不会自动重连。",
   "workbench.diagnostics.permissionDenied":

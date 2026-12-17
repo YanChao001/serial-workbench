@@ -772,6 +772,51 @@ it("requires binding review instead of reopening a disconnected device", async (
   }
 });
 
+it.each([en, zhCN])(
+  "keeps manual open guidance in sync with the reconnect phase",
+  (messages) => {
+    const translated = workbenchToolLabels(
+      createTranslator(messages),
+    ).diagnostics;
+    const retry = vi.fn();
+    const panel = (state: "waiting" | "attempting" | "stopped") => (
+      <DiagnosticPanel
+        labels={translated}
+        items={[]}
+        onReconnect={retry}
+        session={{
+          ...session(),
+          state: "disconnected",
+          reconnect: {
+            state,
+            attempts: "2",
+            lastError: {
+              code: state === "stopped" ? "RECONNECT_EXHAUSTED" : "PORT_BUSY",
+              message: "private path",
+              retryable: false,
+            },
+          },
+        }}
+      />
+    );
+    const view = render(panel("waiting"));
+    for (const phase of ["waiting", "attempting"] as const) {
+      view.rerender(panel(phase));
+      expect(screen.getByText(translated.reconnectPendingHelp)).toBeVisible();
+      expect(screen.queryByText(translated.disconnectHelp)).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: translated.open }),
+      ).toBeNull();
+    }
+    view.rerender(panel("stopped"));
+    expect(screen.getByText(translated.reconnectExhausted)).toBeVisible();
+    expect(screen.queryByText(translated.reconnectPendingHelp)).toBeNull();
+    expect(screen.getByRole("button", { name: translated.open })).toBeEnabled();
+    expect(screen.queryByText("private path")).toBeNull();
+    expect(retry).not.toHaveBeenCalled();
+  },
+);
+
 it("reopens a stopped reconnect only on explicit request", async () => {
   const retry = vi.fn();
   render(
