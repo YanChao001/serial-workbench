@@ -1,4 +1,4 @@
-import { validDcReading } from "./reading.ts";
+import { scpiQuery, validDcReading } from "./reading.ts";
 import { readRecordedExchange } from "../recorded-exchange.ts";
 import type {
   NodeActionHandler,
@@ -37,14 +37,10 @@ const inspect =
       task,
       65536,
       (command) => {
-        if (!measurement) return /^\*IDN\?\r?\n$/i.test(command);
-        // Only an explicit DC query establishes both the quantity and the unit.
-        const match =
-          /^:?MEAS(?:URE)?:(VOLT(?:AGE)?|CURR(?:ENT)?):DC\?\r?\n$/i.exec(
-            command,
-          );
-        if (!match) return false;
-        quantity = /^V/i.test(match[1]!) ? "voltage" : "current";
+        const query = scpiQuery(command);
+        if (!measurement) return query === "identity";
+        if (!query || query === "identity") return false;
+        quantity = query;
         return true;
       },
       (bytes, seq) => {

@@ -21,7 +21,10 @@ import { useToolAction } from "./transfer-capture-actions";
 import { useObservedActions } from "./use-tool-action-availability";
 
 import { AtStateReplay, readAtSteps } from "./at-state-replay";
-import { validDcReading } from "../../../packages/plugin-sdk/examples/reference-scpi-identity/reading";
+import {
+  scpiQuery,
+  validDcReading,
+} from "../../../packages/plugin-sdk/examples/reference-scpi-identity/reading";
 export const scpiMeasurementAction = "swb.market.scpi-identity.measure";
 export const atStateAction = "swb.market.at-state.inspect";
 export const scpiIdentityAction = "swb.market.scpi-identity.inspect";
@@ -132,6 +135,7 @@ export function RecordedReply({
   const [check] = useObservedActions(inputs, access.watchActions);
   const allowed = check?.result?.allowed === true && !check.error;
   const [missing, setMissing] = useState(false);
+  const scpi = actionId !== atStateAction;
   function latest() {
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];
@@ -143,11 +147,28 @@ export function RecordedReply({
         item.event.instanceEpoch === instanceEpoch &&
         item.event.configurationRevision === configurationRevision
       ) {
+        if (scpi) {
+          const encoded = item.event.payload.bytesBase64;
+          // The longest supported query fits in 24 bytes. Skip bulk sends without decoding.
+          if (
+            encoded.length > 32 ||
+            item.event.payload.sessionId !== item.event.sessionId ||
+            item.event.payload.sessionEpoch !== item.event.sessionEpoch
+          )
+            continue;
+          const query = scpiQuery(atob(encoded));
+          if (
+            !query ||
+            (query === "identity") !== (actionId === scpiIdentityAction)
+          )
+            continue;
+        }
         setMissing(false);
         setStart(item.event.eventSeq);
         return;
       }
     }
+    if (scpi) setStart("");
     setMissing(true);
   }
   return (
@@ -172,10 +193,14 @@ export function RecordedReply({
           />
         </label>
         <Button type="button" variant="outline" size="sm" onClick={latest}>
-          {t("workbench.scpi.latest")}
+          {t(scpi ? "workbench.scpi.latestQuery" : "workbench.scpi.latest")}
         </Button>
       </div>
-      {missing && <p role="status">{t("workbench.scpi.missing")}</p>}
+      {missing && (
+        <p role="status">
+          {t(scpi ? "workbench.scpi.noQuery" : "workbench.scpi.missing")}
+        </p>
+      )}
       {inputs[0] && (allowed || check?.renewing) ? (
         <Reply
           key={start}

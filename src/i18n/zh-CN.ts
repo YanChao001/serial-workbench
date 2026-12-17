@@ -655,6 +655,8 @@ export const zhCN = {
   "workbench.scpi.help":
     "填写已记录的 *IDN? 查询的 TX 回执序号。仅读取紧随其后的应答，不发送命令。请核对来源后使用。",
   "workbench.scpi.start": "查询 TX 事件序号",
+  "workbench.scpi.latestQuery": "最近匹配的查询",
+  "workbench.scpi.noQuery": "当前留存记录中没有匹配且发送成功的查询。",
   "workbench.scpi.latest": "最近确认的 TX",
   "workbench.scpi.read": "读取应答",
   "workbench.scpi.denied": "需要当前会话的读取权限。",

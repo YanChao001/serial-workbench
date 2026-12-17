@@ -717,6 +717,9 @@ export const en = {
   "workbench.scpi.help":
     "Enter the TX receipt number of a recorded *IDN? query. Reads the next reply without sending anything. Check the source before relying on these fields.",
   "workbench.scpi.start": "Query TX event",
+  "workbench.scpi.latestQuery": "Latest matching query",
+  "workbench.scpi.noQuery":
+    "No matching accepted query in the current history.",
   "workbench.scpi.latest": "Latest accepted TX",
   "workbench.scpi.read": "Read reply",
   "workbench.scpi.denied": "Session read access is required.",

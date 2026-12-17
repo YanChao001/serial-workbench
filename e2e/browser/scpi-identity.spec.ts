@@ -85,6 +85,35 @@ for (const { command, prefix, suffix, labels, expected } of [
         };
       }
       const tx = bytes(command);
+      const exchange = [
+        {
+          ...source,
+          eventSeq: "8",
+          kind: "tx" as const,
+          payload: {
+            ...tx,
+            sessionId,
+            sessionEpoch,
+            operationId: "query",
+            outcome: "accepted" as const,
+            acceptedRanges: [{ start: "0", end: tx.byteEnd }],
+            unknownRanges: [],
+            peerAcknowledged: false as const,
+          },
+        },
+        {
+          ...source,
+          eventSeq: "9",
+          kind: "rx" as const,
+          payload: bytes(prefix),
+        },
+        {
+          ...source,
+          eventSeq: "10",
+          kind: "rx" as const,
+          payload: bytes(suffix, prefix.length),
+        },
+      ];
       const report = await runReadOnlyHandler(
         register,
         "actions",
@@ -104,30 +133,7 @@ for (const { command, prefix, suffix, labels, expected } of [
         async ({ startEventSeq }) => {
           expect(startEventSeq).toBe("8");
           return {
-            events: [
-              {
-                ...source,
-                eventSeq: "8",
-                kind: "tx",
-                payload: {
-                  ...tx,
-                  sessionId,
-                  sessionEpoch,
-                  operationId: "query",
-                  outcome: "accepted",
-                  acceptedRanges: [{ start: "0", end: tx.byteEnd }],
-                  unknownRanges: [],
-                  peerAcknowledged: false,
-                },
-              },
-              { ...source, eventSeq: "9", kind: "rx", payload: bytes(prefix) },
-              {
-                ...source,
-                eventSeq: "10",
-                kind: "rx",
-                payload: bytes(suffix, prefix.length),
-              },
-            ],
+            events: [...exchange],
             nextEventSeq: "11",
             hasMore: false,
           };
@@ -174,7 +180,46 @@ for (const { command, prefix, suffix, labels, expected } of [
       const dialog = page.getByRole("dialog", { name, exact: true });
       await dialog.getByText(title, { exact: true }).click();
       const query = dialog.getByRole("textbox", { name: "Query TX event" });
-      await query.fill("8");
+      const latest = dialog.getByRole("button", {
+        name: "Latest matching query",
+      });
+      await query.fill("99");
+      await latest.click();
+      await expect(query).toHaveValue("");
+      await expect(
+        dialog.getByText(en["workbench.scpi.noQuery"]),
+      ).toBeVisible();
+      const events = [
+        ...exchange.map((event) => ({ kind: "source", event })),
+        ...[identity ? "MEAS:VOLT:DC?\n" : "*IDN?\n", "STATUS?\n"].map(
+          (text, index) => ({
+            kind: "source",
+            event: {
+              ...source,
+              eventSeq: String(11 + index),
+              kind: "tx",
+              payload: {
+                ...bytes(text),
+                sessionId,
+                sessionEpoch,
+                operationId: "query-" + index,
+                outcome: "accepted",
+                acceptedRanges: [{ start: "0", end: String(text.length) }],
+                unknownRanges: [],
+                peerAcknowledged: false,
+              },
+            },
+          }),
+        ),
+      ];
+      await page.evaluate(
+        (items: unknown[]) => window.workbenchFixture.emitRaw(items),
+        events,
+      );
+      await expect(async () => {
+        await latest.click();
+        await expect(query).toHaveValue("8", { timeout: 500 });
+      }).toPass({ timeout: 5000 });
       await dialog.getByRole("button", { name: "Read reply" }).click();
       for (const value of [...labels, expected])
         await expect(dialog.getByText(value, { exact: true })).toBeVisible();
