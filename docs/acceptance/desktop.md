@@ -83,12 +83,14 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 - 活动列表只有摘要时，须匹配同一 Host、任务 ID 和修订号的完整任务才能显示采样。切换目标或修订变化后不沿用旧样本。
 - [Host 观测用例](../../crates/host/src/node_actions/task_worker_tests/observation_tests.rs)核对进度合并、取消、内存和并行采集。界面回归用 `pnpm test src/features/workbench/workbench-dialog.test.tsx` 和 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "task details" --workers=1`。界面用例只验证回执展示。
 
-准备好 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `node scripts/test-worker-isolation.mjs`。六个原生 Host 用例只使用 Virtual Echo，串行核对取消、线程故障、进度与内存、V8 超限、Raw 读取上限和 Node 重启。超限用例要求收到真正的 V8 内存错误、线程退出、任务中断，再同时占用八个名额并拒绝第九个。超限前、中断后、满额和释放后分别通过虚拟会话收发，停止录制后逐字节核对 RX 和来源连续性。[四目标原生专项](https://github.com/YanChao001/serial-workbench/actions/runs/49991998631)在 `2e702c2e` 各通过六个用例，超限场景的 73 字节 RX 均与录制一致。
+准备好 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `node scripts/test-worker-isolation.mjs`。七个原生 Host 用例只使用 Virtual Echo，串行核对取消、线程故障、进度与内存、V8 超限、Raw 读取上限、主进程退出和解析器无响应。超限用例要求收到真正的 V8 内存错误、线程退出、任务中断，再同时占用八个名额并拒绝第九个。超限前、中断后、满额和释放后分别通过虚拟会话收发，停止录制后逐字节核对 RX 和来源连续性。[四目标原生专项](https://github.com/YanChao001/serial-workbench/actions/runs/49991998631)在 `2e702c2e` 各通过六个用例，超限场景的 73 字节 RX 均与录制一致。
+
+无响应场景在会话解析器中阻塞主线程。核对 Rust 报告 `backendHeartbeat`，旧进程实际退出后以新进程和新代次恢复同一归档。原请求已派发，效果无法确认，重查须保持 `unknown` 且不重放。新请求应成功。分别在阻塞前、阻塞时、进程退出后、恢复后和停用插件后写入虚拟会话，停止录制后核对五段 RX 与归档一致。
 
 解析器边界另用 `node --test scripts/reference-framing.test.mjs scripts/protocol-field-actions.test.mjs scripts/node-backend-cancellation.test.mjs` 验证。
 
 - 单帧上限 4,096 字节，跨页 RX 输入合计上限 64 KiB。超过一字节时拒绝，缩小范围后可重试。第 129 帧留给续页，按事件号和字节位置继续。
-- JSON、YAML 字段定义超过六层时返回字段路径与位置。后台对动作和查询分别验证 126 层结果可回读、127 层拒绝，非法 Unicode 和超出控制帧预算的结果不得影响下一次正常请求。Rust 对应测试为 `handler_result_depth_matches_node_control_frame`。
+- JSON、YAML 字段定义超过六层时返回字段路径与位置。后台对动作和查询分别验证 126 层结果可回读、127 层拒绝，非法 Unicode 和超出控制帧预算的结果不得影响下一次正常请求。Rust 对应测试为 `handler_result_depth_matches_node_control_frame`。[四目标解析器专项](https://github.com/YanChao001/serial-workbench/actions/runs/49993561304)在 `b0aaf983` 各通过 55 项 Node 测试、1 项 Rust 解码测试和 6 项原生隔离测试，不含后来增加的无响应场景。
 
 ## 插件声明与入口（AUTO-13）
 
