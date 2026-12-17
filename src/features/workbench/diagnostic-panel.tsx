@@ -1,4 +1,6 @@
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import type { DeviceLibraryLabels } from "./device-library";
+import { DeviceIdentity } from "./device-identity";
 import { FirmwareSymbols } from "./firmware-symbols";
 import type {
   ReaderGap,
@@ -153,6 +155,12 @@ export type DiagnosticLabels = Record<
     };
   };
 export type DiagnosticPanelProps = {
+  catalog?: {
+    hostId: string;
+    devices: readonly DeviceDescriptor[];
+    labels: DeviceLibraryLabels;
+    stale: boolean;
+  };
   children?: ReactNode;
   initialMode?: DiagnosticMode;
   labels: DiagnosticLabels;
@@ -264,6 +272,7 @@ function connectionSteps(
 }
 
 export function DiagnosticPanel({
+  catalog,
   initialMode,
   children,
   labels,
@@ -384,7 +393,9 @@ export function DiagnosticPanel({
   const retryingOpen = mode === "open" || (overview && !!openError);
   const focusedSession =
     retryingOpen && openTarget ? openTarget.session : session;
-  const focusedDevice = retryingOpen && openTarget ? openTarget.device : device;
+  const candidate = retryingOpen && openTarget ? openTarget.device : device;
+  const focusedDevice =
+    !catalog || candidate?.hostId === catalog.hostId ? candidate : undefined;
   const connectionState = focusedSession
     ? {
         open: labels.connected,
@@ -456,6 +467,8 @@ export function DiagnosticPanel({
       ? onReviewBinding
       : undefined;
   const sameOpenTarget =
+    (!catalog ||
+      (!catalog.stale && openTarget?.device?.hostId === catalog.hostId)) &&
     initialOpenDevice?.hostId === openTarget?.device?.hostId &&
     initialOpenDevice?.deviceId === openTarget?.device?.deviceId &&
     initialOpenDevice?.systemName === openTarget?.device?.systemName &&
@@ -501,10 +514,27 @@ export function DiagnosticPanel({
               <div>
                 <dt>{labels.port ?? labels.diagnostics}</dt>
                 <dd>
-                  {focusedDevice.systemName}
-                  {focusedDevice.description
-                    ? ` · ${focusedDevice.description}`
-                    : ""}
+                  <span className="inline-flex max-w-full items-center gap-1">
+                    <span className="min-w-0 wrap-anywhere">
+                      {focusedDevice.systemName}
+                      {focusedDevice.description
+                        ? ` · ${focusedDevice.description}`
+                        : ""}
+                    </span>
+                    {catalog && !catalog.stale && (
+                      <DeviceIdentity
+                        key={JSON.stringify([
+                          focusedDevice.hostId,
+                          focusedDevice.deviceId,
+                          focusedDevice.systemName,
+                          focusedDevice.fingerprint,
+                        ])}
+                        device={focusedDevice}
+                        labels={catalog.labels}
+                        catalog={catalog.devices}
+                      />
+                    )}
+                  </span>
                 </dd>
               </div>
               {focusedDevice.driver && (
