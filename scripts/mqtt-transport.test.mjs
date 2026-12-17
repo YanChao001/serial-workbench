@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createRequire } from "node:module";
+import test from "node:test";
+import Ajv from "ajv";
+import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
+import manifest from "../packages/plugin-sdk/examples/reference-mqtt/manifest.json" with { type: "json" };
+import { register } from "../packages/plugin-sdk/examples/reference-mqtt/main.ts";
+import { validMqttEndpoint } from "../packages/plugin-sdk/examples/reference-mqtt/endpoint.ts";
+import { startBroker } from "./mqtt-broker.mjs";
+
+const { connectAsync } = createRequire(
+  new URL("../packages/plugin-sdk/package.json", import.meta.url),
+)("mqtt");
+const actionId = "swb.market.mqtt.connect";
+const topics = { subscribeTopic: "devices/入", publishTopic: "devices/out" };
+const will = { willTopic: "devices/status", willMessage: "意外掉线" };
+const timeout = { timeout: 15000 };
+
+function adapter(url) {
+  const previous = process.env.SWB_MQTT_URL;
+  let open;
+  try {
+    if (url === undefined) delete process.env.SWB_MQTT_URL;
+    else process.env.SWB_MQTT_URL = url;
+    const stop = register({
+      transports: {
+        register(id, handler) {
+          assert.equal(id, actionId);
+          open = handler;
+        },
+      },
+    });
+    assert.equal(typeof open, "function");
+    return { open, stop };
+  } finally {
+    if (previous === undefined) delete process.env.SWB_MQTT_URL;
+    else process.env.SWB_MQTT_URL = previous;
+  }
+}
+
+async function fixture(t, qos, extra = {}) {
+  const { broker, url, close } = await startBroker();
+  const cleanup = [close];
+  t.after(async () => {
+    for (const release of cleanup.reverse()) await release();
+  });
+  const plugin = adapter(url);
+  cleanup.push(() => plugin.stop());
+  const peer = await connectAsync(url, {
+    reconnectPeriod: 0,
+    protocolVersion: 4,
+  });
+  cleanup.push(() => peer.endAsync(true));
+  await peer.subscribeAsync([topics.publishTopic, will.willTopic], { qos: 2 });
+  const connected = once(broker, "client", { signal: t.signal });
+  const params = { ...topics, url, qos, ...extra };
+  const connection = await plugin.open({ params, signal: t.signal });
+  const [client] = await connected;
+  const read = (maxBytes = 16384) =>
+    connection.readMessage({ maxBytes, waitMs: 3000, signal: t.signal });
+  return { connection, client, peer, broker, read };
+}
+
+test(
+  "MQTT requires distinct concrete topics and the configured broker",
+  timeout,
+  async (t) => {
+    assert.ok(validateNodePackageManifest(manifest));
+    const [action] = manifest.contributes.transports;
+    assert.equal(action.actionId, actionId);
+    const schema = new Ajv().compile(action.inputSchema);
+    const { url, close, broker } = await startBroker();
+    t.after(close);
+    const params = { url, ...topics, qos: 1, ...will };
+    assert.ok(schema(params));
+    assert.ok(validMqttEndpoint(params));
+    assert.ok(
+      validMqttEndpoint({ ...params, url: "mqtts://example.test:8883" }),
+    );
+    let connections = 0;
+    broker.on("client", () => connections++);
+    for (const configured of [
+      undefined,
+      url.replace("127.0.0.1", "[::1]"),
+      url,
+    ]) {
+      const { open, stop } = adapter(configured);
+      try {
+        for (const change of configured !== url
+          ? [{}]
+          : [
+              { url: "mqtt://example.test:1883" },
+              { url: "mqtts://user:pass@example.test:8883" },
+              { subscribeTopic: topics.publishTopic },
+              { subscribeTopic: "a/+" },
+              { publishTopic: "a/#" },
+              { willTopic: topics.subscribeTopic },
+              { willTopic: topics.publishTopic },
+              { willMessage: "" },
+              { qos: 3 },
+            ]) {
+          const input = { ...params, ...change };
+          if (configured === url) assert.equal(validMqttEndpoint(input), false);
+          await assert.rejects(async () =>
+            open({ params: input, signal: t.signal }),
+          );
+        }
+      } finally {
+        await stop();
+      }
+    }
+    assert.equal(connections, 0);
+  },
+);
+
+for (const qos of [0, 1, 2])
+  test(
+    "MQTT preserves binary message boundaries and QoS " + qos,
+    timeout,
+    async (t) => {
+      const { connection, peer, read, broker, client } = await fixture(t, qos);
+      const payload = Buffer.from([0, 255, 128, 10]);
+      const arrived = once(peer, "message", { signal: t.signal });
+      assert.equal(
+        await connection.write({
+          bytes: payload,
+          waitMs: 3000,
+          signal: t.signal,
+        }),
+        payload.length,
+      );
+      const [topic, bytes, packet] = await arrived;
+      assert.equal(topic, topics.publishTopic);
+      assert.equal(packet.qos, qos);
+      assert.deepEqual(bytes, payload);
+      const replies = [Buffer.from([1, 0]), Buffer.from([2, 255, 128])];
+      for (const reply of replies)
+        await peer.publishAsync(topics.subscribeTopic, reply, { qos });
+      for (const reply of replies) {
+        const message = await read(reply.length);
+        assert.equal(message.messageType, "binary");
+        assert.deepEqual(Buffer.from(message.bytes), reply);
+      }
+      const disconnected = once(broker, "clientDisconnect", {
+        signal: t.signal,
+      });
+      const pending = read();
+      await connection.close();
+      assert.equal(await pending, null);
+      await connection.close();
+      assert.equal((await disconnected)[0].id, client.id);
+    },
+  );
+
+test(
+  "MQTT broker publishes the configured will after an unexpected link loss",
+  timeout,
+  async (t) => {
+    const { client, peer, read } = await fixture(t, 1, will);
+    const arrived = once(peer, "message", { signal: t.signal });
+    client.conn.destroy();
+    const [topic, payload] = await arrived;
+    assert.equal(topic, will.willTopic);
+    assert.equal(payload.toString(), will.willMessage);
+    await assert.rejects(read());
+  },
+);
+
+test(
+  "MQTT accepts 128 KiB and disconnects on an oversized incoming message",
+  timeout,
+  async (t) => {
+    const { connection, client, broker, peer, read } = await fixture(t, 1);
+    const max = 128 * 1024;
+    const valid = Buffer.alloc(max, 0xab);
+    const oversized = Buffer.alloc(max + 1);
+    const write = (bytes) =>
+      connection.write({ bytes, waitMs: 3000, signal: t.signal });
+    assert.equal(await write(oversized), 0);
+    const arrived = once(peer, "message", { signal: t.signal });
+    assert.equal(await write(valid), max);
+    assert.deepEqual((await arrived)[1], valid);
+    await peer.publishAsync(topics.subscribeTopic, valid, { qos: 1 });
+    assert.deepEqual(Buffer.from((await read(max)).bytes), valid);
+    const disconnected = once(broker, "clientDisconnect", { signal: t.signal });
+    await peer.publishAsync(topics.subscribeTopic, oversized, { qos: 1 });
+    await assert.rejects(read(max + 1), /limits/);
+    assert.equal((await disconnected)[0].id, client.id);
+    assert.equal(await write(valid), 0);
+  },
+);
+
+test(
+  "MQTT read cancellation leaves the next message intact",
+  timeout,
+  async (t) => {
+    const { connection, peer, read } = await fixture(t, 1);
+    const controller = new AbortController();
+    const pending = connection.readMessage({
+      maxBytes: 8,
+      waitMs: 3000,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await assert.rejects(pending, { name: "AbortError" });
+    await peer.publishAsync(topics.subscribeTopic, Buffer.from([1, 2, 3]), {
+      qos: 1,
+    });
+    await assert.rejects(read(2), /receive budget/);
+    await peer.publishAsync(topics.subscribeTopic, Buffer.from([4, 0]), {
+      qos: 1,
+    });
+    assert.deepEqual(Array.from((await read()).bytes), [4, 0]);
+  },
+);

@@ -31,7 +31,21 @@ import {
   bleProviderId,
 } from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 
+import {
+  mqttPackageId,
+  mqttProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-mqtt/endpoint";
+
 const transportForms = [
+  {
+    provider: mqttProviderId,
+    packageId: mqttPackageId,
+    title: "mqttConnection.title",
+    form: lazy(async () => ({
+      default: (await import("./mqtt-connection-parameters"))
+        .MqttConnectionParameters,
+    })),
+  },
   {
     provider: bleProviderId,
     packageId: blePackageId,

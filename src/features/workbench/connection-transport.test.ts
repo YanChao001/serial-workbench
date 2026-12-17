@@ -33,6 +33,18 @@ it("does not report placeholder capabilities or reuse another target's session",
     );
   }
 });
+it("offers MQTT only for its exact plugin identity without serial settings", () => {
+  const mqtt = {
+    ...device,
+    driver: "swb.market.mqtt",
+    systemName: "swb.market.mqtt.connect",
+  };
+  expect(transportFormFor(mqtt)?.title).toBe("mqttConnection.title");
+  expect(hasSerialSettings(mqtt)).toBe(false);
+  expect(transportFormFor({ ...mqtt, driver: "other" })).toBeUndefined();
+  expect(transportFormFor({ ...mqtt, systemName: "other" })).toBeUndefined();
+});
+
 it("offers a pipe form only for the declared transport and package", () => {
   const pipe = {
     ...device,

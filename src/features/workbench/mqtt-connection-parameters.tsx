@@ -1,0 +1,147 @@
+import { useId, useState } from "react";
+import type { OpenParams } from "@serial-workbench/contracts";
+import { OptionsSelect } from "@/components/options-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useI18n } from "@/providers/i18n";
+import { useUnsavedWork } from "@/providers/unsaved-work";
+import {
+  mqttEndpointIssue,
+  type MqttEndpoint,
+} from "../../../packages/plugin-sdk/examples/reference-mqtt/endpoint";
+
+import { sameJsonValue } from "./workspace-model";
+const initial = {
+  url: "mqtt://127.0.0.1:1883",
+  subscribeTopic: "",
+  publishTopic: "",
+  willTopic: "",
+  willMessage: "",
+  qos: 0,
+} satisfies Required<MqttEndpoint>;
+const quality = ["0", "1", "2"].map((value) => ({ value, label: value }));
+
+export function MqttConnectionParameters({
+  opening,
+  error,
+  onSubmit,
+}: {
+  opening: boolean;
+  error?: string;
+  onSubmit: (params: NonNullable<OpenParams["transportParams"]>) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const [draft, setDraft] = useState<Required<MqttEndpoint>>(initial);
+  const [attempted, setAttempted] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const { url, subscribeTopic, publishTopic, qos, willTopic, willMessage } =
+    draft;
+  const params =
+    willTopic || willMessage
+      ? draft
+      : { url, subscribeTopic, publishTopic, qos };
+  const invalid = attempted ? mqttEndpointIssue(params) : undefined;
+  function edit(next: Required<MqttEndpoint>) {
+    setDraft(next);
+    setSubmitted(false);
+  }
+  useUnsavedWork({
+    id,
+    label: t("mqttConnection.title"),
+    dirty: !sameJsonValue(initial, draft),
+    retainAfterUnmount: false,
+    discard: () => {
+      edit(initial);
+      setAttempted(false);
+    },
+  });
+  function field(key: Exclude<keyof MqttEndpoint, "qos">) {
+    const issue = invalid === key;
+    const label = t(`mqttConnection.${key}`);
+    const message =
+      key === "url"
+        ? "mqttConnection.invalidUrl"
+        : key === "willMessage" || (key === "willTopic" && !willTopic)
+          ? "mqttConnection.invalidWill"
+          : "mqttConnection.invalidTopic";
+    return (
+      <div className="grid min-w-0 gap-1 text-sm">
+        <label htmlFor={id + key}>{label}</label>
+        <Input
+          id={id + key}
+          name={key}
+          value={draft[key]}
+          className="font-mono"
+          readOnly={opening}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => edit({ ...draft, [key]: event.target.value })}
+          aria-invalid={issue || undefined}
+          aria-describedby={issue ? id + "-error" : undefined}
+        />
+        {issue && (
+          <p
+            id={id + "-error"}
+            role="alert"
+            className="text-destructive wrap-anywhere"
+          >
+            {t(message)}
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <form
+      className="grid min-w-0 gap-3"
+      aria-busy={opening}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (opening) return;
+        setAttempted(true);
+        const issue = mqttEndpointIssue(params);
+        if (issue) {
+          const control = event.currentTarget.elements.namedItem(issue);
+          if (control instanceof HTMLInputElement) control.focus();
+          return;
+        }
+        setSubmitted(true);
+        onSubmit(params);
+      }}
+    >
+      {field("url")}
+      <p className="text-sm text-muted-foreground wrap-anywhere">
+        {t("mqttConnection.hint")}
+      </p>
+      {field("subscribeTopic")}
+      {field("publishTopic")}
+      <label className="grid min-w-0 gap-1 text-sm">
+        {t("mqttConnection.qos")}
+        <OptionsSelect
+          label={t("mqttConnection.qos")}
+          value={String(qos)}
+          options={quality}
+          className="w-full min-w-0"
+          disabled={opening}
+          onValueChange={(value) =>
+            edit({ ...draft, qos: value === "2" ? 2 : value === "1" ? 1 : 0 })
+          }
+        />
+      </label>
+      <fieldset className="grid min-w-0 gap-2">
+        <legend className="mb-1 text-sm">{t("mqttConnection.will")}</legend>
+        {field("willTopic")}
+        {field("willMessage")}
+      </fieldset>
+      {submitted && !opening && error && (
+        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={opening} className="justify-self-end">
+        {t(opening ? "tcpConnection.connecting" : "tcpConnection.connect")}
+      </Button>
+    </form>
+  );
+}

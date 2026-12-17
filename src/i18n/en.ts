@@ -4413,6 +4413,22 @@ export const en = {
   "tcpConnection.connecting": "Connecting…",
   "tcpConnection.listen": "Start listening",
   "tcpConnection.starting": "Starting listener…",
+  "mqttConnection.title": "MQTT",
+  "mqttConnection.url": "Broker URL",
+  "mqttConnection.subscribeTopic": "Subscribe topic",
+  "mqttConnection.publishTopic": "Publish topic",
+  "mqttConnection.qos": "QoS",
+  "mqttConnection.will": "Last will (optional)",
+  "mqttConnection.willTopic": "Will topic",
+  "mqttConnection.willMessage": "Will message",
+  "mqttConnection.hint":
+    "Match the Host’s SWB_MQTT_URL exactly. Never enter secrets, including in the will.",
+  "mqttConnection.invalidUrl":
+    "Use mqtts:// with a host and port. Plain mqtt:// is limited to 127.0.0.1 or [::1] with a port.",
+  "mqttConnection.invalidTopic":
+    "Use different topics of 1–128 characters without wildcards, $share/ prefixes or surrounding spaces.",
+  "mqttConnection.invalidWill":
+    "Enter both a will topic and a will message of 1–256 characters, or leave both blank.",
   "bleSim.title": "BLE UART simulator",
   "bleSim.service": "Service",
   "bleSim.notify": "Notification characteristic",
