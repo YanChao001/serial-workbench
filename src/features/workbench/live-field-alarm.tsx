@@ -9,7 +9,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isTauri, presentBackgroundRuleAlert } from "@/lib/tauri";
+import { nativeErrorText } from "@/lib/native-error";
+import {
+  isTauri,
+  presentBackgroundRuleAlert,
+  saveTextExport,
+} from "@/lib/tauri";
 import { SettingsContext } from "@/providers/settings-context";
 import { useI18n } from "@/providers/i18n";
 import { validLiveThreshold } from "./live-field-threshold";
@@ -66,6 +71,9 @@ export function useLiveFieldAlarm(
   const [history, setHistory] = useState<{
     field: string;
     alarm: AlarmSnapshot;
+    signal: AbortSignal;
+    threshold: NonNullable<typeof rule>;
+    unit?: string;
   }>();
   const [alert, setAlert] = useState<{ index: number; status: AlertStatus }>();
   const rule = enabled
@@ -95,7 +103,38 @@ export function useLiveFieldAlarm(
       (unit ? " " + unit : "")
     );
   }
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  async function exportEvents() {
+    if (!history || history.signal.aborted || saving) return;
+    const { alarm, signal, field, unit, threshold } = history;
+    setSaving(true);
+    setSaveError("");
+    try {
+      await saveTextExport(
+        "alarm-events.json",
+        JSON.stringify(
+          {
+            field,
+            unit,
+            threshold,
+            total: alarm.total,
+            dropped: alarm.total - alarm.events.length,
+            events: [...alarm.events].reverse(),
+          },
+          null,
+          2,
+        ),
+      );
+    } catch (error) {
+      if (!signal.aborted) setSaveError(nativeErrorText(error, t));
+    } finally {
+      if (!signal.aborted) setSaving(false);
+    }
+  }
   function clear() {
+    setSaving(false);
+    setSaveError("");
     setHistory(undefined);
     setAlert(undefined);
   }
@@ -114,7 +153,13 @@ export function useLiveFieldAlarm(
       if (signal.aborted || alarm.total <= last) return;
       const count = alarm.total - last;
       last = alarm.total;
-      setHistory({ field: rule.field, alarm });
+      setHistory({
+        field: rule.field,
+        alarm,
+        signal,
+        threshold: rule,
+        unit: channels.find((c) => c.id === rule.field)?.unit,
+      });
       const raised = alarm.events.slice(0, count).find((event) => event.active);
       if (!raised) return;
       if (tone.current && !document.hidden && performance.now() >= nextTone) {
@@ -298,10 +343,22 @@ export function useLiveFieldAlarm(
           {label(history.field, history.alarm.events[0]!)}
         </div>
         <div>
-          <p>
-            {t("workbench.alarm.events")} · {history.alarm.events.length} /{" "}
-            {history.alarm.total}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p>
+              {t("workbench.alarm.events")} · {history.alarm.events.length} /{" "}
+              {history.alarm.total}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving || !running}
+              onClick={exportEvents}
+            >
+              {t("workbench.alarm.export")}
+            </Button>
+          </div>
+          {saveError && <p role="alert">{saveError}</p>}
           <ol className="max-h-40 overflow-auto wrap-anywhere" tabIndex={0}>
             {history.alarm.events.map((event) => (
               <li key={event.index}>
