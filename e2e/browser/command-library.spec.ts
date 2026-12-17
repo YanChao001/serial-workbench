@@ -580,8 +580,18 @@ test("placing a command in its current position leaves the library revision inta
   const button = (name: string) =>
     dialog.getByRole("button", { name, exact: true });
   await button("Modem").click();
-  await button("Move Command 0").click();
+  const move = button("Move Command 0");
+  await move.click();
+  await expect(move).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Enter");
+  await expect(move).toHaveAttribute("aria-pressed", "false");
+  await expect(move).toBeFocused();
+  await page.keyboard.press("Enter");
+  await button("Cancel").click();
+  await expect(move).toBeFocused();
+  await page.keyboard.press("Enter");
   await button("Place before Command 1").click();
+  await expect(move).toBeFocused();
   await expect(button("Place at end of group")).toHaveCount(0);
   await button("Next page").click();
   await button("Move Command 32").click();
@@ -590,6 +600,30 @@ test("placing a command in its current position leaves the library revision inta
   expect(
     await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
   ).toBe(0);
+});
+
+test("a command move receipt leaves focus on the dialog close button when the user moves away", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Move Command 2").click();
+  await button("Place before Command 0").click();
+  await expect(
+    dialog.getByRole("status").filter({ hasText: "Loading" }),
+  ).toBeVisible();
+  const close = button("Close");
+  await close.focus();
+  await expect(close).toBeFocused();
+  await letSaveFinish(page, 1);
+  await expect(button("Move Command 2")).toBeEnabled();
+  await expect(
+    dialog.getByText("Command library saved", { exact: true }),
+  ).toBeVisible();
+  await expect(close).toBeFocused();
 });
 
 test("the last command of a non-final page can still move to the group end", async ({
@@ -605,6 +639,9 @@ test("the last command of a non-final page can still move to the group end", asy
   await letSaveFinish(page, 1);
   await expect(button("Command 32")).toBeVisible();
   await expect(button("Command 31")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("heading", { name: "Modem", exact: true }),
+  ).toBeFocused();
   await button("Next page").click();
   await expect(button("Command 31")).toBeVisible();
 });
@@ -668,9 +705,10 @@ test("command library reads one page at a time, moves across pages and waits for
     .getByRole("navigation", { name: "Commands", exact: true })
     .getByRole("button", { name: "Previous page", exact: true })
     .click();
-  await dialog
-    .getByRole("button", { name: "Place before Command 0", exact: true })
-    .click();
+  await expect(
+    dialog.getByRole("button", { name: "Place before Command 0", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(
     dialog.getByText("Command library saved", { exact: true }),
   ).toHaveCount(0);
@@ -684,6 +722,9 @@ test("command library reads one page at a time, moves across pages and waits for
   await expect(
     dialog.getByRole("button", { name: "Command 32", exact: true }),
   ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Move Command 32", exact: true }),
+  ).toBeFocused();
   const reads = await page.evaluate(() =>
     window.workbenchFixture.queryInputs.filter(
       ({ actionId }) => actionId === "workspace.commands.read",

@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -182,6 +183,11 @@ export default function CommandLibraryPanel({
     "saved" | "imported" | "exported"
   >();
   const [picked, setPicked] = useState<CommandSummary>();
+  const moveList = useRef<HTMLUListElement>(null);
+  const commandsTitle = useRef<HTMLHeadingElement>(null);
+  const pendingFocus = useRef<
+    { from: Element | null; commandId?: string } | undefined
+  >(undefined);
   const endingChoice = useRef<HTMLButtonElement>(null);
   const customEndingField = useRef<HTMLInputElement>(null);
   const dragging = useRef<CommandSummary | undefined>(undefined);
@@ -210,6 +216,37 @@ export default function CommandLibraryPanel({
       active = false;
     };
   }, [session, owner]);
+
+  // 翻页和保存会禁用或替换触发按钮。只在原焦点丢失时接续键盘操作。
+  useLayoutEffect(() => {
+    const request = pendingFocus.current;
+    if (!request || busy) return;
+    pendingFocus.current = undefined;
+    const active = document.activeElement;
+    const dialog = commandsTitle.current?.closest('[role="dialog"]');
+    if (
+      owner.aborted ||
+      (active !== document.body && active !== dialog && active !== request.from)
+    )
+      return;
+    const buttons = moveList.current?.querySelectorAll<HTMLButtonElement>(
+      "button[data-move-command]",
+    );
+    const target = Array.from(buttons ?? []).find(({ dataset }) =>
+      request.commandId === undefined
+        ? dataset.moveCommand !== picked?.id
+        : dataset.moveCommand === request.commandId,
+    );
+    (target ?? commandsTitle.current)?.focus();
+  });
+
+  function cancelMove(command: CommandSummary) {
+    pendingFocus.current = {
+      from: document.activeElement,
+      commandId: command.id,
+    };
+    setPicked(undefined);
+  }
 
   async function run(
     task: (signal: AbortSignal) => Promise<void>,
@@ -298,6 +335,7 @@ export default function CommandLibraryPanel({
     cursors: Page<CommandSummary>["cursors"],
   ) {
     if (revision === undefined) return;
+    if (picked) pendingFocus.current = { from: document.activeElement };
     void run(async (signal) => {
       const page = await fetchCommands(selected, revision, cursors, signal);
       signal.throwIfAborted();
@@ -400,10 +438,16 @@ export default function CommandLibraryPanel({
         index >= 0 &&
         (next ? next.id === before : !commands.next && !before)
       ) {
-        setPicked(undefined);
+        if (picked && !dragging.current) cancelMove(command);
+        else setPicked(undefined);
         return;
       }
     }
+    if (picked && !dragging.current)
+      pendingFocus.current = {
+        from: document.activeElement,
+        commandId: command.id,
+      };
     void commit(
       { kind: "moveCommand", id: command.id, groupId: destination.id, before },
       revision,
@@ -639,6 +683,8 @@ export default function CommandLibraryPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3
+                ref={commandsTitle}
+                tabIndex={-1}
                 id={id + "-commands"}
                 className="min-w-0 wrap-anywhere font-medium"
               >
@@ -684,7 +730,7 @@ export default function CommandLibraryPanel({
                   size="sm"
                   variant="ghost"
                   disabled={busy}
-                  onClick={() => setPicked(undefined)}
+                  onClick={() => cancelMove(picked)}
                 >
                   {t("common.cancel")}
                 </Button>
@@ -703,7 +749,10 @@ export default function CommandLibraryPanel({
               <p className="text-sm">{t("commandLibrary.noCommands")}</p>
             )}
             <fieldset disabled={busy} className="grid gap-2">
-              <ul className="grid max-h-56 gap-1 overflow-y-auto">
+              <ul
+                ref={moveList}
+                className="grid max-h-56 gap-1 overflow-y-auto"
+              >
                 {commands?.items.map((command) => (
                   <li
                     key={command.id}
@@ -749,6 +798,7 @@ export default function CommandLibraryPanel({
                           type="button"
                           size="sm"
                           variant="outline"
+                          data-move-command={command.id}
                           aria-label={t("commandLibrary.placeBeforeName", {
                             name: command.name,
                           })}
@@ -763,11 +813,14 @@ export default function CommandLibraryPanel({
                           type="button"
                           size="sm"
                           variant="ghost"
+                          data-move-command={command.id}
                           aria-label={t("commandLibrary.moveName", {
                             name: command.name,
                           })}
                           aria-pressed={picked?.id === command.id}
-                          onClick={() => setPicked(command)}
+                          onClick={() =>
+                            picked ? cancelMove(picked) : setPicked(command)
+                          }
                         >
                           {t("commandLibrary.move")}
                         </Button>
