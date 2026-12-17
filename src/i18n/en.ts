@@ -2776,6 +2776,13 @@ export const en = {
   "workbench.uart.pending.inspect": "Reading capture channels…",
   "workbench.uart.pending.decode": "Decoding UART…",
   "workbench.uart.timeline": "Source tick timeline",
+  "workbench.uart.snapshot": "Snapshot session events",
+  "workbench.uart.manual": "Enter manually",
+  "workbench.uart.noPair":
+    "No pair available in the latest continuous segment. Capture more RX or accepted TX events and try again.",
+  "workbench.uart.frozen":
+    "Frozen events · {clock}. Match event times to capture ticks. Host timestamps may include buffering delays.",
+  "workbench.uart.pickEvent": "Choose event",
   "workbench.uart.align": "Align with serial log",
   "workbench.uart.alignHelp":
     "Match two common events from one session and clock. Enter capture ticks and sourceMonoNs. Only event starts between the markers are estimated.",

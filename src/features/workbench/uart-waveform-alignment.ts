@@ -1,5 +1,57 @@
+import type { StreamItem, Target } from "@serial-workbench/contracts";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { parseU64 } from "@/lib/u64";
 import { isWaveformTick, type WaveformClock } from "./uart-waveform-model";
+
+export type MarkerSource = {
+  target: Target;
+  instanceEpoch: string;
+  items: readonly StreamItem[];
+};
+
+export function sessionMarkers({ target, instanceEpoch, items }: MarkerSource) {
+  const points: {
+    seq: string;
+    ns: string;
+    clockId: string;
+    direction: "RX" | "TX";
+  }[] = [];
+  let next: Extract<StreamItem, { kind: "source" }>["event"] | undefined;
+  for (let i = items.length - 1; i >= 0 && points.length < 64; i--) {
+    const item = items[i];
+    if (item?.kind !== "source") break;
+    const event = item.event;
+    if (
+      !sameSessionIdentity(event, target) ||
+      event.instanceEpoch !== instanceEpoch ||
+      event.kind === "gap" ||
+      event.kind === "configuration_boundary" ||
+      event.kind === "lifecycle"
+    )
+      break;
+    if (
+      next &&
+      (event.time.clockId !== next.time.clockId ||
+        BigInt(event.time.sourceMonoNs) > BigInt(next.time.sourceMonoNs) ||
+        BigInt(event.eventSeq) + 1n !== BigInt(next.eventSeq) ||
+        event.configurationRevision !== next.configurationRevision)
+    )
+      break;
+    next = event;
+    if (
+      event.kind === "rx" ||
+      (event.kind === "tx" && event.payload.outcome === "accepted")
+    ) {
+      points.push({
+        seq: event.eventSeq,
+        ns: event.time.sourceMonoNs,
+        clockId: event.time.clockId,
+        direction: event.kind === "rx" ? "RX" : "TX",
+      });
+    }
+  }
+  return points.reverse();
+}
 
 export const emptyMarkers = {
   clockId: "",

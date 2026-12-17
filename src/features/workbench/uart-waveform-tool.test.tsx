@@ -15,7 +15,7 @@ import type {
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
-import { operation } from "./test-fixtures";
+import { operation, txItem } from "./test-fixtures";
 import { UartWaveformTool } from "./uart-waveform-tool";
 import { waveformActions, type WaveformAccess } from "./uart-waveform-model";
 
@@ -151,17 +151,42 @@ function fixture(
       }),
   } satisfies WaveformAccess;
 
-  const view = render(
+  const tx = txItem("tx");
+  if (!tx.event) throw Error("Missing TX");
+  const items = [
+    tx,
+    {
+      kind: "source",
+      event: {
+        ...tx.event,
+        eventSeq: "3",
+        time: { ...tx.event.time, sourceMonoNs: "9007199254740993" },
+      },
+    },
+  ] as const;
+  const panel = (sessionEpoch: string) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <UartWaveformTool
+        markerSource={{
+          target: {
+            hostId: "host",
+            kind: "session",
+            id: "session",
+            sessionId: "session",
+            sessionEpoch,
+          },
+          instanceEpoch: "1",
+          items,
+        }}
         access={access}
         target={target}
         actions={actions}
         measureAction={measurement ? measureAction : undefined}
       />
-    </I18nContext.Provider>,
+    </I18nContext.Provider>
   );
-  return { access, capture, view };
+  const view = render(panel("1"));
+  return { access, capture, view, panel };
 }
 
 beforeEach(() => vi.stubGlobal("crypto", webcrypto));
@@ -345,3 +370,47 @@ it.each(["insufficient", "ambiguous"] as const)(
     );
   },
 );
+
+it("uses a frozen session pair, restores manual inputs and forgets old session markers", async () => {
+  const { view, panel } = fixture();
+  fireEvent.click(screen.getByRole("button", { name: "Choose capture" }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Capture file")).toHaveValue("logic.csv"),
+  );
+  const fill = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  fill("Sample rate (Hz)", "1843200");
+  fireEvent.click(screen.getByRole("button", { name: "Read channels" }));
+  const decode = await screen.findByRole("button", { name: "Decode" });
+  await waitFor(() => expect(decode).toBeEnabled());
+  fireEvent.click(decode);
+  fireEvent.click(await screen.findByText("Align with serial log"));
+  fill("Clock ID", "manual");
+  fill("Tick A", startTick);
+  fill("Tick B", endTick);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Snapshot session events" }),
+  );
+  for (const [name, option] of [
+    ["Serial ns A", /TX #2/],
+    ["Serial ns B", /TX #3/],
+  ] as const) {
+    const select = screen.getByRole("combobox", { name });
+    select.focus();
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    const entry = screen.getByRole("option", { name: option });
+    entry.focus();
+    fireEvent.keyDown(entry, { key: "Enter" });
+  }
+  expect(screen.getByText("≈ 9007199254740993 ns · clock")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Enter manually" }));
+  expect(screen.getByLabelText("Clock ID")).toHaveValue("manual");
+  expect(screen.queryByText(/≈ 9007199254740993/)).toBeNull();
+  view.rerender(panel("2"));
+  fireEvent.click(screen.getByText("Align with serial log"));
+  expect(screen.getByLabelText("Clock ID")).toHaveValue("");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Snapshot session events" }),
+  );
+  expect(screen.getByText(en["workbench.uart.noPair"])).toBeVisible();
+});
