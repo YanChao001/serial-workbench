@@ -166,8 +166,8 @@ impl CaptureProbe {
         // 固定小场景，初始64KiB credit足够；ACK归还已消费队列，不无限追加credit。
         assert!(!bytes.is_empty() && bytes.len() <= 64);
         assert!(
-            self.phases.len() < 4,
-            "This helper covers at most four small phases"
+            self.phases.len() < 5,
+            "This helper covers at most five small phases"
         );
         assert!(!self.phases.iter().any(|previous| previous == bytes));
         let baseline = self.status(fixture).await;

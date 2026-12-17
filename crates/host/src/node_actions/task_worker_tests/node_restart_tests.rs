@@ -4,6 +4,16 @@ use super::*;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
 async fn native_node_restart_preserves_rust_raw_and_capture_continuity() {
+    verify_recovery(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_parser_heartbeat_recovers_without_replaying_or_losing_capture() {
+    verify_recovery(true).await;
+}
+
+async fn verify_recovery(stalled_parser: bool) {
     let markers = support::Profile::isolated("host-node-backend-capture-restart-");
     let events = markers.path().join("node.events");
     let node_pid = markers.path().join("node.pid");
@@ -13,21 +23,28 @@ async fn native_node_restart_preserves_rust_raw_and_capture_continuity() {
 const event=s=>appendFileSync({events},s+'\n');
 export function register(context){{
   event('register:'+process.pid);publishMarker({node_pid},String(process.pid));let calls=0;
-  context.actions.register('example.terminal.compute',call=>{{
+  context.{group}.register('example.terminal.compute',call=>{{
     const value=call.params.value;const count=++calls;event('call:'+value+':'+process.pid);
-    if(value===77){{event('exit-request:'+process.pid);process.exit(77);}}
+    if(value===77){{event('fault-enter:'+process.pid);{fault}}}
     return {{value,calls:count}};
   }});return ()=>event('dispose:'+process.pid);
 }}"#,
         events = serde_json::to_string(&events).unwrap(),
         node_pid = serde_json::to_string(&node_pid).unwrap(),
         marker_source = support::PUBLISH_MARKER_JS,
+        group = if stalled_parser { "parsers" } else { "actions" },
+        fault = if stalled_parser {
+            "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);"
+        } else {
+            "process.exit(77);"
+        },
     );
-    let fixture = node_host_actions::Fixture::program_with_virtual(
-        node_host_actions::spec(),
-        source.as_bytes(),
-    )
-    .await;
+    let spec = node_host_actions::spec();
+    let fixture = if stalled_parser {
+        node_host_actions::Fixture::parser_with_virtual(spec, source.as_bytes()).await
+    } else {
+        node_host_actions::Fixture::program_with_virtual(spec, source.as_bytes()).await
+    };
     let old_pid: u32 = std::fs::read_to_string(&node_pid).unwrap().parse().unwrap();
     let mut old_node = support::node_owner_exit::ProcessExit::observe(old_pid);
     let before = runtime(&fixture, "example.terminal").await;
@@ -42,14 +59,23 @@ export function register(context){{
         .node_test_gates
         .recovery_before_restore
         .arm();
+    let target = if stalled_parser {
+        capture.session().clone()
+    } else {
+        fixture.target.clone()
+    };
     let original = fixture.call(
         &fixture.client,
-        &fixture.target,
+        &target,
         "example.terminal.compute",
         json!({"value":77}),
     );
     let accepted = fixture.invoke(&fixture.client, original.clone()).await;
-    wait_worker_event(&events, "exit-request:", 1).await;
+    wait_worker_event(&events, "fault-enter:", 1).await;
+    if stalled_parser {
+        assert!(!old_node.exited());
+        capture.phase(&fixture, b"parser-stalled").await;
+    }
     restoring.entered().await;
     // gate只控制恢复时序；必须另观察旧进程实际退出，不能借shutdown补证。
     assert!(
@@ -77,6 +103,23 @@ export function register(context){{
         "NODE_BACKEND_INTERRUPTED"
     );
     assert!(crashed.result.is_none());
+    if stalled_parser {
+        // 客户端回执只保留错误码，心跳超时原因以实际回收报告为准。
+        let report = fixture
+            .host
+            .inner
+            .node_test_gates
+            .exited
+            .borrow()
+            .clone()
+            .expect("missing Node exit report");
+        assert_eq!(report.process_id, old_pid);
+        assert!(report.reaped);
+        let error = report.error.expect("missing Node failure");
+        assert_eq!(error.code, "NODE_BACKEND_INTERRUPTED");
+        let details = serde_json::to_value(&error.details).unwrap();
+        assert_eq!(details["reason"], "backendHeartbeat", "{error:?}");
+    }
     let (after, new_pid) = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let status = runtime(&fixture, "example.terminal").await;
@@ -101,7 +144,7 @@ export function register(context){{
             &fixture.client,
             fixture.call(
                 &fixture.client,
-                &fixture.target,
+                &target,
                 "example.terminal.compute",
                 json!({"value":9}),
             ),
@@ -209,6 +252,6 @@ export function register(context){{
     assert_eq!(final_events.matches("call:").count(), 2);
     assert_eq!(final_events.matches("register:").count(), 2);
     eprintln!(
-        "task_worker_node_restart old_pid={old_pid} new_pid={new_pid} actual_exit_before_rust_phase=true recovery_gate_held_for_middle_phase=true old_operation_unknown=true replay_no_execution=true fresh_business_succeeded=true last_plugin_disabled=true persisted_enabled_false=true runtime_inactive=true actual_exit_before_final_rust_phase=true normal_node_exit=true virtual_capture_verified=true"
+        "task_worker_node_restart stalled_parser={stalled_parser} old_pid={old_pid} new_pid={new_pid} actual_exit_before_rust_phase=true recovery_gate_held_for_middle_phase=true old_operation_unknown=true replay_no_execution=true fresh_business_succeeded=true last_plugin_disabled=true persisted_enabled_false=true runtime_inactive=true actual_exit_before_final_rust_phase=true normal_node_exit=true virtual_capture_verified=true"
     );
 }

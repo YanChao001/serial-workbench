@@ -14,6 +14,7 @@ const cases = [
   "native_node_task_worker_v8_limit_releases_capacity_after_actual_exit",
   "native_node_task_raw_lane_bounds_reads_preserves_control_and_capture",
   "native_node_restart_preserves_rust_raw_and_capture_continuity",
+  "native_node_parser_heartbeat_recovers_without_replaying_or_losing_capture",
 ];
 const child = spawn(
   "cargo",

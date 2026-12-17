@@ -1428,7 +1428,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
   assert.ok(
     isolation.includes(
-      `grep -F 'Worker isolation verified: 6 native cases' "$output/host.log"`,
+      `grep -F 'Worker isolation verified: 7 native cases' "$output/host.log"`,
     ),
   );
   for (const check of [

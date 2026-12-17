@@ -97,6 +97,14 @@ impl Fixture {
         Self::installed_program(spec, source).await.enabled().await
     }
     pub(crate) async fn program_with_virtual(spec: ActionSpec, source: &[u8]) -> Self {
+        Self::virtual_program(spec, source, false).await
+    }
+    pub(crate) async fn parser_with_virtual(mut spec: ActionSpec, source: &[u8]) -> Self {
+        spec.target_kinds = vec![serial_workbench_core::ResourceKind::try_from("session").unwrap()];
+        spec.execution_location = serial_workbench_core::ExecutionLocation::ResourceHost;
+        Self::virtual_program(spec, source, true).await
+    }
+    async fn virtual_program(spec: ActionSpec, source: &[u8], parser: bool) -> Self {
         Self::installed_program_with_opener(
             spec,
             source,
@@ -107,6 +115,7 @@ impl Fixture {
                 "device.modify".into(),
             ],
             vec![support::id("startup")],
+            parser,
             serial_workbench_host::device::DeviceService::virtual_opener(),
         )
         .await
@@ -172,6 +181,7 @@ impl Fixture {
             source,
             permissions,
             activation,
+            false,
             Arc::new(|_, _| {
                 Err(HostError::new(
                     "DEVICE_NOT_FOUND",
@@ -187,6 +197,7 @@ impl Fixture {
         source: &[u8],
         permissions: Vec<String>,
         activation: Vec<Id>,
+        parser: bool,
         opener: serial_workbench_host::device::TransportOpener,
     ) -> Self {
         let mut fixture = Self::connected(permissions, opener).await;
@@ -195,7 +206,9 @@ impl Fixture {
         metadata["activation"] = json!(activation);
         metadata["permissions"]["hostApi"] =
             json!([{"permissions":spec.permissions,"targetKinds":spec.target_kinds}]);
-        metadata["contributes"][if spec.kind == ActionKind::Query {
+        metadata["contributes"][if parser {
+            "parsers"
+        } else if spec.kind == ActionKind::Query {
             "queries"
         } else {
             "actions"
