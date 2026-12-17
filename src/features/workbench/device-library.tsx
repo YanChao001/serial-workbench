@@ -120,7 +120,7 @@ export type DeviceLibraryProps = {
   recentLoading?: boolean;
   recentError?: string;
   onRetryRecent?: () => void;
-  portGuide?: ReactNode;
+  portGuide?: (inspect: (deviceId: string) => void) => ReactNode;
   virtualPairs?: { label: string; content: ReactNode };
 };
 export function DeviceLibrary(props: DeviceLibraryProps) {
@@ -237,6 +237,33 @@ function LibraryContent({
   const selectedDevice =
     visibleDevices.find((device) => deviceKey(device) === activeDevice) ??
     visibleDevices[0];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const inspectKey = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!inspectKey.current) return;
+    if (
+      !devicesStale &&
+      selectedDevice &&
+      deviceKey(selectedDevice) === inspectKey.current
+    )
+      heading.current?.focus();
+    inspectKey.current = undefined;
+  });
+  function inspectPort(deviceId: string) {
+    if (devicesStale || disabled) return;
+    const device = devices.find(
+      (item) =>
+        item.hostId === hostId &&
+        item.deviceId === deviceId &&
+        item.fingerprint.transport === "serial",
+    );
+    if (!device) return;
+    const key = deviceKey(device);
+    if (device === selectedDevice) heading.current?.focus();
+    else inspectKey.current = key;
+    if (!visibleDevices.includes(device)) setQuery("");
+    setActiveDevice(key);
+  }
   const [activeBinding, setActiveBinding] = useState(
     reviewBindingId ?? initialBindingId,
   );
@@ -573,9 +600,10 @@ function LibraryContent({
             className="workbench-device-detail app-scroll-region"
             aria-label={labels.deviceInformation}
           >
-            {portGuide}
+            {portGuide?.(inspectPort)}
             {selectedDevice && (
               <DeviceSummary
+                heading={heading}
                 key={deviceKey(selectedDevice)}
                 device={selectedDevice}
                 duplicateSerial={
@@ -813,10 +841,12 @@ function LibraryContent({
 }
 
 function DeviceSummary({
+  heading,
   device,
   duplicateSerial,
   labels,
 }: {
+  heading: React.Ref<HTMLHeadingElement>;
   duplicateSerial: boolean;
   device: DeviceDescriptor;
   labels: DeviceLibraryLabels;
@@ -832,7 +862,9 @@ function DeviceSummary({
   return (
     <section className="workbench-device-information">
       <div className="workbench-toolbar">
-        <h3 className="min-w-0 wrap-anywhere">{device.systemName}</h3>
+        <h3 ref={heading} tabIndex={-1} className="min-w-0 wrap-anywhere">
+          {device.systemName}
+        </h3>
         <span className="workbench-toolbar-spacer" />
         <DeviceIdentity fingerprint={device.fingerprint} labels={labels} />
       </div>

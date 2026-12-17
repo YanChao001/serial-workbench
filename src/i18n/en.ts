@@ -4430,6 +4430,7 @@ export const en = {
     "Identity information changed. Check the device before connecting.",
   "workbench.tools.portMoves": "Possible port change (verify the device)",
   "workbench.tools.portDriverChanged": "Driver information changed",
+  "workbench.tools.inspectPort": "Inspect {name}",
   "workbench.tools.portsAdded": "New port names",
   "workbench.tools.portsRemoved": "Missing port names",
   "workbench.tools.serialFound":

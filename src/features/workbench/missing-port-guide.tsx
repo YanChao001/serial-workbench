@@ -112,12 +112,14 @@ export function MissingPortGuide({
   stale,
   disabled,
   onRefresh,
+  onInspect,
 }: {
   platform?: NodeRuntimePlatform;
   ports: readonly Port[];
   stale: boolean;
   disabled: boolean;
   onRefresh: () => Promise<void>;
+  onInspect?: (deviceId: string) => void;
 }) {
   const { t } = useI18n();
   const [choice, choose] = useState<System | "">("");
@@ -131,16 +133,35 @@ export function MissingPortGuide({
     if (stale) return t("workbench.tools.deviceListStale");
     const current = indexPorts(ports);
     const diff = check.before && comparePorts(check.before, current);
-    function changes(label: string, names: string[]) {
+    function changes(label: string, names: string[], inspectable = false) {
       if (!names.length) return null;
       return (
         <span className="flex flex-wrap gap-x-2">
           <span className="font-medium">{label}</span>
-          {names.map((name) => (
-            <bdi className="min-w-0 font-mono" key={name}>
-              {name}
-            </bdi>
-          ))}
+          {names.map((name) => {
+            const entries = inspectable && current.get(name);
+            const port =
+              entries && entries.size === 1
+                ? entries.values().next().value
+                : undefined;
+            return port && onInspect ? (
+              <Button
+                key={name}
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto min-w-0 max-w-full px-0 py-0 text-left font-mono whitespace-normal wrap-anywhere"
+                aria-label={t("workbench.tools.inspectPort", { name })}
+                onClick={() => onInspect(port.deviceId)}
+              >
+                <bdi>{name}</bdi>
+              </Button>
+            ) : (
+              <bdi className="min-w-0 font-mono" key={name}>
+                {name}
+              </bdi>
+            );
+          })}
         </span>
       );
     }
@@ -153,11 +174,19 @@ export function MissingPortGuide({
         </span>
         {diff && (
           <>
-            {changes(t("workbench.tools.portsAdded"), diff.added)}
+            {changes(t("workbench.tools.portsAdded"), diff.added, true)}
             {changes(t("workbench.tools.portsRemoved"), diff.removed)}
             {changes(t("workbench.tools.portMoves"), diff.moves)}
-            {changes(t("workbench.tools.portIdentityChanged"), diff.identities)}
-            {changes(t("workbench.tools.portDriverChanged"), diff.drivers)}
+            {changes(
+              t("workbench.tools.portIdentityChanged"),
+              diff.identities,
+              true,
+            )}
+            {changes(
+              t("workbench.tools.portDriverChanged"),
+              diff.drivers,
+              true,
+            )}
           </>
         )}
       </>
