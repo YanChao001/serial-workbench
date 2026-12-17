@@ -174,6 +174,38 @@ async function expectFunctionsOnly(copy) {
   assert.deepEqual(result.rows[0].symbol, { name: "increment", offset: 20 });
 }
 
+test("compressed, ambiguous or empty line sections retain verified functions", async () => {
+  // In the fixed DWARF 4 fixture, section 8 is .debug_line and 7 is .debug_frame.
+  const table = Buffer.from(image.buffer).readUInt32LE(32);
+  const line = table + 8 * 40;
+  const names = Buffer.from(image.buffer).readUInt32LE(table + 10 * 40 + 16);
+  const name = Buffer.from(image.buffer).readUInt32LE(line);
+  assert.equal(
+    Buffer.from(image.buffer).toString(
+      "ascii",
+      names + name,
+      names + name + 11,
+    ),
+    ".debug_line",
+  );
+  for (const change of [
+    (b) => b.writeUInt32LE(0x800, line + 8),
+    (b) => b.writeUInt32LE(0, line + 20),
+    (b) => b.writeUInt32LE(name, line - 40),
+    (b) => b.write(".zdebug_line\0", names + b.readUInt32LE(line - 40)),
+    (b) => b.writeUInt32LE(8, line + 4),
+  ]) {
+    const copy = image.slice();
+    change(Buffer.from(copy.buffer));
+    await expectFunctionsOnly(copy);
+  }
+  const invalid = image.slice();
+  Buffer.from(invalid.buffer).writeUInt32LE(invalid.length, line + 16);
+  assert.deepEqual(await decodeFirmware(invalid, sha(invalid) + " 0x1014"), {
+    error: "image",
+  });
+});
+
 test("unknown line format keeps independently verified function names only", async () => {
   const copy = image.slice();
   const { debugLine } = readElf(copy, [0x1014]);
