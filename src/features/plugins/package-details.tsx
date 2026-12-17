@@ -6,6 +6,7 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type {
+  NodePackageManifest,
   NodePackageSourceKey,
   NodePackageSummary,
 } from "@serial-workbench/contracts";
@@ -45,6 +46,40 @@ const EspTrace = lazy(() => import("./esp-trace"));
 const XyAnalysis = lazy(() => import("./xy-analysis"));
 const SpectrumAnalysis = lazy(() => import("./spectrum-analysis"));
 const WindowStatistics = lazy(() => import("./window-statistics"));
+
+function ExtensionSummary({ manifest }: { manifest: NodePackageManifest }) {
+  const { t } = useI18n();
+  const { transports, parsers, views, themes } = manifest.contributes;
+  const entries = [
+    [t("plugins.declaredConnections"), transports.length],
+    [t("plugins.declaredParsers"), parsers.length],
+    [t("plugins.declaredViews"), views.length],
+    [t("plugins.declaredThemes"), themes.length],
+    [t("plugins.backgroundEntry"), "Node.js"],
+    [
+      t("plugins.webEntry"),
+      t(manifest.webUi ? "plugins.entryDeclared" : "plugins.entryAbsent"),
+    ],
+  ] as const;
+  return (
+    <details className="text-xs">
+      <summary className="cursor-pointer rounded-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        {t("plugins.declaredExtensions")}
+      </summary>
+      <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-md bg-muted/50 p-2 sm:grid-cols-2">
+        {entries.map(([label, value]) => (
+          <div
+            key={label}
+            className="flex min-w-0 flex-wrap justify-between gap-x-2 wrap-anywhere"
+          >
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="font-medium tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
 
 export function PackageDetails({
   connection,
@@ -183,6 +218,9 @@ export function PackageDetails({
           )}
           <span className="wrap-anywhere">{sourceLabel}</span>
         </p>
+      ) : null}
+      {manifest && !error ? (
+        <ExtensionSummary key={archiveSha256} manifest={manifest} />
       ) : null}
       {!data && loading ? (
         <p role="status" className="text-sm text-muted-foreground">

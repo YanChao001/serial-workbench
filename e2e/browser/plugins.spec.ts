@@ -773,6 +773,69 @@ test("a denied package query leaves built-in commands usable and drops previous 
   ).toBeVisible();
 });
 
+test("declared view and backend stay read-only on a narrow untrusted plugin card", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 520 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    plugin: { ...terminalPlugin(), initiallyInstalled: true },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name: /Serial Monitor/ }).click();
+  const dialog = page.getByRole("dialog", { name: /Serial Monitor/ });
+  const details = dialog
+    .locator("details")
+    .filter({ hasText: "声明的扩展与入口" });
+  const summary = details.locator("summary");
+  await expect(details.locator("dl")).toBeHidden();
+  await summary.press("Enter");
+  await expect(details.locator("dl")).toBeVisible();
+  await expect(details.locator("dt")).toHaveText([
+    "连接",
+    "解析器",
+    "视图",
+    "主题",
+    "后台",
+    "网页界面",
+  ]);
+  await expect(details.locator("dd")).toHaveText([
+    "0",
+    "0",
+    "1",
+    "0",
+    "Node.js",
+    "已声明",
+  ]);
+  for (const internal of [
+    terminalManifest.id,
+    terminalManifest.main,
+    terminalManifest.webUi!.entry,
+    terminalManifest.contributes.views[0]!.id,
+  ]) {
+    await expect(details).not.toContainText(internal);
+  }
+  expect(
+    await details.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await details.screenshot({ path: info.outputPath("plugin-entries-zh.png") });
+  await summary.press("Space");
+  await expect(details.locator("dl")).toBeHidden();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => {
+      const { pluginIntents, invocations } = window.workbenchFixture;
+      return {
+        intents: pluginIntents.length,
+        calls: invocations.map((call) => call.actionId),
+      };
+    }),
+  ).toEqual({ intents: 0, calls: [] });
+});
+
 test("an active bundled plugin shows its product source without a user key", async ({
   page,
 }) => {
@@ -812,6 +875,27 @@ test("an active bundled plugin shows its product source without a user key", asy
   });
   await row.click();
   await expect(page.getByText("Included with Serial Workbench")).toBeVisible();
+  const declarations = page
+    .locator("details")
+    .filter({ hasText: "Declared extensions and entry points" });
+  await declarations.locator("summary").click();
+  await expect(declarations.locator("dt")).toHaveText([
+    "Connections",
+    "Parsers",
+    "Views",
+    "Themes",
+    "Background",
+    "Web UI",
+  ]);
+  await expect(declarations.locator("dd")).toHaveText([
+    "0",
+    "1",
+    "0",
+    "0",
+    "Node.js",
+    "None",
+  ]);
+  await declarations.locator("summary").click();
   await expect(page.getByText(/Trust removed for/)).toHaveCount(0);
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(
