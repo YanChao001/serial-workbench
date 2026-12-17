@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { connect } from "mqtt";
 import type {
@@ -28,8 +29,23 @@ async function untilAbort<T>(work: Promise<T>, signal: AbortSignal) {
   }
 }
 
+function brokerCa(url: string, der: string | undefined) {
+  if (der === undefined) return;
+  if (url.startsWith("mqtts://") && der.length <= 44 * 1024) {
+    try {
+      const certificate = new X509Certificate(Buffer.from(der, "base64"));
+      if (certificate.ca && certificate.raw.toString("base64") === der)
+        return certificate.toString();
+    } catch {
+      // Keep certificate bytes out of session diagnostics.
+    }
+  }
+  throw new Error("Invalid MQTT CA certificate or non-TLS broker");
+}
+
 async function open(
   endpoint: MqttEndpoint,
+  ca: string | undefined,
   signal: AbortSignal,
   release: () => void,
 ): Promise<TransportMessageConnection> {
@@ -45,6 +61,7 @@ async function open(
     queueQoSZero: false,
     resubscribe: false,
     rejectUnauthorized: true,
+    ...(ca && { ca }),
     ...(willTopic &&
       willMessage && {
         will: {
@@ -169,6 +186,7 @@ async function open(
 
 export const register: NodeRegister = (context) => {
   const approved = process.env.SWB_MQTT_URL;
+  const authority = process.env.SWB_MQTT_CA_DER_BASE64;
   const lifetime = new AbortController();
   const connections = new Map<symbol, TransportMessageConnection>();
   context.transports.register(mqttProviderId, async ({ params, signal }) => {
@@ -176,7 +194,12 @@ export const register: NodeRegister = (context) => {
       throw new Error("Invalid MQTT topics or unapproved broker");
     const opening = AbortSignal.any([signal, lifetime.signal]);
     const id = Symbol();
-    const session = await open(params, opening, () => connections.delete(id));
+    const session = await open(
+      params,
+      brokerCa(approved, authority),
+      opening,
+      () => connections.delete(id),
+    );
     if (opening.aborted) {
       await session.close();
       opening.throwIfAborted();

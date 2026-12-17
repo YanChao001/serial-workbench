@@ -1,6 +1,8 @@
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
+import { createServer as createTlsServer } from "node:tls";
+import { loopbackTls } from "./test-fixtures/loopback-tls.mjs";
 import { pathToFileURL } from "node:url";
 
 const require = createRequire(
@@ -8,9 +10,11 @@ const require = createRequire(
 );
 const { Aedes } = await import(pathToFileURL(require.resolve("aedes")).href);
 
-export async function startBroker() {
+export async function startBroker({ tls = false } = {}) {
   const broker = await Aedes.createBroker();
-  const server = createServer(broker.handle);
+  const server = tls
+    ? createTlsServer(loopbackTls(), broker.handle)
+    : createServer(broker.handle);
   const sockets = new Set();
   server.on("connection", (socket) => {
     sockets.add(socket);
@@ -20,7 +24,7 @@ export async function startBroker() {
   await once(server, "listening");
   return {
     broker,
-    url: "mqtt://127.0.0.1:" + server.address().port,
+    url: (tls ? "mqtts" : "mqtt") + "://127.0.0.1:" + server.address().port,
     async close() {
       const closed = once(server, "close");
       server.close();

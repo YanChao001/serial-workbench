@@ -14,11 +14,11 @@
 
 Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实设备或云服务。
 
-- `node --test scripts/mqtt-transport.test.mjs` 核对地址与主题限制、QoS 0/1/2、异常断链遗嘱、读取消及 128 KiB 边界。
-- 准备受管 Node 和 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `node scripts/test-mqtt-host.mjs`。隔离 Host 通过插件向 `swb/tx` 发两条二进制消息，对端转发到 `swb/rx`，核对原始字节、消息标识和边界。
+- `node --test scripts/mqtt-transport.test.mjs` 核对未受信证书、错误主机名、仅连接内生效的私有 CA、地址与主题限制、QoS 0/1/2、异常断链遗嘱、读取消及 128 KiB 边界。
+- 准备受管 Node 和 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `node scripts/test-mqtt-host.mjs`。隔离 Host 分别使用明文和 TLS，通过插件向 `swb/tx` 发两条二进制消息，对端转发到 `swb/rx`，核对原始字节、消息标识和边界。
 - `pnpm test:ui e2e/browser/mqtt-transport.spec.ts` 验证中英文表单、窄窗和连接请求。填写 mqtts 地址只验证请求参数。
 
-待验用户服务 TLS 与凭据引用、受信安装、串口双向桥接和多端回环抑制。
+待验用户服务凭据引用和受信安装。串口双向桥接需分别核对两端会话代次与授权，只转发 RX，按消息重组后写入，撤权或流中断时停止。拒绝自连及重复反向桥。用受控对端回注同一消息并另发两次相同字节，验证抑制回环时仍保留合法重复消息。
 
 ## 单批 HTTP 推送（NET-05）
 

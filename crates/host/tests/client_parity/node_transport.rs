@@ -1161,7 +1161,12 @@ async fn check_mqtt(
     device: &Target,
 ) {
     let url = std::env::var("SWB_MQTT_URL").expect("Set the loopback broker URL");
-    let endpoint: SocketAddr = url.strip_prefix("mqtt://").unwrap().parse().unwrap();
+    let endpoint: SocketAddr = url
+        .strip_prefix("mqtts://")
+        .or_else(|| url.strip_prefix("mqtt://"))
+        .unwrap()
+        .parse()
+        .unwrap();
     assert!(endpoint.ip().is_loopback());
     grant(auth, operator, client, device, &["device.modify"]);
     let session = open_session(
