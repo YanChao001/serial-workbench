@@ -79,7 +79,7 @@
 
 | 验收 | 通过 | 进行中 | 未开始 | 受阻 | 不适用 |
 | ---- | ---: | -----: | -----: | ---: | -----: |
-| 软件 |  196 |     35 |     13 |    0 |      0 |
+| 软件 |  197 |     34 |     13 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
 
@@ -89,7 +89,7 @@
 | -------- | ---: | -----: | -----: | ---: | -----: |
 | 先做     |   66 |     17 |      0 |    0 |      0 |
 | 跟进     |   92 |      7 |      0 |    0 |      0 |
-| 按需     |   38 |     11 |      3 |    0 |      0 |
+| 按需     |   39 |     10 |      3 |    0 |      0 |
 | 暂缓     |    0 |      0 |     10 |    0 |      0 |
 
 `in-progress` 表示已有工作、验收未完成。`blocked` 用于有明确阻塞条件的场景。当前纳入项没有 `failed`，出现时单列统计。三阶段分别判定，纳入项的软件阶段不能标为 `not-applicable`。
@@ -277,7 +277,7 @@ M0–M6 描述能力归属和验收阶段。Host RPC 1.0 已合入，公开 SDK�
 | 脚本与插件     | AUTO-13 [插件详情](./acceptance/desktop.md#插件声明与入口auto-13)可在授权前核对四类声明和入口。[主题](./acceptance/desktop.md#签名主题)补验卸载重装与目录恢复。继续核对四类离线包、关页运行、崩溃与卸载，联验 AUTO-14、SEC-03/07/09 的授权、事件与资源回收。AUTO-02 编辑器与 AUTO-05 断言已通过软件验收。先验 AUTO-01 执行和取消，再按需加 AUTO-03/04 调试与录制。AUTO-07/08 核对重复触发和休眠。PROTO-06 [Lua 和 Python 编解码](./acceptance/protocols.md#脚本帧编解码proto-06)已通过四目标 Host 安装与转换，市场分发另验。PROTO-18 待多解析器隔离。                                                                                                                                                                                                                                                   |
 | 图表与仪器     | 先用 VIZ-16 从 VIZ-01 折线回到原字节，再核对 VIZ-02/10 的连续性、负载来源和显示性能。VIZ-03/14 复用字段和事件，VIZ-07—09 分别用姿态、轨迹和图像样本。VIZ-15 多设备同屏和 FUT-09 仪器联动先明确 PERF-11 的时钟来源与偏差。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 线路与设备     | LINE-15、DIAG-01 已通过虚拟环回软件验收，待实体短接。LINE-09 [手动单发 RTS 换向](./acceptance/connections.md#rs-485-方向控制line-09)已验证时序、失败隔离与可逆回显折叠。后续补驱动自动模式，实测需接线。LINE-13 [离线测量与在线轮试](./acceptance/connections.md#同步串波特率测量line-13)通过软件验收，在线轮试与恢复已通过四目标受控联测。新版插件签名安装、执行授权、报告读回和实采另验。LINE-14 [驱动报告](./acceptance/connections.md#线路错误统计line-14)已通过软件验收，待实机对照后汇总 DIAG-04。DIAG-08 离线解码已通过，实采另验。CONN-13 与 NET-12 已接入 [BLE UART 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)，Windows 已验证 Host 安装、服务发现和跨分片连续收发。下一步按平台核对 BLE 后端与断连重连，SPP 和网络透传分开验。CONN-14 直连、CONN-17 旁路分别验证后端能力。 |
-| 传输与烧录     | [XFER-10 独占与交还](./acceptance/transfer.md#文件协议独占会话xfer-10)已通过软件验收。XFER-01 已核对四目标同版收据，待验真实串口互通。[AUTO-18 通用交接](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)已通过软件验收。XFER-07 逐配方验真板与分发。XFER-08 逐型号验证引导时序。XFER-09 批量执行只接入已验证终态和交还的单设备配方。DIAG-07 [离线固件解码](./acceptance/firmware.md#离线固件解码diag-07)已核对两版 RISC-V ELF32 的文件与粘贴结果，v3 支持行表不可读时保留函数偏移。[ESP 回溯适配](./acceptance/firmware.md#esp-回溯转换diag-07)已验浏览器及 Windows Host 到桌面 Worker，待完整 CI 核对四目标同版与错版。签名安装、原生 WebView 和实机同版样本另验。                                                                                                                    |
+| 传输与烧录     | [XFER-10 独占与交还](./acceptance/transfer.md#文件协议独占会话xfer-10)已通过软件验收。XFER-01 已核对四目标同版收据，待验真实串口互通。[AUTO-18 通用交接](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)已通过软件验收。XFER-07 逐配方验真板与分发。XFER-08 逐型号验证引导时序。XFER-09 批量执行只接入已验证终态和交还的单设备配方。DIAG-07 [离线固件解码](./acceptance/firmware.md#离线固件解码diag-07)已核对两版 RISC-V ELF32 的文件与粘贴结果，v3 支持行表不可读时保留函数偏移。[ESP 回溯适配](./acceptance/firmware.md#esp-回溯转换diag-07)已通过[四目标软件专项](https://github.com/YanChao001/serial-workbench/actions/runs/49979458877)，同版定位与错版拒绝结果一致。签名安装、原生 WebView 和实机同版样本另验。                                                                |
 | 网络与协作     | AUTO-12 [API 控制](./acceptance/clients.md#本机-http-控制)通过软件验收。HTTP、WebSocket 和 LAN TCP 已核对版本、来源、取消与撤权，CLI 和 MCP 已核对目录与原操作终态。真实双机随 T11 复验。NET-02 补系统权限，NET-04 续验凭据与桥接，NET-05 续验授权与积压。NET-10 先用一个数据库或网关验证重试与去重。FUT-06 [共享会话、定向接管与多人标注](./acceptance/lan.md#协作调试fut-06)通过软件验收，随 T11 复验真实双机。                                                                                                                                                                                                                                                                                                                                                                                       |
 | 外部 AI 与市场 | 先验证 FUT-04、SEC-12 的读写范围和撤权，再用 FUT-03 验人工接管，按需补 FUT-01/02 解析草案和日志诊断。公开分发前按 SEC-10 区分完整性与身份校验，核对 [FUT-07 市场](./acceptance/extensions.md#fut-07-software-acceptance)的发布者、安装、升级与撤销。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 

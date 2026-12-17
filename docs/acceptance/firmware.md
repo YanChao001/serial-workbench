@@ -58,6 +58,8 @@ node e2e/firmware-symbols-desktop.mjs
 
 测试只向插件提交构建摘要和模拟回溯行。桌面脚本核对两份回执中四对 PC、SP 的顺序，再将摘要与 PC 交给构建版 Worker。同版样本依次定位第 2 行、第 6 行、未知地址和第 2 行，交叉配对应拒绝。未设置回执路径时两个测试独立运行。完整里程碑 CI 在四个目标的 `native_node_dynamic_` 组生成回执并立即运行桌面交叉配对，缺少回执即失败。核对 `node-runtime-<目标>` 产物中 `esp-backtrace/receipt.json` 与 `desktop.log`，两版样本均应输出 `ESP receipt matched SDK`。定向复验选 `runtime_preflight_suite=firmware-symbols`、目标 `all`。核对每个 `runtime-preflight-<目标>` 的 `firmware-symbols/source.txt` 指向同一提交及对应平台，`host.log` 通过后将 `receipt.json` 交给桌面 Worker，`desktop.log` 应有上述两条匹配结果。`sdk.log` 和 `browser.log` 另验插件、错版拒绝及行表不可读时的函数偏移。默认运行时预检只覆盖 Host 动作。
 
+**软件验收通过。** [四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49979458877)使用提交 `35ed7317`。Windows x64、Ubuntu x64、macOS Intel 与 Apple Silicon 各通过 14 项 SDK 与解码测试、1 项隔离 Host 测试及 5 项浏览器测试。每个目标的构建版 Worker 均通过两组同版定位与错版拒绝检查，四份 `receipt.json` 的 SHA-256 均为 `70bda752ae979c937e8c2c224068d0d546f781e0146273da303998cc3f9f6eba`。本次使用无头 Chromium 和模拟回溯，未覆盖签名安装、原生 WebView 或真机。
+
 ## Windows esptool 单固件烧录（XFER-07）
 
 Windows 代码候选 `7c4adbecc11b202e4bb66263b31f3df06b11a912` 通过 4 项 esptool 定向测试、3 项独占端口交还回归、1 项本机 IPC 回归及 1,154 项生成契约测试。官方程序在 Host 管理的 Windows Job 内完成版本与帮助探测。模拟工具按实际进程输出和退出状态验证写入进度、校验、失败及取消。0.1.0 参考签名包的归档 SHA-256 为 `a0a6469470d211d06e399d89bb951a8732ea2fbc754921e8587e17b2f893f9a6`。本机收据和检查摘要见 `.cache/esptool/candidate-receipt.json`。工作台入口、真板及公开市场发行待验。 [交付 PR #144](https://github.com/YanChao001/serial-workbench/pull/144)
