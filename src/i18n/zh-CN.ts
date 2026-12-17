@@ -643,6 +643,13 @@ export const zhCN = {
   "workbench.atTrace.line": "第 {line} 行",
   "workbench.atTrace.prev": "上一事件",
   "workbench.atTrace.next": "下一事件",
+  "workbench.scpi.dcTitle": "SCPI 直流测量",
+  "workbench.scpi.dcHelp":
+    "读取已记录的 MEAS:VOLT:DC? 或 MEAS:CURR:DC? 应答，不发送命令。请核对仪器接线，读数不能直接认定为 USB 供电值。",
+  "workbench.scpi.dcUnavailable":
+    "留存数据中未找到紧随该查询的有效单个直流读数。",
+  "workbench.scpi.voltage": "直流电压",
+  "workbench.scpi.current": "直流电流",
   "workbench.scpi.title": "SCPI 仪器识别",
   "workbench.scpi.help":
     "填写已记录的 *IDN? 查询的 TX 回执序号。仅读取紧随其后的应答，不发送命令。请核对来源后使用。",

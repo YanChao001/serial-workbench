@@ -30,6 +30,7 @@ import {
   RecordedReply,
   atStateAction,
   scpiIdentityAction,
+  scpiMeasurementAction,
 } from "./instrument-identity";
 import { LogDiagnoses } from "./log-diagnoses";
 import { useI18n } from "@/providers/i18n";
@@ -1449,11 +1450,12 @@ export function WorkbenchTools({
     diagnosticStream?.sourceSubscriptionId
       ? diagnosticStream
       : undefined;
-  const replyActions = ([scpiIdentityAction, atStateAction] as const).filter(
-    (id) =>
-      catalog.some(
-        (spec) => spec.actionId === id && spec.targetKinds.includes("session"),
-      ),
+  const replyActions = (
+    [scpiIdentityAction, scpiMeasurementAction, atStateAction] as const
+  ).filter((id) =>
+    catalog.some(
+      (spec) => spec.actionId === id && spec.targetKinds.includes("session"),
+    ),
   );
   const identityAccess =
     activeStream && !activeStream.error && replyActions.length

@@ -21,8 +21,28 @@ import { useToolAction } from "./transfer-capture-actions";
 import { useObservedActions } from "./use-tool-action-availability";
 
 import { AtStateReplay, readAtSteps } from "./at-state-replay";
+import { validDcReading } from "../../../packages/plugin-sdk/examples/reference-scpi-identity/reading";
+export const scpiMeasurementAction = "swb.market.scpi-identity.measure";
 export const atStateAction = "swb.market.at-state.inspect";
 export const scpiIdentityAction = "swb.market.scpi-identity.inspect";
+const descriptions = {
+  [scpiIdentityAction]: {
+    title: "workbench.scpi.title",
+    help: "workbench.scpi.help",
+    unavailable: "workbench.scpi.unavailable",
+  },
+  [scpiMeasurementAction]: {
+    title: "workbench.scpi.dcTitle",
+    help: "workbench.scpi.dcHelp",
+    unavailable: "workbench.scpi.dcUnavailable",
+  },
+  [atStateAction]: {
+    title: "workbench.atTrace.summary",
+    help: "workbench.atTrace.help",
+    unavailable: "workbench.atTrace.unavailable",
+  },
+} as const;
+type ReplyAction = keyof typeof descriptions;
 type Access = Pick<
   HostContextValue,
   "invoke" | "waitForOperation" | "readFile" | "watchActions"
@@ -37,26 +57,43 @@ function field(value: unknown) {
     throw new ContractValidationError();
   return value;
 }
-function identity(value: unknown, start: string) {
+function parseReply(action: ReplyAction, value: unknown, start: string) {
+  if (action === atStateAction) return readAtSteps(value, start);
   if (!isRecord(value)) throw new ContractValidationError();
   if (value.outcome === "unavailable") return null;
   const first = parseU64(value.firstRxSeq),
     last = parseU64(value.lastRxSeq);
   if (
-    value.outcome !== "identified" ||
     first !== BigInt(start) + 1n ||
     last === undefined ||
     last < first ||
     last - first > 30n
   )
     throw new ContractValidationError();
+  const range = { first: String(first), last: String(last) };
+  if (action === scpiMeasurementAction) {
+    const { quantity, reading } = value;
+    if (
+      value.outcome !== "measured" ||
+      (quantity !== "voltage" && quantity !== "current") ||
+      !validDcReading(reading)
+    )
+      throw new ContractValidationError();
+    return {
+      ...range,
+      measurement:
+        quantity === "voltage"
+          ? { label: "workbench.scpi.voltage" as const, value: reading + " V" }
+          : { label: "workbench.scpi.current" as const, value: reading + " A" },
+    };
+  }
+  if (value.outcome !== "identified") throw new ContractValidationError();
   return {
+    ...range,
     manufacturer: field(value.manufacturer),
     model: field(value.model),
     serial: field(value.serialNumber),
     firmware: field(value.firmware),
-    first: String(first),
-    last: String(last),
   };
 }
 
@@ -68,7 +105,7 @@ export function RecordedReply({
   items,
   access,
 }: {
-  actionId: typeof scpiIdentityAction | typeof atStateAction;
+  actionId: ReplyAction;
   target: Target;
   configurationRevision: string;
   instanceEpoch: string;
@@ -76,7 +113,7 @@ export function RecordedReply({
   access: Access;
 }) {
   const { t } = useI18n();
-  const at = actionId === atStateAction;
+  const description = descriptions[actionId];
   const [start, setStart] = useState("");
   const [open, setOpen] = useState(false);
   const inputs = useMemo(
@@ -118,12 +155,8 @@ export function RecordedReply({
       className="min-w-0 space-y-2 text-sm"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer">
-        {t(at ? "workbench.atTrace.summary" : "workbench.scpi.title")}
-      </summary>
-      <p className="text-muted-foreground">
-        {t(at ? "workbench.atTrace.help" : "workbench.scpi.help")}
-      </p>
+      <summary className="cursor-pointer">{t(description.title)}</summary>
+      <p className="text-muted-foreground">{t(description.help)}</p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-0 flex-1 gap-1">
           {t("workbench.scpi.start")}
@@ -146,6 +179,7 @@ export function RecordedReply({
       {inputs[0] && (allowed || check?.renewing) ? (
         <Reply
           key={start}
+          actionId={actionId}
           input={inputs[0]}
           access={access}
           allowed={allowed}
@@ -165,19 +199,19 @@ export function RecordedReply({
 }
 
 function Reply({
+  actionId,
   input,
   access,
   allowed,
 }: {
+  actionId: ReplyAction;
   input: HostActionCheckInput;
   access: Access;
   allowed: boolean;
 }) {
   const { t } = useI18n();
   const action = useToolAction((error) => nativeErrorText(error, t));
-  const [result, setResult] = useState<
-    ReturnType<typeof identity> | ReturnType<typeof readAtSteps>
-  >();
+  const [result, setResult] = useState<ReturnType<typeof parseReply>>();
   function inspect() {
     if (!allowed || action.busy) return;
     void action.run(async (signal) => {
@@ -194,8 +228,9 @@ function Reply({
         signal,
       );
       signal.throwIfAborted();
-      const read = input.actionId === atStateAction ? readAtSteps : identity;
-      setResult(read(reply, String(input.params.startEventSeq)));
+      setResult(
+        parseReply(actionId, reply, String(input.params.startEventSeq)),
+      );
     });
   }
   return (
@@ -209,13 +244,7 @@ function Reply({
       </Button>
       {action.error && <p role="alert">{action.error}</p>}
       {allowed && result === null && (
-        <p role="status">
-          {t(
-            input.actionId === atStateAction
-              ? "workbench.atTrace.unavailable"
-              : "workbench.scpi.unavailable",
-          )}
-        </p>
+        <p role="status">{t(descriptions[actionId].unavailable)}</p>
       )}
       {allowed &&
         result &&
@@ -230,12 +259,16 @@ function Reply({
               })}
             </p>
             <DeviceFacts
-              rows={[
-                [t("workbench.tools.manufacturer"), result.manufacturer],
-                [t("workbench.scpi.model"), result.model],
-                [t("workbench.scpi.serial"), result.serial],
-                [t("workbench.scpi.firmware"), result.firmware],
-              ]}
+              rows={
+                "measurement" in result
+                  ? [[t(result.measurement.label), result.measurement.value]]
+                  : [
+                      [t("workbench.tools.manufacturer"), result.manufacturer],
+                      [t("workbench.scpi.model"), result.model],
+                      [t("workbench.scpi.serial"), result.serial],
+                      [t("workbench.scpi.firmware"), result.firmware],
+                    ]
+              }
             />
           </div>
         ))}

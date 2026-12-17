@@ -267,6 +267,8 @@ Host 动作 `swb.market.lua-codec.convert` 和 `swb.market.python-codec.convert`
 
 [SCPI Identity](./examples/reference-scpi-identity/) 是按需市场包。动作 `swb.market.scpi-identity.inspect` 在资源 Host 仅用会话 `content.read`。传入十进制字符串 `startEventSeq`（TX 回执）和 `configurationRevision`。最多读取 32 个事件、64 KiB，要求 `*IDN?` 与首个应答都用 LF 或 CRLF 结尾。应答含换行最多 512 字节，四个逗号分隔字段均为可打印 ASCII，去除两端空格后各为 1～128 字节。返回 `identified` 和字段及 RX 事件闭区间，无法识别时返回 `unavailable`。不发送命令。
 
+0.2.0 新增 `swb.market.scpi-identity.measure`，输入与权限相同。按 [SCPI 直流测量命令](https://www.keysight.com/us/en/assets/9921-01870/miscellaneous/SCPI-99.pdf#page=799)识别独立的 `MEAS:VOLT:DC?` 和 `MEAS:CURR:DC?`，支持长名称和可选前导冒号。只取紧随其后的首行单个十进制或科学计数读数。结果为 `measured`，包含 `quantity`（`voltage` 或 `current`）、原精度字符串 `reading` 和 RX 事件范围。多值、附带单位、超过 48 个字符、下溢到零或绝对值达到 `9.9e37` 的结果返回 `unavailable`。
+
 [AT 状态回放](./examples/reference-at-state/) 使用同样的只读权限和参数。动作 `swb.market.at-state.inspect` 读取至多 32 个事件、8 KiB 和 64 个非空应答行。仅处理文本应答，返回 `trace` 和逐行状态、代码与事件范围，无法归因时返回 `unavailable`。
 
 ```sh

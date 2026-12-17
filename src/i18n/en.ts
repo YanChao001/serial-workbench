@@ -705,6 +705,13 @@ export const en = {
   "workbench.atTrace.line": "Line {line}",
   "workbench.atTrace.prev": "Previous event",
   "workbench.atTrace.next": "Next event",
+  "workbench.scpi.dcTitle": "SCPI DC measurement",
+  "workbench.scpi.dcHelp":
+    "Read a recorded MEAS:VOLT:DC? or MEAS:CURR:DC? reply without sending a command. Check where the instrument was connected. This reading does not identify a USB power source.",
+  "workbench.scpi.dcUnavailable":
+    "No single valid DC reading follows this query in retained data.",
+  "workbench.scpi.voltage": "DC voltage",
+  "workbench.scpi.current": "DC current",
   "workbench.scpi.title": "SCPI identification",
   "workbench.scpi.help":
     "Enter the TX receipt number of a recorded *IDN? query. Reads the next reply without sending anything. Check the source before relying on these fields.",

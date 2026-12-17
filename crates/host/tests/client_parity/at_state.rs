@@ -5,6 +5,7 @@ use super::{json, recorded_exchange::RecordedExchange};
 async fn host_at_state_replays_confirmed_exchange() {
     RecordedExchange {
         package: "swb.market.at-state",
+        action: "inspect",
         example: "reference-at-state",
         query: b"AT+CREG?\r\n",
         prefix: b"RIN",

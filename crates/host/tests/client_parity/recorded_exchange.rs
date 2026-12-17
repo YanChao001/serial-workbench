@@ -9,6 +9,7 @@ use local_example::{denied, wait_for_rx};
 
 pub(super) struct RecordedExchange {
     pub package: &'static str,
+    pub action: &'static str,
     pub example: &'static str,
     pub query: &'static [u8],
     pub prefix: &'static [u8],
@@ -38,7 +39,7 @@ impl RecordedExchange {
     }
 
     async fn exercise(&self, fixture: &Fixture, peer: &Peer) {
-        let action = format!("{}.inspect", self.package);
+        let action = format!("{}.{}", self.package, self.action);
         let digest = install_local_example(fixture, self.package, self.example, "main.mjs").await;
         visibility(fixture, &fixture.client, false).await;
         let session = open_virtual_echo(&fixture.host, fixture.target.host_id.clone()).await;
