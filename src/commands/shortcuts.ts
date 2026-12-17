@@ -54,6 +54,25 @@ const FUNCTION_KEYS = new Set(
   Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
 );
 
+const BINDABLE_CHARACTER = /^[a-z0-9,./]$/;
+const SHIFTED_KEYS = new Map<string, string>([
+  ...Array.from({ length: 10 }, (_, i) => ["Digit" + i, String(i)] as const),
+  ["Comma", ","],
+  ["Period", "."],
+  ["Slash", "/"],
+] as const);
+
+// 优先使用当前布局产生的字符。Shift 将数字或标点变成符号时，
+// 录入、命令执行和 ANSI 按键保留共用同一个基础键。
+function shortcutKey(event: KeyboardEvent) {
+  const key = event.key;
+  if (key.length !== 1) return key;
+  const character = key.toLowerCase();
+  if (event.shiftKey && !BINDABLE_CHARACTER.test(character))
+    return SHIFTED_KEYS.get(event.code) ?? character;
+  return character;
+}
+
 export function validShortcutBinding({
   key,
   primary,
@@ -61,8 +80,7 @@ export function validShortcutBinding({
 }: ShortcutBinding): boolean {
   return (
     FUNCTION_KEYS.has(key) ||
-    ((primary || alt) &&
-      (key === "Enter" || (key.length === 1 && /[a-z0-9,./]/.test(key))))
+    ((primary || alt) && (key === "Enter" || BINDABLE_CHARACTER.test(key)))
   );
 }
 
@@ -86,7 +104,7 @@ export function shortcutFromEvent(
   if (!isInitialShortcutPress(event) || (mac ? event.ctrlKey : event.metaKey))
     return;
   const binding = {
-    key: event.key.length === 1 ? event.key.toLowerCase() : event.key,
+    key: shortcutKey(event),
     primary: mac ? event.metaKey : event.ctrlKey,
     alt: event.altKey,
     shift: event.shiftKey,
@@ -129,9 +147,9 @@ export function shortcutClaimsKey(
 ): boolean {
   if (
     event.defaultPrevented ||
-    event.key.toLowerCase() !== shortcut.key.toLowerCase() ||
     event.altKey !== !!shortcut.alt ||
-    event.shiftKey !== !!shortcut.shift
+    event.shiftKey !== !!shortcut.shift ||
+    shortcutKey(event).toLowerCase() !== shortcut.key.toLowerCase()
   )
     return false;
   const useMeta = mac ?? isMacOS();

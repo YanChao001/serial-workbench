@@ -88,6 +88,66 @@ describe("application shortcuts", () => {
     expect(matchesShortcut(event, shortcut, false)).toBe(false);
   });
 
+  it.each([
+    ["Digit1", "!", "1"],
+    ["Digit0", ")", "0"],
+    ["Comma", "<", ","],
+    ["Period", ">", "."],
+    ["Slash", "?", "/"],
+    ["Digit2", "@", "2"],
+  ])(
+    "uses the same shifted %s binding for capture, commands and held terminal keys",
+    (code, key, base) => {
+      for (const mac of [false, true]) {
+        const init = { code, key, shiftKey: true, ctrlKey: !mac, metaKey: mac };
+        const event = new KeyboardEvent("keydown", init);
+        const binding = { key: base, primary: true, shift: true, alt: false };
+        expect(shortcutFromEvent(event, mac)).toEqual(binding);
+        expect(matchesShortcut(event, binding, mac)).toBe(true);
+        expect(matchesShortcut(event, { ...binding, shift: false }, mac)).toBe(
+          false,
+        );
+        const held = new KeyboardEvent("keydown", { ...init, repeat: true });
+        expect(shortcutClaimsKey(held, binding, mac)).toBe(true);
+        expect(matchesShortcut(held, binding, mac)).toBe(false);
+        expect(shortcutFromEvent(held, mac)).toBeUndefined();
+      }
+    },
+  );
+
+  it("prefers layout characters and leaves unrelated, composing and AltGr keys alone", () => {
+    const keydown = (key: string, code: string, shiftKey = true) =>
+      new KeyboardEvent("keydown", { key, code, shiftKey, altKey: true });
+    const binding = { key: "/", shift: true, primary: false, alt: true };
+    expect(shortcutFromEvent(keydown("/", "Digit7"), false)).toEqual(binding);
+    expect(
+      matchesShortcut(keydown("/", "Digit7"), { ...binding, key: "7" }, false),
+    ).toBe(false);
+    expect(shortcutFromEvent(keydown("?", "Slash"), false)).toEqual(binding);
+    for (const event of [
+      keydown("?", "IntlRo"),
+      keydown("?", "Slash", false),
+      keydown("Dead", "Slash"),
+      keydown("?", ""),
+      new KeyboardEvent("keydown", {
+        key: "?",
+        code: "Slash",
+        altKey: true,
+        shiftKey: true,
+        isComposing: true,
+      }),
+    ]) {
+      expect(shortcutFromEvent(event, false)).toBeUndefined();
+      expect(shortcutClaimsKey(event, binding, false)).toBe(false);
+    }
+    const altGr = keydown("?", "Slash");
+    vi.spyOn(altGr, "getModifierState").mockImplementation(
+      (k) => k === "AltGraph",
+    );
+    expect(shortcutFromEvent(altGr, false)).toBeUndefined();
+    expect(shortcutClaimsKey(altGr, binding, false)).toBe(false);
+  });
+
   it("reserves a held shortcut without executing the command again", () => {
     const event = new KeyboardEvent("keydown", { key: "F1", repeat: true });
     expect(shortcutClaimsKey(event, { key: "F1" })).toBe(true);
