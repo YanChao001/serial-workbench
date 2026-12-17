@@ -63,11 +63,12 @@ export function useLiveFieldAlarm(
     }
   }
   const background = useContext(SettingsContext)?.settings.runInBackground;
-  // 监测跨设置变更持续运行，每次提醒读取最新已提交的后台偏好。
-  const backgroundEnabled = useRef(background);
+  const trayEnabled = !!background && tray;
+  // 采样不重启，已注册的观察器读取最近提交的提醒开关。
+  const notify = useRef(trayEnabled);
   useLayoutEffect(() => {
-    backgroundEnabled.current = background;
-  }, [background]);
+    notify.current = trayEnabled;
+  }, [trayEnabled]);
   const [history, setHistory] = useState<{
     field: string;
     alarm: AlarmSnapshot;
@@ -174,13 +175,7 @@ export function useLiveFieldAlarm(
         nextTone = performance.now() + 5000;
         tone.current.play();
       }
-      if (
-        !tray ||
-        !backgroundEnabled.current ||
-        pending ||
-        performance.now() < nextNotice
-      )
-        return;
+      if (!notify.current || pending || performance.now() < nextNotice) return;
       pending = true;
       nextNotice = performance.now() + 5000;
       const update = (status: AlertStatus) => {
@@ -303,20 +298,6 @@ export function useLiveFieldAlarm(
                 : t("workbench.alarm.invalid")}
             </p>
           )}
-          {isTauri() && (
-            <label className="flex items-center gap-2">
-              <Checkbox
-                disabled={running || !background}
-                checked={!!background && tray}
-                onCheckedChange={(value) => setTray(value === true)}
-              />
-              {t(
-                background
-                  ? "workbench.alarm.tray"
-                  : "ruleTrigger.backgroundAlertEnable",
-              )}
-            </label>
-          )}
         </>
       )}
     </fieldset>
@@ -327,6 +308,20 @@ export function useLiveFieldAlarm(
       {configuration}
       {rule && (
         <div className="mt-2 grid gap-1 text-sm">
+          {isTauri() && (
+            <label className="flex w-fit items-center gap-2">
+              <Checkbox
+                disabled={!background}
+                checked={trayEnabled}
+                onCheckedChange={(value) => setTray(value === true)}
+              />
+              {t(
+                background
+                  ? "workbench.alarm.tray"
+                  : "ruleTrigger.backgroundAlertEnable",
+              )}
+            </label>
+          )}
           <label className="flex w-fit items-center gap-2">
             <Checkbox
               checked={sound}
