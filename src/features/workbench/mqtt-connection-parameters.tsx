@@ -20,6 +20,7 @@ const initial = {
   willMessage: "",
   qos: 0,
   ignoreRetained: false,
+  originTag: false,
 } satisfies Required<MqttEndpoint>;
 const quality = ["0", "1", "2"].map((value) => ({ value, label: value }));
 
@@ -45,6 +46,7 @@ export function MqttConnectionParameters({
     publishTopic,
     qos,
     ...(willTopic || willMessage ? { willTopic, willMessage } : {}),
+    ...(draft.originTag ? { originTag: true } : {}),
     ...(draft.ignoreRetained ? { ignoreRetained: true } : {}),
   };
   const invalid = attempted ? mqttEndpointIssue(params) : undefined;
@@ -62,7 +64,9 @@ export function MqttConnectionParameters({
       setAttempted(false);
     },
   });
-  function field(key: Exclude<keyof MqttEndpoint, "qos" | "ignoreRetained">) {
+  function field(
+    key: Exclude<keyof MqttEndpoint, "qos" | "ignoreRetained" | "originTag">,
+  ) {
     const issue = invalid === key;
     const label = t(`mqttConnection.${key}`);
     const message =
@@ -132,6 +136,25 @@ export function MqttConnectionParameters({
         {t("mqttConnection.ignoreRetained")}
       </label>
       {field("publishTopic")}
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          checked={draft.originTag}
+          disabled={opening}
+          aria-describedby={draft.originTag ? id + "-origin" : undefined}
+          onCheckedChange={(value) =>
+            edit({ ...draft, originTag: value === true })
+          }
+        />
+        {t("mqttConnection.originTag")}
+      </label>
+      {draft.originTag && (
+        <p
+          id={id + "-origin"}
+          className="text-sm text-muted-foreground wrap-anywhere"
+        >
+          {t("mqttConnection.originHint")}
+        </p>
+      )}
       <label className="grid min-w-0 gap-1 text-sm">
         {t("mqttConnection.qos")}
         <OptionsSelect
