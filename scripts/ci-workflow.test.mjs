@@ -734,7 +734,19 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /REFERENCES: .*inputs\.chart_only && 'chart mdf4'.*inputs\.chart_with_desktop && 'terminal chart mdf4'/,
+    /REFERENCES: .*inputs\.chart_only && 'chart mdf4 theme'.*inputs\.chart_with_desktop && 'terminal chart mdf4 theme'/,
+  );
+  assert.ok(native.includes("for reference in $REFERENCES; do"));
+  assert.ok(native.includes("examples/sign_reference_$reference$suffix"));
+  assert.ok(
+    native.includes(
+      `receipt="SWB_TEST_SIGNED_$(printf '%s' "$reference" | tr '[:lower:]' '[:upper:]')_RECEIPT"`,
+    ),
+  );
+  assert.ok(
+    native.includes(
+      'echo "$receipt=$output/signed-$reference.json" >> "$GITHUB_ENV"',
+    ),
   );
   assert.match(
     job("quality-gate"),

@@ -91,7 +91,7 @@ export async function showPluginDetails(name) {
 export async function installPlugin(
   fixture,
   selectFile = click,
-  { opensView = true } = {},
+  { opensView = true, permission } = {},
 ) {
   const field = (suffix) => $(`[role='dialog'] input[id$='-${suffix}']`);
   await navigate("/plugins");
@@ -111,15 +111,18 @@ export async function installPlugin(
     "*",
     `Signature verified · ${fixture.source}`,
   ).waitForDisplayed();
-  await trustAndEnablePlugin({ opensView });
+  await trustAndEnablePlugin({ opensView, permission });
   await closePluginDetails();
 }
 
-export async function trustAndEnablePlugin({ opensView = true } = {}) {
+export async function trustAndEnablePlugin({
+  opensView = true,
+  permission = "Read serial data",
+} = {}) {
   const trust = "Trust this plugin";
   await click(button(trust));
   const confirmation = `//*[@role='dialog' and .//*[@data-slot='dialog-title' and normalize-space()=${JSON.stringify(trust)}]]`;
-  await byText("*", "Read serial data", confirmation).waitForDisplayed();
+  await byText("*", permission, confirmation).waitForDisplayed();
   await click(byText("button", trust, confirmation));
   await $(confirmation).waitForDisplayed({ reverse: true });
   await click(button("Enable"));

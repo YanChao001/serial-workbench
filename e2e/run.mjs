@@ -297,6 +297,12 @@ try {
     : null;
   const nativeChart = chart && (nativePickers || gtkPickers || macPickers);
   const chartRecording = process.env.SWB_E2E_CHART_RECORDING;
+  const themeFixture = nativeChart
+    ? readSignedReferenceFixture(
+        process.env.SWB_TEST_SIGNED_THEME_RECEIPT,
+        "theme",
+      )
+    : null;
   const mdf4Fixture = nativeChart
     ? readSignedReferenceFixture(
         process.env.SWB_TEST_SIGNED_MDF4_RECEIPT,
@@ -360,6 +366,19 @@ try {
       JSON.stringify(inputs, null, 2),
       { flag: "wx" },
     );
+    if (themeFixture) {
+      const directory = join(artifacts, "theme-inputs");
+      mkdirSync(directory);
+      writeFileSync(
+        join(artifacts, "theme-inputs.json"),
+        JSON.stringify(
+          prepareSignedReferenceEvidence(themeFixture, directory, "theme"),
+          null,
+          2,
+        ),
+        { flag: "wx" },
+      );
+    }
     if (mdf4Fixture) {
       // AppKit can take longer to expose rows while the artifact directory grows.
       const pickerDirectory = macPickers

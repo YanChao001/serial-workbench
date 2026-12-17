@@ -180,7 +180,7 @@ jobs:
         if: ${{ !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}
         shell: bash
         env:
-          REFERENCES: ${{ inputs.chart_only && 'chart mdf4' || (inputs.chart_with_desktop && 'terminal chart mdf4' || 'terminal') }}
+          REFERENCES: ${{ inputs.chart_only && 'chart mdf4 theme' || (inputs.chart_with_desktop && 'terminal chart mdf4 theme' || 'terminal') }}
         run: |
           pnpm plugin-sdk:fixture
           seed="$(mktemp)"
@@ -313,6 +313,17 @@ jobs:
           else
             pnpm test:e2e --interactive --skip-build --chart-automated
           fi
+          shopt -s nullglob
+          themes=(artifacts/e2e/signed-chart-*/native-theme.json)
+          [[ "${#themes[@]}" == 1 ]]
+          node -e '
+            const fs = require("node:fs");
+            const read = path => JSON.parse(fs.readFileSync(path, "utf8"));
+            const theme = read(process.argv[1]);
+            const input = read(process.env.SWB_TEST_SIGNED_THEME_RECEIPT);
+            if (theme.candidate !== process.env.GITHUB_SHA || theme.archiveSha256 !== input.archiveSha256 ||
+                !theme.disabled || !theme.restored || !theme.revoked) throw Error("Missing native theme evidence");
+          ' "${themes[0]}"
 
       - name: 桌面 E2E（Linux）
         if: runner.os == 'Linux' && !inputs.chart_only && !inputs.firmware_only && !inputs.device_tls_only
