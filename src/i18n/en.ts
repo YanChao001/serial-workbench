@@ -1219,6 +1219,7 @@ export const en = {
   "workbench.historyCapacity": "Cache limit",
   "workbench.historyDisplayUsage": "Display records",
   "workbench.historySourceUsage": "Source events",
+  "workbench.historyEvicted": "Trimmed so far:",
   "workbench.historyHint":
     "Each session has two caches. Each drops its oldest data when its count or byte limit is exceeded. Only the display merges reads by idle gap and counts a send and its receipt once. Clearing the view keeps cached data. Record to keep the full history.",
   "workbench.sourceTrimmed": "Source cache trimmed",

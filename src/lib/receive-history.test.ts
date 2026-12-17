@@ -94,6 +94,12 @@ it("keeps the first source event after a half-open reader gap on clear and evict
     { preserveSource: true },
   );
   history.append([gap, loss]);
+  expect(history.usage()).toMatchObject({
+    evictedRecords: 1,
+    evictedDisplayBytes: 0,
+    evictedSourceEvents: 0,
+    evictedSourceBytes: 0,
+  });
   expect(history.removed).toEqual(cleared);
   expect(history.items()).toEqual([loss]);
   expect(history.sourceItems()).toEqual([loss]);
@@ -559,6 +565,10 @@ it("reports independent display and source usage for receipts and live limit cha
     displayBytes: 5,
     sourceEvents: 2,
     sourceBytes: 10,
+    evictedRecords: 0,
+    evictedDisplayBytes: 0,
+    evictedSourceEvents: 0,
+    evictedSourceBytes: 0,
   });
   history.append([record(3, 8, true, 0)]);
   history.setLimits({ maxRecords: 1, maxBytes: 6 });
@@ -567,8 +577,21 @@ it("reports independent display and source usage for receipts and live limit cha
     displayBytes: 6,
     sourceEvents: 1,
     sourceBytes: 6,
+    evictedRecords: 1,
+    evictedDisplayBytes: 7,
+    evictedSourceEvents: 2,
+    evictedSourceBytes: 12,
   });
   expect(initial.sourceBytes).toBe(10);
+  expect(initial.evictedDisplayBytes).toBe(0);
+  history.setLimits({ maxRecords: 10, maxBytes: 5 });
+  history.setLimits({ maxRecords: 10, maxBytes: 20 });
+  expect(history.usage()).toMatchObject({
+    evictedRecords: 1,
+    evictedDisplayBytes: 8,
+    evictedSourceEvents: 2,
+    evictedSourceBytes: 13,
+  });
 });
 
 it("publishes only valid changed limits and releases its subscriptions", () => {
