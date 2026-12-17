@@ -6,6 +6,7 @@ import manifest from "../packages/plugin-sdk/examples/reference-scpi-identity/ma
 import { register } from "../packages/plugin-sdk/examples/reference-scpi-identity/main.ts";
 
 const actionId = "swb.market.scpi-identity.inspect";
+const measureId = "swb.market.scpi-identity.measure";
 const host = { hostId: "bench", instanceEpoch: "4" };
 const session = { sessionId: "meter", sessionEpoch: "2" };
 const target = {
@@ -16,11 +17,15 @@ const target = {
 };
 const start = 9007199254740993n;
 const params = { startEventSeq: String(start), configurationRevision: "8" };
-const descriptor = manifest.contributes.actions.find(
-  (entry) => entry.actionId === actionId,
-);
+const descriptorFor = (id) =>
+  manifest.contributes.actions.find((entry) => entry.actionId === id);
 const ajv = new Ajv({ strict: false });
-const validOutput = ajv.compile(descriptor.outputSchema);
+const outputs = new Map(
+  manifest.contributes.actions.map(({ actionId, outputSchema }) => [
+    actionId,
+    ajv.compile(outputSchema),
+  ]),
+);
 const unavailable = { outcome: "unavailable" };
 
 function trace(parts, query = "*IDN?\r\n") {
@@ -55,12 +60,13 @@ function trace(parts, query = "*IDN?\r\n") {
   });
 }
 
-function reader(t) {
+function reader(t, id = actionId) {
+  const validOutput = outputs.get(id);
   const handlers = new Map();
   t.after(
     register({ actions: { register: (id, fn) => handlers.set(id, fn) } }),
   );
-  const inspect = handlers.get(actionId);
+  const inspect = handlers.get(id);
   return async (events, pageSize = 32) => {
     let cursor = 0;
     async function read(query) {
@@ -82,7 +88,7 @@ function reader(t) {
       };
     }
     const result = await inspect(
-      { ...host, target, params },
+      { ...host, actionId: id, target, params },
       { streams: { read }, signal: t.signal },
     );
     assert.ok(validOutput(result), JSON.stringify(validOutput.errors));
@@ -90,17 +96,21 @@ function reader(t) {
   };
 }
 
-test("instrument identity uses only session content.read and requires a configuration revision", () => {
+test("SCPI diagnostics use only session content.read and require a configuration revision", () => {
   assert.equal(validateNodePackageManifest(manifest), true);
   assert.equal(manifest.id, "swb.market.scpi-identity");
   assert.deepEqual(manifest.permissions.hostApi, [
     { permissions: ["content.read"], targetKinds: ["session"] },
   ]);
-  assert.deepEqual(descriptor.permissions, ["content.read"]);
-  assert.deepEqual(descriptor.targetKinds, ["session"]);
-  const validInput = ajv.compile(descriptor.inputSchema);
-  assert.ok(validInput(params));
-  assert.equal(validInput({ startEventSeq: params.startEventSeq }), false);
+  assert.equal(manifest.version, "0.2.0");
+  for (const id of [actionId, measureId]) {
+    const descriptor = descriptorFor(id);
+    assert.deepEqual(descriptor.permissions, ["content.read"]);
+    assert.deepEqual(descriptor.targetKinds, ["session"]);
+    const validInput = ajv.compile(descriptor.inputSchema);
+    assert.ok(validInput(params));
+    assert.equal(validInput({ startEventSeq: params.startEventSeq }), false);
+  }
 });
 
 test("reads the first four-field reply over page and CRLF boundaries with exact event IDs", async (t) => {
@@ -198,4 +208,86 @@ test("limits device text to one complete printable line, 128 bytes per field and
     await inspect(trace([...Array(31).fill("A"), ",B,C,D\n"]), 1),
     unavailable,
   );
+});
+
+test("DC measurements keep the instrument's precision and exact source range", async (t) => {
+  const measure = reader(t, measureId);
+  for (const [query, quantity, reading] of [
+    ["MEAS:VOLT:DC?\n", "voltage", "+005.02000E+00"],
+    [":measure:current:dc?\r\n", "current", "-1.500e-03"],
+    ["MeAs:VoLtAgE:Dc?\n", "voltage", "-0"],
+    [":MEASURE:CURR:DC?\n", "current", "0." + "1".repeat(46)],
+  ]) {
+    const events = trace(
+      ["  " + reading.slice(0, 1), reading.slice(1) + "  \r", "\n9.2\n"],
+      query,
+    );
+    assert.deepEqual(await measure(events, 1), {
+      outcome: "measured",
+      quantity,
+      reading,
+      firstRxSeq: String(start + 1n),
+      lastRxSeq: String(start + 3n),
+    });
+  }
+});
+
+test("require a single explicit DC measurement query and one finite scalar reply", async (t) => {
+  const measure = reader(t, measureId);
+  for (const query of [
+    "*IDN?\n",
+    "VOLT?\n",
+    "MEAS:VOLT?\n",
+    "MEAS:CURR:AC?\n",
+    "MEAS:VOLT:DC? 10\n",
+    "MEAS:VOLT:DC?;READ?\n",
+    "MEAS:VOLT:DC?\nMEAS:CURR:DC?\n",
+    "MEAS:VOLT:DC?",
+    "MEASU:VOLT:DC?\n",
+  ]) {
+    assert.deepEqual(
+      await measure(trace(["1.0\n"], query)),
+      unavailable,
+      query,
+    );
+  }
+  const query = "MEAS:CURR:DC?\r\n";
+  for (const line of [
+    "1.0",
+    "1.0A\n",
+    "1.0,2.0\n",
+    "NaN\n",
+    "Infinity\n",
+    "1e999\n",
+    "1e-999\n",
+    "9.9e37\n",
+    "-9.91E+37\n",
+    "0." + "1".repeat(47) + "\n",
+    "0x10\n",
+    "1.0\0\n",
+    "  \r\n",
+    "1e\n",
+    "bad\n3.2\n",
+  ]) {
+    assert.deepEqual(await measure(trace([line], query)), unavailable, line);
+  }
+  assert.deepEqual(await reader(t)(trace(["A,B,C,D\n"], query)), unavailable);
+});
+
+test("never associate DC readings with partial writes or a changed exchange", async (t) => {
+  const measure = reader(t, measureId);
+  const sample = () => trace(["5.", "01\n"], "MEAS:VOLT:DC?\n");
+  const partial = sample();
+  partial[0].payload.outcome = "partial";
+  assert.deepEqual(await measure(partial), unavailable);
+  for (const change of [
+    { kind: "gap" },
+    { kind: "tx" },
+    { sessionEpoch: "3" },
+    { configurationRevision: "9" },
+  ]) {
+    const events = sample();
+    Object.assign(events[2], change);
+    assert.deepEqual(await measure(events, 1), unavailable);
+  }
 });
