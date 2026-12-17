@@ -288,8 +288,9 @@ export const zhCN = {
   "plugins.disable": "停用",
   "plugins.retryActivation": "重新启动插件",
   "plugins.uninstall": "卸载",
-  "plugins.uninstallBusy":
-    "Host 正忙，请稍后重试卸载。若插件仍被占用，请停用该插件，保存工作并重启 Host 后再卸载。",
+  "plugins.uninstallBusy": "Host 正忙，请稍后重试卸载。",
+  "plugins.uninstallLoaded":
+    "运行时仍在使用该插件。请先停用插件，保存工作并重启 Host 后再卸载。",
   "plugins.uninstallDescription": "插件会停止运行，并从这台电脑上移除。",
   "plugins.starting": "正在启动插件…",
   "plugins.stopping": "正在停止插件…",

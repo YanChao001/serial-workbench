@@ -295,7 +295,22 @@ pub(super) fn redact_error_details(operation: &mut Operation) {
                 ("capture.start", "file") | ("lan.recording.start", "session")
             )
             && error.details.as_deref().is_some_and(public_capture_queue);
-        if !public_open_detail && !open_conflict && !peer_position && !capture_queue {
+        let loaded_plugin = operation.owner.kind == OwnerKind::Host
+            && operation.action_id.as_str() == "node.packages.uninstall"
+            && operation.target.kind.as_str() == "host"
+            && operation.target.id == operation.target.host_id
+            && operation.target.host_id == operation.execution_host_id
+            && operation.state == OperationState::Failed
+            && operation.result.is_none()
+            && error.code == "HOST_BUSY"
+            && error.retryable
+            && error.details.as_deref().is_some_and(|details| {
+                details.len() == 2
+                    && matches!(details.get("component"), Some(JsonValue::String(value)) if value == "nodePackage")
+                    && matches!(details.get("reason"), Some(JsonValue::String(value)) if value == "installationCodeStillLoaded")
+            });
+        if !(public_open_detail || open_conflict || peer_position || capture_queue || loaded_plugin)
+        {
             error.details = None;
         }
     }

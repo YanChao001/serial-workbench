@@ -159,6 +159,22 @@ async fn native_node_uninstall_shared_proof_preserves_q_and_distinguishes_curren
         let accepted = fixture.invoke(&fixture.client, busy_call.clone()).await;
         let busy = fixture.wait(&fixture.client, &accepted.operation_id).await;
         assert_failed(&busy, "HOST_BUSY");
+        let public = json!({"component":"nodePackage","reason":"installationCodeStillLoaded"});
+        assert_eq!(json!(busy.error.as_ref().unwrap().details), public);
+        for details in [
+            json!({"component":"nodePackage","reason":"nodeOwner"}),
+            json!({"component":"nodePackage","reason":"installationCodeStillLoaded","path":"private"}),
+            json!({"component":"other","reason":"installationCodeStillLoaded"}),
+        ] {
+            let mut other = busy.clone();
+            other.error.as_mut().unwrap().details = Some(serde_json::from_value(details).unwrap());
+            crate::dispatch::operation_inspection::redact_error_details(&mut other);
+            assert!(other.error.unwrap().details.is_none());
+        }
+        let mut unrelated = busy.clone();
+        unrelated.action_id = id("node.packages.install");
+        crate::dispatch::operation_inspection::redact_error_details(&mut unrelated);
+        assert!(unrelated.error.unwrap().details.is_none());
         let held = current_installation(&fixture).await;
         assert_eq!(held.record, old.record);
         assert_eq!(held.revision, old.revision);

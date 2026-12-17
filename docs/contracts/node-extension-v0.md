@@ -196,6 +196,8 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 `node.packages.uninstall` 是Host上的 `plugins.manage` 动作，输入复用 `{id,archiveSha256}`，Call携带安装文档expectedRevision。它先完成真实停用，再移除精确当前安装记录、代码对象及该对象的缓存归档/验证材料；私有数据、用户注册的原始ZIP、旧升级对象及未提交/失败暂存证据保留。来源认可、执行信任或代码仍能通过验签不是卸载前提，路径安全及未来格式保护仍生效。共享Node仍持目标对象证明且有其他活动包时，停用前返回可重试HOST_BUSY，保留其他包及目标的运行状态；休眠新对象不因同包旧对象仍被持有而被误挡。
 
+仅当 Host 自有的 `node.packages.uninstall` 在本 Host 目标上失败、无结果且返回可重试的 `HOST_BUSY` 时，查询和同键重放可保留精确的 `{"component":"nodePackage","reason":"installationCodeStillLoaded"}`。该标记说明运行时仍持有目标代码。其他繁忙原因或带额外字段的诊断仍隐藏，客户端只建议稍后重试。
+
 卸载返回 `node_package_uninstalled` 的 `{revision,id,archiveSha256}`，表示安装记录移除已提交；只有物理清理完成后Operation才Succeeded。迟到取消不回滚已提交事实；清理仍受原截止时刻约束，失败时保留已提交回执、错误及待恢复材料，不能声称代码已全部清理。准备阶段使用受限恢复记录和无覆盖隔离移动，明确未提交的CAS失败恢复原路径；提交结果无法确认时保留Unknown及隔离证据。启动及下一次包效果在原预算内恢复，不能因旧回执重放再次删除或影响后来重装的新对象。无法从当前有效安装文档和恢复记录证明提交状态时保留原件并拒绝该Node效果，不阻断Host基础串口能力。
 
 `node.packages.runtime` 是 Host 上要求 `metadata.read` 的查询，输入 `{id}`；返回 `node_package_runtime` 的 `{id,phase,generation,archiveSha256?,error?}`。phase 为 `inactive | starting | active | stopping | failed`，generation 是当前 Host 内实际后台启动代次，未启动为0。错误不包含私有路径或stderr。运行状态不等于持久 enabled，内容摘要绑定该次运行所选内容；控制任务进行时仍可读取阶段。Host关停等待真实进程退出与管道读写者结束，退出未确认必须保留清理失败，不能因消费句柄或线程panic变成成功。

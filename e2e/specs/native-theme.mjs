@@ -185,6 +185,10 @@ export async function verifyNativeTheme(directory) {
       removed.state === "failed" && removed.error?.code === "HOST_BUSY";
     if (busy) {
       assert.equal(removed.error.retryable, true);
+      assert.deepEqual(removed.error.details, {
+        component: "nodePackage",
+        reason: "installationCodeStillLoaded",
+      });
       assert.equal(removed.result, undefined);
       const plugins = await hostQuery("node.packages.list", "host", undefined, {
         pageSize: "100",
