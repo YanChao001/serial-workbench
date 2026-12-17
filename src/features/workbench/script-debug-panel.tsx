@@ -21,6 +21,9 @@ import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
 import type { HostContextValue } from "@/providers/host-context";
 
+// Host 的调试快照使用 UTF-16 计量变量名。
+const maxWatchNameLength = 96;
+
 type DebugScope = { id: string };
 type DebugWatch = {
   scope: DebugScope;
@@ -178,7 +181,7 @@ export function useScriptDebug(
       const names = known.names ?? [];
       if (names.includes(name))
         return { ...known, names: names.filter((item) => item !== name) };
-      if (!snapshot.variables.some((item) => item.name === name)) return known;
+      if (!name.trim() || name.length > maxWatchNameLength) return known;
       return { ...known, names: [...names, name] };
     });
   }
@@ -346,17 +349,11 @@ export function ScriptDebugDetails({
           <h3 id={id + "-variables"} className="text-sm font-medium">
             {t("scriptDebug.variables")}
           </h3>
-          {pause.variables.length ? (
-            <FrameVariables
-              key={pause.revision}
-              variables={pause.variables}
-              variablesWatch={variablesWatch}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {t("scriptDebug.noVariables")}
-            </p>
-          )}
+          <FrameVariables
+            key={pause.revision}
+            variables={pause.variables}
+            variablesWatch={variablesWatch}
+          />
         </section>
       </div>
       {variablesWatch.names.length > 0 && (
@@ -418,7 +415,8 @@ function FrameVariables({
 }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
-  const query = filter.trim().toLowerCase();
+  const exactName = filter.trim();
+  const query = exactName.toLowerCase();
   const matches = query
     ? variables.filter(({ name }) => name.toLowerCase().includes(query))
     : variables;
@@ -442,6 +440,23 @@ function FrameVariables({
           {matches.length} / {variables.length}
         </span>
       </div>
+      {exactName &&
+        !matches.some(({ name }) => name === exactName) &&
+        (exactName.length > maxWatchNameLength ? (
+          <p className="text-xs text-muted-foreground">
+            {t("scriptDebug.watchTooLong", { limit: maxWatchNameLength })}
+          </p>
+        ) : (
+          <label className="flex min-w-0 items-start gap-1 text-xs">
+            <Checkbox
+              checked={variablesWatch.names.includes(exactName)}
+              onCheckedChange={() => variablesWatch.toggleName(exactName)}
+            />
+            <span className="min-w-0 wrap-anywhere">
+              {t("scriptDebug.watchExact", { name: exactName })}
+            </span>
+          </label>
+        ))}
       {matches.length ? (
         <dl className="max-h-40 min-w-0 space-y-1 overflow-y-auto font-mono text-xs">
           {matches.map((variable, index) => {
@@ -473,7 +488,11 @@ function FrameVariables({
         </dl>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {t("scriptDebug.noMatchingVariables")}
+          {t(
+            variables.length
+              ? "scriptDebug.noMatchingVariables"
+              : "scriptDebug.noVariables",
+          )}
         </p>
       )}
     </>

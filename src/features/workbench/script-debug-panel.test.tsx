@@ -86,6 +86,38 @@ it("keeps only watched names across steps and drops them on operation change", a
   expect(result.current.names).toEqual([]);
 });
 
+it("watches exact future names even in empty frames without evaluating them", async () => {
+  const { rpc, result } = observe();
+  rpc.mockResolvedValue({
+    kind: "snapshot",
+    snapshot: {
+      phase: "paused",
+      revision: "2",
+      selectedFrame: 0,
+      frames: [{ name: "run", line: 1, column: 1 }],
+      variables: [],
+    },
+  });
+  await advance(200);
+  const calls = rpc.mock.calls.length;
+  act(() => {
+    for (const name of [
+      " ",
+      "x".repeat(97),
+      "next",
+      "Next",
+      "f()",
+      "x".repeat(96),
+    ])
+      result.current.toggleName(name);
+  });
+  expect(result.current.names).toEqual(["next", "Next", "f()", "x".repeat(96)]);
+  expect(rpc).toHaveBeenCalledTimes(calls);
+  rpc.mockRejectedValue({ code: "PERMISSION_DENIED" });
+  await advance(200);
+  expect(result.current.names).toEqual([]);
+});
+
 it("starts each operation immediately and keeps transient failures responsive", async () => {
   const { rpc, rerender } = observe();
   await advance(400);
