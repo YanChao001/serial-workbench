@@ -81,7 +81,9 @@ assert.deepEqual(retry, first);
 assert.equal(first.method, "POST");
 assert.equal(first.path, "/rx");
 assert.equal(first.key, createHash("sha256").update(first.body).digest("hex"));
-const { events } = JSON.parse(first.body.toString("utf8"));
+const { events, instanceEpoch } = JSON.parse(first.body.toString("utf8"));
+assert.equal(typeof instanceEpoch, "string");
+assert.match(instanceEpoch, /^[0-9]+$/);
 const received = Buffer.concat(
   events.map(({ bytesBase64 }) => Buffer.from(bytesBase64, "base64")),
 );

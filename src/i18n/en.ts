@@ -4730,6 +4730,8 @@ export const en = {
   "httpPush.failed":
     "HTTP {status} · {attempts} attempts. Cursor unchanged. Check the receiver before retrying.",
   "httpPush.busy": "Another push is in progress. This batch was not queued.",
+  "httpPush.retryGap":
+    "Source changed after a send attempt. Retries stopped and cursor unchanged. Attempts: {attempts}. Check the receiver for Idempotency-Key {key} before previewing again.",
   "httpPush.gap": "Source changed or has a gap. Check the cursor and receiver.",
   "httpPush.unknown":
     "Delivery unconfirmed. Check the endpoint, permissions and task before resending.",

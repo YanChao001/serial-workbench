@@ -10,7 +10,7 @@ const previewId = "swb.market.http-push.preview";
 const batch = { endEventSeq: "3", sha256: "a".repeat(64), byteCount: 3 };
 
 function receipt(
-  outcome: "preview" | "delivered" | "failed" | "noResponse" | "empty",
+  outcome: "preview" | "delivered" | "failed" | "noResponse" | "empty" | "gap",
   cursor = "1",
 ) {
   const [attempts, status] = {
@@ -18,6 +18,7 @@ function receipt(
     preview: [0, 0],
     delivered: [1, 204],
     failed: [2, 503],
+    gap: [1, 503],
     noResponse: [2, 0],
   }[outcome];
   const bytes = Buffer.from(
@@ -83,7 +84,7 @@ async function openPush(page: Page, language: "zh" | "en") {
     (entry) => entry.actionId === previewId,
   );
   if (!action || !preview) throw new Error("Missing HTTP push actions");
-  expect(manifest.version).toBe("0.2.0");
+  expect(manifest.version).toBe("0.3.0");
   const archiveSha256 = "e".repeat(64);
   const verifiedSource = {
     source: "Workbench",
@@ -257,6 +258,33 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(send).toBeDisabled();
   await expect(panel).not.toContainText("More events follow this batch");
   expect(await calls()).toEqual([preview, post, post, post]);
+});
+
+test("a retry gap retires consent but preserves the sent batch key for reconciliation", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await panel.getByLabel("Retries").fill("1");
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  await preview.click();
+  const consent = panel.getByRole("checkbox");
+  await consent.check();
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("gap"),
+  );
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  await send.click();
+  const status = panel.getByRole("status");
+  await expect(status).toContainText("Retries stopped");
+  await expect(status).toContainText("Idempotency-Key " + batch.sha256);
+  await expect(panel.getByLabel("First event")).toHaveValue("1");
+  await expect(consent).toBeDisabled();
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await expect(preview).toBeEnabled();
+  expect(await pushCalls(page)).toHaveLength(2);
 });
 
 test("preview skips non-RX pages and requires consent for the first RX page", async ({
