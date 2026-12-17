@@ -4319,6 +4319,8 @@ export const zhCN = {
   "httpPush.failed":
     "HTTP {status} · 请求 {attempts} 次。游标未推进，请核对接收端后再重试。",
   "httpPush.busy": "已有推送任务，本批未排队。",
+  "httpPush.retryGap":
+    "已尝试发送 {attempts} 次，来源变化，已停止重试。游标未变。重新预览前请向接收端核对幂等键 {key}。",
   "httpPush.gap": "来源变化或存在缺口，请核对游标和接收端。",
   "httpPush.unknown": "未确认送达。再次发送前请核对目标、权限和任务结果。",
   "espTrace.title": "ESP 崩溃记录",

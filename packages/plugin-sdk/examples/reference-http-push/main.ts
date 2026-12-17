@@ -126,6 +126,7 @@ export const register: NodeRegister = (context) => {
         receipt.rxCount = events.length;
         const body = JSON.stringify({
           hostId,
+          instanceEpoch,
           sessionId,
           sessionEpoch,
           events,
@@ -152,7 +153,10 @@ export const register: NodeRegister = (context) => {
             // Check the original grant and retained page again before resending.
             const current = await read(page.events.length);
             task.signal.throwIfAborted();
-            if (JSON.stringify(current.events) !== JSON.stringify(page.events))
+            if (
+              current.nextEventSeq !== page.nextEventSeq ||
+              JSON.stringify(current.events) !== JSON.stringify(page.events)
+            )
               return gap();
           }
           receipt.attempts++;

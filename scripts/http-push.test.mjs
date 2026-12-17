@@ -97,6 +97,7 @@ function adapter(t, endpoint) {
     read = async () => page,
     signal = t.signal,
     retries = 1,
+    instanceEpoch = host.instanceEpoch,
     preview = false,
     batch,
   } = {}) => {
@@ -104,7 +105,7 @@ function adapter(t, endpoint) {
     if (!preview) params.retries = retries;
     if (batch !== undefined) params.batch = batch;
     const result = await (preview ? previewPage : post)(
-      { ...host, target, params },
+      { ...host, instanceEpoch, target, params },
       { streams: { read }, signal },
     );
     const validate = preview ? validPreview : validOutput;
@@ -112,6 +113,51 @@ function adapter(t, endpoint) {
     return result;
   };
 }
+
+test("another Host instance cannot reuse confirmation even when all RX bytes and session IDs repeat", async (t) => {
+  const { url, requests } = await receiver(t, (res) =>
+    res.writeHead(204).end(),
+  );
+  const push = adapter(t, url);
+  const { batch } = await push({ preview: true });
+  const instanceEpoch = "9007199254740993";
+  const restarted = {
+    instanceEpoch,
+    read: async () => ({
+      ...page,
+      events: page.events.map((event) => ({ ...event, instanceEpoch })),
+    }),
+  };
+  const stale = await push({ ...restarted, batch });
+  assert.equal(stale.outcome, "gap");
+  assert.equal(stale.nextEventSeq, "1");
+  assert.equal(stale.attempts, 0);
+  const fresh = await push({ ...restarted, preview: true });
+  assert.notEqual(fresh.batch.sha256, batch.sha256);
+  assert.equal(requests.length, 0);
+  assert.equal(
+    (await push({ ...restarted, batch: fresh.batch })).outcome,
+    "delivered",
+  );
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].key, fresh.batch.sha256);
+  assert.equal(JSON.parse(requests[0].body).instanceEpoch, instanceEpoch);
+});
+
+test("a changed cursor on a retry cannot silently consume the original page", async (t) => {
+  const { url, requests } = await receiver(t, (res) =>
+    res.writeHead(503).end(),
+  );
+  const push = adapter(t, url);
+  let reads = 0;
+  const result = await push({
+    read: async () => (++reads === 1 ? page : { ...page, nextEventSeq: "4" }),
+  });
+  assert.equal(result.outcome, "gap");
+  assert.equal(result.attempts, 1);
+  assert.equal(result.nextEventSeq, "1");
+  assert.equal(requests.length, 1);
+});
 
 test("preview does not send and manual retries exclude newly arrived RX", async (t) => {
   const { url, requests } = await receiver(t, (res, count) =>
@@ -131,6 +177,7 @@ test("preview does not send and manual retries exclude newly arrived RX", async 
     };
   };
   const body = JSON.stringify({
+    ...host,
     ...scope,
     events: [{ eventSeq: "1", ...rx.payload }],
   });
@@ -281,6 +328,7 @@ test("HTTP push retries the same RX-only batch and key after a 503", async (t) =
   assert.ok(requests[0].key);
   assert.deepEqual(requests[1], requests[0]);
   assert.deepEqual(JSON.parse(requests[0].body), {
+    ...host,
     ...scope,
     events: [{ eventSeq: "1", ...rx.payload }],
   });

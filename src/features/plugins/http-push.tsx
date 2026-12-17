@@ -231,9 +231,15 @@ function PushForm({
             ? t("httpPush.noResponse", { attempts })
             : t("httpPush.failed", { status, attempts }),
         );
-      else if (outcome === "busy" || outcome === "gap") {
-        if (outcome === "gap") setPreview(undefined);
-        setMessage(t(outcome === "busy" ? "httpPush.busy" : "httpPush.gap"));
+      else if (outcome === "busy" && !attempts && nextEventSeq === cursor)
+        setMessage(t("httpPush.busy"));
+      else if (outcome === "gap" && nextEventSeq === cursor) {
+        setPreview(undefined);
+        setMessage(
+          attempts
+            ? t("httpPush.retryGap", { attempts, key: preview.batch.sha256 })
+            : t("httpPush.gap"),
+        );
       } else throw new Error();
     } catch {
       if (!owner.signal.aborted)
