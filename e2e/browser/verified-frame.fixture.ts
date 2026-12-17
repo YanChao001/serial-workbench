@@ -18,12 +18,14 @@ export async function openVerifiedFrame(
     prepareWorkspace,
     workspace,
     fixedOnly,
+    additionalActions = [],
     plugin,
   }: {
     script?: ActionSpec;
     prepareWorkspace?: () => Promise<void>;
     workspace?: WorkspaceDocument;
     fixedOnly?: boolean;
+    additionalActions?: ActionSpec[];
     plugin?: Parameters<typeof seedWorkbenchFixture>[1]["plugin"];
   } = {},
 ) {
@@ -95,7 +97,10 @@ export async function openVerifiedFrame(
     framing: {
       action,
       page: anchorPage(fileRef.id, 3, 0, bytes),
-      additionalActions: plugin?.installation.manifest.contributes.actions,
+      additionalActions: [
+        ...(plugin?.installation.manifest.contributes.actions ?? []),
+        ...additionalActions,
+      ],
       dependencies: plugin && [
         {
           id: plugin.installation.manifest.id,

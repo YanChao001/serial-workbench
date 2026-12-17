@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { on, once } from "node:events";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
@@ -182,6 +186,35 @@ test(
     assert.deepEqual(await exited, [0]);
   },
 );
+
+test("generated TypeScript codecs compile against the public SDK", async (t) => {
+  // Resolve workspace imports exactly as an SDK consumer inside this checkout.
+  await mkdir(".cache", { recursive: true });
+  const dir = await mkdtemp(".cache/frame-codec-");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(resolve(dir, "codec.ts"), frameCodecSource("ts"));
+  await writeFile(
+    resolve(dir, "selected.ts"),
+    sessionFrameSource("ts", "A5 01 02 00 A6", true),
+  );
+  await writeFile(
+    resolve(dir, "tsconfig.json"),
+    JSON.stringify({
+      extends: "../../tsconfig.node.json",
+      include: ["codec.ts", "selected.ts"],
+    }),
+  );
+  execFileSync(
+    process.execPath,
+    [
+      fileURLToPath(import.meta.resolve("typescript/bin/tsc")),
+      "--project",
+      dir,
+      "--noEmit",
+    ],
+    { stdio: "inherit" },
+  );
+});
 
 for (const language of ["js", "ts"]) {
   test(

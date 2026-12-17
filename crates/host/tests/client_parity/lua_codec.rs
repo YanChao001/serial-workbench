@@ -49,5 +49,17 @@ async fn check_codec(name: &str) {
         convert("decode", bytes).await,
         json!({"status":"ok","bytesBase64":"AP+A"})
     );
+    // 帧头计入输出上限，完整帧再作为解码输入，核对两个方向的边界。
+    let payload: Vec<u8> = (0..=255).cycle().take(16 * 1024 - 1).collect();
+    let encoded = STANDARD.encode(&payload);
+    let mut full = vec![0xaa];
+    full.extend_from_slice(&payload);
+    let wire = STANDARD.encode(full);
+    let result = convert("encode", &encoded).await;
+    assert_eq!(result["status"], "ok");
+    assert_eq!(result["bytesBase64"], wire);
+    let result = convert("decode", &wire).await;
+    assert_eq!(result["status"], "ok");
+    assert_eq!(result["bytesBase64"], encoded);
     let _profile = fixture.finish().await;
 }
