@@ -23,7 +23,13 @@ export type LoopbackSeries = {
     stopOnBitError: boolean;
   };
   rows: Round[];
-  stopReason?: "bit_errors";
+  stopReason?:
+    | "bit_errors"
+    | "user_stop"
+    | "access_lost"
+    | "session_changed"
+    | "round_interrupted"
+    | "round_unverified";
   interruptedRound?: Round & {
     outcome: string;
     confirmedFrames: number;
