@@ -497,7 +497,29 @@ async fn signed_transport(scenario: TransportScenario) {
                 );
                 assert_eq!(package_list(&manager, &host_target).await, before);
                 assert_eq!(before.revision, revoked.revision);
-                let (restored_device, _) = reinstall(before).await;
+                // Reinstall stops all providers to release the shared runtime. Restore only
+                // the exact TCP archive previously used by this isolated bridge fixture.
+                let tcp = before
+                    .packages
+                    .iter()
+                    .find(|package| package.enabled && package.id.as_str() == "swb.builtin.tcp")
+                    .map(|package| package.archive_sha256.clone());
+                let (restored_device, restored) = reinstall(before).await;
+                if mqtt_tagged() {
+                    let digest = tcp.expect("First bridge must have an enabled TCP provider");
+                    let enabled = package_change(
+                        &manager,
+                        &host_target,
+                        "node.packages.setEnabled",
+                        json!({"id":"swb.builtin.tcp","archiveSha256":digest,"enabled":true}),
+                        restored.revision,
+                    )
+                    .await;
+                    assert!(enabled.package.enabled);
+                    assert_eq!(enabled.package.archive_sha256, digest);
+                    let tcp = active_runtime(&manager, &host_target, "swb.builtin.tcp").await;
+                    assert_eq!(tcp.archive_sha256.as_ref(), Some(&digest));
+                }
                 let next = check_mqtt(
                     &admin,
                     &client,
@@ -1361,6 +1383,10 @@ async fn assert_stale_tx(client: &HostClient, session: &Target) {
     );
 }
 
+fn mqtt_tagged() -> bool {
+    std::env::var("SWB_TEST_MQTT_ORIGIN_TAG").as_deref() == Ok("1")
+}
+
 async fn bridge_state(admin: &HostClient, params: SerialBridgeParams) -> SerialBridgeState {
     let RpcResult::SerialBridge(status) = success(
         admin
@@ -1431,7 +1457,7 @@ async fn check_mqtt(
     device: &Target,
 ) -> Target {
     let url = std::env::var("SWB_MQTT_URL").expect("Set the loopback broker URL");
-    let tagged = std::env::var("SWB_TEST_MQTT_ORIGIN_TAG").as_deref() == Ok("1");
+    let tagged = mqtt_tagged();
     let endpoint: SocketAddr = url
         .strip_prefix("mqtts://")
         .or_else(|| url.strip_prefix("mqtt://"))
