@@ -360,10 +360,8 @@ for (const action of [
 test("workspace menu returns keyboard focus after closing other views and all views", async ({
   page,
 }) => {
-  const { tabs } = await openViewCommands(page);
-  await page
-    .getByRole("button", { name: "New view", exact: true })
-    .press("Enter");
+  const { tabs, command } = await openViewCommands(page);
+  await command("New view");
   await expect(tabs.nth(1)).toBeFocused();
   const menu = page.getByRole("button", {
     name: "Workspace menu",

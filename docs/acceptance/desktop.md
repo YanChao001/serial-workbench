@@ -113,6 +113,8 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 为「上一个视图」设置 Ctrl+Shift+1（macOS 用 ⌘ 代替 Ctrl）。在 ANSI 键盘发送区按下组合键，即使键盘报告 `!`，也应切换视图且不发送字节。再给「下一个视图」录入同一组合，应提示冲突并禁止保存。用 Shift 加逗号、句点、斜杠和主修饰键复查。当前布局产生的可绑定字符优先，组合输入和 AltGr 不触发命令。
 
+从标签栏聚焦「新建视图」，连续按 Enter 新建八次，每次焦点都留在按钮上，最新标签滚入可见区。用 `e2e/browser/workbench.spec.ts` 的 `overflowing tab strip` 用例复验。
+
 从发送草稿按 Ctrl+K 新建视图，焦点应落在新标签。关闭当前视图后聚焦相邻标签，关闭其他视图后聚焦保留的标签。关闭最后一个或全部视图后聚焦设备选择器。再从工作区菜单用 Enter 关闭其他或全部视图，核对同样的焦点落点。用 `pnpm test:ui e2e/browser/workbench-command-search.spec.ts e2e/browser/workspace-workflow.spec.ts --workers=1` 复验。
 
 ## 桌面诊断包（DIAG-06）
