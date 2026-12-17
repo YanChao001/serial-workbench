@@ -549,6 +549,46 @@ export async function checkTrayHiddenGlobalSend(receipt, press) {
 }
 
 export function workbenchChecks() {
+  it("guides the first port refresh on the local OS without opening a session", async () => {
+    await openDeepLink("/");
+    const checkNoSessions = async () => {
+      const scopes = await hostQuery("state.scopes", "host");
+      assert.equal(scopes.kind, "scopes");
+      assert.equal(sessionScopes(scopes.value.scopes).length, 0);
+    };
+    await $("button[aria-label='Workspace menu']").waitForDisplayed();
+    await checkNoSessions();
+    await openTool("Devices");
+    await click(dialogButton("Online devices"));
+    const guide =
+      "//*[@role='dialog']//details[summary[normalize-space()='Missing serial port?']]";
+    await click($(guide + "/summary"));
+    const expected = {
+      win32: ["Windows", "Device Manager", "Windows Update"],
+      darwin: ["macOS", "System Information", "Privacy & Security"],
+      linux: ["Linux", "id -nG", "dialout", "uucp"],
+    }[process.platform];
+    assert.ok(expected, process.platform);
+    const [system, ...instructions] = expected;
+    const picker = $(guide + "//*[@role='combobox']");
+    await picker.waitForDisplayed();
+    await browser.waitUntil(
+      async () => (await picker.getText()).trim() === system,
+    );
+    const steps = await $(guide + "//ol").getText();
+    for (const text of instructions) assert.ok(steps.includes(text), text);
+    await click(byText("button", "Refresh devices", guide));
+    const status = $(guide + "//*[@role='status']");
+    await browser.waitUntil(async () =>
+      /^(No serial ports found\.|Serial ports available: [1-9]\d*\.)/.test(
+        (await status.getText()).trim(),
+      ),
+    );
+    await checkNoSessions();
+    await browser.keys(Key.Escape);
+    await $("[role=dialog]").waitForExist({ reverse: true });
+  });
+
   it("edits and clones saved views through the real workspace menu and preserves independent drafts", async () => {
     await openDeepLink("/");
     await openVirtual();
