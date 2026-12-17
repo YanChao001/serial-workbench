@@ -24,6 +24,10 @@ import { createAlarmTone } from "./alarm-tone";
 
 type AlertStatus = "requesting" | "submitted" | "skipped" | "unavailable";
 
+type TrayOutcome =
+  | { trayNotification: AlertStatus }
+  | { traySuppression: "coalesced" | "pending" | "cooldown" };
+
 export function useLiveFieldAlarm(
   fields: readonly string[],
   running: boolean,
@@ -76,7 +80,7 @@ export function useLiveFieldAlarm(
     threshold: NonNullable<typeof rule>;
     unit?: string;
   }>();
-  const [alerts, setAlerts] = useState<ReadonlyMap<number, AlertStatus>>(
+  const [alerts, setAlerts] = useState<ReadonlyMap<number, TrayOutcome>>(
     () => new Map(),
   );
   const rule = enabled
@@ -128,7 +132,7 @@ export function useLiveFieldAlarm(
             dropped,
             events: [...alarm.events].reverse().map((event) => ({
               ...event,
-              trayNotification: alerts.get(event.index),
+              ...alerts.get(event.index),
             })),
           },
           null,
@@ -169,29 +173,52 @@ export function useLiveFieldAlarm(
         threshold: rule,
         unit: channels.find((c) => c.id === rule.field)?.unit,
       });
-      const raised = alarm.events.slice(0, count).find((event) => event.active);
+      const triggers = alarm.events
+        .slice(0, count)
+        .filter((event) => event.active);
+      const raised = triggers[0];
       if (!raised) return;
       if (tone.current && !document.hidden && performance.now() >= nextTone) {
         nextTone = performance.now() + 5000;
         tone.current.play();
       }
-      if (!notify.current || pending || performance.now() < nextNotice) return;
+      if (!notify.current) return;
+      const now = performance.now();
+      const reason = pending
+        ? "pending"
+        : now < nextNotice
+          ? "cooldown"
+          : undefined;
+      setAlerts((previous) => {
+        const next = new Map<number, TrayOutcome>();
+        for (const event of alarm.events) {
+          const prior = previous.get(event.index);
+          if (prior) next.set(event.index, prior);
+        }
+        for (const event of triggers) {
+          if (event !== raised)
+            next.set(event.index, { traySuppression: "coalesced" });
+        }
+        next.set(
+          raised.index,
+          reason
+            ? { traySuppression: reason }
+            : { trayNotification: "requesting" },
+        );
+        return next;
+      });
+      if (reason) return;
       pending = true;
-      nextNotice = performance.now() + 5000;
-      const update = (status: AlertStatus) => {
+      nextNotice = now + 5000;
+      const update = (trayNotification: AlertStatus) => {
         if (signal.aborted) return;
-        // 同一时刻只允许一条在途请求，下一次请求仅继承仍在事件窗口内的回执。
-        setAlerts((previous) => {
-          const next = new Map<number, AlertStatus>();
-          for (const event of alarm.events) {
-            const prior = previous.get(event.index);
-            if (prior) next.set(event.index, prior);
-          }
-          next.set(raised.index, status);
-          return next;
-        });
+        // 在途期间可能已记录新的报警，只更新仍留存的原帧。
+        setAlerts((previous) =>
+          previous.has(raised.index)
+            ? new Map(previous).set(raised.index, { trayNotification })
+            : previous,
+        );
       };
-      update("requesting");
       void presentBackgroundRuleAlert(label(rule.field, raised))
         .then(
           (submitted) => {
@@ -344,9 +371,14 @@ export function useLiveFieldAlarm(
     </>
   );
   function notificationResult(index: number) {
-    const status = alerts.get(index);
-    if (!status || (!running && status === "requesting")) return null;
-    return <p>{t(`ruleTrigger.backgroundAlert.${status}`)}</p>;
+    const outcome = alerts.get(index);
+    if (!outcome) return null;
+    if ("traySuppression" in outcome)
+      return <p>{t(`workbench.alarm.${outcome.traySuppression}`)}</p>;
+    if (!running && outcome.trayNotification === "requesting") return null;
+    return (
+      <p>{t(`ruleTrigger.backgroundAlert.${outcome.trayNotification}`)}</p>
+    );
   }
   const log = (
     oldest: number,
