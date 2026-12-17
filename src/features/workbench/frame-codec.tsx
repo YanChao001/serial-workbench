@@ -19,6 +19,7 @@ export default function FrameCodec({ access }: { access: CodecAccess }) {
   const [output, setOutput] = useState<{
     direction: Direction;
     hex: string;
+    ascii?: string;
     length: number;
   }>();
   const [issue, setIssue] = useState<
@@ -32,7 +33,16 @@ export default function FrameCodec({ access }: { access: CodecAccess }) {
       signal.throwIfAborted();
       if (typeof value === "string") setIssue(value);
       else
-        setOutput({ direction, hex: formatHex(value), length: value.length });
+        setOutput({
+          direction,
+          hex: formatHex(value),
+          length: value.length,
+          ascii:
+            direction === "decode" &&
+            value.every((byte) => byte >= 32 && byte <= 126)
+              ? new TextDecoder().decode(value)
+              : undefined,
+        });
     });
   }
   return (
@@ -93,6 +103,11 @@ export default function FrameCodec({ access }: { access: CodecAccess }) {
                   )}{" "}
                   · {output.length} B
                 </p>
+                {output.ascii && (
+                  <p className="select-text whitespace-pre-wrap wrap-anywhere font-mono">
+                    ASCII · {output.ascii}
+                  </p>
+                )}
                 <FramingHex hex={output.hex} length={output.length} />
               </>
             )}

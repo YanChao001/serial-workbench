@@ -8,20 +8,27 @@ import JSZip from "jszip";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { openVerifiedFrame } from "./verified-frame.fixture";
 
-for (const [language, extension] of [
-  ["Lua", "lua"],
-  ["Python", "py"],
+for (const [language, extension, sensor] of [
+  ["Lua", "lua", false],
+  ["Python", "py", false],
+  ["Lua", "lua", true],
+  ["Python", "py", true],
 ] as const) {
   test(
     language +
-      " converts an explicitly selected RX frame in both directions without transmitting",
+      (sensor
+        ? " decodes a sensor reading without transmitting"
+        : " converts an explicitly selected RX frame in both directions without transmitting"),
     async ({ page }, info) => {
       const slug = language.toLowerCase();
       const id = slug + "-codec";
       const path = info.outputPath(id + ".zip");
       execFileSync(process.execPath, [
         "scripts/build-" + id + ".mjs",
-        "packages/plugin-sdk/examples/reference-" + id + "/codec." + extension,
+        "packages/plugin-sdk/examples/reference-" +
+          id +
+          (sensor ? "/sensor." : "/codec.") +
+          extension,
         path,
       ]);
       const archive = readFileSync(path);
@@ -53,7 +60,9 @@ for (const [language, extension] of [
       if (!validateNodePackageManifest(otherManifest))
         throw new Error("Invalid second codec manifest");
       const hostId = "workbench-gui-host";
-      const bytes = Buffer.from([0xaa, 0, 255, 128]);
+      const bytes = sensor
+        ? Buffer.from("a5011efbe40ca9", "hex")
+        : Buffer.from([0xaa, 0, 255, 128]);
       const { dialog, fileRef } = await openVerifiedFrame(page, [...bytes], {
         fixedOnly: true,
         additionalActions: otherManifest.contributes.actions,
@@ -90,10 +99,13 @@ for (const [language, extension] of [
       expect(
         await page.evaluate(() => window.workbenchFixture.hostQueries),
       ).not.toContain("node.packages.runtime");
-      for (const [direction, label, expected] of [
-        ["decode", "Decode", "00 FF 80"],
-        ["encode", "Encode", "AA AA 00 FF 80"],
-      ] as const) {
+      const cases = sensor
+        ? ([["decode", "Decode", "2D 31 32 35 30 2C 33 33 30 30"]] as const)
+        : ([
+            ["decode", "Decode", "00 FF 80"],
+            ["encode", "Encode", "AA AA 00 FF 80"],
+          ] as const);
+      for (const [direction, label, expected] of cases) {
         const { port1, port2 } = new MessageChannel();
         const worker = new Worker(entry, {
           workerData: { port: port2 },
@@ -130,6 +142,11 @@ for (const [language, extension] of [
         await expect(group.getByRole("status").locator("code")).toHaveText(
           expected,
         );
+        if (sensor)
+          await expect(group.getByRole("status")).toContainText(
+            "ASCII · -1250,3300",
+          );
+        else await expect(group.getByRole("status")).not.toContainText("ASCII");
         if (direction === "decode")
           await group.screenshot({
             path: info.outputPath(slug + "-decoded.png"),
@@ -180,13 +197,11 @@ for (const [language, extension] of [
           hostQueries,
         };
       }, actionId);
-      expect(observed.calls.map((call) => call.params.direction)).toEqual([
-        "decode",
-        "encode",
-      ]);
-      expect(observed.calls[1]?.params.bytesBase64).toBe(
-        bytes.toString("base64"),
+      expect(observed.calls.map((call) => call.params.direction)).toEqual(
+        cases.map(([direction]) => direction),
       );
+      for (const call of observed.calls)
+        expect(call.params.bytesBase64).toBe(bytes.toString("base64"));
       expect(observed.calls[0]).toMatchObject({
         target: { kind: "host", hostId },
         params: { direction: "decode", bytesBase64: bytes.toString("base64") },
