@@ -48,8 +48,8 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
-          if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'firmware-symbols', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
+          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'macos-tool-owner' && !requested.endsWith('-apple-darwin')) throw new Error('The tool owner suite requires macOS');
           if (suite === 'macos-signed-serial' && !requested.endsWith('-apple-darwin')) throw new Error('The signed serial tool suite requires macOS');
@@ -240,8 +240,8 @@ jobs:
       - name: 复现 Linux OpenOCD 构建并验证签名 ST-Link 流程
         if: inputs.suite == 'linux-openocd'
         run: bash scripts/ci-linux-openocd.sh
-      - name: 准备回放、接收、连接与固件测试的无头浏览器
-        if: inputs.suite == 'replay-million' || inputs.suite == 'slow-receive' || inputs.suite == 'connection-presets' || inputs.suite == 'firmware-symbols'
+      - name: 准备回放、接收、连接、规则与固件测试的无头浏览器
+        if: inputs.suite == 'replay-million' || inputs.suite == 'slow-receive' || inputs.suite == 'connection-presets' || inputs.suite == 'firmware-symbols' || inputs.suite == 'rule-sqlite'
         shell: bash
         env:
           VITE_SWB_TRACE_APPEND: ${{ inputs.suite == 'slow-receive' && inputs.target != 'all' && '1' || '0' }}
@@ -254,6 +254,22 @@ jobs:
             pnpm exec playwright install --only-shell chromium
           fi
           pnpm build:web
+      - name: 验证规则触发、SQLite 子动作与撤权
+        if: inputs.suite == 'rule-sqlite'
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          output=artifacts/runtime-preflight/rule-sqlite
+          mkdir -p "$output"
+          printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
+          node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs scripts/rule-sqlite.test.mjs 2>&1 | tee "$output/rules.log"
+          node scripts/test-rule-sqlite-host.mjs 2>&1 | tee "$output/host.log"
+          grep -F 'test result: ok. 1 passed; 0 failed' "$output/host.log"
+          grep -F 'SQLite journal verified one committed row after permission revocation' "$output/host.log"
+          pnpm test:browser e2e/browser/rule-trigger.spec.ts \
+            --workers=1 --retries=0 --reporter=list --output="$output/browser" 2>&1 | tee "$output/browser.log"
       - name: 验证固件符号、ESP 回执与桌面解码
         if: inputs.suite == 'firmware-symbols'
         shell: bash
@@ -925,6 +941,7 @@ jobs:
             artifacts/runtime-preflight/lan-ipv6-*.log
             artifacts/runtime-preflight/udp-interfaces-*.log
             artifacts/runtime-preflight/firmware-symbols/
+            artifacts/runtime-preflight/rule-sqlite/
             artifacts/runtime-preflight/connection-presets/source.txt
             artifacts/runtime-preflight/connection-presets/*.log
             artifacts/runtime-preflight/raw-retention/**

@@ -91,6 +91,7 @@ on:
           - raw-retention
           - connection-presets
           - firmware-symbols
+          - rule-sqlite
           - credential-sequence
           - macos-signature
           - macos-tool-owner

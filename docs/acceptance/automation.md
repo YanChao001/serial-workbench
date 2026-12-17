@@ -140,7 +140,13 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向已验证的运行时资源目录，运行 `cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture --test-threads=1`。两个独立授权客户端在同一会话武装同一条件，第二方自行读取 `already_armed`，首方命中 6 字节 `ALARM\n`，确认 `ACK\n` 写入回执归属原规则和原会话。
 
-带固定 Node 布局的生产 Host 使用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。在配对浏览器武装规则后关闭面板，确认放弃未保存的定义。向 Virtual Echo 发送带起始换行的 `RULE:BENCH` 行，重开面板查看同一任务和命令序列回执。用 CLI 核对两个操作的共同根、会话代次、规则命中的 11 字节来源，以及序列一次写出并匹配的 `RULE:ACK`。将 `workspace.save` 设为规则效果，核对 420 像素宽窗提示目标不支持，武装按钮不可用，WebSocket 没有发送该规则，工作区内容和修订保持一致。浏览器夹具还验证未登记和保留动作的提示、精确会话参数的 Host 预检、拒权后保留草稿，以及修正定义时清除旧反馈。`receipt.json` 的 `ruleCommand` 保留配对证据。单独的写库插件、实机对端和发行安装仍按本项验收。
+带固定 Node 布局的生产 Host 使用[配对浏览器用例](./lan.md#配对浏览器) `e2e/paired-browser.mjs`。在配对浏览器武装规则后关闭面板，确认放弃未保存的定义。向 Virtual Echo 发送带起始换行的 `RULE:BENCH` 行，重开面板查看同一任务和命令序列回执。用 CLI 核对两个操作的共同根、会话代次、规则命中的 11 字节来源，以及序列一次写出并匹配的 `RULE:ACK`。将 `workspace.save` 设为规则效果，核对 420 像素宽窗提示目标不支持，武装按钮不可用，WebSocket 没有发送该规则，工作区内容和修订保持一致。浏览器夹具还验证未登记和保留动作的提示、精确会话参数的 Host 预检、拒权后保留草稿，以及修正定义时清除旧反馈。`receipt.json` 的 `ruleCommand` 保留配对证据。实机对端和发行安装另验。
+
+### SQLite 事件记录
+
+按 [SDK 说明](../../packages/plugin-sdk/README.md#sqlite-事件记录)准备独立插件和本地目录。打开 Virtual Echo，在「规则触发」空白编辑器中选择「载入 SQLite 示例」。核对 `swb.market.rule-sqlite.append` 的目标、标签和数值，武装后发送 `\nALARM\n`。首个换行确定行边界，随后命中 6 字节。确认状态区给出的写入操作 ID 对应当前会话，数据库 `rule_events` 只有一条标签为 ALARM、值为 72 的记录。标签和值由规则定义提供，未从正文提取。
+
+设置 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `node scripts/test-rule-sqlite-host.mjs`。脚本使用临时目录和本地测试包。比对父子操作、插件摘要、调用者、请求、会话代次及 RX 范围。再次武装后撤销写权限，监听中断。保持撤权再从测试客户端启动，命中时不能接纳子动作，直接写入也须被拒绝。关闭 Host 后回读仍为一行。四目标复验选 `runtime_preflight_suite=rule-sqlite` 和目标 `all`。
 
 ## 日历定时任务（AUTO-08）
 

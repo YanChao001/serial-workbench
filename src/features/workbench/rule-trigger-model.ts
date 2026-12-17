@@ -9,9 +9,12 @@ import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
 import type { HostContextValue } from "@/providers/host-context";
 
+import { sqliteRuleAction } from "../../../packages/plugin-sdk/examples/reference-rule-sqlite/actions.ts";
+
 export const ruleActionIds = [
   "swb.builtin.automation.rule",
   "swb.reference.automation.rule",
+  sqliteRuleAction,
 ] as const;
 export type RuleActionId = (typeof ruleActionIds)[number];
 
@@ -91,6 +94,8 @@ export async function readRuleResult(
   )
     return { outcome };
 
+  if (completed.actionId === sqliteRuleAction && !outcome.startsWith("action_"))
+    throw new ContractValidationError("Unexpected SQLite rule effect");
   const source = value.source;
   if (
     !validateSourceRange(source) ||

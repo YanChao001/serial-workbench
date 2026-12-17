@@ -1087,6 +1087,7 @@ export async function seedWorkbenchFixture(
       fixture.automationRuleReplyHeld = null;
     }
     let ruleRuns = 0;
+    const sqliteWatch = "swb.market.rule-sqlite.watch";
     let loopbackRuns = 0;
     let calendarRuns = 0;
     let automationChecks = 0;
@@ -3837,7 +3838,8 @@ export async function seedWorkbenchFixture(
               ) {
                 const call = request.params;
                 const sequence = call.actionId.endsWith(".sequence");
-                const rule = call.actionId.endsWith(".rule");
+                const sqlite = call.actionId === sqliteWatch;
+                const rule = sqlite || call.actionId.endsWith(".rule");
                 const calendar = call.actionId.endsWith(".calendar");
                 const loopback = call.actionId.endsWith(".loopback");
                 const connection = call.actionId.endsWith(".connect");
@@ -4072,8 +4074,15 @@ export async function seedWorkbenchFixture(
                 }
                 if (rule) {
                   automationFile = JSON.stringify({
-                    outcome: "notification",
-                    message: "Bench alert received",
+                    ...(sqlite
+                      ? {
+                          outcome: "action_completed",
+                          operationId: "fixture-append",
+                        }
+                      : {
+                          outcome: "notification",
+                          message: "Bench alert received",
+                        }),
                     source: {
                       hostId: call.target.hostId,
                       sessionId: call.target.sessionId,
@@ -5664,7 +5673,10 @@ export async function seedWorkbenchFixture(
                   automation &&
                   query.params.actionId === automation.action.actionId
                 ) {
-                  if (automation.action.actionId.endsWith(".rule"))
+                  if (
+                    automation.action.actionId.endsWith(".rule") ||
+                    automation.action.actionId === sqliteWatch
+                  )
                     await holdRuleReply("preflight");
                   if (++automationChecks === automation.delayAutomationCheck) {
                     fixture.automationCheckHeld = true;
@@ -5728,6 +5740,7 @@ export async function seedWorkbenchFixture(
                 if (fixture.rawCursorGate) await fixture.rawCursorGate;
                 const sessionScoped =
                   watchSessionChanges ||
+                  automation?.action.actionId === sqliteWatch ||
                   [".sequence", ".rule", ".loopback"].some((suffix) =>
                     automation?.action.actionId.endsWith(suffix),
                   ) ||

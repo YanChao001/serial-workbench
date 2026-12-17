@@ -1,3 +1,8 @@
+import { createRequire } from "node:module";
+import {
+  sqliteAppendAction,
+  sqliteRuleAction,
+} from "../../packages/plugin-sdk/examples/reference-rule-sqlite/actions";
 import { expect, test, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { en } from "../../src/i18n/en";
@@ -36,15 +41,114 @@ async function openRuleMenu(page: Page) {
   return page.getByRole("dialog", { name: "Rule triggers", exact: true });
 }
 
-function invocations(page: Page) {
+function invocations(page: Page, actionId = ruleId) {
   return page.evaluate(
     (id) =>
       window.workbenchFixture.invocations.filter(
         (item) => item.actionId === id,
       ),
-    ruleId,
+    actionId,
   );
 }
+
+const sqliteManifest = createRequire(import.meta.url)(
+  "../../packages/plugin-sdk/examples/reference-rule-sqlite/manifest.json",
+) as typeof import("../../packages/plugin-sdk/examples/reference-rule-sqlite/manifest.json");
+function sqliteSpec(id: string) {
+  const item = sqliteManifest.contributes.actions.find(
+    (entry) => entry.actionId === id,
+  );
+  if (!validateActionSpec(item)) throw new Error("Missing SQLite action " + id);
+  return item;
+}
+const watch = sqliteSpec(sqliteRuleAction);
+const append = sqliteSpec(sqliteAppendAction);
+
+test("SQLite rule preflights the append and arms its own watcher on the selected session", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action: watch, state: "ready" },
+    extraActions: [action, append],
+  });
+  const dialog = await openRule(page);
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  await editor.fill("");
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.sqliteExample"] })
+    .click();
+  const definition = await editor.inputValue();
+  const params = { label: "ALARM", value: 72 };
+  expect(JSON.parse(definition)).toMatchObject({
+    condition: { kind: "regex", pattern: "^ALARM$" },
+    effect: { kind: "action", actionId: sqliteAppendAction, params },
+  });
+  expect(await invocations(page, sqliteRuleAction)).toHaveLength(0);
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.arm"], exact: true })
+    .click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Effect receipt fixture-append",
+  );
+  const calls = await invocations(page, sqliteRuleAction);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({
+    target: { kind: "session", sessionEpoch: "1" },
+    executionMode: "independent",
+    params: { definition, startEventSeq: "1" },
+  });
+  const checks = await page.evaluate(() =>
+    window.workbenchFixture.queryInputs.filter(
+      (item) => item.actionId === "action.check",
+    ),
+  );
+  expect(checks).toContainEqual(
+    expect.objectContaining({
+      target: calls[0]!.target,
+      params: { actionId: sqliteAppendAction, params },
+    }),
+  );
+  expect(await invocations(page)).toHaveLength(0);
+  expect(await invocations(page, sqliteAppendAction)).toHaveLength(0);
+});
+
+for (const missing of [watch, append])
+  test(
+    "SQLite rules stay unavailable without " + missing.actionId,
+    async ({ page }) => {
+      await seedWorkbenchFixture(page, {
+        automation: { action, state: "ready" },
+        extraActions: [missing === watch ? append : watch],
+      });
+      const dialog = await openRule(page);
+      await expect(
+        dialog.getByRole("button", { name: en["ruleTrigger.sqliteExample"] }),
+      ).toHaveCount(0);
+      const editor = dialog.getByRole("textbox", {
+        name: en["ruleTrigger.definition"],
+      });
+      await editor.fill(
+        JSON.stringify({
+          version: 1,
+          condition: { kind: "regex", pattern: "^ALARM$" },
+          effect: {
+            kind: "action",
+            actionId: sqliteAppendAction,
+            params: { label: "ALARM", value: 72 },
+          },
+        }),
+      );
+      await expect(
+        dialog.getByRole("button", {
+          name: en["ruleTrigger.arm"],
+          exact: true,
+        }),
+      ).toBeDisabled();
+      expect(await invocations(page)).toHaveLength(0);
+    },
+  );
 
 test("arms the exact session only on explicit action and shows a verified match notification", async ({
   page,
