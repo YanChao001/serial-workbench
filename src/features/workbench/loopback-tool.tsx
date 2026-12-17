@@ -247,6 +247,11 @@ function seriesRound(
   const failedFrame = outcome !== "completed" && outcome !== "duration_limit";
   const last = failedFrame ? frames.at(-1) : undefined;
   const compared = failedFrame ? frames.slice(0, -1) : frames;
+  const measuredErrors = compared.reduce(
+    (sum, frame) => sum + (frame.measurement?.bitErrors ?? 0),
+    0,
+  );
+  const allMeasured = compared.every((frame) => frame.measurement);
   const confirmedFrames =
     outcome === "transmit_unconfirmed" ? compared.length : frames.length;
   if (
@@ -265,11 +270,8 @@ function seriesRound(
       (frame) =>
         frame.state !== "compared" || frame.receivedBytes !== frameBytes,
     ) ||
-    (compared.every((frame) => frame.measurement) &&
-      compared.reduce(
-        (sum, frame) => sum + (frame.measurement?.bitErrors ?? 0),
-        0,
-      ) !== bitErrors) ||
+    measuredErrors > bitErrors ||
+    (allMeasured && measuredErrors !== bitErrors) ||
     (sentBytes !== frameBytes * confirmedFrames &&
       sentBytes !== frameBytes * frames.length) ||
     comparedBits !== (frameBytes - 16) * 8 * compared.length ||
@@ -281,6 +283,10 @@ function seriesRound(
     operationId,
     elapsedMs,
     runTag,
+    firstErrorSequence: allMeasured
+      ? (compared.find((frame) => frame.measurement?.bitErrors)?.sequence ??
+        null)
+      : null,
     sentBytes,
     comparedBits,
     bitErrors,
@@ -806,6 +812,16 @@ export function LoopbackTool({
                       change,
                     })
                   : t("loopback.noMemorySamples")}
+              </p>
+            )}
+            {totals.firstErrorRound !== null && (
+              <p className="select-text">
+                {t("loopback.firstError", {
+                  count: totals.errorRounds,
+                  round: totals.firstErrorRound,
+                  frame:
+                    totals.firstErrorSequence ?? t("loopback.frameUnknown"),
+                })}
               </p>
             )}
             {!!series.rows.length && (

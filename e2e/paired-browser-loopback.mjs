@@ -159,6 +159,9 @@ try {
     sentBytes: total * 256,
     comparedBits: total * 1536,
     bitErrors: 0,
+    errorRounds: 0,
+    firstErrorRound: null,
+    firstErrorSequence: null,
   });
   assert.deepEqual(
     exported.rounds.map((row) => row.runTag),
