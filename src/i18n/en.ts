@@ -2553,6 +2553,7 @@ export const en = {
   "scriptDebug.breakpoints": "Breakpoints",
   "scriptDebug.clearBreakpoints": "Clear all breakpoints",
   "scriptDebug.toggle": "Toggle breakpoint at cursor",
+  "scriptDebug.gotoBreakpoint": "Go to breakpoint on line {line}",
   "scriptDebug.remove": "Remove breakpoint on line {line}",
   "scriptDebug.line": "Line {line}",
   "scriptDebug.limit": "Up to 32 breakpoints",

@@ -2350,6 +2350,7 @@ export const zhCN = {
   "scriptDebug.breakpoints": "断点",
   "scriptDebug.clearBreakpoints": "清除全部断点",
   "scriptDebug.toggle": "切换光标所在行的断点",
+  "scriptDebug.gotoBreakpoint": "定位到第 {line} 行断点",
   "scriptDebug.remove": "移除第 {line} 行断点",
   "scriptDebug.line": "第 {line} 行",
   "scriptDebug.limit": "最多设置 32 个断点",

@@ -520,6 +520,20 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await page.evaluate(() => window.workbenchFixture.releaseDebugAck?.());
   await expect(step).toBeEnabled();
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
+  await expect(
+    dialog.getByRole("button", { name: "Remove breakpoint on line 3" }),
+  ).toBeDisabled();
+  await dialog
+    .getByRole("button", { name: "Go to breakpoint on line 3" })
+    .click();
+  await expect(editor).toBeFocused();
+  await expect(editor.locator(".cm-activeLine")).toContainText(
+    "compute(count)",
+  );
+  await expect(editor.locator(".script-paused-line")).toContainText(
+    "function compute",
+  );
+  await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
   const variables = dialog.getByRole("region", { name: "Variables" });
   const filter = dialog.getByRole("searchbox", {
     name: "Filter variables by name",
@@ -618,6 +632,23 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
     .locator(".cm-lineNumbers .cm-gutterElement")
     .getByText("4", { exact: true })
     .click();
+  await dialog
+    .getByRole("button", { name: "定位到第 4 行断点" })
+    .press("Enter");
+  await expect(editor).toBeFocused();
+  await expect(editor.locator(".cm-activeLine")).toContainText(
+    "function compute",
+  );
+  await dialog
+    .getByRole("button", { name: "定位到第 3 行断点" })
+    .press("Space");
+  await expect(editor.locator(".cm-activeLine")).toContainText(
+    "compute(count)",
+  );
+  await expect(dialog.locator(".script-breakpoint")).toHaveCount(2);
+  await dialog.screenshot({
+    path: info.outputPath("script-breakpoints-narrow.png"),
+  });
   await clear.press("Enter");
   await expect(editor).toBeFocused();
   await expect(dialog.locator(".script-breakpoint")).toHaveCount(0);
