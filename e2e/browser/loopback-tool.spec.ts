@@ -220,19 +220,29 @@ test("virtual loopback stops between rounds and can restart with a shorter inter
   await interval.fill("3600");
   await expect(start).toBeEnabled();
   await interval.fill("60");
-  await start.click();
+  const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+  await start.focus();
+  await page.keyboard.press("Enter");
   await expect(
     dialog.getByText("Waiting 60 s before round 2."),
   ).toBeInViewport();
-  await expect(
-    dialog.getByRole("button", { name: "Stop", exact: true }),
-  ).toBeInViewport();
+  await expect(start).toBeFocused();
+  await expect(start).toBeDisabled();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
+  await expect(stop).toBeInViewport();
   const complete = dialog.getByText("Loopback measurement complete");
   await expect(complete).toBeHidden();
   await dialog.screenshot({ path: info.outputPath("interval.png") });
   expect(await starts(page)).toHaveLength(1);
-  await dialog.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.keyboard.press("Enter");
   await expect(start).toBeEnabled({ timeout: 2000 });
+  await expect(stop).toBeFocused();
+  await expect(stop).toBeDisabled();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Shift+Tab");
+  await expect(start).toBeFocused();
   await expect(dialog.getByText(/Series ended early/)).toBeVisible();
   expect(await starts(page)).toHaveLength(1);
 
