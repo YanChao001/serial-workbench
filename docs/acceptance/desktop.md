@@ -183,7 +183,7 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 **键盘停止与重启（UX-02／10／14）。** 在 Virtual Echo 设两轮、间隔 60 秒。聚焦启动后按 Enter，轮间等待时焦点仍在启动，再按空格不追加任务。按 Tab 到停止，按 Enter 后焦点留在停止，空格不重复取消。按 Shift+Tab 回到启动，改短间隔后可重新运行。未确认实体短接、参数无效时仍禁止启动。
 
-**真实 Host 三轮复验。** [候选 529dd5c4 的实测回执](https://github.com/YanChao001/serial-workbench/actions/runs/49876489564)覆盖 Windows x64、Linux x64、macOS ARM64 和 Intel。四组浏览器与 Host 回执均核对到 3 个相同的运行标识、12 笔独立写入和 768 B 原样回显。长稳和实体线路另验。
+**真实 Host 三轮复验。** [候选 42e2d1c6 的实测回执](https://github.com/YanChao001/serial-workbench/actions/runs/50107159789)覆盖 Windows x64、Linux x64、macOS ARM64 和 Intel。四组浏览器与 Host 回执均核对到 3 个相同的运行标识、12 笔独立写入、768 B 原样回显和 4,608 个比较位。该候选早于报告新增的 `origin`，来源字段由无头工作台单独验证。长稳和实体线路另验。
 
 [配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查三轮间各等待一秒、逐轮累计用时、递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
 
