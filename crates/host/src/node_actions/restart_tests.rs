@@ -491,6 +491,16 @@ async fn native_node_install_waits_for_other_package_recovery() {
 #[tokio::test]
 #[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
 async fn native_node_execution_confirmation_waits_for_other_package_recovery() {
+    check_management_during_recovery("node.packages.confirmExecutionTrust").await;
+}
+
+#[tokio::test]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_uninstall_waits_for_other_package_recovery() {
+    check_management_during_recovery("node.packages.uninstall").await;
+}
+
+async fn check_management_during_recovery(action: &str) {
     let fixture = node_host_actions::Fixture::program(
         node_host_actions::spec(),
         b"export function register(context) {context.actions.register('example.terminal.compute',()=>process.exit(77));return ()=>{};}",
@@ -532,7 +542,7 @@ async fn native_node_execution_confirmation_waits_for_other_package_recovery() {
     let mut request = fixture.call(
         &fixture.user,
         &fixture.target,
-        "node.packages.confirmExecutionTrust",
+        action,
         json!({"id":installed.package.id,"archiveSha256":installed.package.archive_sha256}),
     );
     request.expected_revision = Some(installed.revision);
@@ -540,7 +550,7 @@ async fn native_node_execution_confirmation_waits_for_other_package_recovery() {
     tokio::select! {
         _ = joined.entered() => {}
         terminal = fixture.wait(&fixture.user, &accepted.operation_id) => {
-            panic!("Execution confirmation settled before recovery released the work slot: {terminal:?}");
+            panic!("{action} settled before recovery released the work slot: {terminal:?}");
         }
     }
     let QueryResult::Operation(waiting) = fixture
@@ -552,7 +562,7 @@ async fn native_node_execution_confirmation_waits_for_other_package_recovery() {
         )
         .await
     else {
-        panic!("Expected the queued execution confirmation");
+        panic!("Expected the queued {action}");
     };
     assert_eq!(waiting.operation.state, OperationState::Queued);
     assert!(waiting.operation.started_at.is_none());
@@ -560,21 +570,10 @@ async fn native_node_execution_confirmation_waits_for_other_package_recovery() {
 
     joined.release();
     finishing.release();
-    let confirmed = fixture.wait(&fixture.user, &accepted.operation_id).await;
-    assert_eq!(confirmed.state, OperationState::Succeeded, "{confirmed:?}");
-    assert!(confirmed.started_at.is_some());
-    assert_eq!(fixture.invoke(&fixture.user, request).await, confirmed);
-    let Some(ActionResult::NodePackageChanged(change)) = confirmed.result else {
-        panic!("Expected the execution confirmation receipt");
-    };
-    assert_eq!(change.revision, installed.revision.checked_next().unwrap());
-    assert_eq!(change.package.id, installed.package.id);
-    assert_eq!(
-        change.package.archive_sha256,
-        installed.package.archive_sha256
-    );
-    assert!(change.package.execution_approved && !change.package.enabled);
-
+    let settled = fixture.wait(&fixture.user, &accepted.operation_id).await;
+    assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
+    assert!(settled.started_at.is_some());
+    assert_eq!(fixture.invoke(&fixture.user, request).await, settled);
     let QueryResult::NodePackages(packages) = fixture
         .query(
             &fixture.user,
@@ -586,8 +585,34 @@ async fn native_node_execution_confirmation_waits_for_other_package_recovery() {
     else {
         panic!("Expected the updated installation snapshot");
     };
-    assert_eq!(packages.revision, change.revision);
-    assert!(packages.packages.contains(&change.package));
+    assert_eq!(
+        packages.revision,
+        installed.revision.checked_next().unwrap()
+    );
+    match (action, settled.result) {
+        ("node.packages.uninstall", Some(ActionResult::NodePackageUninstalled(removed))) => {
+            assert_eq!(removed.revision, packages.revision);
+            assert_eq!(removed.id, installed.package.id);
+            assert_eq!(removed.archive_sha256, installed.package.archive_sha256);
+            assert!(
+                !packages
+                    .packages
+                    .iter()
+                    .any(|package| package.id == removed.id)
+            );
+        }
+        ("node.packages.confirmExecutionTrust", Some(ActionResult::NodePackageChanged(change))) => {
+            assert_eq!(change.revision, packages.revision);
+            assert_eq!(change.package.id, installed.package.id);
+            assert_eq!(
+                change.package.archive_sha256,
+                installed.package.archive_sha256
+            );
+            assert!(change.package.execution_approved && !change.package.enabled);
+            assert!(packages.packages.contains(&change.package));
+        }
+        (_, result) => panic!("Unexpected {action} receipt: {result:?}"),
+    }
     let QueryResult::NodePackageRuntime(recovered) = fixture
         .query(
             &fixture.client,
