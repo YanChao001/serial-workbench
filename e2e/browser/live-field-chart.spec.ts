@@ -605,6 +605,10 @@ test("live field chart rolls two million-point channels under an independent Raw
   const alarms = chart
     .getByRole("region", { name: "Alarm events" })
     .getByRole("listitem");
+  const exportAlarms = chart.getByRole("button", {
+    name: "Export alarm events",
+    exact: true,
+  });
   const releaseAlarm = (available: number) =>
     page.evaluate((count) => {
       Reflect.get(window, "liveChartRaw").release(count);
@@ -629,6 +633,43 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b6\b/);
   await expect(alarms.last()).toContainText(/Alarm.*voltage.*\b12\b/);
   await expect(cursor).toHaveValue("0");
+  await exportAlarms.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  const report = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports[0]!,
+  );
+  expect(report.name).toMatch(/\.json$/);
+  // 页面倒序，文件按发生顺序供离线复盘，保留原始 RX 的左闭右开范围。
+  expect(JSON.parse(report.content)).toMatchObject({
+    field: "voltage",
+    total: 2,
+    dropped: 0,
+    events: [
+      {
+        index: 6003,
+        active: true,
+        value: 12,
+        byteStart: "24012",
+        byteEnd: "24016",
+        eventStart: "6",
+        eventEnd: "7",
+      },
+      {
+        index: 6007,
+        active: false,
+        value: 6,
+        byteStart: "24028",
+        byteEnd: "24032",
+        eventStart: "7",
+        eventEnd: "8",
+      },
+    ],
+  });
+  await expect(cursor).toHaveValue("0");
   await alarms.last().getByRole("button").click();
   await expect(cursor).toHaveValue("6003");
   await expect(voltage).not.toHaveClass(/text-destructive/);
@@ -652,6 +693,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   );
   await expect(chart.locator('svg[role="img"]')).toHaveCount(0);
   await expect(alarms).toHaveCount(0);
+  await expect(exportAlarms).toHaveCount(0);
   await expect(
     chart.getByText(en["workbench.fieldChart.showReceiveBytes"], {
       exact: true,

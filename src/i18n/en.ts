@@ -4097,6 +4097,7 @@ export const en = {
   "workbench.alarm.sound": "Play a tone while visible (once per 5 seconds)",
   "workbench.alarm.soundUnavailable":
     "Sound unavailable. Alarm events are still recorded.",
+  "workbench.alarm.export": "Export alarm events",
   "workbench.alarm.events": "Alarm events",
   "workbench.alarm.active": "Alarm",
   "workbench.alarm.recovered": "Recovered",
