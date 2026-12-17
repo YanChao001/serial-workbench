@@ -193,7 +193,9 @@ MQTTS 默认使用 Node 的受信根。私有服务器可在启动 Host 前将 `
 
 npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件打包并附依赖许可，后者仅用于[本机测试](../../docs/acceptance/lan.md#mqtt-发布订阅net-04)。Node 26 构建的本地包约 175 KiB，默认应用不加载。接收队列最多 256 条、合计 1 MiB，单条最多 128 KiB，超限断开。
 
-[HTTP Push](./examples/reference-http-push/) 0.3.0 的 `swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或空页才推进游标。旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
+[HTTP Push](./examples/reference-http-push/) 0.4.0 的 `swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或空页才推进游标。旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
+
+0.4.0 在可重试响应要求等待时返回 `failed` 和可选的 `retryAfterSeconds`。插件接受十进制秒数和标准 GMT 日期，遇到无法解析的等待值时停止重试并省略秒数。调用方负责等待、复核和重新确认，插件不排队。
 
 0.3.0 的 POST 正文新增十进制字符串 `instanceEpoch`，参与正文摘要和 `Idempotency-Key`。接收端按 Host、实例、会话和会话代次区分来源。升级前先核对旧批次的送达情况，升级后重新预览，避免已送达的数据因摘要变化被重复处理。
 

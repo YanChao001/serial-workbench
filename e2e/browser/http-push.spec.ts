@@ -34,6 +34,7 @@ function receipt(
             ? String(BigInt(cursor) + 1n)
             : cursor,
       hasMore: true,
+      ...(outcome === "failed" ? { retryAfterSeconds: 60 } : {}),
       ...(outcome === "preview" ? { batch } : {}),
     }),
   );
@@ -84,7 +85,7 @@ async function openPush(page: Page, language: "zh" | "en") {
     (entry) => entry.actionId === previewId,
   );
   if (!action || !preview) throw new Error("Missing HTTP push actions");
-  expect(manifest.version).toBe("0.3.0");
+  expect(manifest.version).toBe("0.4.0");
   const archiveSha256 = "e".repeat(64);
   const verifiedSource = {
     source: "Workbench",
@@ -227,6 +228,7 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await consent.check();
   await send.click();
   await expect(panel).toContainText("HTTP 503");
+  await expect(panel).toContainText("Wait at least 60 seconds");
   await expect(first).toHaveValue("1");
   await expect(consent).not.toBeChecked();
   await expect(consent).toBeEnabled();

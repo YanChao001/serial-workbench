@@ -4747,6 +4747,8 @@ export const en = {
     "More events follow this batch. Preview the next batch separately.",
   "httpPush.noResponse":
     "No HTTP response. Attempts: {attempts}. Cursor unchanged. Check the receiver before resending.",
+  "httpPush.deferred":
+    "HTTP {status} · {attempts} attempts. Wait at least {seconds} seconds before retrying. Cursor unchanged.",
   "httpPush.failed":
     "HTTP {status} · {attempts} attempts. Cursor unchanged. Check the receiver before retrying.",
   "httpPush.busy": "Another push is in progress. This batch was not queued.",
