@@ -2330,6 +2330,8 @@ async fn wait_for_terminal(client: &HostClient, host: &Target, result: RpcResult
         panic!("Expected accepted Operation")
     };
     let operation_id = result.operation.operation_id;
+    let action = result.operation.action_id;
+    let mut state = result.operation.state;
     timeout(WAIT, async {
         loop {
             let reply = client
@@ -2344,14 +2346,15 @@ async fn wait_for_terminal(client: &HostClient, host: &Target, result: RpcResult
             let RpcResult::Operation(result) = success(reply) else {
                 panic!("Expected operation.get receipt")
             };
-            if result.operation.state.is_terminal() {
+            state = result.operation.state;
+            if state.is_terminal() {
                 break result.operation;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
-    .expect("Transport Operation did not settle")
+    .unwrap_or_else(|_| panic!("Transport operation {action} ({operation_id}) did not settle within {WAIT:?}, last state {state:?}"))
 }
 
 async fn completed(client: &HostClient, host: &Target, call: Call) -> Operation {
