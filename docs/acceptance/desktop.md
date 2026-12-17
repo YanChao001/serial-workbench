@@ -137,6 +137,8 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 ## 快捷键速查（DIAG-05）
 
+F1 搜索框按 ↑ 或 ↓ 跳到最后或第一个可改键按钮，越过列表首尾回到搜索框。只匹配一个可改键项目时按 Enter 进入录入，取消后焦点回到对应按钮。多项、只读、组合输入和快捷键修饰键不能触发搜索框改键。
+
 改键（UX-02）用 `pnpm test:ui e2e/browser/smoke.spec.ts e2e/browser/global-send.spec.ts --workers=1` 复验。录入候选后再按不支持的键，候选应清空，保存禁用，读屏可取得错误说明，原绑定仍生效。单按修饰键、输入法组合或长按重复不替换候选。重新录入或选择默认键位后重新检查冲突，保存前不更改注册。
 
 在 ANSI 键盘发送模式悬停「新建视图」，分别在提示出现前后按 F1。速查搜索框聚焦时背景提示应消失且不再弹出。单按 Esc，速查应关闭，焦点回到终端，Virtual Echo 无新增字节。输入法组合或长按重复的 Esc 应保留弹窗。双 Mac [原生预检](../testing.md#原生预检)选 `macos`，查看 `ANSI shortcut Escape route`。实际投递后，`down.trusted`、`down.search`、`down.focused` 均须为真。缺少按下回执时先检查投递和 WebView 焦点；有回执但未关闭时核对 `imeCode`、`altGraph`、`tooltip` 和 `preventedAtSearch`，区分组合输入与浮层先行处理。原生输入不可用时的合成按键不算原生通过。

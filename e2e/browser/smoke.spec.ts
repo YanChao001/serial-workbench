@@ -359,6 +359,47 @@ test("AltGr input does not invoke a custom Ctrl+Alt command", async ({
   await expect(palette.getByRole("combobox")).toBeFocused();
 });
 
+test("shortcut search navigates editable matches and only edits one exact result", async ({
+  page,
+}) => {
+  await page.goto("./#/settings");
+  await expect(page.getByRole("main")).toBeVisible();
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const search = help.getByRole("searchbox");
+  const edits = help.getByRole("button", { name: /^Change shortcut for / });
+  await expect(search).toBeFocused();
+  await search.press("Enter");
+  await expect(search).toBeFocused();
+  await search.press("ArrowUp");
+  await expect(edits.last()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await expect(edits.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(edits.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
+  await search.fill("enter hex");
+  await expect(edits).toHaveCount(0);
+  await search.press("Enter");
+  await expect(search).toBeFocused();
+  await search.fill("Next view");
+  await expect(edits).toHaveCount(1);
+  await search.press("Shift+Enter");
+  await search.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(search).toBeFocused();
+  await search.press("Enter");
+  await expect(
+    help.getByRole("textbox", { name: "Change shortcut for Next view" }),
+  ).toBeFocused();
+  await help.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(edits.first()).toBeFocused();
+  await expect(search).toHaveValue("Next view");
+});
+
 test("F1 opens keyboard shortcut help from a focused control", async ({
   page,
 }) => {
