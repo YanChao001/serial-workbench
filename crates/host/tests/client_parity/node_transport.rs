@@ -900,7 +900,8 @@ async fn signed_transport(scenario: TransportScenario) {
                 |event| matches!(&event.payload, RawPayload::Tx(tx) if tx.as_ref() == &receipt)
             )
         );
-        if let Some((_, unknown)) = crashed {
+        if let Some((previous, unknown)) = crashed {
+            assert_stale_tx(&client, &previous).await;
             let reply = client
                 .request(RpcRequest::OperationGet(query(
                     &client,

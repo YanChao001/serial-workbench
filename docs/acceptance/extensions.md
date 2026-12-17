@@ -23,6 +23,8 @@
 
 [安装验收](./release.md#安装与发行验收)按候选分别记账。`b3dcf10c` 在 [Debian](https://github.com/YanChao001/serial-workbench/actions/runs/50033675183) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50033683762) 断网运行六项均通过，主题配置可读、停用后撤回、安装版 Host 正常退出。`cbe2f5b3` 的 [Debian](https://github.com/YanChao001/serial-workbench/actions/runs/50042975064)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50042983690) 与 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50042966392) 均通过七项断网测试和一项隔离回环测试，分帧 11 字节得到两帧，BLE 单包上限 20 字节，回传 41 字节并关闭。Debian 和 macOS 分别核对 `installed-reference.log` 中的 `framing_installed` 与七项通过，以及 `installed-transport.log` 中的 `ble_installed` 与单项通过。[Windows 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50040450493)（`16f21e69`）八项通过，BLE 同样回传 41 字节并关闭，注册表未变。暂存保留网络，正式断网安装另验。
 
+[Apple Silicon `1a92c7c0`](https://github.com/YanChao001/serial-workbench/actions/runs/50088666623) 的安装版已通过七项断网测试及 BLE 隔离回环。分帧停用后拒绝旧请求，恢复后由 11 字节两帧增至 16 字节三帧。BLE 回传 41 字节，关闭、停用和撤下入口均通过。
+
 ### 运行时准备
 
 先按[资源准备](../../resources/runtime/README.md)准备目标平台的正式资源根，用绝对路径设置 `SWB_NODE_RUNTIME_TEST_ROOT`；macOS 在构建前还须绑定同套 `SWB_NODE_RUNTIME_BUILD_IMAGE`。完整环境及执行顺序以[专项工作流](../../.github/workflows/runtime-preflight.yml)为准。按影响从下列入口选用，默认 workspace 的 ignored 项不计通过：
@@ -130,7 +132,7 @@ AUTO-13 的只读视图使用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/
 
 [连接扩展断连](../../crates/host/src/capture/final_fix_tests.rs)用 `cargo test --locked -p serial-workbench-host --lib -- plugin_disconnect_during_write backend_fault_ --test-threads=1` 复验。受控对端经插件数据通道收到全部 5 字节后不回执即断开。核对 Host 回执与磁盘回读均为全范围未知，操作去重、旧代拒发、录制失败且前缀可恢复，读取预算归还。重开使用虚拟回环，新代发送成功，原操作仍为未知。另测断连与停录顺序、预留回收及普通订阅立即结束。已安装包另用 `remote-serial` 的 `tcp-owner-exit` 验证。
 
-[连接包崩溃后重装](../../crates/host/tests/client_parity/node_transport.rs)使用独立测试配置。TCP 对端收到 4 字节后，插件进程在回执前退出。先确认设备消失、旧入口拒绝打开，再停用占用共享运行时的测试包并卸载故障包。仅解除测试故障，重新安装同一摘要的归档，重新确认执行并启用。核对设备和会话 ID 沿用、代次递增，旧代拒发，新代授权前拒读写。授权后核对 7 字节往返、Raw 来源和关闭重开，并回查原操作的未知区间未变。以 `remote-serial-tcp-owner-exit.log` 的单项通过和对端实收为准。
+[连接包崩溃后重装](../../crates/host/tests/client_parity/node_transport.rs)使用独立测试配置。TCP 对端收到 4 字节后，插件进程在回执前退出。先确认设备消失、旧入口拒绝打开，再停用占用共享运行时的测试包并卸载故障包。仅解除测试故障，重新安装同一摘要的归档，重新确认执行并启用。核对设备和会话 ID 沿用、代次递增，旧代拒发，新代授权前拒读写。授权后核对 7 字节往返、Raw 来源和关闭重开，并回查原操作的未知区间未变。以 `remote-serial-tcp-owner-exit.log` 的单项通过和对端实收为准。[Linux `5b103bc2`](https://github.com/YanChao001/serial-workbench/actions/runs/50094742542) 实测对端收到 4 字节，Host 记录 4 字节未知。重装后第 2 代会话往返 7 字节，关闭后再开进入第 3 代。
 
 「串口监听」通过公开 SDK 提供所选串口的只读收发视图。以同一候选的桌面、Host、CLI 和 MCP 在独立 profile 验收，真实窗口遵守[桌面边界](../testing.md#桌面边界)。收据记录包摘要、Host、会话代次和 Virtual 输入的字节范围及摘要。
 
