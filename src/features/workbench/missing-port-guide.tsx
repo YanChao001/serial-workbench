@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { DeviceDescriptor } from "@serial-workbench/contracts";
+import { sameJsonValue } from "./workspace-model";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
@@ -18,6 +20,51 @@ const systems: Record<NodeRuntimePlatform, System> = {
   linux: "linux",
 };
 
+type Port = Pick<
+  DeviceDescriptor,
+  "systemName" | "deviceId" | "fingerprint" | "driver"
+>;
+
+function indexPorts(ports: readonly Port[]) {
+  const byName = new Map<string, Map<string, Port>>();
+  for (const port of ports) {
+    const devices = byName.get(port.systemName) ?? new Map<string, Port>();
+    devices.set(port.deviceId, port);
+    byName.set(port.systemName, devices);
+  }
+  return byName;
+}
+
+type Directory = ReturnType<typeof indexPorts>;
+
+function comparePorts(before: Directory, current: Directory) {
+  const added: string[] = [];
+  const identities: string[] = [];
+  const drivers: string[] = [];
+  for (const [name, devices] of current) {
+    const previous = before.get(name);
+    if (!previous) {
+      added.push(name);
+      continue;
+    }
+    // 同名设备按 ID 配对。身份有变化时，不把两台设备的驱动差异当成升级。
+    let identityChanged = previous.size !== devices.size;
+    let driverChanged = false;
+    for (const [id, port] of devices) {
+      const old = previous.get(id);
+      if (!old || !sameJsonValue(old.fingerprint, port.fingerprint)) {
+        identityChanged = true;
+        break;
+      }
+      if (old.driver !== port.driver) driverChanged = true;
+    }
+    if (identityChanged) identities.push(name);
+    else if (driverChanged) drivers.push(name);
+  }
+  const removed = [...before.keys()].filter((name) => !current.has(name));
+  return { added, removed, identities, drivers };
+}
+
 export function MissingPortGuide({
   platform,
   ports,
@@ -26,7 +73,7 @@ export function MissingPortGuide({
   onRefresh,
 }: {
   platform?: NodeRuntimePlatform;
-  ports: readonly string[];
+  ports: readonly Port[];
   stale: boolean;
   disabled: boolean;
   onRefresh: () => Promise<void>;
@@ -34,15 +81,15 @@ export function MissingPortGuide({
   const { t } = useI18n();
   const [choice, choose] = useState<System | "">("");
   const system = choice || (platform ? systems[platform] : "");
-  const [check, setCheck] = useState<{ before?: ReadonlySet<string> }>();
+  const [check, setCheck] = useState<{ before?: Directory }>();
   const action = useToolAction((error) => nativeErrorText(error, t));
   const label = t("workbench.tools.portSystem");
   function status() {
     if (action.busy) return t("workbench.tools.checkingPorts");
     if (!check || disabled) return null;
     if (stale) return t("workbench.tools.deviceListStale");
-    const current = new Set(ports);
-    const { before } = check;
+    const current = indexPorts(ports);
+    const diff = check.before && comparePorts(check.before, current);
     function changes(label: string, names: string[]) {
       if (!names.length) return null;
       return (
@@ -59,27 +106,25 @@ export function MissingPortGuide({
     return (
       <>
         <span>
-          {current.size
-            ? t("workbench.tools.serialFound", { count: current.size })
+          {ports.length
+            ? t("workbench.tools.serialFound", { count: ports.length })
             : t("workbench.tools.noSerialFound")}
         </span>
-        {before &&
-          changes(
-            t("workbench.tools.portsAdded"),
-            [...current].filter((name) => !before.has(name)),
-          )}
-        {before &&
-          changes(
-            t("workbench.tools.portsRemoved"),
-            [...before].filter((name) => !current.has(name)),
-          )}
+        {diff && (
+          <>
+            {changes(t("workbench.tools.portsAdded"), diff.added)}
+            {changes(t("workbench.tools.portsRemoved"), diff.removed)}
+            {changes(t("workbench.tools.portIdentityChanged"), diff.identities)}
+            {changes(t("workbench.tools.portDriverChanged"), diff.drivers)}
+          </>
+        )}
       </>
     );
   }
   function refresh() {
     void action.run(async (signal) => {
       setCheck(undefined);
-      const before = stale ? undefined : new Set(ports);
+      const before = stale ? undefined : indexPorts(ports);
       await onRefresh();
       signal.throwIfAborted();
       setCheck({ before });

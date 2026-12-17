@@ -4322,6 +4322,9 @@ export const en = {
   "workbench.tools.checkingPorts": "Checking serial ports…",
   "workbench.tools.noSerialFound":
     "No serial ports found. Check the cable and driver.",
+  "workbench.tools.portIdentityChanged":
+    "Identity information changed. Check the device before connecting.",
+  "workbench.tools.portDriverChanged": "Driver information changed",
   "workbench.tools.portsAdded": "New port names",
   "workbench.tools.portsRemoved": "Missing port names",
   "workbench.tools.serialFound":

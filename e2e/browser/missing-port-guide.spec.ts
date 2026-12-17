@@ -125,6 +125,13 @@ for (const language of ["en", "zh"] as const) {
     await refresh.press("Enter");
     await expect.poll(refreshCount).toBe(before + 2);
     await expect(status).toHaveText(count);
+    await publishPort("replacement", first);
+    await expect(status).toContainText(
+      t["workbench.tools.portIdentityChanged"],
+    );
+    await expect(status).not.toContainText(added);
+    await expect(status).not.toContainText(removed);
+    await expect(status.locator("bdi")).toHaveText([first]);
     const next =
       "/dev/serial/by-id/usb-Workbench_Test_Adapter_0123456789ABCDEF-if00-port0";
     await publishPort("replacement", next);

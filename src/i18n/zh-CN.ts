@@ -3943,6 +3943,8 @@ export const zhCN = {
   "workbench.tools.recheckPorts": "刷新设备列表",
   "workbench.tools.checkingPorts": "正在检查串口…",
   "workbench.tools.noSerialFound": "未发现串口，请检查连接线和驱动。",
+  "workbench.tools.portIdentityChanged": "身份信息有变化，连接前请核对设备",
+  "workbench.tools.portDriverChanged": "驱动信息有变化",
   "workbench.tools.portsAdded": "新增端口名",
   "workbench.tools.portsRemoved": "消失的端口名",
   "workbench.tools.serialFound": "当前有 {count} 个串口，请在连接栏选择设备。",
