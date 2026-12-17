@@ -4158,6 +4158,8 @@ export const zhCN = {
   "udpConnection.automaticPort": "留空时由系统分配端口。",
   "udpConnection.macNetwork":
     "打开 UDP 会话仅表示本机套接字已就绪。若局域网设备未收到数据，请检查这台 Mac 的「系统设置 → 隐私与安全性 → 本地网络」。",
+  "udpConnection.preview": "本机 {local} → 目标 {destination}",
+  "udpConnection.auto": "自动",
   "udpConnection.open": "打开会话",
   "udpConnection.opening": "正在打开套接字…",
   "websocketConnection.title": "WebSocket 设备",

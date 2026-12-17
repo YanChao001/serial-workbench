@@ -656,6 +656,31 @@ test("the wide UDP form submits the IPv6 multicast interface and preserves mode 
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
   await iface.fill("1");
+  const preview =
+    "Local [::]:42000 → Destination [ff02::114]:42000 · Multicast interface 1";
+  await expect(open).toHaveAccessibleDescription(preview);
+  const localPort = dialog.getByRole("textbox", {
+    name: "Local port",
+    exact: true,
+  });
+  await localPort.fill("41000");
+  await expect(open).toHaveAccessibleDescription(
+    preview.replace("[::]:42000", "[::]:41000"),
+  );
+  await localPort.clear();
+  for (const address of ["ff::1", "ff1::1"]) {
+    await group.fill(address);
+    await expect(dialog.getByText(preview)).toHaveCount(0);
+    await open.click();
+    await expect(group).toBeFocused();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      en["udpConnection.invalidHost"],
+    );
+  }
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await group.fill("ff02::114");
   await family.click();
   await page.getByRole("option", { name: "IPv4", exact: true }).click();
   await expect(group).toHaveValue("239.255.15.42");
@@ -664,6 +689,7 @@ test("the wide UDP form submits the IPv6 multicast interface and preserves mode 
   await expect(group).toHaveValue("ff02::114");
   await expect(port).toHaveValue("42000");
   await expect(iface).toHaveValue("1");
+  await expect(open).toHaveAccessibleDescription(preview);
   const [familyBox, groupBox, portBox, openBox] = await Promise.all(
     [family, group, port, open].map((control) => control.boundingBox()),
   );
@@ -742,6 +768,9 @@ test("UDP on a local Mac retains the endpoint until an explicit retry", async ({
   const port = dialog.getByRole("textbox", { name: "Destination port" });
   await host.fill("192.0.2.14");
   await port.fill("42000");
+  await expect(
+    dialog.getByText("Local 0.0.0.0:auto → Destination 192.0.2.14:42000"),
+  ).toBeVisible();
   await port.press("Enter");
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(host).toHaveValue("192.0.2.14");
@@ -805,7 +834,8 @@ test("the narrow Chinese UDP form retains a failed broadcast draft and returns f
   await retry.scrollIntoViewIfNeeded();
   await expect(retry).toBeInViewport({ ratio: 1 });
   await expect(retry).toHaveAccessibleDescription(
-    zhCN["udpConnection.macNetwork"],
+    "本机 0.0.0.0:自动 → 目标 255.255.255.255:42000 " +
+      zhCN["udpConnection.macNetwork"],
   );
   await dialog.screenshot({
     path: info.outputPath("udp-broadcast-narrow.png"),

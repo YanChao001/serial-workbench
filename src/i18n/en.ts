@@ -4553,6 +4553,8 @@ export const en = {
   "udpConnection.automaticPort": "Leave blank for an automatic port.",
   "udpConnection.macNetwork":
     "If a nearby device gets no data, check System Settings → Privacy & Security → Local Network on this Mac. Opening a UDP socket does not confirm delivery.",
+  "udpConnection.preview": "Local {local} → Destination {destination}",
+  "udpConnection.auto": "auto",
   "udpConnection.open": "Open session",
   "udpConnection.opening": "Opening socket…",
   "websocketConnection.title": "WebSocket device",

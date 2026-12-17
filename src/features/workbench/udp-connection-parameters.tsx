@@ -30,6 +30,23 @@ function numericPort(value: string) {
   return /^\d{1,5}$/.test(value) ? Number(value) : Number.NaN;
 }
 
+function reviewEndpoint(params: Parameters<typeof udpEndpoint>[0]) {
+  const endpoint = udpEndpoint(params);
+  // 0.1.1 仅检查规范化地址的前两个字符。ff::1 的首段实际为 00ff。
+  if (
+    !("error" in endpoint) &&
+    endpoint.family === "ipv6" &&
+    endpoint.mode === "multicast" &&
+    !/^ff[0-9a-f]{2}:/.test(endpoint.host)
+  )
+    return { error: "host" } as const;
+  return endpoint;
+}
+
+function socketLabel(address: string, port: number | string) {
+  return (address.includes(":") ? "[" + address + "]" : address) + ":" + port;
+}
+
 export function UdpConnectionParameters({
   opening,
   localHostPlatform,
@@ -66,7 +83,7 @@ export function UdpConnectionParameters({
       ? { multicastInterface: fields.multicastInterface.trim() }
       : {}),
   };
-  const endpoint = udpEndpoint(params);
+  const endpoint = reviewEndpoint(params);
   const invalid = "error" in endpoint ? endpoint.error : undefined;
   const hostError = !opening && submitted === signature ? error : undefined;
   const multicast = mode === "multicast";
@@ -285,6 +302,22 @@ export function UdpConnectionParameters({
           },
         )}
       </fieldset>
+      {!("error" in endpoint) && (
+        <p className="text-sm wrap-anywhere tabular-nums" id={id + "-preview"}>
+          {t("udpConnection.preview", {
+            local: socketLabel(
+              endpoint.localAddress,
+              endpoint.localPort || t("udpConnection.auto"),
+            ),
+            destination: socketLabel(endpoint.host, endpoint.port),
+          })}
+          {multicast &&
+            " · " +
+              t("udpConnection.multicastInterface") +
+              " " +
+              fields.multicastInterface.trim()}
+        </p>
+      )}
       {localHostPlatform === "darwin" ? (
         <p
           id={id + "-network"}
@@ -303,7 +336,12 @@ export function UdpConnectionParameters({
         disabled={opening}
         className="justify-self-end"
         aria-describedby={
-          localHostPlatform === "darwin" ? id + "-network" : undefined
+          [
+            !invalid && id + "-preview",
+            localHostPlatform === "darwin" && id + "-network",
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined
         }
       >
         {t(opening ? "udpConnection.opening" : "udpConnection.open")}
