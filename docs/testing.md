@@ -157,7 +157,7 @@ Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows
 | `macos-input`                                                               | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                                            |
 | `wayland-global-send`                                                       | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                                |
 
-- 图表单独复验选失败目标和 `native_preflight_chart=true`。`linux-desktop` 和 `file-drop` 不启用仅测图表的模式。设备文件另选 `device_files_e2e=true`。`file-drop` 加 `file_transfer_e2e=true` 可在四目标桌面复验系统保存、文件传输和示例导出。单平台复验选目标三元组（如 `x86_64-apple-darwin`），同时开启 `desktop_e2e`、`native_preflight` 和 `file_transfer_e2e`，关闭 `native_preflight_chart`。完整 Host 文件协议收据仍由里程碑生成。
+- 图表与签名主题原生复验选失败目标和 `native_preflight_chart=true`。`linux-desktop` 和 `file-drop` 不启用仅测图表的模式。设备文件另选 `device_files_e2e=true`。`file-drop` 加 `file_transfer_e2e=true` 可在四目标桌面复验系统保存、文件传输和示例导出。单平台复验选目标三元组（如 `x86_64-apple-darwin`），同时开启 `desktop_e2e`、`native_preflight` 和 `file_transfer_e2e`，关闭 `native_preflight_chart`。完整 Host 文件协议收据仍由里程碑生成。
 - 原生桌面同时复验 SESS-06 时，开启 `desktop_e2e`，关闭 `native_preflight_chart`，选择 `x86_64-unknown-linux-gnu`、`aarch64-apple-darwin`、`x86_64-apple-darwin`、`macos` 或 `windows-and-macos`。联合预检在 Windows 与两种 Mac 架构都执行崩溃恢复。若 macOS 因容量取消，仅补派缺失架构，核对 `native-session-crash.json` 的提交、原字节和零新增操作。定向结果单独登记，完整候选仍按同一 SHA 验收。
 - 仅复验 Windows 签名参考包时，选 `x86_64-pc-windows-msvc` 和 `desktop_e2e=false`。[参考包场景](./acceptance/extensions.md#签名运行时与-sdk)
 

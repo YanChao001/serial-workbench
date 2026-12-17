@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import { language, navigate, ready } from "../helpers.mjs";
 import { nativeValue } from "../settings.mjs";
+import { verifyNativeTheme } from "./native-theme.mjs";
 import { saveReplayMdf4 } from "./chart-mdf4.mjs";
 import {
   nativeFilePickerPlatform,
@@ -225,5 +226,7 @@ describe("Signed chart on the real desktop", () => {
   if (nativeSave) {
     it("exports recorded fields to MDF4 through the system save dialog", () =>
       saveReplayMdf4(directory));
+    it("restores the signed theme on enable and falls back on revocation", () =>
+      verifyNativeTheme(directory));
   }
 });

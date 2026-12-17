@@ -180,6 +180,7 @@ test("E2E rejects changed source, missing or substituted adjacent components and
     "terminal_capture_check",
     "sign_reference_chart",
     "sign_reference_mdf4",
+    "sign_reference_theme",
   ].map((name) => {
     const path = join(examples, name + ".exe");
     writeFileSync(path, name);
@@ -196,7 +197,7 @@ test("E2E rejects changed source, missing or substituted adjacent components and
     e2eBuild.readE2EBuildReceipt(root, { withNodeRuntime: true }),
     provisioned,
   );
-  save({ ...provisioned, referenceTools: referenceTools.slice(0, 2) });
+  save({ ...provisioned, referenceTools: referenceTools.slice(0, -1) });
   assert.throws(
     () => e2eBuild.readE2EBuildReceipt(root, { withNodeRuntime: true }),
     /E2E 签名参考包验收工具收据失效/,
@@ -257,6 +258,8 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       "sign_reference_chart",
       "--example",
       "sign_reference_mdf4",
+      "--example",
+      "sign_reference_theme",
     ],
   );
   const options = { virtualOnly: true, withNodeRuntime: true };
