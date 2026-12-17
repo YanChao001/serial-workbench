@@ -171,6 +171,7 @@ async fn action_catalog_version(
         page_token: None,
         catalog_version: None,
     };
+    let mut restarts = 0;
     let mut visible = false;
     loop {
         let request = host_query(
@@ -178,12 +179,21 @@ async fn action_catalog_version(
             "catalog.list",
             serde_json::to_value(&input).unwrap(),
         );
-        let RpcResult::Query(QueryResult::Catalog(page)) = success(
-            bridge
-                .request("main", RpcRequest::Query(request))
-                .await
-                .unwrap(),
-        ) else {
+        let reply = bridge
+            .request("main", RpcRequest::Query(request))
+            .await
+            .unwrap();
+        // 启动中的其他内置包也能改变目录。与工作台一样只重读目录，不能拼接两版结果。
+        if matches!(&reply, RpcReply::Failure { error, .. } if error.code == "CATALOG_CHANGED")
+            && restarts < 2
+        {
+            restarts += 1;
+            input.page_token = None;
+            input.catalog_version = None;
+            visible = false;
+            continue;
+        }
+        let RpcResult::Query(QueryResult::Catalog(page)) = success(reply) else {
             panic!("missing Desktop catalog page");
         };
         visible |= page
